@@ -18,10 +18,10 @@ import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { connectorTools } from "../../agent/integrations/connectors";
-import { inferApprovalLocale } from "../approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { DICTIONARY } from "../i18n";
 import { LOCALES } from "../locale";
-import { offeredAlwaysApprove } from "../connector-always-approve";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { DELETE as disconnect, PATCH as change } from "../../app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/route";
@@ -352,12 +352,10 @@ test("internal Slack rooms require consent for shared accounts, while external r
   }
   assert.equal((await chatConnectionAccounts(orgId, null, false, service, true)).length, 0);
   await assert.rejects(db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.ownerMemberId, owner.memberId)));
-  // Rooms limited to personal accounts use the requester's private accounts, which a shared one no longer is.
+  // Legacy allowTeamAccountsInChannels=false in DB is ignored: Slack channels still use team and granted accounts.
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
-  assert.deepEqual(await search(f.makeContext("CROOM")), []);
+  assert.deepEqual(new Set(await search(f.makeContext("CROOM"))), new Set([team, grant]));
   assert.deepEqual(await chatConnectionAccounts(orgId, owner.userId, true), []);
-  await connect(mate.memberId, "My own");
-  assert.deepEqual(await search(f.makeContext("CROOM")), [{ scope: "personal", status: "active" }]);
 });
 
 test("a teammate's personal task checks the share again at each run", async (t) => {

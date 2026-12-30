@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Upload } from "lucide-react";
+import { Loader2, Upload } from "lucide-react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
+import { SkillImportPreview } from "@/components/skill-import-preview";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -16,12 +17,9 @@ import { skillErrorText } from "@/lib/skill-error-text";
 import { useLocale } from "@/lib/i18n";
 import { useInvalidateSkills } from "@/lib/org-data";
 import { sourceFromDrop, sourceFromPicked } from "@/lib/skill-upload-source";
-import { sortSkillPaths } from "@/lib/skills-model";
 import { skillHref } from "@/lib/use-skills";
 
 type Refusal = { code: string; reason: string | null; name: string | null };
-
-const PREVIEW_LIMIT = 10;
 
 /** The "Upload skill" dialog (admins): pick a folder or ZIP, see what it holds from a dry run, confirm to add it. */
 export function SkillUploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -113,7 +111,7 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
       </DialogHeader>
 
       {reviewing ? (
-        <ReviewPanel result={result} />
+        <SkillImportPreview result={result} />
       ) : (
         <>
           <div
@@ -196,6 +194,7 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
       <DialogFooter className="pt-0">
         {reviewing ? (
           <>
+            <Button variant="ghost" disabled={phase === "uploading"} onClick={onClose}>{t("cancel")}</Button>
             <Button variant="outline" disabled={phase === "uploading"} onClick={reselect}>
               {t("skillsReselect")}
             </Button>
@@ -211,44 +210,6 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
         )}
       </DialogFooter>
     </>
-  );
-}
-
-function ReviewPanel({ result }: { result: SkillImportResult }) {
-  const { t } = useLocale();
-  const paths = sortSkillPaths(result.files.map((file) => file.path));
-  const shown = paths.slice(0, PREVIEW_LIMIT);
-  const skippedShown = result.skipped.slice(0, 3);
-  return (
-    <div className="space-y-3 border border-border p-4">
-      <div className="space-y-1">
-        <h3 className="text-sm font-medium break-all text-foreground">{result.name}</h3>
-        <p className="text-2sm text-muted-foreground">{result.description}</p>
-      </div>
-      {result.commit ? <p className="break-all font-mono text-xs">Git commit {result.commit}</p> : null}
-      {result.exists ? <p role="alert" className="border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-sm font-medium">{t("skillsReplaceWarning")}</p> : null}
-      {result.ignoredFields?.length ? <p>{t("skillsIgnoredFields", { fields: result.ignoredFields.join(", ") })}</p> : null}
-      {result.connectors?.length ? <p>{t("skillsConnectorList", { fields: result.connectors.join(", ") })}</p> : null}
-      {result.scripts?.length ? <div className="border-l-2 border-input bg-background px-3 py-2 text-sm"><p className="font-medium">{t("skillsExecutableFiles")}</p><ul className="mt-1 text-xs text-muted-foreground">{result.scripts.map((path) => <li key={path} className="break-all font-mono">{path}</li>)}</ul></div> : null}
-      <ul aria-label={result.name} className="space-y-0.5 border-t border-border pt-3 font-mono text-xs text-muted-foreground">
-        {shown.map((path) => (
-          <li key={path} className="break-all">
-            {path}
-          </li>
-        ))}
-        {paths.length > shown.length ? <li>…</li> : null}
-      </ul>
-      <p className="text-2sm text-muted-foreground">{t("skillsReviewCount", { count: result.files.length })}</p>
-      {result.skipped.length > 0 ? (
-        <p className="text-2sm break-all text-muted-foreground">
-          {t("skillsReviewSkipped", { count: result.skipped.length, files: `${skippedShown.join(", ")}${result.skipped.length > skippedShown.length ? "…" : ""}` })}
-        </p>
-      ) : null}
-      <p className="flex items-center gap-1.5 text-2sm text-success">
-        <Check className="size-4" aria-hidden />
-        {t("skillsReviewValid")}
-      </p>
-    </div>
   );
 }
 

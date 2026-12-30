@@ -1,17 +1,20 @@
+import { db } from "@waka/db";
+
 import type { Locale } from "../../lib/locale";
-import { shownPartLine } from "../../lib/shown-part";
+import { shownPartLine } from "@waka/protocol/shown-part";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import { chatAudience, slackReadAccess, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { slackAttribution, slackSenderDetails } from "./slack-attribution";
-import { slackThreadTarget } from "./slack-auth";
-import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
+import { checkSlackScheduledMember, slackThreadTarget } from "./slack-auth";
+import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verificationDeadline, verifiedSlackAudience } from "./slack-channel-meta";
 import { directPostingOffer, postSlackChannelMessage, reviewSlackPost } from "./slack-external-review";
 import { linkifySlackMarkdown } from "./slack-markdown";
+import { scheduledSlackMember } from "./slack-member";
 import { slackPermalink } from "./slack-webhook";
-import { slackMentionLookup } from "./team-directory";
+import { slackChannelMentionLookup, slackMentionLookup } from "./team-directory";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
 import { isExternalSlackSender, memberScope, type MemberAuth } from "./tool-support";
@@ -76,6 +79,21 @@ export async function resolveSlackChannelTarget(auth: MemberAuth, action: "read"
   }, signal);
 }
 
+/** The member as the connected workspace knows them now. For whoever chooses a destination outside Slack. */
+export async function slackActor({ organizationId, userId }: { organizationId: string; userId: string }, signal?: AbortSignal) {
+  const member = await db.query.member.findFirst({
+    where: { organizationId, userId }, columns: { id: true }, with: { user: { columns: { email: true } } },
+  });
+  if (!member) throw new Error("slack_member_unavailable");
+  const team = await checkSlackScheduledMember(organizationId, userId, member.id);
+  const connection = await slackConnectionForTeam(team, true);
+  if (connection?.organizationId !== organizationId) throw new Error("slack_not_configured");
+  signal ??= AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  const linked = await scheduledSlackMember(connection.botToken, team, organizationId, member.user.email, undefined, signal);
+  if (linked?.id !== member.id) throw new Error("slack_member_unavailable");
+  return { connection, slackUserId: linked.slackUserId, signal, memberId: member.id };
+}
+
 /** A verified member can also choose a destination from the console or another internal chat. */
 export async function resolveJoinedChannel(
   connection: NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>>, slackUserId: string, requested: string,
@@ -84,8 +102,7 @@ export async function resolveJoinedChannel(
   }, signal?: AbortSignal,
 ) {
   const { botToken, botUserId, slackTeamId: teamId } = connection;
-  const timeout = AbortSignal.timeout(SLACK_VERIFICATION_MS);
-  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const deadline = verificationDeadline(signal);
   const reference = requested.match(/^<#([CDG][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? requested;
   if (/^D[A-Z0-9]+$/.test(reference)) return action === "read" ? readChannelsOnly : channelsOnly;
   let channelId = reference;
@@ -127,6 +144,7 @@ export async function resolveJoinedChannel(
     internal: (!source || teamAudience(source)) && teamAudience(audience),
     review: audience !== "public" && audience !== "private" && !automatic,
     external: audience === "external",
+    externalTeamAllowed: audience === "external" && Boolean(policy?.enabled && policy.workspaceAllowExternal),
     schedulable: audience === "public" || audience === "private" || !!policy?.enabled,
   };
 }
@@ -216,7 +234,16 @@ const card: Record<Locale, {
 export async function reviewSlackPostHere(auth: MemberAuth, input: SlackPostInput, signal?: AbortSignal): Promise<SlackPostDraft | null> {
   const post = await resolvePost(auth, input, signal);
   if (!post.ok || !post.target.review || !post.target.fromTeam || !post.scope?.userId || !post.scope.memberId) return null;
-  const { target: { channelId, connection, external }, scope: { orgId, userId, memberId }, text, destination: { channel, threadTs } } = post;
+  const { target: { channelId, connection }, scope: { orgId, userId, memberId }, text, destination: { channel, threadTs } } = post;
+  return { input: inputKey(input), channelId, connectionId: connection.id, text,
+    prompt: await slackPostPrompt({ orgId, userId, memberId }, post.target, channel, text, threadTs) };
+}
+
+export async function slackPostPrompt(
+  { orgId, userId, memberId }: { orgId: string; userId: string; memberId: string },
+  { channelId, connection, external }: Extract<Awaited<ReturnType<typeof resolveJoinedChannel>>, { ok: true }>,
+  channel: string, text: string, threadTs?: string,
+) {
   const locale = await memberLocale(userId);
   const labels = card[locale];
   const [offer, thread] = await Promise.all([
@@ -225,13 +252,10 @@ export async function reviewSlackPostHere(auth: MemberAuth, input: SlackPostInpu
   ]);
   const shortened = text.length > PREVIEW_LENGTH;
   const facts = [external ? labels.external : labels.unverified, offer?.admin ? labels.admin : offer?.admins && labels.member(offer.admins)];
-  return {
-    input: inputKey(input), channelId, connectionId: connection.id, text,
-    prompt: [
-      (threadTs ? labels.reply : labels.post)(channel), facts.filter(Boolean).join(" "), ...(thread ? [`[${labels.thread}](${thread})`] : []), "",
-      shortened ? text.slice(0, PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "") + "…" : text, ...(shortened ? [shownPartLine(locale)] : []),
-    ].join("\n"),
-  };
+  return [
+    (threadTs ? labels.reply : labels.post)(channel), facts.filter(Boolean).join(" "), ...(thread ? [`[${labels.thread}](${thread})`] : []), "",
+    shortened ? text.slice(0, PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "") + "…" : text, ...(shortened ? [shownPartLine(locale)] : []),
+  ].join("\n");
 }
 
 /** `draft` is what the requester approved on the card in the thread. The channel and both memberships are checked again. */
@@ -257,8 +281,12 @@ export async function postToSlackChannel(auth: MemberAuth, input: SlackPostInput
     return { ok: true, status: "pending_review", ...destination,
       message: "Sent a preview to your DM for review before posting to the channel." };
   }
-  if (target.internal && !isExternalSlackSender(auth) && scope?.orgId && text.includes("@")) {
-    const mentions = await slackMentionLookup(scope.orgId, connection.slackTeamId);
+  if (scope?.orgId && text.includes("@")) {
+    const mentions = target.internal && !isExternalSlackSender(auth)
+      ? await slackMentionLookup(scope.orgId, connection.slackTeamId)
+      : target.externalTeamAllowed
+        ? await slackChannelMentionLookup(scope.orgId, connection.slackTeamId, channelId)
+        : undefined;
     if (mentions) {
       const body = footer ? text.slice(0, -footer.length) : text;
       text = linkifySlackMarkdown(body, { mentions }) + (footer ?? "");

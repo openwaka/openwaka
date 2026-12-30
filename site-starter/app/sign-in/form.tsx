@@ -3,10 +3,11 @@
 import { createAuthClient } from "@neon/auth/next";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { copy } from "./copy";
 
 const authClient = createAuthClient();
-const field = "mt-1.5 w-full rounded-lg border border-black/15 bg-white px-3 py-2.5 text-base text-neutral-900 outline-none focus:border-neutral-900";
 
 export function SignInForm({ site, lang }: { site?: string; lang: keyof typeof copy }) {
   const text = copy[lang];
@@ -22,9 +23,10 @@ export function SignInForm({ site, lang }: { site?: string; lang: keyof typeof c
     setBusy(true);
     setError("");
     const address = email.trim().toLowerCase();
-    const result = sent
-      ? await authClient.signIn.emailOtp({ email: address, otp: otp.trim() })
-      : await authClient.emailOtp.sendVerificationOtp({ email: address, type: "sign-in" });
+    // An empty or unreadable answer rejects. Show it as a failure instead of leaving the button busy.
+    const result = await (sent
+      ? authClient.signIn.emailOtp({ email: address, otp: otp.trim() })
+      : authClient.emailOtp.sendVerificationOtp({ email: address, type: "sign-in" })).catch(() => ({ error: true }));
     if (result.error) setError(sent ? text.badCode : text.notSent);
     else if (sent) return location.assign("/");
     else setSent(true);
@@ -32,16 +34,16 @@ export function SignInForm({ site, lang }: { site?: string; lang: keyof typeof c
   }
 
   return (
-    <main lang={lang} className="flex min-h-dvh items-center justify-center bg-neutral-50 p-6 text-neutral-900">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-black/10 bg-white p-7">
-        <h1 className="text-xl font-semibold break-words">{site ?? text.signIn}</h1>
-        <p className="mt-1 text-sm text-neutral-600">{sent ? `${text.sent} ${email.trim()}` : text.intro}</p>
+    <main lang={lang} className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground sm:p-6">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-border bg-card p-6">
+        <h1 className="font-heading text-xl font-semibold wrap-anywhere">{site ?? text.signIn}</h1>
+        <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">{sent ? text.sent.replace("{email}", () => email.trim()) : text.intro}</p>
         {sent
-          ? <label className="mt-5 block text-sm font-medium">{text.code}<input key="otp" className={field} value={otp} onChange={e => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus required /></label>
-          : <label className="mt-5 block text-sm font-medium">{text.email}<input key="email" className={field} type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required /></label>}
-        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-        <button disabled={busy} className="mt-5 w-full rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60">{busy ? text.wait : sent ? text.signIn : text.send}</button>
-        {sent && <button type="button" onClick={() => { setSent(false); setOtp(""); setError(""); }} className="mt-3 w-full text-sm text-neutral-600 underline">{text.other}</button>}
+          ? <label className="mt-5 block text-sm font-medium">{text.code}<Input key="otp" className="mt-1.5 h-10 font-normal" value={otp} onChange={e => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus required /></label>
+          : <label className="mt-5 block text-sm font-medium">{text.email}<Input key="email" className="mt-1.5 h-10 font-normal" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required /></label>}
+        {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+        <Button type="submit" size="lg" disabled={busy} className="mt-5 w-full">{busy ? text.wait : sent ? text.signIn : text.send}</Button>
+        {sent && <Button variant="ghost" onClick={() => { setSent(false); setOtp(""); setError(""); }} className="mt-2 w-full text-muted-foreground">{text.other}</Button>}
       </form>
     </main>
   );

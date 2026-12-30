@@ -1,4 +1,4 @@
-import { customApiOverrides, db, readyCustomApis, type CustomApi } from "@waka/db";
+import { customApiOverrides, db, ownApis, readyCustomApis, type CustomApi } from "@waka/db";
 import { defineTool, type DynamicContext, type ToolContext } from "eve/tools";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { createCustomApi, draftSchema } from "../../lib/api/custom-api-config";
@@ -52,7 +52,7 @@ async function resolveAction(auth: MemberAuth, target: ApiTarget, method: string
   const room = await connectionRoom(auth);
   if (scope.orgId !== target.organizationId || !room.teamAllowed || room.personalAccountsOnly) throw new Error(unavailable);
   const external = room.audience === "external";
-  const api = await db.query.customApi.findFirst({ where: { id: target.id, organizationId: scope.orgId, enabled: true } });
+  const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: target.id, organizationId: scope.orgId, enabled: true } });
   if (!api?.credentialsSealed || api.updatedAt.getTime() !== target.version || !api.allowedMethods.includes(method) ||
       (external && !api.allowExternalChannels)) throw new Error(unavailable);
   const chosen = (await customApiOverrides(api.id))[method];

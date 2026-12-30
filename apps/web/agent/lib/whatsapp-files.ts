@@ -1,15 +1,12 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { billingEnabled, ObjectFileSystem, readAvailableCredits, sniffContentType, type BlobStore } from "@waka/db";
-import { transcribe } from "ai";
+import { ObjectFileSystem, sniffContentType, type BlobStore } from "@waka/db";
 import type { SandboxSession } from "eve/sandbox";
 
 import { reminderChatOf, type SessionIdentity } from "./identity";
-import { record, type MemberAuth } from "./tool-support";
-import { costMicros, recordTurnCharge } from "./turn-credits";
+import type { MemberAuth } from "./tool-support";
+import { transcribeRecording, type VoiceTranscription } from "./voice-transcription";
 import { SCRATCH_WORKSPACE, shellQuote } from "./workspace";
-
-const DEFAULT_TRANSCRIBE_MODEL = "openai/gpt-4o-mini-transcribe";
 
 export const CHAT_FILE_LIMIT = 25 * 1024 * 1024;
 export const SLACK_FILE_LIMIT = 100 * 1024 * 1024;
@@ -28,7 +25,6 @@ function fileRecovery(directory: string) {
 export function sandboxFilePath(path: string, directory = "/workspace", team = false): string {
   const absolute = posix.resolve(directory, path);
   const roots = directory === SCRATCH_WORKSPACE ? [`${SCRATCH_WORKSPACE}/`, ...(team ? ["/workspace/", "/team/"] : [])]
-    : directory === "/workspace" ? ["/workspace/", `${SCRATCH_WORKSPACE}/`]
     : directory === "/team/workspace" ? ["/workspace/", "/team/"] : ["/workspace/", "/team/", "/member/", "/linked-member/", `${SCRATCH_WORKSPACE}/`];
   if (path.includes("\0") || !roots.some((root) => absolute.startsWith(root))) {
     throw new Error("Choose a file within the session workspace. " + fileRecovery(directory));
@@ -52,28 +48,7 @@ export function requireWhatsappFileThread(current: Parameters<typeof reminderCha
   return thread;
 }
 
-export type VoiceTranscription = {
-  text: string;
-  costMicrosUsd?: number;
-  modelId?: string;
-};
-
-async function transcribeVoice(audio: Uint8Array, signal?: AbortSignal): Promise<VoiceTranscription> {
-  const modelId = process.env.WAKA_TRANSCRIBE_MODEL?.trim() || DEFAULT_TRANSCRIBE_MODEL;
-  const result = await transcribe({
-    model: modelId,
-    audio,
-    maxRetries: 1,
-    abortSignal: AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])]),
-  });
-  return {
-    text: result.text.trim(),
-    costMicrosUsd: costMicros(Number(record(result.providerMetadata?.gateway)?.cost ?? 0), 1_000_000),
-    modelId,
-  };
-}
-
-async function readChatFile(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal, maxBytes = CHAT_FILE_LIMIT) {
+export async function readChatFile(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal, maxBytes = CHAT_FILE_LIMIT) {
   const stream = await sandbox.readFile({ path, signal });
   if (!stream) throw new Error("The file could not be found.");
   const reader = stream.getReader();
@@ -156,33 +131,9 @@ export async function saveWhatsappAttachment(input: {
   if (!mediaType?.startsWith("audio/")) return saved;
 
   await authorize();
-  if (billingEnabled()) {
-    const { available } = await readAvailableCredits(orgId);
-    if (available <= BigInt(0)) return { ...saved, transcriptionUnavailable: true };
-  }
-  let transcription: VoiceTranscription;
-  try {
-    const result = await (input.transcribe ?? transcribeVoice)(bytes, input.signal);
-    transcription = typeof result === "string" ? { text: result } : result;
-  } catch {
-    input.signal?.throwIfAborted();
-    return { ...saved, transcriptionUnavailable: true };
-  }
-  const costMicrosUsd = transcription.costMicrosUsd ?? 0;
-  if (billingEnabled() && costMicrosUsd > 0 && input.billing) {
-    await recordTurnCharge({
-      auth: input.billing.auth,
-      sessionId: input.billing.sessionId,
-      turnId: input.billing.turnId,
-      chargeId: "model:whatsapp-transcribe:" + input.billing.callId,
-      costMicrosUsd,
-      ...(transcription.modelId && {
-        model: { id: transcription.modelId, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
-      }),
-    });
-  }
-  input.signal?.throwIfAborted();
-  const transcript = transcription.text.trim();
-  if (transcript) return { ...saved, transcript };
-  return { ...saved, transcriptionUnavailable: true };
+  const { text } = await transcribeRecording({
+    bytes, orgId, signal: input.signal, transcribe: input.transcribe,
+    billing: input.billing && { ...input.billing, chargeId: "model:whatsapp-transcribe:" + input.billing.callId },
+  });
+  return text ? { ...saved, transcript: text } : { ...saved, transcriptionUnavailable: true };
 }

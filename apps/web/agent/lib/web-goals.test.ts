@@ -11,20 +11,20 @@ import { and, eq, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
-import { goalAccountsNotice, goalPlan } from "../../lib/goal-plan";
+import { goalAccountsNotice, goalPlan } from "@waka/protocol/goal-plan";
 import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
-import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
+import { changeGoalForMember, getGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
 import { listWaitingApprovals, saveWaitingApproval } from "../../lib/waiting-approvals";
-import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-chat";
+import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "@waka/protocol/web-chat";
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
 import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { shareChatFile } from "../../lib/api/chat-file";
 import { chatUploadKey, chatUploadUrl, parseChatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_PART_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_PART_BYTES } from "@waka/protocol/chat-upload-limits";
 import { approvalCard } from "./approval-fixture";
 import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
@@ -41,6 +41,7 @@ import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
+import otherChats from "../tools/other_chats";
 import { userSettings } from "../tools/user_settings";
 import { dispatchDueReminders } from "./scheduled-run";
 import { recordTurnCharge } from "./turn-credits";
@@ -174,7 +175,7 @@ test("a goal keeps 500 messages across idle months, then 90 days after closing, 
 test("waiting starts once per question or approval, recent presence suppresses mail, and a result links to its page", async t => {
   const { actor, orgId, memberId, userId, threadId, history, emails, start } = await fixture(t);
   const { id } = await start();
-  const current = memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: threadId });
+  const current = memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: threadId, webMessageId: "later" });
   const ctx = { session: { auth: { current } } } as unknown as ToolContext;
   const update = (waitingFor?: string) => goal.execute({ action: "update", plan: [{ step: "Count", done: false }], progress: "Counting", waitingFor }, ctx);
   await update("How many?");
@@ -192,6 +193,9 @@ test("waiting starts once per question or approval, recent presence suppresses m
   await update();
   await update("What day?");
   await goal.execute({ action: "finish", result: "Ready" }, ctx);
+  const messages = await history();
+  assert.deepEqual(messages.map((m: { id: string }) => m.id), [webReplyPrefix("later") + id + ":result"]);
+  assert.equal(messages[0].parts[0].text, "Ready");
   assert.equal(emails.length, 3);
   assert.notEqual(emails[0].subject, emails[2].subject);
   for (const mail of emails) {
@@ -209,10 +213,12 @@ test("the page reads the plan card of the main chat in every language, and the g
     status: "active", connectedByUserId: userId,
   }).returning();
   const context = (thread: string, attributes = {}) => ({ session: { id: "session", auth: { current: memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: thread, ...attributes }) } } });
-  const main = webThreadId(memberId);
+  // A goal also starts from a conversation about a job.
+  const job = webThreadId(memberId, randomUUID().replaceAll("-", "").slice(0, 24));
   const proposal = { title: "Orders", doneWhen: "Both counts match", plan: ["Count", "Count again"], capCredits: 300 };
   const plan = { title: "Orders", doneWhen: proposal.doneWhen, steps: proposal.plan, cap: 300 };
-  for (const locale of LOCALES) {
+  for (const [i, locale] of LOCALES.entries()) {
+    const main = i % 2 ? job : webThreadId(memberId);
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
     const plain = approvalCard(goal, { action: "start", ...proposal }, context(main));
     assert.equal(await plain.request(), "user-approval");
@@ -233,6 +239,8 @@ test("the page reads the plan card of the main chat in every language, and the g
     const row = await db.query.reminder.findFirst({ where: { id: String(path).replace("/goals/", "") }, with: { chat: true } });
     assert.equal(row?.capMicros, BigInt(creditsToMicros(2500, "0.0025")));
     assert.match(parseWebThreadId(row!.chat!.channelId)?.conversation ?? "", /^goal-/);
+    const { goals } = await approvalCard(goal, { action: "read" }, context(main)).execute() as { goals: { path: string }[] };
+    assert.ok(goals.some((unfinished) => unfinished.path === path));
     // Only the card that starts a goal offers this.
     const change = approvalCard(goal, { action: "cap", capCredits: 3000 }, context(row!.chat!.channelId));
     assert.equal(await change.request(), "user-approval");
@@ -629,6 +637,28 @@ test("a colleague's words end a question of the owner's own turn, and leave its 
   assert.deepEqual([sessionId, answer, auth.principalId], [f.sessionId, { interactionId: "own", text: COLLEAGUE_FIRST }, f.userId]);
 });
 
+test("a web message signs the picked model, for the owner and a colleague, and nothing else does", async t => {
+  const f = await sharing(t);
+  const signed = () => f.inbox.at(-1)!.auth.attributes.webModelCommand;
+  await f.post("Compare the offers", { modelTier: "smart" });
+  assert.equal(signed(), "deep");
+  for (const modelTier of ["deep", "SMART", "anthropic/claude-opus-5.6", ["smart"], true, { smart: true }]) {
+    await f.post("Compare the offers", { modelTier, webModelCommand: "deep" });
+    assert.equal(signed(), undefined, JSON.stringify(modelTier));
+  }
+  await f.post("Compare the offers");
+  assert.equal(signed(), undefined);
+  // A click answers a card. It goes on with the turn that asked, on that turn's model.
+  const { interactionId } = await f.asks(randomUUID(), false);
+  const before = f.inbox.length;
+  await f.post(clickMessage(interactionId, "Approve"), { answer: { interactionId, optionId: "approve" }, modelTier: "smart" });
+  assert.deepEqual([f.inbox.length, signed()], [before + 1, undefined]);
+  await f.people(f.joined);
+  f.as(f.guest);
+  assert.equal((await f.post("Compare the offers", { modelTier: "smart" })).status, 200);
+  assert.equal(signed(), "deep");
+});
+
 test("another channel can send a message into a goal conversation only as its owner", async t => {
   const f = await sharing(t), { orgId, userId, actor, threadId, web, joined, guest } = f;
   await f.people(joined);
@@ -698,8 +728,15 @@ test("the same goal session loses private memory and mounts for every speaker an
   const wake = jobs[0].auth;
   assert.ok(await goalMayRun({ current: wake }));
   const { dynamicEvaluate } = eve("#dynamic/definition.js");
+  process.env.WAKA_FLAG_NATIVE_CLIENT = orgId;
+  const offered = async (current: Input["auth"]) => (await dynamicEvaluate(otherChats)(ctx(current)))?.read_other_chat;
+  const reads = await offered(initiator);
+  assert.ok(reads);
   for (const current of [inbox[1].auth, inbox[2].auth, wake]) {
     const auth = { current, initiator };
+    // What a member wrote in another app is not read out to the others.
+    assert.equal(await offered(current), undefined);
+    await assert.rejects(async () => reads.execute({}, ctx(current)), /only in the person's own Waka chat/);
     const time = await dynamicEvaluate(localTime)({ session: { auth }, turn: { id: "turn" }, now: new Date(), memo: async (_: unknown, run: () => unknown) => run() });
     if (current !== wake) assert.match(time?.content ?? "", /current local time is/);
     assert.partialDeepStrictEqual(await runtimeCapabilities(auth, new AbortController().signal), { channel: "web", audience: "private" });
@@ -1399,4 +1436,84 @@ test("a goal's people open every file its history shows, also from before they j
   assert.equal(await (await get(attached.url + here)).text(), "private edit");
   f.as(guest);
   assert.equal((await get(attached.url + here)).status, 404);
+});
+
+for (const reschedule of [false, true]) test("goal page approval works in its own turn, next check " + (reschedule ? "tomorrow" : "by default"), async t => {
+  const { orgId, userId, memberId, threadId } = await fixture(t);
+  process.env.WAKA_FLAG_WEB_GOALS = "1";
+  const current = memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: threadId });
+  const to = t.mock.fn(() => ({ send: async () => {} }));
+  const ctx = { session: { id: "session", turn: { id: "turn" }, auth: { current } }, to };
+  const card = approvalCard(goal, { action: "start", title: "Orders", doneWhen: "Count orders", plan: ["Count"], capCredits: 300 }, ctx);
+  await card.approve();
+  process.env.WAKA_TURN_MINUTES_LIMIT = reschedule ? "90" : "";
+  const before = Date.now();
+  const started = await card.execute();
+  const after = Date.now();
+  const id = String(started.id);
+  const due = Date.parse(String(started.nextRunAt));
+  let checks = 0;
+  const tick = (at: number) => dispatchDueReminders(async () => { checks++; }, new Date(at), { reminderIds: [id] });
+  await tick(after + (reschedule ? 90 : 25) * 60_000);
+  assert.equal(checks, 0, "the default check must not queue during the approval turn");
+  const page = () => getGoalForMember({ organizationId: orgId, userId, role: "member" }, id);
+  assert.equal((await page())?.nextCheckAt, started.nextRunAt);
+  if (reschedule) {
+    const tomorrow = new Date(Math.ceil(after / 60_000) * 60_000 + 86_400_000);
+    await approvalCard(goal, { action: "check", at: tomorrow.toISOString() }, ctx).unapproved();
+    assert.equal((await page())?.nextCheckAt, tomorrow.toISOString());
+    await tick(+tomorrow - 60_000);
+    assert.equal(checks, 0);
+    await tick(+tomorrow);
+  } else {
+    // Simulate an interruption immediately after creation. No settlement hook runs.
+    const slot = (ms: number) => Math.ceil((ms + 3600_000) / 60_000) * 60_000;
+    assert.ok(due >= slot(before) && due <= slot(after) && due % 60_000 === 0, "fallback is one hour ahead rounded up");
+    await tick(due - 1);
+    assert.equal(checks, 0);
+    await tick(due);
+  }
+  assert.equal(to.mock.callCount(), 0, "approval must not queue a second turn");
+  assert.equal(checks, 1);
+  assert.match(String(started.nextStep), /first step now/);
+});
+
+for (const entry of ["main chat", "unavailable channel"] as const) test("first web check after approval from " + entry, async t => {
+  const { orgId, userId, memberId } = await fixture(t);
+  process.env.WAKA_FLAG_WEB_GOALS = "1";
+  const current = memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: webThreadId(memberId) });
+  const warn = t.mock.method(console, "warn", () => {});
+  const starts: Date[] = [];
+  const deliveries: unknown[] = [];
+  const card = approvalCard(goal, { action: "start", title: "Orders", doneWhen: "Count orders", plan: ["Count"], capCredits: 300 }, {
+    session: { id: "session", turn: { id: "turn" }, auth: { current } },
+    to(_channel: unknown, target: { threadId: string }) {
+      if (entry === "unavailable channel") throw new TypeError("private channel details");
+      return { async send(_text: string, options: { auth: { attributes: Record<string, string> }; turnPolicy: string; idempotencyKey: string }) {
+        const { webThreadId, scheduledOccurrenceId } = options.auth.attributes;
+        starts.push(new Date());
+        deliveries.push([target.threadId, webThreadId, options.turnPolicy, options.idempotencyKey, scheduledOccurrenceId]);
+      } };
+    },
+  });
+  assert.equal(await card.request(), "user-approval");
+  const approved = new Date();
+  assert.equal((await card.answer()).status, "allowed");
+  const { id } = await card.execute();
+  const row = await db.query.reminder.findFirst({ where: { id: String(id) } });
+  assert.ok(row);
+  t.diagnostic(`${entry} approved=${approved.toISOString()} due=${row.localStart?.toISOString()} firstDispatch=${starts[0]?.toISOString() ?? "none"}`);
+  assert.equal(starts.length, entry === "unavailable channel" ? 0 : 1);
+  if (entry === "unavailable channel") {
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [["Could not start the first web goal check immediately.", { errorType: "TypeError" }]]);
+  }
+  if (starts.length) {
+    assert.ok(+starts[0] - +approved < 10_000);
+    const chat = await db.query.chat.findFirst({ where: { id: row.chatId! } });
+    const occurrence = await db.query.reminderOccurrence.findFirst({ where: { reminderId: row.id } });
+    assert.ok(chat && occurrence);
+    assert.deepEqual(deliveries, [[chat.channelId, chat.channelId, "queue", occurrence.id, occurrence.id]]);
+  }
+  await dispatchDueReminders(async () => { starts.push(new Date()); }, new Date(), { reminderIds: [row.id] });
+  assert.equal(starts.length, 1, "the next tick picks up only a missed start");
 });

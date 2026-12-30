@@ -8,12 +8,10 @@ import {
   DocError,
   databaseSecret,
   db,
-  deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
-  deletePrefixObjects,
   deleteUserDatabaseRecords,
-  eveMemoryObjectKey,
-  formerTeamGoalChats,
+  fileScopePrefix,
+  formerTeamIds,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   tables,
@@ -21,7 +19,6 @@ import {
   withDeletionLock,
   withDeletionLocks,
   type BlobStore,
-  type EveMemorySlot,
 } from "@waka/db";
 import { OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
 import { verifyPassword } from "better-auth/crypto";
@@ -33,8 +30,10 @@ import { clearStoppedRuns } from "../stopped-runs";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { clearMemberSlackReviews, clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
 import { clearSlackThreadCache } from "../../agent/lib/slack-thread-cache";
+import { appleRevocation } from "../auth/apple";
 import { getAuth } from "../auth/auth";
 import { sendNotice } from "../notification-emails";
+import { withPlaidProject } from "../plaid/connector";
 import { sendDeletionCodeEmail } from "../auth/deletion-code-email";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail } from "../auth/placeholder-email";
 import { resolveRequestUserId } from "../auth/session-user";
@@ -46,8 +45,7 @@ import { emailSenderFromEnv, hasResendKey, type EmailSender } from "../email";
 import { emailLocale, requestLocale, type Locale } from "../locale";
 import { invalidateSlackConnections } from "../slack-connection";
 import { removeTeamSites, syncTeamSites } from "./sites";
-import { workspaceBlobStore } from "./blob-runtime";
-import { conversationFilePrefix } from "./chat-file";
+import { flushPrivateStorageCleanup, workspaceBlobStore } from "./blob-runtime";
 import { memberUploadPartsPrefix } from "./chat-upload";
 import { isOrgAdminRole } from "./org-role";
 import { uninstallSlack } from "./slack-oauth";
@@ -189,7 +187,7 @@ function resolveProjectClient(): DeletionProjectClient | null {
   if (testDeps && "projectClient" in testDeps) return testDeps.projectClient ?? null;
   const config = oomolProjectConfigFromEnv();
   if (!config) return null;
-  return new OomolProjectClient(config);
+  return withPlaidProject(new OomolProjectClient(config));
 }
 
 async function resolveEmailSender(): Promise<EmailSender | null> {
@@ -758,10 +756,6 @@ async function drainConnectorRevocationsForSubjects(remoteUserIds: readonly stri
   return drained;
 }
 
-function resolveMemoryKey(slot: EveMemorySlot, scope: readonly string[]): string {
-  return eveMemoryObjectKey(slot, scope);
-}
-
 // Called after confirmation while the same advisory lock as first Checkout is held.
 async function closeBillingForDeletion(orgId: string): Promise<DeletionResult> {
   const org = await db.query.organization.findFirst({ where: { id: orgId }, columns: { stripeCustomerId: true } });
@@ -796,51 +790,34 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
     await uninstall(snapshot.slackConnection.botTokenSealed).catch(() => {});
   }
 
-  // Step 4: Sweep object storage ({orgId}/) and 4-layer Eve memory (_eve-memory/v1/).
-  const blobs = resolveBlobStore();
-  if (blobs) {
-    const objects = blobs.objects();
-    try {
-      await deletePrefixObjects(objects, `${orgId}/`);
-    } catch {
-      console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "org_prefix", orgId }));
-    }
-    try {
-      const memKeys = collectOrgMemoryKeys({
-        orgId,
-        memberIds: snapshot.members.map((m) => m.id),
-        slackTeamIds: snapshot.slackTeamIds,
-        slackChannelIds: snapshot.slackCacheChannelIds,
-        reminders: snapshot.reminders,
-        chats: snapshot.chats,
-      }, resolveMemoryKey);
-      await deleteObjectKeys(objects, memKeys);
-    } catch {
-      console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "org_memory", orgId }));
-    }
-  }
-
   await db.execute(sql`DELETE FROM chat_state_cache WHERE
+    (key_prefix IN ('plugin-update-preview', 'plugin-update-check') AND starts_with(cache_key, ${orgId + ":"})) OR
     (key_prefix = 'skill-refine:' AND cache_key = ${orgId}) OR
     (key_prefix = 'skill-refine-file:' AND split_part(cache_key, ':', 1) = ${orgId})`);
 
-  // Step 5: Delete DB records atomically (cascades + connection_revoke trigger + org-exclusive channel-only users).
+  // Keep the storage targets with the deletion, so a failed sweep or interrupted request can be retried.
   const memberIds = snapshot.members.map((m) => m.id);
-  const res = await deleteOrganizationDatabaseRecords(orgId, {
+  const res = await deleteOrganizationDatabaseRecords(snapshot.id, {
     memberIds,
     waUserIds: snapshot.waUserIds,
     slackPlaceholderUserIds: snapshot.slackPlaceholderUserIds,
+    storageCleanup: {
+      prefixes: [`${snapshot.id}/`],
+      memoryKeys: collectOrgMemoryKeys({
+        orgId: snapshot.id,
+        memberIds,
+        slackTeamIds: snapshot.slackTeamIds,
+        slackChannelIds: snapshot.slackCacheChannelIds,
+        reminders: snapshot.reminders,
+        webhooks: snapshot.webhooks,
+        chats: snapshot.chats,
+      }),
+    },
   });
+  await flushPrivateStorageCleanup(res.storageCleanupIds, resolveBlobStore());
 
   // Best-effort drain of OOMOL revocations enqueued by the connection DELETE trigger.
   await drainConnectorRevocationsForSubjects([orgId, ...memberIds]).catch(() => {});
-
-  // Final post-DB S3 prefix sweep so any concurrent in-flight writer cannot leave orphan objects behind.
-  if (blobs) {
-    await deletePrefixObjects(blobs.objects(), `${orgId}/`).catch(() => {
-      console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "org_prefix_final", orgId }));
-    });
-  }
   return res;
 }
 
@@ -1068,38 +1045,13 @@ export async function deleteAccountForUser(input: {
       });
       for (const member of remainingMemberships) await syncTeamSites(member.organizationId, db, user.id);
       for (const member of remainingMemberships) await detachMemberApps(member.organizationId, [{ id: member.id, userId: user.id }]);
-      const keptSnapshots = await Promise.all(
-        remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
-      );
+      // Leaving a team keeps the private data in it, so clean up those teams too. The two steps above already ran on leaving.
+      const keptSnapshots = await Promise.all([
+        ...remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
+        ...(await formerTeamIds(user.id, user.email)).map((organizationId) => loadKeptMemberCleanupSnapshot(organizationId, null, user.id)),
+      ]);
       // Doc deletion checks the creator's live membership, so discard pending reviews before removing the user.
       for (const snap of keptSnapshots) await clearMemberSlackReviews(snap.organizationId, user.id);
-      const blobs = resolveBlobStore();
-      if (blobs) {
-        const objects = blobs.objects();
-        for (const snap of keptSnapshots) {
-          try {
-            await deletePrefixObjects(objects, `${snap.organizationId}/member/${user.id}/`);
-          } catch {
-            console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "member_prefix", orgId: snap.organizationId, userId: user.id }));
-          }
-          try {
-            await deletePrefixObjects(objects, memberUploadPartsPrefix(snap.organizationId, user.id));
-          } catch {
-            console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "member_uploads_prefix", orgId: snap.organizationId, userId: user.id }));
-          }
-          try {
-            const memKeys = collectMemberMemoryKeys({
-              orgId: snap.organizationId,
-              memberId: snap.memberId,
-              personalReminders: snap.personalReminders,
-              chats: snap.chats,
-            }, resolveMemoryKey);
-            await deleteObjectKeys(objects, memKeys);
-          } catch {
-            console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "member_memory", orgId: snap.organizationId, userId: user.id }));
-          }
-        }
-      }
 
       // Optional hook (e.g., signOut to gather Better Auth Set-Cookie clear headers) right before deleting user.
       if (input.beforeFinalDelete) {
@@ -1109,7 +1061,7 @@ export async function deleteAccountForUser(input: {
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'skill-refine-file:'
         AND split_part(cache_key, ':', 2) = 'user' AND split_part(cache_key, ':', 3) = ${user.id}`);
 
-      await clearWaitingApprovals({ userId: user.id });
+      const sessionIds = await clearWaitingApprovals({ userId: user.id });
       await clearStoppedRuns({ userId: user.id });
       await clearStoppedRequests({ userId: user.id });
 
@@ -1120,51 +1072,40 @@ export async function deleteAccountForUser(input: {
           ...keptSnapshots.map((s) => s.waUserId).filter((id): id is string => Boolean(id)),
         ]),
       ];
-      const formerGoals = await formerTeamGoalChats(user.id);
-      await deleteUserDatabaseRecords({
+      const revokeApple = await appleRevocation(user.id);
+      const { storageCleanupIds } = await deleteUserDatabaseRecords({
         userId: user.id,
         email: user.email,
-        keptMemberships: keptSnapshots.map((s) => ({
-          organizationId: s.organizationId,
-          memberId: s.memberId,
-          waUserId: s.waUserId,
-        })),
+        keptMemberships: keptSnapshots,
         waUserIds,
+        sessionIds,
+        storageCleanup: {
+          prefixes: keptSnapshots.flatMap(({ organizationId }) => [
+            fileScopePrefix({ kind: "user", organizationId, userId: user.id }),
+            memberUploadPartsPrefix(organizationId, user.id),
+          ]),
+          memoryKeys: keptSnapshots.flatMap((snap) => collectMemberMemoryKeys({
+            orgId: snap.organizationId,
+            memberIds: snap.memberIds,
+            personalReminders: snap.personalReminders,
+            webhooks: snap.webhooks,
+            chats: snap.chats,
+          })),
+        },
       });
+      await flushPrivateStorageCleanup(storageCleanupIds, resolveBlobStore());
+
+      await revokeApple();
 
       // Also block the Slack accounts behind this email in the teams the account leaves (best effort, after commit).
-      for (const snap of keptSnapshots) {
+      for (const snap of keptSnapshots.filter(({ left }) => !left)) {
         await setSlackAccountBlock(snap.organizationId, user.email.toLowerCase(), true).catch(() => {
           console.error(JSON.stringify({ event: "waka.slack_block.failed", orgId: snap.organizationId }));
         });
       }
 
       // Best-effort drain of personal OOMOL revocations enqueued by connection DELETE trigger.
-      await drainConnectorRevocationsForSubjects(keptSnapshots.map((s) => s.memberId)).catch(() => {});
-
-      // Final post-DB S3 sweep for kept org member prefixes and staging uploads.
-      if (blobs) {
-        const objects = blobs.objects();
-        for (const snap of keptSnapshots) {
-          await deletePrefixObjects(objects, `${snap.organizationId}/member/${user.id}/`).catch(() => {
-            console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "member_prefix_final", orgId: snap.organizationId, userId: user.id }));
-          });
-          for (const chat of snap.chats) {
-            if (chat.platform !== "web" || chat.threadRootId !== snap.memberId) continue;
-            await deletePrefixObjects(objects, conversationFilePrefix(snap.organizationId, chat.id)).catch(() => {
-              console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "chat_files", orgId: snap.organizationId }));
-            });
-          }
-          await deletePrefixObjects(objects, memberUploadPartsPrefix(snap.organizationId, user.id)).catch(() => {
-            console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "member_uploads_prefix_final", orgId: snap.organizationId, userId: user.id }));
-          });
-        }
-        for (const { organizationId: orgId, chatId } of formerGoals) {
-          await deletePrefixObjects(objects, conversationFilePrefix(orgId, chatId)).catch(() => {
-            console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "chat_files", orgId }));
-          });
-        }
-      }
+      await drainConnectorRevocationsForSubjects(keptSnapshots.flatMap((s) => s.memberIds)).catch(() => {});
 
       await sendNotice(user, { kind: "account_deleted" });
       return { ok: true, deletedUserId: user.id, deletedOrgIds };

@@ -33,7 +33,7 @@ export default defineEval<typeof config>({
           const add = Set.prototype.add;
           try {
             Set.prototype.add = function (value) {
-              if (value === event.event_id && new Error().stack?.includes("markEventHandled")) {
+              if (value === `${event.api_app_id}:${event.event_id}` && new Error().stack?.includes("markEventHandled")) {
                 marker = { evict: () => this.delete(value), present: () => this.has(value) };
               }
               return add.call(this, value);

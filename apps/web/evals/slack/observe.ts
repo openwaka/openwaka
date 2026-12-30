@@ -58,6 +58,11 @@ export async function observeResponse(response: Response, call: Model, start: nu
   call.ms = Date.now() - start;
 }
 
+/** The model that the live calls asked for, not the configured one. Several are joined, so that a mix is never taken for one model. */
+export function usedModel(calls: Model[]) {
+  return [...new Set(calls.filter(call => call.live).map(call => call.modelId))].sort().join(" + ") || null;
+}
+
 export function usage(calls: Model[]) {
   return calls.map(call => {
     const end = call.output.find(part => part.type === "finish");

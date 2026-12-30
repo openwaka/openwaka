@@ -60,6 +60,14 @@ describe("Microsoft callback errors", () => {
   });
 });
 
+describe("Apple callback errors", () => {
+  it("shares the not-linked copy and uses the Apple message otherwise", () => {
+    assert.equal(callbackProvider("apple"), "apple");
+    assert.equal(mapGoogleCallbackError("account_not_linked", "apple"), "loginErrorAccountNotLinked");
+    for (const code of ["user_cancelled_authorize", "email_not_found"]) assert.equal(mapGoogleCallbackError(code, "apple"), "loginErrorApple");
+  });
+});
+
 describe("Cancelling at Microsoft", () => {
   it("recognizes a declined sign-in or consent page", () => {
     assert.equal(microsoftCancelled("access_denied", null), true);

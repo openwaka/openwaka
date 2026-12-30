@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="566" viewBox="0 0 1000 566" role="img" aria-labelledby="title desc">
-<title id="title">OpenWaka · 6,000+ 外部数据 API</title>
+<title id="title">Setall · 6,000+ 外部数据 API</title>
 <desc id="desc">对比耐克和阿迪达斯的产品价格、广告优惠和买家评价。 电商 — Amazon, Walmart, Keepa, Shopee；评分与应用商店 — App Store, PeerSpot, Google Play, Aptoide；广告与达人 — Meta Ad Library, Foreplay, TikTok Ad Library, influencers.club；社媒 — Reddit, LinkedIn, YouTube, Instagram；搜索与 SEO — Semrush, Google Search, Ahrefs, SerpApi；调研与网页 — Parallel, Brave, Firecrawl, You.com；公司与联系人 — Apollo, Hunter, PredictLeads, Lusha；招聘 — Greenhouse, Glassdoor, Workable, Ashby；金融市场 — SEC EDGAR, Twelve Data, Fiscal.ai, World Bank；公共数据 — US Census, OpenStreetMap, Google Maps, Open-Meteo；出行 — Google Flights, Tripadvisor, Booking.com, Agoda；智能体工具 — Deepgram, Mathpix, PDF.co, Fish Audio</desc>
 <defs>
   <linearGradient id="bg" x1="0" x2="1" y1="0" y2="0.3">
@@ -111,7 +111,7 @@
   <g transform="translate(23 125) scale(.78)" fill="none" stroke="#1029D6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 1h13q4 0 4 4v7q0 4-4 4H9l-7 5v-5q-1 0-1-4V5q0-4 3-4Z"/><path d="M6 7h10M6 11h6"/>
   </g>
-  <text x="47" y="139" fill="#1029D6" font-size="16.5" font-weight="500">@Waka</text>
+  <text x="47" y="139" fill="#1029D6" font-size="16.5" font-weight="500">@Setall</text>
   <text x="23" y="169" font-size="17.5" font-weight="400" fill="#1d2941">对比耐克和阿迪达斯的</text>
   <text x="23" y="195" font-size="17.5" font-weight="400" fill="#1d2941">产品价格、广告优惠</text>
   <text x="23" y="221" font-size="17.5" font-weight="400" fill="#1d2941">和买家评价。</text>

@@ -8,7 +8,7 @@ import { after, test, type TestContext } from "node:test";
 
 import { disconnectServiceAccount, serviceSignInState, startServiceSignIn } from "../../lib/api/service-connect";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
-import { connectedAccountOf } from "../../lib/web-chat";
+import { connectedAccountOf } from "@waka/protocol/web-chat";
 import slack from "../channels/slack";
 import { adsTools } from "../integrations/ads";
 import { socialTools } from "../integrations/social";
@@ -16,7 +16,7 @@ import { resetAisaCachesForTests } from "./aisa-api";
 import { checkAisaSignIns } from "./aisa-sign-in";
 import { slackWorkspace } from "./slack-room-fixture";
 import { teamAccountAccess, teamAccountActor } from "./team-account-access";
-import { sendAccountNotices } from "./team-account-connect";
+import { sendAccountNotices } from "./team-account-notices";
 import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth } from "./whatsapp-auth";
 

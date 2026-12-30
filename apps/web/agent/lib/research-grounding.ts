@@ -852,7 +852,7 @@ export const researchGrounding = defineHarness({
   async toolResult(ctx, below) {
     const output = await below();
     const sessionCalls = safeSessionCalls(ctx.view);
-    const history = Array.isArray(ctx.history) ? ctx.history : [];
+    const history = await ctx.getHistory();
     if (ctx.toolName === "write_file" || ctx.toolName === "edit_file") {
       const writtenPath = filePathFromInput(findCallInput(ctx.callId, sessionCalls, history));
       if (writtenPath) recordWrittenPath(writtenPath);
@@ -875,11 +875,12 @@ export const researchGrounding = defineHarness({
     if (ctx.purpose !== "turn") return request;
 
     const turnCalls = ctx.turn ? safeSessionCalls(ctx.view, { turnId: ctx.turn.id }) : [];
-    const researchedNow = hasResearchInCurrentTurn(turnCalls, ctx.history);
+    const history = await ctx.getHistory();
+    const researchedNow = hasResearchInCurrentTurn(turnCalls, history);
     if (researchedNow) {
       const evidence = collectSessionEvidence({
         calls: safeSessionCalls(ctx.view),
-        messages: ctx.history,
+        messages: history,
       });
       recordSeenEvidence(evidence.evidenceText, true);
 

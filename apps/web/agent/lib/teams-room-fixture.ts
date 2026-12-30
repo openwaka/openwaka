@@ -35,7 +35,7 @@ export async function teamsWorkspace(t: TestContext) {
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname === "login.microsoftonline.com" && state.mode === "no token") return new Response(null, { status: 503 });
-    if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", token_type: "Bearer", expires_in: 3600 });
     if (url.hostname !== "smba.trafficmanager.net") return fetch(input, init);
     if (url.pathname.includes("/activities")) {
       const activity = JSON.parse(String(init?.body));

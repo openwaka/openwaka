@@ -6,8 +6,9 @@ import type { CustomOAuthClient } from "@waka/connector-client";
 import type { ActivityChange, ActivitySource } from "../activity";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { ServiceSource } from "../integration-platforms";
+import type { Locale } from "../locale";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
-import type { DocAccessRequest } from "../web-chat";
+import type { DocAccessRequest } from "@waka/protocol/web-chat";
 import type { UsageRange } from "../billing-model";
 import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
@@ -88,8 +89,8 @@ export function fetchEventHandlers(orgId: string) {
 }
 
 /** Where an event automation can send its results. Slow for a team with many Slack channels. */
-export function fetchEventDestinations(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
+export function fetchEventDestinations(orgId: string, view: "destinations" | "teams" = "destinations") {
+  return getJson(`/api/orgs/${orgId}/event-triggers?view=${view}`);
 }
 
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
@@ -108,6 +109,10 @@ export function fetchOrgActivity(orgId: string) {
 export function fetchActivityHistory(orgId: string, source: ActivitySource | null, before: string | null) {
   const query = new URLSearchParams({ ...(source ? { source } : {}), ...(before ? { before } : {}) });
   return getJson(`/api/orgs/${orgId}/activity/history${query.size ? `?${query}` : ""}`);
+}
+
+export function fetchActivityRequests(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/activity/requests`);
 }
 
 export function changeActivity(orgId: string, id: string, change: ActivityChange) {
@@ -179,6 +184,35 @@ export function startTelegramLink(orgId: string) { return sendJson(`/api/orgs/${
 export function readImessageLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/imessage`); }
 export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/imessage`, "POST"); }
 
+/** Email for the caller in this team. `defaultOrgId` is null until they choose which team their emails go to. */
+export type EmailChannel = {
+  configured: boolean; enabled: boolean; address: string | null; senderEmail: string; emailVerified: boolean;
+  pending: { token: string; subject: string; preview: string; attachments: number; receivedAt: string; expiresAt: string }[];
+  defaultOrgId: string | null; eligibleOrgs: { orgId: string; orgName: string }[];
+};
+
+export function readEmailChannel(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/email`) as Promise<{ status: number; body: EmailChannel & { error?: unknown } }>;
+}
+
+export function updateDefaultEmailOrg(orgId: string, defaultOrgId: string) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/email`, "PUT", { defaultOrgId });
+}
+
+/** One approval Waka asked for by email. Only the person it asked can read or answer it. */
+export type EmailApproval = {
+  status: "pending" | "settled"; outcome: string | null; prompt: string; batchSize: number | null; locale: Locale;
+  options: { id: string; label: string }[];
+};
+
+export function readEmailApproval(token: string) {
+  return getJson(`/api/approvals/${encodeURIComponent(token)}`) as Promise<{ status: number; body: EmailApproval & { error?: unknown } }>;
+}
+
+export function answerEmailApproval(token: string, optionId: "approve" | "deny") {
+  return sendJson("/eve/v1/email/approvals", "POST", { token, optionId });
+}
+
 export function readTeamsConnection(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
 }
@@ -208,10 +242,6 @@ export function disconnectTeamsConnection(orgId: string, connectionId: string) {
 }
 
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
-
-export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {
-  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
-}
 
 export function readPublicSlackChannels(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`);
@@ -330,6 +360,14 @@ export async function disconnectConnectorAccount(orgId: string, service: string,
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "DELETE");
 }
 
+export function comparePluginSource(orgId: string, form: FormData, confirm = false) {
+  return send("/api/orgs/" + orgId + "/plugins/updates", { method: confirm ? "PUT" : "POST", body: form });
+}
+
+export function inspectPluginSource(orgId: string, form: FormData, install = false) {
+  return send("/api/orgs/" + orgId + "/plugins" + (install ? "" : "/preview"), { method: "POST", body: form });
+}
+
 /** Custom team MCP. Credentials are write-only: the list exposes only the auth type and header names. */
 export async function fetchMcpServers(orgId: string) {
   return getJson(`/api/orgs/${orgId}/mcp-servers`);
@@ -350,6 +388,15 @@ export async function fetchBrowserSignIns(orgId: string) {
 
 export async function removeBrowserSignIn(orgId: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/browser-sign-ins/${encodeURIComponent(id)}`, "DELETE");
+}
+
+export async function fetchDevices() {
+  return getJson("/api/me/devices");
+}
+
+/** Signs out one device of the signed-in person, or without an id every other one. */
+export async function signOutDevices(id?: string) {
+  return sendJson(id === undefined ? "/api/me/devices" : `/api/me/devices/${encodeURIComponent(id)}`, "DELETE");
 }
 
 export async function deleteMcpServerRequest(orgId: string, id: string) {

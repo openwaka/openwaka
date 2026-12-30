@@ -35,14 +35,14 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 - To change who can use your account, open it and choose an option under **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Waka in a direct chat to add them. For **Whole team**, confirm with **Share with whole team**. You and team admins can change it.
 - An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in a direct chat, ends your access.
 - If several accounts match and the choice matters, Waka asks which to use.
-- Direct chats support all three types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. With **Team accounts in Slack channels** off, only your unshared private accounts work. Enabled [Slack Connect](channel-slack.md) rooms require that setting and **External** team accounts. Unverified rooms have no access.
+- Direct chats support all three types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. Enabled [Slack Connect](channel-slack.md) rooms allow only **External** team accounts. Unverified rooms have no access.
 - In Integrations, rename, reconnect or disconnect an account. In chat, rename up to 20 per service, or disconnect one and approve. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.
 
-Check the service name in Integrations. Reconnect accounts you manage there or in chat. For other accounts, Waka names who can and links to the page. A single expired account keeps its name and access unless you ask for another. Choose if several expired. Finish sign-in within an hour. If only some items of a request need an account that isn't connected, Waka delivers the others first and then offers to connect it.
+Check the name in Integrations. Reconnect accounts you manage there or in chat. For others, Waka names who can and links there. One expired account keeps its name and access unless you ask for another. Choose if several expired. Sign in within an hour. Waka finishes work it can do before offering to connect a missing account. [Old chat connections](old-chat-connections.md) cannot be renewed or added back. Chat apps cannot restore them.
 
 Waka may ask for details, such as a project ID. If a permission is missing, Waka sends you a link to sign in again with it, or names who can. If it is still missing, an admin enables it for the team's sign-in app in service settings. Then add the account again.
 
-In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who would get access. They can see what you can, for example in [SharePoint](sharepoint.md).
+In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who gets access. They see everything in it, even sign-in codes in a mailbox or all your [SharePoint](sharepoint.md) sites.
 
 ## Limits and boundaries
 

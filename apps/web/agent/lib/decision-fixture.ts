@@ -8,7 +8,7 @@ import { heardState, replay, type Heard } from "./heard";
 export function scriptedDecisions(t: TestContext, userId: string) {
   process.env.AI_GATEWAY_API_KEY = "fixture";
   const states: string[] = [], questions: unknown[] = [], logs: Record<string, unknown>[] = [];
-  const model = { asked: 0.65, permanent: 0.5, outward: 0.5, error: false, timeout: false };
+  const model = { asked: 0.65, permanent: 0.5, outward: 0.5, readOnly: 0, error: false, timeout: false };
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     if (!String(input).endsWith("/decision-model")) return fetch(input, init);
@@ -18,7 +18,11 @@ export function scriptedDecisions(t: TestContext, userId: string) {
     states.push(body.stateParts[0].text);
     questions.push([request.headers.get("ai-model-id"), body.questions]);
     if (model.error) return Response.json({ error: { message: "Unavailable" } }, { status: 503 });
-    if (model.timeout) return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason)));
+    if (model.timeout) {
+      // The deadline may have passed while the fake gateway was reading the request.
+      request.signal.throwIfAborted();
+      return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason)));
+    }
     return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map(k =>
       [k, { type: "boolean", probability: model[k as keyof typeof model] }])),
       usage: { inputTokens: 965, outputTokens: 56 }, providerMetadata: { gateway: { cost: "0.00004053" } } });

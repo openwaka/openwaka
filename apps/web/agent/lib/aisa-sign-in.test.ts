@@ -287,6 +287,19 @@ test("a chat that could not be reached is tried again at the next check", async 
   assert.deepEqual(delivered, [{ url: chat.callbackUrl, params: { outcome: "connected", connection: "adc_1" } }]);
 });
 
+test("the X card names the access beyond posting, and other platforms' cards do not", () => {
+  const messages: Record<(typeof LOCALES)[number], RegExp> = {
+    en: /direct messages, liking and bookmarking posts, following accounts and hiding replies/,
+    zh: /私信、点赞、加书签、关注，以及隐藏回复/,
+    "pt-BR": /mensagens diretas, curtir e salvar posts, seguir contas e ocultar respostas/,
+    de: /Direktnachrichten, zum Liken und Merken von Beiträgen, zum Folgen von Konten und zum Ausblenden von Antworten/,
+  };
+  for (const locale of LOCALES) {
+    assert.match(aisaSignInText("social", "twitter", locale), messages[locale]);
+    assert.doesNotMatch(aisaSignInText("social", "linkedin", locale), messages[locale]);
+  }
+});
+
 test("the card's language is read back from its text", () => {
   for (const locale of LOCALES) assert.equal(aisaSignInLocale("social", "twitter", aisaSignInText("social", "twitter", locale)), locale);
   assert.equal(aisaSignInLocale("ads", "meta", aisaSignInText("social", "twitter", "en")), null);

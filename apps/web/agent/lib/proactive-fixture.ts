@@ -11,7 +11,40 @@ import type { TestContext } from "node:test";
 import { SlackApi, type Actor } from "../../evals/slack/slack-api";
 import { invalidateSlackConnections, slackConnectionForTeam } from "../../lib/slack-connection";
 
-type Step = { tool: string; input: Record<string, unknown> }[] | Error;
+/** A step's calls. `result` stands for a tool the gateway runs itself, such as the web search. */
+type Step = { tool: string; input: Record<string, unknown>; result?: unknown }[] | Error;
+
+export const modelEnv = { WAKA_BILLING: "0", WAKA_MODEL: "anthropic/claude-sonnet-5.5", WAKA_MODEL_BASE_URL: "", AI_GATEWAY_API_KEY: "test-only" };
+
+/** The gateway's model endpoint, which plays back the steps and records what it was asked. */
+export function scriptedModel() {
+  const steps: Step[] = [];
+  const prompts: { instructions: string; prompt: string; tools: string[]; gateway?: { caching?: string; sessionId?: string } }[] = [];
+  async function reply(input: string | URL | Request, init?: RequestInit) {
+    const body = await new Request(input, init).json() as {
+      prompt: { role: string; content: unknown }[]; tools?: { name: string }[]; providerOptions?: { gateway?: { caching?: string; sessionId?: string } };
+    };
+    prompts.push({ instructions: JSON.stringify(body.prompt.filter(item => item.role === "system")), prompt: JSON.stringify(body.prompt), tools: (body.tools ?? []).map(item => item.name), gateway: body.providerOptions?.gateway });
+    const step = steps.shift();
+    if (!step || step instanceof Error) return Response.json({ error: { message: "scripted failure", type: "invalid_request_error" } }, { status: 400 });
+    return Response.json({
+      content: step.flatMap(({ tool, input, result }) => {
+        const call = { toolCallId: randomUUID(), toolName: tool };
+        return [{ type: "tool-call", ...call, input: JSON.stringify(input), ...(result !== undefined && { providerExecuted: true }) },
+          ...(result !== undefined ? [{ type: "tool-result", ...call, result }] : [])];
+      }),
+      finishReason: { unified: "tool-calls", raw: "tool_calls" }, warnings: [],
+      usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
+      providerMetadata: { gateway: { cost: "0.001" } },
+    });
+  }
+  return { steps, prompts, reply };
+}
+
+/** Takes Waka out of every channel the routines may read. It stays in the private and external ones. */
+export function leaveOpenChannels(slack: SlackApi) {
+  for (const [id, room] of slack.channels) if (!room.is_private && !room.is_ext_shared) slack.channels.set(id, { ...room, is_member: false });
+}
 
 /** A team with Slack behind a local fake, and a model that plays back scripted steps. */
 export async function proactiveTeam(t: TestContext) {
@@ -19,7 +52,7 @@ export async function proactiveTeam(t: TestContext) {
   await makeTestMember(orgId, adminId);
   const blobs = await mkdtemp(join(tmpdir(), "waka-proactive-"));
   t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: blobs, VERCEL: "", WAKA_S3_BUCKET_NAME: "", S3_BUCKET_NAME: "",
-    WAKA_BILLING: "0", WAKA_MODEL: "anthropic/claude-sonnet-5.5", WAKA_MODEL_BASE_URL: "", AI_GATEWAY_API_KEY: "test-only", CHANNEL_SECRET_KEY: "proactive-tests-only" });
+    ...modelEnv, CHANNEL_SECRET_KEY: "proactive-tests-only" });
   const server = createServer();
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -37,8 +70,7 @@ export async function proactiveTeam(t: TestContext) {
     botTokenSealed: sealChannelSecret(slack.token), createdById: adminId, createdAt: new Date(Date.now() - 10 * 86_400_000),
   });
   invalidateSlackConnections();
-  const steps: Step[] = [];
-  const prompts: { instructions: string; prompt: string; tools: string[] }[] = [];
+  const model = scriptedModel(), { steps, prompts } = model;
   const decisions: { state: string; probability: number | Error }[] = [];
   const forWaka: (number | Error)[] = [];
   const gateway: { cost?: string; generationId: string } = { cost: "0.000041", generationId: "gen_filter" };
@@ -55,16 +87,7 @@ export async function proactiveTeam(t: TestContext) {
         answers: { forWaka: { type: "boolean", probability } }, usage: { inputTokens: 965, outputTokens: 56 }, providerMetadata: { gateway },
       });
     }
-    const body = await new Request(input, init).json() as { prompt: { role: string; content: unknown }[]; tools?: { name: string }[] };
-    prompts.push({ instructions: JSON.stringify(body.prompt.filter(item => item.role === "system")), prompt: JSON.stringify(body.prompt), tools: (body.tools ?? []).map(item => item.name) });
-    const step = steps.shift();
-    if (!step || step instanceof Error) return Response.json({ error: { message: "scripted failure", type: "invalid_request_error" } }, { status: 400 });
-    return Response.json({
-      content: step.map(({ tool, input }) => ({ type: "tool-call", toolCallId: randomUUID(), toolName: tool, input: JSON.stringify(input) })),
-      finishReason: { unified: "tool-calls", raw: "tool_calls" }, warnings: [],
-      usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
-      providerMetadata: { gateway: { cost: "0.001" } },
-    });
+    return model.reply(input, init);
   });
   t.after(async () => {
     await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });

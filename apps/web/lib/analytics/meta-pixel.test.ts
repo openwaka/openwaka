@@ -59,6 +59,8 @@ describe("isMetaPixelExcludedUrl", () => {
       ["/checkout", "?tier=20k&offer=promo_mail"],
       ["/login", "?next=%2Fcheckout%3Ftier%3D20k%26offer%3Dpromo_mail"],
       ["/invite/inv_secret_123", ""],
+      ["/welcome/approval_secret", ""],
+      ["/login", "?next=%2Fwelcome%2Fapproval_secret"],
       ["/join/tok_secret_456", ""],
       ["/connect/sealed_token", ""],
       ["/teams/upload/team.ticket", ""],

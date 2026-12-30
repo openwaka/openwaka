@@ -1,6 +1,6 @@
 import { detachMemberApps } from "./app-subscriptions";
 import {
-  collectScopedMemoryKeys, db, deleteConnections, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_PURGE_PREFIX, tables, transaction,
+  webhookTargets, collectScopedMemoryKeys, db, deleteConnections, deleteNextStepActionsForSlackOrg, deleteObjectKeys, deletePrefixObjects, GOAL_PLAN_PREFIX, GOAL_START_PREFIX, keepChargeRows, SLACK_INVITATION_PREFIX, SLACK_PURGE_PREFIX, tables, transaction,
   withDeletionLock, type BlobStore, type Database, type SlackPurgeJob,
 } from "@waka/db";
 import { and, asc, eq, inArray, isNotNull, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -56,6 +56,9 @@ export async function forgetSlackWorkspace(connection: { id: string; organizatio
   const policy = tables.slackChannelPolicy;
   const policies = await tx.delete(policy).where(eq(policy.organizationId, connection.organizationId)).returning({ channelId: policy.slackChannelId });
   await clearWaitingApprovals({ orgId: connection.organizationId, channel: "slack" }, tx);
+  await deleteNextStepActionsForSlackOrg(connection.organizationId, tx);
+  await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_INVITATION_PREFIX}
+    AND starts_with(cache_key, ${purgeKey(connection.organizationId, connection.slackTeamId) + ":"})`);
   const threads = await clearSlackThreadCache(connection.id, tx);
   // A channel that only outside people used has no chat row, so remember the rooms these rows named for its memory.
   const channelIds = [...new Set([...policies.map(row => row.channelId), ...threads])];
@@ -110,6 +113,7 @@ async function deleteSlackObjects(job: SlackPurgeJob, blobs: BlobStore, otherWor
   const objects = blobs.objects();
   // Channel memory is keyed by workspace, so naming another workspace's channel here cannot reach its memory.
   await deleteObjectKeys(objects, collectScopedMemoryKeys({
+    webhooks: await webhookTargets(organizationId, db, inArray(tables.chat.id, purged)),
     orgId: organizationId, memberIds, slackTeamIds: [slackTeamId], chats, reminders,
     slackChannelIds: [...job.channelIds ?? [], ...sources.flatMap(source => source.slackChannelId ?? [])],
   }));
@@ -150,10 +154,15 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
   const chatIds = tx.select({ id: chat.id }).from(chat).where(chats);
   // Memory tasks and goals cannot exist without their chat (reminder_execution_mode_check, reminder_goal_check).
   // Other tasks stay, cancelled, without one.
-  await tx.delete(reminder).where(and(eq(reminder.organizationId, organizationId), or(
+  const removed = and(eq(reminder.organizationId, organizationId), or(
     and(eq(reminder.visibility, "personal"), inArray(reminder.createdByUserId, userIds)),
     and(or(eq(reminder.executionMode, "memory"), isNotNull(reminder.capMicros)), inArray(reminder.chatId, chatIds)),
-  )));
+  ));
+  // Before the goals go: the plan that was approved, in the person's words, and the record of what the approval set off.
+  await tx.delete(chatStateCache).where(and(
+    inArray(chatStateCache.keyPrefix, [GOAL_PLAN_PREFIX, GOAL_START_PREFIX]), inArray(chatStateCache.cacheKey, tx.select({ id: reminder.id }).from(reminder).where(removed)),
+  ));
+  await tx.delete(reminder).where(removed);
   const cancelled = tx.select({ id: reminder.id }).from(reminder).where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, chatIds)));
   await tx.delete(reminderToolConsent).where(inArray(reminderToolConsent.reminderId, cancelled));
   await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, chatId: null })

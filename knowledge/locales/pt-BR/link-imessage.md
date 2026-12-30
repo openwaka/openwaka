@@ -19,7 +19,8 @@ Vincular o iMessage dá a você um chat privado e individual com a Waka da sua e
 ## Como usar
 
 - Para vincular: em "Apps de mensagens", escolha "Conectar" ao lado de iMessage. Você recebe um código como IMSG-7K2M-Q9XD-4T6W-8HPN. Ele funciona uma vez só e expira em 10 minutos. Mande o código para o número da Waka: escolha "Abrir Mensagens", escaneie o QR code com o celular ou digite o código numa nova mensagem para o número mostrado. Se "Apps de mensagens" mostrar só o código, envie-o pelo iMessage para o número que seu administrador passou.
-- A Waka diz o nome da equipe e pede para você confirmar. Responda SIM (ou YES) para vincular o número, ou NÃO (ou NO) para cancelar. Nada é vinculado antes da sua resposta SIM. Depois, a Waka dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta.
+- A Waka diz o nome da equipe e pede para você confirmar. Responda SIM (ou YES) para vincular o número, ou NÃO (ou NO) para cancelar. Nada é vinculado antes da sua resposta SIM.
+- Antes da vinculação, a Waka guarda só a última mensagem privada por uma hora. Assim que você vincula a conta, ela confirma a equipe e responde à mensagem. Reenvie mensagens com arquivos ou mais de 4.000 caracteres depois de vincular. Sem mensagem salva, a Waka dá as boas-vindas com exemplos e ferramentas conectadas.
 - Depois de vincular, "Apps de mensagens" mostra o número ou e-mail vinculado e "Abrir conversa", que abre o Mensagens com o número da Waka. "Abrir conversa" não aparece quando o número foi passado pelo seu administrador.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
 - Para conectar uma conta, como e-mail ou um CRM: diga “conectar Gmail” ou simplesmente peça algo que precise dela. A Waka envia um link só para você, que vale por uma hora, e continua seu pedido assim que a conta estiver conectada.
@@ -40,7 +41,7 @@ Peça à Waka no chat na web ou em um chat privado no Slack, WhatsApp ou Telegra
 - Um número não vinculado recebe no máximo uma resposta por hora com um link para "Apps de mensagens", e nenhum pedido é executado. Quando o administrador passa o número, um número que ele não adicionou não recebe resposta nenhuma.
 - Se a sua instalação trocar o número da Waka ou a configuração do iMessage, "Apps de mensagens" mostra o iMessage como não conectado até você mandar mensagem para a Waka pela nova configuração. Essa mensagem reconecta você sem um código novo. As automações por horário na conversa antiga param; peça de novo.
 - Se o código estiver errado ou expirado, a Waka responde com um link para gerar outro. Depois de cinco códigos errados em uma hora, a Waka para de aceitar códigos desse número por uma hora.
-- Os anexos que você manda não são salvos nos seus arquivos privados, e áudios não são transcritos.
+- Envie uma [mensagem de voz](files-and-code.md) com ou sem texto. A Waka responde por escrito. Os anexos não ficam salvos nos seus arquivos privados.
 - Não dá para entrar no console web com o iMessage.
 - A Waka ainda não abre fotos HEIC, o formato em que a câmera do iPhone costuma salvar. Mande uma captura de tela ou um JPEG.
 - Os arquivos que a Waka manda têm limite de 25 MB cada.

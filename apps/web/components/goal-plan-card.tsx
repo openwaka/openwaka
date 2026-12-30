@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { planAnswer, typedCap, type GoalPlan } from "@/lib/goal-plan";
+import { goalCapNote, planAnswer, typedCap, type GoalPlan } from "@waka/protocol/goal-plan";
 import { useLocale } from "@/lib/i18n";
 import { namesService, serviceName } from "@/lib/service-name";
-import type { ChatPromptOption, ResolvedMessagePrompt } from "@/lib/web-chat";
+import type { ChatPromptOption, ResolvedMessagePrompt } from "@waka/protocol/web-chat";
 
 /**
  * The card that starts a goal: its plan as the step line, and the terms. Everything on it comes from the text the
@@ -22,7 +22,7 @@ import type { ChatPromptOption, ResolvedMessagePrompt } from "@/lib/web-chat";
 export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
   plan: GoalPlan; resolved: ResolvedMessagePrompt; surface: "goal" | "chat"; onSelect: (option: ChatPromptOption) => void; className?: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const credits = useCredits();
   const [cap, setCap] = React.useState(() => plan.cap === null ? "" : credits(plan.cap));
@@ -33,6 +33,7 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
   const settled = resolved.disabled && !resolved.paused;
   const fixed = settled || resolved.readOnly;
   const [approve, decline] = resolved.prompt.options;
+  const chosen = fixed ? null : typedCap(cap);
   const [reached, ...terms] = plan.doneWhen.split("\n");
 
   function decide(decision: "approved" | "declined", option: ChatPromptOption, capChanged = false) {
@@ -41,7 +42,6 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
   }
   function start() {
     if (plan.cap === null) return decide("approved", approve!);
-    const chosen = typedCap(cap);
     if (!chosen) {
       setInvalid(true);
       return field.current?.focus();
@@ -93,6 +93,7 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
               )}
             </Term>
             {invalid ? <p id={`${id}-error`} role="alert" className="mb-2 text-right text-2sm text-destructive">{t("goalsPlanCapInvalid")}</p> : null}
+            {chosen ? <p className="mb-2 text-2sm text-pretty text-muted-foreground">{goalCapNote(locale, chosen, surface === "goal")}</p> : null}
           </>
         )}
         <Term name={t("goalsPlanFirst")}>{t("goalsPlanSoon")}</Term>

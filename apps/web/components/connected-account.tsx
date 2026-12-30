@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
+import type { AccountKind } from "@waka/protocol/web-chat";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { disconnectServiceAccount, fetchIntegrations } from "@/lib/api/real-client";
-import { CONNECTED_ACCOUNT_COPY, disconnectOutcome, type AccountKind, type DisconnectStatus } from "@/lib/connected-account-copy";
+import { CONNECTED_ACCOUNT_COPY, disconnectOutcome, type DisconnectStatus } from "@/lib/connected-account-copy";
 import { useLocale } from "@/lib/i18n";
 import { isIntegrations } from "@/lib/unified-catalog";
 

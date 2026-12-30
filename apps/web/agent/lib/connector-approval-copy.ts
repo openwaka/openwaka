@@ -1,10 +1,10 @@
-import { APPROVAL_COPY, numberedApprovalText, ReviewTooLong, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
-import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { withDetails } from "../../lib/approval-details";
+import { APPROVAL_COPY, numberedApprovalText, ReviewTooLong, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
+import { alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { withDetails } from "@waka/protocol/approval-details";
 import { connectorToolName, sendsDraft } from "./connector-approval";
-import { ROW_BREAK, whatsappBatchText } from "../../lib/batch-selection";
+import { ROW_BREAK, whatsappBatchText } from "@waka/protocol/batch-selection";
 import type { Locale } from "../../lib/locale";
-import { rowLine, shownPart, shownPartLine } from "../../lib/shown-part";
+import { rowLine, shownPart, shownPartLine } from "@waka/protocol/shown-part";
 import { formatBytes } from "../../lib/skills-model";
 import type { ConnectorBatch } from "./connector-batch";
 import { chunkPlainText } from "./slack-markdown";
@@ -104,9 +104,12 @@ const textField = /^(?:text|body|content|message|description|html|plain text|bod
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 export const recipient = new RegExp(destination.source + "|^b?cc(?: recipients)?$");
 export const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
+const alwaysSensitive = /authorization|password|secret|\bapi key\b|^headers$|^raw$/;
 /** Feishu and Lark call the ID of a document, folder or table a token. Reviewers need to see it like any other ID. */
 const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
 const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
+/** Top-level token names that carry credentials or secrets rather than cursors, locks or IDs. */
+const credentialToken = /^(?:token|(?:.*\b(?:access|refresh|auth|authentication|bearer|oauth2?|session|id|api|secret|private|bot|developer|personal|pat|app|client|security|webhook|signing|verify|verification|csrf|xsrf|jwt|login|reset|invite|invitation|recovery|master|admin|service|user|account|org|organization|team|workspace|install|installation|integration|connection|tenant|encryption|key|mfa|2fa|totp|otp|sso|saml|credential|cookie|map)) token)$/;
 
 function displayText(value: string, web: boolean) {
   const text = value.replace(/\s+/g, " ").trim();
@@ -179,7 +182,7 @@ export function reviewableConnectorInput(item: Item) {
   }
 }
 
-function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false) {
+function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false, multilineBody = card) {
   const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [], letter: string[] = [];
   // The same as `to` and `extra` for a review with numbers: one row for a person, and one for each entry of any other list.
   const people: Row[] = [], others: Row[] = [];
@@ -187,8 +190,11 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
     // Below the top level a name can be a table's own column. Attachments there carry a file token.
-    const id = lark && (parent ? field === "file token" : larkId.test(field));
-    if ((sensitive.test(field) && !id) || /apikey|accessToken/i.test(key)) {
+    // At the top level, non-credential tokens (sync_token, pageToken, cursor_token, continuation_token,
+    // idempotency_token, etc.) are allowed across services, while credential-named tokens stay refused.
+    const allowedToken = (lark && (parent ? field === "file token" : larkId.test(field)))
+      || (!parent && !alwaysSensitive.test(field) && /\btoken$/.test(field) && !credentialToken.test(field));
+    if ((sensitive.test(field) && !allowedToken) || /apikey|accessToken/i.test(key)) {
       throw new Error("Pass explicit destinations and content without raw encoded payloads, headers or credentials for approval.");
     }
     if (Array.isArray(value)) {
@@ -213,7 +219,7 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     }
     if (value == null || value === "") return;
     const role = parent || field;
-    const multiline = card && textField.test(field) && !parent && !destination.test(role);
+    const multiline = (card || multilineBody) && textField.test(field) && !parent && !destination.test(role);
     const text = multiline ? cardLines(String(value)) : String(value).replace(/\s+/g, " ").trim();
     if (destination.test(role) && !(card && role === "attendees")) {
       to.push(displayText(text, web));
@@ -223,8 +229,8 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     else if (textField.test(field) && !parent) {
       const suffix = { en: "… (preview)", zh: "…（节选）", de: "… (Auszug)", "pt-BR": "… (trecho)" };
       const chars = text.length > excerpt ? Array.from(text) : null;
-      const shown = chars && chars.length > excerpt ? chars.slice(0, excerpt).join("") + suffix[locale] : text;
-      body.push(card ? shown.replaceAll("\n", "\n  ") : displayText(shown, web));
+      const shown = chars && chars.length > excerpt ? chars.slice(0, excerpt).join("").trimEnd() + suffix[locale] : text;
+      body.push(shown);
       letter.push(cardLines(String(value), Infinity));
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
@@ -240,7 +246,21 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     }
   }
   for (const [key, value] of Object.entries(item.input ?? {})) visit(key, value);
-  return { to: to.join(", "), subject: subject.join(" / "), body: body.join(" / "), extra, letter: letter.join("\n\n"),
+  const hasMultiline = body.some(part => part.includes("\n"));
+  let formattedBody: string;
+  if (card) {
+    formattedBody = hasMultiline ? body.join("\n\n").replaceAll("\n", "\n  ") : body.join(" / ");
+  } else if (multilineBody && hasMultiline) {
+    const label = displayText(cardFields.body[locale] + ":", web);
+    const lines = body.flatMap((part, idx) => [
+      ...(idx > 0 ? [""] : []),
+      ...part.split("\n").map(line => line ? "  " + displayText(line, web) : ""),
+    ]);
+    formattedBody = [label, ...lines].join(web ? ROW_BREAK : "\n");
+  } else {
+    formattedBody = body.map(part => displayText(part, web)).join(" / ");
+  }
+  return { to: to.join(", "), subject: subject.join(" / "), body: formattedBody, extra, letter: letter.join("\n\n"),
     people, others: others.map(row => row.label + row.text) };
 }
 
@@ -307,7 +327,8 @@ function shorten(item: Item, kind: Kind, excerpt: number) {
     }
     if (nested(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, visit(k, v, keep)]));
     if (typeof value !== "string" || keep || place.test(name)) return value;
-    return cut(displayText(value, false), textField.test(name) ? excerpt : Math.max(LONG, excerpt));
+    const text = textField.test(name) ? cardLines(value) : displayText(value, false);
+    return cut(text, textField.test(name) ? excerpt : Math.max(LONG, excerpt));
   }
   const input = Object.fromEntries(Object.entries(item.input ?? {}).map(([key, value]) => [key, visit(key, value, key === "attachments")]));
   return {
@@ -490,7 +511,7 @@ export function singlePrompt(item: Item & { reason?: ReviewReason; account?: str
   }
   const prompt = fitPreview(limits[channel] ?? 1024, excerpt => {
     const short = slack && excerpt !== Infinity ? shorten(item, kind, excerpt) : null;
-    const { to, subject, body, extra } = fields(short ? { ...item, input: short.input } : item, locale, short ? Infinity : excerpt, web, channel === "waka-teams");
+    const { to, subject, body, extra } = fields(short ? { ...item, input: short.input } : item, locale, short ? Infinity : excerpt, web, channel === "waka-teams", true);
     const targeted = ["email", "draft", "message", "invite", "reply", "forward"].includes(kind) && to;
     const heading = locale === "de"
       ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
@@ -581,7 +602,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
   const heading: Words = emails
     ? { en: `Send ${count} emails`, zh: `发送 ${count} 封邮件`, "pt-BR": `Enviar ${count} e-mails`, de: `${count} E-Mails senden` }
     : { en: `Proceed with these ${count} actions`, zh: `执行以下 ${count} 项操作`, "pt-BR": `Realizar estas ${count} ações`, de: `Diese ${count} Aktionen ausführen` };
-  const numbered = channel === "waka-whatsapp" || channel === "waka-imessage";
+  const numbered = channel === "waka-whatsapp" || channel === "waka-imessage" || channel === "waka-email";
   const slack = channel === "waka-slack";
   const failure = "The full target list exceeds this chat's approval card limit. A smaller list may fit.";
   const title = withAccount(files?.heading ?? heading[locale], source, locale);
@@ -686,7 +707,7 @@ const sharingCopy = {
 } satisfies Record<Locale, Record<string, string>>;
 
 export function sharePrompt(
-  serviceName: string, account: string, recipients: { name: string; email: string }[], existing: { name: string }[], locale: Locale, channel: string,
+  notice: string, serviceName: string, account: string, recipients: { name: string; email: string }[], existing: { name: string }[], locale: Locale, channel: string,
 ) {
   const render = (value: string) => cardText(value, channel);
   const copy = sharingCopy[locale];
@@ -694,7 +715,7 @@ export function sharePrompt(
     SETTINGS_APPROVAL_HEADINGS[locale].share, `${render(serviceName)} · ${render(account)}`,
     ...recipients.map(({ name, email }) => `• ${render(name)} (${render(email)})`),
     ...(existing.length ? [`${copy.access} ${existing.map(({ name }) => render(name)).join(", ")}`] : []),
-    copy.note,
+    copy.note, notice,
   ].join("\n"), channel);
 }
 

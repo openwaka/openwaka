@@ -34,7 +34,7 @@ export function serializeGrant(grant: Awaited<ReturnType<typeof grantManualCredi
 }
 
 export async function getPlatformGrant(grantId: string): Promise<Response> {
-  const grant = await db.query.creditGrant.findFirst({ where: { id: grantId, source: "manual" } }).then((row) => row ?? null);
+  const grant = await db.query.creditGrant.findFirst({ where: { id: grantId, source: { in: ["manual", "early_access"] } } }).then((row) => row ?? null);
   if (!grant) return platformJson({ error: "grant_not_found" }, 404);
   return platformJson<GetPlatformGrantResponse>({ grant: serializeGrant(grant, readCreditUsd()) });
 }
@@ -105,7 +105,7 @@ export async function revokePlatformGrant(request: Request, grantId: string): Pr
     const grant = updated ?? await db.query.creditGrant.findFirst({ where: { id: grantId } }).then((row) => row ?? null);
     if (!grant) return platformJson({ error: "grant_not_found" }, 404);
     organizationId = grant.organizationId;
-    if (grant.source !== "manual" && grant.source !== "top_up" && grant.source !== "auto_top_up") {
+    if (grant.source !== "manual" && grant.source !== "top_up" && grant.source !== "auto_top_up" && grant.source !== "early_access") {
       return platformJson({ error: "grant_not_revocable" }, 409);
     }
 

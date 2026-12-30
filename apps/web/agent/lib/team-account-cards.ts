@@ -1,4 +1,5 @@
-import { CONNECTED_ACCOUNT_COPY, disconnectOutcome, isAccountKind, type AccountKind, type DisconnectStatus } from "../../lib/connected-account-copy";
+import type { AccountKind } from "@waka/protocol/web-chat";
+import { CONNECTED_ACCOUNT_COPY, disconnectOutcome, isAccountKind, type DisconnectStatus } from "../../lib/connected-account-copy";
 import { emailLocale, type Locale } from "../../lib/locale";
 import { cut } from "./skill-review-cards";
 import { clickingAdmin } from "./skill-review-slack";

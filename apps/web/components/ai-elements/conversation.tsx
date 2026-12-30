@@ -31,12 +31,24 @@ export const ConversationContent = ({
 
   // The library follows the content only. What grows below the conversation, such as a long draft, would cover its end.
   useEffect(() => {
-    if (!scrollRef.current) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    // Removing a file or warning grows the viewport. The browser can clamp scrollTop
+    // before ResizeObserver fires. A clamp to the end is not a scroll up to read history.
+    const keepFollowing = () => {
+      if (state.isAtBottom && el.scrollHeight - el.clientHeight - el.scrollTop <= 1) {
+        state.ignoreScrollToTop = el.scrollTop;
+      }
+    };
+    el.addEventListener("scroll", keepFollowing, true);
     const observer = new ResizeObserver(() => {
       if (state.isAtBottom) state.scrollTop = state.calculatedTargetScrollTop;
     });
-    observer.observe(scrollRef.current);
-    return () => observer.disconnect();
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", keepFollowing, true);
+    };
   }, [scrollRef, state]);
 
   return (

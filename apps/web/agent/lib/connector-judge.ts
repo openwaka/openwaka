@@ -1,3 +1,4 @@
+import { needsFreshReview } from "./approval-follow-up";
 import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount, type ToolPolicyMode } from "@waka/db";
 import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
@@ -9,7 +10,7 @@ import { BULK_RECIPIENTS, connectorNeedsApproval, needsHumanReview, protectedEff
 import { connectorReach, recipients, type SlackLookup } from "./connector-reach";
 import { actionKind, reasonCopy, reviewableConnectorInput, type ReviewReason } from "./connector-approval-copy";
 import { connectorFingerprint } from "./connector-batch";
-import { ASKED_MIN, PERMANENT_MAX, OUTWARD_MAX, OUTWARD_SURE, connectorDecisionState, connectorQuestions, type DecisionCall } from "./connector-decision";
+import { ASKED_MIN, PERMANENT_MAX, OUTWARD_MAX, OUTWARD_SURE, READ_ONLY_MIN, connectorDecisionState, connectorQuestions, mcpReadOnlyQuestion, type DecisionCall } from "./connector-decision";
 import { isGoalWake } from "./goal-auth";
 import { heardInStep, heardState, wordsOf } from "./heard";
 import { memberScope, record, type MemberAuth } from "./tool-support";
@@ -54,7 +55,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
   const own = "reaches" in target ? target : undefined;
   const ordinary = "account" in target && !connectorNeedsApproval(catalog, rawId, call.input);
   let verdict: Verdict = ordinary ? "fallback_auto" : "fallback_ask";
-  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null, failed: string | null = null;
+  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null, readOnly: number | null = null, failed: string | null = null;
   try {
     if (allowed && !hasDecisionModel()) return verdict = "fallback_auto";
     const listed = !ordinary && !own && needsHumanReview(catalog, rawId, call.input);
@@ -89,8 +90,11 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text }, inStep);
     if (!state) return verdict = ordinary || allowed ? "fallback_auto" : "ask";
     if (!hasDecisionModel()) return verdict;
-    const questions: Partial<typeof connectorQuestions> = ordinary ? { outward: connectorQuestions.outward }
-      : allowed ? { asked: connectorQuestions.asked } : connectorQuestions;
+    const checkReadOnly = Boolean(call.hints && call.hints.destructiveHint !== true);
+    const questions: Partial<typeof connectorQuestions & { readOnly: typeof mcpReadOnlyQuestion }> = ordinary ? { outward: connectorQuestions.outward }
+      : checkReadOnly ? { ...connectorQuestions, readOnly: mcpReadOnlyQuestion }
+      : allowed ? { asked: connectorQuestions.asked }
+      : connectorQuestions;
     // Eve's own decide leaves out the cost, which the team pays. It would also keep a private conversation out of the gateway's transcripts.
     const { answers, usage, providerMetadata } = await decide({
       model: MODEL, questions, state, maxRetries: 0, abortSignal: signal, telemetry: { isEnabled: false },
@@ -104,16 +108,25 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     asked = answers.asked?.probability ?? null;
     permanent = answers.permanent?.probability ?? null;
     outward = answers.outward?.probability ?? null;
+    readOnly = answers.readOnly?.probability ?? null;
     if (ordinary) return outward === null ? verdict : verdict = outward >= OUTWARD_SURE ? { reason: "outward" } : "approved";
+    const safeReadOnly = checkReadOnly && readOnly !== null && readOnly >= READ_ONLY_MIN
+      && outward !== null && outward <= OUTWARD_MAX && permanent !== null && permanent <= PERMANENT_MAX;
+    if (allowed) {
+      if (asked !== null && asked >= ASKED_MIN) return verdict = "approved";
+      if (safeReadOnly) return verdict = "approved";
+      return asked === null ? verdict : verdict = { reason: "unrequested" };
+    }
     if (outward !== null && outward > OUTWARD_MAX) return verdict = { reason: "outward" };
     if (permanent !== null && permanent > PERMANENT_MAX) return verdict = { reason: "permanent" };
+    if (safeReadOnly) return verdict = "approved";
     return asked === null ? verdict : verdict = asked >= ASKED_MIN ? "approved" : { reason: "unrequested" };
   } catch (error) {
     failed = error instanceof Error ? error.name : "unknown";
     return verdict;
   } finally {
     console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints || call.service === "custom_api" ? "custom" : call.action,
-      asked, permanent, outward, reach, decidedBy: asked === null && outward === null ? "code" : "model",
+      asked, permanent, outward, ...(readOnly !== null && { readOnly }), reach, decidedBy: asked === null && outward === null ? "code" : "model",
       outcome: typeof verdict === "object" ? "ask" : verdict, reason: typeof verdict === "object" ? verdict.reason : null,
       ms: Math.round(performance.now() - start), failed, source: goal ? "goal" : "chat" }));
   }
@@ -123,11 +136,14 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
 export async function judgeCall(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, { allowed = false, inStep }: JudgeOptions = {}) {
   const turn = ctx.session.turn?.id;
   if (!turn) return review(ctx, call, catalog, rawId, target, allowed);
-  const keyFor = (allowed: boolean) => connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call, allowed],
+  // Waka's own tools tell the model the time. The minute may change between the check and the run, and that is still the same call.
+  const keyed = call.service === "waka" ? { ...call, input: { ...call.input, currentTime: null } } : call;
+  const keyFor = (allowed: boolean) => connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, keyed, allowed],
     "account" in target ? target.account : "server" in target ? target.server : "waka");
   const key = keyFor(allowed);
   // A workflow step cannot use Eve's state. It decides once, right before it runs the call.
   if (inStep) return review(ctx, call, catalog, rawId, target, allowed, key, inStep);
+  if (needsFreshReview(turn, ctx.callId)) return "ask";
   const saved = decisions.get();
   // Always approve on this call's own card sets the tool to Auto. The stricter check from before that still holds for the call.
   const earlier = saved.turn === turn && (saved.calls[key] ?? (allowed && saved.calls[keyFor(false)]));

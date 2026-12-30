@@ -80,6 +80,7 @@ export const relations = defineRelations(tables, (r) => ({
   },
   teamsConnection: {
     rooms: r.many.teamsRoom({ from: r.teamsConnection.id, to: r.teamsRoom.connectionId }),
+    createdBy: r.one.user({ from: r.teamsConnection.createdById, to: r.user.id }),
   },
   imessageBinding: {
     member: r.one.member({ from: r.imessageBinding.memberId, to: r.member.id, optional: false }),

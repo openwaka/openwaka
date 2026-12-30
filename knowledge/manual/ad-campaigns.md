@@ -6,7 +6,7 @@ category: integrations
 visibility: public
 status: shipped
 coversTools: [integration_search, integration_execute, integration_connect]
-coversSkills: []
+coversSkills: [client-report, ad-creative-brief]
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/integrations.md
 ---
@@ -17,17 +17,19 @@ Waka can work with your team's ad accounts through AIsa Ads: Meta (Facebook and 
 
 By default, Waka asks before a change that could spend money. New campaigns, ad sets and ads are created paused, so nothing is delivered or charged until someone turns them on.
 
+Two built-in [skills](skills.md) also work read-only from connected Meta or Google ad accounts (or spreadsheets you share): weekly or monthly client reports, and creative briefs for your designer's next batch of ads. They only recommend edits; live changes still wait for your approval.
+
 To see the tool settings of one account, open it in Integrations and choose **Tools**, or ask Waka. A team admin can change or reset them there, or in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need an admin's card approval. Automations can only read.
 
 ## Availability and prerequisites
 
 AIsa Ads works only if your installation has an AIsa key configured.
 
-Any full member of the company can connect an ad account they have access to, whatever their job: on the Integrations page, from a direct chat with Waka (web chat, a Slack DM, Telegram, WhatsApp or iMessage) or in an internal Slack channel. Guests in your Slack workspace and people from other companies cannot. After that every member of the team can use it in chats with team access, including Slack channels where team accounts are allowed. Ad accounts belong to the team, and one team never sees or uses another team's ad accounts.
+Any full member of the company can connect an ad account: on the Integrations page, from a direct chat with Waka (web chat, a Slack DM, Telegram, WhatsApp or iMessage) or in an internal Slack channel. Slack guests and people from other companies cannot. After that every member of the team can use it in chats with team access, including Slack channels where team accounts are allowed. Ad accounts belong to the team, and one team never sees or uses another team's ad accounts.
 
 ## How to use it
 
-- Connect: open the platform in Integrations and choose Add account, or ask "connect our Meta ad account". In chat, Waka shows a connect button that works only for you, also in a Slack channel. First check which account your browser is signed in to at the ad platform, because that is the one that gets connected. Approve access and you can close the page: usually within a minute, Waka confirms the connection and goes on with your request. The team can use the account right away. Waka tells the other team admins in web chat and by Slack DM or email, and they can disconnect it there with one click.
+- Connect: open the platform in Integrations and choose Add account, or ask "connect our Meta ad account". Only you can use the chat button, even in Slack. Check which account your browser is signed in to first, because that one gets connected. Approve access and close the page: usually within a minute, Waka confirms the connection and goes on with your request. Waka tells the other admins, who can disconnect the account with one click.
 - See what is connected: open the platform in Integrations, or ask "which ad accounts do we have connected?"
 - Report: "how did our Google campaigns do last week?" Reports and lookups run right away by default.
 - Build or change: describe what you want in plain words, with the budget, dates and goal. By default, Waka prepares the change and shows an approval with the platform, the ad account, the action, the budget and currency, the schedule, the status, whether delivery starts and every other setting it changes. Approve to run it, or deny.
@@ -39,7 +41,7 @@ Any full member of the company can connect an ad account they have access to, wh
 - Only the person who requested a change can approve it. Changes that can spend money, such as a new campaign, a higher budget or turning delivery on, ask by default, however small. By default, only a new creative, image, video, label or list of excluded keywords you ask for is added [without a card](approval-modes.md), because no ad uses it yet.
 - Budgets are in whole units of the ad account's currency: 50 means 50.00 in that currency, not cents. Dates without a time zone are read in the ad account's time zone.
 - Automations can read ad data and send reports, but they cannot make changes. Ask for changes in chat. Those that run a [script](event-triggers.md) cannot read ad data.
-- In chat, the sign-in link goes only to the person who asked. If your team uses Slack and Waka cannot check there that you are a full member, it asks you to try again later.
+- If your team uses Slack and Waka cannot check there that you are a full member, it asks you to try again later.
 - Only team admins disconnect ad accounts: on the Integrations page, in a direct chat, in an internal Slack channel or with the button in the message about a new account. Only they can change who can use or manage an ad account or Page, such as inviting a person or linking a Google manager account, or create an ad account or change its settings, spend cap, billing or default conversion goals. Members can still change campaigns, ad sets, ads, creatives and audiences, with their own approval when required.
 - Waka does not work with ads in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel. Ads are not available in Microsoft Teams.
 - An approval must fit in one chat message. Waka never leaves details out: if a change has too many for the chat app, it gives you the link to web chat to do it there.

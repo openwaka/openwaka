@@ -3,11 +3,15 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import baseline from "../apps/web/evals/slack/baseline.json" with { type: "json" };
+import { checkEvalModels, evalModel } from "./eval-model.mjs";
 import { loadRootEnv, root } from "./root-env.mjs";
 
 const runs = join(root, "apps/web/.eve/evals");
 
-function runLane(lane, live) {
+/** The chosen cases of one lane. Without a choice, the whole lane. */
+const chosen = (lane, selected) => baseline.scenarios.filter(s => s.lane === lane && (!selected.length || selected.includes(s.id)));
+
+function runLane(lane, live, selected) {
   const env = {};
   for (const key of ["PATH", "HOME", "USER", "TMPDIR", "PNPM_HOME", "COREPACK_HOME", "CI", "NODE_ENV",
     "VERCEL", "VERCEL_ENV", "VERCEL_TARGET_ENV", "DATABASE_URL", "WAKA_E2E_DATABASE_URL"]) {
@@ -18,13 +22,14 @@ function runLane(lane, live) {
     AI_GATEWAY_API_KEY: live ? process.env.AI_GATEWAY_API_KEY : "",
     WAKA_MEMBER_EVALS: lane === "prompt" ? "0" : "1", WAKA_SLACK_EVALS: "1",
     WAKA_SLACK_EVAL_MODE: lane, WAKA_SLACK_EVAL_OFFLINE: live ? "0" : "1",
+    ...(live && { WAKA_MODEL: evalModel() }),
   });
   // Eve names artifacts by completion time. Never fall back to the last successful run.
   mkdirSync(runs, { recursive: true });
   const before = new Set(readdirSync(runs));
   const concurrency = process.env.WAKA_SLACK_EVAL_CONCURRENCY || "4";
   // Eve bundles each file it is asked for, so name the lane's cases. baseline.test.ts checks that they match the files' tags.
-  const cases = baseline.scenarios.filter(s => s.lane === lane).map(s => "slack/" + s.id);
+  const cases = chosen(lane, selected).map(s => "slack/" + s.id);
   const result = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...cases, "--strict", "--max-concurrency", concurrency], {
     cwd: root, env, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
   });
@@ -43,9 +48,10 @@ function runLane(lane, live) {
   return summary;
 }
 
-export function compareLane(lane, summary) {
-  const limits = baseline.lanes[lane];
-  const expected = baseline.scenarios.filter(s => s.lane === lane);
+export function compareLane(lane, summary, selected = []) {
+  const expected = chosen(lane, selected);
+  // The floors count a whole lane. Chosen cases are still compared one by one.
+  const limits = selected.length ? { total: expected.length } : baseline.lanes[lane];
   const actual = new Map(summary.evals.map(e => [e.id, e]));
   const issues = [], rows = [];
   let gates = 0, deterministic = 0;
@@ -86,19 +92,22 @@ export function compareLane(lane, summary) {
   return { rows, issues, gates };
 }
 
-function main() {
-  const [mode = "--ci", ...extra] = process.argv.slice(2);
-  const live = mode === "--live";
+async function main() {
+  const args = process.argv.slice(2), live = args[0] === "--live";
+  const selected = args.slice(Number(live || args[0] === "--ci"));
+  const lanes = live ? ["live", "prompt"] : ["protocol", "billing"];
+  const known = lanes.flatMap(lane => chosen(lane, []).map(s => s.id));
   loadRootEnv();
-  if (extra.length || (!live && mode !== "--ci") || (live && !process.env.AI_GATEWAY_API_KEY?.trim())) {
-    console.error("Usage: node scripts/run-slack-baseline.mjs [--ci|--live] (--live requires a development AI_GATEWAY_API_KEY)");
+  if (new Set(selected).size !== selected.length || selected.some(id => !known.includes(id)) || (live && !process.env.AI_GATEWAY_API_KEY?.trim())) {
+    console.error("Usage: node scripts/run-slack-baseline.mjs [--ci|--live] [S01 ...] (distinct cases of that mode; --live requires a development AI_GATEWAY_API_KEY)");
     process.exitCode = 2;
     return;
   }
-  for (const lane of live ? ["live", "prompt"] : ["protocol", "billing"]) {
+  if (live) await checkEvalModels(evalModel());
+  for (const lane of lanes.filter(lane => chosen(lane, selected).length)) {
     try {
-      const summary = runLane(lane, live);
-      const { rows, issues, gates } = compareLane(lane, summary);
+      const summary = runLane(lane, live, selected);
+      const { rows, issues, gates } = compareLane(lane, summary, selected);
       if (live) console.table(rows);
       console.log(`Slack ${lane}: ${summary.passed}/${summary.totalEvals} passed, ${gates} hard gates passed, ${summary.errored} errors, ${summary.skipped} skipped`);
       if (issues.length) throw new Error(issues.join(", "));
@@ -109,4 +118,4 @@ function main() {
   }
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();

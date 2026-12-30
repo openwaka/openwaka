@@ -75,12 +75,10 @@ export default defineEval<typeof config>({
     });
     for (const mode of ["idle", "active", "question"]) {
       await fixture(t, "protocol", async f => {
-        // Only personal-account mode can park independent requests in the same root.
-        if (mode === "active") await f.sql("UPDATE slack_connection SET allow_team_accounts_in_channels=false WHERE id=$1", f.installation);
         const asking = mode === "question";
         const alice = await f.pending([asking ? question() : schedule()], { channel: f.rooms.room });
         const msg = alice.cards[0], original = JSON.stringify(msg.blocks);
-        const bob = mode === "active" ? await f.pending([schedule("Other check")], { actor: "bob", thread: alice.root }) : null;
+        const bob = mode === "active" ? await f.pending([schedule("Other check")], { actor: "bob", channel: f.rooms.room }) : null;
         const value = asking ? "Stable" : "approve";
         if (!bob) {
           const before = f.models.length, hints = f.ephemeral.length;

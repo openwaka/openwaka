@@ -95,14 +95,25 @@ test("event automations in the list, member controls and one-time setup", async 
   await setup.goto(new URL(link).pathname);
   const reveal = setup.getByRole("button", { name: "Reveal credential" });
   await reveal.waitFor();
+  const full = setup.getByRole("button", { name: "Copy all including credential" });
+  t.assert.equal(await full.count(), 0);
+  await setup.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: async text => { window.copiedExample = text; } },
+  }));
   await shot(t, setup, "03-reveal", "Reading the setup page leaves the credential sealed.");
   // Keep disposable credentials out of recordings and failure screenshots.
   await setup.addStyleTag({ content: "code { color: transparent !important }" });
   await reveal.click();
   await setup.getByText("Signing secret", { exact: true }).waitFor();
   t.assert.match(await setup.locator("code").last().innerText(), /^[a-f0-9]{64}$/);
+  await setup.getByRole("button", { name: "Copy instructions" }).click();
+  t.assert.ok(await setup.evaluate(() => window.copiedExample.includes("WAKA_SECRET") &&
+    window.copiedExample.includes("uuid.uuid4()") && !window.copiedExample.includes(Array.from(document.querySelectorAll("code")).at(-1).textContent)));
+  await full.click();
+  t.assert.ok(await setup.evaluate(() => window.copiedExample.includes("X-Waka-Signature") &&
+    window.copiedExample.includes(Array.from(document.querySelectorAll("code")).at(-1).textContent)));
   await setup.reload();
-  await setup.getByText("Setup link expired").waitFor();
+  await setup.getByText("Credential already viewed").waitFor();
   t.assert.equal(await reveal.count(), 0);
   await shot(t, setup, "04-used", "Reloading a used link cannot reveal the credential again.");
 
@@ -111,8 +122,17 @@ test("event automations in the list, member controls and one-time setup", async 
   await reveal.click();
   const url = new URL(await setup.locator("code").innerText());
   t.assert.ok(url.searchParams.has("token"));
+  await setup.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: async text => { window.copiedExample = text; } },
+  }));
+  await setup.getByRole("button", { name: "Copy instructions" }).click();
+  t.assert.ok(await setup.evaluate(() => {
+    const key = new URL(document.querySelector("code").textContent).searchParams.get("token");
+    return key && !window.copiedExample.includes(key) && !window.copiedExample.includes("?token=") &&
+      window.copiedExample.includes("Bearer ") && window.copiedExample.includes("WAKA_TOKEN");
+  }));
   await setup.reload();
-  await setup.getByText("Setup link expired").waitFor();
+  await setup.getByText("Credential already viewed").waitFor();
   await withWebhooks(t, async ({ post, modelCalls }) => {
     const before = await modelCalls();
     t.assert.equal((await post(new URL(url.pathname, url), { order: "PONG-ORDER" })).status, 401);
@@ -177,7 +197,7 @@ if event["total"] >= 100:
   await openEvents(page, false, null);
   await page.getByRole("button", { name: "New automation" }).click();
   const form = page.getByRole("dialog");
-  await form.getByRole("tab", { name: "When something happens" }).click();
+  await form.getByRole("tab", { name: "Webhook" }).click();
   await form.getByLabel("Title").fill("Large order alert");
   await form.getByLabel("What should Waka do?").fill("Tell me about orders of $100 or more.");
   t.assert.equal(await form.getByLabel("Python script").count(), 0);
@@ -193,6 +213,9 @@ if event["total"] >= 100:
   await page.getByText("Created “Large order alert”", { exact: true }).waitFor();
   await form.waitFor({ state: "hidden" });
   const link = await page.getByRole("link", { name: "Open setup link" }).getAttribute("href");
+  await page.getByText("Waiting for the first request").waitFor();
+  await page.getByRole("button", { name: "Copy instructions" }).waitFor();
+  t.assert.equal(await page.getByRole("button", { name: "Copy all including credential" }).count(), 0);
   const code = page.getByLabel("Python script");
   t.assert.equal(await code.innerText(), script);
   t.assert.equal(await code.evaluate(element => element.tagName), "PRE");
@@ -212,8 +235,9 @@ if event["total"] >= 100:
     const run = await settledRun(t, id);
     t.assert.equal(run.status, "completed", run.errorMessage);
     t.assert.equal(run.turnMessageId, null);
-    await openEvents(page, false, "Large order alert");
-    await page.getByText(/Completed$/).waitFor();
+    // The expanded setup guide should notice the result without leaving the page.
+    await page.getByText("Completed", { exact: true }).waitFor({ timeout: 30_000 });
+    await page.getByText(/^Last run .*Completed$/).waitFor();
     await page.getByText("**Large order** A-1042").waitFor();
     await capture(page, "04-last-run", "The creator sees the last result beside the script.");
 
@@ -226,7 +250,7 @@ if event["total"] >= 100:
     t.assert.equal((await send({ id: "A-1043", total: 20 })).status, 202);
     t.assert.equal((await settledRun(t, id, 2)).status, "skipped");
     await openEvents(page, false, "Large order alert");
-    await page.getByText(/Nothing to send$/).waitFor();
+    await page.getByText("Nothing to send", { exact: true }).waitFor();
 
     t.assert.equal((await send({ id: "A-1044" })).status, 202);
     const failed = await settledRun(t, id, 3);
@@ -253,7 +277,7 @@ if event["total"] >= 100:
   await mobile.getByRole("button", { name: "新建任务" }).click();
   const mobileForm = mobile.getByRole("dialog");
   await mobileForm.getByLabel("标题").fill("大额订单提醒");
-  await mobileForm.getByRole("tab", { name: "有事件时" }).click();
+  await mobileForm.getByRole("tab", { name: "Webhook" }).click();
   await mobileForm.getByRole("tab", { name: "脚本" }).click();
   await mobileForm.getByLabel("脚本的作用").fill("订单金额达到 100 元时提醒我");
   await mobileForm.getByLabel("Python 脚本").fill(script);
@@ -285,14 +309,12 @@ test("Slack DM delivery and a script preview before saving", async t => {
   const form = page.getByRole("dialog");
   const newEvent = async () => {
     await page.getByRole("button", { name: "New automation" }).click();
-    await form.getByRole("tab", { name: "When something happens" }).click();
+    await form.getByRole("tab", { name: "Webhook" }).click();
   };
-  const delivery = form.getByRole("combobox", { name: "Send results to" });
+  const delivery = form.getByRole("button", { name: "Slack", exact: true });
   await newEvent();
   await form.getByRole("link", { name: "Connect Slack first" }).waitFor();
-  await delivery.click();
-  t.assert.equal(await page.getByRole("option", { name: "Slack DM" }).count(), 0);
-  await page.keyboard.press("Escape");
+  t.assert.equal(await delivery.count(), 0);
   t.assert.equal(await form.getByRole("link", { name: "Connect Slack first" }).getAttribute("href"), "/channels");
   await capture(page, "01-slack-not-connected", "Slack DM stays off until the team connects Slack.");
 
@@ -342,7 +364,7 @@ test("Slack DM delivery and a script preview before saving", async t => {
   t.assert.equal((await t.query('SELECT count(*)::int AS n FROM event_handler_run WHERE "organizationId" = $1', [team.id]))[0].n, 0);
 
   await delivery.click();
-  await page.getByRole("option", { name: "Slack DM" }).click();
+  await form.getByRole("button", { name: "Slack", pressed: true }).waitFor();
   await capture(page, "05-slack-delivery", "Results can go to the creator's own Slack DM.");
   await form.getByRole("button", { name: "Create automation" }).click();
   await page.getByText("Created “Large order alert”", { exact: true }).waitFor();

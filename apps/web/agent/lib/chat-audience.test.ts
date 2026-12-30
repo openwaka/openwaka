@@ -24,6 +24,8 @@ import { connectorTools } from "../integrations/connectors";
 import dynamicDocs, { deleteDocTool, docTools } from "../tools/docs";
 import { reminderTools } from "../tools/reminders";
 import searchFiles from "../tools/search_files";
+import readTool from "../tools/read_file";
+import writeTool from "../tools/write_file";
 import { fileSender } from "../tools/send_file";
 import { mcpForTurn, turnAds, turnConnectors, turnSocial } from "../integrations/turn-fixture";
 import { socialTools } from "../integrations/social";
@@ -49,16 +51,19 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/too
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 after(() => db.$client.end());
 
-test("a shared Slack turn cannot switch to personal connectors after the admin changes mode", async t => {
+test("legacy allowTeamAccountsInChannels=false in DB is ignored so Slack channels always use team accounts", async t => {
   const { makeContext, orgId, memberId } = await slackWorkspace(t);
   const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });
   assert.ok(connection);
   const { auth } = makeContext("CPUBLIC").session;
   const shared = { current: { ...auth.current, issuer: `slack:${connection.id}:${memberId}:USENDER` } };
+  const wrongInstall = { current: { ...auth.current, issuer: `slack:other-install:${memberId}:USENDER` } };
   assert.equal((await chatAudience(shared)).teamAllowed, true);
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
-  assert.equal((await chatAudience(auth)).personalAccountsOnly, true);
-  assert.equal((await chatAudience(shared)).teamAllowed, false);
+  assert.equal((await chatAudience(auth)).personalAccountsOnly, false);
+  assert.equal((await chatAudience(auth)).teamAllowed, true);
+  assert.equal((await chatAudience(shared)).teamAllowed, true);
+  assert.equal((await chatAudience(wrongInstall)).teamAllowed, false);
 });
 
 async function assertNoDocDeletion(ctx: DynamicContext) {
@@ -78,6 +83,7 @@ async function assertNoDocDeletion(ctx: DynamicContext) {
 
 test("Slack file, skill, MCP and reminder tools enforce the room audience at use time", async t => {
   const { orgId, userId, memberId, directory, makeContext, room } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   const objects = new LocalDirBlobStore(directory).objects();
   await objects.put(orgId + "/team/workspace/shared.txt", Buffer.from("team"));
   await objects.put(orgId + "/member/" + userId + "/workspace/private.txt", Buffer.from("member"));
@@ -183,6 +189,7 @@ test("Slack file, skill, MCP and reminder tools enforce the room audience at use
 
 test("an internal Slack room becoming external unmounts storage and saves complete AIsa and bash results in scratch", async t => {
   const { makeContext, room, orgId } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   Object.assign(process.env, { VERCEL: "1", WAKA_S3_BUCKET_NAME: "test-bucket", WAKA_AWS_REGION: "us-east-1",
     WAKA_AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/test", WAKA_S3_ENDPOINT: "" });
   const calls: SandboxRunOptions[] = [];
@@ -227,6 +234,7 @@ test("an internal Slack room becoming external unmounts storage and saves comple
 
 test("Slack shows team tools and schedule guidance only to verified audiences", async t => {
   const { makeContext, room } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   process.env.VERCEL = "1";
   for (const channel of ["DDIRECT", "CPUBLIC", "CPRIVATE", "GGROUP"]) {
     const ctx = makeContext(channel);
@@ -286,6 +294,7 @@ test("a recovered Slack audience lookup does not expose Doc exports or workspace
 test("Slack stages scratch files, uploads internal files, rejects escaping symlinks and rechecks the room after reading", async t => {
   const { SlackAdapter } = await import("@chat-adapter/slack");
   const { makeContext, room, directory } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   process.env.SLACK_SIGNING_SECRET = randomUUID();
   const root = await realpath(directory);
   const scratch = join(root, SCRATCH_WORKSPACE);
@@ -427,6 +436,59 @@ test("a generated file finishes before duplicate send calls share one readable a
   assert.equal(post.mock.callCount(), 3);
 });
 
+test("members keep team files while a participant in the same Slack channel can send scratch results only", async t => {
+  const { SlackAdapter } = await import("@chat-adapter/slack");
+  const { orgId, makeContext, room } = await slackWorkspace(t);
+  Object.assign(process.env, { WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId, SLACK_SIGNING_SECRET: randomUUID(),
+    VERCEL: "1", WAKA_S3_BUCKET_NAME: "test-bucket", WAKA_AWS_REGION: "us-east-1",
+    WAKA_AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/test", WAKA_S3_ENDPOINT: "" });
+  room.external = true;
+  const member = makeContext("CPUBLIC");
+  const slackTeamId = member.channel.metadata.teamId;
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId,
+    slackChannelId: "CPUBLIC", allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
+  const visitor = makeContext("CPUBLIC");
+  visitor.session.auth.current = visitor.session.auth.initiator = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
+    slackTeamId, slackThreadId: "CPUBLIC:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
+  });
+  const mounts: string[] = [];
+  const sandbox = {
+    async run({ command, env }: SandboxRunOptions) {
+      if (env?.WAKA_TEAM !== undefined) mounts.push(env.WAKA_TEAM);
+      const path = command.match(/realpath -e -- '([^']+)'$/)?.[1];
+      return { exitCode: 0, stdout: path ? path + "\n" : "", stderr: "" };
+    },
+    readFile: t.mock.fn(async ({ path }: { path: string }) => {
+      assert.equal(path, SCRATCH_WORKSPACE + "/chart.txt");
+      return new Response("Fresh result").body;
+    }),
+  };
+  const getSandbox = async () => sandbox;
+  const guest = { ...visitor, getSandbox } as unknown as ToolContext;
+  const team = { ...member, getSandbox };
+  assert.equal(await workspaceDirectory(team), "/team/workspace");
+  const search = await dynamicEvaluate(searchFiles)(member);
+  assert.equal(await workspaceDirectory(guest), SCRATCH_WORKSPACE);
+  assert.deepEqual(mounts, [orgId + "/team", ""]);
+  assert.equal(await dynamicEvaluate(searchFiles)(visitor), null);
+  await assert.rejects(async () => search.execute({}, guest), /unavailable/);
+  const filePath = "/team/workspace/report.txt";
+  for (const tool of [readTool, writeTool]) {
+    await assert.rejects(async () => {
+      const output = await tool.execute({ filePath, content: "Report" }, guest);
+      for await (const _chunk of output as AsyncIterable<unknown>) assert.fail("unexpected file access");
+    }, /workspace is unavailable/);
+  }
+  const post = t.mock.method(SlackAdapter.prototype, "postMessage", async () => ({}));
+  await assert.rejects(async () => sendFile.execute({ path: filePath }, guest), /session workspace|workspace is unavailable/);
+  assert.equal(sandbox.readFile.mock.callCount(), 0);
+  await sendFile.execute({ path: "chart.txt" }, guest);
+  assert.equal(post.mock.callCount(), 1);
+  assert.equal(await workspaceDirectory(team), "/team/workspace");
+  assert.equal(mounts.at(-1), orgId + "/team");
+  assert.equal((await memoryGrant("organization", member.session.auth, member.abortSignal))?.writable, true);
+});
+
 test("verified external participants use team capabilities and host credits without personal access", async t => {
   const { orgId, room, makeContext, userId, memberId } = await slackWorkspace(t);
   const ctx = makeContext("CPUBLIC");
@@ -444,7 +506,8 @@ test("verified external participants use team capabilities and host credits with
   assert.deepEqual(memberScope(auth), identity);
   assert.deepEqual(await requireMember(auth), identity);
   assert.equal(await requireTeamAudience(auth), "external");
-  assert.deepEqual(sandboxSpaceMounts(await sandboxSpace(auth)), { team: orgId + "/team", member: null, linkedMember: null });
+  await assert.rejects(sandboxSpace(auth), /unavailable/);
+  assert.equal(await workspaceDirectory(ctx), SCRATCH_WORKSPACE);
   assert.equal(needsUserApproval(auth), "user-approval");
   assert.ok(sameInteractiveRequester(principal, principal));
   const budgetKey = conversationKey(ctx.session);
@@ -488,11 +551,13 @@ test("verified external participants use team capabilities and host credits with
   const instructions = (await dynamicEvaluate(externalSlack)(dyn)).content;
   assert.match(instructions, /directly in this thread/);
   assert.match(instructions, /shared Slack channel/);
-  const docs = await dynamicEvaluate(dynamicDocs)(dyn);
-  assert.ok(docs.publish_doc);
+  assert.match(instructions, /waka-scratch/);
+  assert.doesNotMatch(instructions, /Work in \/team/);
+  const tools = await dynamicEvaluate(dynamicDocs)(dyn);
+  assert.deepEqual(Object.keys(tools).sort(), ["export_doc_pdf", "publish_doc", "read_doc"]);
+  assert.match(instructions, /only.*this channel/i);
   await assertNoDocDeletion(dyn);
   await assertNoDocDeletion(makeContext("CPUBLIC") as unknown as DynamicContext);
-  assert.deepEqual((await docs.list_docs.execute({}, ctx)).items, []);
   const connectors = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture" })!;
   await db.insert(tables.connection).values({ organizationId: orgId, provider: "gmail", accountLabel: "Private",
     ownerMemberId: memberId, connectedByUserId: userId, connectedAccountId: "ca", providerConfigId: "pc",
@@ -500,7 +565,8 @@ test("verified external participants use team capabilities and host credits with
   const tool = ctx as unknown as ToolContext;
   await assert.rejects(async () => connectors.connector_execute_action.execute({ scope: "personal", actionId: "gmail.get", input: {} }, tool), /direct chat/);
   const grant = (slot: "organization" | "personal" | "channel") => memoryGrant(slot, auth, ctx.abortSignal);
-  assert.deepEqual(await grant("organization"), { scope: [orgId], writable: true });
+  assert.equal(await grant("organization"), undefined);
+  assert.equal(await memoryGrant("organization", auth, ctx.abortSignal, true), undefined);
   assert.deepEqual(await grant("channel"), { scope: [orgId, "slack", teamId, "CPUBLIC"], writable: true });
   assert.equal(await grant("personal"), undefined);
   await grantManualCredits(orgId, BigInt(10));
@@ -668,6 +734,50 @@ test("a rate-limited member directory keeps recently confirmed members, refuses 
   await assert.rejects(requireTeamAudience(auth), /Team resources are unavailable in this chat/);
   limited = true;
   await assert.rejects(requireTeamAudience(auth), temporary);
+});
+
+test("a Slack check that times out or loses its connection is asked once more, and a rate limit is not", async t => {
+  t.mock.method(console, "warn", () => {});
+  const { makeContext, room } = await slackWorkspace(t);
+  const { auth } = makeContext("CPUBLIC").session;
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(Math.min(ms, 200)));
+  const asked: string[] = [];
+  let failures = 0;
+  let fail: (init?: RequestInit) => Promise<Response>;
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "slack.com") return baseFetch(input, init);
+    const operation = url.pathname.split("/").at(-1)!;
+    asked.push(operation);
+    if (operation === "conversations.members" && failures-- > 0) return fail(init);
+    return baseFetch(input, init);
+  });
+  const attempts = async (times: number, failure: typeof fail, check: () => Promise<unknown>) => {
+    asked.length = 0;
+    failures = times;
+    fail = failure;
+    await check();
+    return asked.filter(operation => operation === "conversations.members").length;
+  };
+  const silent: typeof fail = init => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
+  const dropped: typeof fail = async () => { throw new TypeError("fetch failed"); };
+  const limited: typeof fail = async () => new Response(null, { status: 429, headers: { "Retry-After": "30" } });
+  const temporary = /Slack did not answer the check.*Access has not changed/;
+
+  // The calls of one step share the check and its second attempt.
+  assert.equal(await attempts(1, silent, async () => {
+    assert.deepEqual(await Promise.all(Array.from({ length: 12 }, () => requireTeamAudience(auth))), Array(12).fill("public"));
+  }), 2);
+  assert.equal(await attempts(1, dropped, async () => assert.equal(await requireTeamAudience(auth), "public")), 2);
+  // Never open without an answer, and no third attempt.
+  assert.equal(await attempts(5, dropped, () => assert.rejects(requireTeamAudience(auth), temporary)), 2);
+  assert.equal(await attempts(1, limited, () => assert.rejects(requireTeamAudience(auth), temporary)), 1);
+  // A refusal is an answer, also on the second attempt.
+  room.guest = true;
+  assert.equal(await attempts(0, dropped, () => assert.rejects(requireTeamAudience(auth), /Team resources are unavailable/)), 1);
+  assert.equal(await attempts(1, dropped, () => assert.rejects(requireTeamAudience(auth), /Team resources are unavailable/)), 2);
 });
 
 test("a deactivated account still listed in a channel does not block it while the directory is rate-limited", async t => {
@@ -912,9 +1022,14 @@ test("enabled Slack Connect external channels require explicit External opt-in f
   room.external = true;
 
   const baseFetch = globalThis.fetch;
+  const listed: (string | null)[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname === "connector.example.test") {
+      if (url.pathname === "/v1/actions") {
+        listed.push(url.searchParams.get("service"));
+        return Response.json({ success: true, data: [{ id: "shopify.list_orders", inputSchema: { properties: { shop: { type: "string" } }, required: ["shop"] } }] });
+      }
       if (url.pathname.includes("/mcp")) {
         const body = JSON.parse(String(init?.body ?? "{}")) as { params?: { name?: string; arguments?: Record<string, unknown> } };
         const name = body.params?.name;
@@ -925,7 +1040,7 @@ test("enabled Slack Connect external channels require explicit External opt-in f
           ? { action: args.actionId === "gmail.list_messages" ? gmailAction : shopifyAction }
           : name === "connector_list_actions"
             ? { actions: args.service === "gmail" ? [gmailAction] : [shopifyAction] }
-            : { actions: [shopifyAction, gmailAction] };
+            : { actions: [shopifyAction, gmailAction, { actionId: "posthog.run_query", service: "posthog", operationType: "read" }] };
         return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { structuredContent } }), {
           headers: { "content-type": "application/json" },
         });
@@ -976,14 +1091,22 @@ test("enabled Slack Connect external channels require explicit External opt-in f
   };
 
   // 1. Default OFF: neither internal members nor external participants see connector tools or MCP connections.
-  for (const ctx of [makeContext("CPUBLIC"), makeExternalVisitorCtx()]) {
+  const visitor = makeExternalVisitorCtx();
+  for (const ctx of [makeContext("CPUBLIC"), visitor]) {
     const dyn = ctx as unknown as DynamicContext;
     assert.equal(await turnConnectors(dyn), null);
     assert.deepEqual((await mcpForTurn(dyn)).ids, []);
 
     const skills = await dynamicEvaluate(teamSkills)(dyn);
-    assert.match(skills.report.content, /not enabled for external Slack channels/);
-    assert.doesNotMatch(skills.report.content, /connector_connect/);
+    if (ctx === visitor) {
+      assert.equal(skills, null);
+      const official = await dynamicEvaluate(managedSkills)(dyn);
+      assert.ok(official.docx);
+      assert.equal(official["brand-kit"], undefined);
+    } else {
+      assert.match(skills.report.content, /not enabled for external Slack channels/);
+      assert.doesNotMatch(skills.report.content, /connector_connect/);
+    }
 
     const rawTools = connectorTools(process.env)!;
     const toolCtx = ctx as unknown as ToolContext;
@@ -1018,6 +1141,9 @@ test("enabled Slack Connect external channels require explicit External opt-in f
     const search = await assembled.connector_search_actions.execute({ q: "list" }, toolCtx);
     assert.deepEqual(search.actions.map((item: { service: string }) => item.service), ["shopify"]);
     assert.deepEqual(search.actions[0].accounts.map((acc: { name: string }) => acc.name), ["Partner Store"]);
+    assert.equal(search.actions[0].required, "shop: string");
+    assert.doesNotMatch(JSON.stringify(search), /posthog|"tip"/);
+    assert.deepEqual(listed, ["shopify"]);
 
     const executed = await assembled.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx);
     assert.equal(executed.ok, true);
@@ -1037,21 +1163,12 @@ test("enabled Slack Connect external channels require explicit External opt-in f
   await db.update(tables.mcpServer).set({ allowExternalChannels: false }).where(eq(tables.mcpServer.id, partnerMcp.id));
   assert.deepEqual(await assembledBeforeRevoke.reachable(makeContext("CPUBLIC")), []);
 
-  // 4. Turning OFF workspace-wide "Team accounts in Slack channels" disables external-enabled team connectors
-  //    in external channels and NEVER falls back to an internal member's personal account.
+  // 4. Legacy allowTeamAccountsInChannels=false in DB is ignored: external-enabled team connectors still work
+  //    in external channels while internal-only accounts stay hidden.
   assert.equal(internalGmail.allowExternalChannels, false);
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
-  const memberCtxDisabled = makeContext("CPUBLIC");
-  assert.equal(await turnConnectors(memberCtxDisabled as unknown as DynamicContext), null);
-  const rawTools = connectorTools(process.env)!;
-  await assert.rejects(
-    async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, memberCtxDisabled as unknown as ToolContext),
-    /Team accounts are disabled in Slack channels/,
-  );
-  await assert.rejects(
-    async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", scope: "personal", input: {} }, memberCtxDisabled as unknown as ToolContext),
-    /Team accounts are disabled in Slack channels/,
-  );
+  const memberCtxLegacyFalse = makeContext("CPUBLIC");
+  assert.ok(await turnConnectors(memberCtxLegacyFalse as unknown as DynamicContext));
 });
 
 test("a second teammate in a shared Slack channel thread gets the org workspace and their own skill permissions", async t => {
@@ -1110,10 +1227,10 @@ test("a second teammate in a shared Slack channel thread gets the org workspace 
   await runWrite("/team/workspace/notes.txt");
   assert.deepEqual(written, ["/team/workspace/notes.txt"]);
 
-  // Turning off team accounts in Slack channels mid-thread revokes the team workspace immediately.
+  // Legacy allowTeamAccountsInChannels=false in DB does not revoke the shared org workspace.
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
-  await assert.rejects(sandboxSpace(auth), /unavailable/);
-  assert.equal(await workspaceDirectory(ctx), SCRATCH_WORKSPACE);
+  assert.deepEqual(await sandboxSpace(auth), { kind: "org", organizationId: orgId });
+  assert.equal(await workspaceDirectory(ctx), "/team/workspace");
 
   // A 1:1 Slack DM still rejects a different speaker even with matching team/thread.
   const dmAuth = {
@@ -1122,3 +1239,29 @@ test("a second teammate in a shared Slack channel thread gets the org workspace 
   };
   await assert.rejects(workspaceDirectory({ ...ctx, session: { ...base.session, auth: dmAuth } }), /identity changed/);
 });
+
+for (const source of ["managed", "team"] as const) {
+  test(`${source} skills still load without account hints when the account lookup fails`, async t => {
+    const { orgId, directory, makeContext } = await slackWorkspace(t);
+    const objects = new LocalDirBlobStore(directory).objects();
+    await objects.put(orgId + "/team/skills/report/SKILL.md", Buffer.from(
+      "---\nname: report\ndescription: Team report\nmetadata:\n  waka-connectors: gmail\n---\nPrepare the report."));
+    const manifest = Buffer.from(managedBundle.docx.files["SKILL.md"], "base64").toString();
+    const dependent = manifest.replace(/^---\n/, "---\nmetadata:\n  waka-connectors: gmail\n");
+    t.mock.property(managedBundle.docx.files, "SKILL.md", Buffer.from(dependent).toString("base64"));
+    const load = async () => {
+      const ctx = makeContext("CPUBLIC") as unknown as DynamicContext;
+      return source === "managed" ? (await dynamicEvaluate(managedSkills)(ctx)).docx.content
+        : (await dynamicEvaluate(teamSkills)(ctx)).report.content;
+    };
+    const normal = await load();
+    assert.match(normal, /needs gmail/);
+    const warnings: string[] = [];
+    t.mock.method(console, "warn", (...args: unknown[]) => warnings.push(args.join(" ")));
+    const lookup = t.mock.method(db.query.connection, "findMany", async () => { throw new Error("private details"); });
+    const content = await load();
+    assert.equal(content, normal.split("\n\nThis skill needs gmail.")[0]);
+    assert.equal(lookup.mock.callCount(), 1);
+    assert.deepEqual(warnings, ["Could not read connected accounts for skill guidance"]);
+  });
+}

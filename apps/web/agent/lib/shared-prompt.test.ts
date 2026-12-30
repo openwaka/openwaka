@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeGoal, db, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
+import { changeGoal, createReminder, db, setGoalPeople, startGoal, tables, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
@@ -11,9 +11,12 @@ import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { savePersonalContext } from "../../lib/api/personal-context";
+import { linkJobTask, startJob } from "../../lib/jobs";
+import jobTask from "../instructions/job-task";
 import proactive from "../instructions/proactive";
 import relayNote from "../instructions/slack-relay";
 import noReply from "../tools/no_reply";
+import { installSample } from "./plugin-skills-fixture";
 import { placeholderEmail } from "./slack-member";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { rememberProactivePost, rememberSlackRelay } from "./slack-proactive-cache";
@@ -25,6 +28,7 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/too
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 process.env.WAKA_FLAG_SLACK_GOALS = "1";
+process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
 after(() => db.$client.end());
 
 type Definition = { description?: string; inputSchema?: object; content?: string; role?: string };
@@ -83,6 +87,8 @@ test("a shared room keeps the same system prompt and tools when another member s
   const userId = randomUUID();
   const email = userId + "@example.test";
   const f = await workspace(t, { UOTHER: email });
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  await installSample(workspaceBlobStore().objects(), f.orgId, "store");
   await db.insert(tables.user).values({ id: userId, name: "Peer", email, emailVerified: true, locale: "zh", timeZone: "Asia/Shanghai" });
   await makeTestMember(f.orgId, userId);
   t.after(() => dropTestUsers([userId]));
@@ -98,6 +104,7 @@ test("a shared room keeps the same system prompt and tools when another member s
       second.session.auth.current = memberAuth("waka-slack", { orgId: f.orgId, userId, memberId },
         { ...first.session.auth.current.attributes, slackUserId: "UOTHER" });
       const before = await promptPrefix(first);
+      assert.ok(before["team.ts:store--count"]);
       assert.ok(before["slack_search.ts:search_slack"]);
       for (const action of ["create", "read", "edit"]) assert.ok(before[`slack_canvas.ts:${action}_slack_canvas`]);
       assert.ok(before["slack_form.ts:send_slack_form"]);
@@ -120,8 +127,11 @@ test("a shared room keeps the same system prompt and tools when another member s
 
 test("a conversation keeps the same system prompt and tools with or without a mention, and after a settings edit", async t => {
   const f = await workspace(t);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  await installSample(workspaceBlobStore().objects(), f.orgId, "store");
   const first = f.makeContext("CROOM");
   const before = await promptPrefix(first);
+  assert.ok(before["team.ts:store--ship"]);
   const { current } = first.session.auth;
   const actor = { app: "slack" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId,
     teamId: first.channel.metadata.teamId, threadId: "CROOM:123.456" };
@@ -180,6 +190,8 @@ test("private web goal prompt returns unchanged, shared speakers have the same t
   assert.deepEqual(Object.keys(colleague), Object.keys(owner));
   assert.deepEqual(colleague, owner);
   assert.ok(owner["goal.ts:goal"] && owner["docs.ts:read_doc"] && owner["docs.ts:publish_doc"]);
+  // What the owner wrote to Waka in other chat apps stays out of a conversation that colleagues read.
+  assert.ok(original["other_chats.ts:read_other_chat"] && !owner["other_chats.ts:read_other_chat"]);
   assert.deepEqual(Object.keys(owner).filter(key => /:delete_doc|:manage_doc|:publish_site|:use_browser|:schedule_task|:list_scheduled_tasks|:create_event_trigger|:list_app_triggers|:connector_manage_account/.test(key)), []);
   await setGoalPeople(actor, row.id, []);
   assert.deepEqual(await prefix(f), original);
@@ -199,4 +211,55 @@ test("a scheduled run keeps the same system prompt and tools after it reports a 
   assert.deepEqual(await promptPrefix(run, reported), before);
   await db.update(tables.reminder).set({ status: "cancelled", nextRunAt: null }).where(eq(tables.reminder.id, task.id));
   assert.deepEqual(await promptPrefix(run, reported), before);
+});
+
+test("a member's web conversations have the same system prompt and tools, whatever happens to a job's task", async t => {
+  const f = await workspace(t);
+  const identity = { orgId: f.orgId, userId: f.userId, memberId: f.memberId };
+  const conversation = (jobId?: string) => {
+    const context = f.makeContext("");
+    const auth = memberAuth("waka-web", identity, { webThreadId: webThreadId(f.memberId, jobId) });
+    return { ...context, channel: { metadata: {} }, session: { ...context.session, auth: { current: auth, initiator: auth } } };
+  };
+  const own = await promptPrefix(conversation());
+  assert.ok(own["reminders.ts"] && own["reminders.ts:schedule_task"]);
+  const job = "a1b2c3d4e5f6a7b8c9d0e1f2";
+  await startJob(f.memberId, job, { title: "Stock", service: null, taskId: null });
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
+  const task = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: null, title: "Stock", instruction: "Check stock.",
+    visibility: "personal", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] } });
+  await linkJobTask(webThreadId(f.memberId, job), task.id);
+  assert.match(JSON.stringify(await dynamicEvaluate(jobTask)(conversation(job))), /Check stock/);
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
+  await db.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, task.id));
+  assert.deepEqual(await promptPrefix(conversation(job)), own);
+});
+
+test("the web introduction has the same system prompt and tools as the first message, but its tools refuse to run", async t => {
+  const f = await workspace(t);
+  const turn = (attributes: Record<string, string> = {}) => {
+    const context = f.makeContext("");
+    const auth = memberAuth("waka-web", { orgId: f.orgId, userId: f.userId, memberId: f.memberId }, { webThreadId: webThreadId(f.memberId), ...attributes });
+    return { ...context, channel: { metadata: {} }, session: { ...context.session, auth: { current: auth, initiator: auth } } };
+  };
+  const introduction = turn({ webIntroduction: "true" });
+  const first = await promptPrefix(turn());
+  assert.ok(first["user_settings.ts:user_settings"] && first["usage_balance.ts:usage_balance"] && first["sites.ts:publish_site"]);
+  assert.deepEqual(await promptPrefix(introduction), first);
+  const docId = randomUUID();
+  for (const [file, name, input] of [
+    ["user_settings", "user_settings", { action: "get" }],
+    ["user_settings", "user_settings", { action: "update", name: "Changed" }],
+    ["user_settings", "user_settings", { action: "remember_context", preference: "Prefer bullets." }],
+    ["user_settings", "user_settings", { action: "remove_signed_in_website", website: "example.com" }],
+    ["usage_balance", "usage_balance", {}],
+    ["sites", "publish_site", { path: "site", title: "Portal" }],
+    ["sites", "site_preview", { action: "discard", docId }],
+    ["sites", "site_data", { action: "query", docId, statement: "select 1" }],
+    ["sites", "site_domain", { action: "list", docId }],
+  ] as const) {
+    const tools = await contextStorage.run(new ContextContainer(), async () =>
+      dynamicEvaluate((await import(`../tools/${file}.ts`)).default)({ ...introduction, view: emptySessionView() }));
+    await assert.rejects(tools[name].execute(input, introduction), /verified (interactive )?internal chat/, `${name} ${JSON.stringify(input)}`);
+  }
 });

@@ -37,6 +37,7 @@ export const docDataSchema = z.array(z.object({
   select: z.object({
     rows: z.string().max(200).default("").describe("Dotted path to the list inside the result, such as data.items. Start inside output for a connector and inside body for an API. Empty when the result is the list."),
     fields: z.array(z.string().max(200)).min(1).max(DOC_DATA_MAX_FIELDS).describe("Only the fields the page shows, dotted when nested: id, owner.name. Everyone who can open the page can read them."),
+    accountField: z.string().max(200).optional().describe("Sites with sign-in only. Dotted field name inside fields that identifies each client account. Clients only see rows whose value matches their account; omit for team-only data."),
   }).strict(),
   refreshMinutes: z.number().int().min(DOC_DATA_MIN_REFRESH_MINUTES).max(DOC_DATA_MAX_REFRESH_MINUTES).default(DOC_DATA_DEFAULT_REFRESH_MINUTES),
 }).strict()).max(DOC_DATA_MAX_SOURCES);
@@ -72,14 +73,22 @@ async function resolveTarget(name: string, source: DocDataInput[number]["source"
  * Names become accounts this person may show in a Doc: the team's or, in a direct chat, their own. A source the Doc already
  * has keeps the member who approved it.
  */
-export async function resolveDocData(input: DocDataInput, auth: MemberAuth, current: readonly DocDataSource[]): Promise<DocDataSource[]> {
+export async function resolveDocData(
+  input: DocDataInput,
+  auth: MemberAuth,
+  current: readonly DocDataSource[],
+  { allowAccountField = false } = {},
+): Promise<DocDataSource[]> {
   if (!input.length) return [];
   const { orgId, userId, memberId } = await requireMember(auth);
   const room = await chatAudience(auth);
   if (room.personalAccountsOnly) throw new Error("Team accounts are off in this channel. Set up live data in a direct chat with Waka.");
   if (new Set(input.map(({ name }) => name)).size !== input.length) throw new Error("Give each live data source its own name.");
   return Promise.all(input.map(async ({ name, source, select, refreshMinutes }) => {
-    if (!isDocDataSelection(select)) throw new Error(`Live data "${name}": list plain field paths such as id or owner.name, without wildcards, indexes or a field inside another listed field.`);
+    if (!allowAccountField && select.accountField !== undefined) {
+      throw new Error(`Live data "${name}": accountField is only supported on Sites with sign-in.`);
+    }
+    if (!isDocDataSelection(select)) throw new Error(`Live data "${name}": list plain field paths such as id or owner.name, without wildcards, indexes or a field inside another listed field. If accountField is set, it must be included in fields.`);
     const target = await resolveTarget(name, source, orgId, room.audience === "direct" ? userId : null);
     // Postgres JSON cannot hold NUL.
     if (JSON.stringify([target.operation, target.input]).includes("\\u0000")) throw new Error(`Live data "${name}": remove control characters from the input.`);
@@ -91,7 +100,7 @@ export async function resolveDocData(input: DocDataInput, auth: MemberAuth, curr
 const FAILURES: Record<DocDataError, string> = {
   not_allowed: "cannot be live data. Only free, read-only calls that run without asking are allowed, through a team account or this person's own",
   rejected: "was rejected by the service. Run the same read in chat and check its input",
-  shape: "has no list at select.rows. Run the same read in chat and check where its rows are",
+  shape: "has no list at select.rows, or for spreadsheets the first row is not column headers with each selected column appearing once and no dots in its name. Run the same read in chat and check where its rows and headers are",
   sign_in: "needs a working sign-in for this account",
   timeout: "took too long to answer. Ask for fewer rows",
   too_large: "is too large. Ask for fewer rows or fields",
@@ -134,10 +143,11 @@ export async function docDataLines(sources: readonly DocDataSource[], { visibili
     : [labels.creatorAndAdmins, ...members.map(({ user }) => user.name?.trim() || user.email).sort()].join(", ");
   return [
     { label: labels.viewers, to: viewers },
-    ...sources.flatMap(({ operation, input, selection: { rows, fields }, refreshMinutes }, index): Line[] => [
+    ...sources.flatMap(({ operation, input, selection: { rows, fields, accountField }, refreshMinutes }, index): Line[] => [
       { item: `${described[index]!.name} · ${described[index]!.account} (${described[index]!.personal ? labels.personalAccount : labels.teamAccount})` },
       { label: labels.reads, to: Object.keys(input).length ? `${operation} ${JSON.stringify(input)}` : operation },
       { label: labels.fields, to: (rows ? rows + ": " : "") + fields.join(", ") },
+      ...(accountField ? [{ label: labels.clientViewers, to: labels.clientScopePrefix + accountField }] : []),
       { label: labels.refresh, to: `${refreshMinutes} min` },
     ]),
     sources.length ? labels.liveNote : labels.noLiveData,

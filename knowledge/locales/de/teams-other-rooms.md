@@ -10,7 +10,7 @@ Aus einem Teams-Chat heraus kann Waka Nachrichten in Ihren anderen Kanälen und 
 
 ## Verfügbarkeit und Voraussetzungen
 
-Das funktioniert im [Teams-Pilotprojekt](channel-teams.md), in privaten Chats und verifizierten internen Unterhaltungen. Sie und Waka müssen beide dort Mitglied sein. Was Waka erreicht, hängt davon ab, wo Sie fragen:
+Das funktioniert in [Teams](channel-teams.md), in privaten Chats und verifizierten internen Unterhaltungen. Sie und Waka müssen beide dort Mitglied sein. Was Waka erreicht, hängt davon ab, wo Sie fragen:
 
 | Sie fragen in | Waka erreicht |
 | --- | --- |

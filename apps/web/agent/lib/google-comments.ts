@@ -11,7 +11,7 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
 import { COMMENT_PREFIX, commentCopy, driveAction as drive, shortReply, withWebChat, writeCommentReply as writeReply } from "../../lib/google-comment-reply";
 import { emailLocale } from "../../lib/locale";
-import { COMMENT_HEADING } from "../../lib/web-chat";
+import { COMMENT_HEADING } from "@waka/protocol/web-chat";
 import { teamEmails } from "./connector-reach";
 import { memberAuth } from "./whatsapp-auth";
 

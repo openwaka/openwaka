@@ -5,12 +5,12 @@ import { defineTool, toolOutput, type DynamicContext, type ToolContext } from "e
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
 import { redactDeep, withMcpServer } from "../../lib/mcp-session";
 import { defaultMcpToolMode, isMcpRead } from "../../lib/mcp-tool-policy";
-import { shownPartLine } from "../../lib/shown-part";
+import { shownPartLine } from "@waka/protocol/shown-part";
 import { sameMemberResponder } from "../lib/approval-ux";
 import { connectionRoom } from "../lib/chat-audience";
 import { cardText, reviewLimit, type ReviewReason } from "../lib/connector-approval-copy";
@@ -119,9 +119,13 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
   }
 
   /** Whether this call runs without a card. The server's own words are data, and its name for the tool may say nothing. */
-  async function decide(ctx: DecisionContext, { target, toolName }: ReturnType<typeof find>, input: Record<string, unknown>, tool: Listed["tools"][number], allowed: boolean): Promise<"approved" | { reason?: ReviewReason }> {
-    const verdict = await judgeCall(ctx, { service: "mcp", action: toolName, kind: "write", input, hints: tool.annotations },
-      { service: "mcp", operationType: "write", name: toolName }, toolName, { server: JSON.stringify([target.id, target.url]) }, { allowed });
+  async function decide(ctx: DecisionContext, { target, toolName }: ReturnType<typeof find>, input: Record<string, unknown>, tool: Listed["tools"][number], secrets: readonly string[], allowed: boolean): Promise<"approved" | { reason?: ReviewReason }> {
+    const server = redactDeep(target.name, secrets).trim();
+    const description = tool.description ? redactDeep(tool.description, secrets).trim() : "";
+    const verdict = await judgeCall(ctx, {
+      service: "mcp", ...(server && { server }), action: toolName, kind: "write", input,
+      ...(description && { description }), hints: tool.annotations,
+    }, { service: "mcp", operationType: "write", name: toolName }, toolName, { server: JSON.stringify([target.id, target.url]) }, { allowed });
     if (verdict === "approved" || verdict === "fallback_auto") return "approved";
     return typeof verdict === "object" ? verdict : {};
   }
@@ -207,12 +211,12 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
           try {
             const { actionId, input, askFirst, language } = parseToolInput(executeInput, toolInput);
             const call = find(actionId), auth = session.auth;
-            const { ask, judged, allowed, tool, userId } = await withTools(auth, call.target, abortSignal, LIST_TIMEOUT_MS, async listed =>
-              ({ ...check(auth, listed, call.toolName, askFirst), userId: listed.scope.userId })).catch(error => { throw failure(error); });
+            const { ask, judged, allowed, tool, secrets, userId } = await withTools(auth, call.target, abortSignal, LIST_TIMEOUT_MS, async listed =>
+              ({ ...check(auth, listed, call.toolName, askFirst), secrets: listed.secrets, userId: listed.scope.userId })).catch(error => { throw failure(error); });
             if (!ask) return "not-applicable";
             const approval = needsUserApproval(auth);
             if (approval !== "user-approval") return approval;
-            const verdict = judged ? await decide({ session, callId, abortSignal }, call, input, tool, allowed)
+            const verdict = judged ? await decide({ session, callId, abortSignal }, call, input, tool, secrets, allowed)
               : { reason: tool.annotations.destructiveHint && !askFirst ? "permanent" as const : undefined };
             if (verdict === "approved") return verdict;
             const locale = language ?? (userId ? await memberLocale(userId) : "en");
@@ -235,7 +239,7 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
             const { tool, read, ask, judged, allowed } = check(auth, listed, call.toolName, askFirst);
             const approval = needsUserApproval(auth);
             if (ask && typeof approval === "object") throw new Error(approval.reason);
-            if (ask && !ctx.approval && !(judged && await decide(ctx, call, input, tool, allowed) === "approved")) throw new Error("This MCP tool needs approval in chat.");
+            if (ask && !ctx.approval && !(judged && await decide(ctx, call, input, tool, listed.secrets, allowed) === "approved")) throw new Error("This MCP tool needs approval in chat.");
             sent = { read, destructive: tool.annotations.destructiveHint === true, userId: listed.scope.userId };
             const result = await listed.session.callTool(call.toolName, input, { signal: ctx.abortSignal });
             outcome = result.isError ? "failed" : "success";

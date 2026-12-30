@@ -13,7 +13,7 @@ import { assertGroundedFileLinks, safeSessionCalls } from "../lib/research-groun
 import { localEvalWebChat } from "../lib/eval-environment";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { teamsDestination } from "../lib/teams-scheduled";
-import { requireMember } from "../lib/tool-support";
+import { isSlackGuest, requireMember } from "../lib/tool-support";
 import { CHAT_FILE_LIMIT, requireWhatsappFileThread, resolveChatFile, SLACK_FILE_LIMIT, workspaceUpload } from "../lib/whatsapp-files";
 import { SCRATCH_WORKSPACE, waitForWorkspaceWriters, workspaceDirectory } from "../lib/workspace";
 
@@ -33,7 +33,8 @@ export function fileSender(
     description: "Send a workspace file to the current chat (up to 100 MB in Slack and for Teams group and channel download cards, or 25 MB elsewhere). Wait for generation to complete successfully in a previous step. Save permitted deliverables in outputs/ and use the path relative to the working directory. In Web chat this delivers the private download link automatically. No additional publication is needed.",
     inputSchema: z.object({ path: z.string().min(1) }),
     outputSchema: z.object({ sent: z.string(), receipt: z.string().optional(), filename: z.string().optional(), url: z.url().optional() }),
-    toModelOutput: (output) => toolOutput.json({ sent: output.sent }),
+    toModelOutput: (output) => toolOutput.json({ sent: output.sent,
+      ...(output.url && { note: "The chat already shows its download link. Name the file in the reply without a link." }) }),
     async execute({ path }, ctx) {
       const metadata = ctx.channel?.metadata;
       const auth = ctx.session.auth.current;
@@ -96,6 +97,10 @@ export function fileSender(
           const { deliverWhatsappFile } = await import("../channels/whatsapp");
           return deliver(threadId, () => deliverWhatsappFile(threadId, upload, identity, ctx.abortSignal));
         }
+        case "waka-email": {
+          const { deliverEmailFile } = await import("../channels/email");
+          return deliver(metadata?.threadId, () => deliverEmailFile(metadata?.threadId, upload, auth, ctx.abortSignal));
+        }
         case "waka-imessage": {
           const { deliverImessageFile } = await import("../channels/imessage");
           return deliver(metadata?.threadId, () => deliverImessageFile(metadata?.threadId, upload, auth, ctx.abortSignal));
@@ -122,7 +127,7 @@ export function fileSender(
           const { audience, teamAllowed } = room;
           const recipient = attrs?.scheduledOccurrenceId ? await requireScheduledSlackAudience(ctx.session.auth, room) : undefined;
           const allowed = audience === "direct" ? directory === "/member/workspace" || directory === "/workspace"
-            : teamAllowed ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
+            : teamAllowed && !isSlackGuest(ctx.session.auth) ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
           if (!allowed) throw new Error("The Slack audience changed before file delivery.");
           const { connection, teamId, channelId, threadTs } = await requireSlackDeliveryTarget(identity.orgId, attrs, metadata);
           const stickyExternal = !attrs?.scheduledOccurrenceId && Boolean(

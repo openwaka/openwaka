@@ -6,9 +6,10 @@ import { db } from "@waka/db";
 after(() => db.$client.end());
 
 // Load the deployment-scoped schema in its own test process, as an unlisted app.
+process.env.WAKA_MULTI_TEAM = "1";
+process.env.SLACK_MARKETPLACE_APPROVED = "";
+
 test("unlisted Slack tool advertises and enforces 15 and shares the automatic history budget", async t => {
-  process.env.WAKA_MULTI_TEAM = "1";
-  process.env.SLACK_MARKETPLACE_APPROVED = "";
   const { loadTopLevelSlackChannelContext, readCurrentSlackChannelHistory, slackHistoryInput } = await import("./slack-channel-history");
   const { slackWebhookContext } = await import("./slack-webhook");
   const { slackWorkspace } = await import("./slack-room-fixture");
@@ -75,4 +76,123 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
   await greetAppHomeMessages({ ...row, slackTeamId, botToken }, "DOPENED", "UOPENED");
   assert.deepEqual(operations, ["/api/users.info"]);
   assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: `${row.id}:UOPENED` } }), undefined);
+
+  // Back-to-back top-level messages during the 1/min cooldown still see recently observed events (e.g. shared Canvas)
+  // without issuing a duplicate conversations.history call, and already-hydrated channels serve from cache directly.
+  const { recordSlackInboundEvent, hydrateSlackChannelCache, clearSlackChannelCache } = await import("./slack-thread-cache");
+  const robinChan = "CROBINUNLISTED";
+  const hydratedChan = "CHYDRATEDUNLISTED";
+  t.after(async () => {
+    await clearSlackChannelCache(row.id, robinChan);
+    await clearSlackChannelCache(row.id, hydratedChan);
+  });
+  const nowSec = Math.floor(Date.now() / 1000);
+  const liveTriggerTs = `${nowSec}.000001`;
+  const robinCanvasTs = `${nowSec - 42}.000001`;
+  await recordSlackInboundEvent(row, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      subtype: "canvas_sharing_message",
+      channel: robinChan,
+      channel_type: "channel",
+      ts: robinCanvasTs,
+      user: "UROBIN",
+      text: "Shared this canvas: F_ROBIN",
+      files: [{ id: "F_ROBIN", mimetype: "application/vnd.slack-docs" }],
+    },
+  });
+  await recordSlackInboundEvent(row, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      channel: robinChan,
+      channel_type: "channel",
+      ts: `${nowSec - 40}.000001`,
+      thread_ts: robinCanvasTs,
+      user: row.botUserId,
+      text: "Waka replied in thread 1",
+    },
+  });
+  const robinContext = await loadTopLevelSlackChannelContext({
+    ...source, channelId: robinChan, triggerTs: liveTriggerTs, connectionId: row.id, orgId,
+    request: async ({ operation }) => operation === "users.info"
+      ? { ok: true, user: { id: "UROBIN", profile: { display_name: "Robin" } } }
+      : assert.fail("cooldown must not call conversations.history"),
+  });
+  assert.match(robinContext ?? "", /Shared this canvas: F_ROBIN \[files: canvas \(id=F_ROBIN, application\/vnd\.slack-docs\)\]/);
+  assert.match(robinContext ?? "", new RegExp(`\\[thread: 1 replies, thread_ts=${robinCanvasTs.replace(".", "\\.")}\\]`));
+  assert.match(robinContext ?? "", /Slack rate limited full channel history/);
+
+  await hydrateSlackChannelCache(row.id, hydratedChan, [
+    { ts: `${nowSec - 60}.000001`, user: "UROBIN", text: "Today note 1" },
+    { ts: `${nowSec - 50}.000001`, user: "UROBIN", text: "Today note 2" },
+  ], true);
+  const hydratedContext = await loadTopLevelSlackChannelContext({
+    ...source, channelId: hydratedChan, triggerTs: liveTriggerTs, connectionId: row.id, orgId,
+    request: async ({ operation }) => operation === "users.info"
+      ? { ok: true, user: { id: "UROBIN", profile: { display_name: "Robin" } } }
+      : assert.fail("hydrated channel must serve from cache without conversations.history"),
+  });
+  assert.match(hydratedContext ?? "", /Today note 1[\s\S]*Today note 2/);
+  assert.doesNotMatch(hydratedContext ?? "", /Slack rate limited full channel history/);
+
+  // Explicit read_slack_channel_history hitting cooldown on a 24h-hydrated channel must still report hasMore: true
+  // and explain that only the last 24 hours are shown (never masquerading as complete multi-day history).
+  const hydratedCtx = makeContext(hydratedChan);
+  const toolFallback = await slackWebhookContext.run({ connection }, () =>
+    readCurrentSlackChannelHistory(hydratedCtx.session.auth.current, {}, liveTriggerTs, async ({ operation }) => operation === "users.info"
+      ? { ok: true, user: { id: "UROBIN", profile: { display_name: "Robin" } } }
+      : assert.fail("cooldown must not call conversations.history")),
+  );
+  assert.equal(toolFallback.count, 2);
+  assert.equal(toolFallback.hasMore, true);
+  assert.match(toolFallback.note ?? "", /only cached messages from the last 24 hours are shown/);
+  assert.match(toolFallback.context ?? "", /only cached messages from the last 24 hours are shown/);
+
+  // Cold channel with no cached messages during cooldown still reports rate_limited honestly.
+  const coldContext = await loadTopLevelSlackChannelContext({
+    ...source, channelId: "CCOLDUNLISTED", triggerTs: liveTriggerTs, connectionId: row.id, orgId,
+    request: async () => assert.fail("cooldown must not call conversations.history"),
+  });
+  assert.match(coldContext ?? "", /channel-context-unavailable reason="rate_limited"/);
 });
+
+for (const cache of ["cold", "empty", "mention only"]) {
+  test(`a quiet internal channel spends its one read on the previous post (cache: ${cache})`, async t => {
+    const { loadTopLevelSlackChannelContext, readCurrentSlackChannelHistory, readHistory } = await import("./slack-channel-history");
+    const { hydrateSlackChannelCache, readSlackChannelCache, restartSlackSaving } = await import("./slack-thread-cache");
+    const { slackWorkspace } = await import("./slack-room-fixture");
+    const { makeContext, orgId } = await slackWorkspace(t);
+    const row = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });
+    assert.ok(row);
+    const channelId = "CQUIET";
+    const now = Math.floor(Date.now() / 1000);
+    const triggerTs = `${now}.000001`;
+    const previous = { ts: `${now - 27 * 3600}.000001`, text: "Previous post" };
+    const source = { connectionId: row.id, slackTeamId: row.slackTeamId, botToken: "test-token", channelId, triggerTs, internal: true };
+    if (cache !== "cold") {
+      await hydrateSlackChannelCache(row.id, channelId, cache === "empty" ? [] : [{ ts: triggerTs, text: "mention" }], true);
+    }
+    const reads: unknown[] = [];
+    const context = await loadTopLevelSlackChannelContext({ ...source, request: async ({ body }) => {
+      reads.push(body);
+      return { ok: true, messages: [previous] };
+    } });
+    const tool = await readCurrentSlackChannelHistory(makeContext(channelId).session.auth.current, {}, triggerTs,
+      async () => assert.fail("the automatic read already spent this minute's allowance"));
+    assert.ok("error" in tool);
+    assert.equal(tool.error, "ratelimited");
+    assert.match(context ?? "", /\d{4}-\d\d-\d\d .*Z ts=.*Previous post/);
+    assert.deepEqual(reads, [{ channel: channelId, latest: triggerTs, inclusive: false, limit: 15 }]);
+    assert.match(tool.message ?? "", /retry.*60 seconds/i);
+    const saved = await readSlackChannelCache(row.id, channelId);
+    assert.deepEqual(saved?.messages.map(m => m.ts), cache === "mention only" ? [triggerTs] : []);
+    if (cache === "empty") {
+      await restartSlackSaving(row.id, channelId, Date.now() - 25 * 3_600_000);
+      const routine = await readHistory(source, { limit: 15, budget: 8000, savedFirst: true });
+      assert.ok(!("error" in routine));
+      assert.match(routine.context, /Nobody wrote in this channel or its threads in the last 24 hours/);
+    }
+  });
+}

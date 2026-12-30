@@ -108,7 +108,7 @@ const apiUrl = () => `http://127.0.0.1:${(photon.address() as AddressInfo).port}
 
 function photonEnv(over: Record<string, string> = {}) {
   process.env = {
-    ...savedEnv, BETTER_AUTH_URL: "https://waka.example",
+    ...savedEnv, CHANNEL_SECRET_KEY: randomUUID(), BETTER_AUTH_URL: "https://waka.example",
     LINQ_API_KEY: "", LINQ_WEBHOOK_SECRET: "", LINQ_PHONE_NUMBER: "",
     PHOTON_PROJECT_ID: PROJECT, PHOTON_API_KEY: KEY, PHOTON_WEBHOOK_SECRET: SECRET, PHOTON_PHONE_NUMBER: LINE, PHOTON_API_BASE_URL: apiUrl(),
     // What the adapter falls back to for an option Waka leaves out: nothing listens there.
@@ -162,7 +162,7 @@ function signed(event: { id: string }, options: { secret?: string; timestamp?: n
   return new Request("https://waka.example/eve/v1/imessage", { method: "POST", body, headers });
 }
 
-type Sent = { address: string; message: unknown; options: { idempotencyKey?: string; state?: unknown; auth?: { authenticator: string; attributes: Record<string, unknown> } } };
+type Sent = { address: string; message: unknown; options: { context?: string[]; idempotencyKey?: string; state?: unknown; auth?: { authenticator: string; attributes: Record<string, unknown> } } };
 const turns: Sent[] = [];
 const bridges = new Set<{ state: { disconnect(): Promise<void> } }>();
 
@@ -175,7 +175,10 @@ async function deliver(request: Request) {
   assert.ok(route && route.transport !== "websocket");
   const tasks: Promise<unknown>[] = [];
   const from = (address: string) => ({
-    send: async (message: unknown, options: Sent["options"]) => { turns.push({ address, message, options }); },
+    send: async (message: unknown, options: Sent["options"]) => {
+      if (message === "simulate start failure") throw new Error("Eve unavailable");
+      turns.push({ address, message, options });
+    },
     respond: async () => undefined,
   });
   const response = await route.handler(request, { from, waitUntil: (task: Promise<unknown>) => { tasks.push(task); } } as never);
@@ -340,6 +343,34 @@ describe("imessage channel through Photon", { concurrency: 1 }, () => {
     assert.deepEqual({ requests: requests.length, turns: turns.length }, start);
     await deliver(signed(received(handle, "What is on today?", { line: SHARED })));
     assert.equal(turns.length, start.turns + 1);
+  });
+
+  it("resumes the latest silent message on link and asks for a resend on loss or failure", async () => {
+    photonEnv();
+    for (const pending of ["What sold today?", "你好", "file", "x".repeat(4001), "simulate start failure"]) {
+      const handle = newHandle();
+      const start = turns.length;
+      const before = requests.length;
+      const say = (text: string) => deliver(signed(received(handle, text)));
+      await say("earlier");
+      if (pending === "file") {
+        await deliver(signed(received(handle, "", { content: { type: "attachment", attachmentId: photonId("att") } })));
+      } else await say(pending);
+      assert.equal(textsSince(before).length, 1);
+      assert.equal(turns.length, start);
+      await link(handle);
+      if (pending === "What sold today?" || pending === "你好") {
+        assert.equal(turns.length, start + 1);
+        assert.equal(turns.at(-1)?.message, pending);
+        assert.match(turns.at(-1)?.options.context?.[0] ?? "", /iMessage chat to team "Corner Shop"/);
+        assert.equal(turns.at(-1)?.options.auth?.attributes.memberId, memberId);
+      } else {
+        assert.equal(turns.length, start);
+        const reply = textsSince(before).at(-1)?.text ?? "";
+        assert.ok(reply.startsWith(linkedWelcome.en("Corner Shop")));
+        assert.match(reply, pending === "simulate start failure" ? /couldn't start working/ : /file or was too long/);
+      }
+    }
   });
 
   it("delivers both messages when two arrive at the same time", async () => {

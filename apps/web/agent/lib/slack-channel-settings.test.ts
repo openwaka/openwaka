@@ -6,10 +6,9 @@ import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { inferApprovalLocale, SLACK_CHANNEL_COPY } from "../../lib/approval-copy";
-import { DICTIONARY } from "../../lib/i18n";
+import { inferApprovalLocale, SLACK_CHANNEL_COPY } from "@waka/protocol/approval-copy";
 import { LOCALES } from "../../lib/locale";
-import slackSettings, { slackChannelSettingsPrompt, slackChannelSettingsTools, slackReplyAllPrompt } from "../tools/slack_channel_settings";
+import slackSettings, { slackChannelSettingsPrompt, slackChannelSettingsTools } from "../tools/slack_channel_settings";
 import { DEFAULT_SLACK_CHANNEL_POLICY } from "../../lib/slack-channel-policy";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { approvalCard } from "./approval-fixture";
@@ -95,9 +94,11 @@ async function otherDirectChats(f: Awaited<ReturnType<typeof setup>>) {
 test("the approval card shows each setting's change in the admin's language", () => {
   const room = { id: "CACME", name: "acme", isPrivate: false, isExternal: true, policy: DEFAULT_SLACK_CHANNEL_POLICY };
   assert.equal(slackChannelSettingsPrompt(room, { channel: "acme", threadReplyMode: "auto" }, "zh"),
-    "修改 Waka 在 #acme 的发送方式？\n线程里的回复: 先确认 → 直接发送\n新发的消息: 先确认\n这个频道有团队外的人，能看到 Waka 发的内容。");
+    "修改 Waka 在 #acme 的发送方式？\n发群方式: 先确认 → 直接发送\n这个频道有团队外的人，能看到 Waka 发的内容。");
   assert.equal(slackChannelSettingsPrompt({ ...room, isExternal: false }, { channel: "acme", threadReplyMode: "auto", newPostsMode: "auto" }, "en"),
-    "Change how Waka posts in #acme?\nReplies in threads: Review first → Post directly\nNew messages: Review first → Post directly");
+    "Change how Waka posts in #acme?\nPosting mode: Review first → Post directly");
+  assert.equal(slackChannelSettingsPrompt({ ...room, policy: { ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: true, threadReplyMode: "auto" } }, { channel: "acme", newPostsMode: "auto" }, "en"),
+    "Change how Waka posts in #acme?\nReplies in threads: Post directly\nNew messages: Review first → Post directly\nPeople outside your team can see what Waka posts here.");
 });
 
 test("an admin lists joined channels and changes one after approval", async t => {
@@ -105,23 +106,28 @@ test("an admin lists joined channels and changes one after approval", async t =>
   const listed = await f.list({}, { session: f.session });
   const channels = listed.externalChannels as { id: string; threadReplyMode: string }[];
   assert.deepEqual(channels.map(c => [c.id, c.threadReplyMode]), [["CACME", "preview"]]);
-  assert.deepEqual(listed.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: false }]);
+  assert.deepEqual(listed.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: true }]);
   assert.match(await f.card({ channel: "general", threadReplyMode: "auto" }).denial(), /no people from outside the team, so the setting does not apply/);
   assert.match(await f.card({ channel: "random", threadReplyMode: "auto" }).denial(), /has not joined a Slack channel matching "random"/);
 
   const input = { channel: "#acme-partners", threadReplyMode: "auto", language: "en" };
   const review = f.card(input);
   await assert.rejects(review.unapproved, /fresh approval/);
-  assert.match(await review.approve(), /^Change how Waka posts in #acme-partners\?\nReplies in threads: Review first → Post directly\nNew messages: Review first\n/);
+  assert.match(await review.approve(), /^Change how Waka posts in #acme-partners\?\nPosting mode: Review first → Post directly\n/);
   assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
   const result = await review.execute();
-  assert.deepEqual([result.threadReplyMode, result.newPostsMode], ["auto", "preview"]);
+  assert.deepEqual([result.threadReplyMode, result.newPostsMode], ["auto", "auto"]);
   const saved = await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: "CACME" } });
-  assert.deepEqual([saved?.threadReplyMode, saved?.newPostsMode, saved?.updatedByUserId], ["auto", "preview", f.userId]);
+  assert.deepEqual([saved?.threadReplyMode, saved?.newPostsMode, saved?.updatedByUserId], ["auto", "auto", f.userId]);
   await assert.rejects(async () => review.execute(), /fresh approval/);
 
-  const back = await f.change({ channel: "CACME", newPostsMode: "auto", threadReplyMode: "preview" });
-  assert.deepEqual([back.threadReplyMode, back.newPostsMode], ["preview", "auto"]);
+  // Conflicting reply/post modes are rejected while externalPeopleCanAsk is off.
+  assert.match(
+    await f.card({ channel: "CACME", newPostsMode: "auto", threadReplyMode: "preview" }).denial(),
+    /share one posting mode/,
+  );
+  const back = await f.change({ channel: "CACME", newPostsMode: "preview", threadReplyMode: "preview" });
+  assert.deepEqual([back.threadReplyMode, back.newPostsMode], ["preview", "preview"]);
   const declined = f.card(input);
   assert.equal(await declined.request(), "user-approval");
   await declined.answer("deny");
@@ -165,14 +171,13 @@ test("replies cannot go back to review while outside people may ask Waka in the 
 test("only admins can configure Slack in internal chats, and posting controls require the rollout", async t => {
   const f = await setup(t, "member");
   await assert.rejects(f.list({}, { session: f.session }), /Only team admins/);
-  const change = { channel: "general", replyWithoutMention: true };
+  const change = { channel: "general", replyWithoutMention: false };
   assert.match(await f.card(change).denial(), /Only team admins.*Ask an admin/);
   await f.setRole("admin");
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   for (const input of [{ externalChannelsAllowed: false }, { channel: "CACME", externalPeopleCanAsk: true }]) {
     assert.match(await f.card(input, f.makeContext("CGENERAL")).denial(), /not available/);
   }
-  assert.equal((await f.change({ teamAccountsInChannels: false })).teamAccountsInChannels, false);
   const modelsOnly = await f.list({}, { session: f.session });
   assert.equal(modelsOnly.externalChannelsAllowed, undefined);
   assert.equal(JSON.stringify(modelsOnly).includes("threadReplyMode"), false);
@@ -199,68 +204,36 @@ test("approved channel model changes work in internal and external rooms even wi
   process.env.WAKA_BILLING = "1";
   const free = await f.list({}, { session: f.session });
   assert.deepEqual(free.models, [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", tier: "balanced" }]);
-  assert.deepEqual(free.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: false }]);
+  assert.deepEqual(free.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: true }]);
   assert.match(await f.card({ channel: "CGENERAL", defaultModel: "google/gemini-4-neon" }).denial(), /Upgrade to Team/);
 });
 
-test("internal channel replies require approval with the cost in every language, even without external permissions", async t => {
+test("internal channel replies default on and allow per-channel opt-out and re-enable with cost in every language", async t => {
   const f = await setup(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   process.env.WAKA_MODEL_BASE_URL = "http://127.0.0.1:9";
+  assert.match(await f.card({ channel: "CACME", replyWithoutMention: false }).denial(), /only available in internal Slack channels/);
+  assert.match(await f.card({ channel: "general", replyWithoutMention: true }).denial(), /already the setting/);
+
+  const off = f.card({ channel: "general", replyWithoutMention: false, language: "en" });
+  assert.equal(await off.approve(), "Change settings for #general?\nReply without an @mention: On → Off");
+  assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
+  assert.equal((await off.execute()).replyWithoutMention, false);
+  const afterOff = await f.list({}, { session: f.session });
+  assert.deepEqual(afterOff.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: false }]);
+  assert.doesNotMatch(JSON.stringify(afterOff.externalChannels), /replyWithoutMention/);
+
   const input = { channel: "general", replyWithoutMention: true };
-  assert.match(await f.card({ ...input, channel: "CACME" }).denial(), /only available in internal Slack channels/);
   for (const [language, cost] of Object.entries({
     en: /: Off → On\n.*Every new message uses credits, even when Waka decides not to reply.*quick check.*guests/,
     zh: /: 关闭 → 开启\n.*每条新消息都会消耗积分，即使 Waka 最后决定不回复.*快速判断.*访客/,
     "pt-BR": /: Desativado → Ativado\n.*Toda nova mensagem consome créditos, mesmo quando a Waka decide não responder.*verificação rápida.*convidados/,
     de: /: Aus → Ein\n.*Jede neue Nachricht kostet Credits, auch wenn Waka nicht antwortet.*kurze Prüfung.*Gästen/,
   })) assert.match(await f.card({ ...input, language }).approve(), cost);
-  assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
   assert.equal((await f.change(input)).replyWithoutMention, true);
+  assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: "CGENERAL" } }))?.replyWithoutMention, null);
   const list = await f.list({}, { session: f.session });
   assert.deepEqual(list.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: true }]);
-  assert.doesNotMatch(JSON.stringify(list.externalChannels), /replyWithoutMention/);
-  const off = f.card({ ...input, replyWithoutMention: false, language: "en" });
-  assert.equal(await off.approve(), "Change settings for #general?\nReply without an @mention: On → Off");
-  assert.equal((await off.execute()).replyWithoutMention, false);
-});
-
-test("one approved change covers all internal channels, states its scope and cost, and keeps exceptions", async t => {
-  const f = await setup(t);
-  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
-  const saved = async () => [
-    (await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }))?.replyWithoutMention,
-    (await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: "CGENERAL" } }))?.replyWithoutMention,
-  ];
-  const input = { replyWithoutMentionInAllChannels: true, language: "en" };
-
-  for (const mixed of [{ ...input, channel: "general" }, { ...input, replyWithoutMention: false }, { replyWithoutMention: true }, { ...input, join: true }]) {
-    assert.match(await f.card(mixed).denial(), /pass only replyWithoutMentionInAllChannels/);
-  }
-  // Saved now, "off" would only follow the switch and disappear once the switch is on.
-  assert.match(await f.card({ channel: "general", replyWithoutMention: false }).denial(), /change all channels first/);
-
-  const on = f.card(input);
-  assert.match(await on.approve(), /^Reply without an @mention in all internal channels: Off → On\nIncludes channels Waka joins later\./);
-  assert.deepEqual(await saved(), [false, undefined], "nothing changes before the approved call runs");
-  assert.deepEqual(await on.execute(), { ok: true, replyWithoutMentionInAllChannels: true, channelsWithOwnSetting: [] });
-  assert.deepEqual(await saved(), [true, undefined]);
-  assert.match(await f.card(input).denial(), /already the setting/);
-
-  const except = { channel: "general", replyWithoutMention: false, language: "en" };
-  assert.equal((await f.change(except)).replyWithoutMention, false);
-  assert.deepEqual(await saved(), [true, false], "a different value is an exception");
-  const list = await f.list({}, { session: f.session });
-  assert.equal(list.replyWithoutMentionInAllChannels, true);
-  assert.deepEqual(list.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: false }]);
-
-  assert.equal((await f.change({ channel: "general", replyWithoutMention: true, language: "en" })).replyWithoutMention, true);
-  assert.deepEqual(await saved(), [true, null], "a value equal to the switch follows it");
-
-  const off = f.card({ replyWithoutMentionInAllChannels: false, language: "en" });
-  assert.equal(await off.approve(), "Reply without an @mention in all internal channels: On → Off");
-  assert.equal((await off.execute()).replyWithoutMentionInAllChannels, false);
-  assert.deepEqual(await saved(), [false, null]);
 });
 
 test("an admin has Waka join a public channel through the page's service, after a card", async t => {
@@ -269,7 +242,7 @@ test("an admin has Waka join a public channel through the page's service, after 
   const input = { channel: "#random", join: true, language: "en" };
   const review = f.card(input);
   await assert.rejects(review.unapproved, /fresh approval/);
-  assert.equal(await review.approve(), "Let Waka join this Slack channel?\nChannel: #random\nWaka can read messages there and replies when mentioned.");
+  assert.match(await review.approve(), /^Let Waka join this Slack channel\?\nChannel: #random\nWaka can read messages there and replies when mentioned\.\nReply without an @mention: On\n.*uses credits/);
   assert.deepEqual(f.slack.joins, []);
   assert.deepEqual(await review.execute(), { ok: true, joined: { id: "CNOTJOINED", name: "random", isExternal: false } });
   assert.deepEqual(f.slack.joins, ["CNOTJOINED"]);
@@ -289,13 +262,6 @@ test("an admin has Waka join a public channel through the page's service, after 
   assert.equal(await declined.request(), "user-approval");
   await declined.answer("deny");
   await assert.rejects(async () => declined.execute(), /fresh approval/);
-  // What the card said about replies no longer holds.
-  const stale = f.card(input);
-  await stale.approve();
-  await db.update(tables.slackConnection).set({ replyWithoutMention: true }).where(eq(tables.slackConnection.organizationId, f.orgId));
-  invalidateSlackConnections();
-  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
-  assert.match(await f.card(input).approve(), /\nReply without an @mention: On\n.*uses credits/);
   f.slack.joinError = "restricted_action";
   const refused = f.card(input);
   await refused.approve();
@@ -331,7 +297,7 @@ test("WhatsApp, Telegram and iMessage direct chats offer the same settings, and 
     const tools = await evaluate(ctx);
     assert.deepEqual(Object.keys(tools ?? {}), names, name);
     assert.ok((await tools.slack_channel_settings.execute({}, ctx)).otherChannels.length, name);
-    const on = name !== "telegram", review = approvalCard(tools.update_slack_channel_settings, { channel: "general", replyWithoutMention: on, language: "en" }, ctx);
+    const on = name === "telegram", review = approvalCard(tools.update_slack_channel_settings, { channel: "general", replyWithoutMention: on, language: "en" }, ctx);
     assert.match(await review.approve(), /^Change settings for #general\?/);
     assert.equal((await review.execute()).replyWithoutMention, on, name);
     f.random.is_member = false;
@@ -365,20 +331,13 @@ test("WhatsApp, Telegram and iMessage direct chats offer the same settings, and 
 test("every card fits WhatsApp's limit and gets its buttons in its own language", () => {
   const room = (name: string, isExternal = false, replyWithoutMention: boolean | null = null) =>
     ({ id: name, name, isPrivate: false, isExternal, policy: { ...DEFAULT_SLACK_CHANNEL_POLICY, replyWithoutMention } });
-  const exceptions = Array.from({ length: 30 }, (_, i) => room("a".repeat(77) + String(i).padStart(3, "0"), false, false));
   const change = { defaultModel: "google/gemini-4-neon", threadReplyMode: "auto", newPostsMode: "auto" } as const;
   for (const locale of LOCALES) {
-    const all = slackReplyAllPrompt(exceptions, true, locale, "waka-whatsapp");
-    assert.match(all, /, #a{77}\d{3} \+\d+$/);
-    const shown = all.match(/#a/g)!.length;
-    assert.equal(Number(all.match(/\+(\d+)$/)![1]) + shown, 30, "the rest is counted");
-    assert.match(slackReplyAllPrompt(exceptions, true, locale), / \+10$/);
     for (const name of ["a".repeat(80), "销售", "ação"]) for (const text of [
-      all,
       slackChannelSettingsPrompt(room(name, true), { channel: name, ...change, externalPeopleCanAsk: true }, locale),
       slackChannelSettingsPrompt(room(name, true), { channel: name, ...change }, locale),
       slackChannelSettingsPrompt(room(name, true), { channel: name, newPostsMode: "auto" }, locale),
-      slackChannelSettingsPrompt(room(name), { channel: name, defaultModel: change.defaultModel, replyWithoutMention: true }, locale),
+      slackChannelSettingsPrompt(room(name, false, false), { channel: name, defaultModel: change.defaultModel, replyWithoutMention: true }, locale),
     ]) {
       assert.ok(text.length <= 1024, `${locale}: ${text.length}`);
       for (const saved of LOCALES) assert.equal(inferApprovalLocale(text, saved), locale, text);
@@ -386,27 +345,9 @@ test("every card fits WhatsApp's limit and gets its buttons in its own language"
   }
 });
 
-test("the card for all channels states the scope, the cost and the exceptions in every language", () => {
-  const room = (name: string, replyWithoutMention: boolean | null, isExternal = false) =>
-    ({ id: name, name, isPrivate: false, isExternal, policy: { ...DEFAULT_SLACK_CHANNEL_POLICY, replyWithoutMention } });
-  const all = [room("partners", false, true), room("finance", false), room("support", true), room("general", null)];
-  for (const [locale, on] of Object.entries({
-    en: [/internal channels: Off → On/, /channels Waka joins later/, /guests or people outside your company still need an @mention/, /only cost a quick check/, /uses credits, even when Waka doesn't reply/, /own setting: #finance$/],
-    zh: [/所有内部频道.*关闭 → 开启/, /以后加入的频道/, /访客或公司外部人员的频道仍然需要 @/, /只需快速判断/, /消耗积分，即使 Waka 没有回复/, /单独设置的频道: #finance$/],
-    "pt-BR": [/canais internos: Desativado → Ativado/, /entrar depois/, /convidados ou pessoas de fora da empresa continuam exigindo @menção/, /só uma verificação rápida/, /consome créditos, mesmo quando a Waka não responde/, /própria configuração: #finance$/],
-    de: [/internen Kanälen.*Aus → Ein/, /später beitritt/, /Gästen oder Personen außerhalb Ihres Unternehmens brauchen weiterhin eine @Erwähnung/, /nur eine kurze Prüfung/, /kostet Credits, auch wenn Waka nicht antwortet/, /eigener Einstellung: #finance$/],
-  })) {
-    const card = slackReplyAllPrompt(all, true, locale as "en");
-    for (const text of on) assert.match(card, text, locale);
-    const off = slackReplyAllPrompt(all, false, locale as "en");
-    assert.match(off, /#support$/);
-    assert.doesNotMatch(off, /partners|finance|general/, "only channels that keep replying");
-  }
-});
-
 test("an admin reads and edits Slack from a channel, a group DM, a Slack DM and the web", async t => {
   const f = await setup(t);
-  let on = false;
+  let on = true;
   for (const source of ["CGENERAL", "GDM", "DADMIN", "web"]) {
     const ctx = source === "web" ? { ...f.makeContext("DADMIN"), session: f.session } : f.makeContext(source);
     const tools = await evaluate(ctx);
@@ -443,15 +384,15 @@ test("shared lists, exception cards and results hide other private channels, inc
   assert.match(await named.approve(), /#acme-partners/);
   assert.doesNotMatch(await f.card({ channel: "CACME", externalPeopleCanAsk: true }, here).denial(), /acme-partners/);
   await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: here.channel.metadata.teamId,
-    slackChannelId: "CHIDDEN", replyWithoutMention: false });
-  const all = f.card({ replyWithoutMentionInAllChannels: true, language: "en" }, here);
+    slackChannelId: "CACME", allowExternalPrompt: false, allowExternalPromptOverride: false });
+  const all = f.card({ externalPeopleCanAskInAllExternalChannels: true, language: "en" }, here);
   assert.match(await all.approve(), /own setting: 1$/);
-  assert.doesNotMatch(JSON.stringify(await all.execute()), /quiet|CHIDDEN/);
+  assert.doesNotMatch(JSON.stringify(await all.execute()), /acme-partners|CACME/);
   await f.setRole("member");
   const tools = await evaluate(here);
   for (const channel of ["quiet", "missing"]) {
     await assert.rejects(tools.slack_channel_settings.execute({ channel }, here), /Only team admins/);
-    assert.match(await f.card({ channel, replyWithoutMention: true }, here).denial(), /Only team admins/);
+    assert.match(await f.card({ channel, replyWithoutMention: false }, here).denial(), /Only team admins/);
   }
   await assert.rejects(named.execute, /Only team admins/);
 });
@@ -495,34 +436,29 @@ test("workspace switches are independent, localized, approval-bound and recorded
   const f = await setup(t), events = captureProductEvents(t);
   const ctx = f.makeContext("GDM");
   const scope = { en: "every external channel", zh: "所有外部频道", "pt-BR": "todos os canais externos", de: "allen externen Kanälen" };
-  for (const key of ["externalChannelsAllowed", "teamAccountsInChannels"] as const) {
-    const card = (on: boolean, language = "en") => f.card({ [key]: on, language }, ctx);
-    for (const extra of [{ channel: "general" }, { replyWithoutMention: true }, { replyWithoutMentionInAllChannels: false }]) {
-      assert.match(await f.card({ [key]: false, ...extra }, ctx).denial(), /pass only/);
-    }
-    for (const enabled of [false, true]) {
-      for (const locale of LOCALES) {
-        const review = card(enabled, locale);
-        assert.equal(await review.request(), "user-approval");
-        const text = review.prompt();
-        assert.equal(inferApprovalLocale(text, locale === "en" ? "zh" : "en"), locale);
-        if (key === "externalChannelsAllowed") assert.equal(text.split("\n").slice(2).join(" ").includes(scope[locale]), enabled);
-        else assert.ok(text.includes(DICTIONARY[locale].slackTeamAccounts));
-      }
-      const review = card(enabled);
-      await review.approve();
-      assert.equal((await f.list({}, ctx))[key], !enabled);
-      assert.equal((await review.execute())[key], enabled);
-      assert.equal((await f.list({}, ctx))[key], enabled);
-      const event = ownProperties(await events.next());
-      assert.deepEqual([event.source, event.policy_kind, event.enabled], ["agent", key === "externalChannelsAllowed" ? "workspace_external" : "team_accounts", enabled]);
-    }
+  const card = (on: boolean, language = "en") => f.card({ externalChannelsAllowed: on, language }, ctx);
+  for (const extra of [{ channel: "general" }, { replyWithoutMention: false }, { externalPeopleCanAskInAllExternalChannels: true }]) {
+    assert.match(await f.card({ externalChannelsAllowed: false, ...extra }, ctx).denial(), /pass only/);
   }
-  assert.match(await f.card({ externalChannelsAllowed: false, teamAccountsInChannels: false }).denial(), /pass only/);
+  for (const enabled of [false, true]) {
+    for (const locale of LOCALES) {
+      const review = card(enabled, locale);
+      assert.equal(await review.request(), "user-approval");
+      const text = review.prompt();
+      assert.equal(inferApprovalLocale(text, locale === "en" ? "zh" : "en"), locale);
+      assert.equal(text.split("\n").slice(2).join(" ").includes(scope[locale]), enabled);
+    }
+    const review = card(enabled);
+    await review.approve();
+    assert.equal((await f.list({}, ctx)).externalChannelsAllowed, !enabled);
+    assert.equal((await review.execute()).externalChannelsAllowed, enabled);
+    assert.equal((await f.list({}, ctx)).externalChannelsAllowed, enabled);
+    const event = ownProperties(await events.next());
+    assert.deepEqual([event.source, event.policy_kind, event.enabled], ["agent", "workspace_external", enabled]);
+  }
   const review = f.card({ externalChannelsAllowed: false }, ctx);
   await review.approve();
-  await assert.rejects(() => review.execute({ teamAccountsInChannels: false }), /fresh approval/);
-  assert.equal((await f.list({}, ctx)).teamAccountsInChannels, true);
+  await assert.rejects(() => review.execute({ externalPeopleCanAskInAllExternalChannels: true }), /fresh approval/);
 });
 
 test("a paused workspace keeps channel permissions inactive and a changed switch invalidates the card", async t => {
@@ -548,48 +484,33 @@ test("a paused workspace keeps channel permissions inactive and a changed switch
   assert.doesNotMatch(JSON.stringify(hidden), /externalPeopleCanAsk|externalChannelsAllowed|threadReplyMode/);
 });
 
-test("changing the internal default in a channel identifies its own exception", async t => {
-  const f = await setup(t), ctx = f.makeContext("CGENERAL");
-  const input = { replyWithoutMentionInAllChannels: true, language: "en" };
-  await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: ctx.channel.metadata.teamId,
-    slackChannelId: "CGENERAL", replyWithoutMention: false });
-  const review = f.card(input, ctx);
-  assert.match(await review.approve(), /own setting: #general/);
-  assert.match(String((await review.execute()).note), /keeps its own setting \(off\)/);
-  assert.match(await f.card(input, ctx).denial(), /keeps its own setting \(off\)/);
-});
-
 test("what the Slack page saves at once is saved when asked for, and what the page confirms shows a card", async t => {
   const f = await setup(t);
   const { say, model, states } = scriptedDecisions(t, f.userId);
-  say("Have Waka reply without a mention in #general");
+  say("Only answer in #general when someone mentions you");
   await contextStorage.run(new ContextContainer(), async () => {
     const turn = { session: { ...f.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
     const card = (input: Record<string, unknown>) => f.card(input, turn);
-    const reply = { channel: "general", replyWithoutMention: true };
+    const reply = { channel: "general", replyWithoutMention: false };
     const first = card(reply);
     await assert.rejects(first.unapproved, /fresh approval/, "nothing runs before it was reviewed");
     assert.equal(await first.request(), "approved");
-    assert.match(states[0]!, /Action: change_slack_settings\n[^]*#general[^]*only when someone mentions it[^]*also when nobody mentions it/);
-    assert.equal((await first.unapproved()).replyWithoutMention, true);
+    assert.match(states[0]!, /Action: change_slack_settings\n[^]*#general[^]*also when nobody mentions it[^]*only when someone mentions it/);
+    assert.equal((await first.unapproved()).replyWithoutMention, false);
     await assert.rejects(first.unapproved, /fresh approval/, "a decision is used once");
-    for (const input of [{ channel: "random", join: true }, { teamAccountsInChannels: false }]) {
-      const change = card(input);
-      assert.equal(await change.request(), "approved", JSON.stringify(input));
-      assert.equal((await change.unapproved()).ok, true);
-    }
+    const join = card({ channel: "random", join: true });
+    assert.equal(await join.request(), "approved");
+    assert.equal((await join.unapproved()).ok, true);
 
     const here = f.makeContext("CGENERAL");
-    const inRoom = f.card({ defaultModel: null, replyWithoutMention: false }, { ...turn, session: { ...turn.session, auth: here.session.auth } });
+    const inRoom = f.card({ defaultModel: null, replyWithoutMention: true }, { ...turn, session: { ...turn.session, auth: here.session.auth } });
     assert.equal(await inRoom.request(), "approved");
     assert.match(states.at(-1)!, /this channel, #general/, "a request often says only this channel");
 
     const asked = states.length;
     const confirmed = [
-      { replyWithoutMentionInAllChannels: true }, { channel: "acme-partners", externalPeopleCanAsk: true },
+      { externalPeopleCanAskInAllExternalChannels: true }, { channel: "acme-partners", externalPeopleCanAsk: true },
       { channel: "acme-partners", threadReplyMode: "auto" }, { channel: "acme-partners", newPostsMode: "auto", defaultModel: null },
-      // External channels get their accounts back too.
-      { teamAccountsInChannels: true },
     ];
     for (const input of confirmed) {
       const change = card(input);
@@ -605,6 +526,44 @@ test("what the Slack page saves at once is saved when asked for, and what the pa
     assert.equal(await close.request(), "approved", "giving outsiders less is saved at once on the page too");
     assert.equal((await close.unapproved()).threadReplyMode, "preview");
     model.asked = 0.3;
-    assert.equal(await card({ channel: "general", replyWithoutMention: false }).request(), "user-approval");
+    assert.equal(await card({ channel: "general", replyWithoutMention: true }).request(), "user-approval");
   });
+});
+
+test("workspace default external prompting switch requires approval to turn on, preserves exceptions, and reflects in read tool", async t => {
+  const f = await setup(t);
+  const ctx = f.makeContext("CACME");
+  const initial = await f.list({}, ctx);
+  assert.equal(initial.externalPeopleCanAskInAllExternalChannels, false);
+
+  // Explicit per-channel OFF exception while turning workspace default ON.
+  const enableDefault = f.card({ externalPeopleCanAskInAllExternalChannels: true, language: "en" }, ctx);
+  assert.equal(await enableDefault.request(), "user-approval");
+  const cardText = await enableDefault.approve();
+  assert.match(cardText, /Allow external people to ask by default: Off → On/);
+  assert.match(cardText, /team's credits/);
+  const enabledRes = await enableDefault.execute();
+  assert.equal(enabledRes.externalPeopleCanAskInAllExternalChannels, true);
+
+  // External channel without override now reports externalPeopleCanAsk=true and threadReplyMode=auto, newPostsMode=preview.
+  const afterOn = await f.list({}, ctx);
+  assert.equal(afterOn.externalPeopleCanAskInAllExternalChannels, true);
+  assert.deepEqual(
+    (afterOn.externalChannels as Record<string, unknown>[]).map(c => [c.id, c.externalPeopleCanAsk, c.threadReplyMode, c.newPostsMode]),
+    [["CACME", true, "auto", "preview"]],
+  );
+
+  // Admin creates a per-channel OFF exception on #acme-partners.
+  const blockOne = await f.change({ channel: "acme-partners", externalPeopleCanAsk: false });
+  assert.equal(blockOne.externalPeopleCanAsk, false);
+
+  // Re-sending the same workspace default reports unchanged and notes #acme-partners keeps its own setting.
+  assert.match(
+    await f.card({ externalPeopleCanAskInAllExternalChannels: true, language: "en" }, ctx).denial(),
+    /keeps its own setting \(off\)/,
+  );
+
+  // Turning workspace default OFF works cleanly (narrowing access) and lists no conflicting exceptions since #acme-partners is already off.
+  const offRes = await f.change({ externalPeopleCanAskInAllExternalChannels: false, language: "en" });
+  assert.equal(offRes.externalPeopleCanAskInAllExternalChannels, false);
 });

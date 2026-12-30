@@ -8,14 +8,18 @@ summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und pers
 
 In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Lassen Sie Waka aus einem Kanal-Thread jemanden per DM etwas fragen, speichert Waka die Frage, beide Namen und den Ort des Threads bis zu 30 Tage oder bis zur Antwort. Über das Senden der Antwort entscheidet die gefragte Person.
 
+Auch ohne Erwähnung kann Waka pro Slack-Kanal, dem sie beigetreten ist, bis zu 20 Hauptbeiträge speichern. In öffentlichen internen Kanälen kommen bis zu 20 Antworten pro Kanal hinzu, höchstens 3 pro Thread, auch in älteren Threads. Diese Kopien sind verschlüsselt und werden nach 24 Stunden gelöscht.
+
 Privat, auch gegenüber Admins:
 
+- Ihre optionale Abteilung pro Team, lesbar im Profil oder im Einzelchat. Nicht festgelegt leert das Feld. Austritt, Entfernung sowie Konto- oder Teamlöschung löschen die Angabe ebenfalls. Die Nutzungsanalyse zählt Speichern und Leeren, nie die gewählte Abteilung.
 - Einzelchats, persönliche Slack-Auslöser, Automatisierungen, Dateien und Gedächtnis. Nur Einzelchats nutzen persönliche Erinnerungen. Verlassen Sie das Team, können Admins Ihre offenen Webziele lesen und [übernehmen](slack-goals.md).
 - Nicht [geteilte Konten](connected-accounts.md) und Ihre Seite [Aktivität](activity.md).
 - Anfragen, die [auf Guthaben warten](top-ups.md), für höchstens 24 Stunden. Andere sehen nur die Anzahl.
 
 Im Team sichtbar:
 
+- Ihr gewähltes Profilbild in allen Ihren Teams in der angemeldeten Web-App. Waka speichert nur eine kleine quadratische Kopie ohne Dateimetadaten wie Standort. Bilder von Anmeldediensten werden nicht übernommen. Öffentliche Docs und Einladungen behalten Ihre Initiale. Entfernen Sie das Bild im Profil oder löschen Sie Ihr Konto, um die Kopie zu löschen. Ihr Bild in Chat-Apps bleibt unverändert.
 - Team-Webhooks, Team-Automatisierungen, Dateien, Skills, verbundene Konten, Werbe- und Social-Media-Konten, Gedächtnis, [Anweisungen und Markenkit](personalization-and-brand-kit.md). Persönliche Wünsche gehören in den Privatchat.
 - Docs sind standardmäßig teamintern. Waka merkt sich 30 Tage lang, wann ein Doc zuletzt geöffnet wurde, aber nie, von wem, und 14 Tage lang, wer Zugriff angefragt hat und wie entschieden wurde. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
 - [Websites](sites.md) zeigen freigegebene Felder eines Kontos. Auf [Websites mit Anmeldung](sites-with-sign-in.md) sehen Teammitglieder mit Zugriff alle Daten, Kunden nur ihre eigenen.
@@ -24,7 +28,7 @@ Im Team sichtbar:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Gilt in allen Chats. Dateien und Gedächtnis brauchen Speicher. Es gilt der Datenschutzhinweis von openwaka.com bzw. des eigenen Betreibers. Bei eigener Installation sind Analyse und Telemetrieexport standardmäßig aus.
+Gilt in allen Chats. Dateien und Gedächtnis brauchen Speicher. Es gilt der Datenschutzhinweis von openwaka.com bzw. des eigenen Betreibers. Bei eigener Installation sind Analyse und Telemetrieexport standardmäßig aus. Wie lange Early-Access-Anträge gespeichert werden, steht unter [Early Access](early-access.md).
 
 Produktanalyse erfasst Teamnutzung, Freigaben, Zustellung und Abrechnung getrennt von Ablaufprotokollen. Nur Kategorien, Zahlen und Zeiten, keine Chattexte, Dateinamen oder Zugangsdaten. Entscheidungen zählen auch bei Zustellfehlern. Speicherbestätigungen dürfen den Empfängerkreis ohne vertrauliche Inhalte nennen.
 
@@ -36,8 +40,8 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 - Automatisierungen abbrechen oder löschen, eigene Docs samt Website-Daten löschen (Admins alle), eigene Konten in Integrationen oder nach Bestätigung im Chat trennen. WhatsApp, Telegram und iMessage unter Chat-Apps oder im Einzelchat trennen.
 - Austritt im Profil oder Entfernung durch Admins unter Mitglieder löst diese drei Verknüpfungen fürs Team.
 - Als Admin unter Team Team löschen wählen, Namen eingeben und bestätigen. Slack wird deinstalliert. Ausschließlich diesem Team zugehörige reine Slack-Konten entfallen.
-- Im Profil Konto löschen wählen, Folgen prüfen und bestätigen. Verbleibende Teams löschen private Chats, Dateien, Erinnerungen, Automatisierungen, Verbindungen, offene Slack-Prüfungen und unveränderte Doc-Entwürfe. Geteilte Docs, Skills und Gruppenchats bleiben anonym. Teams ohne weiteres Konsolenmitglied werden gelöscht.
-- Löschung sofort und endgültig. Prüfung mit sechsstelligem E-Mail-Code (außer reinen WhatsApp-Konten), ohne Mail per hinterlegtem Passwort oder Anmeldung in den letzten 15 Minuten (bei Konten zusätzlich DELETE eingeben).
+- Im Profil Konto löschen wählen, Folgen prüfen und bestätigen. Verbleibende Teams und Teams, die Sie schon verlassen haben, löschen private Chats, Dateien, Erinnerungen, Automatisierungen, Verbindungen, offene Slack-Prüfungen und unveränderte Doc-Entwürfe. Geteilte Docs, Skills und Gruppenchats bleiben anonym. Teams ohne weiteres Konsolenmitglied werden gelöscht. Wenn Sie sich nicht anmelden können, hilft die Seite **Konto löschen** unten auf openwaka.com.
+- Das Konto oder Team wird sofort und endgültig gelöscht. Wenn sich Dateien oder Erinnerungen nicht sofort löschen lassen, versucht Waka es im Hintergrund erneut. Prüfung mit sechsstelligem E-Mail-Code (außer reinen WhatsApp-Konten), ohne Mail per hinterlegtem Passwort oder Anmeldung in den letzten 15 Minuten (bei Konten zusätzlich DELETE eingeben).
 
 ## Grenzen
 
@@ -45,8 +49,8 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 - Nach Entfernung, Austritt oder Kontolöschung bleibt Ihre kleingeschriebene E-Mail bis Wiederaufnahme oder Teamlöschung zur Sperre des automatischen Slack-Beitritts. Bei Startguthaben bleibt nur zur Vermeidung doppelter Ansprüche ein unumkehrbares Merkmal der bestätigten E-Mail, der Firmen-Domain oder der Anmeldung, keine Adresse oder Anmelde-ID dafür. Dasselbe gilt nach dem Trennen für den Slack-Workspace, die Microsoft-Teams-Organisation und die Chat-Konten, die Guthaben freigeschaltet haben.
 - Öffentliche Slack-Verläufe können in internen Chats und geplanten Berichten erscheinen. Private und geteilte bleiben dort oder in Ihrer DM. Verlauf erteilt keine Zustimmung.
 - Die KI sieht Slack-Absendernamen. Mitglieder-E-Mails nur bei Verzeichnissuche, Admin-E-Mails auch bei Hilfe, Berechtigungen oder Kontaktfragen.
-- Slack-Kanäle verwenden kein persönliches Gedächtnis. Freigeschaltete [Slack-Connect-Kanäle](channel-slack.md) nutzen Teamressourcen und lesen und ändern Teamgedächtnis. Auch interne Chats lesen es. Privates weglassen. Team-Automatisierungen laufen ohne persönliche Dateien oder Konten.
-- [Systemroutinen](proactive-updates.md) lesen nur geplante Team-Automatisierungen, Team-Docs und öffentliche Slack-Kanäle mit Waka. Die Abwesenheitsvertretung kann auch den privaten Kanal lesen, in dem sie antwortet.
+- Slack-Kanäle verwenden kein persönliches Gedächtnis. In freigegebenen [Slack-Connect-Kanälen](channel-slack.md) können Mitglieder Teamdateien, Teamgedächtnis und Team-Skills nutzen. Externe und ihre Automatisierungen haben darauf keinen Zugriff, können aber neu erstellte Dateien senden. Auch interne Chats lesen das Teamgedächtnis. Privates weglassen. Team-Automatisierungen laufen ohne persönliche Dateien oder Konten.
+- [Systemroutinen](proactive-updates.md) lesen nur geplante Team-Automatisierungen, Team-Docs und öffentliche Slack-Kanäle oder Teams-Standardkanäle mit Waka. Die Abwesenheitsvertretung kann auch den privaten Kanal lesen, in dem sie antwortet. Heartbeat liest außerdem im Web und sendet dabei Suchbegriffe an einen Suchdienst.
 - WhatsApp oder iMessage trennen oder verschieben löscht den Chatverlauf. Slack-Trennung beendet Zugriff sofort und löscht [Daten](channel-slack.md) binnen 14 Werktagen.
 - [Teams](channel-teams.md) erfasst Organisation, installierende Person und Datum. Waka prüft Kanalmitglieder im installierten Team. Direktes Dateilesen braucht organisationsweite Zustimmung. DM-Dateien werden nicht automatisch gespeichert. Uploads gehen ins Postfach, angenommene Dateien zu OneDrive. Downloads erfordern Anmeldung, externe Entwürfe private Prüfung. Teams zu trennen oder das Team zu löschen entfernt Verknüpfungen, Zugriffslisten, Auszüge und Folgeantworten. In Teams deinstallieren.
 - Letzte Admins mit weiteren Konsolenmitgliedern müssen vor Kontolöschung jemanden befördern oder das Team löschen.

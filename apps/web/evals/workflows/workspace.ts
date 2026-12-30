@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
+import { shareWorkflowFiles } from "../../../../scripts/e2e/fake-everyday.mjs";
 import { blobs } from "../user-cases/storage";
 import type { Actor } from "../user-cases/fixture";
 import type { Live } from "../user-cases/live";
@@ -19,7 +20,7 @@ export async function workspace(f: Live, actor: Actor) {
   ];
   for (const [folder, prefix] of roots) {
     const root = join(base, folder);
-    await mkdir(root, { recursive: true, mode: 0o777 });
+    await mkdir(root, { recursive: true });
     for await (const item of store.list(prefix)) {
       if (item.key.endsWith("/")) continue;
       const name = item.key.slice(prefix.length), path = join(root, name);
@@ -28,8 +29,10 @@ export async function workspace(f: Live, actor: Actor) {
       await writeFile(path, (await store.get(item.key))!.bytes);
     }
   }
+  shareWorkflowFiles(base);
   await writeFile(join(f.setup.blobs, "workflow-active"), [actor.orgId, actor.memberId, member.role].join(" ") + "\n");
   return async () => {
+    shareWorkflowFiles(base);
     const files = new Map<string, Buffer>();
     for (const [folder, prefix] of roots) {
       const root = join(base, folder);

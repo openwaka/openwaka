@@ -22,8 +22,9 @@ describe("parseSlackConnection", () => {
       openUrl: open,
       externalPermissionsEnabled: false,
       allowExternalChannels: true,
+      defaultAllowExternalPrompt: false,
       allowTeamAccountsInChannels: true,
-      replyWithoutMention: false,
+      replyWithoutMention: true,
     });
   });
 
@@ -32,14 +33,16 @@ describe("parseSlackConnection", () => {
       configured: true, connected: true, workspaceName: "Acme", connectedAt: "2026-12-01T10:00:00.000Z", canManage: true, installUrl: null, openUrl: open,
     };
     assert.equal(parseSlackConnection({ ...base, allowTeamAccountsInChannels: false })?.allowTeamAccountsInChannels, false);
-    const enabled = parseSlackConnection({ ...base, externalPermissionsEnabled: true, allowExternalChannels: false });
+    const enabled = parseSlackConnection({ ...base, externalPermissionsEnabled: true, allowExternalChannels: false, defaultAllowExternalPrompt: true });
     assert.equal(enabled?.externalPermissionsEnabled, true);
     assert.equal(enabled?.allowExternalChannels, false);
-    assert.equal(parseSlackConnection({ ...base, replyWithoutMention: true })?.replyWithoutMention, true);
+    assert.equal(enabled?.defaultAllowExternalPrompt, true);
+    assert.equal(parseSlackConnection({ ...base, replyWithoutMention: false })?.replyWithoutMention, false);
 
-    const invalid = parseSlackConnection({ ...base, externalPermissionsEnabled: "yes", allowExternalChannels: 0 });
+    const invalid = parseSlackConnection({ ...base, externalPermissionsEnabled: "yes", allowExternalChannels: 0, defaultAllowExternalPrompt: "yes" });
     assert.equal(invalid?.externalPermissionsEnabled, false);
     assert.equal(invalid?.allowExternalChannels, true);
+    assert.equal(invalid?.defaultAllowExternalPrompt, false);
   });
 
   it("keeps a valid Slack app_redirect openUrl and drops anything else", () => {

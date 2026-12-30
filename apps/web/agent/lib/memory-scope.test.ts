@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { db, ensureChat, sealChannelSecret, tables } from "@waka/db";
+import { db, ensureChat, sealChannelSecret, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg } from "@waka/db/testing";
 
 import { runtimeCapabilities } from "./runtime-capabilities";
@@ -95,6 +95,17 @@ for (const channel of ["CPUBLIC", "CPRIVATE", "GMPIM"]) {
     }
   });
 }
+
+test("each of a member's web conversations has their memory, and nobody else's has it", async () => {
+  const job = randomUUID().replaceAll("-", "").slice(0, 24);
+  const personal = (thread: string) => memoryGrant("personal", { current: memberAuth("waka-web", identity, { webThreadId: thread }) }, new AbortController().signal);
+  for (const thread of [webThreadId(memberId), webThreadId(memberId, job)]) {
+    assert.deepEqual(await personal(thread), { scope: [orgId, memberId], writable: true }, thread);
+  }
+  for (const thread of [webThreadId("m-other", job), webThreadId(memberId, "other"), webThreadId(memberId, `${job}:x`), `web:x:${memberId}:${job}`]) {
+    assert.equal(await personal(thread), undefined, thread);
+  }
+});
 
 test("Teams memory rechecks the directory and never brings personal facts into a room", async t => {
   const teamsConnectionId = randomUUID(), teamsTenantId = randomUUID();

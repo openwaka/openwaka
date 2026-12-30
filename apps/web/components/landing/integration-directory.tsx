@@ -46,7 +46,7 @@ export function IntegrationDirectory({ copy, services, all }: {
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map(([name, file]) => (
           <li key={name}>
-            <EntryLink placement="hero" target={`/chat?prompt=${encodeURIComponent(copy.prompt.replace("{service}", name))}`}
+            <EntryLink preserveContent placement="hero" target={`/chat?prompt=${encodeURIComponent(copy.prompt.replace("{service}", name))}`}
               className="group flex items-center gap-4 rounded-xl border border-[#dcd6c9] bg-[#fffdf8] p-5 transition-colors hover:border-[#142cc6]">
               <Image src={`/brands/integrations/${file}`} unoptimized alt="" width={32} height={32} />
               <span><strong className="block">{name}</strong><span className="text-sm text-[#605e57]">{copy.ask}</span></span>

@@ -1,12 +1,14 @@
 import { db, readConnectionToolPolicy, toolPolicyStore } from "@waka/db";
 import type { ToolContext } from "eve/tools";
 import type { z } from "zod";
+import { HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService } from "../../lib/connector-connect-mode";
 import { preferredPlatform } from "../../lib/integration-platforms";
 import { defaultConnectorToolPolicy } from "../lib/connector-approval";
+import { fitHints } from "../lib/connector-search";
 import { requireMember } from "../lib/tool-support";
-import { connectorAudience, visibleConnectorAccounts } from "./connectors";
+import { connectorAudience, UNKNOWN_ACTION, UnknownActionError, visibleConnectorAccounts } from "./connectors";
 import type { Dispatch } from "./dispatch";
-import { actionSource, notConfigured, type describeInput, type searchInput } from "./routing";
+import { actionSource, isAsaasService, notConfigured, type describeInput, type searchInput } from "./routing";
 
 type Service = "social" | "ads";
 type Row = Record<string, unknown>;
@@ -47,9 +49,14 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
     const service = named?.toLowerCase().replace(/[ -]+/g, "_");
     const preferred = service && preferredPlatform(service, source === "mcp" || source === "custom_api" ? undefined : source);
     if ((source === "social" || source === "ads") && !aisaConfigured) throw new Error(notConfigured);
-    const providers = ["social", "ads", "oomol", "mcp", "custom_api"] as const;
+    const providers = ["social", "ads", "oomol", "mcp", "custom_api", "asaas"] as const;
     const settled = await Promise.allSettled(providers.map(async provider => {
       if (source && provider !== source) return;
+      if (provider === "asaas") {
+        if (!d.has("asaas_search")) return;
+        return await d.run("asaas_search", { query, service: named }, ctx) as { accounts: Row[]; actions: Row[]; remaining?: number; unavailable: string[] };
+      }
+      if (d.has("asaas_search") && isAsaasService(service)) return;
       if (provider === "mcp" || provider === "custom_api") {
         if (!d.has(provider + "_search")) {
           if (source) throw new Error("This integration is unavailable in this chat.");
@@ -70,13 +77,16 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           return route.source === overlap.source && route.platform === overlap.platform;
         });
         if (overlap && !accounts.length) return;
+        if (service && isHiddenCatalogService(service) && !accounts.length) return;
         const services = overlap ? [...new Set(accounts.map(a => a.service))] : [service];
         const catalogs = await Promise.all(services.map(service => query
           ? d.run("connector_search_actions", { q: query, service, limit: catalogLimit }, ctx)
           : service ? d.run("connector_list_actions", { service }, ctx) : { actions: [] }));
         const matched = catalogs.flatMap(result => rows(result.actions)).filter(a => {
           const slug = String(a.service);
-          return slug !== "aisa" && (!aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug));
+          if (slug === "aisa") return false;
+          if (isHiddenCatalogService(slug)) return accounts.some(t => t.service === slug);
+          return !aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug);
         });
         const actions = matched.slice(0, catalogLimit).map(a => ({ ...a, source: provider, actionId: a.actionId ?? a.id }));
         return { accounts, actions, remaining: Math.max(0, matched.length - actions.length), unavailable: [] };
@@ -96,11 +106,11 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
     const failure = settled.find(r => r.status === "rejected");
     if (failure && (!results.length || ctx.abortSignal.aborted)) throw failure.reason;
     const remaining = results.reduce((sum, r) => sum + (r.remaining ?? 0), 0);
-    return {
+    return fitHints({
       accounts: results.flatMap<Row>(r => r.accounts), actions: results.flatMap<Row>(r => r.actions),
       ...(remaining > 0 && { remaining }),
       unavailable: [...providers.filter((_, i) => settled[i].status === "rejected"), ...results.flatMap(r => r.unavailable)],
-    };
+    });
   }
 
   async function describe(input: z.infer<typeof describeInput>, ctx: ToolContext) {
@@ -112,19 +122,25 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
       })));
     }
     // Read each server once for all of its tools.
-    const custom = new Map((await Promise.all((["mcp", "custom_api"] as const).map(async source => {
+    const custom = new Map((await Promise.all((["mcp", "custom_api", "asaas"] as const).map(async source => {
       const actionIds = input.actionIds.filter(id => actionSource(id) === source);
       return actionIds.length ? rows((await d.run(source + "_describe", { actionIds }, ctx)).actions) : [];
     }))).flat().map(action => [action.actionId, action]));
     const available = new Map<Service, ReturnType<typeof policies>>();
-    const actions = await Promise.all(input.actionIds.map(async actionId => {
+    const found = await Promise.allSettled(input.actionIds.map(async actionId => {
       const source = actionSource(actionId);
-      if (source === "mcp" || source === "custom_api") return custom.get(actionId)!;
+      if (source === "mcp" || source === "custom_api" || source === "asaas") return custom.get(actionId)!;
       if (source === "oomol") {
-        const { action } = await d.run("connector_get_action", { actionId }, ctx) as { action: Row };
+        const { action, tip } = await d.run("connector_get_action", { actionId }, ctx) as { action: Row; tip?: string };
         const service = String(action.service);
         if (service === "aisa") throw new Error("Use aisa_search.");
         const accounts = await visibleConnectorAccounts(ctx.session.auth, service, input.scope);
+        if (isHiddenCatalogService(service) && !accounts.length) {
+          const legacy = await db.query.connection.findFirst({
+            where: { organizationId: orgId, provider: service, accountLabel: { isNotNull: true } }, columns: { id: true },
+          });
+          if (!legacy) throw new Error(HIDDEN_CHAT_APP_MESSAGE);
+        }
         const fallback = defaultConnectorToolPolicy(action, actionId);
         const audience = await connectorAudience(ctx.session.auth);
         const permissions = await Promise.all(accounts.filter(a => (audience !== "external-team" || a.status === "active") &&
@@ -133,7 +149,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
           scope: a.scope, account: audience === "direct" || a.scope === "team" ? a.label : undefined,
           mode: await readConnectionToolPolicy(a.id, [String(action.actionId ?? actionId), actionId]) ?? fallback,
         })));
-        return { ...action, actionId, defaultMode: fallback, permissions };
+        return { ...(tip && { tip }), ...action, actionId, defaultMode: fallback, permissions };
       }
       const operationId = actionId.slice(source.length + 1);
       const { operation } = await d.run(source + "_get_operation", { operationId }, ctx) as { operation: Row & { notes: string[] } };
@@ -148,7 +164,15 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
       if (source === "social") notes.push("Set isDraft for a draft. Free draft saves default to Auto. Publishing, scheduling and deleting default to Ask.");
       return { ...operation, notes, actionId, defaultMode: fallback, permissions };
     }));
-    return { actions };
+    // One wrong ID must not hide the other actions. Every other failure still fails the call.
+    const unknownActionIds: string[] = [];
+    const actions = found.flatMap((result, i) => {
+      if (result.status === "fulfilled") return [result.value];
+      if (!(result.reason instanceof UnknownActionError)) throw result.reason;
+      unknownActionIds.push(input.actionIds[i]);
+      return [];
+    });
+    return { actions, ...(unknownActionIds.length > 0 && { unknownActionIds, hint: UNKNOWN_ACTION }) };
   }
   return { search, describe };
 }

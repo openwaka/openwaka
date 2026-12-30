@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { customApiOverrides, db, normalizeMcpServerName, tables } from "@waka/db";
+import { customApiOverrides, db, normalizeMcpServerName, ownApis, tables } from "@waka/db";
 import { billingEnabled } from "@waka/db/credits";
 import { eq } from "drizzle-orm";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
@@ -16,6 +16,10 @@ import { agentDimensions } from "../lib/product-events";
 import { disabledManagedSkills, managedSkillNames, toggleManagedSkill } from "../../lib/api/managed-skills";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { pluginCheckSummaries } from "../../lib/api/plugin-checks";
+import { setPluginEnabled } from "../../lib/api/plugin-settings";
+import { installedPlugins, pluginRevision } from "../../lib/api/plugin-store";
+import { pluginPreviewEnabled } from "../../lib/feature-flags";
 import { routineTitle, routinesView } from "../../lib/api/proactive-routines";
 import { listSkillsForOrg, setSkillEnabledForOrg } from "../../lib/api/skills-api";
 import { cloudBrowserSwitch, setCloudBrowserEnabled, setCoverOutOfOffice } from "../../lib/api/team-settings";
@@ -30,7 +34,9 @@ import { DEFAULT_WAKA_NAME, normalizeTeamPatch, TEAM_LOGO_MAX_CHARS, TEAM_NAME_M
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { isColleague, teamEmails } from "../lib/connector-reach";
-import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { consoleUrl } from "../../lib/org-link";
+import { pinnedWorkspaceChange } from "../../lib/connector-approval-target";
+import { claimReview, claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, settingsTitle } from "../lib/settings-approval-copy";
 import { parseToolInput } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
@@ -41,14 +47,14 @@ import { workspaceDirectory } from "../lib/workspace";
 const FIELDS = {
   disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
   update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice", "cloudBrowserEnabled"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
-  toggle_system_routine: ["routine", "enabled"],
+  toggle_system_routine: ["routine", "enabled"], toggle_plugin: ["plugin", "enabled"], check_plugin_update: ["plugin"], update_plugin: ["plugin"],
   manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
   get_teams_settings: [], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
-  submit_team_skill: ["path"], list_skill_submissions: ["submission"], review_skill_submission: ["submission", "decision", "reason"],
+  install_team_skill: ["path"], submit_team_skill: ["path"], list_skill_submissions: ["submission"], review_skill_submission: ["submission", "decision", "reason"],
 } as const;
 type Action = keyof typeof FIELDS;
-const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
+const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "check_plugin_update", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
 
 /** Changes that run without a card when an admin asks for them, as the console does without a second question. Access lists, API permissions and credits always ask. */
 const REVERSIBLE = new Set<Action>(["update_org", "toggle_managed_skill", "toggle_team_skill", "toggle_system_routine", "manage_mcp_server", "manage_custom_api",
@@ -66,6 +72,7 @@ const inputSchema = z.object({
   cloudBrowserEnabled: z.boolean().optional().describe("update_org: whether Waka may use websites in a cloud browser, which takes more credits. Only when get_settings shows it."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),
+  plugin: z.string().optional().describe("toggle_plugin, check_plugin_update, update_plugin: exact installed plugin name from get_settings."),
   skill: z.string().optional().describe("toggle_managed_skill, toggle_team_skill: exact name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
   api: z.string().optional().describe("manage_custom_api: exact current name."),
@@ -77,7 +84,7 @@ const inputSchema = z.object({
   channel: z.string().optional().describe("set_teams_channel_model: channel name."),
   teamsTeam: z.string().optional().describe("set_teams_channel_model: the channel's Teams team, when several have that channel."),
   teamsAccess: z.enum(["allow", "block"]).nullable().optional().describe("set_teams_access: once anyone is allowed, only allowed people and admins can use Waka in Teams. Neither list affects admins. Null removes them from both lists."),
-  path: z.string().optional().describe("submit_team_skill: folder of the draft, with SKILL.md at its top."),
+  path: z.string().optional().describe("install_team_skill, submit_team_skill: folder of the unpacked skill in the session workspace, with SKILL.md at its top."),
   submission: z.string().optional().describe("list_skill_submissions, review_skill_submission: an ID from list_skill_submissions. Listing with it returns that draft in full."),
   decision: z.enum(["publish", "return"]).optional().describe("review_skill_submission."),
   reason: z.string().optional().describe("review_skill_submission: why it is returned, in the admin's words."),
@@ -122,7 +129,7 @@ async function findServer(actor: Actor, name: string | undefined) {
 }
 
 const customApis = async ({ organizationId }: Actor) => (await db.query.customApi.findMany({
-  where: { organizationId }, columns: { id: true, name: true, enabled: true, allowExternalChannels: true, credentialsSealed: true, updatedAt: true, allowedMethods: true }, orderBy: { name: "asc" },
+  where: { ...ownApis, organizationId }, columns: { id: true, name: true, enabled: true, allowExternalChannels: true, credentialsSealed: true, updatedAt: true, allowedMethods: true }, orderBy: { name: "asc" },
 })).map(({ credentialsSealed, ...api }) => ({ ...api, connected: !!credentialsSealed }));
 
 /** `logo` is a digest of the picture, which is up to 200 KB. */
@@ -135,12 +142,18 @@ async function team(actor: Actor) {
   return { ...org, logo: org.logo ? digest(org.logo) : null, replyLanguage: isLocale(org.replyLanguage) ? org.replyLanguage : null };
 }
 
+async function teamPlugins(actor: Actor) {
+  if (!await pluginPreviewEnabled(actor.organizationId)) return null;
+  return (await installedPlugins(workspaceBlobStore().objects(), actor.organizationId)).filter(item => !item.removing);
+}
+
 async function readSettings(actor: Actor) {
-  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser] = await Promise.all([
+  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser, plugins] = await Promise.all([
     team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
-    routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()), cloudBrowserSwitch(actor.organizationId),
+    routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()), cloudBrowserSwitch(actor.organizationId), teamPlugins(actor),
   ]);
+  const checks = await pluginCheckSummaries(actor.organizationId, plugins ?? []);
   const external = (item: { allowExternalChannels: boolean }) => item.allowExternalChannels && { openToExternalChannels: true };
   return {
     name, wakaName: wakaName ?? DEFAULT_WAKA_NAME, hasPicture: logo !== null, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role), coverOutOfOffice,
@@ -151,6 +164,9 @@ async function readSettings(actor: Actor) {
       ...(model.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
       availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
     } : { modelChoiceAvailable: false }),
+    ...(plugins && { plugins: plugins.map(({ id, name, enabled, skills }) => ({
+      name, enabled, skillCount: skills.length, ...(checks.has(id) && { lastUpdateCheck: checks.get(id) }),
+    })) }),
     teamSkills: teamSkills.map(({ name, enabled }) => ({ name, enabled })),
     managedSkills: managedSkillNames.map(skill => ({ name: skill, enabled: !disabled.includes(skill) })),
     // Pick fields by name. A server's URL, header names and icon addresses can reveal credentials.
@@ -275,6 +291,99 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
       }
       const { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, cloudBrowserEnabled, ...rest } = await readSettings(actor);
       return { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, ...(cloudBrowserEnabled !== undefined && { cloudBrowserEnabled }), ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
+    },
+  };
+}
+
+async function pluginSource(actor: Actor, { plugin }: Input) {
+  requireAdmin(actor);
+  const item = (await teamPlugins(actor))?.find(p => p.name === plugin);
+  if (!item) throw new Error("This plugin is not available. Check get_settings.");
+  if (!item.github) throw new Error("Compare a new ZIP on the plugin page in Integrations.");
+  if (item.branch === null) throw new Error("This plugin is fixed at its installed revision and does not track a branch.");
+  if (!item.branch) throw new Error("Choose the original branch on the plugin page in Integrations first.");
+  return item;
+}
+
+const stalePluginMessage = "The plugin state changed after the preview. Nothing was updated. Ask the user to request the update again in this chat for fresh approval.";
+
+async function compareSource(actor: Actor, input: Input, previous?: string) {
+  const item = await pluginSource(actor, input);
+  const { checkPluginUpdate, pluginUpdatePin } = await import("../../lib/api/plugin-update");
+  const pinned = previous ? z.tuple([z.literal("update_plugin"), pluginUpdatePin]).parse(JSON.parse(previous))[1] : undefined;
+  const result = await checkPluginUpdate(actor, item.id, null, null, { pinned });
+  if ("stateChanged" in result) throw new Error(stalePluginMessage);
+  if (!result.ok && result.error === "rate_limit") throw new Error("GitHub is limiting checks. Try again later. See get_settings for the last successful check.");
+  if (!result.ok) throw new Error(result.error === "source"
+    ? "The saved repository, branch or plugin directory could not be read. Check this source in Integrations."
+    : "This plugin changed or is no longer available. Review it in Integrations.");
+  return { item, result };
+}
+
+async function checkPlugin(actor: Actor, input: Input) {
+  const { item, result } = await compareSource(actor, input);
+  const { plugin } = input;
+  const { services, version, ...diff } = result.diff;
+  const label = (value?: string) => value && value.length > 80 ? value.slice(0, 79).toWellFormed() + "…" : value;
+  return { plugin, installedVersion: label(item.version), version: label(version), ...diff,
+    services: { added: services.added.length, modified: services.modified.length, removed: services.removed.length },
+    thisCheckMadeNoChanges: true };
+}
+
+async function reviewPluginUpdate(actor: Actor, input: Input, key: string, locale: Locale, channel: string) {
+  requireAdmin(actor);
+  const previous = await pinnedWorkspaceChange(actor.organizationId, actor.userId, key);
+  const { result } = await compareSource(actor, input, previous);
+  const { pin, diff: { files, services, skills, scripts } } = result;
+  if (!pin) throw new Error("This plugin has no file changes to install.");
+  const labels = SETTINGS_LABELS[locale];
+  const domains = (items: string[]) => [...new Set(items.map(s => s.slice(s.lastIndexOf(" · ") + 3)))];
+  const changed = domains([...services.added, ...services.modified]);
+  const lines: Parameters<typeof settingsPrompt>[1] = [
+    { to: pin.name + " · " + pin.commit!.slice(0, 12) }, { label: labels.status, to: pin.enabled ? labels.on : labels.off },
+    { label: labels.pluginFiles, to: "+" + files.added + "  ~" + files.modified + "  −" + files.removed },
+  ];
+  for (const [label, names] of [[labels.pluginAddedSkills, skills.added], [labels.pluginChangedSkills, skills.modified],
+    [labels.pluginRemovedSkills, skills.removed], [labels.pluginRemovedServices, domains(services.removed)],
+    [labels.pluginServices, changed]] as const) {
+    if (names.length) lines.push({ label, to: names.join(", ") });
+  }
+  if (scripts) lines.push({ label: labels.pluginScripts, to: String(scripts) });
+  if (changed.length) lines.push(labels.pluginSignIn);
+  lines.push({ label: labels.pluginDetails, to: consoleUrl("/connector?plugin=" + pin.id, actor.organizationId) });
+  return { pin: JSON.stringify([input.action, pin]), prompt: settingsPrompt("pluginUpdate", lines, locale, channel) };
+}
+
+async function updatePlugin(actor: Actor, input: Input, ctx: Pick<ToolContext, "session" | "callId" | "approval">) {
+  requireAdmin(actor);
+  const approved = await claimReviewTarget("workspace-settings-target", actor, ctx);
+  const { applyPluginUpdate, pluginUpdatePin } = await import("../../lib/api/plugin-update");
+  const parsed = z.tuple([z.literal("update_plugin"), pluginUpdatePin]).safeParse(JSON.parse(approved));
+  const pin = parsed.data?.[1];
+  if (!pin || !pin.commit || pin.name !== input.plugin) throw new Error("Request fresh approval for this plugin.");
+  const result = await applyPluginUpdate(actor, pin);
+  if ("stateChanged" in result) throw new Error(stalePluginMessage);
+  if (!result.ok && result.error === "rate_limit") throw new Error("GitHub is limiting checks. Try again later. See get_settings for the last successful check.");
+  if (!result.ok) throw new Error(result.error === "team_limit" ? "The updated plugin exceeds team storage limits."
+    : "The reviewed package or installation is no longer available. Check the plugin in Integrations and request fresh approval.");
+  return result;
+}
+
+async function togglePlugin(actor: Actor, { plugin, enabled }: Input): Promise<Change> {
+  requireAdmin(actor);
+  if (!plugin || enabled === undefined) throw new Error("Pass the plugin's exact name and whether it should be on.");
+  const item = (await teamPlugins(actor))?.find(p => p.name === plugin);
+  if (!item) throw new Error("This plugin is not available. Check get_settings.");
+  if (item.enabled === enabled) throw new Error("This plugin is already in that state.");
+  return {
+    heading: enabled ? "pluginOn" : "pluginOff",
+    lines: labels => [{ to: plugin }, { label: labels.status, from: enabled ? labels.off : labels.on, to: enabled ? labels.on : labels.off },
+      { label: labels.pluginSkills, to: String(item.skills.length) }, enabled ? labels.pluginOnNote : labels.pluginOffNote],
+    pin: [item.id, pluginRevision(item), plugin, item.enabled, enabled],
+    async apply() {
+      const result = await setPluginEnabled(actor, item.id, enabled, pluginRevision(item));
+      if (!result.ok || !result.changed) throw new Error("Plugin not changed. Check its current state and request fresh approval.");
+      return { plugin, enabled };
     },
   };
 }
@@ -530,6 +639,7 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
   switch (input.action) {
     case "disconnect_chat_app": return (await import("../lib/disconnect-chat-app")).disconnectChatApp(actor, input, ctx.session.auth.current!);
     case "update_org": return updateOrg(actor, input, ctx);
+    case "toggle_plugin": return togglePlugin(actor, input);
     case "toggle_team_skill": case "toggle_managed_skill": return toggleSkill(actor, input);
     case "toggle_system_routine": return toggleRoutine(actor, input);
     case "manage_mcp_server": return changeServer(actor, input);
@@ -539,6 +649,7 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
     case "turn_off_invite_link": return turnOffInviteLink(actor);
     case "set_teams_channel_model": requireAdmin(actor); return (await teamsChanges()).changeTeamsModel(actor, input);
     case "set_teams_access": requireAdmin(actor); return (await teamsChanges()).changeTeamsAccess(actor, input);
+    case "install_team_skill": return (await skillChanges()).installSkill(actor, input, ctx);
     case "submit_team_skill": return (await skillChanges()).submitSkill(actor, input, ctx);
     case "review_skill_submission": return (await skillChanges()).reviewSkill(actor, input);
     case "request_credits": return askForCredits(actor);
@@ -548,23 +659,27 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
 
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
-export const workspaceSettings = defineTool({
+const settingsTool = (plugins: boolean) => defineTool({
   description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
-    "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
+    "Admins: install_team_skill (preview and approve an unpacked outside skill before installing it for the team, including replacements; always shows a card), update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
+    (plugins ? "get_settings also lists installed plugins. Admins can check_plugin_update to compare an installed GitHub plugin with its saved branch (read-only). Use update_plugin only on an explicit request to install that GitHub update, or toggle_plugin to turn it on or off. Both require approval. Never substitute another repository or web search for an unavailable plugin source. " : "") +
     "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
-  inputSchema,
+  inputSchema: plugins ? inputSchema : inputSchema.omit({ plugin: true }).extend({ action: inputSchema.shape.action.exclude(["toggle_plugin", "check_plugin_update", "update_plugin"]) }),
   availableInSubagents: false,
-  approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx) => {
+  approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx, key) => {
     const { session } = ctx;
     if (session.schedule) throw new Error("Settings can only be used in a verified internal chat.");
     const input = parse(toolInput);
     if (READS.has(input.action)) return null;
     const actor = await settingsActor(session.auth);
-    const change = await plan(actor, input, ctx);
     const locale = input.language ?? await memberLocale(actor.userId);
     const channel = session.auth.current!.authenticator;
+    if (input.action === "update_plugin") {
+      return { actor, ...await reviewPluginUpdate(actor, input, key, locale, channel), check: undefined };
+    }
+    const change = await plan(actor, input, ctx);
     const check = REVERSIBLE.has(input.action) && !change.asks ? {
       action: "workspace_settings." + input.action, locale, reaches: "only the team's own settings in Waka",
       people: change.people,
@@ -581,6 +696,8 @@ export const workspaceSettings = defineTool({
     const input = parse(value);
     const actor = await settingsActor(ctx.session.auth);
     if (input.action === "get_settings") return readSettings(actor);
+    if (input.action === "check_plugin_update") return checkPlugin(actor, input);
+    if (input.action === "update_plugin") return updatePlugin(actor, input, ctx);
     if (input.action === "test_mcp_server") return testServer(actor, input);
     if (input.action === "list_invitations") return listInvitations(actor);
     if (input.action === "list_skill_submissions") return (await skillChanges()).listSkillSubmissions(actor, input);
@@ -600,8 +717,12 @@ export const workspaceSettings = defineTool({
   },
 });
 
+export const workspaceSettings = settingsTool(false);
+export const workspaceSettingsWithPlugins = settingsTool(true);
+
 export default defineDynamic(async ctx => {
   if (ctx.session.schedule) return null;
   const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
-  return chat ? { workspace_settings: workspaceSettings } : null;
+  if (!chat) return null;
+  return { workspace_settings: await pluginPreviewEnabled(chat.organizationId) ? workspaceSettingsWithPlugins : workspaceSettings };
 });

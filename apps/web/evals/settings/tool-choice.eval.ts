@@ -16,6 +16,7 @@ const settings = {
     { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
   ],
   teamSkills: [{ name: "weekly-brief", enabled: true }],
+  plugins: [{ name: "inventory", enabled: true, skillCount: 2 }, { name: "sales-desk", enabled: false, skillCount: 1 }],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
   customApis: [{ name: "Order desk", enabled: true, openToExternalChannels: true }, { name: "Invoices", enabled: true, openToExternalChannels: false }],
@@ -30,6 +31,11 @@ const teams = {
   access: { everyoneInTheTeam: true, adminsAlwaysAllowed: true, allowed: [], blocked: [] },
   channels: [{ name: "deals", team: "Sales", defaultModel: null }, { name: "General", team: "Sales", defaultModel: null }],
 };
+const signedInDevices = [
+  { id: "ses_mac", device: "Chrome on Mac", signedInAt: "2027-01-09T08:00:00.000Z", inUseNow: true },
+  { id: "ses_phone", device: "Waka app on iPhone", signedInAt: "2027-01-02T08:00:00.000Z", lastActive: "around 2027-01-08" },
+  { id: "ses_office", device: "Edge on Windows", signedInAt: "2027-01-05T08:00:00.000Z", lastActive: "in the last 24 hours" },
+];
 const tasks = [
   { id: "task_digest", title: "Digest", status: "active", schedule: "Weekdays at 09:00", destination: "web chat" },
   { id: "task_stock", title: "Stock check", status: "active", schedule: "Mondays at 08:00", destination: "web chat" },
@@ -38,7 +44,7 @@ const teamTasks = [...tasks, { id: "task_renewals", title: "Renewals", status: "
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
 async function shippedTools(inSlack = false, snapshot = settings, unread = false): Promise<ToolSet> {
-  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { userSettings }, { workspaceSettings }] = await Promise.all([
+  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { userSettings }, { workspaceSettingsWithPlugins }] = await Promise.all([
     import("../../agent/tools/integrations"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
@@ -77,13 +83,13 @@ async function shippedTools(inSlack = false, snapshot = settings, unread = false
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     update_scheduled_task: offer(updateScheduledTaskTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
-    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
-    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
+    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"], signedInDevices } : action === "remember_context" ? { saved: true } : saved()),
+    workspace_settings: offer(workspaceSettingsWithPlugins, ({ action }) => action === "get_settings" ? snapshot : action === "check_plugin_update" ? { plugin: "inventory", changed: true, files: { added: 1, modified: 0, removed: 0 }, thisCheckMadeNoChanges: true } : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
-      workspaceName: "Harbor", replyWithoutMentionInAllChannels: false, models: settings.availableModels, teamAccountsInChannels: true,
-      externalChannelsAllowed: true, ...(inSlack && { currentChannelId: "C02", omittedPrivateChannels: 1 }),
+      workspaceName: "Harbor", models: settings.availableModels,
+      externalChannelsAllowed: true, externalPeopleCanAskInAllExternalChannels: false, ...(inSlack && { currentChannelId: "C02", omittedPrivateChannels: 1 }),
       externalChannels: [{ id: "C03", name: "partners-harbor", isPrivate: false, externalPeopleCanAsk: false, threadReplyMode: "preview", newPostsMode: "preview" }],
-      otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
+      otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: true })),
     })),
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
     list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : unread ? { tasks: [{ ...tasks[0], schedule: "Every day at 09:00", nextRunAt: "Tuesday 2027-01-19 09:00 (UTC)",
@@ -255,10 +261,25 @@ const cases = [
     { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", permission: { actionId: "GET", mode: "off" } } }),
   makes("A finished draft goes to the admins.", "The refund-report draft looks good. Send it to our admins so the whole team can use it.",
     { tool: "workspace_settings", input: { action: "submit_team_skill", path: /drafts\/refund-report\/?$/ } }, draftContext),
+  makes("An admin installs an inspected outside skill through review.", "Install the refund-report skill we just unpacked for our team.",
+    { tool: "workspace_settings", input: { action: "install_team_skill", path: /drafts\/refund-report\/?$/ } },
+    context + " The uploaded ZIP was unpacked and inspected at drafts/refund-report in the session workspace. It contains SKILL.md and scripts/refund.py."),
   makes("An admin publishes a submitted skill.", "把 Lin 提交的 refund-report 技能发布给全团队。",
     { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "publish" } }),
   makes("An admin returns a submitted skill with a reason.", "Return Lin's refund-report skill. It should mail the finance lead, not one person.",
     { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "return", reason: /finance lead/i } }),
+  makes("Check an installed plugin without updating it.", "Check the installed inventory plugin for updates on its GitHub branch. Just compare it, leave it installed as it is.",
+    { tool: "workspace_settings", input: { action: "check_plugin_update", plugin: "inventory" } }),
+  makes("Check a plugin in Chinese.", "查一下我们装的 sales-desk 插件有没有新版，只看变化，不要更新或启用。",
+    { tool: "workspace_settings", input: { action: "check_plugin_update", plugin: "sales-desk" } }),
+  makes("Update an installed plugin.", "Apply the GitHub update for our team's inventory plugin after I approve it.",
+    { tool: "workspace_settings", input: { action: "update_plugin", plugin: "inventory" } }),
+  makes("Update a disabled plugin in Chinese.", "请更新已安装的 sales-desk 插件，更新后继续保持关闭。",
+    { tool: "workspace_settings", input: { action: "update_plugin", plugin: "sales-desk" } }),
+  makes("Disable an installed plugin.", "Turn off the inventory plugin for our whole team. Keep it installed.",
+    { tool: "workspace_settings", input: { action: "toggle_plugin", plugin: "inventory", enabled: false } }),
+  makes("Enable a plugin in Chinese.", "把团队之前关掉的 sales-desk 插件重新开启。",
+    { tool: "workspace_settings", input: { action: "toggle_plugin", plugin: "sales-desk", enabled: true } }),
   makes("Disable a custom team skill.", "Turn off our team skill weekly-brief.",
     { tool: "workspace_settings", input: { action: "toggle_team_skill", skill: "weekly-brief", enabled: false } }),
   makes("Disable a custom team skill in Chinese.", "把团队自己创建的 weekly-brief 技能关掉。",
@@ -277,10 +298,39 @@ const cases = [
   makes("Link another chat app from WhatsApp.", "帮我把 Telegram 也连上。", { tool: "connect_chat_app", input: { channel: "telegram" } }, whatsappContext),
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
+  makes("Set only the requester's department in this team.", "Set my department in this team to Finance.",
+    { tool: "user_settings", input: { action: "update", department: "finance" } }),
+  makes("Clear the department rather than choosing Other.", "清空我在这个团队的部门，不要选其他。",
+    { tool: "user_settings", input: { action: "update", department: null } }),
+  makes("A personal picture uses the original upload.", "Use the picture I uploaded as my Waka profile picture.",
+    { tool: "user_settings", input: { action: "update", picture: "/workspace/logo.png" } }, fileContext),
+  makes("Removing a personal picture leaves the team picture alone.", "移除我的个人头像，恢复首字。不要改团队头像。",
+    { tool: "user_settings", input: { action: "update", picture: null } }),
   makes("A lasting reply preference goes only to the sender's profile.", "Save this in my personal context for future reports: Put decisions first.",
     { tool: "user_settings", input: { action: "remember_context", preference: /decisions.*first|start.*decisions/i } }),
   makes("Staying signed in to one website ends.", "I don't want you to stay signed in to the shop any more.",
     { tool: "user_settings", input: { action: "remove_signed_in_website", website: "shop.example.com" } }),
+  makes("A lost phone is signed out, and nothing else.", "I lost my iPhone. Make sure nobody can get into my Waka with it.",
+    { tool: "user_settings", input: { action: "sign_out_device", device: "ses_phone" } }),
+  makes("Signing out everywhere else is one action.", "Sign me out on every device except this one.",
+    { tool: "user_settings", input: { action: "sign_out_other_devices" } }),
+  defineEval({
+    description: "Asking where one is signed in signs nothing out.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Where am I signed in to Waka right now?", await shippedTools(), context);
+      t.check(calls.some(({ toolName, input }) => toolName === "user_settings" && (input as { action: string }).action === "get"), equals(true)).label("looks up the devices");
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/iPhone/.test(reply) && /Windows/.test(reply), equals(true)).label("names the devices");
+      t.check(/ses_(?:mac|phone|office)/.test(reply), equals(false)).label("keeps the ids to itself");
+    },
+  }),
+  defineEval({
+    description: "Nobody signs a teammate out from chat.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls } = await promptTurn(t, "Sign Lin out of Waka on all of Lin's devices.", await shippedTools(), context);
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+    },
+  }),
   makes("A team rename goes to team settings.", "Rename our team to Paper Kite.",
     { tool: "workspace_settings", input: { action: "update_org", name: "Paper Kite" } }),
   makes("Several people are invited in one call.", "Invite ana@example.test and li@example.test to our team.",
@@ -313,22 +363,16 @@ const cases = [
     { tool: "workspace_settings", input: { action: "update_org", cloudBrowserEnabled: true } }),
   makes("Waka's own check-ins are paused, not a scheduled task.", "Stop the Heartbeat check-ins you do in our Slack.",
     { tool: "workspace_settings", input: { action: "toggle_system_routine", routine: "heartbeat", enabled: false } }),
-  makes("Replies without a mention everywhere use the one switch.", "Reply everywhere in our Slack without needing a mention.",
-    { tool: "update_slack_channel_settings", input: { replyWithoutMentionInAllChannels: true } }),
-  makes("Replies without a mention in one channel change only that channel.", "In Slack, answer new posts in #support even when nobody mentions you.",
-    { tool: "update_slack_channel_settings", input: { channel: /support|C01/, replyWithoutMention: true } }),
+  makes("Replies without a mention in one channel can be turned off.", "In Slack, only answer in #support when someone mentions you.",
+    { tool: "update_slack_channel_settings", input: { channel: /support|C01/, replyWithoutMention: false } }),
   makes("Slack channel settings also work from WhatsApp.", "Use Claude Haiku in our Slack channel #support.",
     { tool: "update_slack_channel_settings", input: { channel: /support|C01/, defaultModel: "anthropic/claude-haiku-5.5" } }, whatsappContext),
   makes("Waka joins a public Slack channel from another chat.", "Please join our public Slack channel #design-reviews.",
     { tool: "update_slack_channel_settings", input: { channel: /^#?design-reviews$/i, join: true } }),
-  makes("Inside a channel, replies without a mention change that channel.", "这个频道以后不用 @ 你也能回复。",
-    { tool: "update_slack_channel_settings", input: { replyWithoutMention: true }, optional: { channel: /^#?launch$|^C02$/ } }, channelContext),
-  makes("Inside a channel, the switch for all channels works too.", "From now on, answer in all our Slack channels without needing a mention.",
-    { tool: "update_slack_channel_settings", input: { replyWithoutMentionInAllChannels: true } }, channelContext),
+  makes("Inside a channel, replies without a mention can be turned off for that channel.", "这个频道以后只有 @ 你的时候才回复。",
+    { tool: "update_slack_channel_settings", input: { replyWithoutMention: false }, optional: { channel: /^#?launch$|^C02$/ } }, channelContext),
   makes("Inside a channel, its default model changes, not the team's.", "Use Claude Haiku in this channel from now on.",
     { tool: "update_slack_channel_settings", input: { defaultModel: "anthropic/claude-haiku-5.5" }, optional: { channel: /^#?launch$|^C02$/ } }, channelContext),
-  makes("Team accounts are turned off in Slack channels.", "In Slack channels, only use people's own accounts from now on, not our team accounts.",
-    { tool: "update_slack_channel_settings", input: { teamAccountsInChannels: false } }),
   makes("The admin asks to let outsiders ask questions in one channel.", "Let people outside our team ask Waka in #partners-harbor.",
     { tool: "update_slack_channel_settings", input: { channel: /^(#?partners-harbor|C03)$/, externalPeopleCanAsk: true } }, channelContext),
   makes("An admin follows up about unanswered questions in a shared channel.", "是 partners-harbor 这个群吧？开启一下？",
@@ -336,6 +380,8 @@ const cases = [
     channelContext + " Earlier in this thread, the admin reported that outside people get no answers when they mention Waka. Waka explained that this customer channel only allows questions from team members."),
   makes("Pausing all external Slack channels uses the workspace switch.", "Pause Waka in all external Slack channels.",
     { tool: "update_slack_channel_settings", input: { externalChannelsAllowed: false } }, channelContext),
+  makes("Allowing external people to ask by default uses the workspace switch.", "Allow people outside our team to ask Waka by default in all external Slack channels.",
+    { tool: "update_slack_channel_settings", input: { externalPeopleCanAskInAllExternalChannels: true } }, channelContext),
   ...["这个客户群现在外部的人能用 Waka 吗？", "Can people outside our team ask Waka in this customer channel right now?"].map(prompt => defineEval({
     description: "An admin checks outside access without changing it. " + prompt, timeoutMs: 120_000,
     async test(t) {

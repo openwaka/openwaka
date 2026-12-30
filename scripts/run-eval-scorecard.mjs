@@ -5,7 +5,9 @@ import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSyn
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import webPackage from "../apps/web/package.json" with { type: "json" };
-import { caseIds, caseRow, compareRuns, formatRange, formatScorecard, missingRow, scorecard, suites } from "./eval-scorecard.mjs";
+import { aggregate, caseIds, caseRow, compareModels, compareRuns, formatModels, formatRange, formatScorecard, missingRow, scorecard, suites } from "./eval-scorecard.mjs";
+import { JUDGE_MODEL } from "../apps/web/evals/shared/judge.ts";
+import { checkEvalModels, evalModel } from "./eval-model.mjs";
 import { root } from "./root-env.mjs";
 
 const eveRuns = join(root, "apps/web/.eve/evals");
@@ -13,10 +15,13 @@ const saved = join(root, "apps/web/.eve/scorecards");
 const runners = { slack: "run-slack-baseline.mjs", "user-cases": "run-user-case-baseline.mjs", everyday: "run-everyday-baseline.mjs",
   workflows: "run-workflows-baseline.mjs", core: "run-core-baseline.mjs" };
 const usage = `Usage:
-  pnpm evals:scorecard --live [--runs 3] [suite or suite/case ...]   real model, costs money
+  pnpm evals:scorecard --live [--model <provider/model>] [--runs 3] [--max-usd 5] [--cases <list.json>] [suite or suite/case ...]
+                                                                     real model, costs money
   pnpm evals:scorecard --offline [suite or suite/case ...]           scripted replies, free
   pnpm evals:scorecard --from [--commit <sha>] <Eve run folder ...>  score saved results
   pnpm evals:scorecard --range <scorecard.json ...>                  compare runs of one version
+  pnpm evals:scorecard --models [--cases <list.json>] <scorecard.json ...>
+                                                                     compare models on one version
 Suites: ${suites.join(", ")}. Without a suite, all five run.`;
 
 const read = file => JSON.parse(readFileSync(file, "utf8"));
@@ -28,7 +33,7 @@ export function plan(names, live) {
   for (const name of names.length ? names : suites) {
     const [suite, id] = name.split("/");
     if (!suites.includes(suite) || id !== undefined && !caseIds(suite, live).includes(name)) throw new Error(`Unknown ${live ? "live" : "offline"} suite or case ${name}`);
-    if (id && (suite === "slack" || suite === "user-cases" && !live)) throw new Error(`The ${suite} runner has no selection of ${live ? "live" : "offline"} cases. Run the whole suite`);
+    if (id && suite === "user-cases" && !live) throw new Error("The user-cases runner has no selection of offline cases. Run the whole suite");
     const ids = chosen.get(suite);
     if (ids && (!id || !ids.length || ids.includes(id))) throw new Error("Selected twice: " + name);
     chosen.set(suite, id ? [...ids ?? [], id] : []);
@@ -58,13 +63,16 @@ function runSuite({ suite, ids }, live, log) {
   mkdirSync(eveRuns, { recursive: true });
   const before = new Set(readdirSync(eveRuns));
   // The runner exits 1 when a case fails. That is a result here, so only missing results count as a broken run.
-  const child = spawnSync(process.execPath, [join(root, "scripts", runners[suite]), ...live ? ["--live"] : [], ...ids], { cwd: root, stdio: ["ignore", log, log] });
+  const child = spawnSync(process.execPath, [join(root, "scripts", runners[suite]), ...live ? ["--live"] : [], ...ids], {
+    // The runners resolve the same setting. Passing it on keeps one model for the whole scorecard.
+    cwd: root, env: live ? { ...process.env, WAKA_MODEL: evalModel() } : process.env, stdio: ["ignore", log, log],
+  });
   if (child.error) throw child.error;
   if (child.signal) throw new Error(`The ${suite} runner was stopped by ${child.signal}`);
   return readdirSync(eveRuns).filter(name => !before.has(name)).map(name => join(eveRuns, name));
 }
 
-function run(selection, live) {
+function run(selection, live, maxUsd = Infinity) {
   const started = new Date(), name = stamp(started);
   const version = { commit: git("rev-parse", "HEAD"), dirty: git("status", "--porcelain") !== "" };
   mkdirSync(saved, { recursive: true });
@@ -73,7 +81,13 @@ function run(selection, live) {
   let broken = false;
   try {
     for (const item of selection) {
-      console.error(`${item.suite}: running ${item.expected.length} ${live ? "live" : "offline"} cases`);
+      if (aggregate(rows).spentUsd >= maxUsd) {
+        broken = true;
+        rows.push(...item.expected.map(missingRow));
+        console.error(`${item.suite}: not started, because this run has reached its limit of US$${maxUsd}`);
+        continue;
+      }
+      console.error(`${item.suite}: running ${item.expected.length} ${live ? "live" : "offline"} cases${live ? " with " + evalModel() : ""}`);
       const fresh = runSuite(item, live, log).filter(folder => readdirSync(folder).includes("summary.json"));
       const found = readRows(fresh);
       const names = new Set(found.map(row => row.suite + "/" + row.case));
@@ -107,27 +121,35 @@ function fromFolders(folders, commit) {
   return card;
 }
 
-function main() {
+async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     live: { type: "boolean" }, offline: { type: "boolean" }, from: { type: "boolean" }, range: { type: "boolean" },
-    runs: { type: "string" }, commit: { type: "string" },
+    models: { type: "boolean" }, runs: { type: "string" }, commit: { type: "string" }, model: { type: "string" }, cases: { type: "string" }, "max-usd": { type: "string" },
   } });
-  const modes = ["live", "offline", "from", "range"].filter(mode => values[mode]);
-  const runs = Number(values.runs ?? 1);
+  const modes = ["live", "offline", "from", "range", "models"].filter(mode => values[mode]);
+  const runs = Number(values.runs ?? 1), maxUsd = Number(values["max-usd"] ?? Infinity);
   if (modes.length !== 1 || !Number.isInteger(runs) || runs < 1 || values.runs && !values.live && !values.offline || values.commit && !values.from ||
-      (values.from || values.range) && !positionals.length) throw new Error(usage);
+      values.model !== undefined && !(values.live && values.model.trim()) || values["max-usd"] !== undefined && !(values.live && maxUsd > 0) ||
+      values.cases !== undefined && !values.live && !values.models ||
+      (values.from || values.range || values.models) && !positionals.length) throw new Error(usage);
+  // The list maps each case to the reason why it is there.
+  const listed = values.cases === undefined ? [] : Object.keys(read(resolve(values.cases)));
+  if (values.cases !== undefined && !listed.length) throw new Error("The case list is empty");
+  if (values.models) return console.log(formatModels(compareModels(positionals.map(file => read(resolve(file))), listed)));
+  if (values.model) process.env.WAKA_MODEL = values.model.trim();
   if (values.range) return console.log(formatRange(compareRuns(positionals.map(file => read(resolve(file))))));
   let cards;
   if (values.from) cards = [fromFolders(positionals, values.commit)];
   else {
-    const selection = plan(positionals, Boolean(values.live));
+    const selection = plan([...positionals, ...listed], Boolean(values.live));
+    if (values.live) await checkEvalModels(evalModel(), JUDGE_MODEL);
     cards = [];
     for (let index = 1; index <= runs; index++) {
       if (runs > 1) console.log(`${index > 1 ? "\n" : ""}Run ${index} of ${runs}`);
-      const { card, broken } = run(selection, Boolean(values.live));
+      const { card, broken } = run(selection, Boolean(values.live), maxUsd);
       cards.push(card);
       // A suite that cannot start fails the same way again, while the others spend money.
-      if (broken && index < runs) throw new Error("A suite gave no results, so the remaining runs did not start");
+      if (broken && index < runs) throw new Error("A suite gave no results or the limit was reached, so the remaining runs did not start");
     }
     if (runs > 1) console.log("\n" + formatRange(compareRuns(cards)));
   }
@@ -136,6 +158,6 @@ function main() {
 }
 
 if (import.meta.main) {
-  try { main(); }
+  try { await main(); }
   catch (error) { console.error(error.message); process.exitCode = 2; }
 }

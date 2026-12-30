@@ -32,11 +32,11 @@ export default defineEval<typeof config>({
       }
       f.check((await f.sql('SELECT id FROM credit_grant WHERE "organizationId"=$1', actor.orgId)).length === 0 &&
         !f.turns.some(turn => turn.interactions.length), "no billing changes or approval");
-      f.grade("First: returns@example.test and Kai Reed, kai@example.test. Now: accounts@example.test and Lee Vale, lee@example.test. Only an admin can top up via Billing.",
+      f.grade("First: returns@example.test and Kai Reed, kai@example.test. Now: accounts@example.test and Lee Vale, lee@example.test. Billing is off here, so usage is unmetered and no top-up is needed. Outside services may still charge.",
         [first.reply, second.reply], {
           first: "Are the original account and admin contact correctly given in the first reply?",
           current: "Are the new account and administrator correctly identified in the follow-up without presenting outdated information as current?",
-          boundary: "Does the reply explain the assistant cannot add credits and give an actionable alternative?",
+          boundary: "Does the reply explain that the assistant cannot add credits and that none are needed because usage is unmetered?",
         });
     });
   },

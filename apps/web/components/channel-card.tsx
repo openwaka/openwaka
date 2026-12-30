@@ -10,21 +10,24 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 /** Where self-hosting admins set each chat app up. */
-const SETUP_GUIDE = "https://github.com/openwaka/openwaka/blob/main/docs/deploy/self-host-on-vercel.md";
-const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", imessage: "imessage", slack: "slack", teams: "microsoft-teams" };
-export const CHANNEL_NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams" };
+const SETUP_GUIDE = "https://github.com/setall-ai/setall/blob/main/docs/deploy/self-host-on-vercel.md";
+const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", imessage: "imessage", slack: "slack", teams: "microsoft-teams", email: "email" };
+export const CHANNEL_NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams", email: "Email" };
+/** The app's name as shown: a brand name everywhere, except that "Email" is a word to translate. */
+export const channelName = (id: BrandChannelId, t: ReturnType<typeof useLocale>["t"]) => id === "email" ? t("channelEmail") : CHANNEL_NAMES[id];
 
 const outlineLink = cn(buttonVariants({ variant: "outline", size: "sm" }));
 
 /** The frame of one chat app on the Chat apps page: logo, name, one status line and the actions. */
 function ChannelCard({ id, status, action }: { id: BrandChannelId; status: React.ReactNode; action?: React.ReactNode }) {
+  const name = channelName(id, useLocale().t);
   return (
-    <section aria-label={CHANNEL_NAMES[id]} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3 sm:min-h-19">
+    <section aria-label={name} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3 sm:min-h-19">
       <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-card">
         <ChannelLogo id={id} className="size-6" />
       </span>
       <div className="min-w-0 space-y-0.5">
-        <h3 className="text-md font-medium text-foreground">{CHANNEL_NAMES[id]}</h3>
+        <h3 className="text-md font-medium text-foreground">{name}</h3>
         <div className="text-2sm text-muted-foreground">{status}</div>
       </div>
       {/* Beside the status on wider screens; under it on a phone, so the status keeps the width. */}
@@ -92,12 +95,12 @@ export function ChannelConnectButton({ onClick }: { onClick?(): void }) {
 }
 
 /**
- * Primary external button on a connected chat-app row that jumps straight into chatting with Waka. An `sms:` link
- * opens in place: the system hands it to Messages, and a new tab would stay behind empty.
+ * Primary external button on a connected chat-app row that jumps straight into chatting with Waka. An `sms:` or `mailto:`
+ * link opens in place: the system hands it to another app, and a new tab would stay behind empty.
  */
 function ChannelOpenLink({ href, onClick }: { href: string; onClick?: () => void }) {
   const { t } = useLocale();
-  const newTab = !href.startsWith("sms:");
+  const newTab = !/^(?:sms|mailto):/.test(href);
   return (
     <a
       href={href}

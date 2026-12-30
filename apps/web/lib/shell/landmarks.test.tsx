@@ -77,8 +77,8 @@ describe("app shell landmarks", () => {
       </AppRouterContext.Provider>,
     );
     const links = [...html.matchAll(/<a\b[^>]*href="(\/[a-z]+)"[^>]*>.*?<\/a>/g)];
-    assert.deepEqual(links.slice(0, 8).map(([, href]) => href), ["/chat", "/activity", "/goals", "/pages", "/channels", "/reminders", "/connector", "/skills"]);
-    assert.match(links[5][0], /<span aria-hidden="true">Abläufe<\/span><span class="sr-only">Automatisierungen<\/span>/);
+    assert.deepEqual(links.slice(0, 9).map(([, href]) => href), ["/chat", "/activity", "/goals", "/pages", "/files", "/channels", "/reminders", "/connector", "/skills"]);
+    assert.match(links[6][0], /<span aria-hidden="true">Abläufe<\/span><span class="sr-only">Automatisierungen<\/span>/);
     assert.deepEqual(links.filter(([link]) => link.includes('aria-current="page"')).map(([, href]) => href), ["/account", "/members"]);
   });
 

@@ -90,6 +90,7 @@ try {
     WAKA_TRACE_CONTENT: "",
     // Keep the 60k prompt budget and 200k windows independent of other suites' cached catalogs.
     ...(fakeModel && {
+      WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL_CONTEXT_TOKENS: "200000", WAKA_COMPACTION_TOKENS: "60000",
       WAKA_MODEL_FAST: "google/gemini-3.8-flash", WAKA_MODEL_FAST_CONTEXT_TOKENS: "200000",
       WAKA_MODEL_DEEP: "openai/gpt-6.3-astra", WAKA_MODEL_DEEP_CONTEXT_TOKENS: "200000",

@@ -17,23 +17,22 @@ import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import { resumeAppLink } from "../../lib/chat-connect-callback";
 import { withOrg } from "../../lib/org-link";
-import { linkedWelcome, memberLocale } from "./chat-link-copy";
-import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
+import { afterLink, keepFirstQuestion, type LinkedTurn, whatsappMoveCommand } from "./first-question";
 
 /**
  * What the WhatsApp channel does with an inbound message, decided before any model call:
- * - a short message carrying a link code links the sender's WhatsApp account and gets the fixed welcome in the
- *   language Waka speaks with that member;
+ * - a short message carrying a link code links the sender's WhatsApp account and resumes any saved message;
  * - a sender outside the WhatsApp AI markets gets the availability notice unless their linked team is exempt;
  * - a sender with no linked member gets the sign-in link (nothing when BETTER_AUTH_URL is unset);
  * - a linked member's message starts or continues an Eve turn as that member.
  */
 export type WhatsappIntake =
   | { kind: "reply"; reason: "linked" | "link_invalid" | "confirmation_required" | "move_pending" | "cancelled" | "rate_limited" | "email_verification_required" | "region_unavailable" | "not_linked"; text: string; welcome?: WelcomeRecipient }
+  | (LinkedTurn & { member: WhatsappMember })
   | { kind: "turn"; member: WhatsappMember }
   | { kind: "ignore" };
 
-export async function whatsappIntake(input: { waUserId: string; text: string; displayNumber?: string; env?: NodeJS.ProcessEnv }): Promise<WhatsappIntake> {
+export async function whatsappIntake(input: { waUserId: string; text: string; hasFiles?: boolean; displayNumber?: string; env?: NodeJS.ProcessEnv }): Promise<WhatsappIntake> {
   const env = input.env ?? process.env;
   const { waUserId } = input;
   const market = whatsappSenderCountry(waUserId);
@@ -45,10 +44,9 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
 
   const code = whatsappBindCodeIn(input.text);
   const command = input.text.trim().toUpperCase();
-  const confirm = ["CONFIRM MOVE", "确认迁移", "CONFIRMAR"].includes(command);
-  const cancel = ["CANCEL MOVE", "取消迁移", "CANCELAR"].includes(command);
+  const move = whatsappMoveCommand(command);
   const outcome = code ? await consumeWhatsappBindCode({ codeHash: hashWhatsappBindCode(code), waUserId, teamNumber })
-    : confirm || cancel ? await resolveWhatsappMove(waUserId, teamNumber, confirm ? "confirm" : "cancel") : null;
+    : move ? await resolveWhatsappMove(waUserId, teamNumber, move) : null;
   // Without a pending move, let the conversation handle the Portuguese reply.
   const chatReply = outcome?.status === "no_pending_move" && (command === "CONFIRMAR" || command === "CANCELAR");
   if (outcome && !chatReply) {
@@ -85,12 +83,8 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
       return { kind: "reply", reason, text: confirmation + "\n" + whatsappAvailabilityNotice(market, origin, outcome.status === "linked" ? outcome.organizationId : undefined) };
     }
     if (outcome.status === "linked") {
-      const [locale, connected] = await Promise.all([
-        memberLocale(outcome),
-        activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env }).catch(() => emptyConnectedSummary()),
-      ]);
-      const resolvedLocale = locale ?? (market === "CN" ? "zh" : portuguese ? "pt-BR" : "en");
-      return { kind: "reply", reason, welcome: { orgId: outcome.organizationId, userId: outcome.userId }, text: linkedWelcome[resolvedLocale](outcome.organizationName, connected) };
+      const result = await afterLink("whatsapp", waUserId, outcome, market === "CN" ? "zh" : portuguese ? "pt-BR" : "en", env);
+      return result.kind === "reply" ? result : { ...result, member: outcome };
     }
     let text = portuguese ? "Este código expirou ou é inválido. Gere outro no Waka." : "This link code is wrong or expired. Get a new one in Waka.";
     if (origin) text += "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dwhatsapp", origin).href;
@@ -101,6 +95,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
   if (!allowed(member?.organizationId)) return { kind: "reply", reason: "region_unavailable", text: whatsappAvailabilityNotice(market, origin, member?.organizationId) };
   if (!member) {
     if (!origin) return { kind: "ignore" };
+    await keepFirstQuestion("whatsapp", waUserId, input.text, !!input.hasFiles);
     const link = new URL("/login", origin);
     link.searchParams.set("next", "/channels?connect=whatsapp");
     const greeting = market === "BR"

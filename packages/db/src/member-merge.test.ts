@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
+import cuid from "cuid";
 import { eq, sql } from "drizzle-orm";
 
 import { db, transaction } from "./client";
 import { copyMemberFiles, mergeMember } from "./member-merge";
 import { activityItem, chatParticipant, member } from "./schema";
-import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser, MemoryObjectStore } from "./testing";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser, MemoryObjectStore, seedWebConversation, webConversation } from "./testing";
 
 after(async () => { await db.$client.end(); });
 
@@ -21,11 +22,32 @@ test("every reference to a user or membership is merged or has a reason not to b
     "custom_api.createdByUserId", "doc.createdByUserId", "doc_member_access.grantedByUserId", "doc_member_access.memberId", "doc_version.createdByUserId", "doc_version_source.memberId", "event_handler.createdByUserId", "event_source.createdByUserId", "event_source.ownerMemberId",
     "mcp_server.createdByUserId", "member.userId", "message.createdByUserId", "reminder.createdByUserId", "reminder_occurrence.triggeredByUserId", "reminder_tool_consent.approvedByUserId", "reminder_tool_consent.organizationId", "skill_submission.createdByUserId"];
   // A Teams-only account that never signed in has none of these: they need a session, an admin or a linked phone.
+  // Early access claims require a verified applicant email and team creation; placeholder Teams accounts cannot claim.
   const absent = ["account.userId", "session.userId", "invitation.inviterId", "proactive_routine_state.pausedByUserId", "slack_channel_policy.updated_by_user_id",
-    "service_tool_policy.updatedByUserId",
+    "service_tool_policy.updatedByUserId", "early_access_application.claimedUserId",
     "slack_connection.createdById", "teams_connection.createdById", "imessage_binding.memberId", "telegram_binding.memberId", "whatsapp_binding.memberId", "skill_submission.decidedByUserId"];
   assert.deepEqual(rows.map(row => row.reference.replaceAll('"', "")).sort(), [...merged, ...absent].sort(),
     "Move the new reference in mergeMember, or list it here as absent with the reason");
+});
+
+test("merging moves the conversations about jobs and goals, and the target keeps its own about the same task", async () => {
+  const orgId = await makeTestOrg();
+  const [from, to] = [await makeTestUser(), await makeTestUser()].map(userId => ({ userId, memberId: `m-${orgId}-${userId}` }));
+  const [moved, shared, own, goal] = [cuid(), cuid(), cuid(), "goal-" + cuid()];
+  try {
+    for (const { userId } of [from, to]) await makeTestMember(orgId, userId);
+    for (const id of [moved, shared, goal]) await seedWebConversation(orgId, from.memberId, id, "from Teams");
+    for (const id of [shared, own]) await seedWebConversation(orgId, to.memberId, id, "from the web");
+    const [incoming, plan, kept] = [await webConversation(from.memberId, moved), await webConversation(from.memberId, goal), await webConversation(to.memberId, shared)];
+    await transaction(tx => mergeMember(tx, { organizationId: orgId, from, to }));
+    assert.deepEqual([await webConversation(to.memberId, moved), await webConversation(to.memberId, goal)], [incoming, plan]);
+    assert.deepEqual([await webConversation(to.memberId, shared), await webConversation(to.memberId, own)], [kept, kept]);
+    // The row with its charges and runs stays, as for any chat that both have.
+    assert.deepEqual([await webConversation(from.memberId, moved), await webConversation(from.memberId, goal), await webConversation(from.memberId, shared)], [[], [], ["chat"]]);
+  } finally {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([from.userId, to.userId]);
+  }
 });
 
 test("copying personal files keeps both versions, can be repeated and leaves later writes", async () => {
@@ -36,8 +58,8 @@ test("copying personal files keeps both versions, can be repeated and leaves lat
   await put("new", "same.txt", "same");
   await put("new", "notes.txt", "new notes");
   await put("new", "from-teams/notes.txt", "earlier notes");
-  await copyMemberFiles(objects, "org", "old", "new");
-  const cleanUp = await copyMemberFiles(objects, "org", "old", "new");
+  await copyMemberFiles(objects, "org", "old", "new", "from-teams");
+  const cleanUp = await copyMemberFiles(objects, "org", "old", "new", "from-teams");
   await put("old", "same.txt", "written meanwhile");
   await cleanUp();
   const files: Record<string, string> = {};

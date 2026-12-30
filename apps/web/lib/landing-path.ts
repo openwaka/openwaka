@@ -1,7 +1,7 @@
 import { localePrefix } from "@/i18n/routing";
 import { isLocale, LOCALES, type Locale } from "@/lib/locale";
 
-export const OPENWAKA_REPOSITORY_URL = "https://github.com/openwaka/openwaka";
+export const OPENWAKA_REPOSITORY_URL = "https://github.com/setall-ai/setall";
 
 export const AISA_URL = "https://aisa.one";
 
@@ -25,6 +25,10 @@ export function isEasternVisitor(now = new Date()) {
 export const SOLUTION_PAGES = ["agencies", "ecommerce", "tech"] as const;
 export type SolutionPageId = (typeof SOLUTION_PAGES)[number];
 
+/** Where ads lead (`/for/<page>`), one page for each kind of company. Search engines do not list them. */
+export const AD_PAGES = ["shops", "agencies", "software"] as const;
+export type AdPageId = (typeof AD_PAGES)[number];
+
 /** The product page's path in English: how Waka works. It has no subpages; the old task pages redirect (next.config.ts). */
 export const PRODUCT_OVERVIEW = "/product";
 
@@ -36,22 +40,28 @@ export const PRICING_PATH = "/pricing";
 export const EXPERTS_PATH = "/experts";
 /** The Slack install page: the homepage's Slack card and the footer link it. */
 export const SLACK_PATH = "/slack";
-/** The Microsoft Teams pilot's guide. Teams is opt-in, so no public page links it: pilot teams get its address. */
+/** The Microsoft Teams setup guide. */
 export const TEAMS_PATH = "/teams";
 /** The automation template library; each template's page is `/templates/<id>`. */
 export const TEMPLATES_PATH = "/templates";
 
-/** Public legal and support pages (`/privacy`, `/terms`, `/support`), in display order. */
+/** Public legal and support pages (`/privacy`, `/terms`, `/support`, `/delete-account`), in display order. */
 export const PRIVACY_PATH = "/privacy";
 export const TERMS_PATH = "/terms";
 /** The Teams Store links to these pages and requires them to have no link to pricing or payment, in the header and footer too. */
 export const isLegalPath = (path: string) => path === PRIVACY_PATH || path === TERMS_PATH;
 export const SUPPORT_PATH = "/support";
 export const SECURITY_PATH = "/security";
-export const INFO_PATHS = [PRIVACY_PATH, TERMS_PATH, SUPPORT_PATH, SECURITY_PATH] as const;
+/** How to delete an account, for people without the app too. The app stores link to it. */
+export const DELETE_ACCOUNT_PATH = "/delete-account";
+export const INFO_PATHS = [PRIVACY_PATH, TERMS_PATH, SUPPORT_PATH, SECURITY_PATH, DELETE_ACCOUNT_PATH] as const;
 
 export function solutionHref(page: SolutionPageId): `/solutions/${SolutionPageId}` {
   return `/solutions/${page}`;
+}
+
+export function adHref(page: AdPageId): `/for/${AdPageId}` {
+  return `/for/${page}`;
 }
 
 export function isSolutionPage(value: unknown): value is SolutionPageId {

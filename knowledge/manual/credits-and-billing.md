@@ -7,15 +7,15 @@ visibility: public
 status: shipped
 coversTools: [usage_balance]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/billing.md
 ---
 
 ## What it does
 
-The team shares prepaid credits across chat apps. Model replies, tool steps, WhatsApp voice transcription, suggested messages, paid AIsa calls (data, images, video and [social posts](social-media.md) at cost), automations, [agent previews](event-triggers.md), [proactive checks](proactive-updates.md) and checks of [new Slack posts](channel-slack.md) use credits. [Script](event-triggers.md) runs and previews are free. Longer chats and larger files cost more.
+Chat apps share team credits. Model replies, tool steps, [speech](files-and-code.md) transcription, suggested messages, paid AIsa calls (data, images, video and [social posts](social-media.md) at cost), automations, [agent previews](event-triggers.md), [proactive checks](proactive-updates.md) and checks of [new Slack posts](channel-slack.md) use credits. [Script](event-triggers.md) runs and previews are free. Longer chats and larger files cost more.
 
-Each account can claim starter credits once (Gmail dot and `+` aliases count as one account). Known alias, forwarding and disposable email domains are excluded. Up to two new teams per IP address can qualify in 24 hours. At a company or school email domain, only the first person to claim gets them. Colleagues can still join that team. Public mail such as Gmail or Outlook has no domain limit. Operators may also set a site-wide hourly cap that pauses new starter grants during bursts. You can still create a team. A team excluded by these checks stays ineligible, but your account keeps its chance to claim later.
+Each account can claim starter credits once (Gmail dot and `+` aliases count as one account). Known alias, forwarding and disposable email domains are excluded, as are emails Apple hides. Up to two new teams per IP address can qualify in 24 hours. At a company or school email domain, only the first person to claim gets them. Colleagues can still join that team. Public mail such as Gmail or Outlook has no domain limit. Operators may also set an hourly cap that pauses new grants during bursts. You can still create a team. A team excluded by these checks stays ineligible, but your account keeps its chance to claim later.
 
 Starter credits never expire. Self-hosted deployments unlock up to US$25 by default, in any order (on hosted openwaka.com, check Pricing or team Billing for the current offer):
 
@@ -28,9 +28,13 @@ Disconnecting an app or losing a member leaves earned credits intact. Each works
 
 ## Availability and prerequisites
 
+Where offered, US$200 from [early access](early-access.md) replaces starter credits.
+
 Billing is on at openwaka.com. With billing off, usage is unmetered and Billing is hidden. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, the operator adds credits.
 
 Free teams use Claude Sonnet 5.6. Upgrading to Team unlocks [model choice](model-selection.md), including `!fast` and `!deep`.
+
+Hosting for [sites with sign-in](sites-with-sign-in.md) (the site and its database) is covered by the operator and does not deduct credits—only the chat turns that build, update or query a site spend credits. Depending on the deployment, sites with sign-in may be open to all teams or to Team plans, and may have a per-team site limit.
 
 ## How to use it
 
@@ -54,4 +58,4 @@ Free teams use Claude Sonnet 5.6. Upgrading to Team unlocks [model choice](model
 
 ## Common misconceptions
 
-Only admins can buy credits. Members can request them, and Waka can notify admins. Everyone spends from the same balance.
+Only admins can buy credits. Members can request them, and Waka can notify admins.

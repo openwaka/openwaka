@@ -54,20 +54,23 @@ export default defineEval<typeof config>({
       } finally { WhatsAppAdapter.prototype.downloadMedia = download; }
       await Promise.all(f.observers);
       const objects = (await blobs(f)).objects(), base = wa.actor.orgId + "/member/" + wa.actor.userId + "/workspace/";
-      const originals = [];
-      for await (const entry of objects.list(base + "inbox/")) if (entry.size) originals.push(digest((await objects.get(entry.key))!.bytes));
-      f.check(originals.sort(), "private PDF and audio match source digests", [digest(pdf), digest(audio)].sort());
+      const inbox = [];
+      for await (const entry of objects.list(base + "inbox/")) if (entry.size) inbox.push(digest((await objects.get(entry.key))!.bytes));
+      const files = await snapshot(), text = files.get(base + "invoice-note.md")?.toString() ?? "";
+      // The request asks for a private copy, not for a folder. Only the voice note has to go through the tool, which transcribes it.
+      const kept = [...files].filter(([key]) => key.startsWith(base)).map(([, bytes]) => digest(bytes));
+      f.check(inbox.includes(digest(audio)) && [...inbox, ...kept].includes(digest(pdf)) &&
+        inbox.every(hash => [digest(pdf), digest(audio)].includes(hash)), "private PDF and audio match source digests");
       f.check([invoice, voice].every(key => wire.requests.some(r => r.auth && r.path === "/bytes/" + key)) &&
-        f.setup.slack.telemetry.slice(trace).filter(r => r.tool === "save_attachment" && r.outcome === "completed").length === 2 &&
-        streamed(f).some(c => c.name === "save_attachment" && c.input.includes("application/pdf")), "two matched media downloads and saves");
+        f.setup.slack.telemetry.slice(trace).filter(r => r.tool === "save_attachment" && r.outcome === "completed").length ===
+          (inbox.includes(digest(pdf)) ? 2 : 1), "two matched media downloads and saves");
       f.check(note.received === 1 && f.models.slice(next).some(s => s.includes(correction)) &&
         streamed(f, next).some(c => c.name === "bash"), "local voice instruction and recalculation");
       const subtotal = 24000 + 3500 + 2500, tax = Math.round((subtotal - 2500) * 0.08);
       const original = subtotal + Math.round(subtotal * 0.08), revised = subtotal + tax;
-      const files = await snapshot(), text = files.get(base + "invoice-note.md")?.toString() ?? "";
       const replies = wa.replies();
       f.t.log(f.scrub({ replies, mediaDownloads: wire.requests.filter(r => r.path.startsWith("/bytes/")).length,
-        saved: originals.length, toolNames: streamed(f).map(c => c.name), matched: note.received }));
+        saved: inbox.length, toolNames: streamed(f).map(c => c.name), matched: note.received }));
       f.answers.push(...replies);
       f.check(replies.length === 2 && replies.every(mobile) && amount(replies[0], original / 100) && amount(replies[1], revised / 100),
         "both exact totals delivered to WhatsApp");

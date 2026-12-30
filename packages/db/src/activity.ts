@@ -45,8 +45,8 @@ export async function settleWaitingApproval(sessionId: string, interactionId: st
   if (row && !outcome) await dropOpened(tx, approvalItemId(sessionId, interactionId));
   if (!row || !outcome) return;
   const { orgId, userId, title, channel, room, url } = JSON.parse(row.value) as
-    { orgId: string; userId: string } & Pick<NewItem, "title" | "channel" | "room" | "url">;
-  await keepOutcome(tx, { id: approvalItemId(sessionId, interactionId), organizationId: orgId, userId, kind: "approval", title, channel, room, url, outcome, at });
+    { orgId: string; userId: string } & Pick<NewItem, "title" | "room" | "url"> & { channel: NewItem["channel"] | "email" };
+  await keepOutcome(tx, { id: approvalItemId(sessionId, interactionId), organizationId: orgId, userId, kind: "approval", title, channel: channel === "email" ? "web" : channel, room, url, outcome, at });
 }
 
 /**

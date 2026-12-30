@@ -22,6 +22,9 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
   await createMigratedDatabase(dbURL);
   const db = new pg.Pool({ connectionString: dbURL });
   const sent = [];
+  const question = "What is my next delivery?";
+  const answer = "Your next delivery is tomorrow.";
+  let wakes = 0;
   let aiGatewayError;
   let emailCode;
   const graph = createServer(async (req, res) => {
@@ -41,6 +44,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       return;
     }
     if (req.headers["x-e2e-host"] === "ai-gateway.vercel.sh") {
+      const prompt = Buffer.concat(chunks).toString();
       if (req.method === "GET" && req.url === "/v1/models/catalog") {
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
           models: [{ slug: "anthropic/claude-sonnet-5.6", providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
@@ -49,10 +53,12 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       } else if (aiGatewayError) {
         res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: aiGatewayError }));
       } else if (req.method === "POST" && req.url?.endsWith("/language-model") &&
-        Buffer.concat(chunks).toString().includes("opened web chat with you for the first time")) {
+        (prompt.includes("opened web chat with you for the first time") || prompt.includes(question))) {
+        const wake = prompt.includes(question) && prompt.includes("just linked their WhatsApp chat");
+        if (wake) wakes++;
         const parts = [
           { type: "text-start", id: "intro" },
-          { type: "text-delta", id: "intro", delta: introduction },
+          { type: "text-delta", id: "intro", delta: wake ? answer : introduction },
           { type: "text-end", id: "intro" },
           { type: "finish", finishReason: { unified: "stop" }, usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } } },
         ];
@@ -157,9 +163,9 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await signedIn.getByLabel("Emails", { exact: true }).fill("invitee@example.test");
     await signedIn.getByRole("button", { name: "Create invitations" }).click();
     await signedIn.getByText("Copy each link and share it privately with the invitee.").waitFor();
-    await signedIn.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: web.url });
+    await signedIn.evaluate(() => { navigator.clipboard.writeText = async text => { window.copiedLink = text; }; });
     await signedIn.getByRole("button", { name: "Copy link" }).click();
-    const inviteLink = await signedIn.evaluate(() => navigator.clipboard.readText());
+    const inviteLink = await signedIn.evaluate(() => window.copiedLink);
     t.assert.match(inviteLink, /\/invite\/[\w-]+$/);
 
     const invitee = await t.page(null, { viewport: { width: 390, height: 844 } });
@@ -200,6 +206,8 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.deepEqual(await unavailable.locator("p").allTextContents(), [unconfigured]);
     t.assert.equal(await unavailable.getByRole("link", { name: "Open WhatsApp and send" }).count(), 0);
     await t.screenshot(invitee, "whatsapp-unconfigured-link", { caption: "A direct link shows the same unconfigured notice." });
+    // Opening the dialog replaces the URL. Let that navigation finish before leaving the page.
+    await invitee.waitForURL(web.url + "/channels");
     // With no chat app set up, web chat shows no chat-app hint.
     await invitee.goto(web.url + "/overview");
     await invitee.waitForURL((url) => url.pathname === "/chat");
@@ -207,7 +215,6 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal(await invitee.getByRole("note").count(), 0);
 
     await web.stop();
-    aiGatewayError = { type: "customer_verification_required", message: "AI Gateway requires a valid credit card on file" };
     web = await t.stack.startWeb("whatsapp-deploy", {
       ...webEnv,
       RESEND_API_KEY: "re_pending_fixture",
@@ -229,8 +236,9 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal((await denied.json()).error, "email_verification_required");
 
     await web.stop();
+    const { BETTER_AUTH_URL, ...configuredEnv } = webEnv;
     web = await t.stack.startWeb("whatsapp-deploy", {
-      ...webEnv, RESEND_API_KEY: "re_ready_fixture", RESEND_EMAIL_DOMAIN: "verified.example.test",
+      ...configuredEnv, RESEND_API_KEY: "re_ready_fixture", RESEND_EMAIL_DOMAIN: "verified.example.test",
       WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_DISPLAY_NUMBER: displayNumber,
       WHATSAPP_ACCESS_TOKEN: accessToken, WHATSAPP_APP_SECRET: appSecret, WHATSAPP_VERIFY_TOKEN: verifyToken,
     }, { cleanEnv: true });
@@ -272,12 +280,14 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       return fetch(webhook, { method: "POST", body, headers: { "content-type": "application/json", "x-hub-signature-256": `sha256=${signature}` } });
     }
     t.assert.equal((await post("wrong-secret")).status, 401);
+    t.assert.equal((await post(appSecret, question)).status, 200);
+    await waitFor(() => sent.some(message => message.text.body.includes("/login?")), { message: "WhatsApp sign-in link" });
+    t.assert.equal(wakes, 0);
     t.assert.equal((await post(appSecret)).status, 200);
-    await waitFor(() => sent.length > 0, { message: "WhatsApp reply sent through mock Graph API" });
-    t.assert.equal(sent[0].to, sender);
-    // The welcome follows the owner's account language (English here), not the phone number's country.
-    t.assert.match(sent[0].text.body, /^Linked to Waka for Owner Team\. I'm your team's AI assistant\./);
+    await waitFor(() => sent.some(message => message.to === sender && message.text.body === answer), { message: "Saved WhatsApp request answered", timeout: 60_000 });
+    t.assert.equal(wakes, 1);
 
+    aiGatewayError = { type: "customer_verification_required", message: "AI Gateway requires a valid credit card on file" };
     t.assert.equal((await post(appSecret, "Hello Waka")).status, 200);
     await waitFor(() => sent.find((message) => /needs a payment method/.test(message.text?.body)), { message: "payment setup WhatsApp reply", timeout: 45_000 });
     await signedIn.reload();

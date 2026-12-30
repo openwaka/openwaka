@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="654" viewBox="0 0 1000 654" role="img" aria-labelledby="title desc">
-<title id="title">OpenWaka · 1,700+ 应用集成</title>
+<title id="title">Setall · 1,700+ 应用集成</title>
 <desc id="desc">每周一把上周的销售额和广告支出整理成周报，发到 Slack。 电商 — Shopify, Shopee, WooCommerce, AfterShip；财务 — Stripe, Xero, QuickBooks Online, PayPal；营销 — Meta (Facebook), HubSpot, Google Ads, Klaviyo；数据与分析 — Google Analytics, PostHog, Amplitude, Grafana；社交 — Discord, Vimeo, Instagram, LinkedIn；沟通 — Slack, Outlook, Gmail, Microsoft Teams；效率办公 — Linear, Google Calendar, Airtable, Trello；文档与内容 — Notion, Google Drive, Google Sheets, Google Docs；AI — OpenAI, Gemini, Anthropic, DeepSeek；设计与媒体 — Figma, Canva, Cloudinary, Unsplash；开发者工具 — GitHub, Jira, GitLab, Bitbucket；存储 — Box, Amazon S3, Dropbox, OneDrive；地图与位置 — Google Maps, Mapbox, TomTom, Geoapify；安全与身份 — Okta, Auth0, Clerk, 1Password</desc>
 <defs>
   <linearGradient id="bg" x1="0" x2="1" y1="0" y2="0.3">
@@ -126,7 +126,7 @@
   <g transform="translate(23 125) scale(.78)" fill="none" stroke="#1029D6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 1h13q4 0 4 4v7q0 4-4 4H9l-7 5v-5q-1 0-1-4V5q0-4 3-4Z"/><path d="M6 7h10M6 11h6"/>
   </g>
-  <text x="47" y="139" fill="#1029D6" font-size="16.5" font-weight="500">@Waka</text>
+  <text x="47" y="139" fill="#1029D6" font-size="16.5" font-weight="500">@Setall</text>
   <text x="23" y="169" font-size="17.5" font-weight="400" fill="#1d2941">每周一把上周的销售额</text>
   <text x="23" y="195" font-size="17.5" font-weight="400" fill="#1d2941">和广告支出整理成周报，</text>
   <text x="23" y="221" font-size="17.5" font-weight="400" fill="#1d2941">发到 Slack。</text>

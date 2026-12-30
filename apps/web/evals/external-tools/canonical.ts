@@ -4,7 +4,7 @@ import type { Usage } from "../proactivity/prompt-turn";
 import { categories, type Category, type Expected, type TestCase } from "./cases";
 
 export type ObservedAction = {
-  source: "oomol" | "ads" | "social" | "mcp" | "custom_api" | "aisa_data" | "other";
+  source: "oomol" | "ads" | "social" | "mcp" | "custom_api" | "asaas" | "aisa_data" | "other";
   toolName: string;
   operation: string;
   targetId?: string;

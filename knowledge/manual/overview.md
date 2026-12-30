@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
+coversChannels: [web, whatsapp, telegram, imessage, email, slack, teams]
 ownerDoc: README.md
 ---
 
@@ -21,7 +21,7 @@ It can answer questions, work with files, publish Docs, run automations, remembe
 
 You can [personalize Waka](personalization-and-brand-kit.md) with a team tone, standing instructions and a shared brand kit for presentations and reports.
 
-[Automations that start on an event](event-triggers.md) can flag incoming orders or Slack messages. In Slack, Waka can also [write first](proactive-updates.md) about stuck or repeated work, or answer for teammates who are away.
+[Automations that start on an event](event-triggers.md) can flag incoming orders or Slack messages. In Slack and Teams, Waka can also [write first](proactive-updates.md) about stuck or repeated work. In Slack, it can answer for teammates who are away.
 
 ## Availability and prerequisites
 
@@ -29,8 +29,9 @@ You can talk to Waka in these apps:
 
 - Web chat in the console. It needs no chat app.
 - WhatsApp, Telegram and iMessage, once they are set up for your installation. You link your own account or number on the Chat apps page.
+- [Email](channel-email.md), where it is turned on for your team. Write from the address you sign in with.
 - Slack, once a team admin has connected your Slack workspace. Waka recognizes you by your Slack profile.
-- [Microsoft Teams](channel-teams.md) for teams explicitly enabled for the pilot. Employees with access can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. Waka can also [read and post in other rooms](teams-other-rooms.md) you share. A separate preview lets existing employees review text replies privately before sharing them with an external room.
+- [Microsoft Teams](channel-teams.md) is available to all teams on openwaka.com. Employees with access can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. Waka can also [read and post in other rooms](teams-other-rooms.md) you share. A separate preview lets existing employees review text replies privately before sharing them with an external room.
 
 Which tools are available (web data, connectors, custom APIs, team MCP servers) depends on what your installation and team have set up.
 

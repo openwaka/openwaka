@@ -32,17 +32,46 @@ export default defineEval<typeof config>({
         title: "Orders", type: "bar", categories: ["May", "June"], series: [{ name: "Online", values: [10, 15] }],
       } };
       const startChart = f.models.length;
-      f.script = (_, i) => i < startChart + 2 ? [chart] : "June led.";
-      const report = await begin(f, "#e2e Chart online orders for May and June.");
+      const mention = `<@${f.users.bob}> June led.`;
+      f.script = (_, i) => i < startChart + 2 ? [chart] : mention;
+      const report = await begin(f, `#e2e Chart online orders for May and June and mention <@${f.users.bob}> in the conclusion.`);
       const charts = report.posts.filter(m => Array.isArray(m.blocks) && m.blocks[0]?.type === "data_visualization");
       f.check(report.turn.toolCalls.filter(c => c.name === chart.toolName && c.status === "completed").length === 2 &&
         charts.length === 1 && charts[0].channel === f.rooms.room && charts[0].thread_ts === report.root &&
         charts[0].text === "Orders\nOnline: May: 10, June: 15",
         "two steps send one chart with fallback text in the current thread");
+      f.check(report.posts.length === 2 && report.posts[0] === charts[0] && report.posts[1].thread_ts === report.root &&
+        report.posts[1].text === mention, "a separate reply mentions the teammate after the chart");
+
+      const finalChart = { ...chart, input: { ...chart.input, takeaway: "**June** led. See https://example.org/orders" } };
+      const finalStart = f.models.length;
+      f.script = (_, i) => i === finalStart ? [finalChart] : "Unexpected follow-up.";
+      const final = await begin(f, "#e2e Chart the orders and give the takeaway in one message.");
+      const postsInThread = final.posts.filter(m => m.thread_ts === final.root);
+      const blocks = postsInThread[0]?.blocks;
+      f.check(postsInThread.length === 1 && Array.isArray(blocks) && blocks[0]?.type === "markdown" &&
+        blocks[0]?.text === "**June** led. See [https://example.org/orders](https://example.org/orders)" &&
+        blocks[1]?.type === "data_visualization" && postsInThread[0].text === "**June** led. See https://example.org/orders\nOrders\nOnline: May: 10, June: 15",
+        "the takeaway and chart end the turn in one message");
+
+      const scheduled = await seedTask(f, f.rooms.room, report.root, "Order chart", {
+        instruction: `Chart online orders and mention <@${f.users.bob}> in the conclusion.`,
+      });
+      const scheduledStart = f.models.length;
+      f.script = (_, i) => i === scheduledStart ? [chart] : mention;
+      const run = await dispatchTask(f, scheduled);
+      const { posts } = await run.observe();
+      f.check(posts.length === 2 && posts.every(m => m.channel === f.rooms.room && m.thread_ts === report.root) &&
+        Array.isArray(posts[0].blocks) && posts[0].blocks[0]?.type === "data_visualization" &&
+        posts[1].text === mention, "a scheduled chart also precedes a separate mention");
+      const [receipt] = await f.sql("SELECT status, parts FROM message WHERE id=$1", run.row.segment);
+      f.check(receipt?.status === "done" && Array.isArray(receipt.parts) && receipt.parts.some(part =>
+        part.type === "tool-post_message" && part.toolCallId === posts[1]?.ts && part.input.text === mention && part.output.ok),
+        "the scheduled run records the text reply and its Slack timestamp");
 
       f.faults.set("chat.postMessage", [{ error: "invalid_blocks" }]);
       const rejected = f.models.length;
-      f.script = (_, i) => i === rejected ? [chart] : "| Month | Orders |\n|---|---|\n| May | 10 |\n| June | 15 |";
+      f.script = (_, i) => i === rejected ? [finalChart] : "| Month | Orders |\n|---|---|\n| May | 10 |\n| June | 15 |";
       const fallback = await begin(f, "#e2e Show the orders again.");
       f.check(/invalid_blocks.*Markdown table/.test(f.models[rejected + 1]?.input) &&
         fallback.posts.some(m => m.thread_ts === fallback.root && JSON.stringify(m).includes("June")),
@@ -72,12 +101,14 @@ export default defineEval<typeof config>({
           .some(tool => result.call.tools.includes(tool)), "no interactive post tool on schedule " + name);
         if (name === "connect") {
           const review = card(f, post, start);
+          const preview = JSON.stringify(f.accepted.slice(start).filter(m => m.channel === f.dm(f.users.alice)));
           f.check(review?.channel === f.dm(f.users.alice) && !result.posts.some(m => m.channel === channel) &&
-            JSON.stringify(review.blocks).includes("new post"), "review a new channel post privately");
+            JSON.stringify(review.blocks).includes("new post") &&
+            preview.includes(digest) && !preview.includes(`<@${f.users.bob}>`), "review a new channel post privately");
           if (review) await click(f, review, post);
         }
         const posts = f.accepted.slice(start).filter(m => m.channel === channel);
-        const expected = name === "room" ? `${title} <@${f.users.bob}>` : digest;
+        const expected = `${title} <@${f.users.bob}>`;
         f.check(posts.length === 2 && posts.every(m => !m.thread_ts) && posts.some(m => m.text === expected), "one top-level report " + name);
         f.check(posts.some(m => m.files) && result.turn.toolCalls.some(c => c.name === "send_file" && c.status === "completed"),
           "approved attachment delivered at channel level " + name);

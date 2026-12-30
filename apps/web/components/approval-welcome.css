@@ -1,0 +1,43 @@
+@import "./early-access.css";
+
+.aw-page { position: relative; overflow-x: clip; padding-bottom: 24px; }
+.aw-main { padding-top: 8px; gap: 72px; align-items: center; }
+.aw-art { width: 260px; height: auto; margin: 0 0 20px -8px; }
+.aw-lead { min-width: 0; }
+.aw-lead h1 { overflow-wrap: anywhere; }
+.aw-lead > p { margin: 18px 0 28px; color: #3d3f35; }
+.aw-ticket { overflow: visible; }
+.aw-ticket .ea-stub { position: relative; }
+.aw-ticket .ea-stub > span { position: absolute; }
+.aw-ticket .aw-stamp { border-style: solid; border-color: #ffb56b; color: #ffc98f; transform: rotate(-9deg); font-weight: 650; font-size: 17px; }
+.aw-replay { position: absolute; inset: 0; border-radius: inherit; background: transparent; border: 0; }
+.aw-card { min-width: 0; }
+.aw-card > p { margin: 8px 0 20px; font-size: 17px; overflow-wrap: anywhere; }
+.aw-card .ea-primary { display: block; width: 100%; }
+.aw-card > div > h1, .aw-card > div > h2:empty { display: none; }
+.aw-social { margin-top: 24px; }
+.aw-social > p { font-size: 14px; text-align: center; margin-bottom: 12px; }
+.aw-social > [aria-hidden] { display: none; }
+.aw-teams { display: block; text-align: center; margin-top: 16px; }
+.aw-pieces { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.aw-broken { max-width: 560px; margin: 32px auto; padding: 0 24px; }
+.aw-broken h1 { font: 64px/1 var(--display); }
+.aw-broken > p { margin: 24px 0; font-size: 18px; }
+.aw-broken .ea-primary { display: block; text-align: center; margin-bottom: 24px; }
+.aw-broken h2 { font-size: 18px; margin-bottom: 8px; }
+@media (max-width: 1020px) {
+  .aw-main { grid-template-columns: minmax(0,1fr); max-width: 660px; gap: 24px; padding: 8px 32px 40px; }
+  .aw-art { height: 132px; width: auto; margin-bottom: 16px; }
+  .aw-ticket { max-width: none; }
+}
+@media (max-width: 600px) {
+  .aw-main { padding: 0 20px 20px; gap: 16px; }
+  .aw-page .ea-header { padding-inline: 20px; }
+  .aw-art { height: 104px; margin-bottom: 8px; }
+  .aw-lead > p { font-size: 16px; margin: 8px 0 16px; }
+  .aw-card > p { font-size: 16px; }
+  .aw-ticket .aw-stamp { font-size: 14px; }
+  .aw-ticket span { font-size: 13px; }
+  .aw-ticket > div { padding-inline: 16px; }
+  .aw-broken h1 { font-size: 43px; }
+}

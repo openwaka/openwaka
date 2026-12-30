@@ -13,12 +13,12 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An [automation](scheduled-tasks.md) can start when something happens: an app update, a webhook, a [page change](watch-pages.md) or a Slack or Teams channel message. The source tells Waka where to listen, and your instructions say what to do. Try “When a deal is won, post a summary in #sales.”
+Start an [automation](scheduled-tasks.md) on app updates, webhooks, [page changes](watch-pages.md) or Slack or Teams messages. Try “When a deal is won, post a summary in #sales.”
 
-Choose a type:
-
-- **Agent**: Waka reads each event and decides what to say, suited for judgment like spotting an upset customer. Runs and previews use credits like normal requests.
+- **Agent**: Waka interprets events, like spotting upset customers. Runs and previews use credits.
 - **Script** runs Python rules, such as flagging orders over $500. Only the text it prints is sent. Waka can write it for you. It uses no AI credits.
+
+Webhook agents share [task memory](memory.md) across senders per automation and destination. Save rules in the instructions. Memory is for field formats and units, never customer records.
 
 ## Availability and prerequisites
 
@@ -30,7 +30,7 @@ Set up personal or selectively shared accounts in private. Only you see and mana
 
 Set up Slack and Teams listeners in private. In Slack, invite Waka to the channel. In Teams, add Waka to the team and use the same email in both or connect your Microsoft account in **Profile**, if shown. Only you can manage your listeners. Your team sees shared webhook automations, scripts and recent errors. Creators and admins manage them. Only creators see the last script output.
 
-Results default to the chat where you ask. For a Teams chat or thread, ask there. In the console, **Send results to** defaults to **Web chat**. Pick your own Slack DM, WhatsApp, Telegram or iMessage, or a Slack channel you and Waka have joined. Link missing apps in **Chat apps**. The creator can ask Waka to switch, or choose **Change destination** in its menu. Slack DMs cannot reach Teams-only members. Unless **Continue with Microsoft Teams** is on, they get results only in Teams, and an admin opens their webhook setup links.
+Results default to the chat where you ask. The web form defaults to **Web chat**. For Teams, pick an existing DM or internal standard channel (new posts). Ask in a thread to reply there. Pick your own Slack DM, WhatsApp, Telegram or iMessage, or a Slack channel you and Waka have joined. Link missing apps in **Chat apps**. Creators can use **Change destination** or ask Waka. Slack DMs cannot reach Teams-only members. Unless **Continue with Microsoft Teams** is on, they get results only in Teams, and an admin opens their webhook setup links.
 
 Everyone in a channel or group chat can read results, including private messages or details from the source account. An agent can read that account while you have access. It cannot use your other personal accounts, files, notes or memory. Shared Teams rooms get only team automations, and nothing while outsiders are present. External Slack channels require your approval of a private preview unless automatic posting is on. A workspace pause blocks posting.
 
@@ -38,12 +38,12 @@ If access fails, Waka stops delivery and alerts you once in web chat, your linke
 
 ## How to use it
 
-1. Ask in a linked internal chat. Check the source, destination, instructions and full script before approving. For a long script, continue in web chat.
-2. For a webhook, open the setup link in your private chat with Waka. Sign in and choose **Reveal credential**. Copy the details into the sending app. If it cannot sign updates, ask for a link with a shared token when creating the webhook. Keep that address private.
-3. Ask Waka to try a sample order. A preview shows the reply or script result without sending, reaching the internet, or changing apps. Agent previews use credits; script previews do not. A real test needs approval.
-4. In **Automations**, choose **New automation**, then **When something happens** to create one for a webhook, optionally with your own script. Open a row to read its script and last run. Its menu can pause, resume or delete it. **New setup link** replaces the previous link. Links work once within 30 minutes.
-5. For **Script**, open **Test script**. Edit the sample JSON and choose **Run preview**. This offline test shows output or errors within 30 seconds. It saves and sends nothing and uses no credits.
-6. If a script fails, ask Waka “Why did my order alert stop? Fix it and try a sample order.” Approve the corrected script, then resume it.
+1. In **Automations → New automation → Webhook**, pick a destination. Name the app, action and recipient for integrations. Use team accounts. Steps needing approval are skipped.
+2. Or ask in an internal chat. Check the source, destination, instructions and script before approving. Review long scripts on the web. Ask for a shared token if the sender cannot sign.
+3. Open the setup link from the row or private chat. Sign in and choose **Reveal credential**. **Copy instructions** omits secrets. Keep **Copy all including credential** and token URLs private. Running the Python example uses a fresh ID and may cost credits. Reuse IDs only for retries.
+4. Open the row for the script and last run. Pause, resume or delete via its menu. **New setup link** replaces the previous one. Links work once within 30 minutes.
+5. Ask for a preview or use **Test script → Run preview** with sample JSON. Previews run offline without sending or changing apps. Only Agent previews cost credits. Script previews show output or errors within 30 seconds. Real tests need approval.
+6. Ask Waka to fix failed scripts and try a sample. Approve the fix and resume.
 
 ## Limits and boundaries
 

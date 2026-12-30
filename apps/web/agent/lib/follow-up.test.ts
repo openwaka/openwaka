@@ -110,6 +110,8 @@ const recurring = [
 
 test("a later one-off runs only on request and the sixth always waits for a person", async t => {
   const who = await member();
+  // The decision includes the current minute. Keep it the same from request to execution.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { tools } = await chatTools(who);
   t.mock.property(process, "env", { ...process.env });
   const { model, say, states, logs } = scriptedDecisions(t, who.userId);
@@ -157,6 +159,20 @@ test("in a direct chat personal recurring tasks save without approval; team task
   assert.equal(await saved(), 3);
   const invalid = await request({ ...soon, visibility: "org", contextMode: "conversation" });
   assert.equal(typeof invalid === "object" && invalid.type, "denied");
+});
+
+test("creating and editing a task distinguish asking on a run from skipping a step", async () => {
+  const { tools } = await chatTools(await member());
+  for (const tool of [tools.schedule_task, tools.update_scheduled_task]) {
+    const schema = z.toJSONSchema(tool.inputSchema as z.ZodType) as { properties: Record<string, { description?: string }> };
+    const guidance = schema.properties.actions.description ?? "";
+    assert.doesNotMatch(guidance, /unlisted steps that need approval are skipped/i);
+    assert.match(guidance, /leave it out of actions.*keep .*in the instruction/i);
+    assert.match(guidance, /creator's private chat.*integration_execute.*askFirst.*approval card/i);
+    assert.match(guidance, /channels, groups and iMessage.*skip/i);
+    assert.match(guidance, /never list forwarding, deleting or paying/i);
+    assert.match(guidance, /batches.*custom APIs.*MCP.*ad.*social/i);
+  }
 });
 
 test("schedule_task states its length limits up front and names the field that is too long", async () => {
@@ -272,7 +288,7 @@ test("a task created in chat reports who created it and where, never its text", 
   const sent = await events.next();
   assert.deepEqual([sent.event, sent.distinct_id], ["waka_scheduled_task_created", who.userId]);
   assert.deepEqual(ownProperties(sent), { source: "agent", product: "waka", org_id: orgId, channel: "web",
-    schedule_kind: "once", frequency_band: "once", visibility: "personal", context_mode: "conversation", budget_mode: "default", entry_point: "chat", approved_action_count: 0 });
+    schedule_kind: "once", frequency_band: "once", visibility: "personal", context_mode: "task", budget_mode: "default", entry_point: "chat", approved_action_count: 0 });
   await events.none();
 });
 

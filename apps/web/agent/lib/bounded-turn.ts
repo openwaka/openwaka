@@ -22,6 +22,8 @@ export type BoundedTurn = {
   timeoutMs: number;
   /** Called once credits are available, before the first model call. */
   onStart?: () => Promise<void>;
+  /** Called after each model call with what it cost. Also when the turn fails later. */
+  onStep?: (costUsd: number) => void;
 };
 export type BoundedTurnResult = "completed" | "exhausted" | "busy";
 
@@ -63,10 +65,13 @@ export async function runBoundedTurn(input: BoundedTurn): Promise<BoundedTurnRes
     await generateText({
       model: typeof selection === "string" ? selection : selection.model,
       instructions: input.instructions, prompt: input.prompt, tools,
+      // Each step sends everything the turn has read so far. Without this, the team pays full price for it every time.
+      providerOptions: { gateway: { caching: "auto", sessionId: turnId } },
       maxOutputTokens: 4_000, maxRetries: 1, abortSignal: AbortSignal.timeout(input.timeoutMs),
       stopWhen: [isStepCount(maxSteps), hasToolCall(...input.finalTools), () => stopped !== null || spentUsd >= maxCostUsd],
       async onStepEnd({ stepNumber, usage, providerMetadata }) {
         const costUsd = Number(record(providerMetadata?.gateway)?.cost ?? 0);
+        input.onStep?.(Number.isFinite(costUsd) ? costUsd : 0);
         if (!Number.isFinite(costUsd)) return;
         spentUsd += costUsd;
         await recordTurnCharge({

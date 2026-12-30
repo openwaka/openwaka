@@ -38,6 +38,12 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   oauth_incomplete: "connectorOauthIncomplete",
   label_taken: "errorLabelTaken",
   credential_rejected: "connectorErrorCredentialRejected",
+  asaas_wrong_environment: "asaasErrorEnvironment",
+  asaas_invalid_key: "asaasErrorKey",
+  asaas_missing_permission: "asaasErrorPermission",
+  asaas_key_too_broad: "asaasErrorBroad",
+  asaas_access_denied: "asaasErrorAccess",
+  asaas_unavailable: "asaasErrorUnavailable",
   // Custom MCP
   invalid_name: "mcpErrorName",
   name_taken: "mcpErrorNameTaken",
@@ -151,6 +157,8 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   SESSION_EXPIRED: "errorSignedOut",
   // lib/auth/client.ts uses this code for network failures.
   NETWORK_ERROR: "errorNetwork",
+  // lib/auth/native-app-plugin.ts: the team cannot use the Waka app yet.
+  NATIVE_APP_NOT_OPEN: "nativeSignInNotOpen",
 };
 
 const NETWORK_MESSAGES = /failed to fetch|networkerror|load failed|network request failed/i;

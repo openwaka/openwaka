@@ -17,7 +17,7 @@ import {
 } from "@waka/connector-client";
 import {
   ACCOUNT_LABEL_MAX, CONNECTION_SHARE_LIMIT, GOOGLE_COMMENTS_SERVICE, googleCommentAccounts, managedConnectionWhere, normalizeAccountLabel, type Database,
-  db, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
+  db, incomingGmailId, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
 import { defineState } from "eve/context";
@@ -25,26 +25,31 @@ import { defineTool, type ToolContext } from "eve/tools";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { splitDetails } from "../../lib/approval-details";
-import { selectedIndices } from "../../lib/batch-selection";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { selectedIndices } from "@waka/protocol/batch-selection";
 import { externalChannelsOffered } from "../../lib/teams-config";
 import { updateCommentRequests, updateServiceAccountScope, leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount, updateServiceAccountExternalAccess } from "../../lib/api/catalog-connection";
 import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
 import { appEventExamples } from "../../lib/app-event-examples";
+import { DICTIONARY } from "../../lib/i18n";
+import { accountContentNotice } from "../../lib/mailbox-services";
 import { appEventsAvailable } from "../../lib/app-subscriptions";
 import { chatLink, consoleUrl } from "../../lib/org-link";
 import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, heldForDetails, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
-import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
+import { connectModes, HIDDEN_CHAT_APP_EXPIRED_MESSAGE, HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import { stableJson, connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
+import { withPlaidCatalog, withPlaidProject } from "../../lib/plaid/connector";
+import { PLAID_SERVICE } from "../../lib/plaid/service";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
+import { ACTION_TIPS, actionHints } from "../lib/connector-search";
 import { formatProviderName } from "../lib/connected-summary";
 import { adminNames, namesOf } from "../lib/runtime-capabilities";
 import { ACCOUNT_NEEDS_APPROVAL, goalMayUse } from "../lib/goals";
@@ -52,6 +57,7 @@ import { isGoalWake } from "../lib/goal-auth";
 import { webGoalRoom } from "../lib/web-conversation";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
+import { reviewAgain } from "../lib/approval-follow-up";
 import { judgeCall, ownChat, type DecisionContext } from "../lib/connector-judge";
 import { connectorNeedsApproval, defaultConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
 import { type ConsentFields, consentProblem, consentRule, notAheadOfTime } from "../lib/scheduled-consent";
@@ -83,8 +89,9 @@ const execution = z.object({
   language,
 }).strict();
 
-function requireConnectService(id: string) {
+function requireConnectService(id: string, reconnect = false) {
   if (!SERVICE_ID_RE.test(id)) throw new Error("Invalid connector service. Select a service from the catalog.");
+  if (isHiddenCatalogService(id)) throw new Error(reconnect ? HIDDEN_CHAT_APP_EXPIRED_MESSAGE : HIDDEN_CHAT_APP_MESSAGE);
 }
 
 const scopeInput = z.enum(["personal", "team"]);
@@ -320,6 +327,9 @@ const pinFor = (prompt: string, target: string) => splitDetails(prompt).details.
 
 type ConnectorAudience = Awaited<ReturnType<typeof connectorAudience>>;
 type RoomConsent = { key: string; grant: string; signIn?: { orgId: string; userId: string; sessionId: string } };
+// A model can attempt to cancel on metadata alone, or after a failed read. Only this run's
+// successful read of an incoming message in the pinned thread permits early cancellation.
+export const gmailReplyRead = defineState("waka.reminder.gmailRead", () => "");
 const roomApprovals = defineState<Record<string, string>>("waka.connector.roomApprovals", () => ({}));
 
 // Eve scopes state to the thread. A reconnect can replace the grant under the same connection ID.
@@ -345,6 +355,15 @@ function connectorFailure(error: unknown): never {
   throw new Error(`Connector call failed${detail}. ${CALL_FAILED}`);
 }
 
+export const UNKNOWN_ACTION = "No connector action has this ID. Find the exact ID with integration_search. This is not an outage.";
+
+/** The catalog answered that it has no such action, which the model can correct by itself. */
+export class UnknownActionError extends Error {
+  constructor(id: string) {
+    super(`${UNKNOWN_ACTION} (${id})`);
+  }
+}
+
 /** An action to approve for every run of a scheduled task. The model proposes it and `reviewTaskActions` decides. */
 export const taskAction = z.object({
   actionId, account: execution.shape.account, scope: scopeInput.optional(),
@@ -367,6 +386,18 @@ export async function visibleConnectorAccounts(auth: MemberAuth, provider?: stri
   const { orgId, userId } = await requireMember(auth);
   if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
   const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
+  const attrs = auth.current?.attributes;
+  const reply = attrs?.gmailReplyConnection;
+  if (typeof reply === "string") {
+    if (!attrs || !userId) return [];
+    const task = await db.query.reminder.findFirst({ where: { organizationId: orgId, id: String(attrs.scheduledReminderId),
+      createdByUserId: userId, status: "active", scheduleVersion: Number(attrs.gmailReplyVersion), visibility: "personal" },
+      columns: { id: true } });
+    if (!task) return [];
+    const source = await db.query.eventSource.findFirst({ where: { organizationId: orgId, id: String(attrs.gmailReplySource),
+      status: "active", connectionId: reply, appTriggerId: "gmail.on_message_received", appSubscriptionId: { isNotNull: true } }, columns: { id: true } });
+    return source ? visible.filter(account => account.id === reply && account.provider === "gmail" && !isBorrowed(account)) : [];
+  }
   if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
   // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
   // owner may share the goal meanwhile, so one that began alone looks again.
@@ -377,6 +408,13 @@ export async function visibleConnectorAccounts(auth: MemberAuth, provider?: stri
   return visible.filter(account => goalMayUse(goalId, account, othersRead));
 }
 
+/** Only for the read immediately after a Gmail watch starts. A card must still go through integration_execute. */
+export async function readWatchedThread(ctx: ToolContext, account: ConnectionAccount, threadId: string) {
+  const kit = connectorKit(process.env, ctx.session);
+  if (!kit) throw new Error("Connector unavailable.");
+  return kit.readThread(ctx, account, threadId);
+}
+
 export function connectorTools(...args: Parameters<typeof connectorKit>) {
   return connectorKit(...args)?.tools ?? null;
 }
@@ -385,15 +423,15 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   const config = oomolTeamConfigFromEnv(env);
   if (!config) return null;
   const projectOutput = externalOutput({ session, folder: "connectors" });
-  const team = new OomolTeamClient(config);
   const projectConfig = oomolProjectConfigFromEnv(env);
-  const project = projectConfig ? new OomolProjectClient(projectConfig) : null;
+  const orgId = session && memberScope(session.auth)?.orgId;
+  const team = withPlaidCatalog(new OomolTeamClient(config), orgId);
+  const project = projectConfig ? withPlaidProject(new OomolProjectClient(projectConfig), orgId) : null;
   const disconnectPreviews = new Map<string, DisconnectPreview>();
 
   // Eve's prompt hook is synchronous. Its request hook resolves the catalog and member locale first.
   const approvalPrompts = new Map<string, string>();
   const channel = session?.auth.current?.authenticator;
-  const orgId = session && memberScope(session.auth)?.orgId;
   async function approvalLocale(language: Locale | undefined, auth: MemberAuth) {
     const userId = auth.current?.attributes.userId;
     return language ?? (typeof userId === "string" ? await memberLocale(userId) : "en");
@@ -406,6 +444,10 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       if (!payload) throw new Error("Malformed catalog result.");
       return payload;
     } catch (error) {
+      // The action ID is this call's only input.
+      if (name === "connector_get_action" && error instanceof OomolConnectorError && ["invalid_input", "not_found"].includes(error.errorCode)) {
+        throw new UnknownActionError(String(args.actionId));
+      }
       logOomolFailure(error, orgId, signal);
       connectorFailure(error);
     }
@@ -466,8 +508,13 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     return isOrgAdminRole((await currentMember(auth))?.role);
   }
 
-  async function connectDefaults(auth: MemberAuth, audience: ConnectorAudience, scope?: "personal" | "team", existing: ConnectionAccount[] = []) {
+  async function connectDefaults(auth: MemberAuth, audience: ConnectorAudience, provider: string, scope?: "personal" | "team", existing: ConnectionAccount[] = []) {
     if (scope) return { scope };
+    // A bank is never the team's by default, whoever asks.
+    if (provider === PLAID_SERVICE && !existing.length) {
+      if (audience === "team") throw new Error("Only team accounts can be connected here, and everyone in the team could then read this bank account. Ask whether the person wants that. To keep it to themselves, they can connect it in their private chat with Waka or on Integrations.");
+      return { scope: "personal" as const, chooseScope: audience === "direct" || audience === "mixed" };
+    }
     if (audience === "mixed") {
       if (existing.some(account => account.scope === "team")) return { scope: "team" as const };
       if (existing.some(account => account.isOwner)) return { scope: "personal" as const };
@@ -549,6 +596,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     displayName: string;
     mode: ChatConnectMode;
   }> {
+    if (isHiddenCatalogService(id)) return { displayName: id, mode: "unsupported" };
     let detail;
     try {
       detail = await team.getService(id, { signal });
@@ -712,7 +760,13 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
     action: Record<string, unknown>, signedIn = false, consent?: RoomConsent, approvedByTask = false, approvedByPolicy = false): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
-    const shared = sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current);
+    const reply = ctx.session.auth.current?.attributes.gmailReplyConnection;
+    const threadId = ctx.session.auth.current?.attributes.gmailReplyThread;
+    if (reply && (account.id !== reply || action.operationType !== "read" || isBorrowed(account) ||
+        input.actionId !== "gmail.fetch_message_by_thread_id" || input.input?.threadId !== threadId)) {
+      throw new Error("This check may only read the original Gmail thread.");
+    }
+    const shared = reply || sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current);
     if (shared || approvedByPolicy) {
       // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
       const visible = await accounts(ctx.session.auth, account.provider, account.scope);
@@ -746,6 +800,13 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         providerConfigId,
         input: input.input ?? {},
       }, { signal: ctx.abortSignal });
+      if (reply) {
+        const messages = record(output)?.messages;
+        if (Array.isArray(messages) && messages.some(message => (!record(message)?.threadId || record(message)?.threadId === threadId) &&
+            incomingGmailId(message, account.label))) {
+          gmailReplyRead.update(() => String(ctx.session.auth.current!.attributes.scheduledOccurrenceId));
+        }
+      }
       finished("success");
       return { ok: true, service: account.provider, account: label, operationType, result: { output } };
     } catch (error) {
@@ -767,6 +828,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
                 provider_class: "catalog", reason: error.errorCode === "credential_expired" ? "expired" : "revoked", scope: account.scope,
               });
               await notifyConnectorExpired(account.id);
+            }
+            if (isHiddenCatalogService(account.provider)) {
+              throw new TerminalAccountError(HIDDEN_CHAT_APP_EXPIRED_MESSAGE);
             }
             throw new TerminalAccountError(`This account's sign-in expired. ${await expiredAdvice(ctx, account, !!consent)}`);
           }
@@ -811,7 +875,12 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       throw new Error(`Select ${choice}. Available accounts: ${JSON.stringify(accountViews(matches.length ? matches : visible, audience, true))}`);
     }
     const [account] = matches;
-    if (isBorrowed(account) && account.status !== "active") throw new Error(`This account's sign-in is not working. ${ownerOnly(account, "reconnect", audience !== "direct")}`);
+    if (isBorrowed(account) && account.status !== "active") {
+      if (account.status === "expired" && isHiddenCatalogService(provider)) {
+        throw new Error(HIDDEN_CHAT_APP_EXPIRED_MESSAGE);
+      }
+      throw new Error(`This account's sign-in is not working. ${ownerOnly(account, "reconnect", audience !== "direct")}`);
+    }
     return account;
   }
 
@@ -1115,6 +1184,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (unnamed && matches.length > 1) throw new Error(`Choose an account: ${JSON.stringify(accountViews(matches, audience, true))}`);
     const account = matches[0];
     if (matches.length !== 1 || account.status !== "active") {
+      if (matches.length === 1 && account.status === "expired" && isHiddenCatalogService(input.service)) {
+        throw new Error(HIDDEN_CHAT_APP_EXPIRED_MESSAGE);
+      }
       throw new Error("Select an active account by exact name and scope. Connect or reconnect it before requesting the batch.");
     }
     const consent = roomConsent(ctx.session, audience, account);
@@ -1157,15 +1229,22 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         if (activeExternalProviders && input.service && !activeExternalProviders.has(input.service)) {
           return { actions: [] };
         }
+        const visibleProviders = new Set(visible.map(({ provider }) => provider));
+        if (input.service && isHiddenCatalogService(input.service) && !visibleProviders.has(input.service)) {
+          return { actions: [] };
+        }
         const waiting = await unapprovedAccounts(ctx.session.auth, visible, input.service);
         const found = actionsFrom(await catalog("connector_search_actions", input, ctx.abortSignal));
-        const filtered = activeExternalProviders
-          ? found.filter((action) => activeExternalProviders.has(String(action.service)))
-          : found;
-        return { actions: filtered.map((action) => {
+        const filtered = found.filter((action) => {
+          const slug = String(action.service);
+          if (isHiddenCatalogService(slug) && !visibleProviders.has(slug)) return false;
+          return !activeExternalProviders || activeExternalProviders.has(slug);
+        });
+        const hints = await actionHints(team, filtered);
+        return { actions: filtered.map(({ inputSchema: _input, outputSchema: _output, ...action }, index) => {
           const matches = visible.filter((account) => account.provider === action.service);
           const connected = matches.some(({ status }) => status === "active");
-          return { ...action, connected, accounts: accountViews(matches, audience),
+          return { ...action, ...hints[index], connected, accounts: accountViews(matches, audience),
             ...(!connected && waiting.some(({ provider }) => provider === action.service) && { note: ACCOUNT_NEEDS_APPROVAL }) };
         }) };
       },
@@ -1178,6 +1257,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         await requireMember(ctx.session.auth);
         const audience = await connectorAudience(ctx.session.auth);
         if (audience === "external-team") await requireExternalService(ctx.session.auth, input.service);
+        if (isHiddenCatalogService(input.service) && !(await accounts(ctx.session.auth, input.service)).length) {
+          return { actions: [] };
+        }
         return { actions: actionsFrom(await catalog("connector_list_actions", input, ctx.abortSignal)) };
       },
     }),
@@ -1190,7 +1272,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         const audience = await connectorAudience(ctx.session.auth);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
         if (audience === "external-team") await requireExternalService(ctx.session.auth, provider);
-        return { action };
+        const tip = ACTION_TIPS[canonicalId(action, input.actionId)];
+        return { ...(tip && { tip }), action };
       },
     }),
     connector_execute_action: defineTool({
@@ -1212,7 +1295,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
             const consent = roomConsent(session, audience, account);
-            const required = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, project, ctx: { session, abortSignal, callId } });
+            const verdict = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, project, ctx: { session, abortSignal, callId } });
+            const required = (!verdict || verdict === "approved") && reviewAgain(session.turn?.id, "integration_execute", input) ? "rule" : verdict;
             if (required === "approved") return "approved";
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval" && await coveredByTask(session.auth, action, input, account, audience)) return "not-applicable";
@@ -1328,11 +1412,14 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         let added = false;
         let signedIn = false;
         if (!account) {
+          if (isHiddenCatalogService(provider)) {
+            throw new Error(HIDDEN_CHAT_APP_MESSAGE);
+          }
           if (aisaApiConfigFromEnv(env) && preferredPlatform(provider).source !== "oomol") {
             throw new Error("Use integration_connect for a new social or advertising account.");
           }
           // No account yet: connect one in this chat, personal unless the user asked for the team's or picks it on the page.
-          const defaults = await connectDefaults(ctx.session.auth, audience, input.scope);
+          const defaults = await connectDefaults(ctx.session.auth, audience, provider, input.scope);
           account = await connectFromChat(ctx, { service: provider, ...defaults }, input.language);
           signedIn = true;
           added = true;
@@ -1352,6 +1439,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             }
           }
           if (account.status === "expired") {
+            if (isHiddenCatalogService(provider)) {
+              throw new Error(HIDDEN_CHAT_APP_EXPIRED_MESSAGE);
+            }
             if (audience === "external-team") {
               throw new Error(`This ${provider} account's sign-in expired. ${EXTERNAL_RECONNECT}`);
             }
@@ -1472,7 +1562,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         "Set another to add an account even if an existing one has expired. Set missingPermission only when an action failed with scope_missing: it signs in again to an account that otherwise works. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {
-        requireConnectService(input.service);
+        requireConnectService(input.service, Boolean(input.account));
         if (input.scope === "personal" && sharedTeamsChat(ctx.session.auth) && await connectorAudience(ctx.session.auth) === "team") {
           throw new Error(await manageElsewhere(ctx.session.auth));
         }
@@ -1495,7 +1585,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           if (existing.status === "reconnecting") throw new Error("This account is being reconnected. Finish the sign-in already in progress.");
           account = await connectFromChat(ctx, { service: input.service, scope: existing.scope, connectionId: existing.id, missingAccess: input.missingPermission }, input.language);
         } else {
-          const { scope, chooseScope } = await connectDefaults(ctx.session.auth, audience, input.scope, input.another ? [] : visible);
+          const { scope, chooseScope } = await connectDefaults(ctx.session.auth, audience, input.service, input.scope, input.another ? [] : visible);
           // An account a teammate shares is not this person's own connection. With the scope left open, nor is a team account they don't manage.
           const member = chooseScope && await currentMember(ctx.session.auth);
           const scoped = visible.filter((item) => !isBorrowed(item) && (!chooseScope ? item.scope === scope
@@ -1648,7 +1738,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             return { actor, pin, ...(!whole && atOnce(target.label, { "who can use it": { now: "the whole team", new: "only the person who asks" } })), prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` },
               { label: labels.viewers, from: whole ? grants.length ? `${labels.onlyMe} + ${grants.length}` : labels.onlyMe : labels.wholeTeam, to: whole ? labels.wholeTeam : labels.onlyMe },
-              whole ? labels.teamGrant : labels.takeBack,
+              ...(whole ? [labels.teamGrant, DICTIONARY[locale][accountContentNotice(input.service)]] : [labels.takeBack]),
             ], locale, channel) };
           }
           if (input.action === "share" || input.action === "remove_teammate") {
@@ -1656,7 +1746,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             if (input.action === "remove_teammate") return { actor, pin, ...atOnce(target.label, { "no longer usable by": recipients[0]! }), prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` }, { to: recipients[0]!.email }, { label: labels.status, from: labels.on, to: labels.off },
             ], locale, channel) };
-            return { actor, pin, ...atOnce(target.label, { "also usable by": recipients }, recipients.length), prompt: sharePrompt(name, target.label, recipients, existing, locale, channel) };
+            return { actor, pin, ...atOnce(target.label, { "also usable by": recipients }, recipients.length), prompt: sharePrompt(DICTIONARY[locale][accountContentNotice(input.service)], name, target.label, recipients, existing, locale, channel) };
           }
           if (input.action === "close_external_access" || input.action === "open_external_access") {
             const open = input.action === "open_external_access";
@@ -1825,7 +1915,21 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       }),
     } : {}),
   };
-  return { tools, taskActions: { review: reviewTaskActions, kept: keptTaskActions } };
+  async function readThread(ctx: ToolContext, expected: ConnectionAccount, threadId: string) {
+    const input = { actionId: "gmail.fetch_message_by_thread_id", input: { threadId } };
+    const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
+    const auth = ctx.session.auth;
+    const account = (await accounts(auth, "gmail", expected.scope)).find(a => a.status === "active" &&
+      !isBorrowed(a) && connectorGrant(a) === connectorGrant(expected));
+    if (!account || provider !== "gmail" || action.operationType !== "read") throw new Error("Thread unavailable.");
+    const consent = roomConsent(ctx.session, await connectorAudience(auth, account.scope), account);
+    if (await needsActionApproval(auth, account, action, input, { consent })) throw new Error("Read requires approval.");
+    const result = await dispatchAction(input, ctx, account, action, false, consent);
+    const messages = result.ok && record(result.result.output)?.messages;
+    if (!Array.isArray(messages)) throw new Error("Could not read this thread.");
+    return messages as unknown[];
+  }
+  return { tools, readThread, taskActions: { review: reviewTaskActions, kept: keptTaskActions } };
 }
 
 export async function connectorsForTurn(ctx: DynamicContext) {

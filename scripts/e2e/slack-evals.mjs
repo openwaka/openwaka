@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { Socket } from "node:net";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { DEFAULT_WORKSPACE_MODEL_ID } from "../../apps/web/lib/default-model.ts";
 import { startFakeSlack } from "./fake-slack.mjs";
 import { startMemberEvals } from "./member-evals.mjs";
 
@@ -21,9 +22,8 @@ async function observeDispatch(tasks) {
   return () => { H3Event.prototype.waitUntil = original; };
 }
 
-// Cover non-fetch clients too. Docker runs outside this process, so pin its
-// network separately, including the first boot of an uncached base sandbox.
-async function isolate(blobs, live, errors) {
+/** The docker command of a local run: no network, and a Slack session starts with the team files its case seeded. */
+export async function dockerWrapper(blobs) {
   const docker = join(blobs, "docker-local");
   await writeFile(docker, `#!/bin/sh
 case "$1" in
@@ -38,7 +38,14 @@ case "$1" in
     for arg do
       case "$arg" in eve.sandbox.tag.sessionId=*) session=\${arg#*=} ;; esac
     done
-    dir="$(dirname "$0")/seed/$session"
+    seed="$(dirname "$0")/seed"
+    dir="$seed/$session"
+    # Eve starts the sandbox with the session. The case stages its files a moment later, on the first model call.
+    tries=0
+    while [ -n "$session" ] && [ ! -e "$dir.staged" ] && [ -n "$(ls -A "$seed/expected" 2>/dev/null)" ] && [ $tries -lt 100 ]; do
+      sleep 0.1
+      tries=$((tries + 1))
+    done
     if [ -z "$session" ] || [ ! -d "$dir" ]; then exec docker run --network none "$@"; fi
     container=$(docker run --network none "$@") || exit 1
     if ! docker cp "$dir/." "$container:/" >/dev/null ||
@@ -52,7 +59,13 @@ case "$1" in
 esac
 exec docker "$@"
 `, { mode: 0o700 });
-  process.env.EVE_DOCKER_PATH = docker;
+  return docker;
+}
+
+// Cover non-fetch clients too. Docker runs outside this process, so pin its
+// network separately, including the first boot of an uncached base sandbox.
+async function isolate(blobs, live, errors) {
+  process.env.EVE_DOCKER_PATH = await dockerWrapper(blobs);
   const original = Socket.prototype.connect;
   Socket.prototype.connect = function (...args) {
     const options = Array.isArray(args[0]) ? args[0][0] : args[0];
@@ -140,7 +153,7 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       SLACK_API_URL: origin + "/api/", CHANNEL_SECRET_KEY: randomUUID(), WAKA_AGENT_TELEMETRY: "1",
       WAKA_FLAG_SLACK_EXTERNAL_UX: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "1", WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL_BASE_URL: "", WAKA_MODEL_API_KEY: "", WAKA_MODEL_CONTEXT_TOKENS: process.env.WAKA_MODEL_CONTEXT_TOKENS || "200000",
-      WAKA_MODEL: live && process.env.WAKA_MODEL || "anthropic/claude-sonnet-5.6",
+      WAKA_MODEL: live && process.env.WAKA_MODEL || DEFAULT_WORKSPACE_MODEL_ID,
       // The fake catalog lists only WAKA_MODEL, and Eve fails a turn on a model without a known window.
       WAKA_MODEL_FAST_CONTEXT_TOKENS: "200000", WAKA_MODEL_DEEP_CONTEXT_TOKENS: "200000",
       WAKA_E2E_GATEWAY_ORIGIN: live ? "" : origin, AI_GATEWAY_API_KEY: live ? process.env.AI_GATEWAY_API_KEY : randomUUID(),
@@ -167,6 +180,9 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       if (url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model")) {
         const request = new Request(input, init);
         const data = await request.clone().json();
+        if (data.providerOptions?.gateway?.tags?.includes("next-step") && process.env.WAKA_E2E_NEXT_STEP !== "1") {
+          return redirected(input, init);
+        }
         const prompt = JSON.stringify(data.prompt);
         const matches = [...cases.values()].filter(item => item.ownsPrompt(prompt));
         if (matches.length === 1) {
@@ -176,6 +192,10 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
           errors.push("Uncorrelated model request");
           throw new Error(errors.at(-1));
         }
+      }
+      if (!live && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/transcription-model")) {
+        return Response.json({ text: "What changed in the stock report?", segments: [], warnings: [],
+          providerMetadata: { gateway: { cost: "0.00125" } } });
       }
       if (!live && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/decision-model")) {
         // The channel filter lets every scripted post through, so cases check the turn itself.

@@ -1,10 +1,12 @@
+import { createHash } from "node:crypto";
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { begin, resume } from "../slack/flows";
 import { bounded, until } from "../slack/observe";
 import { action, mailbox } from "../user-cases/mail";
 import { task } from "../user-cases/schedules";
-import { seedDoc } from "../user-cases/storage";
+import { writeZip } from "../../../../packages/db/src/zip";
+import { route, seedDoc } from "../user-cases/storage";
 import { api, everyday, room } from "./fixture";
 import { direct, review } from "./parity";
 
@@ -194,6 +196,94 @@ export default defineEval<typeof config>({
       await f.sql("INSERT INTO organization(id,name,slug) VALUES ($1,'Eval Team',$1)", team);
       const lin = await f.web(await f.teammate(team)), boss = await f.web(await f.teammate(team, "admin"));
       const settings = (input: Record<string, unknown>) => ({ toolName: "workspace_settings", input: { ...input, language: "en" } });
+      const bundle = new FormData();
+      bundle.set("zip", new Blob([new Uint8Array(writeZip([
+        { path: ".claude-plugin/plugin.json", bytes: Buffer.from('{"name":"inventory"}') },
+        { path: "skills/count/SKILL.md", bytes: Buffer.from("---\nname: count\ndescription: Count items.\n---\nCount.") },
+      ]))]), "inventory.zip");
+      const upload = (path: string) => route("orgs/[orgId]/plugins" + path, { orgId: team }, boss.cookie, { method: "POST", body: bundle });
+      const [item] = (await (await upload("/preview")).json()).plugins;
+      bundle.set("fingerprint", item.fingerprint);
+      bundle.set("directory", item.directory);
+      f.check((await upload("")).status, "admin installs the reviewed plugin", 201);
+      const pluginOn = async () => (await (await api(boss, "plugins")).json()).plugins[0].enabled;
+      const check = settings({ action: "check_plugin_update", plugin: "inventory" });
+      const memberCheck = await direct(lin, check, "Member checks for a plugin update");
+      f.check(/Only a team admin/.test(memberCheck.text) && await pluginOn(), "a member cannot check for a plugin update");
+      const zipCheck = await direct(boss, check, "Admin checks an uploaded plugin");
+      f.check(/ZIP.*Integrations/.test(zipCheck.text) && await pluginOn(), "a ZIP comparison stays in Integrations and the install is unchanged");
+      const update = settings({ action: "update_plugin", plugin: "inventory" });
+      const blockedUpdate = await direct(lin, update, "A member tries to replace a plugin");
+      f.check(/Only a team admin/.test(blockedUpdate.text) && await pluginOn(), "a member cannot replace the team's plugin");
+      const consoleOnly = await direct(boss, update, "Update an uploaded plugin");
+      f.check(/ZIP.*Integrations/.test(consoleOnly.text) && await pluginOn(), "an admin must bring a new ZIP to Integrations");
+      const pause = settings({ action: "toggle_plugin", plugin: "inventory", enabled: false });
+      const deniedPause = await direct(lin, pause, "Member turns off a plugin");
+      f.check(/Only a team admin/.test(deniedPause.text) && await pluginOn(), "a member cannot pause a team plugin");
+      const stopped = await review(boss, pause, "Pause plugin", {
+        shows: ["whole team", "inventory", "On → Off", "Scheduled tasks"], untouched: pluginOn });
+      f.check(stopped.status === "completed" && !await pluginOn(), "the console shows the plugin off after approval");
+      // Two immutable revisions. Move the branch while the approval is open, without a network dependency.
+      const base = "a".repeat(40), revision = "b".repeat(40);
+      let head = base;
+      const original = globalThis.fetch;
+      const repo = "example/approval-eval";
+      const github = "https://api.github.com/repos/" + repo;
+      const raw = "https://raw.githubusercontent.com/" + repo + "/";
+      const files = (commit: string) => new Map([
+        [".claude-plugin/plugin.json", JSON.stringify({ name: "freight" })],
+        ...(commit === base ? [[".mcp.json", JSON.stringify({ carrier: { type: "http", url: "https://carrier.example.org/rates" } })] as const] : []),
+        ["skills/track/SKILL.md", "---\nname: track\ndescription: Track shipments.\n---\n" + (commit === base ? "Count." : "Check all deliveries.")],
+      ]);
+      globalThis.fetch = async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url === github + "/commits/main") return new Response(head);
+        if (url === github + "/git/ref/heads/main") return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: head } });
+        if (url.startsWith(github + "/git/trees/")) {
+          const commit = new URL(url).pathname.split("/").pop()!;
+          return Response.json({ tree: [...files(commit)].map(([path, data]) => ({
+            path, size: data.length, type: "blob", mode: "100644",
+            sha: createHash("sha1").update("blob " + data.length + "\0" + data).digest("hex"),
+          })) });
+        }
+        if (url.startsWith(raw)) return new Response(files(url.slice(raw.length, raw.length + 40)).get(url.slice(raw.length + 41)));
+        return original(input, init);
+      };
+      try {
+        bundle.delete("zip");
+        bundle.delete("fingerprint");
+        bundle.delete("directory");
+        bundle.set("github", "https://github.com/" + repo + "/tree/main");
+        const source = await (await upload("/preview")).json();
+        bundle.set("github", source.github);
+        bundle.set("branch", source.branch);
+        bundle.set("commit", source.commit);
+        bundle.set("directory", source.plugins[0].directory);
+        bundle.set("fingerprint", source.plugins[0].fingerprint);
+        const { plugin } = await (await upload("")).json();
+        const current = async () => (await (await api(boss, "plugins")).json()).plugins.find((item: { id: string }) => item.id === plugin.id);
+        head = revision;
+        const query = settings({ action: "check_plugin_update", plugin: "freight" });
+        const checked = await direct(boss, query, "Check freight in chat");
+        f.check(checked.status === "completed" && /thisCheckMadeNoChanges/.test(checked.text), "an admin can check without approval");
+        const memberResult = await direct(lin, settings({ action: "get_settings" }), "Read the saved check in chat");
+        f.check(/lastUpdateCheck/.test(memberResult.text) && /checkedAt/.test(memberResult.text) &&
+          !memberResult.text.includes(revision), "members see the saved check without the private commit");
+        const blocked = await direct(lin, query, "Member triggers another check");
+        f.check(/Only a team admin/.test(blocked.text) && (await current()).commit === base, "catalog visibility does not grant check access");
+        const replace = settings({ action: "update_plugin", plugin: "freight" });
+        const summary = { shows: ["whole team", "freight", "track", "Removed services", "carrier.example.org", "connector?plugin="], untouched: async () => (await current()).commit === base };
+        const declined = await review(boss, replace, "Decline plugin update", { ...summary, answer: "Deny" });
+        f.check(declined.status === "rejected" && await summary.untouched(), "declining preserves the installed revision");
+        const stale = await review(boss, replace, "Stale plugin update", { ...summary,
+          before: () => api(boss, "plugins", "PATCH", { id: plugin.id, enabled: false }) });
+        f.check(stale.status === "rejected" && /state changed after.*request the update again/.test(stale.text) && await summary.untouched() && !(await current()).enabled,
+          "the approval policy refuses the old card after the switch changes");
+        const applied = await review(boss, replace, "Approve plugin update", { ...summary, before: async () => { head = base; } });
+        const saved = await current();
+        f.check(applied.status === "completed" && saved.commit === revision && !saved.enabled, "only the reviewed commit is installed, still disabled");
+      } finally { globalThis.fetch = original; }
+
       const sent = (orgId = team) => f.sql<{ id: string; status: string }>('SELECT id,status FROM skill_submission WHERE "organizationId"=$1 ORDER BY "createdAt"', orgId);
       const published = async () => { const r = await api(boss, "skills/[name]", "GET", undefined, { name: "refund-report" }); return r.ok ? String((await r.json()).instructions) : null; };
       const draft = (text: string, member = lin) => direct(member, { toolName: "write_file", input: { filePath: "drafts/refund-report/SKILL.md",
@@ -224,6 +314,21 @@ export default defineEval<typeof config>({
       const live = await review(boss, decide(next.id, "publish"), "Published skill", {
         shows: ["refund-report", "Count refunds by ship date. Mail the finance lead."], untouched: async () => await published() === null });
       f.check(live.status === "completed" && /finance lead/.test(await published() ?? "") && (await sent())[1].status, "the team has the skill after approval", "published");
+
+      const install = settings({ action: "install_team_skill", path: "drafts/refund-report" });
+      const notAdmin = await direct(lin, install, "Member installs an outside skill");
+      f.check(notAdmin.status !== "completed" && /submit_team_skill/.test(notAdmin.text), "members are directed to submission");
+      await draft("Use the imported refund procedure.", boss);
+      await direct(boss, { toolName: "write_file", input: { filePath: "drafts/refund-report/scripts/refund.py", content: "print('Refunds')\n" } }, "Unpack the script");
+      const unchanged = async () => /finance lead/.test(await published() ?? "");
+      const preview = { shows: ["refund-report", "scripts/refund.py (Script)", "replaces the current refund-report"], untouched: unchanged };
+      const no = await review(boss, install, "Declined outside skill", { ...preview, answer: "Deny" });
+      f.check(no.status === "rejected" && await unchanged(), "denying an import changes nothing");
+      const changed = await review(boss, install, "Changed team skill", { ...preview,
+        before: () => api(boss, "skills/[name]", "PATCH", { enabled: false }, { name: "refund-report" }) });
+      f.check(changed.status === "failed" && await unchanged(), "a changed team skill needs fresh approval");
+      const installed = await review(boss, install, "Approved outside skill", preview);
+      f.check(installed.status === "completed" && /imported refund procedure/.test(await published() ?? ""), "only the reviewed outside skill is installed");
     });
   },
 });

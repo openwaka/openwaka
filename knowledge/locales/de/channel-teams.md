@@ -6,14 +6,14 @@ summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und p
 
 ## Überblick
 
-Beschäftigte eines Pilotteams können Waka eine private Nachricht senden oder ihn in einem internen Kanal oder Gruppenchat mit @Waka erwähnen. Waka antwortet in derselben Unterhaltung. In einem Kanal bleibt die Antwort im Thread der Frage.
+Beschäftigte mit Zugriff können Waka eine private Nachricht senden oder ihn in einem internen Kanal oder Gruppenchat mit @Waka erwähnen. Waka antwortet in derselben Unterhaltung. In einem Kanal bleibt die Antwort im Thread der Frage.
 Waka nutzt KI und kann Fehler machen. Prüfen Sie wichtige Angaben. Um eine unangemessene Antwort zu melden, senden Sie den Nachrichtenlink an die E-Mail-Adresse in der Begrüßung, in der ersten privaten Antwort oder in `help`.
 
 ## Verfügbarkeit und Voraussetzungen
 
 Auf der öffentlichen Microsoft-Teams-Seite von Waka finden Sie diesen Leitfaden und einen Link zum Support.
 
-Ihr Waka-Team muss ausdrücklich für das Pilotprojekt freigeschaltet sein. Öffnen Sie die Einrichtungsseite oder **Chat-Apps**. Ein Waka-Admin mit der Microsoft-Rolle „Teams-Administrator“ oder „Globaler Administrator“ verbindet die Organisation. Danach lädt ein Teams-Admin das App-Paket hoch und kann es für alle installieren. Die Seite zeigt die Schritte mit Links zu den Anleitungen von Microsoft. Die Einrichtungsseite zeigt **In Teams installiert**, sobald jemand die App hinzugefügt oder eine erste Nachricht gesendet hat. Der Betreiber muss den Bot so konfigurieren, dass Teams Nachrichten an Waka zustellt. Bei der Installation oder Aktualisierung in einem Team oder Gruppenchat fragt Teams nach der Zustimmung zum Zugriff von Waka auf alle neuen Nachrichten in den Kanälen dieses Teams bzw. in diesem Chat, auch auf solche ohne Erwähnung. Für Dateien im privaten Chat muss die persönliche App mit dem neuesten Paket installiert oder aktualisiert werden. Bei der Installation oder Aktualisierung muss der Teambesitzer auch das Lesen der Kanalmitglieder dieses Teams erlauben. Kann Waka nicht alle Beteiligten prüfen, sendet es keine Ergebnisse in den Kanal.
+Alle Teams auf openwaka.com können Microsoft Teams verbinden. Bei selbst gehosteten Installationen kann der Betreiber den Zugriff einschränken. Öffnen Sie die Einrichtungsseite oder **Chat-Apps**. Ein Waka-Admin mit der Microsoft-Rolle „Teams-Administrator“ oder „Globaler Administrator“ verbindet die Organisation. Danach lädt ein Teams-Admin das App-Paket hoch und kann es für alle installieren. Die Seite zeigt die Schritte mit Links zu den Anleitungen von Microsoft. Die Einrichtungsseite zeigt **In Teams installiert**, sobald jemand die App hinzugefügt oder eine erste Nachricht gesendet hat. Bei eigener Installation muss der Betreiber den Bot so konfigurieren, dass Teams Nachrichten an Waka zustellt. Bei der Installation oder Aktualisierung in einem Team oder Gruppenchat fragt Teams nach der Zustimmung zum Zugriff von Waka auf alle neuen Nachrichten in den Kanälen dieses Teams bzw. in diesem Chat, auch auf solche ohne Erwähnung. Für Dateien im privaten Chat muss die persönliche App mit dem neuesten Paket installiert oder aktualisiert werden. Bei der Installation oder Aktualisierung muss der Teambesitzer auch das Lesen der Kanalmitglieder dieses Teams erlauben. Kann Waka nicht alle Beteiligten prüfen, sendet es keine Ergebnisse in den Kanal.
 
 Standardmäßig können berechtigte Beschäftigte als reine Teams-Mitglieder beitreten, indem sie Waka privat schreiben oder intern erwähnen. Unter **Chat-Apps** kann ein Waka-Admin den Zugang auf [bestehende Mitglieder](who-can-use-waka.md) beschränken, auch auf solche, die nur Teams nutzen. Admins können Waka in Teams auch nur für ausgewählte Personen freigeben oder einzelne Personen sperren.
 
@@ -22,6 +22,8 @@ Ist Ihr Team auch für die Vorschau für externe Unterhaltungen freigeschaltet, 
 Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Microsoft-Administrator muss der App Leserechte für Dateien in der gesamten Organisation erteilen. Das Abschalten in Waka beendet den direkten Zugriff für das Team. Um auch die Microsoft-Berechtigung zu widerrufen, muss ein Administrator sie in Microsoft Entra entziehen. Ein verbundenes [SharePoint](sharepoint.md)-Konto ist davon unabhängig.
 
 ## Verwendung
+
+Senden Sie eine [Sprachnachricht](files-and-code.md) im privaten Chat oder erwähnen Sie dabei @Waka in einer bestätigten internen Gruppe oder einem internen Kanal.
 
 - Wählen Sie unter **Chat-Apps** die Option **Chat öffnen**. Fügen Sie Waka Ihrem privaten Chat hinzu, um eine einmalige Begrüßung mit drei Vorschlägen zum Ausprobieren zu erhalten. Sie kann auch kommen, wenn ein Admin Waka für Sie installiert. Ohne Zugriff auf Waka wird keine gesendet.
 - Ist Ihre Organisation noch nicht verbunden, weist Waka nach der Installation und bei jeder Nachricht darauf hin und nennt den Einrichtungslink für einen Admin.
@@ -42,6 +44,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - In einem internen Kanal oder Gruppenchat bleiben Freigabekarten und die Anmeldekarte für ein Teamkonto in der Unterhaltung. Alle dort können sie lesen, aber nur Sie können antworten. Andere Karten kommen im privaten Chat mit Waka an. In der ursprünglichen Unterhaltung steht dann ein kurzer Hinweis mit einem Link zur Karte. Freigabekarten zeigen Konto, Empfänger, Betreff und Nachricht. Wählen Sie bei langen Nachrichten **Ganzen Text anzeigen**. Nach Ihrer Entscheidung zeigt die Karte Ihren Namen und das Ergebnis. Fehlt die Karte, senden Sie Waka eine private Nachricht. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
 - Admins können unter **Chat-Apps → Microsoft Teams → Verwalten** das [Standardmodell eines Kanals](model-selection.md) (falls freigeschaltet) festlegen. Viele Einstellungen ändert Waka auch [auf Anfrage im Chat](change-settings-in-chat.md).
 - Erstellen Sie eine [Automatisierung nach Zeitplan](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Automatisierungen. Interne Kanäle und Gruppenchats unterstützen Team-Automatisierungen, deren Ergebnisse im ursprünglichen Thread oder an einem von Ihnen genannten Ziel erscheinen. [Durch ein Ereignis gestartete](event-triggers.md) melden sich dort, wo Sie darum bitten.
+- Nach einer abgeschlossenen Aufgabe im privaten Chat oder einem verifizierten internen Raum kann Waka unter der Antwort bis zu drei anklickbare Schaltflächen zeigen (zum Weitermachen oder um eine wiederkehrende Anfrage zu planen). Nur wer gefragt hat, kann klicken – Kollegen sehen stattdessen einen privaten Hinweis –, und eine neue Nachricht entfernt die Schaltflächen. Nicht in externen Unterhaltungen; Admins können sie unter Mitglieder → Einstellungen ausschalten.
 - Kommt nach Ihrer Frage eine externe Person hinzu, antwortet Waka Ihnen im privaten Chat oder bittet Sie, dort noch einmal zu fragen.
 - Waka kann auch [andere Kanäle und Gruppenchats lesen, dort posten und Kollegen schreiben](teams-other-rooms.md).
 
@@ -59,4 +62,4 @@ Waka liest Dateien im privaten Chat, ohne sie automatisch im Arbeitsbereich zu s
 
 ## Häufige Irrtümer
 
-Das Verbinden der Microsoft-Organisation und das Herunterladen des Pakets gehören zur Einrichtung. Zum Chatten benötigt Ihr Team außerdem die Freischaltung für das Pilotprojekt, die installierte Teams-App und einen konfigurierten Bot.
+Das Verbinden der Microsoft-Organisation und das Herunterladen des Pakets gehören zur Einrichtung. Zum Chatten benötigt Ihr Team die installierte Teams-App. Bei eigener Installation muss auch der Bot eingerichtet sein.

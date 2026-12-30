@@ -32,34 +32,39 @@ Waka comes with these built-in skills, all on by default:
 - Social trend radar: find the most-engaged posts about a topic on X, Reddit, YouTube, TikTok, Xiaohongshu or Douyin, or the latest posts from a list of X accounts, grouped into themes with next steps, and repeat it as a daily or weekly digest.
 - Account tracker: watch a list of brand or creator accounts on Instagram, TikTok, YouTube, Xiaohongshu or Douyin, see what each posted, which posts got at least twice that account's usual engagement and how followers changed since the last run, with an Excel tracker, and repeat it as a weekly digest.
 - Chinese social media research: search a topic on Xiaohongshu, WeChat official accounts, Zhihu, Weibo and Bilibili, read the comments under the top posts, and get the themes, the accounts behind them and an Excel workbook, weekly if you like.
-- Demand and pain point radar: find people on Reddit and X asking for, leaving or complaining about a problem or tool, with their pains, wanted features, named alternatives and prices, a verdict on how strong the demand is and an Excel sheet with links, and repeat it as a weekly feed of new threads.
+- Demand and pain point radar: find buyer pains, requests, alternatives and prices on Reddit and X in Excel, once or weekly.
 - Review miner: group feedback from stores, review sites and social media. See counts, priorities and links in Excel, once or on a schedule.
+- [Ad account skills](ad-campaigns.md): weekly or monthly client reports and next-batch creative briefs from connected Meta/Google ad accounts or spreadsheets. Read-only.
 
 ## Availability and prerequisites
 
 The research skills use Waka's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
 
-Everyone can browse skills and download them as ZIP files on the Skills page. Only admins can add, edit, turn off, turn on or delete team skills, and turn built-in skills on or off for the team, on that page or [in chat](change-settings-in-chat.md). If the team has reached its file limit, a skill you try to turn off stays on. Free a file slot and try again.
+Anyone can browse and download ZIPs on Skills. Only admins can manage team skills or switch built-ins on or off there or [in chat](change-settings-in-chat.md). At the file limit, free a slot before turning a skill off.
 
 ## How to use it
 
-Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. For private preferences, open Profile → Personal context. Waka may shorten long notes and active team skills overnight without sending a message. This uses credits when billing is on.
+Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. Waka may silently shorten long notes and active team skills overnight, using credits if billing is on.
 
-Just ask for the work; Waka picks the matching skill. To ask for a specific skill, start your message with a slash and its name, for example "/xlsx clean up this sheet". In Slack, including direct messages, mention Waka first, then the slash command.
+Only you can see **Skills → My preferences** for your team. Ask Waka privately to forget a [personal memory](memory.md). Choose **Edit** to change profile notes in Profile → Personal context.
 
-Teams can add their own team skills, shared with every member. An admin can ask Waka in chat to create, change, remove or install one ("turn what we just did into a team skill"), or import a ZIP, folder or public GitHub repository on the Skills page.
+Waka picks a skill for your request. To choose one, start with its slash command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Waka first.
 
-You can also teach Waka with a screen recording. In web chat, a Slack DM or a channel thread that mentions Waka, attach a video of you doing the work and write “Learn how I do this and save it as a skill.” Waka writes a draft of the skill for you to check. It stays in your private files. Ask Waka to [submit it](skill-submissions.md) for the whole team. If you only say that you do it every week, Waka may offer an automation instead. Hide passwords and private data before you record: Waka sees everything on the screen.
+Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
 
-To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
+Teach Waka with a screen recording in web chat, a Slack DM or a channel thread mentioning Waka. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Waka to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
+
+Admins customize built-ins by editing a renamed team copy. A same-name team skill overrides the built-in.
 
 “Turn off our weekly-brief team skill.” An admin can ask for this in chat. If a built-in skill has the same name, specify which one.
 
 ## Limits and boundaries
 
 - Members who are not admins cannot change team skills. They can [submit one](skill-submissions.md) for an admin to publish.
-- An imported skill joins the team at once, with no review. Admins should check its files before importing.
-- Imports are limited to one skill per upload, a 4 MB ZIP, 100 files, 1 MB per file and 5 MB per skill.
+- Outside skills need an admin's preview and confirmation. Chat cards mark scripts, replacements, connections, personal data and removed invisible characters. Changed drafts or team skills need fresh approval. Cancel leaves team skills unchanged.
+- The web preview lists every file. Open text as source, including instruction headers. Binary files and text beyond 2 MB show a notice. This is your review, not a safety certification.
+- Import one skill at a time. Limits are 4 MB per ZIP, 100 files, 1 MB per file and 5 MB per skill.
+- In `SKILL.md`, `allowed-tools` accepts space-separated names or an array of strings.
 - Changes apply from Waka's next reply.
 - A screen recording can be up to 100 MB. Waka may miss what you say, so write important spoken details in your message.
 

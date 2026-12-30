@@ -1,15 +1,18 @@
 import { hasScheduledCard, scheduledOutcome, showScheduledBudget } from "./scheduled-budget";
 import { followScheduledCard } from "./scheduled-delivery";
 import { approvalPresentation } from "./product-events";
-import { approvalWaits } from "./waiting-approvals";
+import { createEmailApproval, settleEmailApproval } from "./email-approval";
+import { currentEmailLink } from "./email-auth";
+import { approvalOutcome, approvalWaits } from "./waiting-approvals";
 import type { Thread } from "chat";
 import type { SessionView } from "eve/events";
 
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { withDetails } from "@waka/protocol/approval-details";
 import { offeredBudget } from "../../lib/aisa-choices";
 import type { Locale } from "../../lib/locale";
 import { approvalShown, installApprovalSteering } from "./approval-steer";
-import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import {
   buildLocalizedChatSdkApproval,
   extractPlainMessageText,
@@ -21,10 +24,11 @@ import {
   type ApprovalOption,
   type ApprovalUxState,
   type PromptCards,
+  type PendingApprovalRecord,
 } from "./approval-ux";
 
 type AdapterState = ApprovalUxState & PromptCards & { shownPromptId?: string; scheduledCard?: { interactionId: string; locale: Locale } };
-type DeliverCtx = { state: AdapterState; thread?: Thread | null };
+type DeliverCtx = Pick<EventCtx, "state" | "thread" | "session">;
 type EventCtx = {
   state: AdapterState;
   thread?: Thread | null;
@@ -77,10 +81,11 @@ export function installTypedApprovals(input: {
       if (!payload.answers?.length && payload.message !== undefined) {
         const text = extractPlainMessageText(payload.message);
         const shown = ctx.state.shownPromptId && ctx.state.wakaPendingApprovals?.[ctx.state.shownPromptId];
+        // Embedded Eve exposes the incoming principal on the session instead of the delivery payload.
+        const attrs = payload.auth?.attributes ?? (label === "Email" ? ctx.session?.auth.current?.attributes : undefined);
         const offer = shown && offeredBudget(shown.prompt);
         const always = shown && offeredAlwaysApprove(shown.prompt);
         if (shown && (offer || always) && text && /^[123]$/.test(text.trim())) {
-          const attrs = payload.auth?.attributes;
           if (text.trim() === "2" && (always ? attrs?.alwaysApprove !== shown.interactionId
             : !offer || attrs?.budgetInteraction !== shown.interactionId || attrs.budgetMicros !== String(offer.micros))) return;
           return { answers: [{ interactionId: shown.interactionId, optionId: text.trim() === "3" ? "deny" : "approve" }], context: payload.context };
@@ -88,7 +93,7 @@ export function installTypedApprovals(input: {
         const batch = shown && batchRows(shown.prompt);
         if (shown && batch && text !== null) {
           const indices = selectedIndices(text, batch.rows.length);
-          if (indices && payload.auth?.attributes.batchInteraction === shown.interactionId) {
+          if (indices && attrs?.batchInteraction === shown.interactionId) {
             return { answers: [{ interactionId: shown.interactionId, optionId: indices.length ? "approve" : "deny" }], context: payload.context };
           }
           if (/^\s*(?:[\d,，\s]+|all|none)\s*$/i.test(text)) {
@@ -147,6 +152,9 @@ export function installTypedApprovals(input: {
     ctx: EventCtx,
   ) => {
     const pending = trackSettledInteraction(ctx.state, event.data.interactionId);
+    if (label === "Email" && pending) {
+      await settleEmailApproval(pending.interactionId, approvalOutcome({ ...event.data, text: event.data.response?.text }, pending.kind) ?? "withdrawn");
+    }
     await defaultSettled?.(event, ctx);
     // WhatsApp cannot change a card, so only what lasts beyond this run gets a line of its own.
     const card = ctx.state.scheduledCard, text = event.data.response?.text;
@@ -163,19 +171,47 @@ export function installTypedApprovals(input: {
 
   const defaultCommitted = adapter["committed"] as ((event: unknown, ctx: EventCtx) => Promise<void>) | undefined;
   if (defaultCommitted) {
+    const paths = new WeakMap<PendingApprovalRecord, string>();
     const postPrompt = wrapChatSdkCommitted(
       defaultCommitted,
       "eve_input:",
-      renderPrompt,
+      async (localized, ctx, pending) => {
+        if (label !== "Email") return renderPrompt(localized);
+        const auth = ctx.session?.auth.current;
+        const { orgId, userId, memberId, emailSender, emailThreadId } = auth?.attributes ?? {};
+        if (!ctx.session || typeof orgId !== "string" || typeof userId !== "string" || typeof memberId !== "string" ||
+            typeof emailSender !== "string" || typeof emailThreadId !== "string" || ctx.thread?.id !== emailThreadId) {
+          throw new Error("Email approval recipient unavailable");
+        }
+        const batchSize = batchRows(pending.prompt)?.rows.length;
+        const approveAll = { en: "Approve all", zh: "全部批准", de: "Alle genehmigen", "pt-BR": "Aprovar tudo" };
+        const { token, url } = await createEmailApproval({
+          orgId, userId, memberId, emailSender, emailThreadId, sessionId: ctx.session.id, interactionId: pending.interactionId,
+          prompt: pending.details ? withDetails(pending.details, localized.prompt) : localized.prompt, locale: pending.locale,
+          batchSize, options: (pending.options ?? []).map(option => batchSize && option.id === "approve"
+            ? { ...option, label: approveAll[pending.locale] } : option),
+        });
+        paths.set(pending, "/approvals/" + token);
+        const link = { en: "Review online", zh: "在网页上审批", de: "Online prüfen", "pt-BR": "Revisar na web" };
+        return localized.fallbackText + "\n\n" + link[pending.locale] + "\n" + url;
+      },
       async (ctx, id) => {
         const pending = ctx.state.wakaPendingApprovals?.[id];
         if (pending) approvalShown(ctx.state, ctx.session, id, pending.locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, label.toLowerCase(), id);
-        if (pending) await approvalWaits(ctx.session, { interactionId: id, channel: label === "WhatsApp" ? "whatsapp" : "imessage", title: pending.prompt });
+        if (pending) await approvalWaits(ctx.session, {
+          interactionId: id, channel: label === "WhatsApp" ? "whatsapp" : label === "Email" ? "email" : "imessage",
+          title: pending.prompt, url: paths.get(pending),
+        });
       },
     );
     adapter["committed"] = async (event: unknown, ctx: EventCtx) => {
       const previous = ctx.state.shownPromptId;
+      // Check before posting any details that precede the approval card.
+      if (label === "Email" && ctx.state.wakaPendingApprovals) {
+        const auth = ctx.session?.auth.current;
+        if (!ctx.thread || ctx.thread.id !== auth?.attributes.emailThreadId || !await currentEmailLink(auth)) return;
+      }
       await postPrompt(event, ctx);
       const shown = ctx.state.shownPromptId;
       const memberId = ctx.session?.auth?.current?.attributes.memberId;
@@ -183,9 +219,10 @@ export function installTypedApprovals(input: {
       const key = promptKey(ctx.thread.id, memberId);
       const prompt = shown && ctx.state.wakaPendingApprovals?.[shown]?.prompt;
       const offer = prompt && offeredBudget(prompt);
-      if (shown && offer) await state.set(key, { budgetInteraction: shown, budgetMicros: String(offer.micros) }, 2 * 60 * 60 * 1000);
-      else if (shown && prompt && offeredAlwaysApprove(prompt)) await state.set(key, { alwaysApprove: shown }, 2 * 60 * 60 * 1000);
-      else if (shown && prompt && batchRows(prompt)) await state.set(key, shown);
+      const ttl = label === "Email" ? 24 * 60 * 60 * 1000 : 2 * 60 * 60 * 1000;
+      if (shown && offer) await state.set(key, { budgetInteraction: shown, budgetMicros: String(offer.micros) }, ttl);
+      else if (shown && prompt && offeredAlwaysApprove(prompt)) await state.set(key, { alwaysApprove: shown }, ttl);
+      else if (shown && prompt && batchRows(prompt)) await state.set(key, shown, label === "Email" ? 24 * 60 * 60 * 1000 : undefined);
       else await state.delete(key);
     };
   }

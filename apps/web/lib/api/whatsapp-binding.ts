@@ -1,10 +1,10 @@
 import { captureConversion } from "../analytics/server";
 import { captureProductEvent } from "../analytics/product-server";
 import QRCode from "qrcode";
-import { deleteWhatsappBinding, db, startWhatsappBinding, whatsappBindingView } from "@waka/db";
+import { deleteWhatsappBinding, db, startWhatsappBinding, whatsappBindingView, whatsappBlockedCountries, type WhatsappSettings } from "@waka/db";
 
 import { canLinkChat } from "../auth/placeholder-email";
-import type { OrgActor } from "./org-context";
+import type { ConnectEntry, OrgActor } from "./org-context";
 
 /**
  * The caller's own WhatsApp link in this organization. Every member links their own account; nobody
@@ -14,6 +14,7 @@ import type { OrgActor } from "./org-context";
 export type WhatsappBindingStatus = {
   linked: boolean;
   aiChatAvailable: boolean | null;
+  blockedCountries: string[];
   linkedAt: string | null;
   /** When the code from the last request expires, while it is unused. */
   pendingUntil: string | null;
@@ -30,13 +31,21 @@ export type WhatsappLinkStart = {
   qrImage: string;
 };
 
-export async function readOwnWhatsappBinding(actor: OrgActor, displayNumber: string | null): Promise<WhatsappBindingStatus | null> {
+export async function readOwnWhatsappBinding(actor: OrgActor, settings: WhatsappSettings | null): Promise<WhatsappBindingStatus | null> {
   const memberId = await memberIdOf(actor);
   if (!memberId) return null;
-  const view = await whatsappBindingView(memberId, displayNumber);
+  const displayNumber = settings?.displayNumber ?? null;
+  const [view, blocked] = await Promise.all([
+    whatsappBindingView(memberId, displayNumber),
+    settings ? whatsappBlockedCountries(settings.phoneNumberId).catch(() => {
+      console.warn("Could not read the countries WhatsApp refuses");
+      return [];
+    }) : [],
+  ]);
   return {
     linked: view.linked,
     aiChatAvailable: view.aiChatAvailable,
+    blockedCountries: view.linked ? blocked.filter((country) => country === view.country) : blocked,
     linkedAt: view.linkedAt?.toISOString() ?? null,
     pendingUntil: view.pendingUntil?.toISOString() ?? null,
     openUrl: view.linked && view.aiChatAvailable !== false && displayNumber ? `https://wa.me/${displayNumber}` : null,
@@ -44,7 +53,7 @@ export async function readOwnWhatsappBinding(actor: OrgActor, displayNumber: str
 }
 
 /** Issues a new code for the caller; it replaces any unused one. An account already linked stays linked until then. */
-export async function startOwnWhatsappLink(actor: OrgActor, displayNumber: string): Promise<WhatsappLinkStart | { error: "email_verification_required" } | null> {
+export async function startOwnWhatsappLink(actor: OrgActor, displayNumber: string, entry: ConnectEntry): Promise<WhatsappLinkStart | { error: "email_verification_required" } | null> {
   const member = await db.query.member.findFirst({
     where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true },
     with: { user: { columns: { email: true, emailVerified: true } } },
@@ -53,7 +62,7 @@ export async function startOwnWhatsappLink(actor: OrgActor, displayNumber: strin
   if (!canLinkChat(member.user)) return { error: "email_verification_required" };
   const { code, expiresAt } = await startWhatsappBinding(member.id);
   captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-    kind: "channel", provider_class: "whatsapp", method: "link_code", scope: "personal", entry_point: "console",
+    kind: "channel", provider_class: "whatsapp", method: "link_code", scope: "personal", entry_point: entry,
   });
   const link = `https://wa.me/${displayNumber}?text=${encodeURIComponent(code)}`;
   return { code, expiresAt: expiresAt.toISOString(), link, qrImage: await QRCode.toDataURL(link, { width: 240 }) };

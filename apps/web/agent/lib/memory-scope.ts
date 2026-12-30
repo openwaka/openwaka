@@ -1,10 +1,12 @@
+import { hasMemoryStorage } from "../../lib/api/blob-runtime";
 import { createHash } from "node:crypto";
-import { db, effectiveContextMode, ensureChat, readS3IntegrationEnv, parseWebThreadId, whatsappLinkedMemberOf } from "@waka/db";
-import { sql } from "drizzle-orm";
+import { db, tables, effectiveContextMode, ensureChat, parseWebThreadId, whatsappLinkedMemberOf } from "@waka/db";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
 import { isSlackPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { type SessionIdentity } from "./identity";
+import { currentEmailLink } from "./email-auth";
 import { currentImessageLink } from "./imessage-auth";
 import { slackThreadTarget } from "./slack-auth";
 import { recentTeamsRoom, verifyRoom } from "./teams-directory";
@@ -22,7 +24,7 @@ type Grants = Partial<Record<MemorySlot, Grant>>;
 export function memoryGrants(identity: SessionIdentity, audience: SlackAudience, scheduled: boolean, room?: [string, string], isolated = false, teamAllowed = teamAudience(audience)): Grants {
   const { orgId, memberId } = identity;
   const grants: Grants = {};
-  if (teamAllowed) {
+  if (teamAllowed && (audience !== "external" || memberId)) {
     grants.organization = { scope: [orgId], writable: !scheduled &&
       (audience === "external" || (!!memberId && (audience === "direct" || audience === "public"))) };
   }
@@ -47,13 +49,35 @@ async function taskGrant(orgId: string, attrs: Record<string, unknown>, audience
   const { scheduledContextMode: mode, scheduledOccurrenceId: occurrenceId, scheduledReminderId: reminderId,
     scheduledVisibility: visibility, scheduledChatId: chatId, scheduledPlatform: platform, scheduledSegmentId: segmentId } = attrs;
   if (mode !== "task" || !teamAllowed || (visibility === "personal" && audience !== "direct")) return;
-  if (typeof occurrenceId !== "string" || typeof reminderId !== "string" || typeof chatId !== "string" ||
+  if (typeof occurrenceId !== "string" || typeof chatId !== "string" ||
       typeof platform !== "string" || typeof segmentId !== "string" || (visibility !== "personal" && visibility !== "org")) return;
   const segment = await db.query.message.findFirst({
     where: { id: segmentId, organizationId: orgId, chatId, role: "assistant" },
     columns: { turnId: true }, with: { chat: { columns: { platform: true } } },
   });
   if (!segment || segment.chat.platform !== platform) return;
+  if (attrs.eventRunId !== undefined) {
+    if (attrs.eventRunId !== occurrenceId || reminderId !== undefined || visibility !== "org" ||
+        attrs.scheduledTurnId !== segment.turnId || typeof attrs.scheduledRecipientMemberId !== "string") return;
+    const { eventHandlerRun: run, eventHandler: handler, eventSource: source, member, chat } = tables;
+    // The signed run and its receipt must still point at this creator and destination.
+    // Never treat an event ID as a reminder or share a source's memory across handlers.
+    const [task] = await db.select({ id: handler.id, target: handler.targetChatId, delivery: handler.deliveryChannel,
+      owner: chat.threadRootId, type: chat.chatType }).from(run)
+      .innerJoin(handler, eq(handler.id, run.handlerId))
+      .innerJoin(source, eq(source.id, run.sourceId))
+      .innerJoin(member, and(eq(member.organizationId, orgId), eq(member.userId, handler.createdByUserId)))
+      .innerJoin(chat, and(eq(chat.organizationId, orgId), eq(chat.id, chatId)))
+      .where(and(eq(run.id, occurrenceId), eq(run.organizationId, orgId), eq(run.status, "running"),
+        eq(run.isDryRun, false), eq(run.turnMessageId, segment.turnId), eq(member.id, attrs.scheduledRecipientMemberId),
+        eq(source.kind, "webhook"), isNull(source.ownerMemberId), eq(handler.handlerType, "agent"),
+        isNull(handler.reminderId), eq(handler.visibility, "org"), eq(handler.status, "active")));
+    if (!task || (task.target && task.target !== chatId)) return;
+    if (task.delivery === "chat" ? !task.target : task.type !== "p2p" || task.owner !== attrs.scheduledRecipientMemberId ||
+        platform !== (task.delivery === "web" ? "web" : "slack")) return;
+    return { scope: [orgId, task.id, visibility, platform, audience, chatId], writable: true };
+  }
+  if (typeof reminderId !== "string") return;
   const occurrence = await db.query.reminderOccurrence.findFirst({
     where: { id: occurrenceId, reminderId, messageId: segment.turnId, status: "executed" },
     columns: {},
@@ -64,10 +88,6 @@ async function taskGrant(orgId: string, attrs: Record<string, unknown>, audience
       effectiveContextMode(task) !== "task" || (task.chatId !== null && task.chatId !== chatId) ||
       (task.chatId === null && platform !== "whatsapp")) return;
   return { scope: [orgId, reminderId, visibility, platform, audience, chatId], writable: task.status !== "cancelled" };
-}
-
-export function hasMemoryStorage() {
-  return !!(readS3IntegrationEnv(process.env).WAKA_S3_BUCKET_NAME || (!process.env.VERCEL && process.env.WAKA_LOCAL_BLOB_DIR?.trim()));
 }
 
 async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = false): Promise<Grants> {
@@ -139,7 +159,9 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     signal.throwIfAborted();
     const { audience, room, teamAllowed } = await chatAudience(auth, fresh ? undefined : signal);
     if (!room) return {};
-    const grants = memoryGrants(identity, audience, scheduled, room, isolated, teamAllowed);
+    // A team schedule may carry the verified member in the recipient claim instead of the service identity.
+    const speaker = audience === "external" ? { ...identity, memberId: recipient } : identity;
+    const grants = memoryGrants(speaker, audience, scheduled, room, isolated, teamAllowed);
     if (slackOnly) delete grants.personal;
     const task = scheduled ? await taskGrant(orgId, attrs, audience, teamAllowed) : undefined;
     if (task) grants.task = task;
@@ -151,6 +173,7 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     const linked = typeof attrs.waUserId === "string" && await whatsappLinkedMemberOf(attrs.waUserId);
     if (!linked || linked.organizationId !== orgId || linked.memberId !== memberId || linked.userId !== userId) return {};
   }
+  if (principal.authenticator === "waka-email" && !await currentEmailLink(principal)) return {};
   if (principal.authenticator === "waka-imessage" && !await currentImessageLink(principal)) return {};
   const grants = memoryGrants(identity, "direct", scheduled, undefined, isolated);
   const task = scheduled ? await taskGrant(orgId, attrs, "direct") : undefined;

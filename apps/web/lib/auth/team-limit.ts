@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } from "@better-auth/core/context";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import {
-  billingEnabled, db, deleteConnections, isBlockedStarterEmailDomain, lockStarterHourlyCap, readStarterHourlyCapMicros,
+  billingEnabled, db, deleteConnections, deleteEmailMemberState, isBlockedStarterEmailDomain, lockStarterHourlyCap, readStarterHourlyCapMicros,
   requireRow, starterClaimHashes, starterHourlyCapReached, starterSubjectHashes, tables, transaction, whereSql,
   type Database,
 } from "@waka/db";
@@ -20,8 +20,12 @@ import { hasResendKey } from "../email";
 import { organizationMailDomain } from "../public-mail";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
+import { photoAdapter } from "./photo-adapter";
+import { grantEarlyAccess, hasEarlyAccess, unusedEarlyAccessApproval } from "./early-access";
+import { applicationRequired } from "../early-access-config";
+import { earlyAccessWelcome } from "../early-access-welcome";
 
-const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter }>();
+const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter; earlyAccessApplicationId?: string }>();
 const invalidInvitationStore = new AsyncLocalStorage<{ id: string | null }>();
 const MAX_TEAMS_PER_USER = 3;
 /** A team has at most this many members apart from Slack and Teams auto-members. */
@@ -30,6 +34,13 @@ const MEMBERSHIP_LIMIT = 100;
 /** Return the active auth endpoint transaction when inside a transactionalOrganization wrapper, else top-level db. */
 export function currentAuthTransaction(): Database {
   return authTransaction.getStore()?.tx ?? db;
+}
+
+/** Use the approval selected before creation, never one approved halfway through the transaction. */
+export async function grantEarlyAccessForNewTeam(userId: string, organizationId: string): Promise<boolean> {
+  const context = authTransaction.getStore();
+  if (!context?.earlyAccessApplicationId) return false;
+  return grantEarlyAccess(context.tx, userId, organizationId, context.earlyAccessApplicationId);
 }
 
 export function activeAuthAdapter() {
@@ -67,6 +78,10 @@ export async function cancelPendingInvitations(
 
 /** Multi-team hosting requires a commercial license (LICENSE condition 1a). */
 export async function canCreateTeam(userId?: string, database: Database = db): Promise<boolean> {
+  if (applicationRequired()) {
+    const user = userId ? await database.query.user.findFirst({ where: { id: userId } }) : null;
+    if (!user || !await hasEarlyAccess(user, database)) return false;
+  }
   if (process.env.WAKA_MULTI_TEAM !== "1") return (await database.$count(tables.organization)) === 0;
   if (!userId) return false;
   // Slack-only and Teams-only accounts cannot be admins, so they cannot create a team either.
@@ -84,9 +99,11 @@ export async function membershipLimit(database: Database, organizationId: string
   }));
 }
 
-// Coordinate with the deletion service's session lock. Deletion uses its own SQL, never these endpoints.
+// Coordinate with org deletion (shared lock so Site builds do not block membership changes,
+// while exclusive org deletion still blocks both) and serialize concurrent membership mutations.
 export async function lockOrganization(tx: Database, organizationId: string) {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-org:${organizationId}`}, 0))`);
+  await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`waka:delete-org:${organizationId}`}, 0))`);
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:org-members:${organizationId}`}, 0))`);
 }
 
 type PendingTransactionHook = (() => Promise<void>) | { run: () => Promise<void> };
@@ -105,7 +122,7 @@ async function runInAuthTransaction<T>(
   const als = await getCurrentDBAdapterAsyncLocalStorage();
   const pendingHooks: PendingTransactionHook[] = [];
   const result = await transaction(async (tx) => {
-    const adapter = drizzleAdapter(tx, { provider: "pg", schema: tables })(options);
+    const adapter = photoAdapter(drizzleAdapter(tx, { provider: "pg", schema: tables })(options));
     if (mutation) {
       const { body } = getCurrentAuthEndpointContext();
       // Acceptance must use the stored invitation, never an organization supplied by the recipient.
@@ -125,6 +142,7 @@ async function runInAuthTransaction<T>(
               if (member) {
                 await detachMemberApps(member.organizationId, [member], tx);
                 await deleteConnections(eq(tables.connection.ownerMemberId, member.id), tx);
+                await deleteEmailMemberState(tx, member.id);
                 await clearWaitingApprovals({ orgId: member.organizationId, userId: member.userId }, tx);
               }
             }
@@ -364,9 +382,10 @@ async function starterHourlyCapAvailable(tx?: Database): Promise<{ available: bo
  */
 export async function canClaimStarterCredits(userId: string, headers?: Headers | null): Promise<boolean> {
   const user = await db.query.user.findFirst({
-    where: { id: userId }, columns: { id: true, email: true, emailVerified: true, starterCreditsGrantedAt: true },
+    where: { id: userId }, columns: { id: true, email: true, emailVerified: true, createdAt: true, starterCreditsGrantedAt: true },
   });
   if (!user || user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
+  if (await unusedEarlyAccessApproval(db, user)) return false;
   const { lookupHashes, unverified } = await starterIdentity(db, user);
   return !unverified && !(await starterClaimed(db, lookupHashes)) && (await starterDomain(user)).available
     && (await starterHourlyCapAvailable()).available
@@ -383,12 +402,34 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
       id: tables.user.id,
       email: tables.user.email,
       emailVerified: tables.user.emailVerified,
+      createdAt: tables.user.createdAt,
       starterCreditsGrantedAt: tables.user.starterCreditsGrantedAt,
     })
     .from(tables.user)
     .where(eq(tables.user.id, userId))
     .for("no key update");
   if (!user) throw new APIError("UNAUTHORIZED");
+  const headers = getCurrentAuthEndpointContext()?.headers;
+  const token = headers?.get("x-waka-approval-token");
+  if (token) {
+    // The creator lock serializes two tabs before either can create a second team.
+    const approval = await earlyAccessWelcome(token, tx, true);
+    if (!approval || !user.emailVerified || approval.email !== user.email.toLowerCase()) {
+      throw new APIError("FORBIDDEN", { code: "APPROVAL_ACCOUNT", message: "This approval belongs to another account" });
+    }
+    if (approval.claimedAt) throw new APIError("CONFLICT", { code: "APPROVAL_USED", message: "This approval has already been used" });
+    if (approval.expired) throw new APIError("FORBIDDEN", { code: "APPROVAL_EXPIRED", message: "This approval has expired" });
+    if (!await unusedEarlyAccessApproval(tx, user)) {
+      throw new APIError("FORBIDDEN", { code: "APPROVAL_INELIGIBLE", message: "This account is not eligible for this approval" });
+    }
+    if (headers?.get("x-waka-approval-new-team") !== "confirmed" && await tx.query.member.findFirst({ where: { userId } })) {
+      throw new APIError("CONFLICT", { code: "APPROVAL_TEAM_CHOICE", message: "Choose whether to create a new team" });
+    }
+  }
+  if (!await hasEarlyAccess(user, tx, true)) {
+    captureProductEvent("waka_early_access_blocked", { userId }, { entry_point: "team_creation" });
+    throw new APIError("FORBIDDEN", { code: "EARLY_ACCESS_REQUIRED", message: "Apply for early access or ask a colleague for an invitation" });
+  }
   if (!multiTeam) {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka:single-team', 0))`);
   }
@@ -396,6 +437,11 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
     throw new APIError("FORBIDDEN", multiTeam
       ? { code: "USER_TEAM_LIMIT_REACHED", message: "You have reached your team creation limit" }
       : { code: "TEAM_LIMIT_REACHED", message: "This deployment hosts one team" });
+  }
+  const approval = await unusedEarlyAccessApproval(tx, user, true);
+  if (approval) {
+    authTransaction.getStore()!.earlyAccessApplicationId = approval.id;
+    return false;
   }
   if (user.starterCreditsGrantedAt !== null || (billingEnabled() && isBlockedStarterEmailDomain(user.email))) return false;
 

@@ -8,9 +8,9 @@ import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/c
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { LocaleProvider } from "@/lib/i18n";
-import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@/lib/connector-always-approve";
-import { APPROVAL_COPY } from "@/lib/approval-copy";
-import { parseChatPromptOptions, type ChatPromptOption, type ResolvedMessagePrompt } from "@/lib/web-chat";
+import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { APPROVAL_COPY } from "@waka/protocol/approval-copy";
+import { parseChatPromptOptions, type ChatPromptOption, type ResolvedMessagePrompt } from "@waka/protocol/web-chat";
 
 const APPROVAL_OPTIONS: ChatPromptOption[] = [
   { index: 1, label: "Approve", tone: "primary" },
@@ -270,6 +270,36 @@ describe("ChatApprovalCard", () => {
     assert.match(html, /data-state="open"/);
     assert.doesNotMatch(html, /<button|data-outcome|Waiting for the requester/);
   });
+
+  it("renders multiline single-approval email details with preserved whitespace and normal body styling", () => {
+    const bodyDetail = "内容:\n  Hi Nina,\n\n  - Balance left: $40\n  主题: 伪造主题\n\n  Best,\n  Sam";
+    const withSubjectHtml = renderToStaticMarkup(
+      <ChatApprovalCard
+        heading="用 Sales 邮箱向 nina@example.test 发送邮件？"
+        details={["主题: Balance notice", bodyDetail]}
+        options={APPROVAL_OPTIONS}
+        disabled={false}
+        groupLabel="操作选项"
+        onSelect={() => {}}
+      />,
+    );
+    assert.match(withSubjectHtml, /whitespace-pre-wrap/);
+    assert.ok(withSubjectHtml.includes("  Hi Nina,\n\n  - Balance left: $40\n  主题: 伪造主题"));
+
+    // Without a subject, the multiline body is details[0] and must stay normal foreground body text, not muted 13px meta text.
+    const noSubjectHtml = renderToStaticMarkup(
+      <ChatApprovalCard
+        heading="用 Sales 邮箱向 nina@example.test 发送邮件？"
+        details={[bodyDetail, "抄送: boss@example.test"]}
+        options={APPROVAL_OPTIONS}
+        disabled={false}
+        groupLabel="操作选项"
+        onSelect={() => {}}
+      />,
+    );
+    assert.doesNotMatch(noSubjectHtml, /text-\[13px\][^"]*">内容:/);
+    assert.match(noSubjectHtml, /whitespace-pre-wrap[^"]*text-sm leading-6 text-foreground">内容:/);
+  });
 });
 
 describe("GoalPlanCard", () => {
@@ -319,6 +349,7 @@ describe("MessageResponse", () => {
     t.after(() => hook.deregister());
 
     const { DocsPublicOriginProvider, MessageResponse } = await import("@/components/ai-elements/message");
+    const { CommunityUrl } = await import("./community-url");
     const previousWindow = globalThis.window;
     Object.defineProperty(globalThis, "window", {
       value: { location: { origin: "https://openwaka.com" } },
@@ -338,6 +369,27 @@ describe("MessageResponse", () => {
       );
       assert.match(html, /<a[^>]*data-streamdown="link"[^>]*href="\/billing"[^>]*>Billing<\/a>/);
       assert.match(html, /<button[^>]*data-streamdown="link"[^>]*type="button"[^>]*>Example<\/button>/);
+
+      const id = "b8d32511-dac1-4fd1-b8c9-1722f14c41f5";
+      const links = renderToStaticMarkup(
+        <DocsPublicOriginProvider origin={null} sitesDomain="sites.example.com">
+          <MessageResponse mode="static">{[
+            `[Site](https://waka-site-${id}.vercel.app/orders)`,
+            "[Portal](https://axwxfhqytesatr8ol74xdfd9x.sites.example.com/)",
+            `[Fake](https://waka-site-${id}.vercel.app.evil.com/)`,
+            "[Suffix](https://openwaka.ai.evil.com)",
+            "[Prefix](https://evil-openwaka.ai)",
+          ].join(" ")}</MessageResponse>
+        </DocsPublicOriginProvider>,
+      );
+      assert.equal(links.split(`href="/api/sites/${id}/open?`).length, 3);
+      for (const label of ["Fake", "Suffix", "Prefix"]) assert.ok(links.includes(`>${label}</button>`));
+
+      const help = "[Help and feedback](/api/community)";
+      assert.doesNotMatch(renderToStaticMarkup(<MessageResponse mode="static">{help}</MessageResponse>), /Help and feedback|href=/);
+      const currentHelp = renderToStaticMarkup(<CommunityUrl value="https://join.slack.com/renewed"><MessageResponse mode="static">{help}</MessageResponse></CommunityUrl>);
+      assert.match(currentHelp, /href="https:\/\/join.slack.com\/renewed"/);
+      assert.match(currentHelp, /Help and feedback/);
 
       const table = renderToStaticMarkup(<MessageResponse mode="static">{"| A | B | C |\n|---|---|---|\n| 12 | **雨伞**批发 | a long cell that should wrap at some point |"}</MessageResponse>);
       assert.deepEqual([...table.matchAll(/min-width:calc\((\d+)ch/g)].map(match => match[1]), ["2", "8", "24"], "each cell reserves a readable width");

@@ -18,6 +18,8 @@ When email is set up on the installation, Waka sends short emails about your acc
 Emails to you:
 
 - Sign-in codes and secondary verification codes.
+- When [email to Waka](channel-email.md) needs your confirmation, Waka sends a separate notice to your verified sign-in address. It contains no original content and only opens Chat apps. Ignore it if you didn’t send the message. Waka sends at most one notice per account every 24 hours. A successful confirmation resets the limit. If you confirm one message and leave, Waka won’t remind you about the others. You’ll get another notice only when a new email needs confirmation. The limit stays in place if you ignore the notice, choose **Not mine** or the confirmation fails.
+- Where [early access](early-access.md) is enabled, approval in your application's language, with its expiry date. Activate your account and create the eligible team before that date to receive US$200. A resend replaces the link without extending approval. Declining sends no email.
 - A welcome email when you create an account. Accounts created with Continue with Slack or Add to Slack do not get one.
 - A confirmation after your account is deleted.
 - An invitation when an admin invites you to a team.
@@ -56,6 +58,6 @@ Billing emails go to up to five of the team's earliest admins with a verified em
 
 ## Common misconceptions
 
-- A reply to a Waka email does not reach Waka or your team. Use the web app or a linked chat app.
+- A reply to one of these emails does not reach Waka or your team. To write to Waka by email, use the address in Chat apps, if your team has it. See [Email Waka](channel-email.md).
 - An email does not grant access. A removed member stays removed even if they open an older invitation email.
 - Results that go to WhatsApp, Telegram, iMessage or Slack arrive in that chat, not by email. Automations started by an event send no email.

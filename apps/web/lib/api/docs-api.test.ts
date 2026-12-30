@@ -80,7 +80,7 @@ test("public response hides internal metadata, requires consent and confines HTM
   assert.equal(docSnapshotParam(new URL(`https://waka.test?snapshot=${d.version.sourceSha256}`)), d.version.sourceSha256);
   const file = await docFileResponse({ blobs, docId: id, userId: null, mode: "inline", origin: "https://waka.test" });
   const csp = file.headers.get("content-security-policy")!;
-  assert.match(csp, /sandbox allow-downloads allow-scripts allow-popups/); assert.ok(csp.includes('script-src https://waka.test/docs-runtime/v1/ui.js https://waka.test/docs-runtime/v1/mermaid.min.js')); assert.doesNotMatch(csp, /unsafe-inline[^;]*script-src|script-src[^;]*unsafe-inline|allow-same-origin/); assert.match(csp, /connect-src 'none'/);
+  assert.match(csp, /sandbox allow-downloads allow-scripts allow-popups/); assert.ok(csp.includes('script-src https://waka.test/docs-runtime/v1/ui.js https://waka.test/docs-runtime/v1/mermaid.min.js https://waka.test/docs-runtime/v2/ui.js')); assert.doesNotMatch(csp, /unsafe-inline[^;]*script-src|script-src[^;]*unsafe-inline|allow-same-origin/); assert.match(csp, /connect-src 'none'/);
   assert.match(file.headers.get("content-disposition")!, /%27/);
   assert.doesNotMatch(csp, /allow-modals|doc-reader/);
   assert.equal(file.headers.get("content-length"), String(Buffer.byteLength(html)));
@@ -122,6 +122,7 @@ test("public response hides internal metadata, requires consent and confines HTM
   await assert.rejects(docAttachmentResponse({ blobs, docId: id, userId: null, name: "商品底表 (Q4).CSV" }), /not_found/);
   assert.equal(await docFailure(new Error("secret connection string")).text(), '{"error":"doc_unavailable"}');
   assert.equal(docFailure(new DocError("visibility_conflict")).status, 409);
+  assert.equal(docFailure(new DocError("render_timeout")).status, 422);
   for (const value of ["0", "-1", "1x", "1.5"]) assert.throws(() => docVersionParam(new URL(`https://waka.test?version=${value}`)), /invalid_doc/);
 });
 
@@ -140,8 +141,8 @@ test("the framed reader adds its script when the charset declaration spans stora
 test("an alias can load only the pinned scripts on the reader and publishing hosts", () => {
   const csp = docContentCsp("https://alias.test", "https://published.test");
   assert.deepEqual(csp.split("; ").find(part => part.startsWith("script-src "))?.split(" ").slice(1), [
-    "https://alias.test/docs-runtime/v1/ui.js", "https://alias.test/docs-runtime/v1/mermaid.min.js",
-    "https://published.test/docs-runtime/v1/ui.js", "https://published.test/docs-runtime/v1/mermaid.min.js",
+    "https://alias.test/docs-runtime/v1/ui.js", "https://alias.test/docs-runtime/v1/mermaid.min.js", "https://alias.test/docs-runtime/v2/ui.js",
+    "https://published.test/docs-runtime/v1/ui.js", "https://published.test/docs-runtime/v1/mermaid.min.js", "https://published.test/docs-runtime/v2/ui.js",
   ]);
 });
 
@@ -484,6 +485,23 @@ async function liveDoc(t: TestContext, visibility?: "specific") {
   await fill();
   return { blobs, actor, data, publish, fill, docId: first.doc.id, first };
 }
+
+test("only embedded pages advertise live data in the reader, including for earlier versions", async t => {
+  const { blobs, actor, docId, publish } = await liveDoc(t);
+  await publish("two", { docId, expectedVersion: 1 });
+  async function readerStatus(version?: number) {
+    const detail = await (await docDetailResponse(docId, actor.userId, version, blobs)).json();
+    return { kind: detail.kind, live: detail.live, format: detail.version.sourceFormat };
+  }
+  for (const version of [undefined, 1]) {
+    assert.deepEqual(await readerStatus(version), { kind: "site", live: true, format: "html" });
+  }
+  // Retain the same connections and rows. A site with sign-in reads them at its own address.
+  await db.update(tables.docVersion).set({ sourceFormat: "app" }).where(eq(tables.docVersion.docId, docId));
+  for (const version of [undefined, 1]) {
+    assert.deepEqual(await readerStatus(version), { kind: "site", live: false, format: "app" });
+  }
+});
 
 test("a live page shows its rows only inside the reader's frame, and never keeps a way out", async t => {
   const { blobs, actor, docId, publish, fill, first } = await liveDoc(t);

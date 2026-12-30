@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ReviewTooLong } from "../../lib/approval-copy";
+import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
-import { shownPart } from "../../lib/shown-part";
+import { shownPart } from "@waka/protocol/shown-part";
 import { askCard } from "./scheduled-ask-copy";
 
 const action = { actionId: "gmail.send_email", service: "gmail", operationType: "write", displayName: "Send email", inputSchema: { type: "object", properties: { to: {}, subject: {}, body: {} } } };

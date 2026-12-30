@@ -10,6 +10,8 @@ import { loginHref } from "@/lib/auth/post-auth-destination";
 import { templateCopy } from "@/lib/automation-template-copy";
 import { getAutomationTemplate, localizeAutomationTemplate } from "@/lib/automation-templates";
 import type { Locale } from "@/lib/locale";
+import { applicationRequired } from "@/lib/early-access-config";
+import { EntryLink } from "@/components/landing/entry-link";
 
 type Props = { params: Promise<{ locale: Locale; slug: string }>; searchParams: Promise<{ install?: string }> };
 
@@ -49,7 +51,8 @@ export default async function TemplatePage({ params, searchParams }: Props) {
           {orgId ? <MemberTemplates orgId={orgId} locale={locale} templateId={slug} /> : (
             <>
               <TemplateDetails item={item} locale={locale} gallery />
-              <a className={PRIMARY_BUTTON + " min-h-11 px-6"} href={next}>{copy.install}<ArrowRight size={18} aria-hidden /></a>
+              {applicationRequired() ? <EntryLink placement="hero" target={next} className={PRIMARY_BUTTON + " min-h-11 px-6"}>{copy.install}<ArrowRight size={18} aria-hidden /></EntryLink>
+                : <a className={PRIMARY_BUTTON + " min-h-11 px-6"} href={next}>{copy.install}<ArrowRight size={18} aria-hidden /></a>}
             </>
           )}
         </div>

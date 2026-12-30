@@ -64,7 +64,7 @@ describe("whatsapp binding", () => {
     const waUserId = `1555${Date.now()}`;
     const { code, expiresAt } = await startWhatsappBinding(shop.memberId);
     assert.ok(expiresAt.getTime() > Date.now());
-    assert.deepEqual(await whatsappBindingView(shop.memberId, TEAM), { linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: expiresAt });
+    assert.deepEqual(await whatsappBindingView(shop.memberId, TEAM), { linked: false, aiChatAvailable: null, country: null, linkedAt: null, pendingUntil: expiresAt });
     const stored = await db.query.whatsappBinding.findFirst({ where: { memberId: shop.memberId } }).then(requireRow);
     assert.notEqual(stored.codeHash, code);
 
@@ -127,7 +127,7 @@ describe("whatsapp binding", () => {
     const two = await startWhatsappBinding(second.memberId);
     await consumeWhatsappBindCode({ codeHash: hashWhatsappBindCode(two.code), waUserId, teamNumber: TEAM });
     await resolveWhatsappMove(waUserId, TEAM, "confirm");
-    assert.deepEqual(await whatsappBindingView(first.memberId, TEAM), { linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: pending.expiresAt });
+    assert.deepEqual(await whatsappBindingView(first.memberId, TEAM), { linked: false, aiChatAvailable: null, country: null, linkedAt: null, pendingUntil: pending.expiresAt });
   });
 
   it("stops guesses at both rolling failure budgets and releases them after expiry", async () => {

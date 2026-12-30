@@ -7,7 +7,9 @@ import type { ActivitySource } from "@/lib/activity";
 import {
   docRequestUrl,
   fetchActivityHistory,
+  fetchActivityRequests,
   fetchBrowserSignIns,
+  fetchDevices,
   fetchDocRequest,
   fetchEventDestinations,
   fetchEventHandlers,
@@ -30,9 +32,9 @@ import {
   fetchOrgSkills,
 } from "@/lib/api/real-client";
 import type { UsageRange } from "@/lib/billing-model";
-import type { DocRequestNames, DocRequestState } from "@/lib/doc-access-copy";
+import type { DocRequestNames, DocRequestState } from "@waka/protocol/doc-access-copy";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
-import type { DocAccessRequest } from "@/lib/web-chat";
+import type { DocAccessRequest } from "@waka/protocol/web-chat";
 
 /**
  * Client-side SWR cache for workbench pages. Show the last data immediately while refreshing it in the background.
@@ -90,6 +92,8 @@ export const orgResources = {
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
+  /** Where the signed-in person is signed in, in any team. */
+  devices: api("/api/me/devices", fetchDevices),
   activity: (orgId: string) => api(`${base(orgId)}/activity`, async () => {
     const reply = await fetchOrgActivity(orgId);
     // Counted in the menu of every page, like the goals below.
@@ -100,7 +104,15 @@ export const orgResources = {
       const reply = await fetchActivityHistory(orgId, source, before);
       return reply.status === 200 && !reply.body.items ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
     }),
+  activityRequests: (orgId: string) =>
+    api(`${base(orgId)}/activity/requests`, async () => {
+      const reply = await fetchActivityRequests(orgId);
+      return reply.status === 200 && (!Array.isArray(reply.body.received) || !Array.isArray(reply.body.sent))
+        ? { status: 0, body: { error: "NETWORK_ERROR" } }
+        : reply;
+    }),
   eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
+  eventTeams: (orgId: string) => api(`${base(orgId)}/event-triggers?view=teams`, () => fetchEventDestinations(orgId, "teams")),
   eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),
   goals: (orgId: string) => api(`${base(orgId)}/goals`, async () => {
     const reply = await fetchOrgGoals(orgId);

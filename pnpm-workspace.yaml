@@ -15,6 +15,8 @@ overrides:
   '@vercel/cli-config@0.3.1>zod': 4.6.7
   # Keep DOMPurify on a patched 3.x release (GHSA-hrxw-jjj6-2g2j) in mermaid and posthog-js.
   'dompurify@3': ^3.5.0
+  # Keep domutils on a patched 4.x release (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) in html-to-text's htmlparser2 tree.
+  'domutils@3': ^4.1.0
 
 allowBuilds:
   sharp: false
@@ -37,11 +39,12 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/provider-utils@5.0.93'
   - '@ai-sdk/provider@4.0.41'
   - '@ai-sdk/react@4.0.203'
-  - ai@7.1.7
-  - eve@1.24.0
+  - ai@7.1.20
+  - eve@1.31.0
 
 patchedDependencies:
-  '@chat-adapter/whatsapp@4.45.0': patches/@chat-adapter__whatsapp@4.45.0.patch
-  eve@1.24.0: patches/eve@1.24.0.patch
+  '@chat-adapter/whatsapp@4.49.0': patches/@chat-adapter__whatsapp@4.49.0.patch
+  eve@1.31.0: patches/eve@1.31.0.patch
+  micromark-extension-gfm-autolink-literal@2.1.0: patches/micromark-extension-gfm-autolink-literal@2.1.0.patch
 
 pnpmfile: pnpmfile.cjs

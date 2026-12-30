@@ -1,11 +1,11 @@
 import { chunkPlainText, slackPreviewMrkdwn } from "./slack-markdown";
 import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { rowCells, shownPart } from "../../lib/shown-part";
+import { rowCells, shownPart } from "@waka/protocol/shown-part";
 import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
-import { splitDetails } from "../../lib/approval-details";
-import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
+import { splitDetails } from "@waka/protocol/approval-details";
+import { batchRows, whatsappBatchText } from "@waka/protocol/batch-selection";
 import {
   APPROVAL_COPY,
   approvalWaitingStatus,
@@ -13,9 +13,9 @@ import {
   numberedApprovalText,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
-} from "../../lib/approval-copy";
+} from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
-import { splitScript } from "../../lib/script-approval";
+import { splitScript } from "@waka/protocol/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
@@ -61,6 +61,7 @@ export async function settledAlwaysApprove(ctx: {
 }
 
 export type PendingApprovalRecord = {
+  superseded?: boolean;
   alwaysApproved?: boolean;
   kind?: "approval" | "budget";
   interactionId: string;
@@ -463,18 +464,28 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
   const offer = dm ? undefined : offeredBudget(prompt);
   const always = single && offeredAlwaysApprove(prompt);
   const script = dm ? null : splitScript(prompt);
-  const lines = dm ? prompt.split("\n") : (script?.text ?? prompt).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (lines.length < 2 && !structured) return localized;
+  const rawLines = dm
+    ? prompt.split("\n")
+    : (script?.text ?? prompt).split(/\r?\n/).map((line) => line.trimEnd());
+  if (!dm) {
+    while (rawLines.length && !rawLines[0]!.trim()) rawLines.shift();
+    while (rawLines.length && !rawLines.at(-1)!.trim()) rawLines.pop();
+  }
+  const lines = dm ? rawLines : rawLines.filter((line, i, all) => line.trim() || (i > 0 && all[i - 1]!.trim()));
+  if (lines.filter((line) => line.trim()).length < 2 && !structured) return localized;
 
-  const [heading, ...detailLines] = lines;
+  const heading = dm ? lines[0] : lines[0]?.trim();
+  const detailLines = lines.slice(1);
+  if (!dm) while (detailLines.length && !detailLines[0]!.trim()) detailLines.shift();
+  const allLines = heading !== undefined ? [heading, ...detailLines] : detailLines;
   // Keep long recipient lists visible below Slack's short container title. The title is plain text and cannot show a channel tag.
   const shortHeading = (heading?.length ?? 0) <= 140 && !(dm && SLACK_CHANNEL_TAG_RE.test(heading ?? ""));
   const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação", de: "Anfrage prüfen" }[locale];
-  const details = (shortHeading ? detailLines : lines).join("\n");
+  const details = (shortHeading ? detailLines : allLines).join("\n");
   const detailBlocks: SlackBlock[] = !details ? [] : dm
-    ? [{ type: "section", text: { type: "mrkdwn", verbatim: true, text: truncateSlackMrkdwn(slackDmPreview(shortHeading ? detailLines : lines, shortHeading ? 1 : 2), 2900) } }]
+    ? [{ type: "section", text: { type: "mrkdwn", verbatim: true, text: truncateSlackMrkdwn(slackDmPreview(shortHeading ? detailLines : allLines, shortHeading ? 1 : 2), 2900) } }]
     : structured
-      ? slackReviewBlocks(shortHeading ? detailLines : lines)
+      ? slackReviewBlocks(shortHeading ? detailLines : allLines)
       : [{ type: "section", text: { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) } }];
   if (script) detailBlocks.push(...chunkPlainText(script.source).map((text) => ({
     type: "rich_text", elements: [{ type: "rich_text_preformatted", elements: [{ type: "text", text }] }],
@@ -512,6 +523,7 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
 export function localizeSlackApprovalCard(
   card: {
     readonly answeredBy?: string;
+    readonly superseded?: boolean;
     readonly alwaysApproved?: boolean;
     readonly requester?: string;
     readonly interaction: {
@@ -540,7 +552,7 @@ export function localizeSlackApprovalCard(
   const structured = tool === "integration_connect" || dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || (Object.hasOwn(REVIEWED_CHANGES, tool ?? "") && !scheduledTask) || hasConsentSection(prompt) || splitScript(prompt) !== null;
   const open = card.interaction.status === "open" && card.interaction.answer === undefined;
   // A prompt with details explains the call in full. Only a one-line prompt still needs Eve's raw arguments.
-  if (kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
+  if (!card.superseded && kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
     return open ? { ...parts, controls: { ...parts.controls,
       blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind, card.requester) as SlackBlock[] } } : parts;
   }
@@ -563,7 +575,7 @@ export function localizeSlackApprovalCard(
     ...parts,
     controls: localizeSlackSettledControls(
       kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt,
-      effectiveSlackOutcome(card.interaction.outcome, card.interaction.answer),
+      card.superseded ? "superseded-by-message" : effectiveSlackOutcome(card.interaction.outcome, card.interaction.answer),
       locale,
       card.answeredBy,
       dm,
@@ -663,7 +675,7 @@ export function wrapChatSdkCommitted<
 >(
   defaultCommitted: (event: unknown, ctx: TCtx) => Promise<void>,
   actionPrefix: string,
-  renderApprovalPayload: (localized: ReturnType<typeof buildLocalizedChatSdkApproval>) => unknown,
+  renderApprovalPayload: (localized: ReturnType<typeof buildLocalizedChatSdkApproval>, ctx: TCtx, pending: PendingApprovalRecord) => unknown,
   onPosted?: (ctx: TCtx, interactionId: string) => Promise<void> | void,
 ): (event: unknown, ctx: TCtx) => Promise<void> {
   return async (event: unknown, ctx: TCtx) => {
@@ -689,7 +701,7 @@ export function wrapChatSdkCommitted<
                 actionPrefix,
                 pending.locale,
               );
-              const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest) as { id?: string } | undefined;
+              const posted = await postFn.call(target, await renderApprovalPayload(localized, ctx, pending), ...rest) as { id?: string } | undefined;
               if (pending.details && posted?.id) {
                 pending.shownAt = Date.now();
                 long = { messageId: posted.id, prompt: pending.prompt };

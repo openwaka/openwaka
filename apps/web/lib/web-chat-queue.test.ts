@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { UIMessage } from "ai";
-import { alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers } from "./web-chat-queue";
+import { activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers } from "./web-chat-queue";
 
 const first = { id: "1", text: "first", files: [], createdAt: 1 };
 const second = { ...first, id: "2", text: "second" };
@@ -40,6 +40,17 @@ test("optimistic steers keep attachments and never duplicate SDK or history mess
   assert.equal(withSteers(visible, [steer]), visible);
 });
 
+test("a queued message keeps its model and its run, and what only an immediate send carries joins them", () => {
+  assert.equal("metadata" in queuedUser(first), false);
+  assert.deepEqual(queuedUser({ ...first, modelTier: "smart" }), {
+    id: "1", role: "user", parts: [{ type: "text", text: "first" }], metadata: { modelTier: "smart" },
+  });
+  const both = { ...first, run: "run-1", modelTier: "smart" } as const;
+  assert.deepEqual(queuedUser(both).metadata, { run: "run-1", modelTier: "smart" });
+  assert.deepEqual(queuedUser(both, { open: "card" }).metadata, { run: "run-1", modelTier: "smart", open: "card" });
+  assert.equal(nextQueued([both], { busy: false, pending: false, paused: false, activePromptId: null })?.modelTier, "smart");
+});
+
 test("long paste counts CRLF lines once, avoids duplicate names and restores selected text inline", async () => {
   const text = "x".repeat(2000);
   assert.equal(longPasteFile(text.slice(1), []), undefined);
@@ -52,4 +63,14 @@ test("long paste counts CRLF lines once, avoids duplicate names and restores sel
   const paste = { text, draft: "a-b", start: 1, end: 2 };
   assert.deepEqual(restorePaste("a-b", paste, 3), { value: "a" + text + "b", caret: 2001 });
   assert.equal(restorePaste("new", paste, 3).value, "new" + text);
+});
+
+test("a cut stream after a finished acknowledgment still has a pending step", () => {
+  const message: UIMessage = { id: "answer", role: "assistant", parts: [
+    { type: "text", state: "done", text: "I’ll check." },
+    { type: "data-task", id: "progress", data: { status: "in_progress", title: "Reading a file…" } },
+  ] };
+  assert.equal(activeProgress(message), "Reading a file…");
+  message.parts[1] = { type: "data-task", id: "progress", data: { status: "complete", title: "" } };
+  assert.equal(activeProgress(message), undefined);
 });

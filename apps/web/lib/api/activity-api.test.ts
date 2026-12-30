@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { activitySince, changeGoal, db, pruneActivityItems, sealChannelSecret, setGoalApproval, settleWaitingApproval, startGoal, tables, webConversationThreadId, type GoalActor, type ScheduledTaskOutcome } from "@waka/db";
-import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { activitySince, changeGoal, db, DOC_REQUEST_SENT_PREFIX, pruneActivityItems, publishDoc, sealChannelSecret, setGoalApproval, settleWaitingApproval, startGoal, tables, webConversationThreadId, type GoalActor, type ScheduledTaskOutcome } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
 import { GET, PATCH } from "../../app/api/orgs/[orgId]/activity/route";
 import { GET as HISTORY } from "../../app/api/orgs/[orgId]/activity/history/route";
-import type { ActivityChange, ActivityFeed, ActivityItem, ActivityPage } from "../activity";
+import { GET as REQUESTS } from "../../app/api/orgs/[orgId]/activity/requests/route";
+import type { ActivityChange, ActivityFeed, ActivityItem, ActivityPage, ActivityRequests } from "../activity";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { clearWaitingApprovals, saveWaitingApproval, type WaitingApproval } from "../waiting-approvals";
+import { claimDocRequest, decideDocRequest, recordSentDocRequest } from "./doc-access-requests";
 import { resolveMeContext } from "./me-context";
 
 after(() => db.$client.end());
@@ -266,7 +268,7 @@ test("the history has cards and runs in one order, without a gap or a repeat bet
   const { id: taskId } = await w.task("Report", []);
   await db.insert(tables.reminderOccurrence).values(Array.from({ length: 40 }, (_, i) => ({ reminderId: taskId, scheduledAt: new Date(at.getTime() - i * 1000), executedAt: i < 30 ? at : new Date(at.getTime() - i * 1000), status: "executed" as const })));
   for (let i = 0; i < 40; i++) {
-    const card = await w.card({ channel: i % 2 ? "web" : "slack" });
+    const card = await w.card(i % 4 === 1 ? { channel: "email", url: "/approvals/" + randomUUID() } : { channel: i % 2 ? "web" : "slack" });
     await settleWaitingApproval(card.sessionId, card.interactionId, "approved", i < 30 ? at : new Date(at.getTime() - i * 1000 - 500));
   }
   const walk = async (query: string) => {
@@ -286,10 +288,10 @@ test("the history has cards and runs in one order, without a gap or a repeat bet
   // Seeing a run moves it from one source to the other, and not in the list.
   await w.change(all.find(item => item.kind === "run")!.id, "seen");
   assert.deepEqual((await walk("")).flat().map(key), all.map(key));
-  for (const [source, count] of [["task", 40], ["slack", 20], ["web", 20], ["goal", 0]] as const) {
+  for (const [source, count] of [["task", 40], ["slack", 20], ["web", 10], ["email", 10], ["goal", 0]] as const) {
     assert.deepEqual((await walk("source=" + source)).flat().map(item => item.source), Array(count).fill(source));
   }
-  for (const query of ["source=email", "before=yesterday", "before=2026-01-01T00:00:00.000Z"]) assert.equal((await w.page(query)).status, 400);
+  for (const query of ["source=unknown", "before=yesterday", "before=2026-01-01T00:00:00.000Z"]) assert.equal((await w.page(query)).status, 400);
 });
 
 test("only recent results are new, one without anything to say never is, and nothing older than 12 months is listed", async t => {
@@ -418,4 +420,67 @@ test("the menu shows Activity only while the flag is on, and only to pages that 
   process.env.WAKA_FLAG_ACTIVITY = w.orgId;
   assert.equal((await me("?activity=1")).activity, true);
   assert.equal((await me()).activity, undefined);
+});
+
+test("activity feed reports openRequests and the requests route enforces org membership", async t => {
+  const w = await workspace(t);
+  const mia = await makeTestUser();
+  await makeTestMember(w.orgId, mia);
+  const outsiderOrg = await makeTestOrg();
+  const outsider = await makeTestUser();
+  await makeTestMember(outsiderOrg, outsider);
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, DOC_REQUEST_SENT_PREFIX + mia));
+    await dropTestOrgs([outsiderOrg]);
+    await dropTestUsers([mia, outsider]);
+  });
+
+  const html = Buffer.from("<!doctype html><html><head><title>T</title></head><body>Doc</body></html>");
+  const { doc } = await publishDoc({
+    actor: { organizationId: w.orgId, userId: w.ada }, blobs: new MemoryBlobStore(), title: "Roadmap",
+    source: html, bytes: html, assets: [], sourceFormat: "html", visibility: "specific",
+  });
+  const miaMemberId = `m-${w.orgId}-${mia}`;
+  await recordSentDocRequest(mia, doc.id);
+  await claimDocRequest({ docId: doc.id, memberId: miaMemberId });
+
+  const params = { params: Promise.resolve({ orgId: w.orgId }) };
+  const readRequests = async () => {
+    const res = await REQUESTS(new Request("http://localhost"), params);
+    return { status: res.status, body: await res.json() as ActivityRequests };
+  };
+
+  // Ada (creator) has openRequests === 1 and sees the received request.
+  assert.equal((await w.read()).body.openRequests, 1);
+  const adaReq = await readRequests();
+  assert.equal(adaReq.status, 200);
+  assert.equal(adaReq.body.received.length, 1);
+  assert.equal(adaReq.body.received[0]!.state, "open");
+  assert.equal(adaReq.body.received[0]!.title, "Roadmap");
+  assert.deepEqual(adaReq.body.sent, []);
+
+  // Mia (regular member requester) has openRequests === 0 and sees the neutral sent request.
+  w.as(mia);
+  assert.equal((await w.read()).body.openRequests, 0);
+  const miaReq = await readRequests();
+  assert.equal(miaReq.status, 200);
+  assert.deepEqual(miaReq.body.received, []);
+  assert.equal(miaReq.body.sent.length, 1);
+  assert.equal(miaReq.body.sent[0]!.state, "sent");
+  assert.equal(miaReq.body.sent[0]!.title, null);
+
+  // Outsider gets 404, unauthenticated gets 401.
+  w.as(outsider);
+  assert.equal((await readRequests()).status, 404);
+  w.as(null);
+  assert.equal((await readRequests()).status, 401);
+
+  // Once Ada decides, openRequests drops to 0 and Mia sees allowed + real title.
+  w.as(w.ada);
+  await decideDocRequest({ organizationId: w.orgId, userId: w.ada }, { docId: doc.id, memberId: miaMemberId }, "allow", "web");
+  assert.equal((await w.read()).body.openRequests, 0);
+  w.as(mia);
+  const miaAfter = await readRequests();
+  assert.equal(miaAfter.body.sent[0]!.state, "allowed");
+  assert.equal(miaAfter.body.sent[0]!.title, "Roadmap");
 });

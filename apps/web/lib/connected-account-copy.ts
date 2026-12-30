@@ -1,8 +1,8 @@
+import type { AccountKind } from "@waka/protocol/web-chat";
 import type { Locale } from "./locale";
 
 /** What admins read when someone connects an ad or social account for the team, in web chat, Slack and email. */
 
-export type AccountKind = "ads" | "social";
 export const isAccountKind = (value: unknown): value is AccountKind => value === "ads" || value === "social";
 
 type Connected = { member: string; service: string; account: string; /** The account was already the team's: only the sign-in is new. */ again: boolean };

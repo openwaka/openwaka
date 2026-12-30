@@ -28,6 +28,8 @@ export const slackWebhookContext = new AsyncLocalStorage<{
   isDirectMessage?: boolean;
   /** An outside person's question, answered once an admin turned on outside access. */
   waitingQuestion?: boolean;
+  /** Thread-level lock claimed by this external unmentioned follow-up message. */
+  externalFollowClaim?: { connectionId: string; channelId: string; threadTs: string; runId: string };
 }>();
 
 type Payload = {
@@ -47,7 +49,7 @@ type Payload = {
   user?: { id?: string };
   authorizations?: { is_bot?: boolean; team_id?: string }[];
   event_time?: number;
-  event?: { action_token?: string; ts?: string; type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
+  event?: { files?: unknown[]; action_token?: string; ts?: string; type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
 };
 
 export function slackWebhookPayload(body: string, contentType: string | null) {
@@ -373,7 +375,8 @@ export async function requestSlack(
         // Eve otherwise waits for Retry-After and retries, delaying the reply.
         if (response.status !== 429) return response;
         await response.body?.cancel();
-        return Response.json({ ok: false, error: "ratelimited" });
+        const retryAfterMs = parseRetryAfterMs(response);
+        return Response.json({ ok: false, error: "ratelimited", ...(retryAfterMs && { retryAfterSeconds: Math.ceil(retryAfterMs / 1000) }) });
       },
     },
   });

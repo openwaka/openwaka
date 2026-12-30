@@ -32,7 +32,31 @@ export default defineEval<typeof config>({
         const expected = laterClick ?? decision;
         f.check(settlements.length === 1 && (expected ? answers.includes('"' + expected + '"') : !/"(approve|deny)"/.test(answers)), title + " decision");
         f.check((await f.reminders()).length, title + " actual writes", expected === "approve" ? 1 : 0);
+        // Without a decision model an ambiguous follow-up can leave a fresh proposal.
+        // Decline it explicitly so no renderer or authorization leaks into the next case.
+        if (session.pendingInteractions.length) {
+          f.check(!expected && session.pendingInteractions.length === 1 &&
+            session.pendingInteractions[0].interactionId !== settlements[0]?.data.interactionId, title + " fresh review only");
+          await f.message("Deny", { channel, thread: root });
+          await bounded(session.nextTurn(), "decline renewed proposal", f.signal, 12_000);
+          f.check(!session.pendingInteractions.length && !(await f.reminders()).length, title + " declined without writes");
+        }
         await f.sql('DELETE FROM reminder WHERE "organizationId"=$1', f.org);
+      }
+      for (const channel of [f.rooms.room, f.rooms.dm]) {
+        for (const decision of ["approve", "deny"] as const) {
+          const task = schedule();
+          if (channel === f.rooms.dm) task.input.visibility = "personal";
+          const { session, cards } = await f.pending([task], { channel });
+          await f.click(cards[0], decision);
+          const reply = await bounded(session.nextTurn(), "button decision", f.signal, 12_000);
+          const settled = reply.events.filter(e => e.type === "interaction.settled");
+          const outcome = decision === "approve" ? "accepted" : "declined";
+          const label = (channel === f.rooms.dm ? "DM" : "channel") + " button " + decision;
+          f.check(settled.length === 1 && settled[0].data.outcome === outcome && !session.pendingInteractions.length, label);
+          f.check((await f.reminders()).length, label + " actual writes", decision === "approve" ? 1 : 0);
+          await f.sql('DELETE FROM reminder WHERE "organizationId"=$1', f.org);
+        }
       }
       const { trackOpenedInteraction, resolveTypedApprovalInput } = await import("../../agent/lib/approval-ux");
       for (const kind of ["question", "sign-in"]) {

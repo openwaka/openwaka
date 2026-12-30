@@ -1,14 +1,14 @@
 ---
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
-summary: Quando a Waka escreve no Slack sem ser chamada, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
+summary: Quando a Waka escreve no Slack ou no Teams sem ser chamada, como admins pausam ou ativam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
 ---
 
 ## O que faz
 
 Estas três funções são independentes das [respostas sem @menção](channel-slack.md). A cobertura de ausências tem prioridade.
 
-- **Heartbeat** procura trabalho parado: uma automação da equipe por horário que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. A Waka diz o que está parado e oferece um próximo passo.
+- **Heartbeat** procura trabalho parado: uma automação da equipe por horário que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. Antes de escrever, a Waka pesquisa o que puder, como um fato que falta na web, e diz o que encontrou.
 - **Descoberta de rotinas** (Workflow Discovery) procura trabalho que as pessoas repetem à mão, como um relatório que alguém escreve toda sexta-feira. A Waka conta a essa pessoa o que notou e se oferece para assumir.
 - **Cobertura de ausências** responde a uma pergunta factual na thread quando o colega mencionado está ausente. Fica desativada até um admin ativá-la.
 
@@ -16,11 +16,11 @@ A maioria das verificações termina em silêncio. A Waka só escreve quando enc
 
 ## Disponibilidade e pré-requisitos
 
-As três precisam de um [workspace do Slack conectado](channel-slack.md) e usam os créditos da equipe, mesmo quando a verificação termina em silêncio. Quando os créditos acabam, elas param até haver créditos de novo.
+O Heartbeat e a Descoberta de rotinas funcionam no [Slack](channel-slack.md) e no [Teams](channel-teams.md); a cobertura, só no Slack. As três usam os créditos da equipe, mesmo quando a verificação termina em silêncio. Quando os créditos acabam, elas param até haver créditos de novo.
 
-Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, ficam desativadas até um admin ativar cada uma. Conectar o Slack não as inicia. Toda a equipe pode vê-las. Só admins podem ativá-las, pausá-las, retomá-las ou ativar a cobertura.
+Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, começam de formas diferentes. O Heartbeat fica ativo em toda equipe com Slack ou Teams até um admin pausá-lo. A Descoberta de rotinas fica desativada até um admin ativá-la. Toda a equipe pode vê-las. Só admins podem ativá-las, pausá-las, retomá-las ou ativar a cobertura.
 
-A Waka lê as automações da equipe por horário, os Docs da equipe e os canais públicos em que entrou. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
+A Waka lê as automações da equipe por horário, os Docs da equipe e os canais públicos internos do Slack em que entrou. No Teams, cada verificação fica em uma única equipe do Teams: lê os canais padrão dela e escreve só lá ou para membros dela. A próxima vai para outra equipe em que alguém escreveu. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita. Quando o Slack limita a leitura, as verificações podem usar [mensagens salvas](data-and-privacy.md), incluindo respostas novas em tópicos antigos. Mensagens anteriores podem ficar de fora.
 
 ## Como usar
 
@@ -31,11 +31,11 @@ A Waka lê as automações da equipe por horário, os Docs da equipe e os canais
 5. Ter cobertura: use um status do Slack que mostre sua ausência, como “Férias”, “Fora do escritório” ou 🌴. Quando um colega mencionar você em um canal, a Waka pode responder na thread. A resposta diz que é em seu lugar, traz o link da fonte e avisa que a Waka não pode aprovar nem decidir nada por você.
 6. Voltar: remova o status. Depois da sua próxima mensagem em um canal em que a Waka está, ela envia uma DM com links de até cinco threads que respondeu nos últimos 30 dias.
 
-Quando as verificações acontecem, no fuso horário da equipe:
+Quando as verificações acontecem, no fuso horário da equipe ou, se não houver um definido, no de quem conectou o Slack ou o Teams:
 
 - O Heartbeat faz verificações de segunda a sexta, por volta das 9h e das 15h. Ele pula a verificação se ninguém escreveu desde a anterior.
 - A Descoberta de rotinas roda pela primeira vez em até cerca de dois dias úteis depois de ativada. A cada oferta, ela espera mais: 5, 10 e depois 20 dias úteis.
-- Nas duas rotinas, a Waka pula a verificação se o atraso passar de uma hora.
+- A Waka pula verificações com mais de uma hora de atraso. Se não estiver em nenhum canal público, também pula a verificação, exceto no caso do Heartbeat quando há automações da equipe. Verificações puladas não gastam créditos.
 
 Quando a equipe fica sem atividade:
 
@@ -44,8 +44,9 @@ Quando a equipe fica sem atividade:
 
 ## Limites
 
-- Uma verificação envia no máximo uma mensagem em canal e cinco DMs. Cada DM trata só do trabalho da própria pessoa.
-- As Rotinas do sistema nunca leem canais privados, DMs, canais compartilhados com outras empresas, automações pessoais, arquivos privados ou memória pessoal.
+- Uma verificação envia no máximo uma mensagem em canal e cinco DMs. Cada DM trata só do trabalho da própria pessoa. Um canal recebe no máximo uma mensagem por dia dessas verificações. Quando a mensagem trata de algo que as pessoas escreveram, a Waka responde naquela thread.
+- O Heartbeat pode pesquisar na web, abrir páginas públicas e conferir se um domínio está registrado. Os termos de busca vão para um serviço de pesquisa. A Waka tem instruções para não incluir clientes, pessoas, projetos internos nem números. Um nome que vocês pensam em usar publicamente pode ser pesquisado sozinho. A Waka só abre páginas dos resultados de busca ou citadas nas suas mensagens e nos seus Docs.
+- As Rotinas do sistema nunca leem canais privados, DMs, canais com convidados ou outras empresas, canais do Teams com `follow-ups off`, automações pessoais, arquivos privados ou memória pessoal.
 - A Waka não cria automações, não edita Docs nem altera outros apps durante uma verificação ou resposta de cobertura. Se o trabalho termina em algo sensível, como e-mails a clientes ou pagamentos, ela oferece um rascunho para uma pessoa revisar.
 - A cobertura só responde com fatos encontrados em Docs da equipe ou mensagens de canais. Ela fica em silêncio diante de aprovações, decisões, opiniões, promessas e assuntos confidenciais, e quando não encontra uma fonte.
 - A cobertura responde uma vez por thread, e só se a mensagem mencionar um colega ausente e mais ninguém. Não funciona em DMs, DMs em grupo nem em canais com convidados ou outras empresas. Se o colega ausente já respondeu, a Waka não interfere.
@@ -53,7 +54,7 @@ Quando a equipe fica sem atividade:
 
 ## Equívocos comuns
 
-- “A Waka está quieta, então deve estar com defeito.” O silêncio é o resultado normal. "Rotinas do sistema" mostra a próxima verificação.
+- “A Waka está quieta, então deve estar com defeito.” O silêncio é o resultado normal. "Rotinas do sistema" mostra a próxima verificação. Se ali disser que a Waka não entrou em nenhum canal público do Slack, um admin pode usar "Adicionar a canais".
 - “As Rotinas do sistema são minhas automações.” Não. Você não pode mudar o horário nem as instruções delas. Para um relatório fixo, crie uma [automação](scheduled-tasks.md).
 - “A Waka pode aprovar algo enquanto um gestor está fora.” Não. Ela só repete o que a equipe já registrou.
 - “Pausar as rotinas também desativa a cobertura.” Não. A cobertura tem um controle próprio em "Membros".

@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, it } from "node:test";
 import type { TestContext } from "node:test";
 import { OomolProjectClient } from "@waka/connector-client";
-import { createEventTrigger, db, eveMemoryObjectKey, tables, webConversationThreadId, webThreadId, withDeletionLock } from "@waka/db";
-import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka/db/testing";
+import { createEventTrigger, db, eveMemoryObjectKey, retryPrivateStorageCleanup, tables, webConversationThreadId, webThreadId, withDeletionLock } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore, seedWebConversation, webConversation } from "@waka/db/testing";
 import { hashPassword } from "better-auth/crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 
@@ -103,6 +103,11 @@ function captureNotices(t: TestContext): string[] {
   return sent;
 }
 
+async function pendingStorageCleanup(...targets: string[]) {
+  const rows = await db.query.chatStateCache.findMany({ where: { keyPrefix: "openwaka:private-storage-cleanup" } });
+  return rows.filter(({ value }) => targets.some((target) => value.includes(JSON.stringify(target))));
+}
+
 async function watchSubscription(t: TestContext, organizationId: string, createdByUserId: string) {
   const id = randomUUID();
   await db.insert(tables.eventSource).values({ organizationId, createdByUserId, name: "Support", kind: "app",
@@ -141,7 +146,7 @@ describe("self-service account and team deletion", () => {
     });
     void createMemoryScope;
     for (const slot of ["organization", "personal", "channel", "task"] as const) {
-      const eveNs = conversationNamespace({ appRoot: "/any/build/path", node: "__root__", slot });
+      const eveNs = conversationNamespace({ appRoot: "/any/build/path", node: "inline:web", slot });
       const fromDb = eveMemoryObjectKey(slot, ["org_1", "m_1"], process.env);
       const fromExplicitNs = eveMemoryObjectKey(slot, ["org_1", "m_1"], process.env, eveNs);
       assert.equal(fromDb, fromExplicitNs, `Namespace mismatch for slot ${slot}`);
@@ -197,6 +202,7 @@ describe("self-service account and team deletion", () => {
     const notices = captureNotices(t);
     const site = await testSite(t, orgId, userId);
     await site.publish();
+    process.env.RESEND_API_KEY = "re_test"; // The Site fixture publishes without email.
     const verifyRemoval = await watchSubscription(t, orgId, userId);
     const delRes = await deleteMe(req("http://localhost/api/me", "solo", "DELETE", {
       code,
@@ -248,6 +254,11 @@ describe("self-service account and team deletion", () => {
       chatType: "p2p",
       threadRootId: regMemberId,
     }).returning();
+    const job = randomUUID().replaceAll("-", "").slice(0, 24);
+    const jobChat = await seedWebConversation(orgId, regMemberId, job);
+    const [jobTask] = await db.insert(tables.reminder).values({ organizationId: orgId, createdByUserId: memberUserId, title: "Job task", instruction: "Run it",
+      kind: "once", localStart: new Date(), timeZone: "UTC", visibility: "personal", chatId: jobChat.id }).returning();
+    const jobMemory = eveMemoryObjectKey("task", [orgId, jobTask!.id, "personal", "web", "direct", jobChat.id]);
     const [groupSlack] = await db.insert(tables.chat).values({
       organizationId: orgId,
       platform: "slack",
@@ -301,6 +312,7 @@ describe("self-service account and team deletion", () => {
     });
 
     const store = new MemoryBlobStore();
+    const uploadPrefix = `${orgId}/uploads/${memberUserId}/`;
     const objects = store.objects();
     const sharedFile = `${orgId}/chat-files/${p2pWeb!.id}/hash/report.txt`;
     await objects.put(sharedFile, Buffer.from("report"), { contentType: "text/plain" });
@@ -308,11 +320,12 @@ describe("self-service account and team deletion", () => {
     const contextPath = `${orgId}/member/${memberUserId}/profile/context.md`;
     await objects.put(contextPath, Buffer.from("Private notes"), { contentType: "text/markdown" });
     await objects.put(`${orgId}/member/${memberUserId}/mine.pdf`, Buffer.from("pdf"), { contentType: "application/pdf" });
-    await objects.put(`${orgId}/uploads/${memberUserId}/${randomUUID()}/0`, Buffer.from("part"), { contentType: "application/octet-stream" });
+    await objects.put(`${uploadPrefix}${randomUUID()}/0`, Buffer.from("part"), { contentType: "application/octet-stream" });
     await objects.put(`${orgId}/team/workspace/shared.md`, Buffer.from("shared"), { contentType: "text/markdown" });
     const personalMem = eveMemoryObjectKey("personal", [orgId, regMemberId]);
     const orgMem = eveMemoryObjectKey("organization", [orgId]);
     await objects.put(personalMem, Buffer.from("my pref"), { contentType: "text/markdown" });
+    await objects.put(jobMemory, Buffer.from("my report"), { contentType: "text/markdown" });
     // A team this account has left still holds its web goal, and a colleague's.
     const formerOrgId = await seedOrg("Former Team");
     const leftGoal = async (createdByUserId: string) => {
@@ -325,10 +338,11 @@ describe("self-service account and team deletion", () => {
       });
       const listKey = `msg-history:${channelId}`;
       await db.insert(tables.chatStateLists).values({ keyPrefix: "web", listKey, value: "{}" });
-      const file = `${formerOrgId}/chat-files/${chat!.id}/hash/report.txt`;
+      const prefix = `${formerOrgId}/chat-files/${chat!.id}/`;
+      const file = `${prefix}hash/report.txt`;
       await objects.put(file, Buffer.from("report"), { contentType: "text/plain" });
-      return async () => [await db.$count(tables.chat, eq(tables.chat.id, chat!.id)),
-        await db.$count(tables.chatStateLists, eq(tables.chatStateLists.listKey, listKey)), Boolean(await objects.head(file))];
+      return { prefix, state: async () => [await db.$count(tables.chat, eq(tables.chat.id, chat!.id)),
+        await db.$count(tables.chatStateLists, eq(tables.chatStateLists.listKey, listKey)), Boolean(await objects.head(file))] };
     };
     const formerGoal = await leftGoal(memberUserId);
     const colleagueGoal = await leftGoal(adminId);
@@ -338,7 +352,7 @@ describe("self-service account and team deletion", () => {
     const sentEmails: Array<{ text: string }> = [];
     const sessions = new Map<string, DeletionSession>([["reg", { userId: memberUserId, sessionCreatedAt: new Date() }]]);
     setDeletionDepsForTests({
-      blobStore: store,
+      blobStore: null,
       emailSender: async (msg) => { sentEmails.push(msg); },
       projectClient: {
         projectId: "proj_test",
@@ -364,6 +378,20 @@ describe("self-service account and team deletion", () => {
     }));
     assert.equal(delRes.status, 200);
 
+    // A worker that starts with storage available can find the targets even after the user and private chats are gone.
+    assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUserId)), 0);
+    assert.deepEqual(await formerGoal.state(), [0, 0, true]);
+    assert.ok(await objects.head(sharedFile));
+    assert.ok(await objects.head(personalMem));
+    const cleanupTargets = [
+      `${orgId}/member/${memberUserId}/`, uploadPrefix, `${orgId}/chat-files/${p2pWeb!.id}/`,
+      `${orgId}/chat-files/${jobChat.id}/`, formerGoal.prefix, personalMem,
+    ];
+    const pending = await pendingStorageCleanup(...cleanupTargets);
+    assert.equal(pending.length, cleanupTargets.length);
+    await retryPrivateStorageCleanup(() => store.objects(), { ids: pending.map((row) => row.cacheKey) });
+    assert.deepEqual(await pendingStorageCleanup(...cleanupTargets), []);
+
     await verifyRemoval();
     // Personal data gone
     assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, personalKey)), 0);
@@ -375,14 +403,15 @@ describe("self-service account and team deletion", () => {
     assert.equal(await db.$count(tables.whatsappLogin, eq(tables.whatsappLogin.waUserId, waUserId)), 0);
     assert.equal(await objects.head(sharedFile), null);
     assert.equal(await db.$count(tables.chatParticipant, eq(tables.chatParticipant.chatId, p2pWeb!.id)), 0);
-    assert.deepEqual(await formerGoal(), [0, 0, false]);
-    assert.deepEqual(await colleagueGoal(), [1, 1, true]);
+    assert.deepEqual(await formerGoal.state(), [0, 0, false]);
+    assert.deepEqual(await colleagueGoal.state(), [1, 1, true]);
     assert.equal(await objects.head(contextPath), null);
     assert.equal(await objects.head(`${orgId}/member/${memberUserId}/mine.pdf`), null);
     const remainingUploads: string[] = [];
-    for await (const item of objects.list(`${orgId}/uploads/${memberUserId}/`)) remainingUploads.push(item.key);
+    for await (const item of objects.list(uploadPrefix)) remainingUploads.push(item.key);
     assert.deepEqual(remainingUploads, []);
     assert.equal(await objects.head(personalMem), null);
+    assert.deepEqual([await webConversation(regMemberId, job), await objects.head(jobMemory)], [[], null]);
     assert.deepEqual(disconnected, ["ca_reg_personal"]);
     assert.equal(await db.$count(tables.connectorRevocation, eq(tables.connectorRevocation.connectedAccountId, "ca_reg_personal")), 0);
 
@@ -502,6 +531,7 @@ describe("self-service account and team deletion", () => {
     const notices = captureNotices(t);
     const site = await testSite(t, orgId, adminId);
     await site.publish();
+    process.env.RESEND_API_KEY = "re_test"; // The Site fixture publishes without email.
 
     const [slackConn] = await db.insert(tables.slackConnection).values({
       organizationId: orgId,
@@ -515,6 +545,8 @@ describe("self-service account and team deletion", () => {
     await db.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value)
       VALUES ('skill-refine:', ${orgId}, '2026-10-10'),
+             ('plugin-update-check', ${orgId + ":stale:archive"}, '{}'),
+             ('plugin-update-preview', ${orgId + ":review"}, '{}'),
              ('skill-refine-file:', ${orgId + ":team:/skills/brief/SKILL.md"}, 'processed'),
              ('openwaka:slack-thread', ${`${slackConn!.id}:C123:1700000000.000100`}, '{}'),
              ('openwaka:stopped-request', ${`${orgId}:session`}, ${JSON.stringify({ orgId, userId: adminId })}),
@@ -590,11 +622,39 @@ describe("self-service account and team deletion", () => {
 
     const people = await db.query.user.findMany({ where: { id: { in: [adminId, memberIdUser] } }, columns: { id: true, email: true } });
     const address = (id: string) => people.find((person) => person.id === id)!.email;
+    const otherPrefix = `${orgId}-other/`;
+    const otherMemory = eveMemoryObjectKey("organization", [orgId + "-other"]);
+    await objects.put(`${otherPrefix}retained.txt`, Buffer.from("other team"));
+    await objects.put(otherMemory, Buffer.from("other memory"));
+    const list = t.mock.method(objects, "list", async function* () { throw new Error("Storage listing unavailable"); });
+    const deleteMany = t.mock.method(objects, "deleteMany", async (keys: string[]) => {
+      // Simulate a provider that erased a key before reporting a failed batch.
+      await objects.delete(keys[0]!);
+      throw new Error("Storage deletion unavailable");
+    });
     const okRes = await deleteOrg(
       req(`http://localhost/api/orgs/${orgId}`, "admin", "DELETE", { confirmName: "Acme Corp", code }),
       { params: Promise.resolve({ orgId }) },
     );
     assert.equal(okRes.status, 200);
+    assert.equal(list.mock.callCount(), 1);
+    assert.equal(deleteMany.mock.callCount(), 1);
+    list.mock.restore();
+    deleteMany.mock.restore();
+    assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgId)), 0);
+    assert.ok(await objects.head(`${orgId}/team/workspace/a.txt`));
+    assert.ok(await objects.head(chanMem));
+    const pending = await pendingStorageCleanup(`${orgId}/`, chanMem);
+    assert.equal(pending.length, 2);
+    assert.ok(pending.every((row) => row.expiresAt === null));
+    const ids = pending.map((row) => row.cacheKey);
+    await retryPrivateStorageCleanup(() => assert.fail("The retry must wait for its next attempt time"), { ids });
+    await retryPrivateStorageCleanup(() => store.objects(), {
+      ids, now: new Date(Math.max(...pending.map((row) => row.updatedAt.getTime()))),
+    });
+    assert.deepEqual(await pendingStorageCleanup(`${orgId}/`, chanMem), []);
+    assert.ok(await objects.head(`${otherPrefix}retained.txt`));
+    assert.ok(await objects.head(otherMemory));
     assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
     const started = await events.next();
     assert.equal(started.event, "waka_deletion_flow_started");
@@ -613,6 +673,8 @@ describe("self-service account and team deletion", () => {
     const cacheLeft = await db.execute<{ c: bigint }>(sql`
       SELECT count(*)::bigint AS c FROM chat_state_cache
       WHERE (key_prefix = 'skill-refine:' AND cache_key = ${orgId})
+         OR (key_prefix = 'plugin-update-check' AND cache_key = ${orgId + ":stale:archive"})
+         OR (key_prefix = 'plugin-update-preview' AND cache_key = ${orgId + ":review"})
          OR (key_prefix = 'skill-refine-file:' AND cache_key = ${orgId + ":team:/skills/brief/SKILL.md"})
          OR (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})
          OR (key_prefix = 'openwaka:stopped-request' AND cache_key = ${`${orgId}:session`})

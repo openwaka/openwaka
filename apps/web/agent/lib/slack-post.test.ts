@@ -79,7 +79,7 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
       return ok({ members: ["UBOT", ...(allowed.has(id) ? ["USENDER"] : []), ...(id === "CGUEST" ? ["UGUEST"] : [])] });
     }
     if (op === "users.list") return ok({ members: [
-      { id: "USENDER", team_id: team, is_restricted: false },
+      { id: "USENDER", team_id: team, is_restricted: false, profile: { display_name: "Sam Member" } },
       { id: "UGUEST", team_id: team, is_restricted: true },
       { id: "U00000001", team_id: team, is_restricted: false, profile: { display_name: "Maya Lin" } },
     ] });
@@ -300,20 +300,23 @@ for (const channel of ["CSHARED", "CGUEST"]) test(`a targeted ${channel} reply p
 test("member posts use new-post review even when replies go directly, and approval omits thread_ts", async t => {
   const f = await setup(t);
   await f.policy("preview");
-  assert.equal((await f.send("#partners", "@Maya Lin")).status, "pending_review");
-  assert.match(f.all()[0].blocks, /@Maya Lin/);
+  assert.equal((await f.send("#partners", "@Maya Lin and @Sam Member")).status, "pending_review");
+  assert.match(f.all()[0].blocks, /@Maya Lin and @Sam Member/);
   assert.equal(f.all("users.list").length, 0);
   assert.equal(f.all()[0].channel, "USENDER");
   assert.match(f.all()[0].text, /new post in <#CSHARED>/);
   assert.equal(f.all("chat.getPermalink").filter(call => call.channel !== "DPREVIEW").length, 0);
   await f.approve();
   assert.equal(f.all()[1].channel, "CSHARED");
-  assert.match(f.all()[1].markdown_text, /^@Maya Lin/);
+  assert.match(f.all()[1].markdown_text, /^@Maya Lin and <@USENDER>/);
   assert.equal(f.all()[1].thread_ts, undefined);
-  assert.equal((await f.send("CGUEST")).status, "pending_review");
+  assert.equal((await f.send("CGUEST", "@Sam Member")).status, "pending_review");
   f.allowed.delete("CGUEST");
   await f.approve();
   assert.equal(f.all().length, 3);
+  f.allowed.add("CGUEST");
+  await f.approve();
+  assert.match(f.all()[3].markdown_text, /^@Sam Member/, "guest rooms never resolve mentions even after approval");
   await db.update(tables.slackConnection).set({ allowExternalChannels: false }).where(eq(tables.slackConnection.id, f.connection.id));
   assert.equal((await f.send("CSHARED")).error, "slack_external_paused");
 });
@@ -413,12 +416,14 @@ test("a workspace member in a shared channel uses the current new-post policy on
   await f.policy("preview");
   assert.equal((await f.send()).status, "pending_review");
   await db.update(tables.slackChannelPolicy).set({ newPostsMode: "auto" }).where(eq(tables.slackChannelPolicy.organizationId, f.orgId));
-  assert.equal((await f.send(undefined, "@Maya Lin")).status, "posted");
+  assert.equal((await f.send(undefined, "@Maya Lin and @Sam Member")).status, "posted");
   assert.deepEqual(f.all().map(m => [m.channel, m.thread_ts]), [["USENDER", undefined], ["CSHARED", undefined]]);
-  assert.equal(f.all()[1].markdown_text, "@Maya Lin");
+  assert.equal(f.all()[1].markdown_text, "@Maya Lin and <@USENDER>");
+  const directoryCallsAfterShared = f.all("users.list").length;
+  assert.equal(directoryCallsAfterShared, 1);
   assert.equal((await f.send("COTHER", "@Maya Lin")).status, "posted");
   assert.match(f.all()[2].markdown_text, /^@Maya Lin/);
-  assert.equal(f.all("users.list").length, 0);
+  assert.equal(f.all("users.list").length, directoryCallsAfterShared);
 });
 
 test("external participants can post only to this enabled automatic channel", async t => {
@@ -426,9 +431,9 @@ test("external participants can post only to this enabled automatic channel", as
   assert.equal(await f.tools(), null);
   await f.policy("auto");
   f.ctx.turn.id = randomUUID();
-  assert.equal((await f.send("#partners", "@Maya Lin")).status, "posted");
-  assert.equal(f.all()[0].markdown_text, "@Maya Lin");
-  assert.equal(f.all("users.list").length, 0);
+  assert.equal((await f.send("#partners", "@Maya Lin and @Sam Member")).status, "posted");
+  assert.equal(f.all()[0].markdown_text, "@Maya Lin and <@USENDER>");
+  assert.equal(f.all("users.list").length, 1);
   assert.equal((await f.send("COTHER")).error, "current_channel_only");
   assert.equal((await f.send("#other")).error, "current_channel_only");
   assert.equal((await f.send(undefined, "Reply", link("COTHER"))).error, "current_channel_only");
@@ -527,6 +532,17 @@ for (const [source, destination, id, name] of [
   await dispatchDueReminders(async job => { jobs.push(job.target.threadId); }, row!.nextRunAt!, { reminderIds: [reminderId] });
   assert.deepEqual(jobs, [id]);
   if (external) assert.match(JSON.stringify(await (await schedule(f, "#other")).request()), /only in this channel/);
+});
+
+test("new Slack DM reminders keep the destination but run separately by default", async t => {
+  const f = await setup(t, "DDM");
+  const task = await schedule(f);
+  await task.request();
+  const { task: { id } } = await task.execute();
+  const row = await db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
+  assert.equal(row?.visibility, "personal");
+  assert.equal(row?.contextMode, "task");
+  assert.match(row?.chat?.channelId ?? "", /^DDM:/);
 });
 
 test("only a Slack session can propose changing a Slack task channel", async t => {

@@ -7,16 +7,17 @@ import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { toast } from "sonner";
-import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarClock, Check, ChevronRight, Paperclip, Square, X, type LucideIcon } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { useAppearance } from "@/components/appearance";
 import { ChannelLogo } from "@/components/brand-icons";
-import { webBatchCard } from "@/lib/batch-selection";
+import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
-import { NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
+import { NextStepActions, NextStepSend, NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
 import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
@@ -24,22 +25,23 @@ import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { ConnectedAccountCard } from "@/components/connected-account";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
+import { ComposerModelPicker } from "@/components/composer-model-picker";
 import { useModelSettings } from "@/components/model-picker";
 import { PageLoadError } from "@/components/page-header";
 import { WakaMark } from "@/components/waka-mark";
 import { ChatSkeleton } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
 import { ChatQueue } from "@/components/chat-queue";
-import { CHAT_UPLOAD_MAX_FILES } from "@/lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
 import {
-  SEND_MODE_KEY, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
+  SEND_MODE_KEY, activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { useLocale } from "@/lib/i18n";
-import { MODEL_USE_DEFAULT, modelDisplayName } from "@/lib/model-catalog";
+import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
 import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/model-command";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import type { Locale } from "@/lib/locale";
@@ -79,7 +81,8 @@ import {
   type ChatPromptOption,
   type PromptHistoryEntry,
   type ResolvedMessagePrompt,
-} from "@/lib/web-chat";
+} from "@waka/protocol/web-chat";
+import type { JobDetail } from "@waka/protocol/api";
 
 /** The Eve web channel (apps/web/agent/channels/web.ts): POST streams a reply, GET returns the thread's history. */
 const CHAT_API = "/eve/v1/web";
@@ -105,6 +108,7 @@ export type ChatPlace = {
   conversation: string;
   loading: React.ReactNode;
   failed: (retry: () => void) => React.ReactNode;
+  historyInterval?: number;
   onHistory?: (history: { goalId?: string }) => void;
   onSend?: (kind: "message" | "answer") => void;
   /** The server refused a click or a message, or no longer has this conversation for the member. Reads again what the page shows about it. */
@@ -130,6 +134,7 @@ export type ChatParts = {
   aside: (index: number) => boolean;
   /** Waka works on something and has shown nothing yet. */
   waiting: boolean;
+  progress?: string;
   /** Waka went on without a stream to this page. */
   pending: boolean;
   /** The reply that is being written. */
@@ -180,59 +185,91 @@ export function historyUrl(conversation: string | undefined, watch: string[] = [
   return query.size ? `${CHAT_API}?${query}` : CHAT_API;
 }
 
-/** Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team. */
-export function ChatView({ chatApps, place }: { chatApps: ChatAppId[]; place?: ChatPlace }) {
+/**
+ * Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team: their main
+ * chat, or the one about a job of theirs. Give each job its own `key`.
+ */
+export function ChatView({ chatApps, jobId, place }: { chatApps: ChatAppId[]; jobId?: string; place?: ChatPlace }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [attempt, setAttempt] = React.useState(0);
-  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[] } | "error" | null>(null);
+  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[]; title?: string } | "error" | null>(null);
   // Load the commands together with the history, so commands in past messages are highlighted as they appear.
   useSkillCommands(orgId);
-  const conversation = place?.conversation;
+  const conversation = place?.conversation ?? jobId;
   const read = React.useEffectEvent((body: ChatHistory) => place?.onHistory?.(body));
   const gone = React.useEffectEvent(() => place?.onRefused());
 
   React.useEffect(() => {
     if (!orgId) return;
     let live = true;
-    fetch(historyUrl(conversation), { cache: "no-store" })
-      .then(async (response) => {
-        if (response.ok) return response.json();
-        if (response.status === 404) await gone();
-        throw new Error(String(response.status));
-      })
-      .then((body: ChatHistory) => {
-        if (!live) return;
-        read(body);
-        setHistory({ orgId, messages: body.messages, running: runningSend(body) });
-      })
-      .catch(() => live && setHistory("error"));
+    const load = async () => {
+      const [response, job] = await Promise.all([
+        fetch(historyUrl(conversation), { cache: "no-store" }),
+        jobId ? fetch(`/api/orgs/${encodeURIComponent(orgId)}/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" }) : null,
+      ]);
+      if (response.status === 404) await gone();
+      if (!response.ok || job?.ok === false) throw new Error(String(response.status));
+      const body = await response.json() as ChatHistory, title = job ? (await job.json() as JobDetail).title : undefined;
+      if (!live) return;
+      read(body);
+      setHistory({ orgId, messages: body.messages, running: runningSend(body), title });
+    };
+    load().catch(() => live && setHistory("error"));
     return () => {
       live = false;
     };
-  }, [orgId, conversation, attempt]);
+  }, [orgId, conversation, jobId, attempt]);
 
   if (history === "error") {
     const retry = () => { setHistory(null); setAttempt((n) => n + 1); };
-    return place ? place.failed(retry) : <PageLoadError message={t("chatLoadError")} onRetry={retry} />;
+    if (place) return place.failed(retry);
+    return <div className="space-y-6">{jobId ? <JobBreadcrumb /> : null}<PageLoadError message={t("chatLoadError")} onRetry={retry} /></div>;
   }
   if (!orgId || history?.orgId !== orgId) return place ? place.loading : <ChatSkeleton />;
   // A team switch starts the other team's conversation.
-  return <ChatConversation key={orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} place={place} />;
+  return <ChatConversation key={orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} jobId={jobId} title={history.title} place={place} />;
 }
 
-function ChatConversation({ initialMessages, initialRunning, chatApps, place }: {
-  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[]; place?: ChatPlace;
+/** The way back from a conversation about a job to the member's main chat, and what the job is called. */
+function JobBreadcrumb({ title }: { title?: string }) {
+  const { t } = useLocale();
+  return (
+    <nav aria-label={t("skillsBreadcrumb")} className="flex min-w-0 shrink-0 items-center gap-1.5 text-2sm text-muted-foreground">
+      <Link href="/chat" className="shrink-0 hover:text-foreground">{t("navChat")}</Link>
+      {title ? (
+        <>
+          <ChevronRight className="size-3.5 shrink-0 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
+          <span aria-current="page" className="truncate text-foreground">{title}</span>
+        </>
+      ) : null}
+    </nav>
+  );
+}
+
+function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, title, place }: {
+  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[]; jobId?: string; title?: string; place?: ChatPlace;
 }) {
-  const thread = place?.conversation ?? "chat";
+  const conversation = place?.conversation ?? jobId;
+  const thread = conversation ?? "chat";
   const main = !place;
+  const { appearance } = useAppearance();
   const { t, locale } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  const [nextStepSend] = React.useState(() => new NextStepSend());
+  const clearNextStepRef = React.useRef<(() => void) | null>(null);
+  function confirmNextStep(id: string) {
+    const edited = nextStepSend.confirm(id);
+    if (edited !== undefined) trackProductEvent("waka_next_step", { org_id: orgId, action: "sent", edited, client: "web", place: jobId ? "job" : "chat" });
+  }
   const [draft, setDraft] = React.useState(() =>
     typeof window !== "undefined" && !place ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
   );
   const [runId, setRunId] = React.useState(() =>
     typeof window !== "undefined" && !place ? new URLSearchParams(window.location.search).get("run") : null,
   );
+  /** The model of the next message. Each send puts it back. */
+  const [tier, setTier] = React.useState<ComposerTier>("balanced");
   const { state: skillsState } = useSkillsList();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
   const submittingOptionRef = React.useRef(false);
@@ -254,6 +291,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const timedOut = React.useRef(false);
   /** The message whose whole reply was just streamed. The server saves that reply a moment later. */
   const replied = React.useRef<string | null>(null);
+  const approvalFollowUp = React.useRef<string | null>(null);
   const refused = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
@@ -277,6 +315,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       const index = sent.findLastIndex(message => message.role === "user");
       const user = sent[index];
       if (isAbort || isError || isDisconnect) setPaused(true);
+      if (user && sent.at(-1)?.role === "assistant" && textOf(sent.at(-1)!)) confirmNextStep(user.id);
       if (isAbort || !user) return;
       // A colleague can have written between the card and the click on it.
       const priorId = sent.slice(0, index).findLast(message => message.role === "assistant")?.id;
@@ -295,7 +334,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       }
       if (last?.role === "assistant" && textOf(last)) {
         // A stream that was cut leaves its text open, even when the connection closed without an error.
-        const cut = last.parts.findLast(part => part.type === "text")?.state === "streaming";
+        // A task part closes the acknowledgment's text even while the tool is still running.
+        const cut = !!activeProgress(last) || last.parts.findLast(part => part.type === "text")?.state === "streaming";
         if (!cut && !isError && !isDisconnect) replied.current = user.id;
         if (cut) setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: true, started: "here" }]);
         else if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
@@ -339,15 +379,16 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   function restoreDraft(user: UIMessage) {
     // Reserve the composer synchronously when several interrupted sends settle together.
     canRestore.current = false;
+    nextStepSend.restore(user.id);
     setDraft(textOf(user));
     // An answer goes out without the run, which is still attached.
-    const run = (user.metadata as { run?: string } | undefined)?.run;
+    const { run, modelTier } = (user.metadata ?? {}) as Pick<QueuedMessage, "run" | "modelTier">;
     if (run) setRunId(run);
+    setTier(modelTier ?? "balanced");
     attachments.restore(fileParts(user));
     setRejected(current => current.filter(item => item.id !== user.id));
   }
 
-  const { orgId } = useWorkbenchOrg();
   const attachments = useChatAttachments(orgId);
   const emptyDraft = canRestoreDraft(draft, attachments.items.length, attachments.skipped);
   const canRestore = React.useRef(emptyDraft);
@@ -364,8 +405,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const { settings } = useModelSettings(orgId, !!prefix);
   const commands: ModelCommand[] = !settings?.multiModelEnabled || settings.paidModelsLocked ? []
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
+  const tiers = composerTiers(settings);
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
-  const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);
+  const completing = !dismissed && /^\/[a-z0-9_-]*$/.test(draft);
   const { names, usage, reload: reloadCommands } = useSkillCommands(orgId);
   // Skills can change while chat is open, so refresh whenever slash autocomplete opens.
   React.useEffect(() => {
@@ -417,7 +459,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(place?.conversation, messages, streaming, interrupted, elsewhere, replied, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(conversation, place?.historyInterval, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
@@ -436,6 +478,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       const active = history?.running?.messageId === id;
       // A card the turn showed before it went on is not its reply.
       const recovered = !active && !history?.pending?.includes(id) && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
+      if (recovered || active || history?.pending?.includes(id) || history?.handled?.includes(id)) confirmNextStep(id);
       if (recovered) {
         if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
           // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
@@ -463,6 +506,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     return () => window.clearTimeout(timer);
   }, [interrupted]);
   const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
+  const progress = streaming && last?.role === "assistant" ? activeProgress(last) : undefined;
   const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
     () => withSteers(messages, [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
@@ -472,13 +516,13 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   );
   const colleague = place?.colleague;
   const visibleItems = React.useMemo(
-    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), colleague: !!colleague?.(message) }))),
+    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), superseded: (message.metadata as { superseded?: boolean } | undefined)?.superseded, colleague: !!colleague?.(message) }))),
     [visible, colleague],
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
   // A skill or a request that waits for this person needs the room.
-  const starters = place || hasUserTurn || !skillsData || visibleItems.some((item) => isPostedCard(item.text))
+  const starters = place || jobId || hasUserTurn || !skillsData || visibleItems.some((item) => isPostedCard(item.text))
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
@@ -504,7 +548,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
 
   // A conversation with nothing but cards that Waka posted by itself asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = main && initialMessages.every((message) => isPostedCard(textOf(message)));
+  const empty = !conversation && initialMessages.every((message) => isPostedCard(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(
@@ -601,6 +645,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     else {
       // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
       setRequest({ id: user.id, started: performance.now() });
+      approvalFollowUp.current = activePromptId && activePromptId === approvalId ? user.id : null;
       void sendMessage(user);
     }
   }
@@ -636,12 +681,17 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     }
     setDraft("");
     attachments.clear();
-    // A message that picks an option answers the prompt, so the run stays for the next one.
-    const run = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options) ? null : runId;
+    // A message that picks an option answers the prompt, so the run and the model stay for the next one.
+    const answers = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options);
+    const run = answers ? null : runId;
     if (run) setRunId(null);
+    const smart = !answers && tiers && tier === "smart";
+    if (smart) setTier("balanced");
     place?.onSend?.("message");
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
-    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }) };
+    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }), ...(smart && { modelTier: "smart" as const }) };
+    if (!answers) clearNextStepRef.current?.();
+    nextStepSend.submit(item.id, item.text);
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
       if (!queue.length) setPaused(false);
@@ -652,7 +702,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
     // Words can only answer the request this page shows, so the server has to know which one that is.
     const open = place && activePromptId ? promptInteraction(resolvedPrompts[lastIndex]!.prompt) : undefined;
-    submit({ ...queuedUser(item), ...((choice || open) && { metadata: { ...(choice?.budget ?? choice?.always), ...(open && { open }) } }) });
+    submit(queuedUser(item, { ...(choice?.budget ?? choice?.always), ...(open && { open }) }));
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -692,7 +742,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     setStopping(true);
     setStopFailed(false);
     try {
-      if (!await stopWebSend(messageId, () => currentTarget.current === messageId, fetch, place?.conversation)) return;
+      if (!await stopWebSend(messageId, () => currentTarget.current === messageId, fetch, conversation)) return;
       if (!pending) await stop();
       for (const controller of steerControllers.current) controller.abort();
       setInterrupted(current => current.filter(send => send.user.id !== messageId));
@@ -750,18 +800,57 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   );
   const [loaded] = React.useState(() => new Set(initialMessages.map(message => message.id)));
   const suggestionId = React.useId();
+  const warningId = React.useId();
+  // The web adapter consumes exact options as answers. A free-form follow-up
+  // supersedes the open card, even when the same action is offered again later.
+  const approval = activePromptId && activePromptId === approvalId ? resolvedPrompts[lastIndex]?.prompt : null;
+  const withdrawsApproval = approval && !running && !stopping && !attachments.blocked &&
+    (attachments.files.length > 0 || (!!draft.trim() && (!!webBatchCard(approval.body) || !answersPrompt(draft, approval.options))));
+  const [actionPollTick, setActionPollTick] = React.useState(0);
+  const lastAssistantId = messages.at(-1)?.role === "assistant" ? messages.at(-1)!.id : null;
   const nextStep = useNextStep({
-    orgId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null, streaming: busy, empty: emptyDraft,
+    orgId, conversation: jobId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null,
+    lastReplyId: lastAssistantId,
+    streaming: busy, empty: emptyDraft,
     quiet: hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
       !resolvedPrompts.some(item => item && !item.disabled) &&
       !continuesElsewhere(visibleItems.at(-1)?.text ?? ""),
     onAccept: text => {
+      nextStepSend.accept(text);
       setDraft(text);
       setCaret(null);
       input.current?.focus();
       requestAnimationFrame(() => input.current?.setSelectionRange(text.length, text.length));
     },
+    onActionDispatched: (sent) => {
+      if (sent) {
+        const user: UIMessage = { id: sent.messageId, role: "user", parts: [{ type: "text", text: sent.text }] };
+        setInterrupted(current => current.some(item => item.user.id === sent.messageId) ? current : [...current, { user, since: Date.now(), confirmed: true, started: "elsewhere" }]);
+      }
+      setActionPollTick(n => n + 1);
+    },
   });
+  React.useLayoutEffect(() => {
+    clearNextStepRef.current = () => {
+      const s = nextStep.actionSet?.scheduleState?.status;
+      if (s !== "setting" && s !== "waiting_confirmation") nextStep.clearActions();
+    };
+  }, [nextStep]);
+  React.useEffect(() => {
+    if (!actionPollTick || streaming) return;
+    fetch(historyUrl(conversation), { method: "GET", cache: "no-store" })
+      .then(r => (r.ok ? r.json() : null))
+      .then((history: ChatHistory | null) => {
+        if (!history?.messages) return;
+        setMessages(history.messages);
+        setInterrupted(current => current.filter(send =>
+          history.running?.messageId === send.user.id ||
+          !history.messages.some(m => m.role === "assistant" && m.id.startsWith(webReplyPrefix(send.user.id)) && textOf(m)),
+        ));
+      })
+      .catch(() => {});
+  }, [actionPollTick, conversation, streaming, setMessages]);
+  React.useEffect(() => { nextStepSend.change(draft); }, [draft, nextStepSend]);
   const closed = place?.closed;
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
@@ -790,7 +879,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
         discard={discard} />
-      {main ? <ChatAppsHint chatApps={chatApps} /> : null}
+      {main && !running ? <ChatAppsHint chatApps={chatApps} /> : null}
       <ChatQueue items={queue} paused={paused} canSend={!stopping && !activePromptId} canEdit={emptyDraft}
         onAction={(action, item) => {
           setQueue(current => current.filter(entry => entry.id !== item.id));
@@ -803,7 +892,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
         }} />
       <form
         className={cn(
-          "relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",
+          "@container relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",
           dragging && "border-primary ring-2 ring-primary/30",
         )}
         onSubmit={(event) => {
@@ -837,44 +926,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
             ))}
           </ul>
         )}
-        {running && !activePromptId && (
-          <div className="flex justify-end px-2 pt-2">
-            <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
-              {(["steer", "queue"] as const).map(value => (
-                <button key={value} type="button" aria-pressed={mode === value}
-                  className="rounded-md px-3 py-1.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
-                  onClick={() => {
-                    setMode(value);
-                    try { localStorage.setItem(SEND_MODE_KEY, value); } catch { /* Private browsing can disable storage. */ }
-                    input.current?.focus();
-                  }}>{t(value === "queue" ? "chatQueue" : "chatSteer")}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        <div className="flex items-end gap-1.5 py-2 pr-2 pl-2.5">
-          <input
-            ref={filePicker}
-            className="hidden"
-            multiple
-            onChange={(event) => {
-              attachments.add(event.currentTarget.files ?? [], "picker");
-              event.currentTarget.value = "";
-              input.current?.focus();
-            }}
-            tabIndex={-1}
-            type="file"
-          />
-          <button
-            type="button"
-            onClick={() => filePicker.current?.click()}
-            aria-label={t("chatAttach")}
-            title={t("chatAttach")}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <Paperclip aria-hidden className="size-[18px]" />
-          </button>
-          <div className="relative min-w-0 flex-1">
+        <div className="px-4 pt-3">
+          <div className="relative min-w-0">
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
             {/* There before its text, because screen readers announce only what changes in it. */}
             {main ? <span id={suggestionId} role="status" className="sr-only">{nextStep.text ? t("chatNextStep", { text: nextStep.text }) : null}</span> : null}
@@ -910,6 +963,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
                 attachments.add(files, "paste");
               }}
               onChange={(event) => {
+                nextStepSend.change(event.currentTarget.value);
                 setDraft(event.currentTarget.value);
                 setCaret(event.currentTarget.selectionStart);
                 setSelected(-1);
@@ -943,15 +997,65 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
               }}
               placeholder={nextStep.text ? "" : placeholder}
               aria-label={placeholder}
-              aria-describedby={nextStep.text ? suggestionId : undefined}
+              aria-describedby={withdrawsApproval ? warningId : nextStep.text ? suggestionId : undefined}
               className={cn(
-                "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
+                "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-muted-foreground",
                 nextStep.text ? "absolute inset-0 h-full" : "relative max-h-52",
                 COMPOSER_FIELD_CLASSES,
                 showMirror ? "text-transparent caret-foreground selection:bg-primary/20 selection:text-transparent dark:selection:bg-primary/35" : "text-foreground",
               )}
             />
           </div>
+          {withdrawsApproval && (
+            <p id={warningId} role="status" className="pb-2 text-sm text-amber-800 dark:text-amber-300">
+              {t("chatWithdrawApproval")}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
+          <input
+            ref={filePicker}
+            className="hidden"
+            multiple
+            onChange={(event) => {
+              attachments.add(event.currentTarget.files ?? [], "picker");
+              event.currentTarget.value = "";
+              input.current?.focus();
+            }}
+            tabIndex={-1}
+            type="file"
+          />
+          <button
+            type="button"
+            onClick={() => filePicker.current?.click()}
+            aria-label={t("chatAttach")}
+            title={t("chatAttach")}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <Paperclip aria-hidden className="size-[18px]" />
+          </button>
+          <ComposerModelPicker settings={settings} value={tier}
+            steersCurrentReply={running && !activePromptId && mode === "steer"}
+            onChange={next => {
+              setTier(next);
+              if (next === "smart") trackProductEvent("waka_model_command", { org_id: orgId, command: "deep", stage: "selected" });
+            }} />
+          <div className="flex-1" />
+          {running && !activePromptId && (
+            <div className="flex justify-end @max-lg:order-last @max-lg:basis-full">
+              <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
+                {(["steer", "queue"] as const).map(value => (
+                  <button key={value} type="button" aria-pressed={mode === value}
+                    className="rounded-md px-2 py-1.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+                    onClick={() => {
+                      setMode(value);
+                      try { localStorage.setItem(SEND_MODE_KEY, value); } catch { /* Private browsing can disable storage. */ }
+                      input.current?.focus();
+                    }}>{t(value === "queue" ? "chatQueue" : "chatSteer")}</button>
+                ))}
+              </div>
+            </div>
+          )}
           {stoppable && (
             <button
               type="button"
@@ -979,7 +1083,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   );
 
   const parts = {
-    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed, browser,
+    messages: visible, prompts: resolvedPrompts, waiting, progress, pending: !!pending, failed: sendFailed, browser,
     writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
   };
   if (place) {
@@ -990,11 +1094,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   }
 
   return (
-    <div className="relative mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col md:h-[calc(100svh-6rem)]"
+    <div className={cn("relative mx-auto flex h-[calc(100svh-7.5rem)] w-full flex-col md:h-[calc(100svh-6rem)]", appearance.chatWidth === "standard" && "max-w-3xl")}
       {...drop}
     >
       {dropping}
-      <h1 className="sr-only">{t("navChat")}</h1>
+      <h1 className="sr-only">{title ?? t("navChat")}</h1>
+      {jobId ? <JobBreadcrumb title={title} /> : null}
       {visible.length === 0 && !waiting ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center">
           <span aria-hidden><WakaMark className="size-11" /></span>
@@ -1002,7 +1107,18 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
           {sendFailed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
         </div>
       ) : (
-        <ChatMessages {...parts} surface="chat" />
+        <ChatMessages {...parts} surface="chat">
+          {main ? (
+            <NextStepActions
+              actionSet={nextStep.actionSet}
+              actionError={nextStep.actionError}
+              submitting={nextStep.submitting}
+              orgId={orgId}
+              onClickAction={index => void nextStep.clickAction(index)}
+              onShown={nextStep.markActionsShown}
+            />
+          ) : null}
+        </ChatMessages>
       )}
       {!hasUserTurn && !busy && !draft.trim() && starters.length > 0 ? (
         <section aria-label={t("chatStartersTitle")} className="mb-3 flex flex-col gap-2">
@@ -1036,7 +1152,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
  * The conversation itself, drawn the same wherever one stands: Waka's words and cards, what people wrote and clicked, and what
  * Waka does right now.
  */
-export function ChatMessages({ surface, label, messages, prompts, waiting, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
+export function ChatMessages({ surface, label, messages, prompts, waiting, progress, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
   Partial<ChatParts> & Pick<ChatParts, "messages" | "prompts"> & {
     surface: "chat" | "goal";
     /** Names a conversation that takes the focus once what had it is gone. */
@@ -1090,13 +1206,13 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, pendi
           );
         })}
         {before?.(messages.length)}
-        {waiting ? (
-          <div role="status" className="flex items-center gap-3.5">
-            <AssistantAvatar />
+        {waiting || progress ? (
+          <div role="status" className={cn("flex items-center gap-3.5", !waiting && "-mt-4 pl-[42px]")}>
+            {waiting ? <AssistantAvatar /> : null}
             <span aria-hidden className="flex h-7 items-center gap-1">
               {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
             </span>
-            <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
+            <span className={pending || progress ? "truncate text-sm text-muted-foreground" : "sr-only"}>{progress ?? t(pending ? "chatStillWorking" : "chatWorking")}</span>
           </div>
         ) : null}
         {browser ? (
@@ -1266,6 +1382,7 @@ function AssistantText({
           readOnly={resolvedPrompt.readOnly} selectedLabel={resolvedPrompt.selectedLabel} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
+          superseded={resolvedPrompt.superseded}
           heading={approvalCard.heading}
           details={approvalCard.details}
           options={resolvedPrompt.prompt.options}
@@ -1295,15 +1412,20 @@ function AssistantText({
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
-function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  replied: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
+function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_REFRESH_MS, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
+  replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
+  const wasStreaming = React.useRef(false);
+  const previousInterval = React.useRef(interval);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
+    // Only an approval follow-up needs an immediate read. History omits the live acknowledgment.
+    const finishedFollowUp = wasStreaming.current && !streaming && approvalFollowUp.current && approvalFollowUp.current === replied.current;
+    wasStreaming.current = streaming;
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
@@ -1330,14 +1452,19 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || deferred.current) void refresh();
+    // A background reply can arrive with the final status, after the last history read.
+    const ended = previousInterval.current > 0 && !interval;
+    previousInterval.current = interval;
+    if (ended || interrupted.length || deferred.current || finishedFollowUp) void refresh();
     deferred.current = streaming;
-    let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    const pending = interrupted.length || elsewhere;
+    const watch = (ms: number) => ms ? window.setInterval(() => void refresh(), ms) : undefined;
+    let timer = watch(pending ? PENDING_REFRESH_MS : interval);
     // A sign-in link the person ignores stays the last reply.
-    const slowDown = window.setTimeout(() => {
+    const slowDown = pending ? window.setTimeout(() => {
       window.clearInterval(timer);
-      timer = window.setInterval(() => void refresh(), HISTORY_REFRESH_MS);
-    }, MAX_REPLY_WAIT_MS);
+      timer = watch(interval);
+    }, MAX_REPLY_WAIT_MS) : undefined;
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
@@ -1349,7 +1476,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, streaming, interrupted, elsewhere, replied]);
+  }, [conversation, interval, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
 }
 
 function AssistantAvatar() {

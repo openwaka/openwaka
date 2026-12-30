@@ -6,46 +6,54 @@ summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail an
 
 ## Überblick
 
-Waka kann eine Website erstellen, auf der sich Personen anmelden und Daten eingeben, zum Beispiel ein Kundenportal, ein Antragsformular fürs Büro oder eine Bestellliste, die Lieferanten aktuell halten. Sie sagen im Chat, was Sie brauchen. Waka erstellt die Website, veröffentlicht sie und antwortet mit einem Link. Die Eingaben werden gespeichert und bleiben erhalten, wenn Sie die Website später ändern.
+Bitten Sie Waka um ein Kundenportal, ein Antragsformular oder eine Bestellliste. Waka veröffentlicht die Website und schickt einen Link. Eingaben bleiben bei Änderungen erhalten.
 
-Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse.
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse, etwa eine Subdomain von openwaka.ai. Alte Links funktionieren weiterhin. Bei neuen Websites und Änderungen verwendet Waka für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch. Wenn die Website Daten aus verbundenen Konten nutzt, öffnen Sie die Website selbst. Docs zeigt keinen Aktualisierungsstatus an.
 
-Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jemand etwas eingibt, bitten Sie um eine [Website mit Live-Daten](sites.md).
+Zum reinen Anzeigen genügt eine [Website mit Live-Daten](sites.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Websites mit Anmeldung müssen für Ihr Team eingeschaltet sein. Wenn Waka sagt, dass es keine erstellen kann, wenden Sie sich an die Person, die Ihre Installation betreibt.
-- Fragen Sie im Direktchat mit Waka oder in einem Raum, den nur Ihr Team lesen kann. In Räumen mit Gästen oder anderen Firmen und in Automatisierungen lassen sich diese Websites weder erstellen noch ändern.
+- Je nach Installation gilt das Angebot für alle oder für zahlende Teams. Prüfen Sie die [Abrechnung](credits-and-billing.md) oder fragen Sie nach Teamlimits. Hosting und Datenbank kosten neben dem Chat keine weiteren Credits.
+- Nutzen Sie einen Direktchat oder internen Raum. Gäste, andere Firmen und Automatisierungen schließen das Erstellen und Ändern aus.
 - Wer die Website erstellt hat und die Team-Admins können sie ändern, wiederherstellen, teilen oder löschen und ihre Kunden und Daten im Chat verwalten.
 
 ## Verwendung
 
-**Um eine Website bitten.** „Erstelle eine Website, auf der Kunden ihre Projekte sehen, jede Lieferung freigeben und Kommentare hinterlassen. Studio A ist ana@studio-a.example.“ Sagen Sie, wer sie nutzt und was diese Personen sehen und eingeben sollen. Waka zeigt eine Karte mit dem Titel, den Kunden und dem Chat, der Nachrichten erhält. Ohne Ihre Freigabe wird nichts veröffentlicht.
+**Website anfordern.** „Lass Kunden ihre Projekte sehen und Lieferungen freigeben. Ana gehört zu Studio A.“ Nennen Sie E-Mails und Rechte. Prüfen Sie Titel, Kunden und Zielchat auf der Karte. Erst nach Ihrer Freigabe geht die Website online.
 
-**Anmelden.** Öffnen Sie die Adresse, geben Sie Ihre E-Mail-Adresse ein und dann den Code, den Sie erhalten. Ein Passwort gibt es nicht. Teammitglieder nutzen die E-Mail-Adresse ihres Waka-Kontos. Kunden nutzen die Adresse, die Sie Waka genannt haben, und brauchen kein Waka-Konto.
+**Anmelden.** Wenn Sie mit bestätigter E-Mail-Adresse bei Waka angemeldet sind und Zugriff haben, gelangen Sie über den Standardlink im Webchat direkt auf die Website. Sie melden sich je Website und Adresse einzeln an. Veröffentlichen Sie ältere Websites dafür einmal neu. Falls ein Code nötig ist, verwenden Sie Ihre Waka-Adresse. Wenn Waka den Code sendet, steht der Name der Website im Betreff. Kunden erhalten den Code weiterhin an die eingeladene E-Mail-Adresse und brauchen kein Waka-Konto.
 
-**Wer was sieht.** Teammitglieder, die die Website öffnen können, sehen und ändern alle Daten. Ein Kunde sieht und ändert nur die Daten des eigenen Kundenkontos, meist der eigenen Firma. Zu einem Kundenkonto können mehrere Personen gehören.
+**Zugriff.** Teammitglieder mit Zugriff sehen und ändern alle Daten. Kunden sehen und ändern nur Daten ihres Kundenkontos, das mehrere Personen teilen können.
 
-**Kunden hinzufügen oder entfernen.** „Gib leo@studio-b.example Zugriff für Studio B.“ „Entferne Ana aus dem Kundenportal.“ Waka bittet um Ihre Freigabe. Wer entfernt wird, verliert den Zugriff sofort, auch während einer laufenden Anmeldung. Steht eine E-Mail-Adresse nicht auf der Kundenliste, sagt Waka Ihnen das.
+**Dateien hochladen.** Bitten Sie Waka um eine Upload-Schaltfläche. Auf der Live-Website sind bis zu 20 MB pro Datei möglich. Öffnen Sie Dateien nach dem Download. Kunden können nur Dateien ihres Kontos herunterladen, das Team mit Zugriff alle, auch eigene Uploads. Auf Wunsch kann das Team Dateien löschen. Eine Website nutzt höchstens ein Fünftel des Teamspeichers. Mit der Website werden auch ihre Dateien gelöscht.
+
+**Kunden verwalten.** Bitten Sie Waka im Chat, eine Adresse samt Kundenkonto hinzuzufügen oder zu entfernen. Nach Freigabe endet der Zugriff sofort, auch bei laufender Sitzung. Waka meldet unbekannte Adressen.
 
 **Teammitglieder auswählen.** Mit **Teilen** auf der Seite Docs öffnen Sie die Website für das ganze Team oder für einzelne Personen. Wer das Team verlässt, verliert den Zugriff.
 
-**Ändern.** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka ändert die Website, nennt auf der Karte die Änderungen und veröffentlicht sie erst nach Ihrer Freigabe. Die gespeicherten Daten bleiben erhalten.
+**Live-Daten.** Nennen Sie Konto und Felder. Waka testet den Abruf und zeigt auf der Freigabekarte auch die Zuordnung zu Kunden. Kunden sehen nur eigene Zeilen, das Team alle. Bei Fehlern erscheint der letzte Stand, bei getrennter Verbindung ein Hinweis. Wählen Sie in Tabellen einen Bereich mit Daten in Zeilen und eindeutigen, nicht leeren Textüberschriften ohne Punkte in der ersten Zeile.
+
+**Eigene Domain.** Wählen Sie **Eigene Domain** unter **Teilen** oder fragen Sie Waka. Übertragen Sie die DNS-Einträge und wählen Sie binnen zwei Stunden **Erneut prüfen**. Zertifikat und Anmeldung folgen automatisch. Die ursprüngliche Adresse bleibt bestehen. Pro Team gelten 20 Domains für Docs und Websites.
+
+**Ändern.** Nur Ersteller und Team-Admins sehen die Vorschau mit eigener Adresse und Datenbank. Andere nutzen die Live-Version weiter. Veröffentlichen oder verwerfen Sie die Vorschau unter Docs oder im Chat. Auf Wunsch veröffentlicht Waka direkt. Prüfen Sie bei einer Umbenennung beide Namen auf der Karte. Erst die Veröffentlichung macht den neuen Namen sichtbar.
 
 **Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
 
-**Nachrichten erhalten.** Die Website kann in den Chat schreiben, in dem Sie um sie gebeten haben, zum Beispiel wenn ein Kunde eine Lieferung freigibt. Sagen Sie Waka, worüber Sie informiert werden möchten. Wenn Sie keine Nachrichten mehr möchten, löschen Sie die Automatisierung dafür. Die Website läuft weiter und lässt sich weiterhin ändern.
+**Design.** Waka übernimmt Ihr [Markendesign](personalization-and-brand-kit.md), auch für die Anmeldung.
 
-**Frühere Version wiederherstellen.** Öffnen Sie die Website auf der Seite Docs, wählen Sie unter **Versionsverlauf** eine Version und dann **Diese Version wiederherstellen**. Sie können auch Waka darum bitten. Nur die Website selbst wird zurückgesetzt. Die gespeicherten Daten bleiben, wie sie jetzt sind. Das dauert bis zu zwei Minuten.
+**Nachrichten.** Bitten Sie Waka, etwa Freigaben im ursprünglichen Chat zu melden. Löschen Sie die Automatisierung, um die Meldungen zu beenden. Die Website bleibt aktiv.
+
+**Wiederherstellen.** Wählen Sie unter Docs im **Versionsverlauf** die Version und **Diese Version wiederherstellen** oder fragen Sie Waka. Das dauert bis zu zwei Minuten und lässt Daten unverändert.
 
 **Löschen.** Beim Löschen werden die Website, alle Versionen und alle eingegebenen Daten entfernt. Das ist endgültig.
 
 ## Grenzen
 
-- Alle müssen sich anmelden. Für diese Websites gibt es keinen öffentlichen Link.
-- Sie haben keine [eigene Domain](online-docs.md) und lassen sich nicht als PDF oder HTML herunterladen.
-- Sie können keine Live-Daten aus einem verbundenen Konto zeigen.
-- Es gibt keine Testkopie. Eine freigegebene Änderung gilt sofort für alle. Schlägt die Veröffentlichung fehl, bleibt die vorherige Version online.
+- Alle müssen sich anmelden, auch über eine eigene Domain. Für diese Websites gibt es keinen öffentlichen Link.
+- Sie lassen sich nicht als PDF oder HTML herunterladen.
+- Live-Daten aus verbundenen Konten sind auf der Website schreibgeschützt; Besucher können das verbundene Konto dort nicht ändern.
+- Eine neue Vorschau ersetzt die alte. Veröffentlichen oder Wiederherstellen entfernt die Vorschau. Bei Fehlern bleibt die letzte Version online.
 - Frühere Versionen lassen sich nicht öffnen. Unter der Adresse läuft immer die neueste.
 - Ein Teammitglied ohne bestätigte E-Mail-Adresse in Waka kann sich nicht anmelden.
 

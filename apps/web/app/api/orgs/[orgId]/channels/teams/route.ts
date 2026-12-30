@@ -4,6 +4,7 @@ import { isOrgAdminRole } from "@/lib/api/org-role";
 import { teamsAppOrigin } from "@/lib/teams-config";
 import { sameTeamsOrganization } from "@/lib/api/teams-oauth";
 import { disconnectTeams, setTeamsAccess, teamsStatus } from "@/lib/api/teams-connection";
+import type { TeamsStatus } from "@waka/protocol/api";
 
 type Params = { params: Promise<{ orgId: string }> };
 
@@ -11,7 +12,7 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  return Response.json(await teamsStatus(orgId, isOrgAdminRole(ctx.actor.role)), {
+  return Response.json(await teamsStatus(orgId, isOrgAdminRole(ctx.actor.role)) satisfies TeamsStatus, {
     headers: { "Cache-Control": "private, no-store" },
   });
 }

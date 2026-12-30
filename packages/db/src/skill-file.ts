@@ -41,6 +41,14 @@ export function isSkillName(name: string): boolean {
   return name.length <= SKILL_NAME_MAX && NAME.test(name);
 }
 
+/** Plugin commands have a reserved namespace. They are never valid upload or folder names. */
+export function isPluginSkillName(name: string): boolean {
+  if (name.length > SKILL_NAME_MAX) return false;
+  const separator = name.indexOf("--");
+  const plugin = name.slice(0, separator);
+  return separator > 0 && /^(?!.*__)[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(plugin) && isSkillName(name.slice(separator + 2));
+}
+
 /** The `name` field of a SKILL.md's frontmatter, or null when there is no readable one. It is not checked: `validateSkillFile` does that. */
 export function skillFileName(text: string): string | null {
   const { frontmatter } = splitFrontmatter(text);
@@ -87,14 +95,16 @@ export function validateSkillFile(text: string, folder: string): SkillValidation
   ) {
     return { ok: false, reason: `compatibility must be a string of at most ${COMPATIBILITY_MAX} characters` };
   }
-  if (fields["allowed-tools"] !== undefined && typeof fields["allowed-tools"] !== "string") {
-    return { ok: false, reason: "allowed-tools must be a space-separated string" };
+  const tools = fields["allowed-tools"];
+  if (tools !== undefined && typeof tools !== "string" &&
+      !(Array.isArray(tools) && tools.every(item => typeof item === "string"))) {
+    return { ok: false, reason: "allowed-tools must be a space-separated string or an array of strings" };
   }
   if (fields.metadata !== undefined) {
     const metadata = fields.metadata;
     if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return { ok: false, reason: "metadata must be a mapping" };
   }
-  const allowedTools = typeof fields["allowed-tools"] === "string" ? splitAllowedTools(fields["allowed-tools"]) : [];
+  const allowedTools = tools === undefined ? [] : splitAllowedTools(tools);
   const entries = Object.entries(fields.metadata ?? {});
   const metadata = Object.fromEntries(entries.filter((entry): entry is [string, string] => typeof entry[1] === "string"));
   for (const [key, value] of entries) {
@@ -104,11 +114,10 @@ export function validateSkillFile(text: string, folder: string): SkillValidation
   return { ok: true, name, description: description.trim(), body: body.trim(), allowedTools, metadata, ignoredFields, connectors };
 }
 
-/** Split allowed-tools on spaces (e.g. Bash(git:*) Read). Deduplicate in first-seen order. */
-export function splitAllowedTools(value: string): string[] {
-  const names = value
-    .split(/\s+/)
-    .map((token) => token.replace(/\(.*\)$/, "").trim())
+/** Array entries may contain spaces inside parameters. Keep each entry intact until its arguments are removed. */
+export function splitAllowedTools(value: string | string[]): string[] {
+  const names = (typeof value === "string" ? value.split(/\s+/) : value)
+    .map((token) => token.trim().replace(/\(.*\)$/, "").trim())
     .filter(Boolean);
   return [...new Set(names)];
 }

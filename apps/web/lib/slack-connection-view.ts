@@ -18,6 +18,8 @@ export type SlackConnection = {
   externalPermissionsEnabled: boolean;
   /** Workspace-wide switch for operating in Slack Connect external channels. */
   allowExternalChannels: boolean;
+  /** Workspace-wide default letting external participants prompt Waka in external channels without their own setting. */
+  defaultAllowExternalPrompt: boolean;
   allowTeamAccountsInChannels: boolean;
   /** Waka reads new posts without an @mention in every internal channel that has no setting of its own. */
   replyWithoutMention: boolean;
@@ -58,8 +60,9 @@ export function parseSlackConnection(body: unknown): SlackConnection | null {
     openUrl: value.connected ? validSlackOpenUrl(text(value.openUrl)) : null,
     externalPermissionsEnabled: typeof value.externalPermissionsEnabled === "boolean" ? value.externalPermissionsEnabled : false,
     allowTeamAccountsInChannels: value.allowTeamAccountsInChannels !== false,
-    replyWithoutMention: value.replyWithoutMention === true,
+    replyWithoutMention: value.replyWithoutMention !== false,
     allowExternalChannels: typeof value.allowExternalChannels === "boolean" ? value.allowExternalChannels : true,
+    defaultAllowExternalPrompt: value.defaultAllowExternalPrompt === true,
   };
 }
 

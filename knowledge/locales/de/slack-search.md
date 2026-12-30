@@ -18,7 +18,7 @@ Fragen Sie etwa „Was haben wir letzte Woche zum Start beschlossen?“ Über di
 
 ## Grenzen
 
-Private Kanäle und DMs bleiben ausgeschlossen. In Slack Connect, Chats mit Gästen und Automatisierungen ist die Suche nicht verfügbar. Ist der Zugriff abgelaufen, fragen Sie erneut per DM oder @Erwähnung. Bei einem Suchlimit warten Sie eine Minute.
+Private Kanäle und DMs bleiben ausgeschlossen. In Slack Connect, Chats mit Gästen und Automatisierungen ist die Suche nicht verfügbar. Ist der Zugriff abgelaufen, fragen Sie erneut per DM oder @Erwähnung. Bei einem Suchlimit warten Sie eine Minute. Solange kann Waka weiterhin Kanäle lesen, denen es beigetreten ist.
 
 ## Häufige Irrtümer
 

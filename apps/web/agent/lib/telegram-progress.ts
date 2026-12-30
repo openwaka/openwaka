@@ -3,6 +3,7 @@ import type { TelegramHandle } from "eve/channels/telegram";
 import type { CallObservation, CallProgressData, CallRequestedData, Capability, ContentCompletedData, ContentDeltaData } from "eve/events";
 
 import type { Locale } from "../../lib/locale";
+import { progressLabels as labels, toolProgress } from "./tool-progress";
 
 const TELEGRAM_DRAFT_MAX_CHARS = 4000;
 const DRAFT_INTERVAL_MS = 500;
@@ -31,20 +32,6 @@ type Context = {
   auth: Auth;
   isLinked: () => Promise<boolean>;
 };
-
-const labels = {
-  thinking: { en: "Thinking…", zh: "思考中…", "pt-BR": "Pensando…", de: "Denkt nach…" },
-  web_search: { en: "Searching the web…", zh: "正在搜索网页…", "pt-BR": "Pesquisando na web…", de: "Durchsucht das Web…" },
-  web_fetch: { en: "Reading a web page…", zh: "正在阅读网页…", "pt-BR": "Lendo uma página da web…", de: "Liest eine Webseite…" },
-  bash: { en: "Running a command…", zh: "正在运行命令…", "pt-BR": "Executando um comando…", de: "Führt einen Befehl aus…" },
-  send_file: { en: "Sending a file…", zh: "正在发送文件…", "pt-BR": "Enviando um arquivo…", de: "Sendet eine Datei…" },
-  read_file: { en: "Reading a file…", zh: "正在读取文件…", "pt-BR": "Lendo um arquivo…", de: "Liest eine Datei…" },
-  write_file: { en: "Writing a file…", zh: "正在写入文件…", "pt-BR": "Gravando um arquivo…", de: "Schreibt eine Datei…" },
-  edit_file: { en: "Editing a file…", zh: "正在编辑文件…", "pt-BR": "Editando um arquivo…", de: "Bearbeitet eine Datei…" },
-  skill: { en: "Loading a skill…", zh: "正在加载技能…", "pt-BR": "Carregando uma habilidade…", de: "Lädt einen Skill…" },
-  connector: { en: "Using a connected service…", zh: "正在使用已连接的服务…", "pt-BR": "Usando um serviço conectado…", de: "Nutzt einen verbundenen Dienst…" },
-  working: { en: "Working…", zh: "处理中…", "pt-BR": "Trabalhando…", de: "Arbeitet…" },
-} satisfies Record<string, Record<Locale, string>>;
 
 export function isScheduledTelegramTurn(auth: Auth) {
   return typeof auth?.attributes?.scheduledSegmentId === "string" ||
@@ -96,10 +83,7 @@ function displayLabel(label: string | undefined, name: string, input: CallReques
 function toolStatus(capability: Capability, input: CallRequestedData["input"], locale: Locale) {
   const label = displayLabel(capability.label, capability.name, input);
   if (label) return label;
-  const name = capability.name;
-  if (capability.kind === "skill" || name === "eve__skill") return labels.skill[locale];
-  if (/^(?:connector|mcp)_/.test(name)) return labels.connector[locale];
-  return Object.hasOwn(labels, name) ? labels[name as keyof typeof labels][locale] : labels.working[locale];
+  return toolProgress(capability, input, locale);
 }
 
 async function refreshTyping(ctx: Context, progress: TelegramProgressState, action: "typing" | "upload_document") {

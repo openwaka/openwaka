@@ -11,6 +11,8 @@ Wenn E-Mail auf der Installation eingerichtet ist, schickt Waka kurze E-Mails zu
 E-Mails an Sie:
 
 - Anmeldecodes und Codes für die zusätzliche Bestätigung.
+- Wenn eine [E-Mail an Waka](channel-email.md) Ihre Bestätigung erfordert, sendet Waka einen separaten Hinweis an Ihre verifizierte Anmeldeadresse. Er enthält keine Inhalte der E-Mail und öffnet nur die Chat-Apps. Ignorieren Sie ihn, wenn die Nachricht nicht von Ihnen stammt. Sie erhalten pro Konto höchstens einen Hinweis in 24 Stunden. Eine erfolgreiche Bestätigung setzt das Limit zurück. Erst wenn eine neue E-Mail Ihre Bestätigung erfordert, erhalten Sie wieder einen Hinweis. Wenn Sie eine Nachricht bestätigen und die Seite verlassen, erinnert Waka Sie bis dahin nicht an die übrigen Nachrichten. Wenn Sie den Hinweis ignorieren, **Nicht von mir** wählen oder die Bestätigung fehlschlägt, bleibt das Limit bestehen.
+- Bei [Early Access](early-access.md) eine Zusage in der Antragssprache mit Ablaufdatum. Danach Konto aktivieren. Wird das erste berechtigte Team vor Ablauf erstellt, erhält es 200 $. Erneuter Versand ersetzt den Link, verlängert aber keine Frist. Ablehnung sendet nichts.
 - Eine Willkommens-E-Mail, wenn Sie ein Konto erstellen. Konten, die über „Weiter mit Slack“ oder „Zu Slack hinzufügen“ entstehen, erhalten keine.
 - Eine Bestätigung, nachdem Ihr Konto gelöscht wurde.
 - Eine Einladung, wenn ein Admin Sie in ein Team einlädt.
@@ -49,6 +51,6 @@ Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen A
 
 ## Häufige Irrtümer
 
-- Eine Antwort auf eine E-Mail von Waka erreicht weder Waka noch Ihr Team. Nutzen Sie die Web-App oder eine verknüpfte Chat-App.
+- Eine Antwort auf diese E-Mails erreicht weder Waka noch Ihr Team. Um Waka per E-Mail zu schreiben, nutzen Sie die Adresse unter Chat-Apps, falls Ihr Team sie hat. Siehe [Waka per E-Mail schreiben](channel-email.md).
 - Eine E-Mail gewährt keinen Zugriff. Ein entferntes Mitglied bleibt entfernt, auch wenn es eine ältere Einladungs-E-Mail öffnet.
 - Ergebnisse, die an WhatsApp, Telegram, iMessage oder Slack gehen, kommen in diesem Chat an, nicht per E-Mail. Automatisierungen, die ein Ereignis startet, senden keine E-Mail.

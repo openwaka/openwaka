@@ -2002,8 +2002,9 @@ test("goals: a visible goal follows background work through completion", async t
     reply("已核对名单，正在统计人数。");
     await refresh;
     await page.getByText("已核对名单，正在统计人数。").waitFor({ timeout: 12_000 });
-    await page.locator('[aria-current="step"]').getByText("整理参会人数").first().waitFor();
-    await page.getByText("37", { exact: true }).first().waitFor();
+    const facts = page.getByRole("complementary", { name: "计划和积分" });
+    await facts.locator('[aria-current="step"]').getByText("整理参会人数").waitFor();
+    await facts.getByText("37", { exact: true }).waitFor();
     await capture("progress", "The second step, new reply and 37 credits appear without navigation.");
     plan[1].done = true;
     await board(id, { plan, result: "周五活动共 24 人参加。" });

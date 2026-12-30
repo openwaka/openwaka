@@ -60,3 +60,22 @@ test("an interrupted uninstall can be retried without ever enabling a partially 
   assert.deepEqual(await installedPlugins(objects, "shop"), []);
   assert.equal((await Array.fromAsync(objects.list("shop/meta/plugins/"))).length, 0);
 });
+
+for (const response of ["precondition_failed", "timeout"] as const) {
+  test("a committed install keeps its archive after a lost response and " + response, async t => {
+    const objects = new MemoryObjectStore();
+    const put = objects.put.bind(objects);
+    t.mock.method(objects, "put", async (...args: Parameters<typeof put>) => {
+      const result = await put(...args);
+      if (args[0] !== "shop/meta/plugins.json") return result;
+      assert.equal(result.status, "written");
+      if (response === "timeout") throw new Error("response lost");
+      return { status: "precondition_failed" };
+    });
+    const saved = await installPlugin(objects, "shop", await sample("stock"), {}, "d".repeat(64));
+    assert.ok(saved.ok);
+    assert.deepEqual((await installedPlugins(objects, "shop")).map(p => p.id), [saved.plugin.id]);
+    const key = "shop/meta/plugins/stock/" + saved.plugin.fingerprint + "/" + saved.plugin.id + ".zip";
+    assert.ok(await objects.get(key));
+  });
+}

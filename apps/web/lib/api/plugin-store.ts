@@ -48,17 +48,13 @@ export async function installPlugin(objects: ObjectStore, orgId: string, selecti
   const key = packageKey(orgId, item);
   const stored = await objects.put(key, writeZip(contents), { ifAbsent: true });
   if (stored.status !== "written") return conflict;
-  try {
-    if (!await save([...items, item])) {
-      await objects.delete(key);
-      return conflict;
-    }
-  } catch (error) {
-    // A timeout may have happened after the index was committed. Never delete published bytes.
-    if (!(await installedPlugins(objects, orgId)).some(p => p.id === item.id)) {
-      await objects.delete(key);
-      throw error;
-    }
+  // A retry after a lost success response can return a precondition failure as well as throw.
+  // Check this installation ID (not just the package name) before deleting its archive.
+  const published = await save([...items, item]).catch(error => ({ error }));
+  if (published !== true && !(await installedPlugins(objects, orgId)).some(p => p.id === item.id)) {
+    await objects.delete(key);
+    if (published !== false) throw published.error;
+    return conflict;
   }
   return { ok: true, plugin: item } as const;
 }

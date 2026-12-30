@@ -74,13 +74,16 @@ export async function deliverFinalReply<T>(channel: Channel, send: () => Promise
   }
 }
 
+/** Slack documents that a post may have partly succeeded before an internal or fatal error. */
+export function slackRefused(result: Record<string, unknown> | null) {
+  return result?.ok === false && result.error !== "internal_error" && result.error !== "fatal_error";
+}
+
 /** Slack uses HTTP 200 for API refusals. Only a published post or shared snippet counts as a receipt. */
 export function recordSlackReplyPart(operation: string, result: Record<string, unknown> | null) {
   const delivery = activeReply.getStore();
   if (delivery?.channel !== "slack") return;
-  // Slack documents that part of the request may have succeeded before these two errors.
-  const refused = result?.ok === false && result.error !== "internal_error" && result.error !== "fatal_error";
-  if (refused && delivery.retry === "scheduled") delivery.failure = 400;
+  if (slackRefused(result) && delivery.retry === "scheduled") delivery.failure = 400;
   if (result?.ok === true && (operation === "chat.postMessage" || operation === "files.completeUploadExternal")) delivery.sentParts++;
   if (result?.ok === true && operation === "chat.postMessage" && typeof result.ts === "string") delivery.slackTs ??= result.ts;
 }

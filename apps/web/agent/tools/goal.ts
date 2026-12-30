@@ -10,6 +10,7 @@ import { creditsToMicros } from "../../lib/billing-model";
 import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
 import { goalAccountsNotice, goalCap, goalCapNote, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
 import { webReplyPrefix } from "@waka/protocol/web-chat";
+import { RefusedDelivery, SlackRateLimited } from "../lib/final-reply";
 import { hasSlackReview } from "../lib/slack-external-review";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
@@ -270,11 +271,18 @@ export const goal = defineTool({
       // Keep the reply tied to the owner's message, leaving the ordinary reply ID free for files.
       const attrs = ctx.session.auth.current!.attributes;
       const source = actor.wakeId ? attrs.scheduledSegmentId : webReplyPrefix(typeof attrs.webMessageId === "string" ? attrs.webMessageId : "") + current.id;
-      const posted = await postGoalReply(actor, input.result, `${source}:result`).then(() => true, () => {
+      let posted = false;
+      try {
+        await postGoalReply(actor, input.result, `${source}:result`);
+        posted = true;
+      } catch (error) {
+        if (actor.app === "slack" && (error instanceof RefusedDelivery || error instanceof SlackRateLimited)) {
+          return { id: current.id, status: changed.status, delivery: "refused", result: input.result,
+            nextStep: "Slack refused the post. Reply with the complete result now, without calling finish again." };
+        }
         // The goal is already closed. An uncertain send must not trigger another copy.
         console.warn("Goal result delivery could not be confirmed.");
-        return false;
-      });
+      }
       if (actor.app === "web") await notifyWebGoal(current.id, "finished");
       return { id: current.id, status: changed.status, resultPosted: posted };
     }

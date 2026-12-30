@@ -10,6 +10,7 @@ import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
 import { and, eq } from "drizzle-orm";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
+import slack from "../channels/slack";
 import credits from "../hooks/credits";
 import scheduled from "../hooks/scheduled";
 import goals from "../tools/goal";
@@ -244,6 +245,73 @@ test("one approved DM goal continues its session without a reply and reschedules
   }
   assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, row.id)), 5);
 });
+
+for (const outcome of ["refused", "rate limited", "rate limited twice", "timeout", "internal_error", "refused check"] as const) {
+  test("Slack goal result: " + outcome, async t => {
+    const { ctx, goal, actor, row, tick } = await fixture(t);
+    const check = outcome === "refused check";
+    const auth = check ? { current: (await tick())[0].auth } : ctx.session.auth;
+    const result = "| Store | Orders |\n| --- | --- |\n| Port | 137 |\n\n来源 https://example.com/orders。";
+    const previous = globalThis.fetch;
+    let attempts = 0, accepted = 0;
+    t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      if (!String(input).endsWith("/chat.postMessage")) return previous(input, init);
+      attempts++;
+      if (outcome === "timeout") throw new DOMException("Timed out", "TimeoutError");
+      if (outcome !== "rate limited" && outcome !== "rate limited twice") return Response.json({ ok: false, error: outcome === "internal_error" ? outcome : "invalid_blocks" });
+      if (attempts === 1 || outcome === "rate limited twice") return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+      const raw = String(init?.body);
+      const body = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
+      const blocks = typeof body.blocks === "string" ? JSON.parse(body.blocks) : body.blocks;
+      assert.equal(body.thread_ts, "123.456");
+      assert.equal(body.markdown_text, undefined);
+      assert.equal(blocks[0].type, "table");
+      assert.ok(blocks[1].text.includes("[https://example.com/orders](https://example.com/orders)。"));
+      accepted++;
+      return Response.json({ ok: true, ts: "1.2", channel: "DCREATOR" });
+    });
+    const input = { action: "finish", result };
+    const output = await goal.execute(input, { ...ctx, session: { ...ctx.session, auth } });
+    const refused = outcome === "refused" || check || outcome === "rate limited twice";
+    assert.equal(goal.endsTurn(output), !refused);
+    assert.deepEqual([attempts, accepted], outcome === "rate limited" ? [2, 1] : outcome === "rate limited twice" ? [2, 0] : [1, 0]);
+    assert.equal((await readOwnGoal(actor, row.id))?.board?.result, result);
+    if (refused) assert.equal(output.result, result);
+    else assert.equal(output.resultPosted, accepted === 1);
+    if (check) {
+      const turnId = ctx.turn.id, callId = "finish";
+      const events = [
+        { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "d" } } },
+        { type: "call.requested", scope: { turnId }, data: { callId, owner: { turnId }, capability: { kind: "tool", name: "goal" }, input } },
+        { type: "call.settled", scope: { turnId }, data: { callId, outcome: "completed", output } },
+      ] as const;
+      const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
+      const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
+      const view = emptySessionView();
+      for (const event of events) foldLine(view, { facts: [event] }, view.position, { retention: "operational" });
+      const cancel = t.mock.fn();
+      const request = (id: string) => credits.events["model.requested"]!({ data: { owner: { turnId: id } } } as never, { session: { auth }, view: snapshotOf(view), cancel } as never);
+      await request(turnId);
+      assert.equal(cancel.mock.callCount(), 0, "the refused check can still reply");
+      const posts: unknown[] = [];
+      const adapter = Reflect.get(slack, "adapter");
+      const { channelId, threadTs, teamId } = ctx.channel.metadata;
+      const context = new ContextContainer();
+      context.set(eve("#context/keys.js").SessionKey, { sessionId: ctx.session.id, ...ctx.session, auth });
+      await contextStorage.run(context, () => adapter["content.completed"]({
+        type: "content.completed", scope: { turnId }, data: { kind: "text", phase: "reply", value: result, partId: "reply" },
+      }, {
+        session: { ...ctx.session, auth }, view, slack: ctx.channel.metadata,
+        state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId },
+        thread: { post: async (message: unknown) => { posts.push(message); return { id: "reply" }; } },
+      }));
+      assert.equal(posts.length, 1, "the ordinary Slack reply can reach the original thread");
+      assert.match(JSON.stringify(posts[0]), /Port.*137.*example.com/);
+      await request("another");
+      assert.equal(cancel.mock.callCount(), 1, "a later turn cannot resume the completed goal");
+    }
+  });
+}
 
 test("a finishing wake posts its complete result and saves the final plan, while the history keeps a short copy", async t => {
   const { ctx, actor, goal, row, tick } = await fixture(t);

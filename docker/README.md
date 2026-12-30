@@ -12,8 +12,8 @@
 ## Start
 
 ```bash
-git clone https://github.com/setall-ai/openwaka.git
-cd openwaka/docker
+git clone https://github.com/setall-ai/setall.git
+cd setall/docker
 cp .env.example .env          # set AI_GATEWAY_API_KEY
 docker compose up -d
 docker compose logs -f web    # wait for "start OpenWaka"

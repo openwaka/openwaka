@@ -8,7 +8,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { postGoalPaused } from "./goals";
-import { dispatchScheduledTurn, scheduledAuth } from "./scheduled-run";
+import { dispatchScheduledTurn, scheduledAuth, type SlackGoalMessage } from "./scheduled-run";
 import { failureCopy, finishScheduledRun } from "./scheduled-result";
 import { recordScheduledReply } from "./scheduled-delivery";
 import { eventChannelTarget } from "./event-destination";
@@ -273,7 +273,8 @@ function parseEvent(body: string): unknown {
 }
 
 export async function dispatchEvents(
-  to: Send, runs: readonly { id: string }[], payload: string, { runScript: run = runEventScript }: { runScript?: typeof runEventScript } = {},
+  to: Send, runs: readonly { id: string }[], payload: string,
+  { runScript: run = runEventScript, slack }: { runScript?: typeof runEventScript; slack?: SlackGoalMessage } = {},
 ) {
   await Promise.all(runs.map(async ({ id }) => {
     try {
@@ -287,7 +288,7 @@ export async function dispatchEvents(
         const ids = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received");
         const sent = await dispatchScheduledTurn(reminderSender(to), job.scheduled, job, {
           sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids,
-        });
+        }, job.sourceKind === "slack_channel" && slack ? { ...slack, runId: id } : undefined);
         // The handler's work ends on queue admission, even when the conversation is waiting for approval.
         await settle(id, sent ? "completed" : "skipped");
         return;
@@ -332,19 +333,21 @@ export async function receiveSlackMessage(
   const threadTs = record(event)?.thread_ts;
   const message = { ...incoming, threadId: typeof threadTs === "string" ? threadTs : incoming.ts };
   const s = tables.eventSource;
-  const matches = await db.select({ id: s.id, memberId: s.ownerMemberId, types: s.slackEventTypes }).from(s).where(and(
+  const matches = await db.select({ id: s.id, memberId: s.ownerMemberId, channel: s.slackChannelId, types: s.slackEventTypes }).from(s).where(and(
     eq(s.organizationId, organizationId), eq(s.status, "active"), eq(s.kind, "slack_channel"), eq(s.slackTeamId, slackTeamId),
     or(eq(s.slackChannelId, message.channel), isNull(s.slackChannelId)),
   ));
   const checks = new Map<string, ReturnType<typeof readableSlackSource>>();
   const payload = JSON.stringify(message);
-  await Promise.all(matches.map(async ({ id, memberId, types }) => {
+  await Promise.all(matches.map(async ({ id, memberId, channel, types }) => {
     if (!memberId || !types?.includes("message")) return;
     const access = checks.get(memberId) ?? readableSlackSource(organizationId, memberId, message.channel, slackTeamId, { useCache: true });
     checks.set(memberId, access);
     if (!await access.catch(() => null)) return;
     const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, JSON.stringify([message.channel, message.ts]), message);
-    await dispatchEvents(to, runs, payload);
+    await dispatchEvents(to, runs, payload, {
+      slack: channel ? { teamId: slackTeamId, channel, ts: message.ts, threadId: message.threadId } : undefined,
+    });
   }));
 }
 

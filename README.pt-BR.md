@@ -7,16 +7,16 @@ Conecte seus apps e me diga do que precisa. Eu faço o trabalho e entrego o resu
 
 https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
-Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/setall-ai/openwaka) no GitHub. Isso faz toda a diferença!
+Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/setall-ai/setall) no GitHub. Isso faz toda a diferença!
 
 <a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-pt-BR.svg" width="246" height="44" alt="Entrar no Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=pt-BR"><img src="docs/media/deploy-vercel-pt-BR.svg" width="246" height="44" alt="Implantar na Vercel"></a>
 
 [Experimente](https://openwaka.com/login) · [Primeiros passos](#como-contratar-uma-funcionária-de-ia) · [Rode com Docker](#como-rodar-com-docker-compose) · [Documentação](#documentação) · [Integrações](#mais-de-1700-integrações-com-apps) · [English](README.md) · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md)
 
 [![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#licença)
-[![Release](https://img.shields.io/github/v/release/setall-ai/openwaka?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/openwaka/releases)
-[![CI](https://github.com/setall-ai/openwaka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/openwaka/actions/workflows/ci.yml)
-[![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/openwaka?logo=github&label=discussions)](https://github.com/setall-ai/openwaka/discussions)
+[![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
+[![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
+[![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
 [![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
 
 </div>
@@ -191,8 +191,8 @@ A maneira mais fácil de testar o OpenWaka na sua máquina é com o [Docker Comp
 > - Uma [chave de API do Vercel AI Gateway](https://vercel.com/docs/ai-gateway) para as respostas da IA
 
 ```bash
-git clone https://github.com/setall-ai/openwaka.git
-cd openwaka/docker
+git clone https://github.com/setall-ai/setall.git
+cd setall/docker
 cp .env.example .env          # defina AI_GATEWAY_API_KEY
 docker compose up -d
 docker compose logs -f web    # aguarde "start OpenWaka"
@@ -200,7 +200,7 @@ docker compose logs -f web    # aguarde "start OpenWaka"
 
 A primeira inicialização cria a imagem e o sandbox da Waka, o que leva alguns minutos. Quando os serviços estiverem rodando, abra [http://localhost:3000/login](http://localhost:3000/login) e cadastre-se com uma senha. A primeira pessoa a se cadastrar passa a administrar a equipe. O conjunto gera os próprios segredos, então nenhuma outra configuração é necessária.
 
-Para configurações, serviços e limites, consulte o [guia do Docker Compose](docker/README.md). Se tiver problemas, pergunte no [GitHub Discussions](https://github.com/setall-ai/openwaka/discussions) ou no [Discord](https://discord.gg/2gqB7tdAzh).
+Para configurações, serviços e limites, consulte o [guia do Docker Compose](docker/README.md). Se tiver problemas, pergunte no [GitHub Discussions](https://github.com/setall-ai/setall/discussions) ou no [Discord](https://discord.gg/2gqB7tdAzh).
 
 > Este conjunto serve para teste e avaliação. Em produção, [publique na Vercel](#como-publicar-na-vercel). Se quiser contribuir com o OpenWaka ou mexer no código, veja [como rodar a partir do código-fonte](CONTRIBUTING.md#set-up) (em inglês).
 
@@ -246,19 +246,19 @@ Se faltarem variáveis `WAKA_S3_*` no primeiro build, a instalação com um cliq
 
 ## Comunidade e contribuições
 
-- **Dúvidas e ideias:** [GitHub Discussions](https://github.com/setall-ai/openwaka/discussions)
+- **Dúvidas e ideias:** [GitHub Discussions](https://github.com/setall-ai/setall/discussions)
 - **Converse com a equipe e outras pessoas que usam a Waka:** [Discord](https://discord.gg/2gqB7tdAzh)
-- **Bugs:** [GitHub Issues](https://github.com/setall-ai/openwaka/issues)
+- **Bugs:** [GitHub Issues](https://github.com/setall-ai/setall/issues)
 - **Novidades:** [X](https://x.com/openwaka) e [LinkedIn](https://www.linkedin.com/company/openwaka/)
 
 Toda contribuição é bem-vinda:
 
-- **Código:** leia o [CONTRIBUTING.md](CONTRIBUTING.md) (ambiente, comandos e estrutura do projeto) e escolha uma [good first issue](https://github.com/setall-ai/openwaka/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22).
+- **Código:** leia o [CONTRIBUTING.md](CONTRIBUTING.md) (ambiente, comandos e estrutura do projeto) e escolha uma [good first issue](https://github.com/setall-ai/setall/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22).
 - **Habilidades:** adicione uma habilidade em [`skills/`](skills) ([formato](docs/skills.md#format)).
 - **Traduções:** os textos do console ficam em [`apps/web/messages/`](apps/web/messages) e as traduções da documentação do produto em [`knowledge/locales/`](knowledge/README.md#translations).
 
-<a href="https://github.com/setall-ai/openwaka/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=setall-ai/openwaka" alt="Pessoas que contribuem com o OpenWaka" />
+<a href="https://github.com/setall-ai/setall/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=setall-ai/setall" alt="Pessoas que contribuem com o OpenWaka" />
 </a>
 
 ## Agradecimentos

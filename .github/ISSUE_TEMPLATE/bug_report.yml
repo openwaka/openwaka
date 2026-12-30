@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Do not include secrets, tokens, phone numbers or other personal data. Report security problems through [SECURITY.md](https://github.com/setall-ai/openwaka/blob/main/SECURITY.md).
+      value: Do not include secrets, tokens, phone numbers or other personal data. Report security problems through [SECURITY.md](https://github.com/setall-ai/setall/blob/main/SECURITY.md).
   - type: dropdown
     id: area
     attributes:

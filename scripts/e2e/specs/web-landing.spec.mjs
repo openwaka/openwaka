@@ -59,7 +59,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   t.assert.equal(await page.getByRole("link", { name: "免费使用" }).first().getAttribute("href"), "/login");
   const hero = page.locator('section[aria-labelledby="landing-hero"]');
   const repository = hero.getByRole("link", { name: "Viktor 的开源替代方案 GitHub", exact: true });
-  t.assert.equal(await repository.getAttribute("href"), "https://github.com/setall-ai/openwaka");
+  t.assert.equal(await repository.getAttribute("href"), "https://github.com/setall-ai/setall");
   t.assert.equal(await repository.locator('img[src="/brands/integrations/github.svg"]').count(), 1);
   t.assert.equal(await repository.locator('svg[aria-hidden="true"]').count(), 1);
   t.assert.equal(await repository.getByText("GitHub", { exact: true }).count(), 1);
@@ -447,7 +447,7 @@ test("web: landing navigation and social links match the homepage metadata", asy
     t.assert.equal(await header.locator(`#nav-resources a[href="${href}"]`).locator("strong").textContent(), label);
   }
   t.assert.equal(await header.getByRole("link", { name: "Join Discord" }).getAttribute("href"), "https://discord.gg/2gqB7tdAzh");
-  t.assert.equal(await header.getByRole("link", { name: "OpenWaka on GitHub" }).getAttribute("href"), "https://github.com/setall-ai/openwaka");
+  t.assert.equal(await header.getByRole("link", { name: "OpenWaka on GitHub" }).getAttribute("href"), "https://github.com/setall-ai/setall");
   await t.screenshot(page, "header-social", { caption: "Direct homepage navigation and icon-only Discord and GitHub links.", locator: header });
   const follow = footer.getByText("Follow us", { exact: true }).locator("..");
   t.assert.deepEqual(await follow.getByRole("link").evaluateAll(links => links.map(link => link.href)), profiles);

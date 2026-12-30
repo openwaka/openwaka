@@ -4,7 +4,7 @@ import { t } from "nsh/i18n";
 
 import type { MemberList } from "../../../packages/protocol/src/api";
 import { FormPanel, named, Nothing, roomy, small, WaitingRows } from "./places-ui";
-import { get, me, serverUrl, teamPath } from "./session";
+import { get, me, serverUrl, teamPath, webPage } from "./session";
 import { createCopy } from "./slack";
 import { Card, Cta, dense, divided, Face, Icon, panelHeight, SearchField } from "./ui";
 
@@ -79,14 +79,14 @@ export function Colleagues(props: { chosen: string | null; onPick: (member: Memb
   );
 }
 
-/** The message for a colleague who runs a tool. The member sends it, because the server has no way to do so. `path` is where the tool is connected. */
+/** The message for a colleague who runs a tool. The member sends it, because the server has no way to do so. `path` is where the tool is connected, in this team. */
 export function createAsk(tool: () => string, path: () => string, onCopied: () => void) {
   const colleague = signal<Member | null>(null);
   const text = () => t("ask.message", { name: colleague()?.user.name.split(/\s+/)[0] ?? "", tool: tool() });
-  const message = createCopy(() => `${text()}\n${serverUrl(path())}`);
+  const message = createCopy(() => `${text()}\n${serverUrl(webPage(path()))}`);
   const copy = () => { message.copy(); onCopied(); };
   const pick = (member: Member | null) => { message.copied.set(false); colleague.set(member); };
-  return { colleague, text, copied: message.copied, copy, pick, link: () => serverUrl(path()).replace(/^https?:\/\//, "") };
+  return { colleague, text, copied: message.copied, copy, pick, link: () => serverUrl(webPage(path())).replace(/^https?:\/\//, "") };
 }
 
 export type Ask = ReturnType<typeof createAsk>;

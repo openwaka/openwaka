@@ -302,7 +302,7 @@ export function SearchField(props: { label: string; value: string; onChange: (va
   );
 }
 
-export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; onSubmit?: () => void }) {
+export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; maxLength?: number; onSubmit?: () => void }) {
   return (
     <FormField disabled={props.disabled}>
       <FieldLabel>{props.label}</FieldLabel>
@@ -310,6 +310,7 @@ export function Field(props: { label: string; value: string; onChange: (value: s
         accessibilityLabel={props.label}
         placeholder={props.placeholder}
         masked={props.secret}
+        maxLength={props.maxLength}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"

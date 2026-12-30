@@ -30,7 +30,7 @@ import { jobChoices, JobMenu, type JobActions } from "./job-menu";
 import { stateText, type Jobs, type OpenJob } from "./jobs";
 import { Choices } from "./page-parts";
 import type { Room } from "./room";
-import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
+import { isAdmin, me, myTeam, openLink, signOut, switchTeam, webPage } from "./session";
 import { SetupMeter, type Setup } from "./setup";
 import { Face, Icon, Mark, TextButton, updateReady } from "./ui";
 
@@ -372,6 +372,3 @@ export function Sidebar(props: {
     </View>
   );
 }
-
-/** A page of the web console, in the team this session works in. */
-const webPage = (path: string) => { const orgId = me()?.orgId; return orgId ? `${path}?org=${encodeURIComponent(orgId)}` : path; };

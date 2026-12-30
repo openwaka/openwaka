@@ -13,7 +13,7 @@ import telegramLogo from "../assets/telegram.svg";
 import whatsappLogo from "../assets/whatsapp.svg";
 import { confirm } from "./confirm";
 import { dayText, edge, FormPanel, inset, named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
-import { api, get, myTeam, openLink, serverUrl, teamPath as path } from "./session";
+import { api, get, myTeam, openLink, serverUrl, teamPath as path, webPage } from "./session";
 import { createSlackVisit, setAskedAdmin } from "./slack";
 import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, Page, Panel, panelHeight, tickBox, Tile, Trouble, type Back } from "./ui";
 
@@ -143,7 +143,7 @@ export function createChatApps() {
   function connectTeam(app: "slack" | "teams") {
     batch(() => { waiting.set({ app }); problem.set(null); });
     if (app === "slack") visit.go();
-    else void openUrl(serverUrl("/setup?app=teams"));
+    else void openUrl(serverUrl(webPage("/setup?app=teams")));
   }
 
   const pickChannels = () => run("slack", "join", async () => {

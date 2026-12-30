@@ -3559,10 +3559,10 @@ connectors.open_again:
   de: "Erneut öffnen"
 
 connectors.fault_taken:
-  en: "You already have an account with this name. Try a different one."
-  zh: "已经有同名的账号，换一个名字。"
-  pt-BR: "Você já tem uma conta com esse nome. Escolha outro."
-  de: "Sie haben bereits ein Konto mit diesem Namen. Versuchen Sie einen anderen."
+  en: "Your team already has an account with this name. Try a different one."
+  zh: "团队里已经有同名的账号，换一个名字。"
+  pt-BR: "Sua equipe já tem uma conta com esse nome. Escolha outro."
+  de: "Ihr Team hat bereits ein Konto mit diesem Namen. Versuchen Sie einen anderen."
 
 account.title:
   en: "Your account"

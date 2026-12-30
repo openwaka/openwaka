@@ -22,7 +22,7 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 
 ## Como usar
 
-- “Crie um site com os pedidos mais recentes da nossa loja.” “Monte um painel com dados ao vivo do nosso CRM.” A Waka lê a conta uma vez e mostra um cartão com a conta, o que será lido, os campos e quem pode abrir a página. Nada é publicado antes da sua aprovação. Selecione um intervalo por vez, com os dados em linhas e os nomes das colunas na primeira linha. Cada coluna exibida ou usada para identificar clientes precisa de um nome em texto, não vazio, sem ponto e que apareça só uma vez.
+- “Crie um site com os pedidos mais recentes da nossa loja.” “Monte um painel com dados ao vivo do nosso CRM.” A Waka lê a conta uma vez e mostra um cartão com a conta, o que será lido, os campos e quem pode abrir a página. Nada é publicado antes da sua aprovação. Para dados de planilhas, selecione um intervalo por vez, com os dados em linhas e os nomes das colunas na primeira linha. Cada coluna exibida ou usada para identificar clientes precisa de um nome em texto, não vazio, sem ponto e que apareça só uma vez.
 - “Atualize os dados a cada 30 minutos.” O padrão é a cada hora. Você pode escolher de 5 minutos a um dia.
 - “Aumente o gráfico” muda só a página. “Inclua a cidade do cliente” muda o que as pessoas veem, então a Waka pergunta de novo.
 - Encontre o site na página "Documentos", onde ele tem a marca **Site**. A linha abaixo do título mostra quando os dados foram atualizados.

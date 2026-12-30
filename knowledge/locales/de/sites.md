@@ -22,7 +22,7 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 
 ## Verwendung
 
-- „Erstelle eine Website mit den neuesten Bestellungen aus unserem Shop.“ „Baue ein Dashboard mit Live-Daten aus unserem CRM.“ Waka liest das Konto einmal und zeigt eine Karte mit dem Konto, den gelesenen Daten, den Feldern und den Personen mit Zugriff. Ohne Ihre Freigabe wird nichts veröffentlicht. Wählen Sie jeweils einen Bereich mit Daten in Zeilen und Spaltennamen in der ersten Zeile. Jede angezeigte oder zur Kundenzuordnung verwendete Spalte braucht einen nicht leeren Textnamen ohne Punkt, der nur einmal vorkommt.
+- „Erstelle eine Website mit den neuesten Bestellungen aus unserem Shop.“ „Baue ein Dashboard mit Live-Daten aus unserem CRM.“ Waka liest das Konto einmal und zeigt eine Karte mit dem Konto, den gelesenen Daten, den Feldern und den Personen mit Zugriff. Ohne Ihre Freigabe wird nichts veröffentlicht. Wenn die Daten aus einem Tabellenblatt stammen, wählen Sie jeweils einen Bereich mit Daten in Zeilen und Spaltennamen in der ersten Zeile. Jede angezeigte oder zur Kundenzuordnung verwendete Spalte braucht einen nicht leeren Textnamen ohne Punkt, der nur einmal vorkommt.
 - „Aktualisiere die Daten alle 30 Minuten.“ Standard ist stündlich. Möglich sind 5 Minuten bis ein Tag.
 - „Mach das Diagramm größer“ ändert nur die Seite. „Ergänze die Stadt des Kunden“ ändert, was andere sehen. Deshalb fragt Waka erneut.
 - Sie finden Ihre Website auf der Seite Docs mit der Kennzeichnung **Website**. Die Zeile unter dem Titel zeigt, wann die Daten zuletzt aktualisiert wurden.

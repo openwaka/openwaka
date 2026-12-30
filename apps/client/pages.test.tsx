@@ -487,7 +487,13 @@ test("writes a new task on a phone in the panels that change it later, and has e
   expect(server.calls.find(({ call }) => call.startsWith("POST"))?.body).toEqual({ title: "Stock check", instruction: "Count the shelves", schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5] }, platform: "telegram" });
   server.items = Array.from({ length: 8 }, (_, index) => task(`t${index}`, `Task ${index}`));
   await app.clock!.runFor(31_000);
-  await app.waitFor("id:find");
+  await app.type("id:find", "Task 1");
+  // It stays while it hides something, also when one task less would need none.
+  server.items = server.items.slice(0, 7);
+  await app.clock!.runFor(31_000);
+  expect(app.value("id:find")).toBe("Task 1");
+  await app.press("role:button[Clear]");
+  await app.waitFor("id:find", { state: "gone" });
 });
 
 test("says when the tasks did not load, and tries again", async () => {

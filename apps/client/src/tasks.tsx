@@ -288,7 +288,8 @@ export function TasksPage(props: {
       onChange={pick}
     />
   );
-  const many = () => all().length >= MANY;
+  /** Whoever is searching keeps the field while the list gets shorter. */
+  const many = () => all().length >= MANY || Boolean(query());
   const search = (look = "") => <SearchField testID="find" label={t("tasks.search")} value={query()} onChange={query.set} class={look} />;
   /** Room beside the name for everything, and for the two views. */
   const roomy = () => wide() && pageWidth() >= 900;

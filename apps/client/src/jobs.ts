@@ -193,6 +193,7 @@ export function createJobs() {
   const change = (job: Job, body: Record<string, unknown>) => save(job, "PATCH", `reminders/${job.task!.id}`, body);
 
   async function setActive(job: Job, active: boolean) {
+    unsaved.set(null);
     // A member may pause a team's task, but only its creator or an admin may turn it on again.
     if (!active && !job.task!.canManage) {
       if (!await confirm({ title: t("job.pause_title", { title: job.title }), about: t("job.pause_body"), yes: t("job.pause"), mild: true })) return false;
@@ -204,6 +205,8 @@ export function createJobs() {
 
   /** Whether it is gone, its task and the member's conversation about it together. With `talk` only that conversation goes, and a teammate's job stays. */
   async function remove(job: Job, talk: boolean) {
+    // Whoever says no to the question is not told about an earlier failure.
+    unsaved.set(null);
     const about = t(talk ? "job.delete_talk_body" : job.task ? "job.delete_task" : "job.delete_body");
     if (!await confirm({ title: t("job.delete_title", { title: job.title }), about, yes: t(talk ? "job.delete_talk" : "job.delete") }) || !await save(job, "DELETE", `jobs/${job.id}`)) return false;
     batch(() => { answered++; deleted.update((ids) => [...ids, job.id]); away.update((jobs) => jobs.filter(({ id }) => id !== job.id)); });
@@ -211,14 +214,14 @@ export function createJobs() {
   }
 
   /** Sends the result that a run of its task kept once more. Gives what the member should know, or null when it arrived. */
-  async function resend(job: Job, run: string) {
+  async function resend(job: Job, run: string): Promise<Unsent | null> {
     const response = await teamPath(`reminders/${job.task!.id}/runs/${run}/resend`).then((path) => api(path, { method: "POST" })).catch(() => null);
     const sent = response?.ok ? await response.json().catch(() => null) as Resent | null : null;
     // Without an answer nobody knows whether it was sent.
     const status = response && !response.ok ? "failed" : sent?.status ?? "unknown";
     Haptics.notification(status === "delivered" ? "success" : status === "failed" ? "error" : "warning");
     await load();
-    return status === "delivered" ? null : t(RESENT[status]);
+    return status === "delivered" ? null : { text: t(RESENT[status]), failed: status === "failed" };
   }
 
   whileOpen(REFRESH_MS, () => void load(), notifies);
@@ -252,8 +255,11 @@ export const halfText = (hour: number) =>
   new Intl.DateTimeFormat(language(), { hour: "numeric", hourCycle: "h12", timeZone: "UTC" }).formatToParts(new Date(Date.UTC(2024, 0, 1, hour))).find(({ type }) => type === "dayPeriod")?.value ?? "";
 
 /** A weekday's name. Weekdays run from 1, Monday, to 7. */
-export const dayName = (day: number, weekday: "long" | "short" | "narrow" = "long") =>
-  new Intl.DateTimeFormat(language(), { weekday, timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, day)));
+export function dayName(day: number, weekday: "long" | "short" | "narrow" = "long") {
+  const name = new Intl.DateTimeFormat(language(), { weekday, timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, day)));
+  // Portuguese writes its weekdays small, but not a letter that stands alone.
+  return weekday === "narrow" ? name.toLocaleUpperCase(language()) : name;
+}
 
 /** When a task runs. */
 export function scheduleText(schedule: TaskSchedule | null) {
@@ -310,6 +316,8 @@ export const runText = ({ problem }: JobResult, channel: JobTask["channel"]) =>
 export const newsText = (job: Job): News =>
   job.news ?? { title: job.title, body: job.task && job.problem !== null ? problemText(job.problem, job.task.channel) : stateText(job).text };
 
+/** What the member should know about a result that was sent again and did not arrive, or not yet. */
+export type Unsent = { text: string; failed: boolean };
 /** What came of sending a result again, unless it arrived. */
 const RESENT = { awaiting_approval: "run.review", awaiting_reply: "run.reply", failed: "face.failed", unknown: "run.unsure" } as const;
 

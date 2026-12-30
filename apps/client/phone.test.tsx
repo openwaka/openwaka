@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, ConnectorCatalog, ConnectorService, CustomApiList, Goal, GoalList, Job, JobList, McpServerList, MemberContext, SignedInSites, SkillList, SlackPeople, SlackPerson, SlackStatus } from "../../packages/protocol/src/api";
+import type { ChatHistory, ConnectorCatalog, ConnectorService, CustomApiList, Goal, GoalList, Job, JobDetail, JobList, McpServerList, MemberContext, SignedInSites, SkillList, SlackChannels, SlackPeople, SlackPerson, SlackStatus } from "../../packages/protocol/src/api";
 
 // Headless only: what a phone's pages have that a computer's do not.
 const SERVER = "https://waka.test";
@@ -254,4 +254,97 @@ test("offers no camera where there is none", async () => {
   await app.press("id:attach");
   await app.waitFor("role:menuitem[Photos]");
   expect(app.count("role:menuitem[Take photo]")).toBe(0);
+});
+
+const daily: Job["task"] = { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5, 6, 7] }, channel: "web", room: null };
+const read = (...jobs: Job[]) => Object.fromEntries(jobs.map((job) => [`GET ${ORG}/jobs/${job.id}`, { body: { ...job, results: [] } satisfies JobDetail }]));
+
+test("closes the options of a job after a choice, and says at once under its messages what became of it", async () => {
+  const stock = talk("stock", "Stock check", { task: daily });
+  const app = await start({ [`GET ${ORG}/jobs`]: list(stock), ...read(stock), [`PATCH ${ORG}/reminders/task`]: { delay: 1500, body: {} } });
+  await app.press("id:job-stock");
+  await app.waitFor("id:schedule >> text:Every day at 8:30 AM");
+  await app.press("id:bar");
+  await app.press("text:Pause");
+  await app.waitFor("role:button[Rename]", { state: "gone" });
+  // The server has not answered yet.
+  await app.waitFor("id:schedule >> text:Paused: Every day at 8:30 AM", { timeout: 1000 });
+});
+
+test("turns a paused job on again with a new time, as its button says, and marks where the result goes now", async () => {
+  const stock = talk("stock", "Stock check", { state: "paused", task: { ...daily, status: "paused" } });
+  const asked: unknown[] = [];
+  const app = await start({
+    [`GET ${ORG}/channels/slack`]: slack, [`GET ${ORG}/channels/slack/people`]: people("new"), [`GET ${ORG}/jobs`]: list(stock), ...read(stock),
+    [`GET ${ORG}/channels/slack/join`]: { body: { channels: [{ id: "C1", name: "sales", isMember: true, isExternal: false, people: 7 }], missingScope: false } satisfies SlackChannels },
+    [`PATCH ${ORG}/reminders/task`]: ({ body }: { body?: string | null }) => { asked.push(JSON.parse(body!)); return { body: {} }; },
+  } as Routes);
+  await app.press("id:job-stock");
+  await app.press("role:button[Change When it runs]");
+  await app.press("role:checkbox[Sunday]");
+  await app.press("role:button[Save and resume, 8:30 AM]");
+  await app.waitUntil(() => asked.length === 1);
+  expect(asked).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5, 6] }, status: "active" }]);
+  await app.waitFor("role:checkbox[Sunday]", { state: "gone" });
+
+  await app.press("id:bar");
+  await app.press("text:Where the result goes");
+  await app.waitFor("text:#sales");
+  expect(app.accessibility("role:button[This conversation]")?.selected).toBe(true);
+  expect(app.count("text:Once results go to Slack, they can't come back to this app. For that, create a new task.")).toBe(1);
+});
+
+test("only says when a teammate's job runs to whoever may not change that", async () => {
+  const stock = talk("stock", "Stock check", { from: BEN, conversation: undefined, task: { ...daily, visibility: "org", canManage: false } });
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: [], team: [stock] } satisfies JobList }, ...read(stock), [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [], pending: [], handled: [] } satisfies ChatHistory } });
+  await app.press("id:job-stock");
+  await app.waitFor("id:bar >> text:Everyone in Green Foods");
+  await app.press("id:bar");
+  await app.waitFor("role:button[Pause]");
+  expect([app.count("text:When it runs"), app.count("role:button[Every day at 8:30 AM When it runs]"), app.enabled("role:button[Pause]")]).toEqual([1, 0, true]);
+});
+
+test("leads to the chat app where a job asks, and says who sees the job in its bar", async () => {
+  const mail = talk("mail", "Mail digest", { state: "asks", task: { ...daily, channel: "slack" } });
+  const run = { id: "run", at: "2026-12-20T08:00:00Z", status: "awaiting_continuation", text: "", files: [] };
+  const app = await start({
+    [`GET ${ORG}/channels/slack`]: { body: { ...slack.body, openUrl: "https://slack.com/app_redirect?app=A&team=T" } }, [`GET ${ORG}/channels/slack/people`]: people("new"),
+    [`GET ${ORG}/jobs`]: list(mail), [`GET ${ORG}/jobs/mail`]: { body: { ...mail, results: [run] } satisfies JobDetail },
+  } as Routes);
+  await app.press("id:job-mail");
+  await app.press("role:button[Open Slack]");
+  expect(app.openedUrls()).toEqual(["https://slack.com/app_redirect?app=A&team=T"]);
+  expect(app.count("id:bar >> text:Only you")).toBe(1);
+});
+
+test("asks for a new name with the keyboard ready", async () => {
+  const app = await start();
+  await app.longPress("id:job-plan");
+  await app.press("role:button[Rename]");
+  await app.waitFor("id:job-name");
+  await app.wait(700);
+  await app.keyboard.press("enter");
+  await app.waitFor("id:job-name", { state: "gone" });
+});
+
+test("copies a whole reply under it, says only once that words did not go out, and has room for a finger on each button", async () => {
+  const reply = "Three are open.\n\n```sql\nselect 1\n```";
+  const app = await start({
+    [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "q", role: "user", parts: [{ type: "text", text: "Which?" }] }, { id: "a", role: "assistant", parts: [{ type: "text", text: reply }] }], pending: [], handled: ["q"] } satisfies ChatHistory },
+    [`POST ${SERVER}/eve/v1/web`]: { status: 503 },
+  });
+  await app.press("id:ask");
+  await app.waitFor("role:button[Copy message]");
+  for (const name of ["Copy", "Copy message"]) {
+    const { width, height } = app.layout(`role:button[${name}]`)!;
+    expect([width, height]).toEqual([44, 44]);
+  }
+  await app.press("role:button[Copy message]");
+  await app.waitFor("role:button[Copied]");
+  expect(app.clipboard()).toContain("Three are open.");
+  await app.waitFor("role:button[Copied]", { state: "gone" });
+  await app.type("id:composer", "And the oldest?");
+  await app.press("role:button[Send]");
+  await app.waitFor("id:unsent");
+  expect([app.count("text:Not sent"), app.count("id:bar >> text:Only you")]).toEqual([1, 1]);
 });

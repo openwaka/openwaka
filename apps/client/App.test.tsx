@@ -107,8 +107,11 @@ const hello = () => waka([assistant("hello", "Hi, I'm Waka.")]);
 
 /** A wide window, as a computer's, has the sidebar in place of a phone's home page. */
 const wide = (app: App) => app.count("id:sidebar") > 0;
-/** Opens the options of the open job again after a choice: a computer has them in a menu, which closes with each. */
-const optionsAgain = async (app: App) => { if (wide(app)) await app.press("id:bar"); };
+/** Opens the options of the open job again after a choice, which closes them. */
+async function optionsAgain(app: App) {
+  await app.waitFor("role:button[Rename]", { state: "gone" });
+  await app.press("id:bar");
+}
 
 /** Waits until the list says this about a conversation. A row of the sidebar says it to a screen reader, and shows a dot at most. */
 const rowSays = (app: App, id: string, text: string, options?: { timeout: number }) =>
@@ -649,15 +652,11 @@ test("says why a job brought no result, and sends one that was kept once more", 
   await app.press("id:job-stock");
   await app.waitFor("id:run >> text:Waka can't post in that Slack conversation. Check that it isn't archived and that Waka is still in it.");
   await app.waitFor("id:run >> text:Couldn't deliver the result");
-  answer(app, "Close");
   await app.press("role:button[Send again]");
   await app.waitFor("id:run >> text:The result didn't get to Slack.");
-  // A computer says it in passing.
-  if (wide(app)) await app.waitFor("text:Not sent");
-  else {
-    await app.waitUntil(() => app.dialogs().length > 0);
-    expect(app.dialogs().map(({ title }) => title)).toEqual(["Not sent"]);
-  }
+  // A computer says it in passing, and a phone where the button is.
+  await app.waitFor(wide(app) ? "text:Not sent" : "id:run >> text:Not sent");
+  expect(app.dialogs()).toEqual([]);
   await app.wait(4000);
   await app.press("role:button[Send again]");
   await app.waitFor("id:run", { state: "gone" });
@@ -792,9 +791,13 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
   await app.press("id:bar");
   await app.press("text:Pause");
   await app.waitUntil(() => asked.length === 2);
+  await app.waitFor("id:schedule >> text:Paused: Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
   await optionsAgain(app);
+  answer(app, "Close");
   await app.press("text:Turn on again");
-  await app.waitFor("text:Couldn't save the change");
+  if (wide(app)) await app.waitFor("text:Couldn't save the change");
+  else await app.waitUntil(() => app.dialogs().some(({ title }) => title === "Couldn't save the change"));
+  await app.wait(4000);
   // What the page shows is what the server has.
   await optionsAgain(app);
   await app.waitFor("text:Turn on again");
@@ -823,9 +826,14 @@ test("a member pauses a teammate's job after a question, because only others can
   expect(asked).toEqual([]);
   await optionsAgain(app);
   await pressAndAnswer(app, "text:Pause", "Pause");
-  await app.waitFor("text:Pause", { state: "gone", timeout: 10_000 });
+  await app.waitUntil(() => asked.length === 1, { timeout: 10_000 });
   // Nothing is left that they could choose, so a computer has no menu any more.
   if (wide(app)) await app.waitFor("id:bar", { state: "gone" });
+  else {
+    await app.waitFor("id:schedule >> text:Paused: Every weekday at 18:00");
+    await optionsAgain(app);
+    await app.waitFor("text:Paused");
+  }
   expect(asked).toEqual([{ status: "paused" }]);
   expect(app.count("text:Turn on again")).toBe(0);
 }, 60_000);

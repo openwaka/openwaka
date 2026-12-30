@@ -3,7 +3,7 @@ import { Checkbox } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import type { MemberList, SlackChannel, SlackChannels, SlackJoin, SlackStatus, TeamsStatus } from "../../../packages/protocol/src/api";
+import type { JobTask, MemberList, SlackChannel, SlackChannels, SlackJoin, SlackStatus, TeamsStatus } from "../../../packages/protocol/src/api";
 import { parseImessageLinkCode, parseImessageStatus } from "../../../packages/protocol/src/imessage-link-view";
 import { parseTelegramLink, parseTelegramStatus } from "../../../packages/protocol/src/telegram-link-view";
 import imessageLogo from "../assets/imessage.svg";
@@ -233,7 +233,10 @@ export function createChatApps() {
     return null;
   });
 
-  return { loaded, failed, links, slack, teams, admins, waiting, wait, busy, problem, picking, channels, chosen, joining, visit, load, watch, link, unlink, connectTeam, pickChannels, joinChannels, disconnectSlack };
+  /** Where the member's chat with Waka in an app opens, once the server has said so. */
+  const chatIn = (app: JobTask["channel"]) => app === "web" ? null : app === "slack" ? slack()?.openUrl : app === "teams" ? teams()?.chatUrl : links()[app]?.openUrl;
+
+  return { loaded, failed, chatIn, links, slack, teams, admins, waiting, wait, busy, problem, picking, channels, chosen, joining, visit, load, watch, link, unlink, connectTeam, pickChannels, joinChannels, disconnectSlack };
 }
 
 export type ChatAppsState = ReturnType<typeof createChatApps>;

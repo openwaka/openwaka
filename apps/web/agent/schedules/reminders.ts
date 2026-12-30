@@ -18,7 +18,7 @@ import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
 import { expireScheduledBudgets } from "../lib/scheduled-budget";
 import { dispatchDueReminders } from "../lib/scheduled-run";
-import { evaluateBooleanFlag } from "../../lib/feature-flags";
+import { isTaskSummaryEnabled } from "../../lib/feature-flags";
 import { runScheduledTaskSummaries } from "../lib/task-summaries";
 import { slackThreadTarget } from "../lib/slack-auth";
 import { cleanSlackProgress } from "../lib/slack-progress";
@@ -39,7 +39,7 @@ export default defineSchedule({
       await expireScheduledBudgets().catch(() => console.warn("Scheduled continuation cleanup unavailable"));
       const paused = await expireEventRuns(syncSubscription).catch(() => console.warn("Event timeout cleanup unavailable"));
       // Resolve once per tick so the two notification paths are mutually exclusive.
-      const summaries = await evaluateBooleanFlag("task-summaries", false);
+      const summaries = await isTaskSummaryEnabled();
       try {
         await dispatchDueReminders(reminderSender(to), new Date(), { summaries });
       } finally {

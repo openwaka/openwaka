@@ -425,15 +425,17 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
               </Button>
             ) : null}
           </SettingRow>
-          <div id="task-summaries">
-            <SwitchRow
-              label={t("accountTaskSummary")}
-              hint={t("accountTaskSummaryHint", { limit: HIGH_SPEND_CREDITS.toLocaleString(locale) })}
-              checked={summaryEnabled ?? true}
-              disabled={summaryEnabled === null || savingSummary}
-              onChange={(next) => void onToggleTaskSummary(next)}
-            />
-          </div>
+          {summaryEnabled !== null ? (
+            <div id="task-summaries">
+              <SwitchRow
+                label={t("accountTaskSummary")}
+                hint={t("accountTaskSummaryHint", { limit: HIGH_SPEND_CREDITS.toLocaleString(locale) })}
+                checked={summaryEnabled}
+                disabled={savingSummary}
+                onChange={(next) => void onToggleTaskSummary(next)}
+              />
+            </div>
+          ) : null}
         </div>
       </Section>
 

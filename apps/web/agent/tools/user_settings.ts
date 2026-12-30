@@ -16,6 +16,7 @@ import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-
 import { DEPARTMENTS } from "../../lib/departments";
 import { deviceName } from "../../lib/device-name";
 import { emailChannelConfigured } from "../../lib/email-channel-config";
+import { isTaskSummaryEnabled } from "../../lib/feature-flags";
 import { isSummaryOptedOut, setSummaryOptOut } from "../../lib/task-summaries";
 import { LOCALES } from "../../lib/locale";
 import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
@@ -34,7 +35,7 @@ const inputSchema = z.object({
   name: z.string().trim().min(1).max(100).optional().describe("Display name."),
   picture: z.string().min(1).nullable().optional().describe("update only: workspace path of the requester's PNG, JPEG, WebP or GIF picture (up to 10 MB). Center-cropped to a small square, visible to teammates in Waka. Null removes it. Does not change their chat app picture."),
   locale: z.enum(LOCALES).optional().describe("Language of the web console, emails and approval cards."),
-  taskSummaries: z.boolean().optional().describe("In a one-to-one chat, turn weekly automation summaries on or off for your account. This does not pause tasks."),
+  taskSummaries: z.boolean().optional().describe("Only if get returns taskSummaries in a one-to-one chat, turn weekly automation summaries on or off for your account. This does not pause tasks."),
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
   defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
   department: z.enum(DEPARTMENTS).nullable().optional().describe("update only, in a one-to-one chat: your department in this team. Null clears it. Changes no access or sharing."),
@@ -91,7 +92,7 @@ async function current(auth: MemberAuth) {
   const { multiModelEnabled, personalDefaultModel, workspaceDefaultModel, deployment } = models;
   return { actor, settings: {
     name, locale, timeZone, hasPicture: memberPhotoUrl(actor.userId, user.image) !== null,
-    ...(!actor.sharedRoom && { taskSummaries: !await isSummaryOptedOut(actor.userId) }),
+    ...(!actor.sharedRoom && await isTaskSummaryEnabled() && { taskSummaries: !await isSummaryOptedOut(actor.userId) }),
     ...(!actor.sharedRoom && await readMemberDepartment(actor)),
     ...(emailTeams ?? {}),
     ...(multiModelEnabled ? {
@@ -104,7 +105,7 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, weekly automation summaries, department in this team and default email team (when several of their teams have email). Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context for the sender's own lasting preferences. Use replace when changing one. "
+  description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, weekly automation summaries when available, department in this team and default email team (when several of their teams have email). Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context for the sender's own lasting preferences. Use replace when changing one. "
     + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser. "
     + "In a one-to-one chat, get also lists the devices they are signed in to Waka on. sign_out_device signs out one of them, such as a lost phone, and sign_out_other_devices all but the one they use now.",
   inputSchema,
@@ -167,6 +168,7 @@ export const userSettings = defineTool({
     if (department !== undefined && actor.sharedRoom) throw new Error("Change your department in a one-to-one chat or Profile.");
     if (defaultEmailOrg !== undefined && actor.sharedRoom) throw new Error("Change your default email team in a one-to-one chat or Chat apps.");
     if (taskSummaries !== undefined && actor.sharedRoom) throw new Error("Change weekly summaries in a one-to-one chat or Account.");
+    if (taskSummaries !== undefined && !("taskSummaries" in settings)) throw new Error("Weekly automation summaries are not available.");
     const changesProfile = Object.keys(profile).length > 0;
     if (action === "get") {
       if (changesProfile || defaultModel !== undefined) throw new Error("Use update to change settings.");

@@ -60,8 +60,12 @@ test("summary preference is personal and only changes in interactive private cha
   const ctx = webChat(f);
   const { user_settings: tool } = await evaluate(ctx);
   const events = captureProductEvents(t);
-  assert.equal((await tool.execute({ action: "get" }, ctx)).taskSummaries, true);
   const update = { action: "update", taskSummaries: false };
+  process.env.WAKA_FLAG_TASK_SUMMARIES = "0";
+  assert.equal("taskSummaries" in await tool.execute({ action: "get" }, ctx), false);
+  await assert.rejects(tool.execute(update, ctx), /not available/);
+  process.env.WAKA_FLAG_TASK_SUMMARIES = "1";
+  assert.equal((await tool.execute({ action: "get" }, ctx)).taskSummaries, true);
   assert.equal((await tool.execute(update, ctx)).settings.taskSummaries, false);
   assert.equal(ownProperties(await events.next()).setting_class, "taskSummaries");
   const room = f.makeContext("CROOM");

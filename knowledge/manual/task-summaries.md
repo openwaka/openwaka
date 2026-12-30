@@ -4,7 +4,7 @@ title: Weekly automation summaries
 summary: Review tasks that need attention and decide whether to keep, change or pause them.
 category: automations
 visibility: public
-status: shipped
+status: beta
 coversTools: [user_settings]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]

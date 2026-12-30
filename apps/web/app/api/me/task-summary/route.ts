@@ -1,5 +1,6 @@
 import { json } from "@/lib/api/org-context";
 import { resolveRequestUserId } from "@/lib/auth/session-user";
+import { isTaskSummaryEnabled } from "@/lib/feature-flags";
 import { isSummaryOptedOut, setSummaryOptOut } from "@/lib/task-summaries";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const userId = await resolveRequestUserId(request);
   if (!userId) return json({ error: "unauthorized" }, 401);
+  if (!await isTaskSummaryEnabled()) return json({ available: false }, 200);
   const optedOut = await isSummaryOptedOut(userId);
   return json({ enabled: !optedOut }, 200);
 }
@@ -15,6 +17,7 @@ export async function PATCH(request: Request) {
   const userId = await resolveRequestUserId(request);
   if (!userId) return json({ error: "unauthorized" }, 401);
 
+  if (!await isTaskSummaryEnabled()) return json({ error: "not_available" }, 404);
   let body: unknown;
   try {
     body = await request.json();

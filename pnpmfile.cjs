@@ -16,7 +16,7 @@ const TOOLING = new Set([
 ]);
 
 function readPackage(pkg) {
-  // Eve can select just-bash by default. Setall always declares its own sandbox.
+  // Eve can select just-bash by default. OpenWaka always declares its own sandbox.
   if (pkg.name === "eve" && pkg.peerDependencies?.["just-bash"]) {
     delete pkg.peerDependencies["just-bash"];
     delete pkg.peerDependenciesMeta?.["just-bash"];

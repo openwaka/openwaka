@@ -210,6 +210,8 @@ export function InviteDialog(props: { open: boolean; people: People; onClose: ()
   const busy = signal(false);
   const trouble = signal<string | null>(null);
   const token = signal<string | null | undefined>(undefined);
+  /** The link did not load, which is no matter for the other ways. */
+  const lost = signal(false);
   onOpening(() => props.open, () => {
     batch(() => { picked.set(null); chosen.set(null); text.set(""); trouble.set(null); token.set(undefined); });
     void loadLink();
@@ -273,9 +275,10 @@ export function InviteDialog(props: { open: boolean; people: People; onClose: ()
   const link = createCopy(() => serverUrl(`/join/${token() ?? ""}`));
   async function loadLink() {
     if (!isAdmin()) return;
+    lost.set(false);
     const current = await teamPath("invite-link").then((path) => get<InviteLink>(path)).catch(() => undefined);
     if (current) token.set(current.token);
-    else trouble.set(t("common.load_failed"));
+    else lost.set(true);
   }
   const setLink = (method: "POST" | "DELETE") => run(async () => {
     const response = await api(await teamPath("invite-link"), { method });
@@ -353,6 +356,7 @@ export function InviteDialog(props: { open: boolean; people: People; onClose: ()
       </If>
       <If when={way() === "link"}>
         <Text class={`text-pretty text-muted-foreground ${small()}`}>{t("people.link_about")}</Text>
+        <If when={lost()}><Nothing text={t("common.load_failed")} onRetry={() => void loadLink()} /></If>
         <If when={token()} else={<If when={token() === null}><View class="items-start"><Button loading={busy()} onPress={() => void setLink("POST")}>{t("people.link_create")}</Button></View></If>}>
           <View class="gap-3">
             <InputGroup>

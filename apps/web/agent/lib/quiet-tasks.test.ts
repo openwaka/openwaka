@@ -25,7 +25,7 @@ const EVERY_DAY: Schedule = { kind: "weekly", minuteOfDay: 9 * 60, weekdays: [1,
 const LINE = /\n\nI didn’t hear back, so this now runs once a week\. \[Change it back\]\(\S+\/reminders\/[\w-]+\?org=[\w-]+\)$/;
 
 type Post = { channel: string; text: string; blocks?: { text?: { type: string; text: string }; elements?: { action_id: string; value: string }[] }[] };
-type Run = { tool?: boolean; text?: string; failed?: boolean };
+type Run = { running?: boolean; tool?: boolean; text?: string; failed?: boolean };
 
 /** A Slack workspace whose member created a task on 1 September, and a scheduler that runs it at simulated times. */
 async function setup(t: TestContext, { summaries = true, schedule = EVERY_DAY, timeZone = "UTC", target = "CROOM", from = "2026-09-01T00:00:00Z" }: {
@@ -85,6 +85,10 @@ async function setup(t: TestContext, { summaries = true, schedule = EVERY_DAY, t
       const { tool = true, text = `Sales are up: https://waka.example/p/${task.id}`, failed } = run;
       const ts = `${Date.parse(slot) / 1_000 + 30}.000100`;
       const { line } = await unfinishedRunLine(segmentId, true);
+      if (run.running) {
+        await db.update(tables.message).set({ status: "running", finishedAt: null }).where(eq(tables.message.id, segmentId));
+        return;
+      }
       if (tool) await recordToolUse(segmentId);
       await finishScheduledRun(segmentId, failed ? "model_error" : null, text && !failed ? scheduledDeliveryParts(ts, text, []) : []);
       if (!failed) runs.push({ at: slot, ts, line });
@@ -349,6 +353,18 @@ test("goals, memory tasks, paused tasks and chats that keep no replies are left 
   assert.ok(await readQuietTask(row, now));
   await db.delete(tables.member).where(eq(tables.member.id, item.memberId));
   assert.equal(await readQuietTask(row, now), null, "a creator who left");
+});
+
+test("an in-flight weekly run still reserves its slot on the next daily tick", async t => {
+  const item = await setup(t);
+  await item.until("2026-09-21T09:00:00Z");
+  assert.equal((await item.detail()).nextRunAt, "2026-09-22T09:00:00.000Z");
+  await item.tick(new Date("2026-09-22T09:00:00Z"), { running: true });
+  const before = await item.rows();
+  assert.equal(before.at(-1)!.at.toISOString(), "2026-09-22T09:00:00.000Z");
+  assert.equal((await item.detail()).nextRunAt, "2026-09-29T09:00:00.000Z");
+  await item.tick(new Date("2026-09-23T09:00:00Z"));
+  assert.deepEqual(await item.rows(), before, "the next slot was skipped without creating a run");
 });
 
 test("a failed run counts neither as unread nor as the week's run", async t => {

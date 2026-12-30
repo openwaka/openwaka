@@ -62,7 +62,7 @@ async function recentRuns(reminderId: string, limit: number): Promise<Run[]> {
   return occurrences.flatMap(({ message, ...occurrence }) => {
     const rows = (message?.turnRows ?? []).map(row => ({ ...row, parts: readParts(row.parts) }));
     const { status } = runOf(occurrence, rows.length ? summarizeTurn(rows) : null);
-    if (status === "failed" || status === "running" || status === "pending" || status === "unknown") return [];
+    if (status === "failed") return [];
     const sent = rows.flatMap(row => row.parts).find(part => isToolPart(part) && toolNameOf(part) === POST_MESSAGE_TOOL && part.state === "output-available");
     return [{
       slot: occurrence.scheduledAt, status, usedTool: scheduledTriggerOf(rows[0]?.parts ?? [])?.usedTool === true,
@@ -113,7 +113,11 @@ export async function readQuietTask(reminder: Reminder, now: Date): Promise<Quie
   if (!chat || !member || !keepsReplies(chat)) return null;
   let since = askedAt;
   if (!since) {
-    const last = (await recentRuns(id, 4 * UNREAD_RUNS)).slice(0, UNREAD_RUNS);
+    // In-flight runs have no result to read yet. Keep them in the pace calculation
+    // below so a queued weekly occurrence still reserves its slot.
+    const last = (await recentRuns(id, 4 * UNREAD_RUNS))
+      .filter(run => run.status !== "running" && run.status !== "pending" && run.status !== "unknown")
+      .slice(0, UNREAD_RUNS);
     if (last.length < UNREAD_RUNS || !last.every(run => run.status === "delivered" && run.usedTool)) return null;
     since = last[UNREAD_RUNS - 1]!.slot < weekAgo ? last[UNREAD_RUNS - 1]!.slot : weekAgo;
   }

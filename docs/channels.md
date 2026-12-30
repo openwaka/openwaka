@@ -277,6 +277,7 @@ A Telegram bot, created with BotFather. Private chats only.
 - **Endpoint.** `POST /eve/v1/telegram`, for messages and inline-button presses ([`channels/telegram.ts`](../apps/web/agent/channels/telegram.ts), [`lib/telegram-bot.ts`](../apps/web/lib/telegram-bot.ts)). Requests must carry Telegram's secret-token header; others get 401.
 - **Env vars.** `TELEGRAM_BOT_TOKEN`. The webhook secret is derived from the token and the server secret (`BETTER_AUTH_SECRET`, or a key derived from the database credentials); rotating either means an admin opens Chat apps again. Details in [deploy/env.md](deploy/env.md); steps in [Telegram](deploy/self-host-on-vercel.md#telegram).
 - **Setup in one line.** Create a bot with `/newbot`, set `TELEGRAM_BOT_TOKEN`, redeploy, and open **Chat apps** as an admin: Setall reads the bot name (`getMe`) and registers the webhook for `message` and `callback_query` updates. A member's first link request also registers it if needed. Use a separate bot per environment, because Telegram keeps one webhook per bot.
+- **Link retries.** [Bot setup](../apps/web/lib/telegram-bot.ts) retries `getMe` and `setWebhook` once on a network error, HTTP 429 or HTTP 5xx, within five seconds per method. Direct text and document sends through that helper stay single-attempt. The [Telegram channel](../apps/web/agent/channels/telegram.ts) uses the final reply retry policy for its fixed notices: welcomes, linking problems and resend requests after a failed handoff. It never retries starting the saved turn.
 
 ### Linking a member
 

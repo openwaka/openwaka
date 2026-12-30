@@ -207,6 +207,16 @@ test("creator controls work across threads, list all statuses newest first and e
   await assert.rejects(changeVisibleGoal(creator, active.id, { action: "pause" }));
 });
 
+for (const outcome of ["failed", "cancelled"]) test(`Slack goal keeps its check after a ${outcome} approval turn`, async t => {
+  const { ctx, tick, read } = await fixture(t);
+  assert.equal((await tick(new Date(Date.now() + 2 * 60_000))).length, 0, "no extra check while approval is working");
+  await scheduled.events["turn.settled"]!({ data: { outcome } } as never, ctx as never);
+  const { nextRunAt } = await read();
+  assert.ok(nextRunAt);
+  assert.equal((await tick(nextRunAt)).length, 1);
+  assert.equal((await tick(nextRunAt)).length, 0);
+});
+
 test("one approved DM goal continues its session without a reply and reschedules beyond ordinary follow-up limits", async t => {
   const { ctx, actor, goal, row, read, tick } = await fixture(t);
   assert.match(await approvalCard(goal, proposal, ctx).denial(), /current goal/);
@@ -332,6 +342,7 @@ test("marked-up model, tool, child and late charges share one cap and one notice
 
 test("a quiet or interrupted wake keeps its board and schedules a fallback, including on a time limit", async t => {
   const { actor, row, read, tick } = await fixture(t);
+  t.mock.timers.enable({ apis: ["Date"], now: row.nextRunAt!.getTime() });
   await changeGoal(actor, row.id, { action: "update", plan: [{ step: "Review", done: true }], progress: "Two replies" });
   const [job] = await tick();
   await settleGoal({ current: job.auth });
@@ -424,6 +435,7 @@ const segmentOf = (job: Job) => String((job.auth.attributes as Record<string, un
 
 for (const status of [429, 503]) test(`a ${status} from Slack skips the wake and keeps the goal, before and after dispatch`, async t => {
   const { actor, row, read, tick } = await fixture(t);
+  t.mock.timers.enable({ apis: ["Date"], now: row.nextRunAt!.getTime() });
   const posts = captureSlackDms(t);
   const [job] = await tick();
   let down = true;

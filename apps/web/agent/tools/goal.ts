@@ -18,6 +18,7 @@ import { dispatchDueReminders } from "../lib/scheduled-run";
 import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { chargeAnchorId } from "../lib/turn-credits";
+import { readTurnLimits } from "../lib/turn-limits";
 import { webGoalRoom } from "../lib/web-conversation";
 
 const text = z.string().trim().min(1);
@@ -245,6 +246,7 @@ export const goal = defineTool({
           transferGrants: main ? grants : undefined,
           // Started elsewhere, the first check does all the work.
           turn: main ? undefined : chargeAnchorId(ctx.session.auth, ctx.session.id, ctx.session.turn.id) ?? undefined,
+          turnMinutes: readTurnLimits().minutes,
         });
         if (main) {
           await startWebCheck(ctx, place.threadId, row.id);

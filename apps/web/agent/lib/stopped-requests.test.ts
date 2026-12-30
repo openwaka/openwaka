@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, recordAisaAsyncJob, tables, transaction, webThreadId } from "@waka/db";
+import { db, readCreditBalance, recordAisaAsyncJob, tables, transaction, webThreadId } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 
@@ -366,4 +366,28 @@ test("!stop calls off what waits, without credits, with them and while Waka cont
   assert.equal(web.cancelled.length, 2);
   await web.settle(work, "cancelled");
   assert.equal(await web.notice(work), "OK, I won't continue.");
+});
+
+test("a finished chat reply that spends the last credits is not cancelled or saved, and a step with work left is", async (t) => {
+  captureEvents(t);
+  const f = await stoppedRequestFixture(t);
+  const spend = async (finishReason: string, during: (turnId: string) => ReturnType<typeof tool> = () => []) => {
+    await f.fund(1_000_000);
+    const web = f.chat(f.auth.web());
+    const { turnId } = await web.start("List three order numbers");
+    await web.put(...reply(turnId), ...during(turnId), ["model.settled", { runId: "reply", outcome: "completed", finishReason }]);
+    await web.put(["usage.recorded", { kind: "model", owner: { runId: "reply" }, usage: { costUsd: 2 } }, { turnId }]);
+    assert.equal(await readCreditBalance(f.orgId), BigInt(0), "the charge stands");
+    return web;
+  };
+
+  const finished = await spend("stop");
+  assert.deepEqual(finished.cancelled, []);
+  await finished.settle({ turnId: "turn-0" });
+  assert.equal(await finished.row(), null);
+  assert.ok((await finished.start("And the first one?")).cancelled, "the next request needs credits");
+
+  const working = await spend("tool-calls", (turnId) => [["call.requested", { callId: "a", capability: { kind: "tool", name: "gmail_send" }, owner: { turnId, runId: "reply" } }]]);
+  assert.equal(working.cancelled.length, 1);
+  assert.equal((await spend("length")).cancelled.length, 1, "a reply cut off by its length is not finished");
 });

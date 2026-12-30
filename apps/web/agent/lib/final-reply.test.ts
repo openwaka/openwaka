@@ -3,7 +3,7 @@ import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
-import { deliverFinalReply, fetchFinalReply, recordSlackReplyPart, RefusedDelivery } from "./final-reply";
+import { deliverFinalReply, fetchFinalReply, recordSlackReplyPart, RefusedDelivery, SlackRateLimited } from "./final-reply";
 
 const telegram = "https://api.telegram.invalid/bottest/sendMessage";
 const slack = "https://slack.invalid/api/chat.postMessage";
@@ -33,6 +33,26 @@ test("Slack surfaces an exhausted 429 without handing another retry to Eve", asy
   assert.equal(fetch.mock.callCount(), 2);
   await assert.rejects(deliverFinalReply("slack", () => post(slack), undefined, undefined, "scheduled"), RefusedDelivery);
   assert.equal(fetch.mock.callCount(), 4, "a scheduled post also gets one retry");
+});
+
+test("a Slack 429 stays a refusal only if the deadline passes before retrying", async t => {
+  for (const expireBeforeRetry of [true, false]) {
+    const controller = new AbortController();
+    const timeout = new DOMException("Timed out", "TimeoutError");
+    const fetch = t.mock.method(globalThis, "fetch", async () => {
+      if (!fetch.mock.callCount()) {
+        if (expireBeforeRetry) controller.abort(timeout);
+        return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+      }
+      controller.abort(timeout);
+      throw timeout;
+    });
+    const send = () => fetchFinalReply(slack, { method: "POST", signal: controller.signal });
+    await assert.rejects(deliverFinalReply("slack", send, undefined, undefined, "rate-limit"),
+      error => expireBeforeRetry ? error instanceof SlackRateLimited : error === timeout);
+    assert.equal(fetch.mock.callCount(), expireBeforeRetry ? 1 : 2);
+    fetch.mock.restore();
+  }
 });
 
 test("a scheduled post retries a 429 once, and nothing that may have arrived", async t => {

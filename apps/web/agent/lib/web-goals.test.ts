@@ -175,7 +175,7 @@ test("a goal keeps 500 messages across idle months, then 90 days after closing, 
 test("waiting starts once per question or approval, recent presence suppresses mail, and a result links to its page", async t => {
   const { actor, orgId, memberId, userId, threadId, history, emails, start } = await fixture(t);
   const { id } = await start();
-  const current = memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: threadId });
+  const current = memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: threadId, webMessageId: "later" });
   const ctx = { session: { auth: { current } } } as unknown as ToolContext;
   const update = (waitingFor?: string) => goal.execute({ action: "update", plan: [{ step: "Count", done: false }], progress: "Counting", waitingFor }, ctx);
   await update("How many?");
@@ -193,6 +193,9 @@ test("waiting starts once per question or approval, recent presence suppresses m
   await update();
   await update("What day?");
   await goal.execute({ action: "finish", result: "Ready" }, ctx);
+  const messages = await history();
+  assert.deepEqual(messages.map((m: { id: string }) => m.id), [webReplyPrefix("later") + id + ":result"]);
+  assert.equal(messages[0].parts[0].text, "Ready");
   assert.equal(emails.length, 3);
   assert.notEqual(emails[0].subject, emails[2].subject);
   for (const mail of emails) {

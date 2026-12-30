@@ -11,6 +11,7 @@ export type ActionPin = { grant: string; connectionId: string; actionId: string;
 /** Changes reviewed through `agent/lib/reviewed-change.ts`, with the tool that asks for each. */
 export const REVIEWED_CHANGES = {
   goal: "goal-target",
+  reply_to_slack_goal_message: "goal-slack-reply-target",
   create_event_trigger: "app-trigger-target",
   manage_event_trigger: "event-destination-target",
   connector_manage_account: "connector-account-target",
@@ -36,6 +37,7 @@ export const REVIEWED_CHANGES = {
   ads_disconnect: "ads-disconnect-target",
   social_execute: "social-execute-target",
   social_disconnect: "social-disconnect-target",
+  asaas_execute: "asaas-execute-target",
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 

@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appEventExamples } from "@/lib/app-event-examples";
+import { HIDDEN_CHAT_APP_CONNECTORS } from "@/lib/connector-connect-mode";
 import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
 import { accountContentNotice } from "@/lib/mailbox-services";
 import { ConnectorAccessForm, SharedWithYou } from "./connector-access";
-import { AccountSections, disconnectAccountConfirmKey, WatchSuggestions } from "./connector-accounts";
+import { AccountSections, DisconnectConfirmHint, disconnectAccountConfirmKey, WatchSuggestions } from "./connector-accounts";
 import { authMarks, type AccountRow } from "./connector-shared";
 
 const shared: AccountRow = {
@@ -104,6 +105,28 @@ describe("service accounts", () => {
     assert.doesNotMatch(unavailableHtml, /重新连接/);
     assert.equal(disconnectAccountConfirmKey(["unavailable"]), "connectorDisconnectAccountConfirmUnavailable");
     assert.match(DICTIONARY.zh[disconnectAccountConfirmKey(["unavailable"])], /无法在外部工具页重新添加/);
+  });
+});
+
+describe("removing access in the other service", () => {
+  it("links the help article from the confirmation of an old chat account only", () => {
+    for (const [locale, prefix] of [["en", ""], ["zh", "/zh"], ["pt-BR", "/pt-br"], ["de", "/de"]] as const) {
+      const hint = (modes: string[]) => renderToStaticMarkup(<LocaleProvider initialLocale={locale}><DisconnectConfirmHint modes={modes} /></LocaleProvider>);
+      assert.match(hint(["unavailable"]), new RegExp(`href="${prefix}/docs/old-chat-connections"`));
+      assert.ok(hint(["unavailable"]).includes(DICTIONARY[locale].connectorDisconnectExternalHelp));
+      assert.doesNotMatch(hint(["oauth"]), /href=/);
+    }
+  });
+
+  it("gives steps for each hidden service in every language", () => {
+    const names: Record<string, string> = {
+      slack: "Slack", slackbot: "Slack Bot", telegram: "Telegram", imessage: "iMessage", microsoft_teams: "Microsoft Teams",
+      microsoft_teams_bot: "Microsoft Teams Bot", whatsapp: "WhatsApp", chat_api_for_whatsapp: "Chat API for WhatsApp",
+    };
+    for (const folder of ["manual", "locales/zh", "locales/pt-BR", "locales/de"]) {
+      const article = readFileSync(new URL(`../../../knowledge/${folder}/old-chat-connections.md`, import.meta.url), "utf8");
+      for (const service of HIDDEN_CHAT_APP_CONNECTORS) assert.ok(names[service] && article.includes(`\n| ${names[service]} |`), `${folder}: ${service}`);
+    }
   });
 });
 

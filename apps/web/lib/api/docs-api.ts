@@ -53,7 +53,7 @@ export function docHtmlContentCsp(origin?: string, frame = false, live = false) 
 export const docConnectionAllowlist = (origin?: string) => origin ? `("${new URL(origin).origin}${DOC_FRAME_SCRIPT_PATH}")` : "()";
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
-  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400, site_requires_sign_in: 400, site_pdf_unsupported: 400, site_data_unsupported: 400, site_publish_required: 400, site_removal_failed_retry: 503 })[error.code]);
+  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, render_timeout: 422, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400, site_requires_sign_in: 400, site_pdf_unsupported: 400, site_data_unsupported: 400, site_publish_required: 400, site_removal_failed_retry: 503 })[error.code]);
   if (error instanceof SiteError) return docJson({ error: "site_operation_failed", message: error.message }, 503);
   return docJson({ error: "doc_unavailable" }, 503);
 }
@@ -98,7 +98,8 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   const detail = { id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
     siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null,
     sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, ...(preview.title ? { title: preview.title } : {}), sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
-    live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+    // A site reads its own data after sign-in. Only embedded pages use the reader’s live data endpoint.
+    live: f.sourceFormat !== "app" && live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,

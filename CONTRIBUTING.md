@@ -6,7 +6,7 @@ By contributing, you accept the contribution terms in [LICENSE](LICENSE): the pr
 
 ## Set up
 
-To try OpenWaka without a development setup, [run it with Docker Compose](README.md#run-with-docker-compose). To work on the code, run it from source. You need **Node.js 26**, **pnpm 12.25.1** and **Docker** for the agent’s sandbox.
+To try Setall without a development setup, [run it with Docker Compose](README.md#run-with-docker-compose). To work on the code, run it from source. You need **Node.js 26**, **pnpm 12.25.1** and **Docker** for the agent’s sandbox.
 
 **1. Start PostgreSQL.** If you already have PostgreSQL 16 or later on `localhost:5432`, use that instance. Otherwise, start one with Docker.
 
@@ -18,8 +18,8 @@ docker run -d --name waka-postgres -p 5432:5432 \
 **2. Install dependencies and start the app.**
 
 ```bash
-git clone https://github.com/openwaka/openwaka.git
-cd openwaka
+git clone https://github.com/setall-ai/setall.git
+cd setall
 pnpm install --frozen-lockfile
 pnpm dev:all                  # http://localhost:3000
 ```
@@ -52,14 +52,14 @@ apps/web/agent/             Eve agent: channels, tools, skills, schedules, sandb
 packages/db/                Drizzle schema, migrations, storage and data access
 packages/connector-client/  OOMOL connector client and custom MCP transport
 packages/protocol/          What the web app and the native client share (docs/architecture.md#native-client)
-skills/                     Built-in Waka skills
+skills/                     Built-in Setall skills
 knowledge/                  Product manual and its translations
 docs/                       Engineering documentation
 docker/                     Docker Compose stack for a local trial
 scripts/                    Dev, test, e2e and build scripts
 ```
 
-Good places to start are the [good first issues](https://github.com/openwaka/openwaka/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22). Ask questions in [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) or on [Discord](https://discord.gg/2gqB7tdAzh).
+Good places to start are the [good first issues](https://github.com/setall-ai/setall/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22). Ask questions in [GitHub Discussions](https://github.com/setall-ai/setall/discussions) or on [Discord](https://discord.gg/2gqB7tdAzh).
 
 ## Agree on larger changes first
 
@@ -70,7 +70,7 @@ Open an issue and wait for a maintainer to agree before you write code for:
 - a new user-facing feature, tool or skill;
 - a database schema change ([rules below](#database-schema-changes)).
 
-Use the [feature request form](https://github.com/openwaka/openwaka/issues/new?template=feature_request.yml). Describe the problem, the proposed behavior, what is out of scope, and how you will test it against the real service. A maintainer replies with one of: go ahead, go ahead with a narrower scope, or not planned. Link the issue from the pull request.
+Use the [feature request form](https://github.com/setall-ai/setall/issues/new?template=feature_request.yml). Describe the problem, the proposed behavior, what is out of scope, and how you will test it against the real service. A maintainer replies with one of: go ahead, go ahead with a narrower scope, or not planned. Link the issue from the pull request.
 
 Bug fixes, documentation, translations and small improvements to existing behavior need no prior issue.
 
@@ -102,7 +102,7 @@ The checks above apply to every pull request. On top of them, what a change must
 | Permissions, approvals, privacy, billing, team data | An agreed issue and a security review by a maintainer. Describe who can see or do what before and after, including people outside the team |
 | New channel or large feature | All of the above, and the feature lands behind a [feature flag](docs/observability.md#feature-flags) that defaults to off. Maintainers turn it on after testing it in production |
 
-Stacked pull requests that depend on an unmerged one are reviewed after the base merges. Then run `node scripts/merge-main.mjs` in the dependent branch: it merges `main` without repeating the conflicts of the work both contain. Run it from a clone of this repository whose `origin` is `openwaka/openwaka` (a fork's `origin` does not carry the upstream pull request refs).
+Stacked pull requests that depend on an unmerged one are reviewed after the base merges. Then run `node scripts/merge-main.mjs` in the dependent branch: it merges `main` without repeating the conflicts of the work both contain. Run it from a clone of this repository whose `origin` is `setall-ai/setall` (a fork's `origin` does not carry the upstream pull request refs).
 
 ## Database schema changes
 

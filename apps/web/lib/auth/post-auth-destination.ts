@@ -54,6 +54,9 @@ export function sanitizeNextPath(value: string | null | undefined): string | nul
 /** Console landing route. The public product page is at /. */
 export const CONSOLE_HOME = "/chat";
 
+/** Where Profile deletes the account (account-panel.tsx). */
+export const DELETE_ACCOUNT_SECTION = "/account#delete";
+
 /** Where someone who comes from an ad picks their first update. */
 export const START_PATH = "/start";
 
@@ -72,18 +75,18 @@ export type PostAuthDestination = {
 };
 
 /**
- * Skip automatic team creation if the destination is an email invite, a reusable join link, the team creation page or the
- * way back to the Waka app, which asks where the team chats.
+ * Skip automatic team creation if the destination is an email invite, a reusable join link, the team creation page, the
+ * way back to the Waka app, which asks where the team chats, or Profile, which opens without a team.
  */
-function joinsOrCreatesTeam(path: string): boolean {
+function needsNoTeam(path: string): boolean {
   const bare = pathOnly(path);
-  return bare.startsWith("/invite/") || bare.startsWith("/join/") || bare.startsWith("/welcome/") || bare === "/onboarding/org" || bare === "/native-sign-in";
+  return bare.startsWith("/invite/") || bare.startsWith("/join/") || bare.startsWith("/welcome/") || bare === "/onboarding/org" || bare === "/native-sign-in" || bare === "/account";
 }
 
 /**
  * If no team exists, a plain sign-in opens the team creation page, which asks for the team's name and where the team
  * talks to Waka. Other deep links get a Default team so they open at once, except for invitations, join links,
- * team creation, Slack installation and the Waka app. Prefer a valid next. Otherwise activate the sole team and open the
+ * team creation, Slack installation, the Waka app and Profile. Prefer a valid next. Otherwise activate the sole team and open the
  * workbench, keep the team the session has open, or show the picker for multiple teams.
  */
 export function resolvePostAuthDestination(input: {
@@ -104,7 +107,7 @@ export function resolvePostAuthDestination(input: {
     };
   }
   if (input.organizations.length === 0) {
-    if (next && joinsOrCreatesTeam(next)) return { path: next, activateOrganizationId: null, createTeam: false };
+    if (next && needsNoTeam(next)) return { path: next, activateOrganizationId: null, createTeam: false };
     if (input.allowCreateTeam === false) {
       return { path: "/onboarding/org", activateOrganizationId: null, createTeam: false };
     }

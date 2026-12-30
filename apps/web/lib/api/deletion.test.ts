@@ -146,7 +146,7 @@ describe("self-service account and team deletion", () => {
     });
     void createMemoryScope;
     for (const slot of ["organization", "personal", "channel", "task"] as const) {
-      const eveNs = conversationNamespace({ appRoot: "/any/build/path", node: "__root__", slot });
+      const eveNs = conversationNamespace({ appRoot: "/any/build/path", node: "inline:web", slot });
       const fromDb = eveMemoryObjectKey(slot, ["org_1", "m_1"], process.env);
       const fromExplicitNs = eveMemoryObjectKey(slot, ["org_1", "m_1"], process.env, eveNs);
       assert.equal(fromDb, fromExplicitNs, `Namespace mismatch for slot ${slot}`);
@@ -202,6 +202,7 @@ describe("self-service account and team deletion", () => {
     const notices = captureNotices(t);
     const site = await testSite(t, orgId, userId);
     await site.publish();
+    process.env.RESEND_API_KEY = "re_test"; // The Site fixture publishes without email.
     const verifyRemoval = await watchSubscription(t, orgId, userId);
     const delRes = await deleteMe(req("http://localhost/api/me", "solo", "DELETE", {
       code,
@@ -530,6 +531,7 @@ describe("self-service account and team deletion", () => {
     const notices = captureNotices(t);
     const site = await testSite(t, orgId, adminId);
     await site.publish();
+    process.env.RESEND_API_KEY = "re_test"; // The Site fixture publishes without email.
 
     const [slackConn] = await db.insert(tables.slackConnection).values({
       organizationId: orgId,

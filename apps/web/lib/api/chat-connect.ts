@@ -37,6 +37,7 @@ import {
 } from "../connect-link";
 import { isDepartment, type Department } from "../departments";
 import { requestLocale } from "../locale";
+import { PLAID_SERVICE } from "../plaid/service";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import { isStartUpdate, updateHref } from "../start-updates";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
@@ -239,6 +240,7 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
  * and a forwarded link have no such session, so they still get the read-only page and the link stays unused.
  */
 export function connectsDirectly(read: ChatConnectRead, sessionUserId: string | null): boolean {
+  if (read.link.kind !== "channel" && read.link.service === PLAID_SERVICE) return false; // The page says where bank data goes.
   const nothingToChoose = read.link.kind === "channel" || isAisaProduct(read.link.kind) || Boolean(read.link.connectionId);
   return nothingToChoose && sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0 && !read.link.missingAccess;
 }

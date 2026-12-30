@@ -2,7 +2,7 @@ import { OomolConnectorError, OomolProjectClient, OomolTeamClient, oomolProjectC
 import { McpClientError, McpSession, mcpAllowPrivateNetwork } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
 import {
-  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows, settleDocData, siteDataView,
+  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, ownApis, readConnectionToolPolicy, selectDocRows, settleDocData, siteDataView,
   type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView, type SiteDataView,
 } from "@waka/db";
 
@@ -13,6 +13,7 @@ import { defaultApiMode } from "../custom-api";
 import { isMcpRead } from "../mcp-tool-policy";
 import { lockMcpOAuth, mcpReady } from "../mcp-oauth-lock";
 import { notifyConnectorExpired } from "../notification-emails";
+import { PLAID_SERVICE } from "../plaid/service";
 
 /**
  * Reads the sources of a live Doc. The same checks run when a source is approved and before every refresh: the approving
@@ -42,12 +43,14 @@ export async function docDataAccess(organizationId: string, source: Target, env:
   if (!await db.query.member.findFirst({ where: { id: memberId, organizationId }, columns: { id: true } })) return null;
   if (connectionId) {
     const account = await db.query.connection.findFirst({ where: { id: connectionId, organizationId, accountLabel: { isNotNull: true } } });
-    if (!account || (account.ownerMemberId !== null && account.ownerMemberId !== memberId) || /^aisa(?:$|[_-])/.test(account.provider)) return null;
+    if (!account || (account.ownerMemberId !== null && account.ownerMemberId !== memberId) || /^aisa(?:$|[_-])/.test(account.provider)
+      // Bank data stays with whoever asks for it in chat, and a balance costs money.
+      || account.provider === PLAID_SERVICE) return null;
     const mode = await readConnectionToolPolicy(connectionId, operation);
     return mode === "off" || mode === "ask" ? null : { kind: "connector" as const, account };
   }
   if (customApiId) {
-    const api = await db.query.customApi.findFirst({ where: { id: customApiId, organizationId, enabled: true, credentialsSealed: { isNotNull: true } } });
+    const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: customApiId, organizationId, enabled: true, credentialsSealed: { isNotNull: true } } });
     if (!api?.allowedMethods.includes("GET") || isPaidDataUrl(api.baseUrl, env)) return null;
     return ((await customApiOverrides(api.id)).GET ?? defaultApiMode("GET")) === "auto" ? { kind: "custom_api" as const, api } : null;
   }

@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 /** Where self-hosting admins set each chat app up. */
-const SETUP_GUIDE = "https://github.com/openwaka/openwaka/blob/main/docs/deploy/self-host-on-vercel.md";
+const SETUP_GUIDE = "https://github.com/setall-ai/setall/blob/main/docs/deploy/self-host-on-vercel.md";
 const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", imessage: "imessage", slack: "slack", teams: "microsoft-teams", email: "email" };
 export const CHANNEL_NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams", email: "Email" };
 /** The app's name as shown: a brand name everywhere, except that "Email" is a word to translate. */

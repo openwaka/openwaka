@@ -9,6 +9,7 @@ import {
   fetchActivityHistory,
   fetchActivityRequests,
   fetchBrowserSignIns,
+  fetchDevices,
   fetchDocRequest,
   fetchEventDestinations,
   fetchEventHandlers,
@@ -91,6 +92,8 @@ export const orgResources = {
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
+  /** Where the signed-in person is signed in, in any team. */
+  devices: api("/api/me/devices", fetchDevices),
   activity: (orgId: string) => api(`${base(orgId)}/activity`, async () => {
     const reply = await fetchOrgActivity(orgId);
     // Counted in the menu of every page, like the goals below.

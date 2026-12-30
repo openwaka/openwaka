@@ -8,10 +8,11 @@ summary: Adicione a Waka ao Slack, gerencie respostas sem @menção, encontre ca
 
 Envie DM, mencione a Waka ou responda na conversa. Canais e DMs de grupo compartilham o histórico por padrão. Use [formulários](slack-forms.md) para coletar respostas. Para editar em conjunto, use um [canvas do Slack](slack-canvas.md). Para acompanhar tarefas, use [listas do Slack](slack-lists.md). [Pesquise canais públicos](slack-search.md).
 
-Uma menção inclui até 20 posts das últimas 24 horas (às vezes 15/minuto). Peça mensagens antigas, imagens ou arquivos de até 100 MB. Veja [quais mensagens são guardadas](data-and-privacy.md).
+Ao mencionar o Waka em uma nova publicação, ele pode ver até 20 publicações anteriores (às vezes 15 por minuto). Em canais internos verificados, elas podem ser de dias atrás. Nos demais, o limite é de 24 horas. Peça mensagens antigas, imagens ou arquivos de até 100 MB. Veja [quais mensagens são guardadas](data-and-privacy.md).
 
 A Waka saúda canais e lista ferramentas em canais internos verificados. Quem instala ou abre uma DM vazia recebe boas-vindas. Idioma de quem convidou ou do membro, depois do admin e inglês. Saudações, acenos, `help` em DM, `!stop` e `!mute` são grátis. No canal, `help` custa créditos.
-Enquanto o Waka trabalha, o Slack pode mostrar apenas um status genérico.
+
+Em DMs e ao mencionar a Waka em conversas internas verificadas, você vê a etapa atual em um cartão após cerca de 10 segundos. A Waka atualiza o mesmo cartão e o remove quando responde, para ou aguarda uma resposta ou aprovação sua. Quando a Waka retoma o trabalho, a contagem de 10 segundos recomeça.
 
 ## Disponibilidade e pré-requisitos
 
@@ -22,6 +23,8 @@ Veja o status em Apps de mensagens. Disponível em openwaka.com. Só admins inst
 O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência, membros plenos recebem acesso só pelo Slack na primeira DM, resposta a um formulário, menção ou publicação elegível em um canal com respostas sem menção. Se faltar uma permissão, um admin reconecta o Slack em **Gerenciar**.
 
 ## Como usar
+
+Envie uma [mensagem de voz](files-and-code.md) por DM ou mencione @Waka com o áudio em um canal interno verificado.
 
 Canais internos verificados respondem sem @menção por padrão (incluindo canais em que a Waka entrar depois). Para exigir @menção em um canal específico, um admin pode pedir no chat ou desativar em **Apps de mensagens → Slack → Gerenciar → Editar** (salvo na hora). Em canais com convidados ou pessoas de fora, mencione a Waka ao iniciar um tópico. Todo post novo consome créditos, mesmo sem resposta. Conversa informal e avisos evidentes custam só uma verificação rápida. A Waka responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Não interfere em mensagens dirigidas a outra pessoa. Em trabalhos mais longos, primeiro diz o que vai verificar.
 
@@ -49,7 +52,7 @@ Admins desconectam em **Apps de mensagens → Slack → Gerenciar → Conexão**
 - Membros só do Slack têm memória da equipe e do canal, sem console, administração ou memória pessoal. Login com Slack na Waka dá acesso regular. Convidados precisam de convite de admin e e-mail verificado correspondente.
 - Admins podem pausar Slack Connect, ativar **Permitir perguntas de externos por padrão** (no console **Acesso** ou no chat, para canais externos atuais e futuros sem regra própria) ou permitir recursos da equipe. Por padrão, respostas passam por DM. Posts pedidos em uma conversa interna são aprovados nela, os demais por DM. Só contas da equipe, [APIs](custom-integrations.md) e [MCP](custom-mcp-servers.md) marcados como **Externo** (inicialmente desligado). Sem contas privadas ou conexão e desconexão pelo chat.
 - Em qualquer chat interno verificado, admins podem consultar ou mudar quem pode perguntar e o modo de publicação: com acesso só para membros, respostas e novas postagens compartilham um único modo; com **+ Externo**, respostas vão direto e o ajuste controla apenas novas postagens (prévia por padrão). **Publicar e não perguntar mais aqui** encerra revisões nesse canal, mesmo após renomeá-lo. Aprovações de ferramentas iniciadas por membros em canais externos vão sempre por DM, mesmo com envio automático ligado (sem fallback para o canal externo).
-- **+ Externo** ativa respostas automáticas; em tópicos em que a Waka já respondeu, externos também podem continuar sem `@Waka` por 7 dias após a última menção à Waka por um membro pleno interno (exceto se silenciado com `!mute` ou com aprovação ou pergunta pendente; respostas diretas no tópico usando créditos da equipe). Externos usam ferramentas e créditos permitidos, aprovam, publicam Docs, mantêm memória de equipe e canal e gerenciam automações da equipe por horário sem vaga, console ou contas pessoais.
+- **+ Externo** ativa respostas automáticas; em tópicos em que a Waka já respondeu, externos também podem continuar sem `@Waka` por 7 dias após a última menção à Waka por um membro pleno interno (exceto se silenciado com `!mute` ou com aprovação ou pergunta pendente; respostas diretas no tópico usando créditos da equipe). Externos usam ferramentas e créditos permitidos, aprovam, usam a memória do canal sem acesso aos arquivos, à memória ou às habilidades criadas pela equipe e gerenciam automações da equipe por horário sem vaga, console ou contas pessoais. Externos só gerenciam os Docs que criaram neste canal. Links públicos permitem apenas leitura.
 - [Avisos](slack-notices.md) de acesso são privados por padrão. No modo público, primeira recusa pública por conversa, depois privadas por 10 minutos.
 - Quando alguém de fora pergunta em um canal do Slack Connect fechado para externos, a Waka menciona na conversa até três administradores do canal, que escolhem **Ativar** ou **Agora não**. Ao ativar, a Waka responde à pergunta. Sem administradores ali, ela envia DM aos administradores. Uma vez por canal a cada 24 horas.
 

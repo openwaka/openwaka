@@ -2,9 +2,11 @@ import { resourceFromAttributes, type Resource } from "@opentelemetry/resources"
 import type { Attributes, SpanContext } from "@opentelemetry/api";
 import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace-base";
 
+import { redactPayerData } from "../../lib/asaas/document";
 import { scrubTraceText } from "../../lib/trace-links";
 import { isPublicToolName } from "./agent-telemetry";
 import { stripTraceAttachments } from "./trace-attachments";
+import { excludedServices, serviceMention, serviceUse, sessionExcluded } from "./trace-exclusion";
 
 /** Parse OTLP-style headers: comma-separated `key=value` pairs with percent-encoded values. */
 export function parseTraceHeaders(value: string | undefined): Record<string, string> | null {
@@ -69,11 +71,18 @@ export function traceDimensions(caller?: Caller | null) {
   return fields;
 }
 
-/** Every exported string passes through here: attachment bytes become their size, then links and tokens are redacted. */
+/** Tells the exporter, on each model call, whether the session holds content of an excluded service. */
+export function traceExclusion(): Record<string, string> | undefined {
+  const excluded = sessionExcluded();
+  if (!excluded && !excludedServices().length) return undefined;
+  return { "waka.content_excluded": String(excluded ?? true) };
+}
+
+/** Every exported string passes through here: attachment bytes become their size, then links, tokens, tax numbers and Pix codes are redacted. */
 export function redactLinks(text: string): string {
   // A full-content trace may include an entire model prompt, even a truncated event body.
   if (text.includes("<untrusted-event-payload>")) return "[redacted event input]";
-  return scrubTraceText(stripTraceAttachments(text), "agent")
+  return redactPayerData(scrubTraceText(stripTraceAttachments(text), "agent"))
     .replace(/(\bBearer[ \t]+)[a-z0-9._~+/=-]+/gi, "$1[redacted]")
     .replace(/\b\d{5,}:(?=[\w-]*[a-z_-])[\w-]+/gi, "[redacted]");
 }
@@ -193,8 +202,11 @@ function pickAttributes(raw: Attributes, keys: string[]): Attributes {
   return attrs;
 }
 
-function mapped(span: ReadableSpan, fullContent: boolean, inherited?: TraceContext): Attributes {
+type Content = "full" | "searches" | "none";
+
+function mapped(span: ReadableSpan, content: Content, inherited?: TraceContext): Attributes {
   const raw = span.attributes;
+  const fullContent = content === "full";
   const attrs = fullContent ? { ...raw } : pickAttributes(raw, SEARCH_ONLY_ATTRIBUTES);
   if (!fullContent) {
     for (const key of USAGE_AND_TIMING_ATTRIBUTES) {
@@ -222,18 +234,19 @@ function mapped(span: ReadableSpan, fullContent: boolean, inherited?: TraceConte
   for (const [key, value] of Object.entries({ turn_id: raw["agent.turn.id"], org_id: ctx("org_id"), member_id: ctx("member_id"), channel, trigger, chat_type: ctx("chat_type") })) {
     set("waka." + key, value);
   }
+  if (content === "none") set("waka.content_excluded", "true");
   if (root) set("gen_ai.operation.name", "invoke_agent");
   if (span.name.startsWith("chat ")) {
     set("gen_ai.operation.name", "chat");
     // Searches the provider ran inside this model call; readable here even when the tool span is not.
-    const searches = generationSearches(raw, fullContent);
+    const searches = content === "none" ? undefined : generationSearches(raw, fullContent);
     if (searches) attrs["waka.web_search"] = JSON.stringify(searches);
   } else if (span.name.startsWith("execute_tool ")) {
     set("gen_ai.operation.name", "execute_tool");
     const tool = raw["gen_ai.tool.name"];
     if (tool === "web_search" || isPublicToolName(tool)) set("gen_ai.tool.name", tool);
     // Full-content export keeps the raw (redacted) arguments and result; the default export keeps only the summary.
-    const search = !fullContent && tool === "web_search"
+    const search = content === "searches" && tool === "web_search"
       ? webSearchSummary(raw["gen_ai.tool.call.arguments"], raw["gen_ai.tool.call.result"]) : undefined;
     if (search) {
       const { sources, ...query } = search;
@@ -256,6 +269,22 @@ function searchOnlySpanName(span: ReadableSpan, attrs: Attributes) {
   return "operation";
 }
 
+/** Every model call carries these. They name services as examples or as connected, whatever the conversation is about. */
+const PROMPT_ATTRIBUTES = new Set(["gen_ai.tool.definitions", "gen_ai.system_instructions"]);
+
+/** Whether one span shows use of an excluded service by itself: in its attributes, its events or an error message. */
+function spanUses(span: ReadableSpan, services: string[]) {
+  const used = serviceUse(services);
+  const mentioned = serviceMention(services);
+  const strings = (attributes: Attributes) => Object.values(attributes).flatMap(value =>
+    typeof value === "string" ? [value] : Array.isArray(value) ? value.filter(item => typeof item === "string") : []);
+  const written = Object.fromEntries(Object.entries(span.attributes).filter(([key]) => !PROMPT_ATTRIBUTES.has(key)));
+  return [span.name, span.status.message ?? "", ...strings(written),
+    ...span.events.flatMap(event => [event.name, ...strings(event.attributes ?? {})])].some(used)
+    // A saved memory is prose. It names the service at most.
+    || strings({ records: span.attributes["gen_ai.memory.records"] }).some(mentioned);
+}
+
 function identity({ traceId, spanId, traceFlags, isRemote }: SpanContext): SpanContext {
   return { traceId, spanId, traceFlags, isRemote };
 }
@@ -263,15 +292,36 @@ function identity({ traceId, spanId, traceFlags, isRemote }: SpanContext): SpanC
 /** Eve supplies a destination-specific readable span. Project onto that view only. */
 export function agentTraceProcessor(delegate: SpanProcessor): SpanProcessor {
   const fullContent = process.env.WAKA_TRACE_CONTENT === "full";
+  const excluded = fullContent ? excludedServices() : [];
   const resources = new WeakMap<Resource, Resource>();
   // Child model spans carry per-turn runtimeContext (from session.auth.current); inherit it on the enclosing
   // invoke_agent root span so shared sessions keep each turn's real trigger/tags instead of session origin.
   const traceContexts = new Map<string, TraceContext>();
   const pending = new Map<string, ReadableSpan[]>();
-  function emit(span: ReadableSpan, inherited: TraceContext | undefined) {
-    const attributes = mapped(span, fullContent, inherited);
+  // Per trace: true once a span or its session shows an excluded service, false while the session reports none.
+  const excludedTraces = new Map<string, boolean>();
 
-    if (fullContent) {
+  function checkExclusion(span: ReadableSpan, traceId: string) {
+    // A span mostly ends inside its session, where Eve's saved state is readable. Model calls also carry it.
+    const session = sessionExcluded();
+    const reported = span.attributes["ai.settings.context.waka.content_excluded"];
+    if (!excluded.length && !session && reported !== "true") return;
+    const found = excludedTraces.get(traceId) || session || reported === "true" || spanUses(span, excluded);
+    if (!found && session === undefined && reported !== "false") return;
+    if (!excludedTraces.has(traceId) && excludedTraces.size >= MAX_TRACKED_TRACES) {
+      excludedTraces.delete(excludedTraces.keys().next().value!);
+    }
+    excludedTraces.set(traceId, !!found);
+  }
+
+  function emit(span: ReadableSpan, inherited: TraceContext | undefined) {
+    // A trace nothing is known about is withheld too.
+    const mark = excludedTraces.get(span.spanContext().traceId);
+    const withheld = mark ?? (excluded.length > 0);
+    const content = withheld ? "none" : fullContent ? "full" : "searches";
+    const attributes = mapped(span, content, inherited);
+
+    if (content === "full") {
       const name = redactLinks(span.name);
       const status = span.status.message ? { ...span.status, message: redactLinks(span.status.message) } : span.status;
       const events = span.events.map(event => ({
@@ -331,6 +381,7 @@ export function agentTraceProcessor(delegate: SpanProcessor): SpanProcessor {
         traceContexts.set(traceId, { ...traceContexts.get(traceId), ...context });
       }
       if (!exportSpan(span)) return;
+      checkExclusion(span, traceId);
       const inherited = traceContexts.get(traceId);
       // In a single-step text reply Eve ends the delivery span before the model span that carries the turn's user
       // and dimensions. Hold a turn's delivery until that context arrives or the turn's invoke_agent span ends.
@@ -345,11 +396,15 @@ export function agentTraceProcessor(delegate: SpanProcessor): SpanProcessor {
       }
       release(traceId);
       emit(span, inherited);
-      if (root && !span.parentSpanContext?.spanId) traceContexts.delete(traceId);
+      if (root && !span.parentSpanContext?.spanId) {
+        traceContexts.delete(traceId);
+        excludedTraces.delete(traceId);
+      }
     },
     shutdown: () => {
       for (const traceId of [...pending.keys()]) release(traceId);
       traceContexts.clear();
+      excludedTraces.clear();
       return delegate.shutdown();
     },
     async forceFlush() {

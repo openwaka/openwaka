@@ -4,7 +4,7 @@ import { t } from "nsh/i18n";
 
 import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
 
-/** The local web app. A release build needs the hosted address here, and no `android.usesCleartextTraffic` in nsh.json. */
+/** The local web app. A release build needs the hosted address here. */
 const DEFAULT_SERVER = "http://localhost:3000";
 /** Says who this is. A 401 from here always means signed out. */
 const CONTEXT = "/api/me/context?user";
@@ -76,6 +76,10 @@ export const language = () => {
 /** Where the app itself loads a path from. `nsh run` on Android allows plain HTTP to 127.0.0.1, and not to "localhost". */
 export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
 
+const DEVICES: Partial<Record<typeof platform.os, string>> = { ios: "iPhone", macos: "Mac", windows: "Windows", android: "Android" };
+/** Names this device in the person's list of signed-in devices. The server reads it at sign-in (apps/web/lib/device-name.ts). */
+const userAgent = () => `Waka (${platform.idiom === "pad" ? "iPad" : DEVICES[platform.os] ?? platform.os})`;
+
 /** Calls the Waka API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
 export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; as?: string } = {}) {
   const sent = init.as ?? token();
@@ -87,6 +91,7 @@ export async function api(path: string, init: { method?: string; body?: unknown;
       // iOS and macOS keep the server's cookies, and Better Auth checks the origin of requests that carry one.
       Origin: server,
       "Accept-Language": language(),
+      "User-Agent": userAgent(),
       ...(sent ? { Authorization: `Bearer ${sent}` } : {}),
       ...(init.body === undefined ? {} : { "Content-Type": bytes ? bytes.type || "application/octet-stream" : "application/json" }),
     },

@@ -210,7 +210,7 @@ export function readEmailApproval(token: string) {
 }
 
 export function answerEmailApproval(token: string, optionId: "approve" | "deny") {
-  return sendJson(`/api/approvals/${encodeURIComponent(token)}`, "POST", { optionId });
+  return sendJson("/eve/v1/email/approvals", "POST", { token, optionId });
 }
 
 export function readTeamsConnection(orgId: string) {
@@ -380,6 +380,15 @@ export async function fetchBrowserSignIns(orgId: string) {
 
 export async function removeBrowserSignIn(orgId: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/browser-sign-ins/${encodeURIComponent(id)}`, "DELETE");
+}
+
+export async function fetchDevices() {
+  return getJson("/api/me/devices");
+}
+
+/** Signs out one device of the signed-in person, or without an id every other one. */
+export async function signOutDevices(id?: string) {
+  return sendJson(id === undefined ? "/api/me/devices" : `/api/me/devices/${encodeURIComponent(id)}`, "DELETE");
 }
 
 export async function deleteMcpServerRequest(orgId: string, id: string) {

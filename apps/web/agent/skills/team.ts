@@ -4,13 +4,14 @@ import { defineDynamic, defineSkill } from "eve/skills";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { departmentAccountsAllowed } from "../lib/connector-accounts";
 import { sessionIdentity } from "../lib/identity";
+import { isSlackGuest } from "../lib/tool-support";
 import { teamSkillPackages } from "../lib/team-skills";
 
 export default defineDynamic(async (ctx) => {
   const current = ctx.session.auth.current;
   if (!current?.attributes.orgId || !ctx.turn) return null;
   const { audience, teamAllowed, personalAccountsOnly } = await turnChatAudience(ctx);
-  if (!teamAllowed) return null;
+  if (!teamAllowed || isSlackGuest(ctx.session.auth)) return null;
   const externalOnly = audience === "external";
   const { orgId, userId: memberUserId } = sessionIdentity({ current });
   const userId = !externalOnly && (audience === "direct" || personalAccountsOnly) ? memberUserId : null;

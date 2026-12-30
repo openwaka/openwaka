@@ -10,7 +10,7 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 
 | Quem | O que pode pedir |
 | --- | --- |
-| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) (quando disponível). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
+| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) (quando disponível). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) e ver ou desconectar seus [dispositivos](signed-in-devices.md) |
 | Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas, as APIs e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins. [Enviar uma habilidade](skill-submissions.md) |
 | Admins, para a equipe | Mudar nome, imagem, idioma das respostas, fuso horário e modelo padrão da equipe, além do nome que a Waka usa. Ativar ou desativar uma habilidade da equipe ou nativa, a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md). Ativar, pausar ou retomar as verificações da própria Waka. |
 | Admins, para pessoas | Convidar membros. Listar, reenviar ou revogar convites pendentes. Desativar o link de convite |
@@ -31,7 +31,7 @@ Na conversa individual, diga “Defina meu departamento nesta equipe como Financ
 
 Anexe uma imagem e diga “Use esta imagem no meu perfil da Waka”, ou peça “Remova minha imagem de perfil”. Só a sua imagem muda, na hora. Colegas a veem no app web após entrar; a imagem dos apps de mensagens não muda. Os [limites do Perfil](console-overview.md) também valem no chat.
 
-Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanais pelas decisões”. Ela pode salvar a preferência sem pedir nova confirmação. Em Perfil → Contexto pessoal, edite as notas em Markdown, descarte alterações ou apague o texto e salve. Colegas e administradores não podem ver suas notas. A Waka as usa para responder aos seus pedidos nesta equipe. Em canais internos e grupos, adapta o estilo a quem está falando. Suas notas ficam então no que a Waka lembra dessa conversa. Ela é instruída a nunca revelá-las, mas não inclua nada sensível. Suas automações pessoais por horário também as seguem. Automações da equipe e por evento nunca as usam.
+Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanais pelas decisões”. Ela pode salvar a preferência sem pedir nova confirmação. Para mudar essa preferência, diga “De agora em diante, deixe as decisões para o fim”. Se várias notas corresponderem, edite-as no perfil. Em um canal, a Waka confirma a mudança sem citar a nota antiga. Em Perfil → Contexto pessoal, edite as notas em Markdown, descarte alterações ou apague o texto e salve. Colegas e administradores não podem ver suas notas. A Waka as usa para responder aos seus pedidos nesta equipe. Em canais internos e grupos, adapta o estilo a quem está falando. Suas notas ficam então no que a Waka lembra dessa conversa. Ela é instruída a nunca revelá-las, mas não inclua nada sensível. Suas automações pessoais por horário também as seguem. Automações da equipe e por evento nunca as usam.
 
 - “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
 - “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”

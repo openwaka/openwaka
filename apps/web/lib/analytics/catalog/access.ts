@@ -39,6 +39,7 @@ export const events = {
   waka_deletion_flow_started: { target_kind: ["account", "team"], blocker_class: ["none", "team_admin", "billing", "confirmation", "other"] },
   waka_membership_changed: { action: ["remove", "leave", "role_change"], account_kind: ["placeholder", "account"], prior_role: ["admin", "member"], next_role: ["admin", "member"] },
   waka_account_link: { provider: ["microsoft"], stage: ["started", "completed", "failed"], reason: reasons },
+  waka_device_signed_out: { scope: ["one", "others"], count: "count" },
   waka_team_switched: { entry_point: ["switcher", "account", "picker"], team_count: "count" },
   waka_preference_changed: { scope: ["account", "team", "member", "channel", "browser"], setting_class: ["theme", "font", "sidebar", "chatWidth", "language", "time_zone", "picture", "department", "personality", "workspaceInstructions", "personalDefaultModel", "workspaceDefaultModel", "fastModel", "deepModel", "channelModel"], action: ["set", "remove"] },
 } as const;

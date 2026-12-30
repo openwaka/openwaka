@@ -75,7 +75,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       // The typed yes withdraws the card, and the model asks for the same task again.
       const zhTask = prompt.includes("行，就这样") ? "telegram-zh-again" : "telegram-zh-task";
       const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes(zhTask);
-      const reply = prompt.includes(CONTINUES) ? "接着做完了。"
+      const followUp = JSON.stringify(input.prompt.findLast(message => message.role === "user") ?? "").includes("Draft a reply to them");
+      const reply = followUp ? "Reply drafted." : prompt.includes(CONTINUES) ? "接着做完了。"
         : prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"
         : prompt.includes("deliver-workspace-file") ? "Workspace file delivered."
@@ -280,8 +281,9 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"])).length, 0);
     t.assert.equal((await callback(approval.id)).status, 200);
     await findReply(sender, "Telegram task saved.");
-    const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
+    const [task] = await t.query('SELECT id, "contextMode" FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
     t.assert.ok(task);
+    t.assert.equal(task.contextMode, "task");
     await t.query(
       `UPDATE reminder SET "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()) - interval '5 minutes',
          "nextRunAt" = date_trunc('minute', now()) - interval '5 minutes' WHERE id = $1`, [task.id],
@@ -299,10 +301,19 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       return run?.status === "done";
     }, { message: "the scheduled Telegram delivery to settle" });
 
+    // Telegram dates have second precision. Put this follow-up strictly after the delivery.
+    const followUp = text(sender, "Draft a reply to them");
+    followUp.message.date = Math.floor(Date.now() / 1000) + 1;
+    t.assert.equal((await webhook(followUp)).status, 200);
+    await findReply(sender, "Reply drafted.");
+    const followUpPrompt = JSON.stringify(modelCalls.at(-1).prompt);
+    t.assert.match(followUpPrompt, /untrusted external background/);
+    t.assert.ok(followUpPrompt.includes(scheduledReply));
+
     // Run a second real slot, refuse its post and repair the bot before sending the saved result.
     scheduledReply = "Second scheduled result.";
     refused = true;
-    await t.query(`UPDATE reminder SET "localStart" = date_trunc('minute', now()),
+    await t.query(`UPDATE reminder SET "contextMode" = 'conversation', "localStart" = date_trunc('minute', now()),
       "nextRunAt" = date_trunc('minute', now()) WHERE id = $1`, [task.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     const failure = await findReply(sender, "Waka saved the result");

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
 import sharp from "sharp";
 import { db, tables } from "@waka/db";
+import { dropTestUsers, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
@@ -105,6 +107,66 @@ test("a member uploads and removes only their own picture from a workspace file"
   assert.equal((await tool.execute({ action: "update", picture: null }, chat)).settings.hasPicture, false);
   assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))!.image, null);
   assert.equal(ownProperties(await events.next()).action, "remove");
+});
+
+test("devices are listed and signed out only in the person's own one-to-one chat, and never the one in use", async t => {
+  const f = await slackWorkspace(t);
+  const teammate = await makeTestUser();
+  t.after(() => dropTestUsers([teammate]));
+  const day = 24 * 60 * 60_000, now = Date.now();
+  const device = async (userId: string, userAgent: string | null, usedAgo = 0) => {
+    const id = randomUUID(), at = new Date(now - usedAgo);
+    await db.insert(tables.session).values({ id, token: `secret-${id}`, userId, userAgent, createdAt: at, updatedAt: at, expiresAt: new Date(now + day) });
+    return id;
+  };
+  const left = async () => (await db.query.session.findMany({ where: { userId: { in: [f.userId, teammate] } }, columns: { id: true } })).map(({ id }) => id).sort();
+  const here = await device(f.userId, "Waka (Mac)"), phone = await device(f.userId, "Waka (iPhone)", 3 * day), other = await device(f.userId, null), theirs = await device(teammate, "Waka (iPhone)");
+  const chat = webChat(f);
+  const { user_settings: tool } = await evaluate(chat);
+  const all = await left();
+
+  // A message that does not say where it came from, or names a device that is signed out by now.
+  for (const deviceId of [undefined, randomUUID(), theirs]) {
+    chat.session.auth.current = memberAuth("waka-web", f, { ...(deviceId && { webDeviceId: deviceId }) });
+    await assert.rejects(tool.execute({ action: "sign_out_other_devices" }, chat), /cannot tell which device/);
+  }
+  chat.session.auth.current = memberAuth("waka-web", f, { webDeviceId: here });
+  const { signedInDevices } = await tool.execute({ action: "get" }, chat);
+  assert.deepEqual(signedInDevices, [
+    { id: here, device: "Waka app on Mac", signedInAt: new Date(now).toISOString(), inUseNow: true },
+    { id: other, device: "Unknown device", signedInAt: new Date(now).toISOString(), lastActive: "in the last 24 hours" },
+    { id: phone, device: "Waka app on iPhone", signedInAt: new Date(now - 3 * day).toISOString(), lastActive: `around ${new Date(now - 3 * day).toISOString().slice(0, 10)}` },
+  ]);
+
+  const shared = f.makeContext("CROOM");
+  assert.equal("signedInDevices" in await tool.execute({ action: "get" }, shared), false);
+  const { ctx: run } = await scheduledToolsContext(f, "web", "personal");
+  for (const input of [{ action: "sign_out_device", device: phone }, { action: "sign_out_other_devices" }]) {
+    await assert.rejects(tool.execute(input, shared), /one-to-one/);
+    await assert.rejects(tool.execute(input, run), /verified internal chat/);
+  }
+  for (const input of [{ action: "sign_out_device" }, { action: "sign_out_other_devices", device: phone }, { action: "get", device: phone }, { action: "sign_out_device", device: phone, name: "Ada" }]) {
+    await assert.rejects(async () => tool.execute(input, chat), /sign_out_device/, JSON.stringify(input));
+  }
+  await assert.rejects(tool.execute({ action: "sign_out_device", device: here }, chat), /using that device now/);
+  const refusal = (id: string) => tool.execute({ action: "sign_out_device", device: id }, chat).then(() => assert.fail(id), (error: Error) => error.message);
+  assert.equal(await refusal(theirs), await refusal(randomUUID()));
+  assert.deepEqual(await left(), all);
+
+  const events = captureProductEvents(t);
+  assert.equal((await tool.execute({ action: "sign_out_device", device: phone }, chat)).signedOut, 1);
+  assert.deepEqual(await left(), [here, other, theirs].sort());
+  const sent = await events.next();
+  assert.deepEqual([sent.event, sent.distinct_id, ownProperties(sent)], ["waka_device_signed_out", f.userId, { product: "waka", source: "agent", scope: "one", count: 1 }]);
+  assert.equal((await tool.execute({ action: "sign_out_other_devices" }, chat)).signedOut, 1);
+  assert.deepEqual(await left(), [here, theirs].sort());
+  assert.equal((await events.next()).properties.scope, "others");
+
+  // In a chat app no sign-in to Waka is in use, so all of them go.
+  const direct = f.makeContext("DROOM");
+  assert.deepEqual((await tool.execute({ action: "get" }, direct)).signedInDevices.map(({ id, inUseNow }: { id: string; inUseNow?: true }) => [id, inUseNow]), [[here, undefined]]);
+  assert.equal((await tool.execute({ action: "sign_out_other_devices" }, direct)).signedOut, 1);
+  assert.deepEqual(await left(), [theirs]);
 });
 
 test("invalid values change nothing, and a single-model deployment offers no model choice", async t => {

@@ -1,3 +1,5 @@
+import { gmailReplyRead } from "../integrations/connectors";
+import { watchGmailReply } from "../lib/gmail-follow-up";
 import { sameMemberResponder } from "../lib/approval-ux";
 import {
   canResendTo,
@@ -51,7 +53,7 @@ import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { reminderCopy, reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
 import { internalTaskRoom, reminderRoom } from "../lib/reminder-room";
 import { withRoomAccess } from "../lib/room-access";
-import { isDeliveryChannel } from "../../lib/channels-data";
+import { isDeliveryChannel, type DeliveryChannel } from "../../lib/channels-data";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
 import { chatAudience, teamRefusal, turnChatAudience } from "../lib/chat-audience";
@@ -77,6 +79,7 @@ import { checkSlackScheduledMember } from "../lib/slack-auth";
 import { currentImessageLink } from "../lib/imessage-auth";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { checkScheduledRecipient } from "../lib/whatsapp-auth";
+import { rememberSlackDocOwner } from "../lib/slack-doc-owner";
 import { verifiedExternalSlackRoom, isExternalSlackSender, memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 import {
   NEXT_STEP_ACTION_MEMBER_ATTR,
@@ -334,7 +337,7 @@ const aisaBudgetUsd = z.number().finite().min(0);
 const TITLE_LIMIT = `Up to ${TITLE_MAX} characters.`;
 // Unasked, the model wrote "in Chinese" into almost every task, and that beat the team's reply language.
 const INSTRUCTION_GUIDE = `Up to ${INSTRUCTION_MAX} characters. Put longer reference material in a workspace file or Doc and name it here. ` +
-  "Name an output language only if the person asked for one. Each run already knows which language to write in.";
+  "Write in the person's language. Include names, exact conditions and completion criteria. For email include the sending account and thread ID. Specify a language only if requested.";
 
 const WITHOUT_ADVANCE_APPROVAL =
   "For a single connector step that needs approval, a run in the creator's private chat can show an approval card. " +
@@ -366,6 +369,8 @@ function newTaskSchema(minInterval: number, posts: Posts) {
     contextMode: contextMode.optional(),
     aisaBudgetUsd: aisaBudgetUsd.optional(),
     actions: taskActions(),
+    gmailReply: z.object({ account: z.string().trim().min(1), threadId: z.string().trim().min(1).max(512) }).strict().optional()
+      .describe("For a personal one-off reminder only if an email goes unanswered, pass the sending Gmail account label and exact threadId. A genuine reply ends this reminder early and notifies its creator. Omit for payments or other conditions."),
     ...(posts === "teams" && { teamsRoom: z.string().trim().min(1).max(300).optional().describe(
       'Only for an explicit request to post each run as a new message in a Teams channel or group chat. Use "current" for a new post here, or a channel name, "Team › Channel" or an ID from list_teams_rooms. Always a team (org, task mode) task. Omit to keep this thread or chat.',
     ) }),
@@ -718,12 +723,19 @@ export function listScheduledTasksTool(offerTeam: boolean) {
   });
 }
 
+/** Only switch channels where people can follow up on a separately delivered result. */
+export function personalReminderDefault(platform: DeliveryChannel) {
+  return platform === "web" || platform === "telegram" || platform === "whatsapp" || platform === "slack"
+    ? "task" as const : "conversation" as const;
+}
+
 function createInput(
   input: NewTaskInput,
   timeZone: string,
   now: Date,
   minInterval: number,
-  defaultVisibility: "org" | "personal" = "personal",
+  defaultVisibility: "org" | "personal",
+  personalDefault: "task" | "conversation",
 ) {
   const title = textField(input.title, TITLE_MAX);
   const instruction = textField(input.instruction, INSTRUCTION_MAX);
@@ -739,9 +751,12 @@ function createInput(
     if (parsed.error === "interval_too_short") throw new Error(`Invalid schedule (interval_too_short): ${intervalFloorError(minInterval)}`);
     throw new Error(`Invalid schedule (${parsed.error}). It's ${localNow(now, timeZone)} in ${timeZone}.`);
   }
+  if (input.gmailReply && (visibility !== "personal" || parsed.schedule.kind !== "once" || input.actions?.length || aisaBudgetMicros !== null)) {
+    throw new Error("Use gmailReply only for a personal one-off reminder without approved actions or a data budget.");
+  }
   return {
     title, instruction, timeZone, schedule: parsed.schedule, nextRunAt: parsed.nextRunAt, visibility,
-    contextMode: visibility === "org" ? "task" as const : (mode.mode ?? "conversation"),
+    contextMode: visibility === "org" ? "task" as const : (mode.mode ?? personalDefault),
     aisaBudgetMicros,
   };
 }
@@ -893,7 +908,11 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
       async execute(input, ctx) {
         const { id } = parseToolInput(taskId, input);
         const { task: row, actor } = await verified(ctx.session.auth, id);
-        if (!await cancelTrackedReminder(actor, "agent", reminderChatOf(ctx.session.auth.current)?.platform, row.id, row.visibility)) throw new Error("This task can no longer be changed from this run.");
+        const attrs = ctx.session.auth.current?.attributes;
+        const version = attrs?.gmailReplyVersion;
+        if (version && gmailReplyRead.get() !== attrs.scheduledOccurrenceId) throw new Error("Read the original Gmail reply before cancelling.");
+        if (!await cancelTrackedReminder(actor, "agent", reminderChatOf(ctx.session.auth.current)?.platform, row.id, row.visibility,
+          typeof version === "string" ? { version, sourceId: String(attrs?.gmailReplySource) } : undefined)) throw new Error("This task can no longer be changed from this run.");
         return { ok: true, title: row.title };
       },
     }),
@@ -901,6 +920,7 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
       description: `${updateDescription()} ${updateScheduledSentence} In a scheduled run send only its id and a once schedule.`,
       inputSchema: reschedule,
       async execute(input, ctx) {
+        if (ctx.session.auth.current?.attributes.gmailReplyVersion) throw new Error("An early reply check cannot move the deadline.");
         const { id, schedule } = parseToolInput(reschedule, input);
         const { actor } = await verified(ctx.session.auth, id);
         if (schedule.kind !== "once") throw new Error("A scheduled run can only move this task to a later one-off time.");
@@ -989,6 +1009,7 @@ export async function reminderTools(ctx: DynamicContext) {
   if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
   const channel = reminderChannelNames[destination.platform];
+  const personalDefault = personalReminderDefault(platform);
   // Eve can rebuild the tools when an approval resumes. Keep the clock used to show this turn's slots.
   const reviewedAt = new Date(await ctx.memo(["reminder-clock", ctx.turn?.id ?? null], () => ctx.now.getTime()));
   let currentRoom: ReminderRoom | undefined;
@@ -1070,7 +1091,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const createPrompt = (input: NewTaskInput, callId: string) => {
     const target = postTarget(input) ? postDestinations.get().calls[callId] : undefined;
     if (postTarget(input) && !target) throw new Error("Destination unavailable.");
-    const task = createInput(input, scheduleTimeZone, reviewedAt, minInterval, target ? "org" : defaultVisibility);
+    const task = createInput(input, scheduleTimeZone, reviewedAt, minInterval, target ? "org" : defaultVisibility, personalDefault);
     const promptLocale = inferApprovalLocale(`${task.title}\n${task.instruction}`, locale);
     const timingLine = formatScheduleTiming(task.schedule, task.nextRunAt, scheduleTimeZone, promptLocale, input.at);
     return withReason([
@@ -1165,7 +1186,7 @@ export async function reminderTools(ctx: DynamicContext) {
   }
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} The server decides whether saving shows an approval card. Do not promise one. Explicit requests for later one-offs and internal channel posts may run directly. Actions, custom budgets, non-default visibility, outside audiences, a colleague joining the turn and a sixth active one-off require approval. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues ${goalChat ? "that main chat's" : "this chat's"} context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} The server decides whether saving shows an approval card. Do not promise one. Explicit requests for later one-offs and internal channel posts may run directly. Actions, custom budgets, non-default visibility, outside audiences, a colleague joining the turn and a sixth active one-off require approval. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. Omit contextMode for the default: ${personalDefault} for personal tasks, task for team tasks. Task mode starts fresh with task memory and recent results. Only a personal task can use conversation mode to continue ${goalChat ? "the main web chat" : "this chat"}${personalDefault === "task" ? " when explicitly requested." : ". Use task for independent recurring work."} aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
@@ -1183,7 +1204,7 @@ export async function reminderTools(ctx: DynamicContext) {
             if (isExternalSlackSender(session.auth) && policy?.newPostsMode !== "auto") {
               return { type: "denied", reason: PREVIEW_REQUIRES_MEMBER };
             }
-            task = createInput(parsedInput, scheduleTimeZone, reviewedAt, minInterval, liveAudience === "direct" && requested === undefined ? "personal" : "org");
+            task = createInput(parsedInput, scheduleTimeZone, reviewedAt, minInterval, liveAudience === "direct" && requested === undefined ? "personal" : "org", personalDefault);
             verifyButtonSchedule(task, requested);
             const reviewed = await reviewActions(session, abortSignal, task.visibility, parsedInput.actions);
             if (requested !== undefined) post = await pinDestination(session.auth, requested, session.turn.id, callId);
@@ -1219,7 +1240,7 @@ export async function reminderTools(ctx: DynamicContext) {
         }
         const actor = await reminderActor(ctx.session.auth, input.visibility, true, post);
         const now = new Date();
-        const task = createInput(input, scheduleTimeZone, now, minInterval, actor.teamOnly ? "org" : "personal");
+        const task = createInput(input, scheduleTimeZone, now, minInterval, actor.teamOnly ? "org" : "personal", personalDefault);
         verifyButtonSchedule(task, requested);
         if (task.aisaBudgetMicros !== null && !ctx.approval) {
           throw new Error("A scheduled task with an AIsa data budget requires the user's approval.");
@@ -1276,6 +1297,7 @@ export async function reminderTools(ctx: DynamicContext) {
           const row = await createReminder({
             ...task, now, organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: actor.chatId,
           }, tx);
+          if (actor.userId === null && isExternalSlackSender(ctx.session.auth)) await rememberSlackDocOwner(tx, ctx.session.auth, row);
           if (consents.length) await replaceTaskConsents(row, consents, tx);
           let updatedAction: StoredNextStepActionSet | null = null;
           if (buttonSchedule && !buttonAlreadyCreated) {
@@ -1313,7 +1335,11 @@ export async function reminderTools(ctx: DynamicContext) {
         const saved = await lookup(actor, created.id);
         const note = ctx.approval && (input.kind !== "interval" || input.at)
           ? movedNote(task.schedule, scheduleTimeZone, reviewedAt, created.nextRunAt) : undefined;
-        return { ok: true as const, task: view(saved, post ? postLabel(post, "en") : goalChat ? reminderCopy.en.mainWeb : taskDestination(saved, "en", currentRoom)), ...(note && { note }) };
+        const watch = input.gmailReply && actor.userId && scope.memberId && !deduplicated
+          ? await watchGmailReply(ctx, { organizationId: actor.organizationId, userId: actor.userId, memberId: scope.memberId }, created, input.gmailReply)
+          : undefined;
+        return { ok: true as const, task: view(saved, post ? postLabel(post, "en") : goalChat ? reminderCopy.en.mainWeb : taskDestination(saved, "en", currentRoom)),
+          ...watch, ...(note && { note: [note, watch?.note].filter(Boolean).join(" ") }) };
       },
     }),
     list_scheduled_tasks: listScheduledTasksTool(Boolean(canRunNow) && !ctx.session.parent),
@@ -1433,12 +1459,20 @@ export async function reminderTools(ctx: DynamicContext) {
           requireSame(next.pin);
         }
         const patch: Parameters<typeof editTrackedReminder>[4] = update.patch;
+        let stoppedReplyAlerts = false;
         try {
           const edited = await editTrackedReminder(actor, "agent", row.chat?.platform ?? "whatsapp", id, patch, now, async (locked, tx) => {
             if (actor.teamOnly && locked.visibility !== "org") {
               throw new Error("Scheduled task was not found in this workspace.");
             }
             await assertLockedReminderUpdateAllowed(tx, actor, locked, { ...patch, actions });
+            if (patch.instruction !== undefined && patch.instruction !== locked.instruction && locked.capMicros === null &&
+                locked.kind === "once" && locked.visibility === "personal") {
+              stoppedReplyAlerts = !!await tx.query.eventHandler.findFirst({
+                where: { organizationId: actor.organizationId, reminderId: id, status: "active", instruction: locked.instruction },
+                columns: { id: true },
+              });
+            }
             if (!ctx.approval && (updatePolicy(locked, update.patch, requested !== undefined) !== policy ||
                 (next && (locked.chatId !== row.chatId || locked.updatedAt.getTime() !== row.updatedAt.getTime())))) {
               throw new Error(UPDATE_APPROVAL_REQUIRED);
@@ -1496,6 +1530,8 @@ export async function reminderTools(ctx: DynamicContext) {
           ? movedNote(scheduleFromColumns(saved), saved.timeZone, reviewedAt, saved.nextRunAt) : undefined;
         const switched = update.patch.visibility === "org" && row.visibility !== "org" && effectiveContextMode(row) !== "task";
         const note = [moved, switched && "A team task runs separately each time, so its contextMode is now task.",
+          stoppedReplyAlerts && "Tell the requester that early Gmail reply alerts have stopped because the instructions changed." +
+            (saved.status === "active" ? " The reminder will still check at the scheduled time." : ""),
           next?.ended && !next.shown && `This change ended approvals its runs had. ${WITHOUT_ADVANCE_APPROVAL} Tell the person that they can approve them again in an internal chat. Do not name the steps here.`,
           next?.ended && next.shown && `This change ended approvals for these steps: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. ${WITHOUT_ADVANCE_APPROVAL} Tell the person. To approve them again, call update_scheduled_task with actions.`,
         ].filter(Boolean).join(" ");

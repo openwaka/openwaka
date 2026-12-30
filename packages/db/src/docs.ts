@@ -3,6 +3,8 @@ import * as tables from "./schema";
 
 import { and, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 import {
+  DocError,
+  DOC_MAX_BYTES,
   docSourceFingerprint,
   DOC_SOURCE_MAX_BYTES,
   DOC_ASSET_MAX_BYTES,
@@ -47,16 +49,15 @@ export function teamDocReader(organizationId: string) {
 // Only server code can issue this publication grant. It carries no member or sharing privileges.
 const teamPublish = Symbol("teamDocPublisher");
 const teamTask = Symbol("teamTask");
+// Undefined is the normal publisher. Null means creation only, with no identified owner.
+const guestOwner = Symbol("guestDocOwner");
 type ScheduledEdit = { reminderId: string; occurrenceId: string; segmentId: string };
-export function teamDocPublisher(organizationId: string, run?: ScheduledEdit) {
-  return { ...teamDocReader(organizationId), [teamPublish]: true, [teamTask]: run } as const;
+export function teamDocPublisher(organizationId: string, run?: ScheduledEdit, guest?: string | null) {
+  return { ...teamDocReader(organizationId), [teamPublish]: true, [teamTask]: run, [guestOwner]: guest } as const;
 }
 type Publisher = DocActor | ReturnType<typeof teamDocPublisher>;
 
-export class DocError extends Error {
-  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry") { super(code); }
-}
-export const DOC_MAX_BYTES = 20 * 1024 * 1024;
+export { DocError, DOC_MAX_BYTES } from "./doc-source";
 /** The reader scripts a Markdown snapshot may load. Published snapshots keep the version they were rendered with. */
 export const DOC_RUNTIME_PATHS = ["/docs-runtime/v1/ui.js", "/docs-runtime/v1/mermaid.min.js", "/docs-runtime/v2/ui.js"] as const;
 const DOC_RUNTIME_FILES = new Set<string>(DOC_RUNTIME_PATHS);
@@ -82,14 +83,24 @@ async function authority(actor: Publisher, db: Database = database) {
       )).for("share") : [];
       return { owner: creator?.userId ?? null, admin: creator?.role === "admin", scheduled: true };
     }
-    return { owner: null, admin: false };
+    return { owner: null, admin: false, guest: actor[guestOwner] !== undefined };
   }
   const own = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId } }).then((row) => row ?? null);
   if (!own) throw new DocError("not_found");
   return { owner: own.userId, admin: own.role === "admin" };
 }
+// A guest has no member id. Never infer ownership from a null creator, even on an older publication.
+async function checkGuestDoc(db: Database, owner: string | null | undefined, doc: typeof tables.doc.$inferSelect) {
+  if (owner === undefined) return;
+  if (!owner || doc.createdByUserId !== null || (doc.visibility !== "team" && doc.visibility !== "public") ||
+      !await db.query.chatStateCache.findFirst({
+        where: { keyPrefix: "openwaka:slack-doc:" + doc.organizationId, cacheKey: doc.id,
+          value: owner, expiresAt: { gt: new Date() } }, columns: { cacheKey: true },
+      })) throw new DocError("not_found");
+}
+
 function mayManage(auth: Awaited<ReturnType<typeof authority>>, doc: { createdByUserId: string | null; visibility: string }) {
-  if (auth.scheduled && doc.visibility !== "team") return false;
+  if ((auth.scheduled || auth.guest) && doc.visibility !== "team") return false;
   return auth.admin || auth.owner === doc.createdByUserId || !!(auth.scheduled && doc.createdByUserId === null);
 }
 function prefix(org: string, id: string) { return `${org}/docs/${id}/`; }
@@ -259,6 +270,7 @@ async function authorizeDocEdit(actor: Publisher, docId: string) {
   const auth = await authority(actor);
   const doc = await database.query.doc.findFirst({ where: { id: docId, organizationId: actor.organizationId } }).then((row) => row ?? null);
   if (!doc) throw new DocError("not_found");
+  if (actor.userId === null) await checkGuestDoc(database, actor[guestOwner], doc);
   await checkSpecificAccess(database, doc, actor.teamOnly ? null : actor.userId, auth.admin);
   if (!mayManage(auth, doc)) throw new DocError("forbidden");
   return doc;
@@ -273,6 +285,7 @@ async function lockDoc(tx: Database, actor: Publisher, id: string) {
 async function lockedEdit(tx: Database, actor: Publisher, id: string) {
   const doc = await lockDoc(tx, actor, id);
   const auth = await authority(actor, tx);
+  if (actor.userId === null) await checkGuestDoc(tx, actor[guestOwner], doc);
   await checkSpecificAccess(tx, doc, actor.teamOnly ? null : actor.userId, auth.admin);
   if (!mayManage(auth, doc)) throw new DocError("forbidden");
   return { doc, editor: auth.scheduled && doc.createdByUserId === null ? null : auth.owner };
@@ -430,6 +443,13 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
           .then(([row]) => requireRow(row));
       if (!updating) {
         await authority(input.actor, tx);
+        if (input.actor.userId === null && input.actor[guestOwner]) {
+          // Commit provenance together with the Doc. Expired or missing provenance grants no access.
+          await tx.insert(tables.chatStateCache).values({
+            keyPrefix: "openwaka:slack-doc:" + doc.organizationId, cacheKey: id, value: input.actor[guestOwner],
+            expiresAt: new Date(Date.now() + 180 * 86_400_000),
+          });
+        }
         if (input.sharedMemberIds) await syncDocAccess(tx, doc, input.sharedMemberIds, input.actor.userId!);
       }
       const latest = await tx.query.docVersion.findFirst({ where: { docId: id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
@@ -472,6 +492,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
   }
 }
 export async function listDocs(actor: Publisher | ReturnType<typeof teamDocReader>, options: { query?: string; offset?: number; limit?: number; sort?: string; visibility?: string; creator?: string } = {}) {
+  if (guestOwner in actor && actor[guestOwner] !== undefined) throw new DocError("not_found");
   const auth = actor.userId !== null || teamPublish in actor ? await authority(actor) : null;
   if (actor.userId === null && !actor[teamRead]) throw new DocError("not_found");
   const offset = options.offset ?? 0, limit = options.limit ?? 30;
@@ -513,9 +534,10 @@ export async function listDocs(actor: Publisher | ReturnType<typeof teamDocReade
     nextOffset: (ordered?.length ?? rows.length) > limit ? offset + limit : null, total,
     creators: creators.map(d => ({ id: d.id ?? "deleted", name: d.name })) };
 }
-export async function readDoc(input: { teamOnly?: boolean; [teamRead]?: true; [teamPublish]?: true; [teamTask]?: ScheduledEdit; docId: string; userId?: string | null; version?: number; organizationId?: string }) {
+export async function readDoc(input: { teamOnly?: boolean; [teamRead]?: true; [teamPublish]?: true; [teamTask]?: ScheduledEdit; [guestOwner]?: string | null; docId: string; userId?: string | null; version?: number; organizationId?: string }) {
   const doc = await database.query.doc.findFirst({ where: { id: input.docId } }).then((row) => row ?? null);
   if (!doc || (input.organizationId && doc.organizationId !== input.organizationId)) throw new DocError("not_found");
+  await checkGuestDoc(database, input[guestOwner], doc);
   const member = input.userId ? await database.query.member.findFirst({ where: { organizationId: doc.organizationId, userId: input.userId } }).then((row) => row ?? null) : null;
   const teamReader = input[teamRead] && input.organizationId === doc.organizationId && input.userId === null;
   if (!member && !teamReader && (input.organizationId || doc.visibility !== "public" || input.version !== undefined)) throw new DocError("not_found");
@@ -526,7 +548,7 @@ export async function readDoc(input: { teamOnly?: boolean; [teamRead]?: true; [t
     : await database.query.docVersion.findFirst({ where: { docId: doc.id, number: input.version } }).then((row) => row ?? null);
   if (!version || !current) throw new DocError("not_found");
   const auth = member ? await authority({ organizationId: doc.organizationId, userId: member.userId })
-    : teamReader && input[teamPublish] ? await authority(teamDocPublisher(doc.organizationId, input[teamTask])) : null;
+    : teamReader && input[teamPublish] ? await authority(teamDocPublisher(doc.organizationId, input[teamTask], input[guestOwner])) : null;
   return { doc, version, sourceFormat: version.sourceFormat, currentVersion: current.number, currentVersionId: current.id, member: Boolean(member), canManage: !!auth && mayManage(auth, doc) };
 }
 type DocHtmlInput = Parameters<typeof readDoc>[0] & { blobs: BlobStore; snapshot?: string };
@@ -835,7 +857,7 @@ export async function pruneDocArtifacts(blobs: BlobStore, options: { now?: Date;
     if (options.signal?.aborted) break;
     // List only the doc namespace, never traverse personal workspaces or skill blobs.
     const organizationId = root.slice(0, -1);
-    const pending: { key: string; docId: string; versionId: string }[] = [];
+    const pending: { key: string; docId: string; versionId: string; expiredPart: boolean }[] = [];
     async function flush() {
       if (!pending.length || options.signal?.aborted) return;
       const live = await database.query.docVersion.findMany({
@@ -843,7 +865,7 @@ export async function pruneDocArtifacts(blobs: BlobStore, options: { now?: Date;
         columns: { id: true, docId: true },
       });
       const docByVersion = new Map(live.map((version) => [version.id, version.docId]));
-      const orphanKeys = pending.filter((item) => docByVersion.get(item.versionId) !== item.docId).map((item) => item.key);
+      const orphanKeys = pending.filter((item) => item.expiredPart || docByVersion.get(item.versionId) !== item.docId).map((item) => item.key);
       if (orphanKeys.length) await objects.deleteMany(orphanKeys);
       removed += orphanKeys.length;
       pending.length = 0;
@@ -853,10 +875,12 @@ export async function pruneDocArtifacts(blobs: BlobStore, options: { now?: Date;
       if (object.mtime.getTime() > cutoff) continue;
       const relative = object.key.slice(`${root}docs/`.length).split("/");
       const subPath = relative.slice(2).join("/");
-      if (!(relative.length === 3 && ["index.html", "index.pdf", "source.md", "source.html", "source.tgz"].includes(relative[2]!))
-        && !(relative.length === 4 && (DOC_ASSET_PATH.test(subPath) || isValidDocAttachmentPath(subPath)))) continue;
+      // Site uploads share the first version's lifetime. Only unfinished parts expire while it exists.
+      const expiredPart = /^site-parts\/[a-f0-9]{64}\/[a-f0-9]{64}\/\d+$/.test(subPath);
+      if (!expiredPart && !(relative.length === 3 && ["index.html", "index.pdf", "source.md", "source.html", "source.tgz"].includes(relative[2]!))
+        && !(relative.length === 4 && (DOC_ASSET_PATH.test(subPath) || isValidDocAttachmentPath(subPath) || /^site-files\/[a-f0-9]{64}$/.test(subPath)))) continue;
       const [docId, versionId] = relative;
-      pending.push({ key: object.key, docId: docId!, versionId: versionId! });
+      pending.push({ key: object.key, docId: docId!, versionId: versionId!, expiredPart });
       // Bound both the database query and the retained listing buffer.
       if (pending.length >= 256) await flush();
     }

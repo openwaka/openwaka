@@ -3,9 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { localePrefix } from "@/i18n/routing";
 import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ConnectorAccessForm, SharedWithYou, teammateName } from "./connector-access";
 import { ToolPolicyTable } from "./tool-policy-table";
@@ -40,6 +41,7 @@ import { appEventExamples } from "@/lib/app-event-examples";
 import { DEPARTMENT_NAME } from "@/lib/departments";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
+import { docHref } from "@/lib/landing-path";
 import { useDemo } from "@/lib/state";
 import { visibleEmail } from "@/lib/utils";
 
@@ -106,6 +108,21 @@ function unavailableService(modes: readonly string[]): boolean {
 
 export function disconnectAccountConfirmKey(modes: readonly string[]) {
   return unavailableService(modes) ? "connectorDisconnectAccountConfirmUnavailable" : "connectorDisconnectAccountConfirm";
+}
+
+/** An old chat account may still have access on the other side, where Waka cannot remove it. */
+export function DisconnectConfirmHint({ modes }: { modes: readonly string[] }) {
+  const { t, locale } = useLocale();
+  return (
+    <>
+      {t(disconnectAccountConfirmKey(modes))}
+      {unavailableService(modes) ? <>{" "}
+        <a href={localePrefix(locale) + docHref("old-chat-connections")} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">
+          {t("connectorDisconnectExternalHelp")}<ArrowUpRight aria-hidden className="size-3.5" />
+        </a>
+      </> : null}
+    </>
+  );
 }
 
 export function StatusBadge({ status }: { status: AccountRow["status"] }) {
@@ -653,7 +670,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                 </Button>
               </SettingRow>
             ) : null}
-            <SettingRow label={t("connectorDisconnectBtn")} hint={confirming ? t(disconnectAccountConfirmKey(card.modes)) : t("connectorDisconnectAccountHint")}>
+            <SettingRow label={t("connectorDisconnectBtn")} hint={confirming ? <DisconnectConfirmHint modes={card.modes} /> : t("connectorDisconnectAccountHint")}>
               {confirming ? (
                 <div role="status" className="flex gap-2">
                   <Button type="button" variant="outline" disabled={disconnecting} onClick={() => setConfirming(false)}>

@@ -11,10 +11,12 @@ const CHANNEL_PREFIX = "openwaka:slack-channel";
 const SAVING_PREFIX = "openwaka:slack-saving";
 export const SLACK_SEARCH_PREFIX = "openwaka:slack-search";
 const HISTORY_PREFIX = "openwaka:slack-history";
+export const SLACK_PROGRESS_PREFIX = "openwaka:slack-progress";
 export const SLACK_ACTIVE_PREFIX = "openwaka:slack-active";
 export const SLACK_INVITER_PREFIX = "openwaka:slack-inviter";
 export const SLACK_ACCESS_PREFIX = "openwaka:slack-access";
 export const SLACK_REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
+const GOAL_REPLY_PREFIX = "openwaka:slack-goal-reply";
 const FORM_PREFIX = "openwaka:slack-form";
 const HOME_WELCOME_PREFIX = "openwaka:slack-home-welcome";
 const INTERNAL_THREAD_PREFIX = "openwaka:slack-internal-thread";
@@ -828,6 +830,11 @@ export async function claimSlackHomeWelcome(connectionId: string, slackUserId: s
   return claimOnce(connectionId, HOME_WELCOME_PREFIX, slackUserId);
 }
 
+/** A redelivery or an overlapping watch may have a different run ID for the same goal and message. */
+export function claimSlackGoalReply(connectionId: string, channelId: string, messageTs: string, goalId: string) {
+  return claimOnce(connectionId, GOAL_REPLY_PREFIX, channelId + ":" + messageTs + ":" + goalId);
+}
+
 export function claimSlackForm(connectionId: string, channelId: string, messageTs: string) {
   return claimOnce(connectionId, FORM_PREFIX, channelId + ":" + messageTs);
 }
@@ -860,7 +867,7 @@ export async function releaseSlackHomeWelcome(connectionId: string, slackUserId:
 export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<string[]> {
   const rows = await database.execute<{ channel: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${SAVING_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${INTERNAL_THREAD_PREFIX}, ${THREAD_INTERACTION_PREFIX}, ${EXTERNAL_FOLLOW_LOCK_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${SLACK_INVITER_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${FORM_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    WHERE key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${SAVING_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${INTERNAL_THREAD_PREFIX}, ${THREAD_INTERACTION_PREFIX}, ${EXTERNAL_FOLLOW_LOCK_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${SLACK_PROGRESS_PREFIX}, ${HOME_WELCOME_PREFIX}, ${SLACK_INVITER_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${FORM_PREFIX}, ${GOAL_REPLY_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
     RETURNING split_part(cache_key, ':', 2) AS channel
   `, "objects");
   return [...new Set(rows.map(row => row.channel).filter(channel => /^[CG]/.test(channel)))];
@@ -869,7 +876,7 @@ export async function clearSlackThreadCache(connectionId: string, database: Pick
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${SAVING_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${INTERNAL_THREAD_PREFIX}, ${THREAD_INTERACTION_PREFIX}, ${EXTERNAL_FOLLOW_LOCK_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${SLACK_INVITATION_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${SAVING_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${INTERNAL_THREAD_PREFIX}, ${THREAD_INTERACTION_PREFIX}, ${EXTERNAL_FOLLOW_LOCK_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${SLACK_PROGRESS_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${SLACK_INVITATION_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");

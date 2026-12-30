@@ -22,7 +22,7 @@ Einstellungen:
 - Team: Name, Bild, Zeitzone, Wakas Chatname und Antwortsprache, [Stil, Anweisungen und Markenkit](personalization-and-brand-kit.md).
 - Mitglieder: Rollen, Beitrittsdatum und verknüpfte Chat-Apps.
 - Abrechnung: falls aktiv, Guthaben, Tarif und [unterbrochene Anfragen](top-ups.md).
-- Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Verbinden des in Teams genutzten Microsoft-Kontos (sofern verfügbar), Entfernen von [Websites](use-websites.md), auf denen Sie angemeldet bleiben, Austritt, Kontolöschung und Abmeldung.
+- Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Verbinden des in Teams genutzten Microsoft-Kontos (sofern verfügbar), Entfernen von [Websites](use-websites.md), auf denen Sie angemeldet bleiben, [angemeldete Geräte](signed-in-devices.md) ansehen und abmelden, Austritt, Kontolöschung und Abmeldung.
 
 Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs, Dateien und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Einrichten unten in der Seitenleiste zeigt den Fortschritt. Ein Klick zeigt mögliches Guthaben und führt zurück zur Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md). Teams aus einer Early-Access-Zusage starten direkt im Chat.
 
@@ -48,12 +48,10 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 - Abrechnung: Alle sehen Guthaben und Tarif und können Admins um Guthaben bitten. Nur Admins wechseln Tarif, kaufen Guthaben, richten automatisches Aufladen ein und sehen Rechnungen. Nutzung zeigt Eigenverbrauch, Admins auch das ganze Team.
 - Profil → Persönlicher Kontext: Bearbeiten Sie Ihre Notizen für Anfragen in diesem Team. In internen Kanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).
 
-Auf schmalen Bildschirmen können längere Tabs unter Nutzung und Mitglieder in eine weitere Zeile umbrechen, damit ihre Beschriftungen vollständig sichtbar bleiben.
-
 ## Grenzen
 
 - Falls angeboten, öffnet **Hilfe und Feedback** unten im Menü die offizielle Slack-Community für alle Mitglieder. Ist die Einladung abgelaufen, bitten Sie den Betreiber um eine neue.
-- Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 100 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
+- Der Web-Chat nimmt Text und Dateien bis jeweils 100 MB an. Senden Sie Sprachnachrichten in [Chat-Apps](files-and-code.md).
 - Alles, was Sie sehen, gilt für das aktuelle Team.
 - Die Konsole kann WhatsApp, Telegram, iMessage oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.
 - Das Löschen eines Teams auf der Seite Team oder das Löschen Ihres Kontos unter Profil erfolgt sofort und endgültig und verlangt eine zweite Verifizierung. Verifizierungsmethoden, Regeln für alleinige Admins und Sperren durch die Abrechnung finden Sie unter [Daten und Datenschutz](data-and-privacy.md).
@@ -62,4 +60,4 @@ Auf schmalen Bildschirmen können längere Tabs unter Nutzung und Mitglieder in 
 
 - „Admins sehen eine andere Konsole.“ Admins sehen dieselben Seiten, mit zusätzlichen Bedienelementen wie Personen einladen, Team-Einstellungen und Tarifänderungen.
 - Docs listet veröffentlichte Docs. Unter [Dateien](files-and-code.md) finden und laden Sie gespeicherte Anhänge und fertige Dateien: **Teamdateien** für alle, **Nur Sie** für Ihre eigenen. Entwürfe und interne Dateien fehlen dort. Fragen Sie Waka nach Dateien an anderen Orten.
-- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Erinnerungen, Folgeaufgaben und andere Automatisierungen, die einen Chat fortsetzen, verwenden die Sprache dieses Chats. Team-Automatisierungen und Automatisierungen, die jedes Mal separat laufen, verwenden die Antwortsprache des Teams oder, falls keine festgelegt ist, die Sprache der Automatisierung. Text aus Skripten wird unverändert gesendet. Bei Nachrichten ohne erkennbare Sprache, etwa nur einer Zahl, einem Link, einer Datei oder einem Emoji, bleibt Waka bei der Sprache des Chats. In einem neuen Chat gilt dafür, wie für die festen Slack-Nachrichten von Waka, die Antwortsprache des Teams oder sonst Ihre eigene Spracheinstellung.
+- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Aufgaben verwenden die gewünschte Sprache. Ohne Vorgabe gilt bei einer Fortsetzung die Sprache des Chats, bei separaten persönlichen Aufgaben die der Anweisung. Teamaufgaben verwenden die Antwortsprache des Teams, sonst die Sprache der Anweisung. Text aus Skripten wird unverändert gesendet. Bei Nachrichten ohne erkennbare Sprache, etwa nur einer Zahl, einem Link, einer Datei oder einem Emoji, bleibt Waka bei der Sprache des Chats. In einem neuen Chat gilt dafür, wie für die festen Slack-Nachrichten von Waka, die Antwortsprache des Teams oder sonst Ihre eigene Spracheinstellung.

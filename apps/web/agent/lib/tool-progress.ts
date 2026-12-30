@@ -23,25 +23,29 @@ export const progressLabels = {
 } satisfies Record<string, Record<Locale, string>>;
 
 /** Only select fixed copy. Eve labels, service names and arguments can all contain private text. */
-export function toolProgress({ name, kind }: Capability, input: CallRequestedData["input"], locale: Locale) {
+export function toolProgressKey({ name, kind }: Capability, input: CallRequestedData["input"]): keyof typeof progressLabels {
   const labels = progressLabels;
-  if (kind === "agent") return labels.agent[locale];
-  if (kind === "skill" || name === "eve__skill") return labels.skill[locale];
-  if (name === "publish_site" || name === "site_preview") return labels.site[locale];
-  if (name === "send_slack_chart") return labels.chart[locale];
+  if (kind === "agent") return "agent";
+  if (kind === "skill" || name === "eve__skill") return "skill";
+  if (name === "publish_site" || name === "site_preview") return "site";
+  if (name === "send_slack_chart") return "chart";
   if (input && typeof input === "object") {
     if (name === "integration_execute" && "actionId" in input && typeof input.actionId === "string" &&
-        input.actionId.startsWith("posthog.")) return labels.posthog[locale];
+        input.actionId.startsWith("posthog.")) return "posthog";
     if (name === "aisa_run" && "calls" in input && Array.isArray(input.calls)) {
       for (const call of input.calls) {
-        if (call?.tool === "createImageGeneration") return labels.image[locale];
-        if (call?.tool === "createVideoGeneration" || call?.tool === "retrieveVideoGeneration") return labels.video[locale];
-        if (call?.tool === "web.search") return labels.web_search[locale];
-        if (call?.tool === "web.markdown") return labels.web_fetch[locale];
+        if (call?.tool === "createImageGeneration") return "image";
+        if (call?.tool === "createVideoGeneration" || call?.tool === "retrieveVideoGeneration") return "video";
+        if (call?.tool === "web.search") return "web_search";
+        if (call?.tool === "web.markdown") return "web_fetch";
       }
     }
   }
-  if (name === "aisa_run" || name === "site_data") return labels.lookup[locale];
-  if (/^(?:connector|integration|mcp)_/.test(name)) return labels.connector[locale];
-  return Object.hasOwn(labels, name) ? labels[name as keyof typeof labels][locale] : labels.working[locale];
+  if (name === "aisa_run" || name === "site_data") return "lookup";
+  if (/^(?:connector|integration|mcp)_/.test(name)) return "connector";
+  return Object.hasOwn(labels, name) ? name as keyof typeof labels : "working";
+}
+
+export function toolProgress(capability: Capability, input: CallRequestedData["input"], locale: Locale) {
+  return progressLabels[toolProgressKey(capability, input)][locale];
 }

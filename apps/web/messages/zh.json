@@ -781,7 +781,8 @@
       "console": "控制台",
       "support": "帮助与支持",
       "privacy": "隐私政策",
-      "terms": "服务条款"
+      "terms": "服务条款",
+      "deleteAccount": "删除账号"
     }
   },
   "Channels": {
@@ -1611,6 +1612,10 @@
       "security": {
         "title": "安全与信任 · Waka",
         "description": "了解 Waka 如何区分团队和个人数据，谁能使用已连接的账号，以及哪些操作需要你确认。"
+      },
+      "delete-account": {
+        "title": "删除账号 · Waka",
+        "description": "如何在网页、应用里或通过邮件删除 Waka 账号，哪些数据会删除、哪些会保留多久，以及如何只删除部分数据。"
       }
     },
     "teams": {

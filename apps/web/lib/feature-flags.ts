@@ -63,7 +63,7 @@ export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Prom
 
 /** Lets a team start goals in Slack. Goals that already run continue while this is off. */
 export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
-  return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
+  return evaluateBooleanFlag("slack-goals", true, { team: { id: organizationId } });
 }
 
 export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
@@ -100,6 +100,16 @@ export function isPhoneOnboardingEnabled(organizationId?: string): Promise<boole
  */
 export function isNativeClientEnabled(organizationId?: string): Promise<boolean> {
   return evaluateBooleanFlag("native-client", false, organizationId ? { team: { id: organizationId } } : undefined);
+}
+
+/** Offers the Asaas integration for Pix charges. While this is off its key is kept but not used, and an admin can still delete it. */
+export function isAsaasPixEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("asaas-pix", false, { team: { id: organizationId } });
+}
+
+/** Lets members connect US bank accounts through Plaid and read them. Connected accounts can still be disconnected while this is off. */
+export function isBankAccountsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("bank-accounts", false, { team: { id: organizationId } });
 }
 
 const CLOUD_BROWSER_FLAG = "cloud-browser";

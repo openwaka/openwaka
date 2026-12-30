@@ -781,7 +781,8 @@
       "console": "Console",
       "support": "Support",
       "privacy": "Privacy Policy",
-      "terms": "Terms of Service"
+      "terms": "Terms of Service",
+      "deleteAccount": "Delete account"
     }
   },
   "Channels": {
@@ -1611,6 +1612,10 @@
       "security": {
         "title": "Security & trust · Waka",
         "description": "See how Waka separates private and shared data, limits access to connected accounts and requests approval for sensitive actions."
+      },
+      "delete-account": {
+        "title": "Delete your account · Waka",
+        "description": "How to delete your Waka account on the web, in the app or by email, what is erased, what stays and how to delete only some data."
       }
     },
     "teams": {

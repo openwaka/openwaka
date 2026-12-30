@@ -23,6 +23,8 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Verwendung
 
+Senden Sie eine [Sprachnachricht](files-and-code.md) im privaten Chat oder erwähnen Sie dabei @Waka in einer bestätigten internen Gruppe oder einem internen Kanal.
+
 - Wählen Sie unter **Chat-Apps** die Option **Chat öffnen**. Fügen Sie Waka Ihrem privaten Chat hinzu, um eine einmalige Begrüßung mit drei Vorschlägen zum Ausprobieren zu erhalten. Sie kann auch kommen, wenn ein Admin Waka für Sie installiert. Ohne Zugriff auf Waka wird keine gesendet.
 - Ist Ihre Organisation noch nicht verbunden, weist Waka nach der Installation und bei jeder Nachricht darauf hin und nennt den Einrichtungslink für einen Admin.
 - In privaten Chats und verifizierten internen Räumen kann Waka Teamdateien, [Docs](online-docs.md), [Skills](skills.md) und [eigene MCP-Server](custom-mcp-servers.md) nutzen und das [Guthaben](credits-and-billing.md) nennen. Ihre privaten Dateien öffnet Waka nur im privaten Chat. Links zu Team-Docs erfordern eine Anmeldung bei Waka im Web. Ohne Webzugang bitten Sie im privaten Chat um ein PDF.

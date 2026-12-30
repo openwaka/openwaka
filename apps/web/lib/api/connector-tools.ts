@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { connectorReadsOnly, connectorToolName, defaultConnectorToolPolicy } from "../../agent/lib/connector-approval";
 import { connectorActionId } from "../../agent/lib/connector-batch";
+import { withPlaidCatalog } from "../plaid/connector";
 import { managesTeamAccount } from "./org-role";
 import type { OrgActor } from "./org-context";
 
@@ -38,7 +39,7 @@ const catalogActions = z.array(z.object({
 export async function connectorToolCatalog(service: string, signal: AbortSignal, env: NodeJS.ProcessEnv = process.env) {
   const config = oomolTeamConfigFromEnv(env);
   if (!config) throw new Error("Connector catalog is unavailable.");
-  const actions = catalogActions.parse(await new OomolTeamClient(config).listActions(service, { signal }));
+  const actions = catalogActions.parse(await withPlaidCatalog(new OomolTeamClient(config)).listActions(service, { signal }));
   return new Map(actions.filter(action => action.service === service).map(({ id, ...action }) => [id, { actionId: id, ...action }]));
 }
 

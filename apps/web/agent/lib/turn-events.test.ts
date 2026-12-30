@@ -68,18 +68,22 @@ test("turn events are a no-op when event logs are off", async () => {
   assert.deepEqual(records, []);
 });
 
-test("only a confirmed chart takeaway is a reply in private chat history and turn metrics", async t => {
+const toolReplies: [string, string, Record<string, boolean>][] = [
+  ["send_slack_chart", "takeaway", { sent: true, final: true }],
+  ["goal", "result", { resultPosted: true }],
+];
+for (const [name, field, output] of toolReplies) test("only a confirmed post by " + name + " is a reply in private chat history and turn metrics", async t => {
   const events = captureProductEvents(t);
   const turnId = "turn_chart", takeaway = "**June led.**";
   const settled = { type: "turn.settled", data: { turnId, outcome: "completed", reply: [] } } as const;
   const request = (callId: string, text: string) => ({ type: "call.requested", scope: { turnId },
-    data: { callId, owner: { turnId }, capability: { kind: "tool", name: "send_slack_chart" }, input: { takeaway: text } } } as const);
+    data: { callId, owner: { turnId }, capability: { kind: "tool", name }, input: { [field]: text } } } as const);
   const facts = [
     { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "d" } } },
     request("bad", "Unsent"),
     { type: "call.settled", scope: { turnId }, data: { callId: "bad", outcome: "failed" } },
     request("good", takeaway),
-    { type: "call.settled", scope: { turnId }, data: { callId: "good", outcome: "completed", output: { sent: true, final: true } } },
+    { type: "call.settled", scope: { turnId }, data: { callId: "good", outcome: "completed", output } },
     settled,
   ] as const;
   const stream = facts.map((event, line) => ({

@@ -169,6 +169,8 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     t.assert.deepEqual([goal.log[0].text, goal.earlier], ["Sam took this goal over after Robin left the team.", taken]);
     t.assert.deepEqual([await opened(owner), await opened(outsider)], [1, 404]);
   } finally {
+    // Tests share a database. A later one that runs the scheduler would also run a goal that is still active.
+    await t.query(`UPDATE reminder SET status='cancelled', "nextRunAt"=NULL WHERE "organizationId"=$1`, [team.id]);
     await eve.stop();
   }
 });

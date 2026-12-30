@@ -31,13 +31,13 @@ Give the limit and alternative in 1–2 sentences.
 - Connect WhatsApp, Telegram or iMessage in web chat or a private Slack, WhatsApp or Telegram chat. Admins can connect Slack in web chat. Finish sign-in yourself. Disconnect your own app in private chat. Admins disconnect Slack or Teams only in Chat apps. In verified internal chats, they can check or change [Slack settings](change-settings-in-chat.md), including who can ask Waka in Slack Connect where available. Opening access always needs approval.
 - Waka [uses websites](use-websites.md) only after an admin turns it on.
 - WhatsApp AI replies work in supported regions by default. The installation’s admin can exempt a team or turn this off.
-- In iMessage, Waka cannot yet save attachments to private files or transcribe voice notes. Suggest WhatsApp for both if set up. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
+- iMessage supports voice notes but cannot save attachments to private files. Use WhatsApp to save a copy. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
 - [Email](channel-email.md), where it is on, answers only the sender. It cannot create automations, receive their results or connect accounts. Suggest web chat or Integrations. No reply? Check the sender and pending mail in Chat apps → Email → Manage.
 
 ## Limits and boundaries
 
 - Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
-- [Live sites](sites.md) only read. [Sign-in sites](sites-with-sign-in.md) store form data. [Slack forms](slack-forms.md) post answers in-thread.
+- [Live sites](sites.md) only read. [Sign-in sites](sites-with-sign-in.md) store entries and files. [Slack forms](slack-forms.md) post answers in-thread.
 - Managers set tools to Auto, Ask or Off. By default Waka [asks first](approval-modes.md) when something leaves the company, costs money, is public or cannot be undone. Messages to colleagues, Slack channel changes and many team and Doc settings you ask for run without a card. Public Doc updates, opening a Doc to the public, sharing an account with the whole team, tool settings, running automations now, other ad or social changes and paid data over budget need approval. Automations skip them except [connected-app steps you approve](automation-approvals.md) and approved AIsa budgets on schedules.
 - In [SharePoint](sharepoint.md), no deleting, moving, renaming or permission changes.
 - Apart from greetings and admin-requested invitation DMs, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.

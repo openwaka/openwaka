@@ -6,6 +6,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continuableRun, type ContinuableRun } from "../../lib/api/continue-run";
 import { ownRun } from "../../lib/api/reminders-api";
 import { claimStopNotice, continuableRuns, markContinued, passStopNotice, readStopNotice, readStoppedRun, releaseStopNotice, unmarkContinued, type RunStep } from "../../lib/stopped-runs";
+import { recentReminderContext } from "./recent-reminders";
 import { hasOpenCard } from "./scheduled-budget";
 
 const OUTCOME: Record<RunStep["outcome"], string> = {
@@ -112,8 +113,8 @@ export const CONTINUED_RUN = "continuedRun";
 type SendOptions = { auth: SessionAuthContext | null; context?: readonly string[] };
 
 /**
- * Sends a chat app's message once: with the stopped run's context when it is the creator's reply to a notice there, and
- * otherwise as it is. `thread` is where notices are saved.
+ * A stopped run takes priority. In private chats without a native thread, a fresh question can also refer to recent
+ * delivered results. An answer to an open interaction stays on its own path.
  */
 export async function sendReply<O extends SendOptions, T>(
   options: O, { thread, messageId, person = "the task's creator", ...reply }: { channel: ChatApp; thread: string; messageId: string; shared: boolean; person?: string; sentAt?: number },
@@ -123,7 +124,9 @@ export async function sendReply<O extends SendOptions, T>(
   const { orgId, userId, memberId } = auth?.attributes ?? {};
   if (!auth || typeof orgId !== "string" || typeof userId !== "string" || !memberId) return send(options);
   let sending = false;
-  const continued = await continueRunInThread({ orgId, userId }, thread, messageId, { ...reply, person }, busy, (context, runId) => {
+  let pending: Promise<boolean> | undefined;
+  const isBusy = () => pending ??= busy();
+  const continued = await continueRunInThread({ orgId, userId }, thread, messageId, { ...reply, person }, isBusy, (context, runId) => {
     sending = true;
     return send({ ...options, context: [...options.context ?? [], context], auth: { ...auth, attributes: { ...auth.attributes, [CONTINUED_RUN]: runId } } });
   }).catch((error: unknown) => {
@@ -131,7 +134,13 @@ export async function sendReply<O extends SendOptions, T>(
     console.warn("Could not read the stopped run a reply is about");
     return null;
   });
-  return continued ?? send(options);
+  if (sending) return continued as T;
+  if (!reply.shared && auth.authenticator === "waka-" + reply.channel && (reply.channel === "telegram" || reply.channel === "whatsapp")) {
+    const recent = await recentReminderContext(auth, thread, reply.sentAt);
+    // Resolve the session only when there is context to add. If unavailable, keep the ordinary message unchanged.
+    if (recent && !await isBusy().catch(() => true)) return send({ ...options, context: [...options.context ?? [], recent] });
+  }
+  return send(options);
 }
 
 /**

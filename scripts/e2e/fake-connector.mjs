@@ -285,8 +285,10 @@ function handle(state, method, path, body, language, query) {
   const trigger = { id: "linear.on_issue_event", type: "push", description: "New issues", configSchema: { type: "object" } };
   if (method === "GET" && path === "/v1/saas/trigger-types") return ok([trigger]);
   if (method === "GET" && path === "/v1/saas/trigger-types/" + trigger.id) return ok(trigger);
+  const mail = "gmail.on_message_received";
+  if (method === "GET" && path === "/v1/saas/trigger-types/" + mail) return ok({ ...trigger, id: mail, description: "New email" });
   const subscriptions = "/v1/saas/trigger-subscriptions";
-  if (method === "POST" && path === subscriptions && body.triggerId === trigger.id) {
+  if (method === "POST" && path === subscriptions && [trigger.id, mail].includes(body.triggerId)) {
     const row = { ...body, id: "subscription_" + ++state.seq, status: "active" };
     state.subscriptions.set(row.id, row);
     return ok(row);

@@ -198,9 +198,18 @@ test("a repeat returns the first charge, and two approvals at once make one", as
   const [a, b] = [card("create_charge", sale(id)), card("create_charge", sale(id, { purpose: "Order 1042" }))];
   await a.approve();
   await b.approve();
-  const results = await Promise.all([a.execute(), b.execute()]) as Data[];
+  const results = await Promise.allSettled([a.execute(), b.execute()]);
+  // A charge can appear between the other call's duplicate lookup and its count of unpaid charges.
+  // The changed count invalidates the old approval. No other rejection is expected.
+  for (const result of results) {
+    if (result.status === "rejected") {
+      assert.equal(result.reason.message,
+        "The approval is missing, was used, or no longer matches this change. Nothing was sent. Ask the member to review it again.");
+    }
+  }
+  assert.equal(fake.sent("POST", "/payments").length, 1);
   assert.equal(fake.payments.length, 1);
-  assert.equal(results.filter(result => result.status === "created").length, 1);
+  assert.equal(results.filter(result => result.status === "fulfilled" && (result.value as Data).status === "created").length, 1);
   fake.fail("GET /payments", "slow_index");
   assert.equal((await run("create_charge", sale(id))).status, "exists", "the remembered ID covers a search that lags");
   fake.recover();

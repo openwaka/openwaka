@@ -66,6 +66,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await t.screenshot(page, "installed", { caption: "The team admin can inspect the installed plugin and its service declarations." });
     await button(page, "Turn off").click();
     await button(dialog, "Cancel").click();
+    await dialog.waitFor({ state: "hidden" });
     t.assert.equal((await list())[0].enabled, true);
     for (const [action, enabled] of [["Turn off", false], ["Turn on", true]]) {
       await button(page, action).click();

@@ -17,7 +17,7 @@ import {
 } from "@waka/connector-client";
 import {
   ACCOUNT_LABEL_MAX, CONNECTION_SHARE_LIMIT, GOOGLE_COMMENTS_SERVICE, googleCommentAccounts, managedConnectionWhere, normalizeAccountLabel, type Database,
-  db, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
+  db, incomingGmailId, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
 import { defineState } from "eve/context";
@@ -327,6 +327,9 @@ const pinFor = (prompt: string, target: string) => splitDetails(prompt).details.
 
 type ConnectorAudience = Awaited<ReturnType<typeof connectorAudience>>;
 type RoomConsent = { key: string; grant: string; signIn?: { orgId: string; userId: string; sessionId: string } };
+// A model can attempt to cancel on metadata alone, or after a failed read. Only this run's
+// successful read of an incoming message in the pinned thread permits early cancellation.
+export const gmailReplyRead = defineState("waka.reminder.gmailRead", () => "");
 const roomApprovals = defineState<Record<string, string>>("waka.connector.roomApprovals", () => ({}));
 
 // Eve scopes state to the thread. A reconnect can replace the grant under the same connection ID.
@@ -383,6 +386,18 @@ export async function visibleConnectorAccounts(auth: MemberAuth, provider?: stri
   const { orgId, userId } = await requireMember(auth);
   if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
   const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
+  const attrs = auth.current?.attributes;
+  const reply = attrs?.gmailReplyConnection;
+  if (typeof reply === "string") {
+    if (!attrs || !userId) return [];
+    const task = await db.query.reminder.findFirst({ where: { organizationId: orgId, id: String(attrs.scheduledReminderId),
+      createdByUserId: userId, status: "active", scheduleVersion: Number(attrs.gmailReplyVersion), visibility: "personal" },
+      columns: { id: true } });
+    if (!task) return [];
+    const source = await db.query.eventSource.findFirst({ where: { organizationId: orgId, id: String(attrs.gmailReplySource),
+      status: "active", connectionId: reply, appTriggerId: "gmail.on_message_received", appSubscriptionId: { isNotNull: true } }, columns: { id: true } });
+    return source ? visible.filter(account => account.id === reply && account.provider === "gmail" && !isBorrowed(account)) : [];
+  }
   if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
   // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
   // owner may share the goal meanwhile, so one that began alone looks again.
@@ -745,7 +760,13 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
     action: Record<string, unknown>, signedIn = false, consent?: RoomConsent, approvedByTask = false, approvedByPolicy = false): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
-    const shared = sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current);
+    const reply = ctx.session.auth.current?.attributes.gmailReplyConnection;
+    const threadId = ctx.session.auth.current?.attributes.gmailReplyThread;
+    if (reply && (account.id !== reply || action.operationType !== "read" || isBorrowed(account) ||
+        input.actionId !== "gmail.fetch_message_by_thread_id" || input.input?.threadId !== threadId)) {
+      throw new Error("This check may only read the original Gmail thread.");
+    }
+    const shared = reply || sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current);
     if (shared || approvedByPolicy) {
       // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
       const visible = await accounts(ctx.session.auth, account.provider, account.scope);
@@ -779,6 +800,13 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         providerConfigId,
         input: input.input ?? {},
       }, { signal: ctx.abortSignal });
+      if (reply) {
+        const messages = record(output)?.messages;
+        if (Array.isArray(messages) && messages.some(message => (!record(message)?.threadId || record(message)?.threadId === threadId) &&
+            incomingGmailId(message, account.label))) {
+          gmailReplyRead.update(() => String(ctx.session.auth.current!.attributes.scheduledOccurrenceId));
+        }
+      }
       finished("success");
       return { ok: true, service: account.provider, account: label, operationType, result: { output } };
     } catch (error) {

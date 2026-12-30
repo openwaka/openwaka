@@ -1,3 +1,5 @@
+import { gmailReplyRead } from "../integrations/connectors";
+import { watchGmailReply } from "../lib/gmail-follow-up";
 import { sameMemberResponder } from "../lib/approval-ux";
 import {
   canResendTo,
@@ -366,6 +368,8 @@ function newTaskSchema(minInterval: number, posts: Posts) {
     contextMode: contextMode.optional(),
     aisaBudgetUsd: aisaBudgetUsd.optional(),
     actions: taskActions(),
+    gmailReply: z.object({ account: z.string().trim().min(1), threadId: z.string().trim().min(1).max(512) }).strict().optional()
+      .describe("For a personal one-off reminder only if an email goes unanswered, pass the sending Gmail account label and exact threadId. A genuine reply ends this reminder early and notifies its creator. Omit for payments or other conditions."),
     ...(posts === "teams" && { teamsRoom: z.string().trim().min(1).max(300).optional().describe(
       'Only for an explicit request to post each run as a new message in a Teams channel or group chat. Use "current" for a new post here, or a channel name, "Team › Channel" or an ID from list_teams_rooms. Always a team (org, task mode) task. Omit to keep this thread or chat.',
     ) }),
@@ -739,6 +743,9 @@ function createInput(
     if (parsed.error === "interval_too_short") throw new Error(`Invalid schedule (interval_too_short): ${intervalFloorError(minInterval)}`);
     throw new Error(`Invalid schedule (${parsed.error}). It's ${localNow(now, timeZone)} in ${timeZone}.`);
   }
+  if (input.gmailReply && (visibility !== "personal" || parsed.schedule.kind !== "once" || input.actions?.length || aisaBudgetMicros !== null)) {
+    throw new Error("Use gmailReply only for a personal one-off reminder without approved actions or a data budget.");
+  }
   return {
     title, instruction, timeZone, schedule: parsed.schedule, nextRunAt: parsed.nextRunAt, visibility,
     contextMode: visibility === "org" ? "task" as const : (mode.mode ?? "conversation"),
@@ -893,7 +900,11 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
       async execute(input, ctx) {
         const { id } = parseToolInput(taskId, input);
         const { task: row, actor } = await verified(ctx.session.auth, id);
-        if (!await cancelTrackedReminder(actor, "agent", reminderChatOf(ctx.session.auth.current)?.platform, row.id, row.visibility)) throw new Error("This task can no longer be changed from this run.");
+        const attrs = ctx.session.auth.current?.attributes;
+        const version = attrs?.gmailReplyVersion;
+        if (version && gmailReplyRead.get() !== attrs.scheduledOccurrenceId) throw new Error("Read the original Gmail reply before cancelling.");
+        if (!await cancelTrackedReminder(actor, "agent", reminderChatOf(ctx.session.auth.current)?.platform, row.id, row.visibility,
+          typeof version === "string" ? { version, sourceId: String(attrs?.gmailReplySource) } : undefined)) throw new Error("This task can no longer be changed from this run.");
         return { ok: true, title: row.title };
       },
     }),
@@ -901,6 +912,7 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
       description: `${updateDescription()} ${updateScheduledSentence} In a scheduled run send only its id and a once schedule.`,
       inputSchema: reschedule,
       async execute(input, ctx) {
+        if (ctx.session.auth.current?.attributes.gmailReplyVersion) throw new Error("An early reply check cannot move the deadline.");
         const { id, schedule } = parseToolInput(reschedule, input);
         const { actor } = await verified(ctx.session.auth, id);
         if (schedule.kind !== "once") throw new Error("A scheduled run can only move this task to a later one-off time.");
@@ -1313,7 +1325,11 @@ export async function reminderTools(ctx: DynamicContext) {
         const saved = await lookup(actor, created.id);
         const note = ctx.approval && (input.kind !== "interval" || input.at)
           ? movedNote(task.schedule, scheduleTimeZone, reviewedAt, created.nextRunAt) : undefined;
-        return { ok: true as const, task: view(saved, post ? postLabel(post, "en") : goalChat ? reminderCopy.en.mainWeb : taskDestination(saved, "en", currentRoom)), ...(note && { note }) };
+        const watch = input.gmailReply && actor.userId && scope.memberId && !deduplicated
+          ? await watchGmailReply(ctx, { organizationId: actor.organizationId, userId: actor.userId, memberId: scope.memberId }, created, input.gmailReply)
+          : undefined;
+        return { ok: true as const, task: view(saved, post ? postLabel(post, "en") : goalChat ? reminderCopy.en.mainWeb : taskDestination(saved, "en", currentRoom)),
+          ...watch, ...(note && { note: [note, watch?.note].filter(Boolean).join(" ") }) };
       },
     }),
     list_scheduled_tasks: listScheduledTasksTool(Boolean(canRunNow) && !ctx.session.parent),

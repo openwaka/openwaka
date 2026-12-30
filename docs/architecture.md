@@ -144,7 +144,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `browser-live` | Running [cloud browsers](agent.md#live-view-and-take-over) (encrypted). |
 | `connect-origin` | The chat behind each open [connect link](integrations.md#connecting-an-account). |
 | `connector-room-sign-in` | The Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days). |
-| `goal-reply` | [Gmail reply receipts](scheduled-tasks.md#goals) keyed by a hash of goal, connection and message IDs for 24 hours. |
+| `goal-reply` | [Gmail reply receipts](scheduled-tasks.md#goals) for goals and [personal follow-ups](scheduled-tasks.md#gmail-follow-ups), keyed by a hash of reminder, connection and message IDs for 24 hours. |
 | `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
 | `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
@@ -183,7 +183,7 @@ When `WAKA_BILLING=1`, each team has a credit balance. An account’s first team
 
 ## Scheduled tasks
 
-Scheduled tasks are `Reminder` rows created in the console or by the agent in a web, WhatsApp, Telegram, iMessage or Slack chat. An Eve schedule ([`agent/schedules/reminders.ts`](../apps/web/agent/schedules/reminders.ts)) wakes up every minute (every 15 minutes on a Vercel Hobby plan), finds due slots, and starts a queued agent turn in the task's chat as the member who created it — sharing that chat's Eve session for personal tasks in conversation mode, and running in an isolated session for task-mode runs (every org-visible task, and personal tasks set to run separately). See [scheduled-tasks.md](scheduled-tasks.md).
+Scheduled tasks are `Reminder` rows created in the console or by the agent in a web, WhatsApp, Telegram, iMessage or Slack chat. A matching Gmail reply can start a [personal follow-up](scheduled-tasks.md#gmail-follow-ups) early. An Eve schedule ([`agent/schedules/reminders.ts`](../apps/web/agent/schedules/reminders.ts)) wakes up every minute (every 15 minutes on a Vercel Hobby plan), finds due slots, and starts a queued agent turn in the task's chat as the member who created it — sharing that chat's Eve session for personal tasks in conversation mode, and running in an isolated session for task-mode runs (every org-visible task, and personal tasks set to run separately). See [scheduled-tasks.md](scheduled-tasks.md).
 
 ## Published Docs
 

@@ -62,10 +62,10 @@ export async function planAppTrigger(actor: Actor, input: AppInput, reuse = fals
   return { target, sourceId: existing ? existing.id : duplicate?.id, trigger: connectorToolName(undefined, triggerId), pin: connectorFingerprint({ input, target }, account) };
 }
 
-export async function saveAppTrigger(actor: Actor, input: AppInput & Parameters<typeof createEventTrigger>[2], verify: (pin: string) => void,
+export async function saveAppTrigger(actor: Actor, input: AppInput & Parameters<typeof createEventTrigger>[2], verify: (pin: string, target: Awaited<ReturnType<typeof planAppTrigger>>["target"]) => void,
   destination?: Parameters<typeof createEventTrigger>[2]["destination"]) {
   const { target, pin, sourceId } = await planAppTrigger(actor, input, !!input.goal);
-  verify(pin);
+  verify(pin, target);
   if (sourceId) return createEventTrigger(actor, { sourceId }, { ...input, destination }, syncSubscription);
   const creation = createSubscription({
     userId: target.remoteUserId, connectedAccountId: target.connectedAccountId,

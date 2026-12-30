@@ -1,4 +1,4 @@
-import { db } from "@waka/db";
+import { db, ownApis } from "@waka/db";
 import type { CustomApiList } from "@waka/protocol/api";
 import { apiView, createCustomApi } from "@/lib/api/custom-api-config";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
@@ -10,7 +10,7 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const rows = await db.query.customApi.findMany({ where: { organizationId: orgId }, orderBy: { name: "asc" } });
+  const rows = await db.query.customApi.findMany({ where: { ...ownApis, organizationId: orgId }, orderBy: { name: "asc" } });
   return json({ canManage: isOrgAdminRole(ctx.actor.role), apis: rows.map(apiView) } satisfies CustomApiList);
 }
 

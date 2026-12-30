@@ -58,6 +58,16 @@ describe("platformOf", () => {
 });
 
 describe("unifyCatalog", () => {
+  it("shows Asaas once, and only for a team that has it", () => {
+    const list = { ...catalog, services: [...catalog.services, app("asaas")] };
+    const card = (accounts: Integrations["accounts"]) => unifyCatalog(list, { ...integrations, accounts: [...integrations.accounts, ...accounts] }, t).services.filter(({ service }) => service === "asaas");
+    assert.equal(card([])[0].description, null);
+    for (const [status, active] of [["available", 0], ["active", 1]] as const) {
+      const cards = card([{ source: "asaas", targetId: "asaas", status }]);
+      assert.deepEqual(cards.map(({ accounts, categoryIds }) => [accounts.active, categoryIds]), [[active, ["finance"]]]);
+    }
+  });
+
   const list = unifyCatalog(catalog, integrations, t);
 
   it("shows AIsa first, one card per platform and what the team added", () => {

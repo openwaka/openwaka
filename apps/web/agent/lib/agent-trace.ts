@@ -2,6 +2,7 @@ import { resourceFromAttributes, type Resource } from "@opentelemetry/resources"
 import type { Attributes, SpanContext } from "@opentelemetry/api";
 import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace-base";
 
+import { redactPayerData } from "../../lib/asaas/document";
 import { scrubTraceText } from "../../lib/trace-links";
 import { isPublicToolName } from "./agent-telemetry";
 import { stripTraceAttachments } from "./trace-attachments";
@@ -76,11 +77,11 @@ export function traceExclusion(): Record<string, string> | undefined {
   return { "waka.content_excluded": String(sessionExcluded() ?? true) };
 }
 
-/** Every exported string passes through here: attachment bytes become their size, then links and tokens are redacted. */
+/** Every exported string passes through here: attachment bytes become their size, then links, tokens, tax numbers and Pix codes are redacted. */
 export function redactLinks(text: string): string {
   // A full-content trace may include an entire model prompt, even a truncated event body.
   if (text.includes("<untrusted-event-payload>")) return "[redacted event input]";
-  return scrubTraceText(stripTraceAttachments(text), "agent")
+  return redactPayerData(scrubTraceText(stripTraceAttachments(text), "agent"))
     .replace(/(\bBearer[ \t]+)[a-z0-9._~+/=-]+/gi, "$1[redacted]")
     .replace(/\b\d{5,}:(?=[\w-]*[a-z_-])[\w-]+/gi, "[redacted]");
 }

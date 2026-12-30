@@ -144,6 +144,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `browser-live` | Running [cloud browsers](agent.md#live-view-and-take-over) (encrypted). |
 | `connect-origin` | The chat behind each open [connect link](integrations.md#connecting-an-account). |
 | `connector-room-sign-in` | The Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days). |
+| `goal-reply` | [Gmail reply receipts](scheduled-tasks.md#goals) keyed by a hash of goal, connection and message IDs for 24 hours. |
 | `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
 | `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
@@ -255,7 +256,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage, find Waka's email address, and admins connect the team's apps; AI readiness notice. |
 | `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
-| `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/social/{id}`, `/connector/ads/{id}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
+| `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/social/{id}`, `/connector/ads/{id}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connector/asaas`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
 | `/reminders`, `/reminders/{id}` | [Automations](scheduled-tasks.md), started by a schedule or an event, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |
 | `/pages` | Published Docs list. |
 | `/files` | Read-only [workspace files](agent.md#files-and-sandbox): Team files and the signed-in member's Only you list, with folders, pagination and attachment downloads. |

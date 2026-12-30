@@ -41,7 +41,13 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
     const { hostname, pathname, searchParams } = new URL(url instanceof Request ? url.url : url);
     if (hostname.endsWith(".vercel.app")) return new Response(null);
     if (hostname !== "api.vercel.com" && hostname !== "console.neon.tech") return fallback(url, init);
-    if (searchParams.has("search")) name = searchParams.get("search")!;
+    if (searchParams.has("search")) {
+      const search = searchParams.get("search")!;
+      // Test files share one database. Syncing every Site must not copy another file's members into this Site.
+      const owner = await db.query.doc.findFirst({ where: { id: search.slice("waka-site-".length) }, columns: { organizationId: true } });
+      if (owner && owner.organizationId !== organizationId) return Response.json({ projects: [] });
+      name = search;
+    }
     const project = { id: "project", name, org_id: "org", oidcTokenConfig: { enabled: false }, ssoProtection: null,
       targets: { production: calls.liveDeployment ? { id: calls.liveDeployment } : null } };
     if (init?.method === "DELETE") {

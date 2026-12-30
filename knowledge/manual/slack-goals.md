@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Web and Teams goals start in private web conversations. Waka picks check times and reacts to replies or order changes.
+Web and Teams goals start in private web chats. Waka can act on replies or order changes.
 
 ## Availability and prerequisites
 
@@ -41,8 +41,8 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 - If the creator leaves or loses channel access, Waka pauses. Others in the channel can ask for the goal again in a new thread. Slack goals have no handover.
 - A goal you have not approved stays in your browser. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** can be undone. Web goals keep the last 500 messages. Once a goal ends, they expire after 90 days without a new one.
 - Reminders and other automations you ask for in a web goal report in your main web chat. Once others can read it, ask there for these, websites with sign-in, web browsing and new accounts.
-- The limit covers the work right after approval and all checks, including tools and work billed later. The first work always finishes and a step underway can exceed the limit. Then Waka pauses, and you can raise it. Your own messages do not count: on the web, the goal’s page shows them on a separate line. If the team runs out of credits, Waka also pauses and says so once. After an admin adds some, the creator resumes. With billing off, no limit applies. One check often uses 300 credits or more: Waka rereads the thread.
+- The limit includes initial work, checks, tools and late charges. Initial work and steps underway can exceed it. Waka then pauses until you raise it. Your messages are billed separately on the web. If team credits run out, Waka pauses and tells you once. The creator can resume after an admin adds credits. With billing off, no limit applies. Rereading the thread often costs 300 credits or more per check.
 
 ## Common misconceptions
 
-Messages you start are billed as usual, outside the goal’s limit. Without a reply, Waka still checks as planned.
+Set one Gmail deadline. Waka checks now and on resume, then waits at no cost. It warns if setup fails. Alerts may lag. At the deadline it checks once and follows your plan or asks you. Replies during that check can cost an extra turn. Active watches still catch late replies.

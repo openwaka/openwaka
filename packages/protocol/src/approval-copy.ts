@@ -31,6 +31,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     commentRequests: "Change answers in file comments?",
     installSkill: "Install this outside skill for the whole team?",
     submitSkill: "Submit this skill to the team admins?", publishSkill: "Publish this skill for the whole team?", returnSkill: "Return this skill to the person who submitted it?",
+    asaasPayer: "Add this payer in Asaas?", pixCharge: "Create this Pix charge?", cancelPixCharge: "Cancel this Pix charge?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
@@ -45,6 +46,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     commentRequests: "更改文件评论里的回答设置？",
     installSkill: "为整个团队安装这个外部技能？",
     submitSkill: "提交技能给管理员？", publishSkill: "为整个团队发布这个技能？", returnSkill: "把这个技能退回给提交的人？",
+    asaasPayer: "在 Asaas 添加这位付款人？", pixCharge: "创建这笔 Pix 收款？", cancelPixCharge: "取消这笔 Pix 收款？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
@@ -59,6 +61,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     commentRequests: "Alterar as respostas nos comentários dos arquivos?",
     installSkill: "Instalar esta habilidade externa para toda a equipe?",
     submitSkill: "Enviar esta habilidade aos administradores da equipe?", publishSkill: "Publicar esta habilidade para toda a equipe?", returnSkill: "Devolver esta habilidade a quem a enviou?",
+    asaasPayer: "Cadastrar este pagador no Asaas?", pixCharge: "Criar esta cobrança Pix?", cancelPixCharge: "Cancelar esta cobrança Pix?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
@@ -73,6 +76,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     commentRequests: "Antworten in Dateikommentaren ändern?",
     installSkill: "Diesen externen Skill für das ganze Team installieren?",
     submitSkill: "Diesen Skill bei den Team-Admins einreichen?", publishSkill: "Diesen Skill für das ganze Team veröffentlichen?", returnSkill: "Diesen Skill an die einreichende Person zurückgeben?",
+    asaasPayer: "Diesen Zahler in Asaas anlegen?", pixCharge: "Diese Pix-Zahlungsanforderung erstellen?", cancelPixCharge: "Diese Pix-Zahlungsanforderung stornieren?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

@@ -352,6 +352,15 @@ function connectorFailure(error: unknown): never {
   throw new Error(`Connector call failed${detail}. ${CALL_FAILED}`);
 }
 
+export const UNKNOWN_ACTION = "No connector action has this ID. Find the exact ID with integration_search. This is not an outage.";
+
+/** The catalog answered that it has no such action, which the model can correct by itself. */
+export class UnknownActionError extends Error {
+  constructor(id: string) {
+    super(`${UNKNOWN_ACTION} (${id})`);
+  }
+}
+
 /** An action to approve for every run of a scheduled task. The model proposes it and `reviewTaskActions` decides. */
 export const taskAction = z.object({
   actionId, account: execution.shape.account, scope: scopeInput.optional(),
@@ -384,6 +393,13 @@ export async function visibleConnectorAccounts(auth: MemberAuth, provider?: stri
   return visible.filter(account => goalMayUse(goalId, account, othersRead));
 }
 
+/** Only for the read immediately after a Gmail watch starts. A card must still go through integration_execute. */
+export async function readWatchedThread(ctx: ToolContext, account: ConnectionAccount, threadId: string) {
+  const kit = connectorKit(process.env, ctx.session);
+  if (!kit) throw new Error("Connector unavailable.");
+  return kit.readThread(ctx, account, threadId);
+}
+
 export function connectorTools(...args: Parameters<typeof connectorKit>) {
   return connectorKit(...args)?.tools ?? null;
 }
@@ -413,6 +429,10 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       if (!payload) throw new Error("Malformed catalog result.");
       return payload;
     } catch (error) {
+      // The action ID is this call's only input.
+      if (name === "connector_get_action" && error instanceof OomolConnectorError && ["invalid_input", "not_found"].includes(error.errorCode)) {
+        throw new UnknownActionError(String(args.actionId));
+      }
       logOomolFailure(error, orgId, signal);
       connectorFailure(error);
     }
@@ -1867,7 +1887,21 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       }),
     } : {}),
   };
-  return { tools, taskActions: { review: reviewTaskActions, kept: keptTaskActions } };
+  async function readThread(ctx: ToolContext, expected: ConnectionAccount, threadId: string) {
+    const input = { actionId: "gmail.fetch_message_by_thread_id", input: { threadId } };
+    const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
+    const auth = ctx.session.auth;
+    const account = (await accounts(auth, "gmail", expected.scope)).find(a => a.status === "active" &&
+      !isBorrowed(a) && connectorGrant(a) === connectorGrant(expected));
+    if (!account || provider !== "gmail" || action.operationType !== "read") throw new Error("Thread unavailable.");
+    const consent = roomConsent(ctx.session, await connectorAudience(auth, account.scope), account);
+    if (await needsActionApproval(auth, account, action, input, { consent })) throw new Error("Read requires approval.");
+    const result = await dispatchAction(input, ctx, account, action, false, consent);
+    const messages = result.ok && record(result.result.output)?.messages;
+    if (!Array.isArray(messages)) throw new Error("Could not read this thread.");
+    return messages as unknown[];
+  }
+  return { tools, readThread, taskActions: { review: reviewTaskActions, kept: keptTaskActions } };
 }
 
 export async function connectorsForTurn(ctx: DynamicContext) {

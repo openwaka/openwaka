@@ -8,7 +8,7 @@ summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e re
 
 A Waka pode criar um site em que as pessoas entram e registram dados, por exemplo um portal de clientes, um formulário de pedidos internos ou uma lista de encomendas que os fornecedores mantêm em dia. Você diz no chat o que precisa. A Waka cria o site, publica e responde com o link. O que as pessoas registram fica guardado e continua lá quando você muda o site depois.
 
-O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web.
+O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web. A tela de login usa o idioma do site. Se ele for desconhecido ou não tiver suporte, ela usa o idioma do navegador.
 
 Para mostrar números de uma conta conectada sem que ninguém registre nada, peça um [site com dados ao vivo](sites.md).
 

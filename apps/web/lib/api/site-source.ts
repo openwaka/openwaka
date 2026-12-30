@@ -31,7 +31,7 @@ const editable = /^(?:app|lib|components)\/(?:[\w()[\]-]+\/)*[\w-]+\.(?:tsx?|css
 const migration = /^migrations\/(?!00[01]_)[0-9]{3}_[a-zA-Z0-9_-]+\.sql$/;
 const image = /^public\/(?:[\w-]+\/)*[\w-]+\.(png|jpe?g|webp|gif)$/i;
 /** Starter files that a Site may change. Waka only adds them when they are missing. */
-const customizable = new Set(["app/brand.css"]);
+const customizable = new Set(["app/brand.css", "app/language.json"]);
 /** Whether Waka puts its own copy of a starter file in place of the submitted one. */
 const replaced = (path: string) => Object.hasOwn(starter, path) && !customizable.has(path);
 

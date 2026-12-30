@@ -26,3 +26,12 @@ export const copy: Record<"en" | "zh" | "pt" | "de", typeof en> = {
     badCode: "Der Code ist falsch oder abgelaufen.", notSent: "Der Code konnte nicht gesendet werden. Versuchen Sie es in einer Minute erneut.",
   },
 };
+
+export function signInLanguage(language: unknown, accepted: string | null) {
+  for (const tag of [language, ...(accepted?.split(",") ?? [])]) {
+    if (typeof tag !== "string") continue;
+    const code = tag.trim().split(/[-;]/)[0].toLowerCase();
+    if (Object.hasOwn(copy, code)) return code as keyof typeof copy;
+  }
+  return "en";
+}

@@ -150,7 +150,7 @@ The account joins, as a `member`, the team [linked](channels.md#microsoft-teams-
 
 The checks repeat under the team lock and the lock on the installation row, which Teams admission also takes. Someone already on the team keeps their role. The new session opens the linked team, so a file card in a Teams room downloads right after sign-in. Guests who were invited to the team open it too.
 
-**Merging.** When the person already has a separate web account (step 1 or 2) and a Teams-only one, the sign-in merges the second into the first, also with automatic joining off. [`mergeMember`](../packages/db/src/member-merge.ts) moves what the Teams-only account owns in the team: Docs, tasks, triggers, connections and their sharing, private chats, message authorship, saved website sign-ins and live Doc data. If the web account is not on the team it takes over the membership itself. Personal files are copied first, and a different file of the same name lands in `from-teams/`. The empty Teams-only account is then deleted. Without a free seat nothing is merged.
+**Merging.** When the person already has a separate web account (step 1 or 2) and a Teams-only one, the sign-in merges the second into the first, also with automatic joining off. [`mergeMember`](../packages/db/src/member-merge.ts) moves what the Teams-only account owns in the team: Docs, tasks, triggers, connections and their sharing, private chats, message authorship, saved website sign-ins and live Doc data. If both have a main web chat, the two become one, in the order the messages were written. If the web account is not on the team it takes over the membership itself. Otherwise personal memory does not move, and stays until the team is deleted. Personal files are copied first, and a different file of the same name lands in `from-teams/`. The empty Teams-only account is then deleted. Without a free seat nothing is merged.
 
 Joining is best effort: an error logs `waka.teams_sign_in_team.failed`, leaves a normal sign-in, and the next Microsoft sign-in tries again.
 
@@ -399,7 +399,7 @@ The public page `/delete-account` tells people how to delete their account, what
 - **Who can delete what**: Only an account holder can delete their own platform-wide account. Team admins cannot delete another user's platform-wide account; they can remove a member from their team in `/members` or delete the team in `/team`.
 - **Sole-admin matrix on account deletion**:
   - Regular member or team with another real admin: the team stays; only the user's private data in that team (`p2p` chats, personal scheduled tasks, the OOMOL connections they own, shared ones included, their access to teammates' connections, `{orgId}/member/{userId}/` files, and personal Eve memory) is deleted. Waka discards the user's pending [Slack reviews](channels.md#replies-files-and-approvals), including unchanged unapproved Docs and staged files, before removing their membership. Other team Docs, skills, and group chat messages remain (with `createdByUserId` anonymized to `NULL`).
-  - Team the user left or was removed from: their private data in it is deleted the same way. Leaving deletes none of it. See [teams left before](#teams-left-before).
+  - Team the user left or was removed from: their private data in it is deleted the same way. Leaving itself keeps most of it. Their [job conversations](channels.md#jobs) and the connections they own go at once. See [teams left before](#teams-left-before).
   - Solo team (only this user) or sole real admin with only `@slack.invalid` or `@teams.invalid` placeholder members: clearly listed in the confirmation modal and permanently deleted together with the account (including Slack app uninstallation and cleanup of org-exclusive `@slack.invalid` placeholder users).
   - Sole real admin with at least one other real console member: blocked with `409 sole_admin_blocked` and a direct link to `/members` to promote another admin or `/team` to delete the team first.
 - **Billing block**: Deleting a team (or deleting an account that would delete a solo team) returns `409 active_subscription` while any Stripe subscription is still pending or active (including `incomplete` and cancellation at period end), or a Pix upgrade invoice is open. Confirmed deletion shares the first Checkout lock, expires open Checkout sessions, voids unpaid top-up invoices and rechecks Stripe before deleting the team. If Stripe cannot be checked for a linked customer, deletion returns 503.
@@ -418,11 +418,15 @@ Confirmed deletions [record the authorized storage prefixes and exact Eve memory
 
 #### Teams left before
 
-Leaving a team removes the membership but keeps the private data in it. Account deletion therefore runs [the same cleanup](../packages/db/src/deletion.ts) there as in the teams the user is still in. The preview does not list these teams, because nothing changes for them.
+Leaving a team removes the membership but keeps most private data in it. Account deletion therefore runs [the same cleanup](../packages/db/src/deletion.ts) there as in the teams the user is still in. The preview does not list these teams, because nothing changes for them.
 
 - **Which teams.** `formerTeamIds` collects the teams that still name the account: the auto-join block list, which every leave and removal writes to, and invitations, by email address; Docs, Doc versions and tasks by user ID. A team the user was never in does no harm there, because the cleanup only finds data by the user ID or by a proven membership.
 - **Which memberships.** Files and tasks carry the user ID. Private chats, web history and personal memory carry the ID of the ended membership, and coming back creates a new one. `pastMemberIds` reads it from the private chats that remain. It accepts an ID only when no current member has it, a message or task in those chats was made by this user, and none by anyone else.
 - **What cannot be matched stays** until the team is deleted. A private chat gets a record that names its user with the first charge or task in it. Without one, as with billing off, nothing links the ended membership to the user, so its web history and personal memory stay. The same goes for a team that nothing names anymore, for example after the user changed their email address.
+
+#### Memberships that ended before a team is deleted
+
+Web history, personal memory and other chat state carry only a membership's ID, no team. When someone leaves, is removed or is merged into another account, `ensureMainChat` therefore makes sure that the team has a row for the main web chat of that membership, because otherwise only a charge or a task creates one. Deleting the team takes the IDs from its members and from its private chats, and so erases what people who were already gone had left there.
 
 #### Chats that wait for an answer
 

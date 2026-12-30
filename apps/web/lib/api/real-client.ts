@@ -360,8 +360,8 @@ export async function disconnectConnectorAccount(orgId: string, service: string,
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "DELETE");
 }
 
-export function comparePluginSource(orgId: string, form: FormData) {
-  return send("/api/orgs/" + orgId + "/plugins/updates", { method: "POST", body: form });
+export function comparePluginSource(orgId: string, form: FormData, confirm = false) {
+  return send("/api/orgs/" + orgId + "/plugins/updates", { method: confirm ? "PUT" : "POST", body: form });
 }
 
 export function inspectPluginSource(orgId: string, form: FormData, install = false) {

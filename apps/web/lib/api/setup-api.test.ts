@@ -1,4 +1,5 @@
-import { createMcpServer, db, requireRow, tables, whereSql } from "@waka/db";
+import { createMcpServer, db, requireRow, tables, webThreadId, whereSql } from "@waka/db";
+import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
 import { eq, inArray } from "drizzle-orm";
@@ -64,6 +65,31 @@ describe("setup progress", () => {
   it("is for team members only", async () => {
     as(outsider);
     assert.equal((await progress()).status, 404);
+  });
+
+  it("remembers a member's web chat message when Setup is opened again", async (context) => {
+    as(alice);
+    const member = await db.query.member.findFirst({
+      where: { organizationId: orgId, userId: alice }, columns: { id: true },
+    }).then(requireRow);
+    const listKey = "msg-history:" + webThreadId(member.id);
+    context.after(() => db.delete(tables.chatStateLists).where(eq(tables.chatStateLists.listKey, listKey)));
+    const append = (userId: string, isMe: boolean, text: string, expiresAt?: Date) =>
+      db.insert(tables.chatStateLists).values({
+        keyPrefix: "web", listKey, expiresAt,
+        value: JSON.stringify({ id: randomUUID(), author: { userId, isMe }, text }),
+      });
+
+    assert.equal((await progress()).body.tried, false, "before the member writes");
+    await append(member.id, false, WEB_CHAT_INTRO);
+    await append("bot", true, "Welcome back");
+    await append("another-member", false, "My own request");
+    await append(member.id, false, "An expired message", new Date(0));
+    assert.equal((await progress()).body.tried, false, "greeting, other authors and expired messages do not count");
+
+    await append(member.id, false, "List this week's orders");
+    assert.equal((await progress()).body.tried, true);
+    assert.equal((await progress()).body.tried, true, "a fresh Setup request gets the same progress");
   });
 
   it("stores the setup task at its absolute minute across both occurrences of a repeated time", async (context) => {

@@ -5,6 +5,7 @@ import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { loadReasonKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 
 /** Shared workbench header with a title and description on the left and an optional primary action on the right. */
@@ -29,17 +30,17 @@ export function PageHeader({
   );
 }
 
-/** Page-level load error with an explanation and retry action. Write failures use toasts. */
-export function PageLoadError({ message, onRetry }: { message: React.ReactNode; onRetry?: () => void }) {
+/** A page that did not load, with the reason and Retry. `error` says it the same way everywhere; `message` is for one part of a page. */
+export function PageLoadError({ error, message, onRetry }: { onRetry?: () => void } & ({ error: unknown; message?: undefined } | { error?: undefined; message: React.ReactNode })) {
   const { t } = useLocale();
   return (
     <div
       role="alert"
-      className="flex flex-col items-start gap-3 border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col items-start gap-3 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
     >
       <p className="flex min-w-0 items-start gap-2 text-foreground">
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-        <span className="min-w-0 break-words">{message}</span>
+        <span className="min-w-0 break-words">{message ?? t("pageLoadError", { reason: t(loadReasonKey(error)) })}</span>
       </p>
       {onRetry ? (
         <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onRetry}>

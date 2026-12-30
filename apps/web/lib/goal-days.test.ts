@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { between, headline, soon, waited } from "./goal-days";
+import { between, headline, soon, timeAgo, waited } from "./goal-days";
 import { endGoalDraft, goalDraft, isGoalConversation, newGoalConversation, startOver } from "./goal-draft";
 
 const zone = "Asia/Shanghai";
@@ -50,6 +50,9 @@ test("the next check and a wait read as people say them", () => {
   const ago = (minutes: number, locale: "en" | "zh" = "en") => waited(new Date(now - minutes * 60_000).toISOString(), now, locale);
   assert.deepEqual([ago(0), ago(59), ago(130), ago(60 * 24 * 3)], ["1 minute", "59 minutes", "2 hours", "3 days"]);
   assert.equal(ago(130, "zh"), "2 小时");
+  const past = (minutes: number, locale: "en" | "zh" | "de" | "pt-BR") => timeAgo(new Date(now - minutes * 60_000).toISOString(), now, locale);
+  assert.deepEqual([past(0, "en"), past(60 * 24, "en"), past(130, "zh"), past(59, "de"), past(60 * 48, "pt-BR")],
+    ["1 minute ago", "1 day ago", "2 小时前", "vor 59 Minuten", "há 2 dias"]);
 });
 
 const browser = globalThis as { window?: unknown };

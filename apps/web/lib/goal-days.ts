@@ -36,6 +36,14 @@ export function waited(since: string, now: number, locale: Locale): string {
   return locale === "zh" ? text.replace(/(\d)(?=\D)/, "$1 ") : text;
 }
 
+/** How long ago something was, in its largest unit: "2 days ago". */
+export function timeAgo(at: string, now: number, locale: Locale): string {
+  const minutes = Math.max(1, Math.floor((now - Date.parse(at)) / 60_000));
+  const [value, unit] = minutes < 60 ? [minutes, "minute"] as const : minutes < 24 * 60 ? [Math.floor(minutes / 60), "hour"] as const : [Math.floor(minutes / (24 * 60)), "day"] as const;
+  const text = new Intl.RelativeTimeFormat(localeTag(locale), { numeric: "always" }).format(-value, unit);
+  return locale === "zh" ? text.replace(/(\d)(?=\D)/, "$1 ") : text;
+}
+
 /** What stands between two messages: something at its time, or, without it, the date of what follows. */
 export type Between<T> = { at: number; line?: T };
 

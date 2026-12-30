@@ -173,6 +173,49 @@ export function compareRuns(cards) {
   };
 }
 
+/** The smallest value that at least this share of the values does not exceed (nearest rank). */
+function quantile(values, share) {
+  return values.length ? values.toSorted((a, b) => a - b)[Math.ceil(share * values.length) - 1] : null;
+}
+
+/** All runs of each model together, over the same cases of one version. `only` limits the comparison to those cases. */
+export function compareModels(cards, only = []) {
+  if (cards.some(card => card.schemaVersion !== SCHEMA_VERSION)) throw new Error("Expected scorecards with schemaVersion " + SCHEMA_VERSION);
+  const name = row => row.suite + "/" + row.case;
+  const picked = cards.map(card => ({ ...card, cases: only.length ? card.cases.filter(row => only.includes(name(row))) : card.cases }));
+  const [first] = picked, ids = first.cases.map(name);
+  const absent = only.filter(id => !ids.includes(id));
+  if (absent.length) throw new Error("Not in the scorecards: " + absent.join(", "));
+  const version = card => JSON.stringify([card.commit, card.mode, card.scoring, card.cases.map(name)]);
+  if (picked.some(card => !card.commit || card.models.length !== 1 || version(card) !== version(first)))
+    throw new Error("The scorecards must have one model each and the same known commit, mode, scoring and cases");
+  const measure = rows => {
+    const counted = rows.filter(graded), usd = counted.map(row => row.agentUsd).filter(value => value !== null);
+    const time = share => { const ms = quantile(counted.map(row => row.durationMs), share); return ms === null ? null : round(ms / 1000, 1); };
+    return { ...aggregate(rows), agentUsdPerCase: round(mean(usd), 6), medianSeconds: time(0.5), p95Seconds: time(0.95) };
+  };
+  const models = [...new Set(picked.flatMap(card => card.models))].map(model => {
+    const runs = picked.filter(card => card.models[0] === model), rows = runs.flatMap(card => card.cases);
+    return { model, runs: runs.length, total: measure(rows),
+      suites: first.suites.map(item => item.suite).filter(suite => rows.some(row => row.suite === suite))
+        .map(suite => ({ suite, ...measure(rows.filter(row => row.suite === suite)) })),
+      cases: ids.map(id => {
+        const same = rows.filter(row => name(row) === id);
+        return { case: id, passed: same.filter(row => row.status === "passed").length, graded: same.filter(graded).length, runs: same.length };
+      }) };
+  });
+  // The share of all runs, so that a run without a grade shows up as a difference too.
+  const spread = index => {
+    const shares = models.map(item => item.cases[index].passed / item.cases[index].runs);
+    return Math.max(...shares) - Math.min(...shares);
+  };
+  return {
+    commit: first.commit, dirty: picked.some(card => card.dirty), mode: first.mode, cases: ids.length, models,
+    different: ids.map((id, index) => ({ case: id, spread: round(spread(index), 4), results: models.map(item => item.cases[index]) }))
+      .filter(item => item.spread > 0).sort((a, b) => b.spread - a.spread),
+  };
+}
+
 function table(rows) {
   const widths = rows[0].map((_, column) => Math.max(...rows.map(row => row[column].length)));
   return rows.map(row => row.map((cell, column) => column === row.length - 1 ? cell : cell.padEnd(widths[column])).join("  ").trimEnd()).join("\n");
@@ -212,5 +255,22 @@ export function formatRange(result) {
     table([["Score", ...runs, "Lowest", "Highest", "Range"], ...result.scores.map(item =>
       [item.name, ...item.scores.map(fixed(1)), fixed(1)(item.lowest), fixed(1)(item.highest), fixed(1)(item.range)])]), "",
     result.changed.length ? table([["Changed between runs", ...runs], ...result.changed.map(item => [item.case, ...item.statuses])]) : "Every case had the same result in every run.",
+  ].join("\n");
+}
+
+export function formatModels(result) {
+  const names = result.models.map(item => item.model);
+  const row = (suite, model, item) => [suite, model, percent(item.completionRate), fixed(1)(item.score), show(item.agentUsdPerCase, usd => "$" + usd.toFixed(4)),
+    seconds(item.medianSeconds), seconds(item.p95Seconds), "$" + item.spentUsd.toFixed(2), item.graded + "/" + item.cases];
+  const gaps = result.models.filter(({ total }) => total.graded < total.cases || total.casesWithUnknownCost);
+  return [
+    "Waka model comparison", heading({ ...result, models: names }), `Cases    ${result.cases}. Runs: ${result.models.map(item => `${item.model} ${item.runs}`).join(", ")}`, "",
+    table([["Suite", "Model", "Passed", "Score", "Agent/case", "Median", "p95", "Spent", "Graded"],
+      ...result.models.map(item => row("total", item.model, item.total)),
+      ...result.models[0].suites.flatMap(({ suite }, index) => result.models.map(item => row(suite, item.model, item.suites[index])))]),
+    ...gaps.map(({ model, total }) => `\n${model}: ${total.cases - total.graded} results have no grade (${total.errored} errors, ${total.timedOut} timeouts, ${total.skipped} skipped, ${total.missing} missing) ` +
+      `and ${total.casesWithUnknownCost} have no full cost record. With every ungraded result as zero, the score is ${fixed(1)(total.lowestScore)}.`), "",
+    result.different.length ? table([["Passed runs, where models differ", ...names], ...result.different.map(item => [item.case,
+      ...item.results.map(({ passed, graded, runs }) => `${passed}/${runs}${graded < runs ? ` (${runs - graded} no grade)` : ""}`)])]) : names.length > 1 ? "Every case passed equally often with every model." : "Only one model, so there is nothing to compare.",
   ].join("\n");
 }

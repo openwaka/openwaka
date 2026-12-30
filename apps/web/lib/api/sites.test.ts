@@ -118,6 +118,31 @@ test("a failed first publication can resume using the reserved Doc identity", as
   assert.equal((await listDocs(actor)).total, 1);
 });
 
+test("everyone on a Site's list gets a sign-in account, and existing accounts stay as they are", async t => {
+  const org = await makeTestOrg(), user = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
+  await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Member" });
+  await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "member" });
+  const { publish, uri } = await testSite(t, org, user);
+  const run = async (sql: string) => {
+    const client = new TestClient({ connectionString: uri });
+    await client.connect();
+    try { return (await client.query(sql)).rows; } finally { await client.end(); }
+  };
+  const accounts = () => run(`SELECT name, email, "emailVerified" AS verified, role FROM neon_auth."user" ORDER BY email`);
+  await run(`CREATE SCHEMA neon_auth; CREATE TABLE neon_auth."user" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name text NOT NULL, email text NOT NULL UNIQUE, "emailVerified" boolean NOT NULL, role text);
+    INSERT INTO neon_auth."user" (name, email, "emailVerified", role) VALUES ('Ana', 'ana@example.com', true, 'user')`);
+  await publish();
+  await siteDatabase(uri).sync(null, [{ email: "Ana@example.com", account: "A" }, { email: "leo@example.com", account: "B" }]);
+  await siteDatabase(uri).sync(null);
+  assert.deepEqual((await accounts()).filter(row => row.email !== user + "@example.com"), [
+    { name: "Ana", email: "ana@example.com", verified: true, role: "user" },
+    { name: "leo@example.com", email: "leo@example.com", verified: false, role: "user" },
+  ]);
+  assert.ok((await accounts()).some(row => row.email === user + "@example.com"), "teammates can sign in by email too");
+});
+
 test("a Site keeps approved code and stored data across build failure, access changes and restore, and deletes hosting first", async t => {
   const org = await makeTestOrg(), users = Array.from({ length: 4 }, () => randomUUID());
   t.after(async () => { await dropTestOrgs([org]); await dropTestUsers(users); });

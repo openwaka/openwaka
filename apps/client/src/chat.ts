@@ -444,6 +444,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   cleanup(() => { closed = true; });
 
   return {
+    /** It can stand here before anybody has written: the member's own chat, or one that they begin. */
+    begins: !job || Boolean(job.start),
     place, step: record.step, actions: record.actions, actionError: record.actionError, submittingAction: record.submittingAction,
     shownActionTokens: record.shownActionTokens, pendingFollow: record.pendingFollow, notifyJobs: onChange,
     doing, unsent: record.unsent, again, drop, caughtUp, wrote: (id: string) => record.written.has(id), items, shown, results, loaded, failed, sending, greeting, streamed,

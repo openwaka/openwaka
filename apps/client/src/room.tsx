@@ -79,8 +79,15 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     });
   });
   effect(() => {
-    if (!draft().trim()) suggested = null;
-    if (empty()) offered.set(null);
+    const text = draft(), files = uploads.items();
+    if (!text.trim()) suggested = null;
+    if (empty()) return offered.set(null);
+    // The same words and files can also come back with a page that is made again, or from the person's own hand. Sending them then settles the old ones too.
+    untracked(() => {
+      const names = (all: { name: string }[]) => all.map(({ name }) => name).join("\n");
+      const same = !offered() && text.trim() && chat.unsent().find((sent) => sent.text === text.trim() && names(sent.files) === names(files));
+      if (same) offered.set({ ids: [same.id], text });
+    });
   });
 
   /** Sends one of them again as it was. */
@@ -642,7 +649,7 @@ export function Stream(props: {
           </If>
         }
       >
-        <If when={!rows().length && !asked() && chat.place === "chat"}><Middle testID="empty" text={t("chat.empty")} /></If>
+        <If when={!rows().length && !asked() && chat.begins}><Middle testID="empty" text={t("chat.empty")} /></If>
         {/* A long conversation opens at what was said last. The list finds that end when it is made, so it waits for the messages. */}
         <List
           ref={room.bindList}
@@ -701,7 +708,7 @@ export function Dock(props: { room: Room; next?: NextStepController; ideas?: str
   const trouble = () => chat.sending() ? chat.stopFailed() && t("chat.stop_failed") : chat.failed() && chat.loaded() && !chat.unsent().length && t("chat.failed");
   /** News without a place of their own in the messages. A bar shows them where there is one. */
   const news = () => room.headed() ? null : chat.sending() || chat.failed() ? null : room.requests?.note() || (chat.stopped() && !chat.open() ? room.news() : null);
-  const begins = () => Boolean(props.ideas?.length) || chat.place === "chat" && chat.loaded() && !chat.sending() && !room.rows().length && !room.card();
+  const begins = () => Boolean(props.ideas?.length) || chat.begins && chat.loaded() && !chat.sending() && !room.rows().length && !room.card();
   return (
     <View class={`w-full ${dense() ? "gap-4 pt-2" : "gap-2.5 pt-1"}`} style={{ paddingBottom: rest(), paddingHorizontal: side(dense() ? 20 : 12) }}>
       <If when={trouble()}>{(text) => <Alert variant="destructive" icon="triangle-alert"><AlertTitle>{text()}</AlertTitle></Alert>}</If>

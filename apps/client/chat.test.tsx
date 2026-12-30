@@ -149,6 +149,26 @@ test("keeps a message that did not go out where it was written, and sends it aga
   expect(app.value("id:composer")).toBe("Something else");
 });
 
+test("takes the same words written once more for the ones that did not go out", async () => {
+  let up = false;
+  const server = waka([HELLO], (id, text) => {
+    if (!up) return { status: 503 };
+    server.state.messages = [HELLO, say(id, "user", text), say(`reply:${id}:s:t`, "assistant", "On its way.")];
+    server.state.handled = [id];
+    return { headers: STREAM, body: words("On its way.") };
+  });
+  const app = await openChat(server.network);
+  await send(app, "Order 20 throws");
+  await app.waitFor("id:unsent", { timeout: 15_000 });
+  await app.clear("id:composer");
+  up = true;
+  await send(app, "Order 20 throws");
+  await app.waitFor("text:On its way.");
+  await app.waitFor("id:unsent", { state: "gone" });
+  expect(server.sent).toEqual(["Order 20 throws", "Order 20 throws"]);
+  expect(app.texts().filter((text) => text === "Order 20 throws")).toEqual(["Order 20 throws"]);
+});
+
 test("shows where the messages will be while a conversation loads, and a way to try again when it does not", async () => {
   const server = waka([HELLO], () => ({ status: 503 }));
   const app = await openChat({ ...server.network, [`GET ${CHAT}*`]: { delay: 1_500, body: { messages: [HELLO], pending: [], handled: [] } } });

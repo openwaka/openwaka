@@ -48,19 +48,26 @@ export function resolveTeamBalanceState(input: {
 }
 
 /**
- * Shared classifier for goals paused with `pausedFor === "credits"` across the unified list, goal modal, and
- * automations overview. Returns `null` only while team balance is still loading (`"unknown"`), and falls back to
- * `"team_credits"` if loading failed without cached data so paused goals never look silently healthy.
+ * Shared credit-waiting classifier across the unified list, goal modal, and automations overview:
+ * - For `pausedFor === "credits"`: own cap reached -> `"credits"`, balance loading -> `null` (no flash),
+ *   balance depleted or cold fetch error -> `"team_credits"`, balance available -> `"team_credits_ready"`.
+ * - For running goals (`state === "active"` with no `pausedFor`): only returns `"team_credits"` when team
+ *   balance is known depleted (never on loading/error, and never on ended/waiting/paused goals).
  */
 export function resolveCreditsPauseKind(
-  goal: Pick<GoalSummary, "pausedFor" | "capped"> & { credits?: GoalDetail["credits"] },
+  goal: Pick<GoalSummary, "pausedFor" | "capped"> & { state?: GoalSummary["state"]; credits?: GoalDetail["credits"] },
   teamBalance: TeamBalanceState,
 ): "credits" | "team_credits" | "team_credits_ready" | null {
-  if (goal.pausedFor !== "credits") return null;
-  const ownCapReached = goal.credits ? goal.credits.used >= goal.credits.cap : Boolean(goal.capped);
-  if (ownCapReached) return "credits";
-  if (teamBalance === "unknown") return null;
-  return teamBalance === "depleted" || teamBalance === "error" ? "team_credits" : "team_credits_ready";
+  if (goal.pausedFor === "credits") {
+    const ownCapReached = goal.credits ? goal.credits.used >= goal.credits.cap : Boolean(goal.capped);
+    if (ownCapReached) return "credits";
+    if (teamBalance === "unknown") return null;
+    return teamBalance === "depleted" || teamBalance === "error" ? "team_credits" : "team_credits_ready";
+  }
+  if (goal.state === "active" && !goal.pausedFor && teamBalance === "depleted") {
+    return "team_credits";
+  }
+  return null;
 }
 
 const DELIVERY_FAILURE_CODES = new Set([
@@ -182,7 +189,15 @@ function mapGoal(goal: GoalSummary, teamBalance: TeamBalanceState = "available")
         since: goal.waitingSince ?? goal.createdAt ?? null,
         forOwner: mine ? null : goal.owner.name,
       };
-    } else if (goal.pausedFor === "credits") {
+    } else if (goal.state === "waiting") {
+      waiting = {
+        kind: goal.approval ? "approval" : "answer",
+        tone: mine ? "warning" : "muted",
+        detail: goal.waitingFor ?? null,
+        since: goal.waitingSince ?? null,
+        forOwner: mine ? null : goal.owner.name,
+      };
+    } else {
       const creditKind = resolveCreditsPauseKind(goal, teamBalance);
       if (creditKind) {
         waiting = {
@@ -193,24 +208,6 @@ function mapGoal(goal: GoalSummary, teamBalance: TeamBalanceState = "available")
           forOwner: mine ? null : goal.owner.name,
         };
       }
-    } else if (goal.state === "waiting") {
-      waiting = {
-        kind: goal.approval ? "approval" : "answer",
-        tone: mine ? "warning" : "muted",
-        detail: goal.waitingFor ?? null,
-        since: goal.waitingSince ?? null,
-        forOwner: mine ? null : goal.owner.name,
-      };
-    } else if (teamBalance === "depleted") {
-      // When the team balance is depleted, active/reopened goals remain in In progress with a clear waiting hint
-      // so people can see runs will resume only after team credits are topped up.
-      waiting = {
-        kind: "team_credits",
-        tone: mine ? "warning" : "muted",
-        detail: null,
-        since: goal.waitingSince ?? goal.createdAt ?? null,
-        forOwner: mine ? null : goal.owner.name,
-      };
     }
   }
 

@@ -122,11 +122,6 @@ function goalWaitingHint(goal: GoalDetail, teamBalance: TeamBalanceState): Waiti
   if (goal.pausedFor === "access") {
     return { kind: "reconnect", tone: goal.mine ? "danger" : "muted", detail: null, since: goal.waitingSince, forOwner: goal.mine ? null : goal.owner.name };
   }
-  if (goal.pausedFor === "credits") {
-    const creditKind = resolveCreditsPauseKind(goal, teamBalance);
-    if (!creditKind) return null;
-    return { kind: creditKind, tone: goal.mine ? "warning" : "muted", detail: null, since: goal.waitingSince, forOwner: goal.mine ? null : goal.owner.name };
-  }
   if (goal.state === "waiting") {
     return {
       kind: goal.approval ? "approval" : "answer",
@@ -136,9 +131,10 @@ function goalWaitingHint(goal: GoalDetail, teamBalance: TeamBalanceState): Waiti
       forOwner: goal.mine ? null : goal.owner.name,
     };
   }
-  if (teamBalance === "depleted" && goal.state === "active") {
+  const creditKind = resolveCreditsPauseKind(goal, teamBalance);
+  if (creditKind) {
     return {
-      kind: "team_credits",
+      kind: creditKind,
       tone: goal.mine ? "warning" : "muted",
       detail: null,
       since: goal.waitingSince ?? goal.createdAt ?? null,

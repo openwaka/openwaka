@@ -147,22 +147,20 @@ function AutomationsOverviewContent() {
       if (row.goal.takeOver === "left") return { text: t("unifiedGoalsWaitTakeover"), time: null, isError: true };
       if (row.goal.takeOver === "returned") return { text: t("unifiedGoalsWaitTakeoverReturned"), time: null, isError: true };
       if (row.goal.pausedFor === "access") return { text: t("unifiedGoalsWaitReconnect"), time: null, isError: true };
-      if (row.goal.pausedFor === "credits") {
-        const creditKind = resolveCreditsPauseKind(row.goal, teamBalance);
-        if (creditKind === "credits") return { text: t("unifiedGoalsWaitCredits"), time: null, isError: true };
-        if (creditKind === "team_credits") return { text: t("unifiedGoalsWaitTeamCredits"), time: null, isError: true };
-        if (creditKind === "team_credits_ready") {
-          return {
-            text: row.goal.mine
-              ? t("unifiedGoalsWaitTeamCreditsReady")
-              : t("unifiedGoalsWaitColleagueTeamCreditsReady", { name: row.goal.owner.name }),
-            time: null,
-            isError: false,
-            isWarning: row.goal.mine,
-          };
-        }
-        return { text: "", time: null, isError: false };
+      const creditKind = resolveCreditsPauseKind(row.goal, teamBalance);
+      if (creditKind === "credits") return { text: t("unifiedGoalsWaitCredits"), time: null, isError: true };
+      if (creditKind === "team_credits") return { text: t("unifiedGoalsWaitTeamCredits"), time: null, isError: true };
+      if (creditKind === "team_credits_ready") {
+        return {
+          text: row.goal.mine
+            ? t("unifiedGoalsWaitTeamCreditsReady")
+            : t("unifiedGoalsWaitColleagueTeamCreditsReady", { name: row.goal.owner.name }),
+          time: null,
+          isError: false,
+          isWarning: row.goal.mine,
+        };
       }
+      if (row.goal.pausedFor === "credits") return { text: "", time: null, isError: false };
       const summary = row.goal.progress
         ? plain(row.goal.progress)
         : t(overviewGoalFallbackResultKey(row.goal));

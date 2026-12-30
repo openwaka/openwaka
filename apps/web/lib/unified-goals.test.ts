@@ -788,3 +788,22 @@ describe("resolveModalReturnRowKeys", () => {
     );
   });
 });
+
+describe("resolveCreditsPauseKind on active goals when team balance is depleted", () => {
+  it("returns team_credits only for running active goals when balance is depleted, never on loading/error or non-active goals", () => {
+    // Active running goal with depleted team credits -> team_credits (shared by list, modal, and overview).
+    assert.equal(resolveCreditsPauseKind({ state: "active", pausedFor: null }, "depleted"), "team_credits");
+
+    // Loading, error, or available balance must never flag a running goal as out of credits.
+    assert.equal(resolveCreditsPauseKind({ state: "active", pausedFor: null }, "unknown"), null);
+    assert.equal(resolveCreditsPauseKind({ state: "active", pausedFor: null }, "error"), null);
+    assert.equal(resolveCreditsPauseKind({ state: "active", pausedFor: null }, "available"), null);
+
+    // Completed, stopped, waiting, owner-paused, or access-paused goals are unaffected.
+    assert.equal(resolveCreditsPauseKind({ state: "done", pausedFor: null }, "depleted"), null);
+    assert.equal(resolveCreditsPauseKind({ state: "stopped", pausedFor: null }, "depleted"), null);
+    assert.equal(resolveCreditsPauseKind({ state: "waiting", pausedFor: null }, "depleted"), null);
+    assert.equal(resolveCreditsPauseKind({ state: "paused", pausedFor: "owner" }, "depleted"), null);
+    assert.equal(resolveCreditsPauseKind({ state: "paused", pausedFor: "access" }, "depleted"), null);
+  });
+});

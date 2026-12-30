@@ -920,6 +920,24 @@ test(
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "detached" });
 
+      // Overview while team balance is 0: active goal (state: active, pausedFor: null) shows "团队缺积分，补上后才会继续运行",
+      // while ordinary recurring task and ended/stopped goals stay unchanged.
+      await page.goto(`${web.url}/reminders`);
+      await page.getByRole("heading", { name: "自动任务", level: 1 }).waitFor({ timeout: 30_000 });
+      const activeDepletedOverviewRow = page.getByRole("button", { name: /双击验证目标 A/ });
+      const weeklyDepletedOverviewRow = page.getByRole("button", { name: /销售周报/ });
+      await activeDepletedOverviewRow.waitFor({ timeout: 30_000 });
+      await weeklyDepletedOverviewRow.waitFor({ timeout: 30_000 });
+      await activeDepletedOverviewRow.getByText("团队缺积分，补上后才会继续运行").waitFor({ timeout: 30_000 });
+      t.assert.ok(
+        (await weeklyDepletedOverviewRow.innerText()).includes("上周新增 12 个商机"),
+        "Ordinary recurring task result text is unchanged when team credits are 0",
+      );
+      await page.getByText("正在读取团队数据").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
+      await saveProof(t, page, "01-overview-active-team-credits-depleted.png", "总览：团队积分为 0 时，运行中的目标提示「团队缺积分，补上后才会继续运行」，普通自动任务保持不变", { dir: FIXES_PROOF_DIR });
+      await page.goto(`${web.url}/goals`);
+      await page.getByRole("button", { name: /整理季度客户名单/ }).waitFor({ timeout: 60_000 });
+
       // ---- Req #2 State 3: Top up team balance -> "团队积分已补上，点这里继续" ----
       await t.query(
         `INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")

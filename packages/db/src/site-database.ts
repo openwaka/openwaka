@@ -7,6 +7,12 @@ export class SiteSqlError extends Error {}
 type Person = { email: string; name?: string; account?: string };
 export type SitePerson = { email: string; account: string };
 
+// Keep calendar dates out of the local time zone, including inside PostgreSQL arrays.
+const dateArrayOid = 1182, textArrayOid: number = 1009;
+const siteQueryTypes = new pg.TypeOverrides();
+siteQueryTypes.setTypeParser(pg.types.builtins.DATE, value => value);
+siteQueryTypes.setTypeParser(dateArrayOid, pg.types.getTypeParser(textArrayOid, "text"));
+
 // Keep the original text for Postgres and a second view containing only top-level syntax.
 // The extended query protocol also requires exactly one statement per Parse message.
 function statements(sql: string) {
@@ -185,7 +191,11 @@ export function siteDatabase(uri: string) {
       await client.query(change ? "BEGIN" : "BEGIN READ ONLY");
       await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL waka.role = 'team'");
       const text = parts[0]!.text;
-      const result = await client.query({ text: change ? text : `SELECT * FROM (\n${text}\n) AS result LIMIT 200`, name: "site_data" });
+      const result = await client.query({
+        text: change ? text : `SELECT * FROM (\n${text}\n) AS result LIMIT 200`,
+        name: "site_data",
+        types: change ? undefined : siteQueryTypes,
+      });
       const count = result.rowCount ?? 0;
       if (approvedCount !== undefined && approvedCount !== count) throw new SiteSqlError("Row count changed. Request approval again.");
       await client.query(change && approvedCount !== undefined ? "COMMIT" : "ROLLBACK");

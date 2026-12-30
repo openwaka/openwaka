@@ -286,7 +286,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     // Usage is counted without titles or text.
     const events = () => t.posthog.events.filter((event) => event.event === "waka_chat_list_used" && event.properties.distinct_id === ada.userId);
     await t.waitFor(() => events().some(({ properties }) => properties.action === "delete"), { message: "the deletion to be counted", timeout: 20_000 });
-    const known = new Set(["new", "open", "delete", "pinned", "recent", "archived", "main", "other", "none", "working", "asks", "unread", "sidebar", "sheet", "header"]);
+    const known = new Set(["new", "open", "delete", "pinned", "recent", "archived", "main", "other", "none", "working", "asks", "failed", "unread", "sidebar", "sheet", "header"]);
     for (const { properties } of events()) {
       for (const key of ["action", "target", "indicator", "group", "surface"]) t.assert.ok(properties[key] === undefined || known.has(properties[key]), `${key}: ${properties[key]}`);
       t.assert.doesNotMatch(JSON.stringify(properties), /supplier|launch|orders are/i);

@@ -31,7 +31,7 @@ export const events = {
   },
   waka_job_started: { start: ["written", "suggested", "task"] },
   waka_chat_list_used: {
-    action: ["new", "open", "delete", "search"], target: ["main", "other"], indicator: ["none", "working", "asks", "unread"],
+    action: ["new", "open", "delete", "search"], target: ["main", "other"], indicator: ["none", "working", "asks", "failed", "unread"],
     group: ["pinned", "recent", "archived"], surface: ["sidebar", "sheet", "header", "search", "keyboard"],
   },
   waka_schedule_form_opened: { entry_point: ["task_list", "task_detail"], mode, prefilled: "boolean" },

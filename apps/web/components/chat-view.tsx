@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { toast } from "sonner";
-import { ArrowUp, CalendarClock, Check, CircleAlert, Paperclip, Square, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, CalendarClock, Check, CircleAlert, Paperclip, Square, WifiOff, X, type LucideIcon } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
@@ -40,10 +40,13 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useComposerRoom } from "@/hooks/use-composer-room";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useNow } from "@/hooks/use-now";
+import { useOnline } from "@/hooks/use-online";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { momentLabel, pauses, timeLabel } from "@/lib/chat-times";
-import { useLocale } from "@/lib/i18n";
+import { failedReply, type FailedReply } from "@/lib/failed-reply";
+import { noteStopped, readStopped } from "@/lib/stopped-replies";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { jobTitle } from "@/lib/job-title";
 import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
 import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/model-command";
@@ -93,6 +96,8 @@ const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
 /** The height of a message box with one line, and a little more. */
 const ONE_LINE = 40;
+/** A message that the server has not taken by then says that it is still on its way. */
+const SENDING_MS = 1_000;
 /** How many times, a second apart, the page rereads a history that lacks the reply it just streamed. */
 const REPLY_SAVE_READS = 5;
 
@@ -171,6 +176,15 @@ export type ChatParts = {
   writing?: string;
   /** The last message was not sent. */
   failed: boolean;
+  /** A message that is still on its way after a moment, by its ID. */
+  sending?: string;
+  /** The messages whose reply the member stopped, by ID. */
+  stopped: ReadonlySet<string>;
+  /** The card whose answer did not arrive, by the ID of its message. */
+  unanswered: string | null;
+  /** The reply that failed and can be asked for once more, by its ID. */
+  failedLast?: string;
+  askAgain: () => void;
   /** The cloud browser Waka works in right now. */
   browser?: string;
   drop: Pick<React.ComponentProps<"div">, "onDragEnter" | "onDragOver" | "onDragLeave" | "onDrop">;
@@ -331,6 +345,14 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   const [seenStarters] = React.useState(() => new Set<string>());
   const [rejected, setRejected] = React.useState<UIMessage[]>([]);
   const [sendFailed, setSendFailed] = React.useState(false);
+  const online = useOnline();
+  /** A message was held back because there is no network. */
+  const [heldOffline, setHeldOffline] = React.useState(false);
+  if (online && heldOffline) setHeldOffline(false);
+  /** The card each click was on, by the ID of the click, and the one whose answer did not arrive. */
+  const clicked = React.useRef(new Map<string, string>());
+  const [unanswered, setUnanswered] = React.useState<string | null>(null);
+  const [stopped, setStopped] = React.useState<ReadonlySet<string>>(() => new Set(typeof window === "undefined" ? [] : readStopped()));
   const timedOut = React.useRef(false);
   /** The message whose whole reply was just streamed. The server saves that reply a moment later. */
   const replied = React.useRef<string | null>(null);
@@ -398,9 +420,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   });
 
   function takeBack(user: UIMessage, priorId?: string, emptyReplyId?: string) {
-    if (priorId) {
-      setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
-    }
+    const card = clicked.current.get(user.id) ?? priorId;
+    if (card) setPromptHistory(prev => card in prev ? { ...prev, [card]: { selectedLabel: null } } : prev);
     setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
   }
 
@@ -420,9 +441,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     setPaused(true);
     if (user.parts.some(isIntro)) return;
     trackProductEvent("waka_message_send_failed", { org_id: orgId, channel: "web", reason: "admission_unconfirmed" });
-    setSendFailed(true);
     takeBack(user, priorId, emptyReplyId);
-    if (isAnswer(user)) return;
+    // The card says it itself, beside its buttons.
+    if (isAnswer(user)) return setUnanswered(clicked.current.get(user.id) ?? priorId ?? null);
+    setSendFailed(true);
     if (!saved && !messages.some(message => message.role === "user" && message.id !== user.id)) {
       void pane?.onRefused().then(fresh => { if (fresh && mounted.current) setBegun(false); });
     }
@@ -572,7 +594,16 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       setInterrupted(current => current.filter(send => send.since + MAX_REPLY_WAIT_MS > Date.now())), Math.max(0, deadline - Date.now()));
     return () => window.clearTimeout(timer);
   }, [interrupted]);
-  const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
+  /** The server answers at once when it takes a message, so until then the message is on its way. */
+  const onItsWay = status === "submitted" ? messages.findLast(message => message.role === "user")?.id : interrupted.find(send => !send.confirmed && !send.started)?.user.id;
+  const [late, setLate] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!onItsWay) return;
+    const timer = window.setTimeout(() => setLate(onItsWay), SENDING_MS);
+    return () => window.clearTimeout(timer);
+  }, [onItsWay]);
+  const sending = onItsWay && late === onItsWay ? onItsWay : undefined;
+  const working = Boolean(pending) || (!sending && (streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
   const progress = streaming && last?.role === "assistant" ? activeProgress(last) : undefined;
   const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
@@ -713,6 +744,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     const user = jobId && !saved ? { ...message, metadata: { ...message.metadata as object, job: {} } } : message;
     setSendFailed(false);
     setStopFailed(false);
+    setUnanswered(null);
     setBegun(true);
     noteSent(user.id);
     unlisted.current = true;
@@ -726,7 +758,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     }
   }
 
-  const next = nextQueued(queue, { busy, pending: interrupted.length > 0, activePromptId, paused: paused || sendFailed || !!error });
+  const next = nextQueued(queue, { busy, pending: interrupted.length > 0, activePromptId, paused: paused || sendFailed || !!error || !online });
   const flush = React.useEffectEvent((item: QueuedMessage) => {
     if (item !== next) return;
     setQueue(current => current.slice(1));
@@ -743,6 +775,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     const text = draft.trim();
     const files = attachments.files;
     if ((!text && !files.length) || stopping || attachments.blocked || (running && activePromptId)) return;
+    // The browser would keep trying for a while and then give up. What was written stays in the box.
+    if (!navigator.onLine) return setHeldOffline(true);
     const options = activePromptId && !files.length ? resolvedPrompts[lastIndex]?.prompt.options : undefined;
     const choice = (options?.[1]?.budget || options?.[1]?.always) && options.find(option => text === String(option.index) || text === option.label);
     // A typed "Approve" starts a goal like the button on its card, with the cap that stands there.
@@ -783,6 +817,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
     if (busy || submittingOptionRef.current) return;
+    setUnanswered(navigator.onLine ? null : messageId);
+    if (!navigator.onLine) return;
     submittingOptionRef.current = true;
     setSendFailed(false);
     setStopFailed(false);
@@ -795,6 +831,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       ...(answer && { answer }),
     };
     const id = generateId();
+    clicked.current.set(id, messageId);
     place?.onSend?.("answer");
     unlisted.current = true;
     pane?.onSend();
@@ -821,6 +858,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     setStopFailed(false);
     try {
       if (!await stopWebSend(messageId, () => currentTarget.current === messageId, fetch, conversation)) return;
+      noteStopped(messageId);
+      setStopped(current => new Set(current).add(messageId));
       if (!pending) await stop();
       for (const controller of steerControllers.current) controller.abort();
       setInterrupted(current => current.filter(send => send.user.id !== messageId));
@@ -830,6 +869,34 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     } finally {
       setStopping(false);
     }
+  }
+
+  // Escape stops the reply, unless it means something else where the member is: a menu, a dialog, another field or a draft.
+  const onEscape = React.useEffectEvent((event: KeyboardEvent) => {
+    const at = document.activeElement;
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !stoppable || stopping || !emptyDraft) return;
+    if (at !== input.current && at?.matches("input, textarea, select, [contenteditable=true]")) return;
+    if (document.querySelector("[role=dialog][data-open], [role=alertdialog][data-open], [role=menu][data-open]")) return;
+    event.preventDefault();
+    void stopTurn();
+  });
+  React.useEffect(() => {
+    if (!active || !stoppable) return;
+    const listen = (event: KeyboardEvent) => onEscape(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, [active, stoppable]);
+
+  /** The last reply when it failed, and the message of the member that it was for. Someone else's is theirs to send again. */
+  const lastItem = visible[lastIndex], failure = lastItem?.role === "assistant" && !running ? failedReply(textOf(lastItem)) : null;
+  const asked = failure?.reason === "error" ? visible.slice(0, lastIndex).findLast(message => message.role === "user") : undefined;
+  const again = asked && !isAnswer(asked) && !authorOf(asked) && !stopping ? asked : undefined;
+  function askAgain() {
+    if (!again) return;
+    if (!navigator.onLine) return setHeldOffline(true);
+    place?.onSend?.("message");
+    const smart = (again.metadata as { modelTier?: string } | undefined)?.modelTier === "smart";
+    submit(queuedUser({ id: generateId(), text: textOf(again), files: fileParts(again), createdAt: Date.now(), ...(smart && { modelTier: "smart" as const }) }));
   }
 
   const drop = {
@@ -971,6 +1038,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       onRemove={attachments.remove} onRetry={attachments.retry} />
   );
   const room = useComposerRoom(active);
+  // The text is back in the box. One that the member had begun there meanwhile is another one, and what was not sent stands above it.
+  const retry = !running && !stopping && !attachments.blocked && !rejected.length && (draft.trim() || attachments.files.length) ? () => send() : undefined;
   const composer = closed ? (
     <div ref={room}>
       {/* Words that were not sent stay readable. An unfinished draft is back in the box once it opens again. */}
@@ -981,6 +1050,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   ) : (
     <div ref={room}>
       {stopFailed && (busy || pending) ? <p role="alert" className="mb-2 text-sm text-destructive">{t("chatStopError")}</p> : null}
+      {heldOffline ? <p role="alert" className="mb-2 flex items-center gap-2 text-sm text-muted-foreground"><WifiOff aria-hidden className="size-4 shrink-0" />{t("chatOffline")}</p>
+        : sendFailed ? <SendFailed onRetry={retry} className="mb-2" /> : null}
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
         discard={discard} />
@@ -1169,6 +1240,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
               onClick={() => void stopTurn()}
               disabled={stopping}
               aria-label={t("chatStop")}
+              title={`${t("chatStop")} · Esc`}
+              aria-keyshortcuts="Escape"
               className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-colors hover:bg-foreground/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <Square aria-hidden className="size-3 fill-current" />
@@ -1189,10 +1262,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     </div>
   );
 
-  // The text is back in the box, unless the member had begun another one there.
-  const retry = sendFailed && !running && !stopping && !attachments.blocked && (draft.trim() || attachments.files.length) ? () => send() : undefined;
   const parts = {
-    messages: visible, prompts: resolvedPrompts, waiting, progress, pending: !!pending, failed: sendFailed, browser,
+    messages: visible, prompts: resolvedPrompts, waiting, progress, pending: !!pending, failed: sendFailed || heldOffline, browser,
+    sending, stopped, unanswered, failedLast: again && lastItem!.id, askAgain,
     writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
   };
   if (place) {
@@ -1210,10 +1282,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
         <div className={cn(column, "flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center")}>
           <span aria-hidden><WakaMark className="size-11" /></span>
           <p className="text-lg font-medium text-foreground">{t("chatEmptyTitle")}</p>
-          {sendFailed ? <SendFailed onRetry={retry} /> : null}
         </div>
       ) : (
-        <ChatMessages {...parts} surface="chat" column={column} sentAt={sentAt} onRetry={retry}>
+        <ChatMessages {...parts} surface="chat" column={column} sentAt={sentAt}>
           {main ? (
             <NextStepActions
               actionSet={nextStep.actionSet}
@@ -1283,15 +1354,13 @@ function MessageFoot({ text, at, own = false }: { text: string; at?: string; own
  * The conversation itself, drawn the same wherever one stands: Waka's words and cards, what people wrote and clicked, and what
  * Waka does right now.
  */
-export function ChatMessages({ surface, column, sentAt, label, messages, prompts, waiting, progress, pending, writing, failed, browser, track, choose, bubble, before, onRetry, onScroll, children }:
+export function ChatMessages({ surface, column, sentAt, label, messages, prompts, waiting, progress, pending, writing, browser, sending, stopped, unanswered, failedLast, askAgain, track, choose, bubble, before, onScroll, children }:
   Partial<ChatParts> & Pick<ChatParts, "messages" | "prompts"> & {
     surface: "chat" | "goal";
     /** The classes of the column the messages stand in, when the whole width scrolls. */
     column?: string;
     /** When the messages went out whose time the history has not said yet, by ID. */
     sentAt?: Readonly<Record<string, string>>;
-    /** Sends once more what was not sent. */
-    onRetry?: () => void;
     /** Names a conversation that takes the focus once what had it is gone. */
     label?: string;
     /** What stands above the message at this index. One index further, what follows the last. */
@@ -1306,6 +1375,7 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
   const chat = surface === "chat";
   const times = messages.map((message) => timeOf(message) ?? sentAt?.[message.id]);
   const paused = chat ? pauses(times, now, timeZone) : [];
+  const stoppedBefore = (index: number) => messages[index - 1]?.role === "user" && !!stopped?.has(messages[index - 1]!.id);
   return (
     <Conversation className="min-h-0 flex-1 outline-hidden" initial={chat ? "instant" : "smooth"} aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
       <ConversationContent className={cn("gap-7 pb-10", chat ? "pt-8" : "px-0 pt-4 md:px-2", column)}>
@@ -1333,6 +1403,9 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
                     resolvedPrompt={prompt}
                     optionsGroupLabel={t("chatResponseOptions")}
                     onSelectOption={(option) => choose?.(message.id, option)}
+                    unanswered={unanswered === message.id}
+                    onAskAgain={failedLast === message.id ? askAgain : undefined}
+                    stopped={stoppedBefore(index)}
                     surface={surface}
                     at={at}
                   />
@@ -1345,9 +1418,12 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
                     <p className={cn("max-w-[85%] text-[13px] break-words text-muted-foreground", !above && authorOf(messages[index - 1])?.memberId === author.memberId && "sr-only")}>{author.name}</p>
                   ) : null}
                   {bubble?.(message)}
+                  {sending === message.id ? <p role="status" className="text-xs text-muted-foreground">{t("chatSending")}</p> : null}
                   {chat && textOf(message) ? <MessageFoot text={textOf(message)} at={at} own /> : null}
                 </div>
               )}
+              {/* Stopped before Waka wrote anything. */}
+              {stopped?.has(message.id) && messages[index + 1]?.role !== "assistant" && !(waiting && index === messages.length - 1) ? <Stopped className="pl-[42px]" /> : null}
             </React.Fragment>
           );
         })}
@@ -1366,13 +1442,35 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
             {t("browserWatch")}
           </a>
         ) : null}
-        {failed ? <SendFailed onRetry={onRetry} className="pl-[42px]" /> : null}
         {children ? <div data-chat-end tabIndex={-1} className="flex flex-col gap-5 pl-[42px] text-[15px] leading-6 break-words outline-hidden">{children}</div> : null}
       </ConversationContent>
       {/* Replies scroll away under a short fade instead of being cut off at the composer. */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-background to-transparent" />
       <ConversationScrollButton aria-label={t("chatScrollToBottom")} className="bottom-3 size-8 border-border bg-card text-foreground shadow-overlay hover:bg-muted" variant="outline" />
     </Conversation>
+  );
+}
+
+/** The member ended the reply, so nothing went wrong. */
+function Stopped({ className }: { className?: string }) {
+  const { t } = useLocale();
+  return <p data-slot="chat-stopped" className={cn("text-2sm text-muted-foreground", className)}>{t("chatStopped")}</p>;
+}
+
+const FAILED = { error: "chatFailed", refused: "chatFailedRefused", payment: "chatFailedPayment", model: "chatFailedModel" } as const satisfies Record<FailedReply["reason"], TranslationKey>;
+
+/** In place of the end of a reply that Waka could not finish. The number is for whoever looks into it. */
+function ReplyFailed({ failure, onAskAgain, className }: { failure: FailedReply; onAskAgain?: () => void; className?: string }) {
+  const { t } = useLocale();
+  return (
+    <div data-slot="chat-reply-failed" className={cn("flex items-start gap-2 text-sm leading-6", className)}>
+      <CircleAlert aria-hidden className="mt-1 size-4 shrink-0 text-destructive" />
+      <div className="min-w-0">
+        <p>{t(FAILED[failure.reason])}</p>
+        {failure.errorId ? <p className="text-xs leading-5 break-all text-muted-foreground">{t("chatErrorId", { id: failure.errorId })}</p> : null}
+        {onAskAgain ? <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onAskAgain}>{t("retry")}</Button> : null}
+      </div>
+    </div>
   );
 }
 
@@ -1480,10 +1578,18 @@ function AssistantText({
   resolvedPrompt,
   optionsGroupLabel,
   onSelectOption,
+  unanswered,
+  onAskAgain,
+  stopped,
   surface,
   at,
 }: {
   at?: string;
+  /** The answer to its card did not arrive. */
+  unanswered: boolean;
+  /** Set on a reply that failed and can be asked for once more. */
+  onAskAgain?: () => void;
+  stopped: boolean;
   surface: "chat" | "goal";
   messageId: string;
   orgId?: string | null;
@@ -1493,6 +1599,7 @@ function AssistantText({
   optionsGroupLabel: string;
   onSelectOption: (option: ChatPromptOption) => void;
 }) {
+  const { t } = useLocale();
   const submission = skillReviewId(text);
   const access = docAccessMessage(text);
   const card = submission || access?.request;
@@ -1506,7 +1613,8 @@ function AssistantText({
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
     : null;
-  const prose = batch ? batch.intro : approvalCard ? approvalCard.intro : markdown;
+  const failure = resolvedPrompt || card || signIn ? null : failedReply(markdown);
+  const prose = batch ? batch.intro : approvalCard ? approvalCard.intro : failure ? failure.body : markdown;
   return (
     <div className={cn("min-w-0 flex-1 text-[15px] text-foreground", surface === "chat" ? "relative pt-0.5 leading-6" : "pt-[3px] leading-7")}>
       {scheduled ? (
@@ -1549,6 +1657,9 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
+      {unanswered ? <p role="alert" className="mt-2 text-2sm text-destructive">{t("chatAnswerError")}</p> : null}
+      {failure ? <ReplyFailed failure={failure} onAskAgain={onAskAgain} className={prose ? "mt-3" : undefined} /> : null}
+      {stopped && !isAnimating ? <Stopped className={prose ? "mt-2" : undefined} /> : null}
       {prose && !isAnimating && !signIn && !resolvedPrompt && !card
         ? surface === "chat" ? <MessageFoot text={prose} at={at} /> : <ChatCopy text={prose} className="mt-1.5 -ml-1.5" />
         : null}

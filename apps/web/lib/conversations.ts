@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import type { Job, JobChange, JobList, JobMatch } from "@waka/protocol/api";
 import { resolveChatMessagePrompt } from "@waka/protocol/web-chat";
+import { failedReply } from "./failed-reply";
 
 /** As the server names a job. This file runs in the browser, so it cannot read the pattern from `@waka/db`; a test compares them. */
 export const CONVERSATION_ID = "^[a-z0-9]{20,40}$";
@@ -20,8 +21,8 @@ export function openChat(query: Pick<URLSearchParams, "get" | "has"> | null): Op
 
 export const chatHref = ({ id, fresh }: OpenChat) => fresh ? id ? `/chat?new=${id}` : "/chat?new" : id ? `/chat?job=${id}` : "/chat";
 
-/** What a row says besides its title: Waka works there, waits for the member, or wrote something they have not read. */
-export type ChatMark = "working" | "asks" | "unread";
+/** What a row says besides its title: Waka works there, waits for the member, could not finish, or wrote something they have not read. */
+export type ChatMark = "working" | "asks" | "failed" | "unread";
 export type ChatRow = { id: string; title: string; at: string; mark: ChatMark | null; pinnedAt: string | null; archivedAt: string | null; job: Job | null };
 /** As the list shows them: what the member pinned, their other ones, and out of the way what they archived. */
 export type ChatGroups = Record<"pinned" | "recent" | "archived", ChatRow[]>;
@@ -55,11 +56,12 @@ const latestFirst = (a: ChatRow, b: ChatRow) => b.at.localeCompare(a.at), lastPi
 /** The rows of one group as it shows them. */
 export const inOrder = (rows: readonly ChatRow[]) => [...rows].sort(rows.every(({ pinnedAt }) => pinnedAt) ? lastPinnedFirst : latestFirst);
 
-/** The conversations with the member's changes, the latest first and the last pinned on top. The one that is open is being read, so it has nothing unread. */
+/** The conversations with the member's changes, the latest first and the last pinned on top. The one that is open is being read, so it says nothing of what is in it. */
 export function chatGroups(jobs: readonly Job[], live: ReadonlyMap<string, LiveChat>, kept: readonly Kept[], open?: string): ChatGroups {
   const listed = jobs.map((job): ChatRow => {
     const here = live.get(job.id);
-    const mark = here?.running || job.state === "working" ? "working" : job.state === "asks" ? "asks" : job.state === "ready" && job.id !== open ? "unread" : null;
+    const seen = job.id === open ? null : job.state === "ready" ? "unread" : job.state === "failed" ? "failed" : null;
+    const mark = here?.running || job.state === "working" ? "working" : job.state === "asks" ? "asks" : seen;
     return { id: job.id, title: job.title, at: here?.at && here.at > job.at ? here.at : job.at, mark, pinnedAt: job.pinnedAt, archivedAt: job.archivedAt, job };
   });
   const known = new Set(listed.map(({ id }) => id));
@@ -107,7 +109,7 @@ export function splitMatch(text: string, words: string): [string, string, string
 }
 
 /** What the button of a closed list tells: that something behind it waits for the member. */
-export const waitingMark = (marks: readonly (ChatMark | null)[]) => marks.includes("asks") ? "asks" : marks.includes("unread") ? "unread" : null;
+export const waitingMark = (marks: readonly (ChatMark | null)[]) => (["asks", "failed", "unread"] as const).find((mark) => marks.includes(mark)) ?? null;
 
 /** How many conversations stay on the page besides those Waka works in or the member has something unsent in. */
 const KEPT = 6;
@@ -141,5 +143,8 @@ export function mainChatMark(history: MainHistory, readUpTo: string): ChatMark |
     id: message.id, role: message.role, text: textOf(message), superseded: (message.metadata as { superseded?: boolean } | undefined)?.superseded,
   }));
   const asks = messages.some((_, index) => resolveChatMessagePrompt({ messages, index, busy: false, waiting: false, promptHistory: {} })?.disabled === false);
-  return asks ? "asks" : lastReplyAt(history) > readUpTo ? "unread" : null;
+  if (asks) return "asks";
+  if (lastReplyAt(history) <= readUpTo) return null;
+  const last = messages.at(-1);
+  return last?.role === "assistant" && failedReply(last.text) ? "failed" : "unread";
 }

@@ -20,13 +20,15 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 /** Where the member did it: the sidebar or its drawer, the sheet beside a narrow sidebar, the bar over the chat, the search or a key. */
 type Surface = "sidebar" | "sheet" | "header" | "search" | "keyboard";
 
-const MARK = { working: "chatMarkWorking", asks: "chatMarkAsks", unread: "chatMarkUnread" } as const satisfies Record<ChatMark, TranslationKey>;
+const MARK = { working: "chatMarkWorking", asks: "chatMarkAsks", failed: "chatMarkFailed", unread: "chatMarkUnread" } as const satisfies Record<ChatMark, TranslationKey>;
 
-/** Waka works there, waits for the member, or wrote something new. The spinner differs in shape, so the dots need no legend. */
+const DOT = { asks: "bg-warning-dot", failed: "bg-destructive", unread: "bg-primary" } as const;
+
+/** Waka works there, waits for the member, could not finish, or wrote something new. The spinner differs in shape, so the dots need no legend. */
 export function Mark({ mark, className }: { mark: ChatMark; className?: string }) {
   const { t } = useLocale();
   if (mark === "working") return <Loader2 role="img" aria-label={t(MARK.working)} className={cn("size-3.5! shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none", className)} />;
-  return <span role="img" aria-label={t(MARK[mark])} className={cn("mx-0.5 size-2 shrink-0 rounded-full", mark === "asks" ? "bg-warning-dot" : "bg-primary", className)} />;
+  return <span role="img" aria-label={t(MARK[mark])} className={cn("mx-0.5 size-2 shrink-0 rounded-full", DOT[mark], className)} />;
 }
 
 /** How the main chat stands: from this page while it is still there, else from the server. */
@@ -331,7 +333,7 @@ export function ChatBar({ menu }: { menu: React.ReactNode }) {
   const waiting = waitingMark([useMainMark(!open?.id), ...[...groups.pinned, ...groups.recent].map(({ mark }) => mark)]);
   const icon = cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-foreground/80 [&_svg]:size-5 [&_svg]:stroke-[1.7]");
   const close = () => setListing(false);
-  const dot = <span role="img" aria-label={waiting ? t(MARK[waiting]) : undefined} className={cn("pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background", waiting === "asks" ? "bg-warning-dot" : "bg-primary")} />;
+  const dot = <span role="img" aria-label={waiting ? t(MARK[waiting]) : undefined} className={cn("pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background", waiting && DOT[waiting])} />;
   return (
     <header ref={bar} className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4">
       {menu ? <><span className="relative flex">{menu}{waiting ? dot : null}</span><WakaMark className="size-6" /></> : (

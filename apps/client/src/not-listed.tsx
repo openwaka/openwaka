@@ -3,9 +3,9 @@ import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import { AskMessage, Colleagues, createAsk } from "./ask-colleague";
-import { Act, Cards, Entry, Modal } from "./places-ui";
+import { Choices, FormPanel, small } from "./places-ui";
 import { api, openLink, teamPath } from "./session";
-import { onOpening, Trouble } from "./ui";
+import { Cta, Field, onOpening, TextButton, Trouble } from "./ui";
 
 const WAYS = ["site", "key", "mcp", "ask"] as const;
 type Way = typeof WAYS[number];
@@ -62,15 +62,15 @@ export function NotListed(props: { open: boolean; may: MayAdd; name?: string; on
   }
 
   return (
-    <Modal
+    <FormPanel
       open={props.open}
       testID="not-listed"
-      width={560}
+      size="wide"
       title={t("tools.not_listed")}
       onClose={props.onClose}
-      foot={<><Act label={t("common.cancel")} onPress={props.onClose} /><Act look="solid" label={label()} disabled={busy() || !ready()} onPress={() => void go()} /></>}
+      foot={<><Cta look="quiet" label={t("common.cancel")} onPress={props.onClose} /><Cta label={label()} busy={busy()} disabled={!ready()} onPress={() => void go()} /></>}
     >
-      <Cards<Way>
+      <Choices<Way>
         two
         label={t("tools.how")}
         disabled={busy()}
@@ -80,9 +80,9 @@ export function NotListed(props: { open: boolean; may: MayAdd; name?: string; on
       />
       <If when={blocked()} else={
         <>
-          <If when={way() !== "site"}><Entry label={t("tools.tool_name")} placeholder={t("tools.name_example")} value={name()} disabled={busy()} onChange={name.set} /></If>
+          <If when={way() !== "site"}><Field label={t("tools.tool_name")} placeholder={t("tools.name_example")} value={name()} disabled={busy()} onChange={name.set} /></If>
           <If when={way() !== "ask"}>
-            <Entry
+            <Field
               label={t(way() === "site" ? "tools.web_address" : way() === "key" ? "tools.api_address" : "tools.address")}
               placeholder={way() === "site" ? t("tools.site_example") : way() === "key" ? "https://api.example.com/v1" : "https://mcp.example.com"}
               value={address()}
@@ -92,10 +92,10 @@ export function NotListed(props: { open: boolean; may: MayAdd; name?: string; on
             />
           </If>
           <If when={way() === "key"}>
-            <Entry secret label={t("connectors.api_key")} value={secret()} disabled={busy()} onChange={secret.set} onSubmit={() => void go()} />
+            <Field secret label={t("connectors.api_key")} value={secret()} disabled={busy()} onChange={secret.set} onSubmit={() => void go()} />
             <View class="flex-row flex-wrap items-center gap-x-1">
-              <Text class="shrink text-[13px] leading-5 text-muted-foreground">{t("tools.key_reads")}</Text>
-              <Act look="link" label={t("connectors.console")} onPress={() => openLink("/connector?tab=mcp")} />
+              <Text class={`shrink text-muted-foreground ${small()}`}>{t("tools.key_reads")}</Text>
+              <TextButton label={t("connectors.console")} onPress={() => openLink("/connector?tab=mcp")} />
             </View>
           </If>
           <If when={way() === "ask"}>
@@ -105,11 +105,11 @@ export function NotListed(props: { open: boolean; may: MayAdd; name?: string; on
             </View>
             <If when={ask.colleague() && name().trim()}><AskMessage ask={ask} /></If>
           </If>
-          <Trouble class="text-sm" text={refused()} />
+          <Trouble text={refused()} />
         </>
       }>
-        {(why) => <Text class="text-pretty text-sm leading-5 text-muted-foreground">{why()}</Text>}
+        {(why) => <Text class={`text-pretty text-muted-foreground ${small()}`}>{why()}</Text>}
       </If>
-    </Modal>
+    </FormPanel>
   );
 }

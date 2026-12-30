@@ -3,10 +3,10 @@ import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { MemberList } from "../../../packages/protocol/src/api";
-import { Act, Box, Modal, Nothing, Search, Skeleton } from "./places-ui";
+import { FormPanel, named, Nothing, roomy, small, WaitingRows } from "./places-ui";
 import { get, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { divided, Face, Icon, panelHeight, wide } from "./ui";
+import { Card, Cta, dense, divided, Face, Icon, panelHeight, SearchField } from "./ui";
 
 type Member = MemberList["members"][number];
 
@@ -42,22 +42,22 @@ export function Colleagues(props: { chosen: string | null; onPick: (member: Memb
   const found = () => members()?.filter(({ user }) => user.name.toLowerCase().includes(query().trim().toLowerCase())) ?? [];
   return (
     <View class="gap-3">
-      <Search testID="colleague-search" label={t("people.search")} value={query()} onChange={query.set} />
-      <If when={members()} else={<If when={failed()} else={<Skeleton rows={3} />}><Nothing text={t("common.load_failed")} onRetry={() => void load()} /></If>}>
+      <SearchField testID="colleague-search" label={t("people.search")} value={query()} onChange={query.set} />
+      <If when={members()} else={<If when={failed()} else={<WaitingRows rows={3} />}><Nothing text={t("common.load_failed")} onRetry={() => void load()} /></If>}>
         <If when={found().length} else={<Nothing text={t(members()?.length ? "people.no_match" : "ask.alone")} />}>
-          <View class={wide() ? "overflow-hidden rounded-xl border border-border" : ""}>
-            <Scroll style={{ maxHeight: wide() ? 340 : panelHeight() * 0.8 }} keyboardShouldPersistTaps="handled">
+          <View class={roomy() ? "overflow-hidden rounded-xl border border-border" : ""}>
+            <Scroll style={{ maxHeight: Math.min(roomy() ? 340 : 1000, panelHeight() * 0.8) }} keyboardShouldPersistTaps="handled">
               <Each of={found()} key={(member) => member.id}>
                 {(member, index) => (
                   <Button
                     accessibilityState={{ selected: props.chosen === member().id }}
                     onPress={() => props.onPick(member())}
-                    class={`flex-row items-center active:bg-muted hover:bg-muted/60 ${wide() ? `min-h-[60px] gap-3.5 px-4 py-2 ${divided(index())}` : "min-h-[52px] gap-3 rounded-xl px-2"}`}
+                    class={`flex-row items-center active:bg-muted hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-link ${roomy() ? `min-h-[60px] gap-3.5 px-4 py-2 ${divided(index())}` : "min-h-[52px] gap-3 rounded-xl px-2"}`}
                   >
-                    <Face round={wide()} name={member().user.name} image={member().user.image} size={wide() ? 28 : 32} />
+                    <Face round={roomy()} name={member().user.name} image={member().user.image} size={dense() ? 28 : 32} />
                     <View class="min-w-0 shrink flex-1">
-                      <Text class={`truncate font-medium text-foreground ${wide() ? "text-sm leading-5" : "text-base"}`}>{member().user.name}</Text>
-                      <If when={wide()}><Text class="text-[13px] leading-5 text-muted-foreground">{t(member().role === "admin" ? "people.admin" : "people.member")}</Text></If>
+                      <Text class={`truncate text-foreground ${roomy() ? named() : "text-base font-medium"}`}>{member().user.name}</Text>
+                      <If when={roomy()}><Text class={`text-muted-foreground ${small()}`}>{t(member().role === "admin" ? "people.admin" : "people.member")}</Text></If>
                     </View>
                     <If when={props.chosen === member().id}><Icon name="check" size={16} class="tint-link" /></If>
                   </Button>
@@ -85,11 +85,11 @@ export type Ask = ReturnType<typeof createAsk>;
 
 /** What the chosen colleague gets to read. */
 export const AskMessage = (props: { ask: Ask }) => (
-  <Box class="gap-1 px-4 py-3">
-    <Text class="text-[13px] leading-5 text-muted-foreground">{t("ask.message_for", { name: props.ask.colleague()?.user.name ?? "" })}</Text>
-    <Text class="select-text text-sm leading-5 text-foreground">{props.ask.text()}</Text>
-    <Text class="select-text text-sm leading-5 text-link">{props.ask.link()}</Text>
-  </Box>
+  <Card class="gap-1 px-4 py-3">
+    <Text class={`text-muted-foreground ${small()}`}>{t("ask.message_for", { name: props.ask.colleague()?.user.name ?? "" })}</Text>
+    <Text class={`select-text text-pretty text-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{props.ask.text()}</Text>
+    <Text class={`select-text text-link ${small()}`}>{props.ask.link()}</Text>
+  </Card>
 );
 
 /** Asks whoever runs a service to connect it: first who, and then what to send them. */
@@ -97,7 +97,7 @@ export function AskPanel(props: { open: boolean; service: string; name: string; 
   const ask = createAsk(() => props.name, () => `/connector/${props.service}`, () => props.onAsked());
   const close = () => { ask.pick(null); props.onClose(); };
   return (
-    <Modal
+    <FormPanel
       open={props.open}
       testID="ask-colleague"
       title={t("ask.who", { tool: props.name })}
@@ -105,12 +105,12 @@ export function AskPanel(props: { open: boolean; service: string; name: string; 
       onClose={close}
       foot={
         <If when={ask.colleague()}>
-          <Act label={t("common.back")} onPress={() => ask.pick(null)} />
-          <Act look="solid" label={t(ask.copied() ? "common.copied" : "slack.copy_message")} onPress={ask.copy} />
+          <Cta look="quiet" label={t("common.back")} onPress={() => ask.pick(null)} />
+          <Cta label={t(ask.copied() ? "common.copied" : "slack.copy_message")} onPress={ask.copy} />
         </If>
       }
     >
       <If when={ask.colleague()} else={<Colleagues chosen={null} onPick={ask.pick} />}><AskMessage ask={ask} /></If>
-    </Modal>
+    </FormPanel>
   );
 }

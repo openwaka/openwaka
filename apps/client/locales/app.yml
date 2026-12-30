@@ -1548,6 +1548,12 @@ people.remind_all:
   pt-BR: "Lembrar todas"
   de: "Alle erinnern"
 
+people.now_invited:
+  en: "Invited %{people}"
+  zh: "已邀请%{people}"
+  pt-BR: "Convite enviado para %{people}"
+  de: "%{people} eingeladen"
+
 slack.connect:
   en: "Connect Slack"
   zh: "连接 Slack"
@@ -3407,6 +3413,12 @@ places.yesterday:
   zh: "昨天"
   pt-BR: "ontem"
   de: "gestern"
+
+places.show_more:
+  en: "Show more"
+  zh: "显示更多"
+  pt-BR: "Mostrar mais"
+  de: "Mehr anzeigen"
 
 ask.who:
   en: "Who runs %{tool}?"

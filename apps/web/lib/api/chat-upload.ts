@@ -11,7 +11,7 @@ const LEGACY_CHAT_UPLOAD_PARTS_DIR = "chat-upload-parts/";
 /** At most one open multi-part upload per attachment allowed in a single web chat message. */
 const CHAT_UPLOAD_MAX_OPEN_UPLOADS = CHAT_UPLOAD_MAX_FILES;
 /** Incomplete multi-part uploads older than 30 minutes are swept automatically. */
-const CHAT_UPLOAD_PART_TTL_MS = 30 * 60 * 1000;
+export const CHAT_UPLOAD_PART_TTL_MS = 30 * 60 * 1000;
 /** Parts read at once when the last one assembles the file. */
 const CHAT_UPLOAD_PART_READS = 4;
 const TOO_LARGE = `The file is larger than ${CHAT_UPLOAD_MAX_BYTES / 1024 / 1024} MB.`;

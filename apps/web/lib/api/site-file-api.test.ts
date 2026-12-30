@@ -137,3 +137,15 @@ test("Site uploads enforce actual bytes, signed scope and expiry, order, quota a
   assert.ok(!keys.some(k => k.includes("/site-parts/")));
   assert.equal(keys.filter(k => k.includes("/site-files/")).length, 2);
 });
+
+test("interrupted Site uploads stop counting against a person after half an hour", async t => {
+  const { call } = await fixture(t);
+  const chunk = Buffer.alloc(PART_BYTES);
+  const start = async (who = client) => (await call({ ...who, upload: descriptor(PART_BYTES + 1) }, chunk)).status;
+  for (let i = 0; i < 10; i++) assert.equal(await start(), 200);
+  assert.equal(await start(), 429);
+  assert.equal(await start(other), 200);
+  const later = Date.now() + 31 * 60_000;
+  t.mock.method(Date, "now", () => later);
+  assert.equal(await start(), 200);
+});

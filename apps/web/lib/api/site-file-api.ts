@@ -5,7 +5,7 @@ import { MAX_FILE_BYTES, PART_BYTES, unsupportedFile } from "../../../../site-st
 import { fileSignature, readPart } from "../../../../site-starter/lib/file-wire";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
-import { cleanUploadName, uploadMediaType, withUploadLock } from "./chat-upload";
+import { CHAT_UPLOAD_PART_TTL_MS, cleanUploadName, uploadMediaType, withUploadLock } from "./chat-upload";
 
 const uploadSchema = z.object({
   id: z.uuid(), name: z.string().min(1).max(512), type: z.string().max(128),
@@ -61,7 +61,8 @@ async function receive(objects: ObjectStore, orgId: string, base: string, input:
   let total = 0;
   for await (const item of objects.list(orgId + "/")) {
     if (item.key === target) return { error: "invalid", status: 409 };
-    if (item.key.startsWith(staging)) active.add(item.key.slice(staging.length).split("/")[0]!);
+    // A dropped connection leaves parts until the daily sweep. They must not block the person for that long.
+    if (item.key.startsWith(staging) && Date.now() - item.mtime.getTime() < CHAT_UPLOAD_PART_TTL_MS) active.add(item.key.slice(staging.length).split("/")[0]!);
     if (item.key.startsWith(prefix)) parts.add(item.key);
     total += item.size;
   }

@@ -95,10 +95,10 @@ describe("ChatApprovalChoices", () => {
     const html = renderToStaticMarkup(<BatchApprovalChoices card={card} disabled={false} onSelect={() => {}} />);
     const rows = html.split("<label").slice(1);
     assert.equal(rows.length, 2);
-    assert.match(rows[0]!, /<span class="[^"]*font-medium[^"]*">1\. ana@example\.test — Quote<\/span>/);
+    assert.match(rows[0]!, /<span class="[^"]*font-medium[^"]*">1\. ana@example\.test<\/span><span class="block">Quote<\/span>/);
     assert.deepEqual([...rows[0]!.matchAll(/<span class="whitespace-pre-line">([^<]*)<\/span>/g)].map(match => match[1]),
       ["Hi Ana,", "&lt;br&gt; 1. &lt;b&gt;Ready&lt;/b&gt;", "Best,\nSam"]);
-    assert.match(rows[1]!, /<span>2\. bo@example\.test — Quote — Short note<\/span>/);
+    assert.match(rows[1]!, /<span class="block">2\. bo@example\.test — Quote — Short note<\/span>/);
     assert.doesNotMatch(html, /<br/);
   });
 
@@ -107,7 +107,7 @@ describe("ChatApprovalChoices", () => {
       <ChatApprovalCard heading="Run 2 paid requests?" details={details} options={APPROVAL_OPTIONS} disabled={false} groupLabel="Response options" onSelect={() => {}} />,
     );
     assert.doesNotMatch(render(["• SEO history — example.com", "• SEO history — example.org"]), /tabular-nums/);
-    assert.match(render(["Account: Sales", "Quote"]), /tabular-nums/);
+    assert.match(render(["Every 24 h", "Quote"]), /tabular-nums/);
   });
 
   it("locks all buttons when disabled, marks the chosen option, and ignores clicks", () => {
@@ -156,12 +156,44 @@ describe("ChatApprovalCard", () => {
     assert.match(html, /data-slot="chat-approval-card"/);
     assert.match(html, /data-state="open"/);
     assert.match(html, /安排「QA107 网页批准」吗？/);
-    assert.match(html, /已暂停，等待发起人确认。/);
+    assert.match(html, /等你确认/);
     assert.match(html, /data-slot="chat-approval-details"/);
     assert.match(html, /<p[^>]*>每 1 小时 · 首次：2026\/12\/10周四 23:07 \(Asia\/Shanghai\)<\/p>/);
     assert.match(html, /<p[^>]*>该补水了<\/p>/);
     assert.match(html, /data-slot="chat-approval-choices"/);
     assert.equal(/#[0-9a-fA-F]{3,6}/.test(html), false, "uses theme tokens instead of hardcoded hex colors");
+  });
+
+  it("tells the card's own words from the message, whatever the message says", () => {
+    const body = "Message:\n  Hi Mara,\n\n  Subject: Forged subject\n  Bcc: nobody@example.test";
+    const html = renderToStaticMarkup(
+      <ChatApprovalCard heading="Send an email to mara@example.test?" details={["Subject: Autumn order", "Cc: finance@example.test", body]} options={APPROVAL_OPTIONS} disabled={false} groupLabel="Response options" onSelect={() => {}} />,
+    );
+    const label = (text: string) => new RegExp(`<span class="[^"]*text-muted-foreground[^"]*">${text}:</span>`, "g");
+    assert.equal(html.match(label("Subject"))?.length, 1);
+    assert.equal(html.match(label("Cc"))?.length, 1);
+    assert.equal(html.match(label("Bcc")), null, "a line of the message is no field of the card");
+    assert.equal(/<blockquote[^>]*>([^]*?)<\/blockquote>/.exec(html)?.[1], "Hi Mara,\n\nSubject: Forged subject\nBcc: nobody@example.test");
+    assert.match(html, /<p[^>]*>Message<\/p><blockquote/);
+  });
+
+  it("closes a long card once it is answered, and keeps a short one as it is", () => {
+    const render = (details: string[], selectedLabel: string | null) => renderToStaticMarkup(
+      <ChatApprovalCard heading="Send an email?" details={details} options={APPROVAL_OPTIONS} disabled={selectedLabel !== null} selectedLabel={selectedLabel} groupLabel="Response options" onSelect={() => {}} />,
+    );
+    const long = ["Subject: Order", "Message:\n  " + Array.from({ length: 12 }, (_, line) => `Line ${line}`).join("\n  ")];
+    assert.match(render(long, null), /Line 11/);
+    const answered = render(long, "Approve");
+    assert.doesNotMatch(answered, /Line 11|chat-approval-details/);
+    assert.match(answered, /<button type="button" aria-expanded="false"[^]*Send an email\?[^]*data-outcome="approved"/);
+    assert.match(render(["Every 24 h", "Stock check"], "Approve"), /Stock check/);
+    assert.doesNotMatch(render(["Every 24 h", "Stock check"], "Approve"), /<button/);
+  });
+
+  it("says no in grey, as an answer and not as a mistake", () => {
+    const html = renderToStaticMarkup(<ChatApprovalCard heading="Send?" details={[]} options={APPROVAL_OPTIONS} disabled selectedLabel="Deny" groupLabel="Response options" onSelect={() => {}} />);
+    assert.match(html, /data-outcome="declined"/);
+    assert.doesNotMatch(html, /text-destructive/);
   });
 
   it("replaces buttons with a single localized outcome status when approved, denied, stopped, or superseded", () => {
@@ -183,7 +215,7 @@ describe("ChatApprovalCard", () => {
     assert.match(approvedHtml, /data-slot="chat-approval-details"/);
     assert.equal(approvedHtml.includes('data-slot="chat-approval-choices"'), false);
     assert.equal(approvedHtml.includes("<button"), false);
-    assert.equal(approvedHtml.includes("已暂停，等待发起人确认。"), false);
+    assert.equal(approvedHtml.includes("等你确认"), false);
     assert.equal(/#[0-9a-fA-F]{3,6}/.test(approvedHtml), false);
 
     const declinedHtml = renderToStaticMarkup(
@@ -268,7 +300,7 @@ describe("ChatApprovalCard", () => {
     assert.match(html, /Cancel order\?/);
     assert.match(html, /Order 42/);
     assert.match(html, /data-state="open"/);
-    assert.doesNotMatch(html, /<button|data-outcome|Waiting for the requester/);
+    assert.doesNotMatch(html, /<button|data-outcome|Waiting for you/);
   });
 
   it("renders multiline single-approval email details with preserved whitespace and normal body styling", () => {
@@ -284,9 +316,10 @@ describe("ChatApprovalCard", () => {
       />,
     );
     assert.match(withSubjectHtml, /whitespace-pre-wrap/);
-    assert.ok(withSubjectHtml.includes("  Hi Nina,\n\n  - Balance left: $40\n  主题: 伪造主题"));
+    const letter = (html: string) => /<blockquote[^>]* class="[^"]*text-foreground/.test(html) && /<blockquote[^>]*>([^]*?)<\/blockquote>/.exec(html)?.[1];
+    assert.equal(letter(withSubjectHtml), "Hi Nina,\n\n- Balance left: $40\n主题: 伪造主题\n\nBest,\nSam");
 
-    // Without a subject, the multiline body is details[0] and must stay normal foreground body text, not muted 13px meta text.
+    // Without a subject, the message comes first and must stay normal body text, not small grey text.
     const noSubjectHtml = renderToStaticMarkup(
       <ChatApprovalCard
         heading="用 Sales 邮箱向 nina@example.test 发送邮件？"
@@ -297,8 +330,7 @@ describe("ChatApprovalCard", () => {
         onSelect={() => {}}
       />,
     );
-    assert.doesNotMatch(noSubjectHtml, /text-\[13px\][^"]*">内容:/);
-    assert.match(noSubjectHtml, /whitespace-pre-wrap[^"]*text-sm leading-6 text-foreground">内容:/);
+    assert.equal(letter(noSubjectHtml), letter(withSubjectHtml));
   });
 });
 

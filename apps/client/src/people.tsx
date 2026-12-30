@@ -10,7 +10,7 @@ import { edge, inset, roomy } from "./places-ui";
 import { Logo } from "./services";
 import { api, get, isAdmin, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, createPull, Cta, dense, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
 
 /** One request writes to at most this many people. */
 const AT_ONCE = 100;
@@ -223,7 +223,7 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
           <View class="mb-5 flex-row items-center gap-3 rounded-[20px] bg-pale/60 p-3.5 pr-4">
             <Mark size={40} />
             <View class="shrink flex-1">
-              <Text class="text-base font-semibold leading-[22px] text-foreground">{t("people.joined", { count: joined().length, all: invited() })}</Text>
+              <Text class="text-base font-semibold leading-[22px] text-foreground">{t("people.came", { count: joined().length, all: invited() })}</Text>
               <Text class="text-sm leading-5 text-muted-foreground">{namesText(joined(), 3)}</Text>
             </View>
             <Icon name="check" size={20} class="tint-success" />
@@ -285,10 +285,14 @@ function Group(props: { color: string; title: string; people: Person[]; first?: 
         <Button expanded={open()} onPress={() => open.update((now) => !now)} class="min-h-[60px] flex-1 flex-row items-center gap-3 px-4 py-2 active:bg-muted hover:bg-muted/60">
           <View class={`h-3.5 w-3.5 rounded-[5px] ${props.color}`} />
           <View class="shrink flex-1">
-            <Text class="text-base font-semibold leading-[22px] text-foreground">{props.title}<Text class="font-normal text-muted-foreground">{`  ${props.people.length}`}</Text></Text>
+            {/* What opens belongs to the title. At the end of the row it would stand against the button. */}
+            <View class="flex-row items-center gap-1.5">
+              <Text class="shrink text-base font-semibold leading-[22px] text-foreground">{props.title}</Text>
+              <Text class="text-base leading-[22px] text-muted-foreground">{String(props.people.length)}</Text>
+              <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
+            </View>
             <Text class="text-sm leading-5 text-muted-foreground">{namesText(props.people)}</Text>
           </View>
-          <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
         </Button>
         {props.action}
       </View>
@@ -351,8 +355,9 @@ function PhoneTeam(props: { back?: Back | null; people: People; onInvite: () => 
     else failed.set(t("common.load_failed"));
   }
   void people.load();
+  const pull = createPull(people.load, () => people.failed() && Boolean(people.members()));
   return (
-    <Page testID="team" narrow back={props.back} title={t("team.yours")}>
+    <Page testID="team" narrow back={props.back} title={t("team.yours")} pull={pull}>
       <If when={people.members()} else={<If when={people.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void people.load()} /></If>}>
         <Card class="mt-5">
           <View class="gap-3 px-4 pb-4 pt-3.5">

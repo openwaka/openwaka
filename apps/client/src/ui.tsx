@@ -125,13 +125,13 @@ export function Tile(props: { size: number; class?: string; children: JSX.Elemen
   );
 }
 
-/** The colors that tell people without a picture apart on a computer. White is easy to read on each. */
+/** The colors that tell people without a picture apart. White is easy to read on each. */
 const PEOPLE = ["#1e6f41", "#c2410c", "#3d3d3d", "#0f7a53", "#1f6fa8", "#895300"];
 const colorOf = (name: string) => PEOPLE[Array.from(name).reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 9973, 7) % PEOPLE.length];
 
 /**
- * A person's picture or initials. The initials fill it, so they keep their size when the person reads larger text. A computer shows
- * everyone as a circle with one letter, in a color of their own.
+ * A person's picture or initials. The initials fill it, so they keep their size when the person reads larger text. Circles have a color
+ * of their own for everyone. A computer has only these, with one letter.
  */
 export function Face(props: { name: string; image?: string | null; size: number; round?: boolean; class?: string }) {
   const round = () => props.round || dense();
@@ -143,8 +143,8 @@ export function Face(props: { name: string; image?: string | null; size: number;
       class={props.class}
       style={{ width: props.size, height: props.size, borderRadius: round() ? props.size / 2 : props.size * 0.29, overflow: "hidden" }}
       fallback={dense() ? <Text class={`${letters()} text-white`}>{(Array.from(props.name.trim())[0] ?? "?").toLocaleUpperCase()}</Text> : undefined}
-      fallbackStyle={dense() ? { backgroundColor: colorOf(props.name) } : undefined}
-      fallbackClass={`items-center justify-center ${letters()} ${dense() ? "" : props.round ? "bg-[#b9592a] text-white" : "bg-pale text-foreground"}`}
+      fallbackStyle={round() ? { backgroundColor: colorOf(props.name) } : undefined}
+      fallbackClass={`items-center justify-center ${letters()} ${dense() ? "" : round() ? "text-white" : "bg-pale text-foreground"}`}
     />
   );
 }
@@ -182,6 +182,9 @@ export function Cta(props: { label: string; onPress: () => void; look?: keyof ty
   );
 }
 
+/** The least height of what a finger presses, as each system asks for it. */
+const finger = () => android() ? "min-h-12" : "min-h-11";
+
 /** A small action of a row. `solid` marks the one a row is waiting for; `about` names that row to a screen reader. */
 export function Chip(props: { label: string; about?: string; onPress: () => void; solid?: boolean; disabled?: boolean; busy?: boolean }) {
   const look = () => props.solid ? LOOKS.solid : dense() ? LOOKS.quiet : LOOKS.pale;
@@ -193,7 +196,7 @@ export function Chip(props: { label: string; about?: string; onPress: () => void
       disabled={props.disabled}
       loading={props.busy}
       onPress={() => props.onPress()}
-      class={`${look().class} ${dense() ? "" : "h-auto min-h-11 max-w-full rounded-[14px] py-1.5"}`}
+      class={`${look().class} ${dense() ? "" : `h-auto ${finger()} max-w-full rounded-[14px] py-1.5`}`}
       labelClass={`${look().label} ${dense() ? "" : "shrink whitespace-normal text-center text-[15px] font-semibold"}`}
     >
       {props.label}
@@ -210,7 +213,7 @@ export function TextButton(props: { label: string; about?: string; onPress: () =
       accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
-      hitSlop={dense() ? undefined : 12}
+      hitSlop={dense() ? undefined : android() ? 14 : 12}
       class="h-auto px-0"
       labelClass={dense() ? "text-[13px]" : "text-[15px] font-semibold"}
     >
@@ -238,7 +241,7 @@ export function IconButton(props: { testID?: string; icon: IconName; label: stri
       tooltip={platform.desktop ? <Tooltip>{props.label}<If when={props.keys}>{(keys) => <Kbd>{keymap.label(keys())}</Kbd>}</If></Tooltip> : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
-      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}
+      class={`${dense() ? "h-8 w-8" : android() ? "h-12 w-12 rounded-full" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}
     >
       <Icon name={props.icon} size={props.size ? dense() ? Math.min(props.size, 18) : props.size : dense() ? 18 : 22} class={props.tint ?? "tint-foreground"} />
     </Button>
@@ -256,7 +259,7 @@ export function RoundBack(props: { onPress: () => void }) {
 }
 
 /** The box of a menu that opens at its button, and one of its rows. */
-export const menuBox = () => dense() ? "min-w-48 rounded-lg border border-border bg-popover p-1 shadow-lg shadow-black/10" : android() ? "min-w-[230px] rounded-lg bg-card py-2.5 shadow-lg shadow-black/25" : "min-w-60 rounded-[24px] border border-border bg-card p-2 shadow-xl shadow-black/15";
+export const menuBox = () => dense() ? "min-w-48 rounded-lg border border-border bg-popover p-1 shadow-lg shadow-black/10" : android() ? "min-w-[230px] rounded-lg bg-popover py-2.5 shadow-lg shadow-black/25" : "min-w-60 rounded-[24px] border border-border bg-popover p-2 shadow-xl shadow-black/15";
 export const menuRow = () => `flex-row items-center focus:bg-muted active:bg-muted ${dense() ? "min-h-8 gap-2 rounded-sm px-2" : `min-h-12 gap-3 px-3 ${android() ? "" : "rounded-2xl"}`}`;
 
 /** A row that opens something: a title, what it is about, and the way in. */
@@ -423,7 +426,7 @@ export type Back = { label: string; onPress: () => void };
 
 export function BackLink(props: { back: Back }) {
   return (
-    <Press accessibilityLabel={props.back.label} onPress={() => props.back.onPress()} class={`shrink flex-row items-center self-start rounded-md active:opacity-60 ${dense() ? "min-h-8 gap-1.5 pr-1" : `min-h-11 min-w-11 gap-1 pr-2 ${android() ? "pl-1" : "pl-0.5"}`} ${FOCUS}`}>
+    <Press accessibilityLabel={props.back.label} onPress={() => props.back.onPress()} class={`shrink flex-row items-center self-start rounded-md active:opacity-60 ${dense() ? "min-h-8 gap-1.5 pr-1" : `gap-1 pr-2 ${android() ? "min-h-12 min-w-12 pl-1" : "min-h-11 min-w-11 pl-0.5"}`} ${FOCUS}`}>
       <If when={android() || dense()} else={<Icon name="chevronLeft" size={22} class="tint-link" />}><Icon name="arrowLeft" size={dense() ? 16 : 24} class={dense() ? "tint-muted-foreground" : "tint-foreground"} /></If>
       <If when={!android()}><Text class={dense() ? "shrink text-sm text-muted-foreground hover:text-foreground" : "shrink text-base text-link"}>{props.back.label}</Text></If>
     </Press>
@@ -508,7 +511,7 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
         <If when={!android()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class={dense() ? "" : "bg-muted hover:bg-accent active:bg-accent"} tint={dense() ? "tint-muted-foreground" : undefined} /></If>
       </View>
       <If when={android()}>
-        <Press accessibilityLabel={t("common.close")} onPress={props.onClose} class="absolute top-0 h-[30px] w-16 items-center justify-center self-center"><View class="h-1 w-8 rounded-full bg-muted-foreground/40" /></Press>
+        <Press accessibilityLabel={t("common.close")} onPress={props.onClose} hitSlop={{ bottom: 18 }} class="absolute top-0 h-[30px] w-16 items-center justify-center self-center"><View class="h-1 w-8 rounded-full bg-muted-foreground/40" /></Press>
       </If>
       {props.children}
     </View>

@@ -9,7 +9,7 @@ import type { ConnectorsState } from "./connectors";
 import { peopleText, type People } from "./people";
 import { get, isAdmin, language, me, myTeam, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { Card, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
+import { Card, dense, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
 
 /** Where a teammate connects a tool. */
 const TOOLS_PAGE = "/connector";
@@ -123,7 +123,7 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
 export type Setup = ReturnType<typeof createSetup>;
 
 /** How many of the team Waka has written to, or could. */
-const invitedText = (setup: Setup) => setup.joined() ? t("people.joined", { count: setup.joined(), all: setup.joined() + setup.invited() }) : setup.invited() ? t("setup.invited", { count: setup.invited() }) : setup.fresh() ? t("setup.in_slack", { people: peopleText(setup.fresh()) }) : undefined;
+const invitedText = (setup: Setup) => setup.joined() ? t("people.came", { count: setup.joined(), all: setup.joined() + setup.invited() }) : setup.invited() ? t("setup.invited", { count: setup.invited() }) : setup.fresh() ? t("setup.in_slack", { people: peopleText(setup.fresh()) }) : undefined;
 
 /** One step: what to do and what it brings the team, or that it is done. */
 function Step(props: { icon: IconName; title: string; detail?: string; credits?: string | null; onPress?: () => void }) {
@@ -139,6 +139,7 @@ function Step(props: { icon: IconName; title: string; detail?: string; credits?:
           <Text maxFontSizeMultiplier={1.2} accessibilityLabel={t("setup.credits", { credits: credits() })} class="overflow-hidden rounded-full bg-primary text-center font-semibold text-primary-foreground px-3 text-[15px] leading-[26px]">{`+${credits()}`}</Text>
         )}
       </If>
+      <If when={props.onPress && !dense()}><Icon name="chevronRight" size={18} class="tint-muted-foreground" /></If>
     </>
   );
   const look = () => `flex-row items-center border-t border-border min-h-[66px] gap-3.5 px-4 py-2.5`;

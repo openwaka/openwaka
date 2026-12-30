@@ -174,7 +174,7 @@ function TeamSection(props: { jobs: Job[]; row: (job: () => Job) => JSX.Element;
         </If>
         <If when={invited() && !joined()}><Line tile={tile("send")} title={t("people.sent", { people: peopleText(invited()) })} about={t("people.nobody_joined")} onPress={props.onTeam} /></If>
         <If when={fresh()}>
-          <Line link tile={tile("userPlus")} title={invited() + joined() ? moreText(fresh()) : t("people.first")} about={joined() ? t("people.joined", { count: joined(), all: joined() + invited() }) : undefined} onPress={props.onInvite} />
+          <Line link tile={tile("userPlus")} title={invited() + joined() ? moreText(fresh()) : t("people.first")} about={joined() ? t("people.came", { count: joined(), all: joined() + invited() }) : undefined} onPress={props.onInvite} />
         </If>
       </Section>
     </If>

@@ -1,4 +1,4 @@
-import { db, scheduleFromColumns, tables } from "@waka/db";
+import { db, scheduleFromColumns } from "@waka/db";
 import { assertLockedReminderUpdateAllowed } from "@waka/db/reminder-management";
 import { nextSlotAfter, weeklySlot } from "@waka/db/reminder-schedule";
 

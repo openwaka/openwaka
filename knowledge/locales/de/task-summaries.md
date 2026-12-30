@@ -1,0 +1,25 @@
+---
+id: task-summaries
+title: Wöchentliche Übersicht der Automatisierungen
+summary: Aufgaben mit Handlungsbedarf prüfen, ändern oder pausieren.
+---
+
+## Überblick
+
+Alle sieben Tage wird auf wiederholte Zustellfehler, hohen Verbrauch und fehlende Reaktionen geprüft. Nur bei Handlungsbedarf erhalten Sie pro Team eine private Übersicht mit Ausführungen, Zustellungen, Fehlern, Credits und Tipps für bis zu fünf Aufgaben.
+
+## Verfügbarkeit und Voraussetzungen
+
+Dies gilt für Ihre aktiven [wiederkehrenden Automatisierungen](scheduled-tasks.md), ausgenommen Ziele. Die Prüfung ist kostenlos. KI-Tipps kosten bis zu 16 Team-Credits je Übersicht. Fehlen Credits oder ist die KI nicht verfügbar, greifen kostenlose Regeln.
+
+## Verwendung
+
+In einer Slack-Direktnachricht können Sie den angebotenen Wochentermin wählen, pausieren oder 90 Tage lang keine weiteren Hinweise zur Aufgabe erhalten. Andere Nachrichten verlinken die Aufgaben. Schalten Sie die Übersicht im Konto oder im privaten Chat aus. Die Aufgaben laufen weiter.
+
+## Grenzen
+
+Nach fünf zugestellten Berichten mit Werkzeugnutzung und mindestens sieben Tagen ohne Reaktion kann ein Hinweis erscheinen. Bleibt er sieben Tage unbeantwortet, läuft die Aufgabe bis zur nächsten Reaktion nur wöchentlich. Das gilt nicht für WhatsApp und Teams-Gruppenchats. Ein selbst gewählter Wochentermin bleibt bestehen.
+
+## Häufige Irrtümer
+
+Nach fünf Fehlern in Folge wegen eines ungültigen Ziels oder entzogener Rechte pausiert die Aufgabe erst nach zwei zugestellten Hinweisen und zwei Wochen ohne Reaktion. Störungen und fehlende Credits zählen nicht. Verlässt der Ersteller das Team, enden persönliche Aufgaben ohne Mitteilung. Admins können pausierte Teamaufgaben bei Bedarf neu anlegen.

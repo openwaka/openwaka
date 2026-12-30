@@ -174,6 +174,15 @@ The separate [preview component](../apps/web/components/skill-import-preview.tsx
 The page's data hooks are [use-skills.ts](../apps/web/lib/use-skills.ts) and [skill-upload-source.ts](../apps/web/lib/skill-upload-source.ts); the file viewers are in [skill-viewers.tsx](../apps/web/components/skill-viewers.tsx).
 
 
+## Plugin package preview
+
+The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. This stage adds no console entry. It does not install anything, execute scripts, or open connections.
+
+- Send a multipart `zip` (up to 4 MB) or `github` URL. The response distinguishes plugins, individual skills for the existing importer, and empty sources. For a large collection, request the next page with the returned `next` offset as `offset` and the same ZIP or the returned `github` and `commit`. The commit also pins future confirmation.
+- Each directory with a manifest is a separate package, limited to 100 files, 1 MB per file and 5 MB in total. Shared references belong to the package. A nested package owns its own files. One invalid package does not hide other previews.
+- Validate the standard [manifest](https://agent-plugins.org/plugin-authors/manifest) locally for 1.0.0 and 1.1.0. A root manifest takes priority even when invalid. Use the alternate dot-directory layout only when there is no standard manifest. Ignore and report unknown top-level metadata.
+- Show direct child skills, script paths, and remote service names and domains. Keep invalid components separate and identify unsupported hooks and local programs. No server headers, full connection URLs or raw file bodies are returned.
+
 ## Waka-provided skills
 
 Repository packages under `skills/<name>/` are bundled into the Web and agent deployments. Members can browse and export the original package. Admins can copy it to a new team skill or toggle it for their organization, on the page or [in chat](agent.md#settings-from-chat). A valid, enabled team package with the same name takes precedence. Disabling or deleting it reveals the enabled managed version. The original remains available to browse and export.

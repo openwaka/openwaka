@@ -1,0 +1,185 @@
+import { normalizeMcpHeaders, validateMcpUrl } from "@waka/connector-client/mcp";
+import { isDeepStrictEqual } from "node:util";
+import sharp from "sharp";
+import { z } from "zod";
+
+import { normalizeUploadPath, readSkillUpload, SKILL_UPLOAD_LIMITS, type UploadFile } from "./skill-upload";
+
+const alternate = ".claude-plugin/plugin.json";
+const schemas = "https://agent-plugins.org/schemas/";
+const versions = ["1.0.0", "1.1.0"];
+const object = z.record(z.string(), z.unknown());
+const extensions = z.record(z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i), object);
+const text = z.string().optional();
+const metadata = z.object({
+  name: z.string().regex(/^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/),
+  version: text, description: text, homepage: text, repository: text, license: text,
+  author: z.strictObject({ name: text, email: text, url: text }).optional(),
+  keywords: z.array(z.string()).optional(),
+});
+const portable = metadata.extend({ $schema: z.string(), extensions: extensions.optional() });
+const current = portable.extend({ displayName: text, privacyPolicyUrl: text, termsOfServiceUrl: text });
+const legacy = metadata.extend({ $schema: text, mcpServers: z.unknown().optional(), hooks: z.unknown().optional() });
+
+type FileMap = Map<string, UploadFile>;
+type Issue = { name: string; reason: string };
+type Connection = { name: string; domain: string };
+
+async function document(file: UploadFile) {
+  try {
+    return object.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await file.read())));
+  } catch {
+    throw new Error("Cannot read " + file.path + " as a JSON object.");
+  }
+}
+
+async function manifest(files: FileMap) {
+  const standard = files.get("plugin.json");
+  const manifestFile = standard ?? files.get(alternate);
+  if (!manifestFile) throw new Error("Missing plugin manifest.");
+  const raw = await document(manifestFile);
+  const spec = standard && versions.find(v => raw.$schema === schemas + v + "/plugin.schema.json");
+  if (standard && !spec) throw new Error("Missing or unsupported plugin.json $schema.");
+  const schema = !standard ? legacy : spec === "1.1.0" ? current : portable;
+  const result = schema.safeParse(raw);
+  if (!result.success) throw new Error("Invalid plugin field: " + result.error.issues[0].path.join("."));
+  const ignored = Object.keys(raw).filter(key => !Object.hasOwn(schema.shape, key));
+  const { name, author, version, description, license } = result.data;
+  const displayName = "displayName" in result.data ? result.data.displayName : undefined;
+  return { spec, raw, info: { name, author: author?.name, version, description, displayName, license, ignored } };
+}
+
+// Preview describes endpoints. It never returns server configuration, sends headers or contacts the server.
+async function services(files: FileMap, spec: string | undefined, raw: Record<string, unknown>, skipped: Issue[]) {
+  const connections = new Map<string, Connection>();
+  const declarations = new Map<string, unknown>();
+  const config = files.get(spec ? "mcp.json" : ".mcp.json");
+  const remote = z.strictObject({
+    type: z.literal(spec ? "streamable-http" : "http"),
+    url: z.string(), headers: z.record(z.string(), z.string()).optional(),
+    ...(spec === "1.1.0" ? { extensions: extensions.optional() } : {}),
+  });
+  function add(value: unknown) {
+    const list = object.safeParse(value);
+    if (!list.success) throw new Error("Invalid server list");
+    for (const [name, server] of Object.entries(list.data)) {
+      const data = object.safeParse(server).data;
+      const reason = data?.type === "stdio" || data?.command ? "local_program" : data?.type === "sse" ? "unsupported_transport" : undefined;
+      if (reason) {
+        skipped.push({ name, reason });
+        continue;
+      }
+      const parsed = remote.safeParse(server).data;
+      const url = validateMcpUrl(parsed?.url);
+      if (!name.trim() || !url.ok || !normalizeMcpHeaders(parsed?.headers ?? {})) {
+        skipped.push({ name, reason: "invalid_server" });
+        continue;
+      }
+      if (connections.has(name)) {
+        if (!isDeepStrictEqual(declarations.get(name), parsed)) skipped.push({ name, reason: "duplicate_server" });
+        continue;
+      }
+      declarations.set(name, parsed);
+      connections.set(name, { name, domain: new URL(url.url).host });
+    }
+  }
+  if (config) {
+    try {
+      const data = await document(config);
+      if (spec && (data.$schema !== schemas + spec + "/mcp.schema.json" ||
+        Object.keys(data).some(key => key !== "$schema" && key !== "mcpServers"))) throw new Error("Invalid configuration");
+      add(data.mcpServers);
+    } catch { skipped.push({ name: config.path, reason: "invalid_config" }); }
+  }
+  if (!spec && raw.mcpServers !== undefined && raw.mcpServers !== "./.mcp.json") {
+    try { add(raw.mcpServers); }
+    catch { skipped.push({ name: "mcpServers", reason: "unsupported_config" }); }
+  }
+  return [...connections.values()];
+}
+
+async function icon(file?: UploadFile) {
+  if (!file) return;
+  try {
+    const bytes = await file.read();
+    if (!Buffer.from(bytes.subarray(0, 8)).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return;
+    const png = await sharp(bytes, { limitInputPixels: 4096 * 4096 }).resize(96, 96, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
+    return "data:image/png;base64," + png.toString("base64");
+  } catch { return; }
+}
+
+async function preview(directory: string, entries: UploadFile[]) {
+  const files: FileMap = new Map();
+  const limits = SKILL_UPLOAD_LIMITS;
+  const skipped: Issue[] = [];
+  let bytes = 0;
+  for (const file of entries) {
+    if (file.symlink) {
+      if (file.path === "plugin.json") throw new Error("The manifest must be a regular file.");
+      skipped.push({ name: file.path, reason: "symlink" });
+      continue;
+    }
+    if (files.has(file.path)) throw new Error("Duplicate file: " + file.path);
+    if (files.size >= limits.files) throw new Error("A plugin may contain at most 100 files.");
+    if (file.size > limits.fileBytes) throw new Error(file.path + " exceeds 1 MB.");
+    bytes += file.size;
+    files.set(file.path, file);
+  }
+  if (bytes > limits.totalBytes) throw new Error("A plugin may contain at most 100 files and 5 MB.");
+  const { spec, raw, info } = await manifest(files);
+  const hooks = spec ? "hooks.json" : "hooks/hooks.json";
+  if (files.has(hooks) || (!spec && raw.hooks !== undefined)) skipped.push({ name: hooks, reason: "hooks" });
+  if (files.has("skills")) skipped.push({ name: "skills", reason: "expected_directory" });
+  const connections = await services(files, spec, raw, skipped);
+  const skills: Array<{ name: string; description: string; path: string }> = [];
+  const scripts = [];
+  for (const [path, entry] of files) {
+    if (entry.executable || /(^|\/)scripts\//.test(path) || /\.(sh|bat|ps1|py|[cm]?js|ts|rb)$/i.test(path)) scripts.push(path);
+    if (!/^skills\/[^/]+\/SKILL\.md$/.test(path)) continue;
+    const prefix = path.slice(0, -"SKILL.md".length);
+    const skill = await readSkillUpload({ files: [...files.values()].filter(f => f.path.startsWith(prefix))
+      .map(file => ({ ...file, path: file.path.slice(prefix.length) })) });
+    if (!skill.ok) skipped.push({ name: prefix.slice(0, -1), reason: skill.reason });
+    else if (skills.some(s => s.name === skill.upload.name)) skipped.push({ name: prefix.slice(0, -1), reason: "duplicate_skill" });
+    else skills.push({ name: skill.upload.name, description: skill.upload.description, path });
+  }
+  const summary = { directory, ...info, icon: await icon(files.get("assets/icon.png")), fileCount: files.size, bytes,
+    skills, connections, scripts, skipped };
+  if (!skills.length && !connections.length) return { ...summary, ok: false as const, error: "No supported skills or services." };
+  return { ...summary, ok: true as const };
+}
+
+/** Group by the nearest package root, so nested and sibling plugins have independent limits and failures. */
+export async function previewPlugins(input: UploadFile[], offset = 0) {
+  const groups = new Map<string, UploadFile[]>();
+  const entries: UploadFile[] = [];
+  for (const file of input) {
+    const path = normalizeUploadPath(file.path);
+    if (path === null) throw new Error("Invalid archive path.");
+    if (!path || /(^|\/)(\.git|__MACOSX|node_modules|\.DS_Store)(\/|$)/.test(path)) continue;
+    entries.push({ ...file, path });
+    if (path === "plugin.json" || path.endsWith("/plugin.json")) {
+      const root = path.endsWith("/" + alternate) || path === alternate ? path.slice(0, -alternate.length) : path.slice(0, -"plugin.json".length);
+      if (!root.split("/").some(part => part.startsWith("."))) groups.set(root, []);
+    }
+  }
+  if (!groups.size) {
+    const skills = entries.filter(f => !f.symlink && /(^|\/)SKILL\.md$/.test(f.path)).map(f => f.path);
+    return { kind: skills.length ? "skills" as const : "empty" as const, skills, total: 0, plugins: [] };
+  }
+  for (const file of entries) {
+    let prefix = file.path.slice(0, file.path.lastIndexOf("/") + 1);
+    while (prefix && !groups.has(prefix)) prefix = prefix.slice(0, prefix.lastIndexOf("/", prefix.length - 2) + 1);
+    groups.get(prefix)?.push({ ...file, path: file.path.slice(prefix.length) });
+  }
+  const roots = [...groups.keys()].sort();
+  const plugins = [];
+  // Bound the response and the number of blob reads for a repository containing many packages.
+  for (const root of roots.slice(offset, offset + 10)) {
+    const directory = root.slice(0, -1);
+    try { plugins.push(await preview(directory, groups.get(root)!)); }
+    catch (error) { plugins.push({ directory, ok: false as const, error: error instanceof Error ? error.message : "Unreadable package." }); }
+  }
+  const next = offset + plugins.length;
+  return { kind: "plugins" as const, total: roots.length, plugins, next: next < roots.length ? next : undefined };
+}

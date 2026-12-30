@@ -5,7 +5,7 @@ import { db, grantManualCredits, sealChannelSecret, tables, webThreadId } from "
 import { makeTestMember } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
-import { emptySessionView, foldEvents, type UserPart } from "eve/events";
+import { emptySessionView, foldEvents, type ReceivedEvent, type UserPart } from "eve/events";
 import type { HookContext } from "eve/hooks";
 import { sessions } from "eve/server";
 
@@ -34,7 +34,7 @@ export async function stoppedRequestFixture(t: TestContext) {
   await db.update(tables.slackConnection).set({ botTokenSealed: sealChannelSecret("xoxb-test") }).where(eq(tables.slackConnection.organizationId, f.orgId));
   t.after(() => clearStoppedRequests({ orgId: f.orgId }));
 
-  const open = new Map<string, unknown[]>();
+  const open = new Map<string, ReceivedEvent[]>();
   /** What Waka posted by itself. `answer` can stand in for Eve, for example to lose a confirmation. */
   const lines: { sessionId: string; text: string; auth: SessionAuthContext }[] = [];
   const eve = { answer: async () => {} };
@@ -42,7 +42,9 @@ export async function stoppedRequestFixture(t: TestContext) {
     lines.push({ sessionId, text, auth });
     await eve.answer();
   });
-  t.mock.method(sessions, "attach", (sessionId: string) => ({ async *stream() { yield* open.get(sessionId) ?? []; } }));
+  t.mock.method(sessions, "attach", (sessionId: string) => ({ async *stream({ startIndex = 0 } = {}) {
+    for (const event of open.get(sessionId) ?? []) if (event.meta.position.line >= startIndex) yield event;
+  } }));
 
   /** Sets what the team can spend, in millionths of a US dollar. */
   async function fund(micros: number, orgId = f.orgId) {
@@ -69,15 +71,19 @@ export async function stoppedRequestFixture(t: TestContext) {
   };
 
   function chat(first: SessionAuthContext, parent?: object) {
-    const id = "session-" + randomUUID(), facts: unknown[] = [], cancelled: string[] = [], continued: { prompt: string; auth: SessionAuthContext; context?: string[] }[] = [];
+    const id = "session-" + randomUUID(), facts: ReceivedEvent[] = [], cancelled: string[] = [], continued: { prompt: string; auth: SessionAuthContext; context?: string[] }[] = [];
     let line = 0, turns = 0, current = first;
     open.set(id, facts);
-    const view = () => foldEvents(emptySessionView(), facts as never);
-    const put = async (...added: Fact[]) => {
+    const view = () => foldEvents(emptySessionView(), facts);
+    const record = (...added: Fact[]) => {
       const events = added.map(([type, data, scope], index) =>
         ({ type, data, ...(scope && { scope }), meta: { position: { line, index }, at: new Date().toISOString(), endOfLine: index === added.length - 1 } }));
       line++;
       facts.push(...events);
+      return events;
+    };
+    const put = async (...added: Fact[]) => {
+      const events = record(...added);
       const ctx = {
         session: { id, auth: { current, initiator: first }, ...(parent && { parent }) }, view: view(), cancel: (reason: string) => cancelled.push(reason),
         continue: (prompt: string, options: { auth: SessionAuthContext; context?: string[] }) => (continued.push({ prompt, ...options }), { queued: true }),
@@ -109,6 +115,14 @@ export async function stoppedRequestFixture(t: TestContext) {
     };
     return {
       id, put, start, settle, cancelled, continued, view,
+      /** History from before this test, without running the hooks again. */
+      earlier(count: number) {
+        for (let i = 0; i < count; i++) {
+          const turnId = "turn-" + turns++;
+          record(...delivered("Earlier message", turnId, {}));
+          record(["turn.settled", { turnId, outcome: "completed" }]);
+        }
+      },
       /** A whole turn. */
       async say(message: string | UserPart[], said?: Said) {
         const turn = await start(message, said);

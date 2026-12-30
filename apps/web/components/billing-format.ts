@@ -2,7 +2,8 @@
 
 import { useMemo } from "react";
 
-import { billingCopy, fill } from "@/lib/billing-copy";
+import { billingCopy } from "@/lib/billing-copy";
+import { fill } from "@/lib/fill";
 import { creditsToMicros, moneyFormatter, roughly, type Runway } from "@/lib/billing-model";
 import { formatCredits } from "@/lib/credits";
 import { dayText } from "@/lib/dates";

@@ -1065,8 +1065,3 @@ const COPY: Record<Locale, BillingCopy> = { en, zh, "pt-BR": ptBR, de };
 export function billingCopy(locale: Locale): BillingCopy {
   return COPY[locale];
 }
-
-/** Fills `{name}` placeholders; unknown names stay as written. */
-export function fill(template: string, values: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
-}

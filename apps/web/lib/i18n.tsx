@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useSyncExternalStore } fro
 import ptBR from "@/lib/locales/pt-BR.json";
 import de from "@/lib/locales/de.json";
 
+import { fill } from "@/lib/fill";
 import { LOCALE_COOKIE_KEY, LOCALE_STORAGE_KEY, isLocale, htmlLanguage, type Locale } from "@/lib/locale";
 
 export type { Locale } from "@/lib/locale";
@@ -4505,13 +4506,8 @@ export function LocaleProvider({
 
   const t = (key: TranslationKey, params?: Record<string, string | number>): string => {
     const dict = DICTIONARY[locale] || DICTIONARY.en;
-    let text: string = dict[key] || DICTIONARY.zh[key] || key;
-    if (params) {
-      for (const [k, v] of Object.entries(params)) {
-        text = text.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));
-      }
-    }
-    return text;
+    const text: string = dict[key] || DICTIONARY.zh[key] || key;
+    return params ? fill(text, params) : text;
   };
 
   return (

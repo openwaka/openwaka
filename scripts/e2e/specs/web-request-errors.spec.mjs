@@ -20,7 +20,7 @@ test("integrations: the catalog's first load offline shows Retry, and searching 
 
   await page.route(catalog, offline);
   await page.goto("/connector");
-  await page.getByRole("alert").filter({ hasText: `Could not load integrations. ${NETWORK}` }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: `Couldn't load this page. ${NETWORK}` }).waitFor({ timeout: 60_000 });
   await t.screenshot(page, "catalog-offline", { caption: "集成页第一次读取时断网：显示读取失败和「Retry」。之前一直停在骨架上。" });
   await page.unroute(catalog, offline);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -59,7 +59,7 @@ test("integrations: connecting an account offline ends in an error, and the dial
   // The service page's first load.
   await page.route(accounts, offline);
   await page.goto("/connector/e2e_github");
-  await page.getByRole("alert").filter({ hasText: `Could not load integrations. ${NETWORK}` }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: `Couldn't load this page. ${NETWORK}` }).waitFor({ timeout: 60_000 });
   await t.screenshot(page, "service-offline", { caption: "服务页第一次读取账号时断网：显示读取失败和「Retry」。之前一直停在骨架上。" });
   await page.unroute(accounts, offline);
   await page.getByRole("button", { name: "Retry" }).click();

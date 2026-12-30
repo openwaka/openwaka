@@ -16,7 +16,7 @@ Os comandos funcionam no chat web, WhatsApp, Telegram, iMessage, Slack e Microso
 
 ## Como usar
 
-- Abra **Configurações → Equipe → Modelo**. Escolha **Seu modelo padrão** ou **Padrão do espaço de trabalho** para seguir a equipe. Essa escolha só vale para você nesta equipe. Também é possível pedir a mudança à Waka [no chat](change-settings-in-chat.md).
+- Abra **Configurações → Equipe → Modelo**. Escolha **Seu modelo padrão** ou **Padrão da equipe** para seguir a equipe. Essa escolha só vale para você nesta equipe. Também é possível pedir a mudança à Waka [no chat](change-settings-in-chat.md).
 - Experimente “!fast Resuma este e-mail” ou “!deep Compare estas propostas”. Use o comando como palavra separada em qualquer parte da mensagem. No chat web, digite `!` para ver os modelos.
 - No chat web, clique em **Equilibrado** ou **Inteligente** na caixa de mensagem para escolher o modelo da próxima mensagem. **Equilibrado** é o seu modelo habitual e **Inteligente** é o modelo de `!deep`. Passe o mouse sobre uma opção para ver o modelo. Depois do envio, a escolha volta para **Equilibrado**. Um comando escrito na mensagem tem prioridade.
 - Para que uma [automação de horário](scheduled-tasks.md) use um desses modelos, inclua `!fast` ou `!deep` na instrução dela. Cada execução usa o modelo definido para o comando naquele momento.

@@ -162,7 +162,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     const opening = second.getByRole("button", { name: "Opening E2E GitHub…" });
     await opening.waitFor({ timeout: 30_000 });
     t.assert.equal(await opening.isDisabled(), true);
-    t.assert.equal(await second.getByRole("button", { name: 'Use "Work GitHub"' }).isDisabled(), true);
+    t.assert.equal(await second.getByRole("button", { name: "Use “Work GitHub”" }).isDisabled(), true);
     await t.screenshot(second, "connect-opening", { caption: "After one press, every button that starts a sign-in is disabled while the service opens." });
     await second.reload();
     await second.getByLabel("Account name").fill("Side GitHub");
@@ -175,7 +175,7 @@ test("web: connecting from chat lets the member name the account, add another, o
 
     // Using one that already works connects nothing new.
     const third = await ask("Add one more GitHub");
-    await third.getByRole("button", { name: 'Use "Work GitHub"' }).click();
+    await third.getByRole("button", { name: "Use “Work GitHub”" }).click();
     await third.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
     await replies.filter({ hasText: "Done connect-third: Work GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.equal((await connections()).length, 2);

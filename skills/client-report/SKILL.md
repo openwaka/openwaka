@@ -1,6 +1,6 @@
 ---
 name: client-report
-description: Draft or refresh weekly and monthly client ad performance reports from connected Meta or Google ad accounts or authorized spreadsheets. Use for weekly ad reviews, reporting batches, "same format as last month", channel ROAS and CPA, won orders versus estimates, 每周广告回顾, 客户周报, or 按上月模板出月报. For live cap exceptions use ad-spend-audit; for competitor creatives use ad-library-spy.
+description: Draft or refresh weekly and monthly client ad performance reports from connected Meta or Google ad accounts or authorized spreadsheets. Use for weekly ad reviews, reporting batches, "same format as last month", channel ROAS and CPA, won orders versus estimates, 每周广告回顾, 客户周报, or 按上月模板出月报. For competitor creatives use ad-library-spy.
 allowed-tools: integration_search integration_describe integration_execute integration_connect bash read_file write_file publish_doc send_file schedule_task
 metadata:
   waka-connectors: meta_ads google_ads

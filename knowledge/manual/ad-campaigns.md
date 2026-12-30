@@ -6,7 +6,7 @@ category: integrations
 visibility: public
 status: shipped
 coversTools: [integration_search, integration_execute, integration_connect]
-coversSkills: [client-report, ad-spend-audit, ad-performance-drop, ad-creative-fatigue, wasted-search-terms, ad-budget-reallocation, ad-landing-page-check, ad-creative-brief]
+coversSkills: [client-report, ad-creative-brief]
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/integrations.md
 ---
@@ -17,7 +17,7 @@ Waka can work with your team's ad accounts through AIsa Ads: Meta (Facebook and 
 
 By default, Waka asks before a change that could spend money. New campaigns, ad sets and ads are created paused, so nothing is delivered or charged until someone turns them on.
 
-Eight built-in [skills](skills.md) also guide read-only analysis on connected Meta or Google ad accounts (or spreadsheets you share): weekly/monthly client reports, spend and cap checks, performance drop diagnosis, creative fatigue, wasted Google search terms, budget reallocation, landing page match and next-batch creative briefs. They only recommend edits; live changes still wait for your approval.
+Two built-in [skills](skills.md) also work read-only from connected Meta or Google ad accounts (or spreadsheets you share): weekly or monthly client reports, and creative briefs for your designer's next batch of ads. They only recommend edits; live changes still wait for your approval.
 
 To see the tool settings of one account, open it in Integrations and choose **Tools**, or ask Waka. A team admin can change or reset them there, or in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need an admin's card approval. Automations can only read.
 

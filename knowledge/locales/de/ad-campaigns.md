@@ -10,7 +10,7 @@ Waka kann über AIsa Ads mit den Werbekonten Ihres Teams arbeiten: Meta (Faceboo
 
 Standardmäßig fragt Waka vor Änderungen, die Geld kosten können. Neue Kampagnen, Anzeigengruppen und Anzeigen werden pausiert angelegt, sodass nichts ausgeliefert oder berechnet wird, bis jemand sie aktiviert.
 
-Acht integrierte [Skills](skills.md) unterstützen schreibgeschützte Analysen für verbundene Meta- oder Google-Werbekonten (oder geteilte Tabellen): Wochen-/Monatsberichte, Ausgaben- und Limitprüfungen, Ursachenanalyse bei Leistungsabfall, Werbemittel-Ermüdung, unrentable Google-Suchbegriffe, Budgetumschichtung, Zielseiten-Abgleich und Kreativ-Briefings. Sie sprechen nur Empfehlungen aus; Live-Änderungen erfordern weiterhin Ihre Freigabe.
+Zwei integrierte [Skills](skills.md) arbeiten außerdem rein lesend mit verbundenen Meta- oder Google-Werbekonten (oder geteilten Tabellen): Wochen- oder Monatsberichte für Kunden und Briefings für die nächsten Werbemittel Ihres Design-Teams. Sie sprechen nur Empfehlungen aus; Live-Änderungen erfordern weiterhin Ihre Freigabe.
 
 Die Tool-Einstellungen eines Kontos sehen Sie, wenn Sie es unter Integrationen öffnen und **Tools** wählen oder Waka fragen. Team-Admins können sie dort ändern oder zurücksetzen, im Chat nach Prüfung der Karte. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Waka vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Kartenfreigabe durch einen Admin. Automatisierungen dürfen nur lesen.
 

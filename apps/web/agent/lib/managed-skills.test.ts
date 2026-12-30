@@ -78,12 +78,6 @@ test("pptx managed skill bundles chart fallback script and visual design system 
 test("ad-account managed skills bundle their helper scripts and declare ad connectors", () => {
   const expected: Record<string, { script: string; connectors: string[] }> = {
     "client-report": { script: "scripts/report.py", connectors: ["meta_ads", "google_ads"] },
-    "ad-spend-audit": { script: "scripts/audit.py", connectors: ["meta_ads", "google_ads"] },
-    "ad-performance-drop": { script: "scripts/diagnose.py", connectors: ["meta_ads", "google_ads"] },
-    "ad-creative-fatigue": { script: "scripts/fatigue.py", connectors: ["meta_ads", "google_ads"] },
-    "wasted-search-terms": { script: "scripts/search_terms.py", connectors: ["google_ads"] },
-    "ad-budget-reallocation": { script: "scripts/reallocate.py", connectors: ["meta_ads", "google_ads"] },
-    "ad-landing-page-check": { script: "scripts/check_match.py", connectors: ["meta_ads", "google_ads"] },
     "ad-creative-brief": { script: "scripts/brief_stats.py", connectors: ["meta_ads", "google_ads"] },
   };
   for (const [name, { script, connectors }] of Object.entries(expected)) {

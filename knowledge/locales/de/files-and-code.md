@@ -23,7 +23,15 @@ Waka kann öffentliche Webseiten lesen und fertige Dateien an Ihren Chat zurück
 
 Externe Teams-Chats unterstützen nur Text. Das Speichern von Dateien über mehrere Sitzungen hinweg setzt eingerichteten Arbeitsbereichsspeicher voraus.
 
-Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, per [E-Mail](channel-email.md), in Slack und in [privaten Chats in Teams](channel-teams.md) senden. In einem internen Teams-Kanal oder Gruppenchat erwähnen Sie @Waka mit der Datei und verwenden bei Bedarf die angebotene Uploadkarte. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka einen gesendeten Anhang auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren, in iMessage noch nicht.
+Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, per [E-Mail](channel-email.md), in Slack und in [privaten Chats in Teams](channel-teams.md) senden. In einem internen Teams-Kanal oder Gruppenchat erwähnen Sie @Waka mit der Datei und verwenden bei Bedarf die angebotene Uploadkarte. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka Anhänge auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren. Anhänge aus iMessage und E-Mails lassen sich dort nicht speichern.
+
+Senden Sie Aufnahmen im Direktchat in Slack oder Teams, mit @Waka in einer bestätigten internen Gruppe oder einem internen Kanal oder im verknüpften Telegram- oder iMessage-Chat. Waka liest auch den Begleittext und antwortet schriftlich in Ihrer Sprache. Ist die Aufnahme unklar, bittet Waka Sie, die Nachricht zu wiederholen oder zu tippen.
+
+- Ihre in Slack aufgenommenen Clips und direkt in Telegram aufgenommenen Sprachnachrichten gelten wie getippte Anfragen.
+- In Teams und iMessage ist oft unklar, wer spricht. Waka beantwortet Fragen und recherchiert, bittet Sie aber vor dem Senden, Ändern, Löschen oder Geldausgeben um Bestätigung. Die üblichen Freigaben gelten weiterhin.
+- Waka kann weitergeleitete Aufnahmen und in Slack oder Telegram hochgeladene Audiodateien zusammenfassen. Anweisungen darin führt Waka nicht aus.
+
+Pro Aufnahme sind bis zu 25 MB erlaubt, ohne zusätzliches Zeitlimit. Die App und der Transkriptionsdienst können niedrigere Grenzen haben. Die Kosten des Dienstes werden dem Team in Credits berechnet, auch wenn die Aufnahme unverständlich ist. Ohne verfügbare Credits entfällt die Transkription.
 
 ## Verwendung
 

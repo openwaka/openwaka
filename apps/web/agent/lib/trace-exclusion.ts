@@ -33,8 +33,12 @@ export function serviceMention(services: string[]) {
   return (text: string) => pattern.test(text);
 }
 
-/** Set for the rest of a session once content of an excluded service may be in it. Eve saves it with the session. */
+/** Set for the rest of a session once it may contain a transcript or excluded service content. Eve saves it with the session. */
 const excludedContent = defineState("waka.trace.excludedContent", () => false);
+
+export function excludeSessionContent() {
+  excludedContent.update(() => true);
+}
 
 /** The session's mark, or undefined where no session state can be read. */
 export function sessionExcluded(): boolean | undefined {

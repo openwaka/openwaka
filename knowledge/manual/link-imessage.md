@@ -48,7 +48,7 @@ Ask Waka in web chat or a private Slack, WhatsApp or Telegram chat to start link
 - A number that is not linked gets at most one reply an hour with a link to Chat apps, and no request runs. Where your admin hands out the number, a number they have not added gets no reply at all.
 - If your installation changes its Waka number or iMessage setup, Chat apps shows iMessage as not connected until you text Waka through the new setup. That message reconnects you without a new code. Automations scheduled in the old chat stop; ask for them again.
 - A wrong or expired link code gets a reply with a link to get a new one. After five wrong codes in an hour, Waka stops accepting codes from that number for an hour.
-- Attachments you send are not saved to your private files, and voice notes are not transcribed.
+- Send a [voice note](files-and-code.md) on its own or with text. Waka replies in writing. Attachments are not saved to your private files.
 - You cannot sign in to the web console with iMessage.
 - Waka can't open HEIC photos yet, the format an iPhone camera usually saves. Send a screenshot or a JPEG instead.
 - Files Waka sends are limited to 25 MB each.

@@ -7,16 +7,16 @@
 
 https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
-如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/setall-ai/openwaka)。这对我真的很有帮助！
+如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/setall-ai/setall)。这对我真的很有帮助！
 
 <a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-zh.svg" width="200" height="44" alt="加入 Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=zh-CN"><img src="docs/media/deploy-vercel-zh.svg" width="200" height="44" alt="部署到 Vercel"></a>
 
 [体验 OpenWaka](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [用 Docker 运行](#用-docker-compose-运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
 
 [![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#许可证)
-[![Release](https://img.shields.io/github/v/release/setall-ai/openwaka?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/openwaka/releases)
-[![CI](https://github.com/setall-ai/openwaka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/openwaka/actions/workflows/ci.yml)
-[![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/openwaka?logo=github&label=discussions)](https://github.com/setall-ai/openwaka/discussions)
+[![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
+[![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
+[![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
 [![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
 
 </div>
@@ -191,8 +191,8 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 > - 一个 [Vercel AI Gateway API 密钥](https://vercel.com/docs/ai-gateway)，用于 AI 回复
 
 ```bash
-git clone https://github.com/setall-ai/openwaka.git
-cd openwaka/docker
+git clone https://github.com/setall-ai/setall.git
+cd setall/docker
 cp .env.example .env          # 填入 AI_GATEWAY_API_KEY
 docker compose up -d
 docker compose logs -f web    # 等待出现 "start OpenWaka"
@@ -200,7 +200,7 @@ docker compose logs -f web    # 等待出现 "start OpenWaka"
 
 首次启动要构建镜像和 Waka 的沙盒，需要几分钟。服务启动后，打开 [http://localhost:3000/login](http://localhost:3000/login)，用密码注册。第一个账号会成为团队管理员。密钥由这套服务自己生成，不需要其他配置。
 
-配置项、各项服务和限制见 [Docker Compose 指南](docker/README.md)。遇到问题，可以在 [GitHub Discussions](https://github.com/setall-ai/openwaka/discussions) 或 [Discord](https://discord.gg/2gqB7tdAzh) 提问。
+配置项、各项服务和限制见 [Docker Compose 指南](docker/README.md)。遇到问题，可以在 [GitHub Discussions](https://github.com/setall-ai/setall/discussions) 或 [Discord](https://discord.gg/2gqB7tdAzh) 提问。
 
 > 这套服务用于试用和评估。生产环境请[在 Vercel 上部署](#在-vercel-上部署)。如果想为 OpenWaka 贡献代码或做二次开发，请参阅[从源码运行的说明](CONTRIBUTING.md#set-up)（英文）。
 
@@ -246,19 +246,19 @@ Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compo
 
 ## 社区与贡献
 
-- **提问和想法：** [GitHub Discussions](https://github.com/setall-ai/openwaka/discussions)
+- **提问和想法：** [GitHub Discussions](https://github.com/setall-ai/setall/discussions)
 - **和团队及其他用户聊天：** [Discord](https://discord.gg/2gqB7tdAzh)
-- **报告 bug：** [GitHub Issues](https://github.com/setall-ai/openwaka/issues)
+- **报告 bug：** [GitHub Issues](https://github.com/setall-ai/setall/issues)
 - **动态：** [X](https://x.com/openwaka) 和 [LinkedIn](https://www.linkedin.com/company/openwaka/)
 
 欢迎各种形式的贡献：
 
-- **代码：** 先读 [CONTRIBUTING.md](CONTRIBUTING.md)（环境、命令和项目结构），再挑一个 [good first issue](https://github.com/setall-ai/openwaka/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22)。
+- **代码：** 先读 [CONTRIBUTING.md](CONTRIBUTING.md)（环境、命令和项目结构），再挑一个 [good first issue](https://github.com/setall-ai/setall/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22)。
 - **技能：** 在 [`skills/`](skills) 下添加内置技能（[格式](docs/skills.md#format)）。
 - **翻译：** 控制台文案在 [`apps/web/messages/`](apps/web/messages)，产品文档译文在 [`knowledge/locales/`](knowledge/README.md#translations)。
 
-<a href="https://github.com/setall-ai/openwaka/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=setall-ai/openwaka" alt="OpenWaka 贡献者" />
+<a href="https://github.com/setall-ai/setall/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=setall-ai/setall" alt="OpenWaka 贡献者" />
 </a>
 
 ## 致谢

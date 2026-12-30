@@ -10,7 +10,7 @@ const levels = {
 };
 const rank = (level) => Object.keys(levels).indexOf(level);
 const day = 86400000;
-const latest = "[Daily reports](https://github.com/setall-ai/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)";
+const latest = "[Daily reports](https://github.com/setall-ai/setall/actions/workflows/dependency-audit.yml?query=branch%3Amain)";
 const fingerprint = (lock) => createHash("sha256").update(lock.replaceAll("\r\n", "\n")).digest("hex");
 const timestamp = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 const key = (item) => item.name + "@" + item.version;

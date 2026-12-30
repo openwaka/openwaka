@@ -589,7 +589,8 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
     await tx
       .update(tables.session)
-      .set({ activeOrganizationId: null })
+      // Not a use of these sessions, whose time tells their owners when they were last active.
+      .set({ activeOrganizationId: null, updatedAt: sql`${tables.session.updatedAt}` })
       .where(eq(tables.session.activeOrganizationId, orgId));
     const removed = await tx
       .delete(tables.organization)

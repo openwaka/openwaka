@@ -11,7 +11,7 @@ const { main, plan, inference, checkResults } = baselineRunner({
   // E51 also switches on the cloud browser, which is a script here, so the sandbox installs and downloads no real one.
   serverEnv: {
     WAKA_FLAG_WEB_GOALS: "1", WAKA_FLAG_TEAMS_CHANNEL: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "1", WAKA_FLAG_GOOGLE_COMMENTS: "1",
-    WAKA_FLAG_SKILL_SUBMISSIONS: "eval-skill-team",
+    WAKA_FLAG_SKILL_SUBMISSIONS: "eval-skill-team", WAKA_FLAG_PLUGIN_PREVIEW: "eval-skill-team",
     WAKA_FLAG_CLOUD_BROWSER: "1", WAKA_E2E_BROWSER_CLI: join(import.meta.dirname, "e2e/fake-browser.mjs"),
     BETTER_AUTH_SECRET: "everyday-evals-only-secret-0123456789",
   },

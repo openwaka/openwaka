@@ -5,6 +5,7 @@ A skill is a short written procedure that teaches Setall how your team does one 
 | Skill source | Where it lives | How the team manages it |
 | --- | --- | --- |
 | Team | `/team/skills/<name>/` in team storage | Admins manage these packages in chat or on the Skills page. |
+| Plugin (when enabled) | Separate archive for each installation | Admins control the package as a whole. Members can call its skills like other team skills. |
 | Built-in | [Agent code](../apps/web/agent/skills) | Changes ship with the application. |
 | Setall-provided | [Repository packages](../skills) | Members can browse and export available packages on the Skills page. Admins can toggle them or copy them to a team skill. |
 
@@ -176,21 +177,53 @@ The page's data hooks are [use-skills.ts](../apps/web/lib/use-skills.ts) and [sk
 
 ## Plugin package preview
 
-The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. Preview does not write files, execute scripts, or open connections. There is no console entry yet.
+The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. Preview does not write files, execute scripts, or open connections.
 
-- Send a multipart `zip` (up to 4 MB) or `github` URL. The response distinguishes plugins, individual skills for the existing importer, and empty sources. For a large collection, request the next page with the returned `next` offset as `offset` and the same ZIP or the returned `github` and `commit`. The commit also pins future confirmation.
+- Send a multipart `zip` (up to 4 MB) or `github` URL. The response distinguishes plugins, individual skills for the existing importer, and empty sources. For a large collection, request the next page with the returned `next` offset as `offset` and the same ZIP or the returned `github`, `commit` and `branch` (send an empty branch for a fixed revision). The commit also pins future confirmation.
 - Each directory with a manifest is a separate package, limited to 100 files, 1 MB per file and 5 MB in total. Shared references belong to the package. A nested package owns its own files. One invalid package does not hide other previews.
 - Validate the standard [manifest](https://agent-plugins.org/plugin-authors/manifest) locally for 1.0.0 and 1.1.0. A root manifest declaring the standard schema namespace takes priority even when invalid. Unrelated metadata files do not define a package. Use the alternate dot-directory layout only when there is no standard manifest. Ignore and report unknown top-level metadata.
 - Show direct child skills, script paths, and remote service names and domains. Keep invalid components separate and identify unsupported hooks and local programs. The alternate format accepts direct service maps and wrapped maps. Only the presence of OAuth is shown. Server headers, full connection URLs, login parameters and file bodies stay out of the response. If a repository moves, the preview resolves its canonical name by numeric repository ID before pinning the commit.
 
 ## Installed plugin packages
 
-The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. These routes manage storage only. They do not load skills into conversations, start servers, run scripts or grant access to a service.
+The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. Installing a package makes its accepted skills available on the next eligible turn. Installation never starts servers, runs scripts or grants access to services.
 
-- To install one valid preview, POST the same ZIP or the returned GitHub URL and commit, plus the chosen `directory` and `fingerprint`. The server revalidates the selection. A changed source or directory returns 409. An existing package name cannot be overwritten.
-- GET lists installations. PATCH with the installation `id` and a boolean `enabled` switches the whole package off or on. Disabled packages still count towards the team limit of 300 files and 10 MB across packages.
+- To install one valid preview, POST the same ZIP or the returned GitHub URL, commit and branch as for pagination, plus the chosen `directory` and `fingerprint`. The server revalidates the selection. A changed source or directory returns 409. An existing package name cannot be overwritten.
+- GET lists installations, the exact command for each skill and up to five recently used plugin skills with their load counts. PATCH with the installation `id` and a boolean `enabled` switches the whole package off or on. Disabled packages still count towards the team limit of 300 files and 10 MB across packages.
 - DELETE with the installation `id` marks it disabled and pending removal before deleting the archive. Retry with the same ID after an interrupted removal. A request referring to an old installation cannot remove its replacement.
 - The team object store holds a separate ZIP per installation under `meta/plugins/`. It contains the selected package and its shared files, excluding symbolic links and nested packages. Conditional writes to `meta/plugins.json` publish the list. Refresh after a concurrent change.
+
+### Plugin management in Integrations
+
+The [preview and detail views](../apps/web/components/plugin-catalog.tsx) label privacy and service terms as the publisher’s policies, with the destination domain. The [manifest reader](../apps/web/lib/api/plugin-preview.ts) accepts public HTTPS links from version 1.1.0 and the alternate dot-directory manifest and preserves their section anchors. No site is contacted automatically. Older installations without saved links omit them. See the [client checklist](https://agent-plugins.org/client-implementers/conformance).
+
+When the team's `plugin-preview` flag is on, **Integrations → Add Custom** lets an admin preview a ZIP or a public GitHub source. The existing API and MCP setup flows are unchanged. Skills without a plugin manifest still use the Skills importer. Preview shows skills, declared service domains and warnings without listing package files. It never connects an account.
+
+A single package needs explicit confirmation. A collection starts with nothing selected. More pages use the same revision. Each selected directory is installed separately, in preview order. If one fails, earlier successes remain installed and the remaining selection can be retried. Uninstall requires confirmation, removes the entire package and leaves scheduled tasks in place.
+
+On the plugin detail page an admin can turn the whole plugin off or on after confirming the effect on the team. The [chat action](agent.md#settings-from-chat) uses the same service. Disabling leaves the package installed but stops new loads of its skills on the next turn. It does not remove previous replies or stop scheduled tasks. Turning it on never connects accounts. An interrupted uninstall must finish before the plugin can be installed again.
+
+Team members can open `/connector?plugin=<id>` to inspect a package. The gated `GET /api/orgs/{orgId}/plugins/catalog` returns display metadata, skill summaries and service names and domains. Only admins see the GitHub revision and packages pending removal. Neither view includes archive contents, server configuration or fingerprints. The full package index and all writes still require an admin. With the flag off the UI has no plugin entry and the catalog endpoint returns 404 to team members.
+
+The list uses the display name when present and can be searched by author. The team catalog also includes the source type (ZIP or GitHub), installation date and [a summary of skipped components](../apps/web/lib/plugin-limitations.ts). The admin link opens the selected directory at the installed revision.
+
+### Checking for changes
+
+On a plugin detail page, an admin can [compare the installed files](../apps/web/components/plugin-updates.tsx) on demand. This preview never replaces a package, changes its switch, runs code or connects an account. There is no scheduled check.
+
+- In a verified internal chat an admin can ask [workspace settings](../apps/web/agent/tools/workspace_settings.ts) to check an installed plugin by name. The [same comparison](../apps/web/lib/api/plugin-update.ts) uses the saved branch. It returns counts and affected skill names without an approval card. Chat cannot set a source, upload a ZIP or change the installation.
+- For a GitHub branch, the preview records its full name, including slashes. A bare repository URL uses the default branch at preview time. A tag or commit is fixed. Confirmation and paging keep reading the exact previewed commit even if the branch moves.
+- The [update endpoint](../apps/web/app/api/orgs/[orgId]/plugins/updates/route.ts) accepts a multipart POST with the installation ID as "id". It checks the [exact branch](https://docs.github.com/en/rest/git/refs#get-a-reference) in that repository. A missing branch or directory cannot switch the source. Older GitHub records lack a branch. Only then can an admin specify "branch" and have it saved by a conditional index write after a successful comparison. An explicit null in the index means fixed.
+- For ZIP installs, send another "zip" under the same upload limits. Match the installed directory or the sole package if the archive wrapper changed. The plugin name must match in both flows.
+- [Compare](../apps/web/lib/api/plugin-update.ts) regular files by relative path, executable bit and bytes inside the selected package. Siblings, nested plugins and archive timestamps do not affect the result. An unchanged version number can still accompany changes. Report file counts, affected skill names, script counts and changes in service names or domains. File bodies and server settings stay on the server. The [outcome event](observability.md#product-event-catalog) excludes identifiers for the package and source.
+
+### Using plugin skills
+
+Each turn checks the team flag and installation list. Members can use active plugin skills wherever team skills are available. The same account guidance applies. External Slack participants have no team skills. A disabled or removed package disappears on the next turn.
+
+Use the web suggestions or mention the bot in Slack before the command. For example, the `count` skill in `shop.co` becomes `/shop_co--count`. Dots become underscores, and the double hyphen separates the package from the skill name in its manifest. Names longer than 64 characters use shortened parts and a digest. The original team skill `/count` stays independent.
+
+The agent loads each skill's instructions and files from its own folder, plus any shared references it names under `skills/<folder>/references/`. Binary attachments stay outside the serialized turn memo.
 
 ## Setall-provided skills
 

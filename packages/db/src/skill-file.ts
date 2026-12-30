@@ -41,6 +41,14 @@ export function isSkillName(name: string): boolean {
   return name.length <= SKILL_NAME_MAX && NAME.test(name);
 }
 
+/** Plugin commands have a reserved namespace. They are never valid upload or folder names. */
+export function isPluginSkillName(name: string): boolean {
+  if (name.length > SKILL_NAME_MAX) return false;
+  const separator = name.indexOf("--");
+  const plugin = name.slice(0, separator);
+  return separator > 0 && /^(?!.*__)[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(plugin) && isSkillName(name.slice(separator + 2));
+}
+
 /** The `name` field of a SKILL.md's frontmatter, or null when there is no readable one. It is not checked: `validateSkillFile` does that. */
 export function skillFileName(text: string): string | null {
   const { frontmatter } = splitFrontmatter(text);

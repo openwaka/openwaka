@@ -12,6 +12,19 @@ const CREDIT = 2_500;
 const hours = (count) => new Date(Date.now() + count * 3_600_000).toISOString();
 const days = (count) => hours(count * 24);
 
+// Keep an already open tab stale until it submits an action the owner has just revoked.
+async function holdGoalRefresh(page, goal) {
+  const path = `**/api/orgs/*/goals/${goal}`;
+  let release;
+  const ready = new Promise(resolve => { release = resolve; });
+  const hold = async route => {
+    if (route.request().method() === "GET") await ready;
+    await route.continue();
+  };
+  await page.route(path, hold);
+  return async () => { release(); await page.unroute(path, hold); };
+}
+
 /** A team with an admin, Ada, and a member, Bob, on a web server that has goals in Slack and in web chat. */
 async function workspace(t, env = {}) {
   const ada = await t.user("Ada");
@@ -1157,6 +1170,7 @@ test("goals: people the owner chose", async (t) => {
     t.assert.equal(await focused(owner.box), true, "whoever went on to write keeps the focus");
     hold = undefined;
     t.assert.deepEqual([changes, await visibility(), (await people()).length], [[{ action: "people", memberIds: [] }], "org", 2], "a refused change is the last one");
+    const refreshGuest = await holdGoalRefresh(guest.page, goal);
     [fail, changes.length] = ["visibility", 0];
     await see(/^Only me/).click();
     await team_.getByRole("button", { name: "Remove access" }).click();
@@ -1171,6 +1185,7 @@ test("goals: people the owner chose", async (t) => {
     talk.reader = by.bob.memberId;
     await guest.box.fill("Still here?");
     await guest.box.press("Enter");
+    await refreshGuest();
     await guest.main.getByText("To write here, ask Ada to add you.").waitFor();
     delete talk.reader;
     t.assert.equal(await refused.count(), 0, "nothing went wrong with the message");
@@ -1352,10 +1367,12 @@ test("goals: a goal handed over to a teammate", async (t) => {
     t.assert.equal(await other.main.getByRole("button", { name: /^(Accept|Hand over)$/ }).count(), 0);
 
     // The owner takes it back, offers it again, and Bob declines.
+    const refreshTaker = await holdGoalRefresh(taker.page, goal);
     await owner.main.getByRole("button", { name: "Take back" }).click();
     await owner.main.getByText("Offered to Bob.").waitFor({ state: "detached" });
     await counted("take_back", ada);
     await taker.main.getByRole("button", { name: "Accept", exact: true }).click();
+    await refreshTaker();
     await offer.waitFor({ state: "detached" });
     t.assert.equal((await goalsOf(bob)).length, 0, "an offer that was taken back starts nothing");
     const offerAgain = async () => {

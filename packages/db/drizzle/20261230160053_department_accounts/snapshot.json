@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "9b930a37-c181-469b-b352-5fe8b07b593a",
+  "id": "d1baa4ed-d917-4453-bc1b-b9b11f25cd58",
   "prevIds": [
     "17467cda-af45-4100-91a3-0882eb8abbc1",
     "cd4865b4-98f3-4a95-885e-e9f6283a75cf"
@@ -23,6 +23,24 @@
       ],
       "reads": [
         "n|tbl|public.connection",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "member",
+        "confirmedDepartment"
+      ],
+      "writes": [
+        "s|col|public.member.confirmedDepartment",
+        "n|col|public.member.confirmedDepartment",
+        "e|col|public.member.confirmedDepartment"
+      ],
+      "reads": [
+        "n|tbl|public.member",
         "n|sch|public"
       ]
     },
@@ -54,6 +72,22 @@
         "schema": "public",
         "table": "connection",
         "name": "department",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member",
+        "name": "confirmedDepartment",
         "type": "text",
         "typeSchema": null,
         "notNull": false,

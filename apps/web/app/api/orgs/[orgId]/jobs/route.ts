@@ -10,5 +10,6 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  return json(await listJobs(ctx.actor) satisfies JobList);
+  const archived = new URL(request.url).searchParams.get("archived") === "1";
+  return json(await listJobs(ctx.actor, { archived }) satisfies JobList);
 }

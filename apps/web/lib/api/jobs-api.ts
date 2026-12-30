@@ -1,12 +1,16 @@
 import { collectScopedMemoryKeys, db, deleteJobConversations, isJobId, jobOfThread, memberPhotoUrl, queuePrivateStorageCleanup, transaction, webThreadId, type Database } from "@waka/db";
 import { canManageReminder, isOwnedBy, visibleReminderWhere } from "@waka/db/reminder-management";
 import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
-import type { Job, JobDetail, JobList } from "@waka/protocol/api";
+import type { Job, JobChange, JobDetail, JobList } from "@waka/protocol/api";
+import { z } from "zod";
 
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { reasonParts } from "../channel-view";
-import { conversationPath, conversationState, historyStart, mayStillWork, readJob, readJobs, readNews, readReplies, type JobRecord } from "../jobs";
+import {
+  archivedSince, conversationPath, conversationState, historyStart, jobTitle, keepJob, mayStillWork, oneLine, readJob, readJobs, readNews, readReplies, shownTitle,
+  type JobRecord,
+} from "../jobs";
 import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { flushPrivateStorageCleanup } from "./blob-runtime";
@@ -90,7 +94,7 @@ function runState(actor: OrgActor, task: Task, { status, runAt }: ReminderRunVie
   return runNotSent(status) ? "failed" : "idle";
 }
 
-const titleOf = ({ id, record, task }: Found) => record && task?.id !== id ? record.title : task!.title;
+const titleOf = ({ id, record, task }: Found) => shownTitle(id, record, task);
 
 /** What the app says of Waka's words in these conversations: how a reply begins, for jobs without a task, and what is new where the member is needed. */
 async function readWords(memberId: string, found: Found[]) {
@@ -129,6 +133,10 @@ function toJob(actor: OrgActor, job: Found, away: ReminderRunView | undefined, n
     reply: replies.get(id) ?? null,
     news: now.news ?? null,
     problem: now.problem ?? null,
+    ...(record && { conversation: true as const }),
+    pinnedAt: record?.pinnedAt ?? null,
+    // Whatever waits for the member's answer has to be found.
+    archivedAt: record && now.state !== "asks" ? archivedSince(record) : null,
   };
 }
 
@@ -138,18 +146,28 @@ function runElsewhere(memberId: string, { id, record, task }: Found, { runs, thr
   return run && !(record && threads.get(run.id) === webThreadId(memberId, id)) ? run : undefined;
 }
 
-export async function listJobs(actor: OrgActor): Promise<JobList> {
-  const memberId = await memberIdOf(actor);
-  if (!memberId) return { mine: [], team: [] };
+/** The member's conversations, and the tasks they can see. */
+async function findJobs(actor: OrgActor, memberId: string) {
   const records = await readJobs(memberId);
   const named = [...records.values()].flatMap(({ taskId }) => taskId ?? []);
-  const found = jobsOf(memberId, records, await visibleTasks(actor, { OR: [{ status: { in: UNFINISHED } }, { id: { in: named } }] }));
+  return jobsOf(memberId, records, await visibleTasks(actor, { OR: [{ status: { in: UNFINISHED } }, { id: { in: named } }] }));
+}
+
+async function toJobs(actor: OrgActor, memberId: string, found: Found[]) {
   const tasks = found.flatMap(({ task }) => task ?? []);
   const [runs, names, words] = await Promise.all([loadReminderRuns(tasks, 1), roomNames(actor, memberId, tasks), readWords(memberId, found)]);
-  const jobs = found.map((job) => toJob(actor, job, runElsewhere(memberId, job, runs), names, words)).sort((a, b) => b.at.localeCompare(a.at));
+  return found.map((job) => toJob(actor, job, runElsewhere(memberId, job, runs), names, words));
+}
+
+export async function listJobs(actor: OrgActor, { archived = false } = {}): Promise<JobList> {
+  const memberId = await memberIdOf(actor);
+  if (!memberId) return { mine: [], team: [] };
+  const jobs = (await toJobs(actor, memberId, await findJobs(actor, memberId)))
+    .filter(({ archivedAt }) => (archivedAt !== null) === archived).sort((a, b) => b.at.localeCompare(a.at));
+  if (archived) return { mine: jobs, team: [] };
   // A conversation about a teammate's task stays with that task for as long as the team has it.
   const shared = ({ from, task }: Job) => from !== null && task?.visibility === "org" && UNFINISHED.includes(task.status);
-  return { mine: jobs.filter((job) => !job.from || (records.has(job.id) && !shared(job))), team: jobs.filter(shared) };
+  return { mine: jobs.filter((job) => !job.from || (job.conversation && !shared(job))), team: jobs.filter(shared) };
 }
 
 /** One job that the member has a conversation about, or a task they can see, with every task that belongs to it. */
@@ -186,6 +204,20 @@ export async function getJob(actor: OrgActor, jobId: string): Promise<JobDetail 
       ...(run === last && state === "failed" && { problem: { code: problemOf(run), canResend: Boolean(run.canResend) && canManageReminder(actor, task!) } }),
     })),
   };
+}
+
+const jobChange = z.strictObject({
+  title: z.string().transform((title) => jobTitle(oneLine(title))).pipe(z.string().min(1)), pinned: z.boolean(), archived: z.boolean(),
+}).partial().refine((change) => Object.keys(change).length > 0) satisfies z.ZodType<JobChange>;
+
+/** Rename, pin or archive the member's conversation about a job. A task without one has nothing that the member could keep. */
+export async function changeJob(actor: OrgActor, jobId: string, body: unknown): Promise<{ ok: true; job: Job } | { ok: false; error: "invalid_input" | "not_found" }> {
+  const parsed = jobChange.safeParse(body);
+  if (!parsed.success) return { ok: false, error: "invalid_input" };
+  const memberId = isJobId(jobId) ? await memberIdOf(actor) : null;
+  const found = memberId && await keepJob(memberId, jobId, parsed.data) ? await findJob(actor, jobId) : null;
+  const [job] = found ? await toJobs(actor, found.memberId, [found]) : [];
+  return job ? { ok: true, job } : { ok: false, error: "not_found" };
 }
 
 /**

@@ -18,7 +18,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { deleteJob, listJobs } from "../../lib/api/jobs-api";
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
-import { conversationState, linkJobTask, readJob } from "../../lib/jobs";
+import { conversationState, keepJob, linkJobTask, readJob, startJob } from "../../lib/jobs";
 import { resendResult } from "./resend-result";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
@@ -644,17 +644,20 @@ test("the person who made a task hears why it brought nothing to another app", a
     const parts = scheduledTriggerParts({ reminderId: id, title, instruction, scheduledAt: at, timeZone: "UTC" });
     return (await startScheduledTurn({ occurrenceId: occurrence!.id, organizationId: orgId, chatId: chat.id, createdByUserId: ana.userId, parts }))!.segmentId;
   };
-  const [own, unpaid, worked] = [await task("Stock"), await task("Weekly numbers"), await task("Daily numbers")];
+  const [own, unpaid, worked, renamed] = [await task("Stock"), await task("Weekly numbers"), await task("Daily numbers"), await task("Costs")];
   await linkJobTask(webThreadId(ana.memberId, job), own.id);
+  await startJob(ana.memberId, renamed.id, { title: "Costs", service: null, taskId: renamed.id });
+  await keepJob(ana.memberId, renamed.id, { title: "What we spend" });
   // This server has no WhatsApp number, so the first run cannot start. The chat hears of the second one's end, too.
   await dispatchDueReminders(async () => { throw new Error("No run can start."); }, undefined, { reminderIds: [own.id] });
-  await failScheduledRun(await start(unpaid), "credits_exhausted", async () => {});
+  for (const failed of [unpaid, renamed]) await failScheduledRun(await start(failed), "credits_exhausted", async () => {});
   await finishScheduledRun(await start(worked), null);
-  for (let waited = 0; sent.length < 2 && waited < 5_000; waited += 50) await sleep(50);
+  for (let waited = 0; sent.length < 3 && waited < 5_000; waited += 50) await sleep(50);
   await sleep(200);
   assert.deepEqual(sent.map(({ token, thread, title, body }) => ({ token, thread, title, body })).sort((a, b) => a.title.localeCompare(b.title)), [
     { token, thread: job, title: "Stock on WhatsApp", body: "The result didn't get to WhatsApp." },
     { token, thread: unpaid.id, title: "Weekly numbers", body: "Your team has used up its Waka credits." },
+    { token, thread: renamed.id, title: "What we spend", body: "Your team has used up its Waka credits." },
   ]);
 });
 

@@ -26,7 +26,10 @@ export type ChatHistory = {
  */
 export type NewJob = { title?: string; service?: string; quiet?: boolean };
 
-/** `GET /api/orgs/{orgId}/jobs`: what Waka does for the member, and what teammates share with them. The latest come first. */
+/**
+ * `GET /api/orgs/{orgId}/jobs`: what Waka does for the member, and what teammates share with them. The latest come first.
+ * Archived ones are left out. `?archived=1` returns only those, all of them in `mine`.
+ */
 export type JobList = { mine: Job[]; team: Job[] };
 /** Something Waka was given to do: a conversation of its own, a scheduled task, or both. */
 export type Job = {
@@ -49,7 +52,18 @@ export type Job = {
   news: News | null;
   /** Why the last run failed outside this conversation. Null unless `state` is about that run. */
   problem: string | null;
+  /** The member has a conversation about it, which they can rename, pin and archive. Without one there is only the task. */
+  conversation?: true;
+  /** Since when the member keeps the conversation at the top. The list is not sorted by it. */
+  pinnedAt: string | null;
+  /** Since when the conversation is archived. Null again once Waka writes there, and while something waits for the member's answer. */
+  archivedAt: string | null;
 };
+/**
+ * `PATCH /api/orgs/{orgId}/jobs/{jobId}`, with at least one field: how the member keeps their conversation. It answers with the
+ * `Job`. A title is cut to 80 characters. It stays the member's own, so neither the task nor what teammates see changes.
+ */
+export type JobChange = { title?: string; pinned?: boolean; archived?: boolean };
 export type JobTask = Pick<Task, "id" | "status" | "visibility" | "canManage" | "schedule"> & {
   channel: "web" | "slack" | "teams" | "whatsapp" | "telegram" | "imessage";
   /** The name of the Slack or Teams channel, without `#`, when known and visible to the member. */

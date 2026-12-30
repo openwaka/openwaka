@@ -158,7 +158,11 @@ test("lists and detail distinguish owner, access, credit and legacy pauses", asy
   await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
   await reason("owner");
   assert.deepEqual(await w.change(row.id, { action: "complete" }), [409, "conflict"]);
+  await w.change(row.id, { action: "pause" });
   await w.spend(row, 100);
+  await reason("owner"); // A late charge cannot change why the owner paused.
+  assert.deepEqual(await w.change(row.id, { action: "complete" }), [409, "conflict"]);
+  await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
   await reason("credits");
   assert.deepEqual(await w.change(row.id, { action: "reopen" }), [400, "goal_cap_too_low"]);
   await w.change(row.id, { action: "cap", capCredits: 200 });

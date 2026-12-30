@@ -5,7 +5,7 @@ import { Command, CommandDialog, Input, InputGroup, InputGroupAddon, InputGroupB
 import type { JobMatch, JobSearch } from "../../../packages/protocol/src/api";
 import { agoText, type Jobs, type OpenJob } from "./jobs";
 import { get, teamPath } from "./session";
-import { DOTS, has, placeName, PLACES, type Place } from "./sidebar";
+import { has, News, placeName, PLACES, says, type Place } from "./sidebar";
 import { dense, Icon, onOpening, TextButton } from "./ui";
 
 /** How long the member has stopped typing before the server is asked, which reads all of their messages. */
@@ -154,7 +154,7 @@ export function SearchPanel(props: { open: boolean; jobs: Jobs; onJob: (job: Ope
               </View>
               <If when={job()?.archivedAt}><Text class="text-xs text-muted-foreground">{t("nav.archived")}</Text></If>
               <If when={match()?.excerpt && match()?.at}>{(at) => <Text class="text-xs text-muted-foreground">{agoText(at())}</Text>}</If>
-              <If when={job() && DOTS[job()!.state]}>{(color) => <View testID="calls" class={`h-1.5 w-1.5 rounded-full ${color()}`} />}</If>
+              <If when={job() && says(job()!)}><News state={job()!.state} /></If>
             </View>
           );
         }}

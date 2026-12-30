@@ -69,7 +69,7 @@ const ground = (selected: boolean | undefined, held = false) =>
  */
 const WITHIN = "absolute right-1 h-6 w-6 rounded-sm hover:bg-foreground/10 active:bg-foreground/15 aria-expanded:bg-foreground/10";
 /** What stands at the end of a row with `pr-1`, in one column with the buttons of the other rows. */
-const Last = (props: { class?: string; children: JSX.Element }) => <View accessibilityElementsHidden class={`w-6 items-center ${props.class ?? ""}`}>{props.children}</View>;
+const Last = (props: { testID?: string; class?: string; children: JSX.Element }) => <View testID={props.testID} accessibilityElementsHidden class={`w-6 items-center ${props.class ?? ""}`}>{props.children}</View>;
 const Glyph = (props: { src: ImageAsset; size?: number; class?: string }) => (
   <Image src={props.src} class={props.class ?? "tint-foreground"} style={{ width: props.size ?? 16, height: props.size ?? 16 }} />
 );
@@ -176,16 +176,16 @@ function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) =
 }
 
 /** The color that says what a conversation wants of the member. */
-export const DOTS: Partial<Record<Job["state"], string>> = { asks: "bg-warning-dot", ready: "bg-link", failed: "bg-destructive" };
+const DOTS: Partial<Record<Job["state"], string>> = { asks: "bg-warning-dot", ready: "bg-link", failed: "bg-destructive" };
 
 /** Whether a conversation in the list has something to say about itself. */
-const says = ({ state }: Job) => state === "working" || state === "paused" || DOTS[state] !== undefined;
+export const says = ({ state }: Job) => state === "working" || state === "paused" || DOTS[state] !== undefined;
 
 /** What it says without words, as in the console: it turns while Waka works, and is amber when it waits for the member, blue with something new and red after a failure. Two lines stand for a task that is paused. */
-const News = (props: { state: Job["state"]; class?: string }) => (
-  <Last class={props.class}>
+export const News = (props: { state: Job["state"]; class?: string }) => (
+  <Last testID="news" class={props.class}>
     <If when={DOTS[props.state]} else={<If when={props.state === "working"} else={<Glyph src={pause} size={14} class="tint-muted-foreground" />}><Spinner size="xs" class="text-muted-foreground" /></If>}>
-      {(color) => <View class={`h-1.5 w-1.5 rounded-full ${color()}`} />}
+      {(color) => <View testID="dot" class={`h-1.5 w-1.5 rounded-full ${color()}`} />}
     </If>
   </Last>
 );

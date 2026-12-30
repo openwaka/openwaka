@@ -151,14 +151,20 @@ test("asks for another time right where Change stands, and says there when the s
   expect([app.count("text:#stores"), app.count("role:dialog >> text:Delete")]).toEqual([1, 0]);
 });
 
-test("marks in the search what the sidebar marks, in the same color", async () => {
-  const states = ["asks", "ready", "failed", "idle"] as const;
+test("marks in the search what the sidebar marks, in the same way", async () => {
+  const states = ["asks", "ready", "failed", "working", "paused", "idle"] as const;
   const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: states.map((state) => job(state, `Is ${state}`, { state })), team: [] } satisfies JobList } });
   await app.waitFor("id:job-idle");
+  const marks = (place: string) => ({
+    all: app.count(`${place} >> id:news`),
+    dots: [0, 1, 2].map((at) => { const { backgroundColor, cornerRadii } = app.viewStyle(`${place} >> id:dot >> nth=${at}`)!; return { backgroundColor, cornerRadii }; }),
+    sizes: [0, 1, 2, 3, 4].map((at) => { const { width, height } = app.layout(`${place} >> id:news >> nth=${at}`)!; return [width, height]; }),
+  });
+  const beside = marks("id:sidebar");
+  expect([beside.all, beside.dots.map(({ backgroundColor }) => backgroundColor)]).toEqual([5, ["#e8a317ff", "#1029d6ff", "#b42318ff"]]);
   await app.keyboard.press("mod+k");
-  await app.waitFor("id:calls");
-  expect([0, 1, 2].map((at) => app.viewStyle(`id:calls >> nth=${at}`)!.backgroundColor)).toEqual(["#e8a317ff", "#1029d6ff", "#b42318ff"]);
-  expect(app.count("id:calls")).toBe(3);
+  await app.waitFor("id:search >> id:dot");
+  expect(marks("id:search")).toEqual(beside);
 });
 
 test("leads from the ideas for a new chat to all skills", async () => {

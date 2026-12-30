@@ -63,7 +63,7 @@ type PostedSlack = { channel: string; text: string; blocks?: Record<string, unkn
 function mockSlackPosts(t: TestContext, opts: { refuse?: boolean; emoji?: Map<string, string[]> } = {}) {
   const posts: PostedSlack[] = [];
   const emails: { to: string[]; text: string }[] = [];
-  const state = { timeout: false, refuse: opts.refuse ?? false, emoji: opts.emoji ?? new Map<string, string[]>() };
+  const state = { invalidBlocks: false, attempts: 0, timeout: false, refuse: opts.refuse ?? false, emoji: opts.emoji ?? new Map<string, string[]>() };
   const { fetch } = globalThis;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
@@ -75,6 +75,8 @@ function mockSlackPosts(t: TestContext, opts: { refuse?: boolean; emoji?: Map<st
     }
     if (url.pathname.endsWith("/conversations.open")) return Response.json({ ok: true, channel: { id: "DCREATOR" } });
     if (url.pathname.endsWith("/chat.postMessage")) {
+      state.attempts++;
+      if (state.invalidBlocks && body.blocks) return Response.json({ ok: false, error: "invalid_blocks" });
       if (state.timeout) throw new DOMException("Request timed out", "TimeoutError");
       if (state.refuse) return Response.json({ ok: false, error: "channel_not_found" });
       posts.push({
@@ -437,8 +439,9 @@ test("bundled digest combines failing, unread, and high-spend tasks; bills team 
 test("empty team credits or AI errors fall back to deterministic recommendations and still deliver the summary", async (t) => {
   const { orgId, userId, memberId } = await slackWorkspace(t);
   process.env.WAKA_BILLING = "1";
-  // Zero balance!
-  const { posts } = mockSlackPosts(t);
+  // A rejected card must reuse the free recommendation in the same private chat.
+  const { posts, emails, state } = mockSlackPosts(t);
+  state.invalidBlocks = true;
   const chat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: "CROOM", threadRootId: memberId, chatType: "group" });
   const created = new Date("2026-09-01T00:00:00Z");
   const task = await createReminder({
@@ -462,6 +465,12 @@ test("empty team credits or AI errors fall back to deterministic recommendations
   assert.equal(modelCalls, 0);
   assert.equal(posts.length, 1);
   assert.match(posts[0]!.text, /Check the broken channel or app connection/);
+  assert.equal(state.attempts, 2);
+  assert.equal(posts[0]!.channel, "DCREATOR");
+  assert.equal(posts[0]!.blocks, undefined);
+  assert.match(posts[0]!.text, /Broken report/);
+  assert.match(posts[0]!.text, /\/account\?org=.*#task-summaries/);
+  assert.equal(emails.length, 0);
 
   // Verify fallbackRecommendation helper in zh too.
   assert.match(
@@ -554,6 +563,7 @@ test("deterministic failure auto-pause requires 5 consecutive deterministic fail
   state.timeout = true;
   await runScheduledTaskSummaries({ now: new Date("2026-09-07T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });
   assert.equal(await readFailureNoticeState(broken.id, new Date("2026-09-07T10:00:00Z")), null);
+  assert.equal(state.attempts, 1, "an ambiguous timeout never retries as a text post");
 
   // Notice #1 delivered on Day 8.
   state.timeout = false;

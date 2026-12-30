@@ -848,7 +848,9 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
       const channel = await deliverToCreator(preferred, member.user, async direct => {
         if (direct === "slack") {
           const linked = !isSlackPlaceholderEmail(member.user.email);
-          return postMemberDm(to, buildSlackDigest({ ...digest, linked, timeZone }));
+          const card = buildSlackDigest({ ...digest, linked, timeZone });
+          const links = linked ? [consoleUrl("/reminders", organizationId), consoleUrl("/account#task-summaries", organizationId)] : [];
+          return postMemberDm(to, card, [card.text, ...links].join("\n"));
         }
         return deliverPrivately(direct, to, buildMarkdownDigest(digest).markdown);
       }, async () => {

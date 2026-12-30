@@ -27,7 +27,7 @@ function publish(t, actor, exfilUrl) {
   const { DATABASE_URL, WAKA_LOCAL_BLOB_DIR } = t.stack.env;
   return JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "-e", `
     const { db, publishDoc, LocalDirBlobStore, sha256Hex } = require("@waka/db");
-    const { renderDocMarkdown } = require("./lib/docs-renderer/render");
+    const { renderDocMarkdown } = require("./lib/docs-renderer/isolated");
     const { actor, html, markdown, hostileHtml } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     const blobs = new LocalDirBlobStore(process.env.WAKA_LOCAL_BLOB_DIR);
     (async () => {

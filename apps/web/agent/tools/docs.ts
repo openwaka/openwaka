@@ -50,7 +50,7 @@ import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { docsPublicOrigin, docUrl } from "../../lib/docs-origin";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail, PLACEHOLDER_EMAIL_DOMAINS } from "../../lib/auth/placeholder-email";
-import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/render";
+import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/isolated";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
 import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
@@ -293,6 +293,9 @@ function mapDocError(error: unknown): Error | null {
     );
   }
   if (error instanceof DocError) {
+    if (error.code === "render_timeout") {
+      return new Error("This document is too complex to render. Simplify the Markdown or split it into smaller Docs and try again.");
+    }
     if (error.code === "site_publish_required") return new Error("Use publish_site for Sites with sign-in.");
     if (error.code === "unsupported_resources") {
       return new Error("Use HTTPS URLs or local static PNG/JPEG/WebP files at assets/<ASCII-filename> for images in Markdown.");

@@ -13,9 +13,9 @@ ownerDoc: docs/skills.md
 
 ## What it does
 
-A skill teaches Waka a procedure. It can include scripts and reference files. Waka loads matching skills first.
+A skill is a short written procedure, with optional scripts and reference files, that tells Waka how to do one kind of work. When your request matches a skill, Waka loads it first.
 
-Built-in skills are on by default.
+Waka comes with these built-in skills, all on by default:
 
 - Word documents: create, read and edit Word files and templates.
 - [Brand kit](personalization-and-brand-kit.md) helps you set up reusable brand guidelines and assets from Team settings.
@@ -48,9 +48,7 @@ Admins see recent team skills and read counts under Skill usage. In web chat, /u
 
 Only you can see **Skills → My preferences** for your team. Ask Waka privately to forget a [personal memory](memory.md). Choose **Edit** to change profile notes in Profile → Personal context.
 
-Start with a command like "/xlsx clean up this sheet" to choose a skill. In Slack, mention Waka first, even in DMs.
-
-Enabled plugins add team commands such as `/shop--count`. Turning a plugin off removes them next turn.
+Waka picks a skill for your request. To choose one, start with its slash command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Waka first.
 
 Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
 

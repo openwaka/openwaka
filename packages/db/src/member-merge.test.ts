@@ -58,8 +58,8 @@ test("copying personal files keeps both versions, can be repeated and leaves lat
   await put("new", "same.txt", "same");
   await put("new", "notes.txt", "new notes");
   await put("new", "from-teams/notes.txt", "earlier notes");
-  await copyMemberFiles(objects, "org", "old", "new");
-  const cleanUp = await copyMemberFiles(objects, "org", "old", "new");
+  await copyMemberFiles(objects, "org", "old", "new", "from-teams");
+  const cleanUp = await copyMemberFiles(objects, "org", "old", "new", "from-teams");
   await put("old", "same.txt", "written meanwhile");
   await cleanUp();
   const files: Record<string, string> = {};

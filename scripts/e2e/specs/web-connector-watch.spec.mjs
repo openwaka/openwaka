@@ -18,6 +18,9 @@ async function shot(t, page, name, caption) {
 /** Adds a private account through the dialog and waits until the page lists it. */
 async function addAccount(page, label) {
   const dialog = page.getByRole("dialog");
+  // On a phone the notice about the last account covers the dialog's button, and it stays while the mouse is over it.
+  await page.mouse.move(0, 0);
+  await page.locator("[data-sonner-toast]").first().waitFor({ state: "detached", timeout: 15_000 });
   await page.getByRole("button", { name: "Add account", exact: true }).click({ timeout: 60_000 });
   await dialog.getByRole("radio", { name: /^Private/ }).check();
   await dialog.getByLabel("Account name").fill(label);

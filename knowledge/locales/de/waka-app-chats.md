@@ -31,5 +31,5 @@ In der [Waka-App](waka-app.md) können Sie einem Chat einen anderen Namen geben,
 
 ## Häufige Irrtümer
 
-- „Archivieren löscht den Chat.“ Nein. Das tun nur **Auftrag löschen** und **Chat löschen**, und beide fragen vorher.
+- „Archivieren löscht den Chat.“ Nein. Das tun nur **Löschen** und **Chat löschen**, und beide fragen vorher.
 - „Wenn ich den Chat umbenenne, heißt auch der Auftrag meines Kollegen anders.“ Nein. Der Name gehört nur Ihnen.

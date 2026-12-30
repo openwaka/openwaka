@@ -594,3 +594,95 @@ test("Eve counts completed delegates when the task ID arrives after the call sta
     ["agent", "child-east", "completed", "east"], ["agent", "child-west", "completed", "west"],
   ]);
 });
+
+/** Runs a session on Eve's own kernel, one step at a time. `script` holds the tools each model call asks for. */
+async function workflowToolSession(script) {
+  const { assembleCoreAgent } = await import(eveModule("dist/src/embed/bare-core-agent.js"));
+  const { runCoreStep } = await import(eveModule("dist/src/execution/core/core-step.js"));
+  const { workflowToolContinuationDriver } = await import(eveModule("dist/src/execution/tools/workflow/continuation-driver.js"));
+  const { defineHarness } = await import(eveModule("dist/src/shared/harness-definition.js"));
+  const { MockLanguageModelV4, simulateReadableStream } = await import(pathToFileURL(webRequire.resolve("ai/test")).href);
+
+  const log = [], checkpoints = [];
+  let modelCalls = 0;
+  const model = new MockLanguageModelV4({ doStream: async () => {
+    log.push("model");
+    const call = modelCalls++, tools = script[call] ?? [];
+    const parts = tools.length
+      ? tools.map((toolName, index) => ({ type: "tool-call", toolCallId: `call-${call}-${index}`, toolName, input: "{}" }))
+      : [{ type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: "Done." }, { type: "text-end", id: "t" }];
+    return { stream: simulateReadableStream({ chunks: [{ type: "stream-start", warnings: [] }, ...parts, {
+      type: "finish", finishReason: { unified: tools.length ? "tool-calls" : "stop", raw: "end" },
+      usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } },
+    }] }) };
+  } });
+  const inputSchema = { type: "object", properties: {} };
+  const agent = assembleCoreAgent({
+    name: "waka", model, modelContextWindowTokens: 100_000,
+    tools: { browse: { description: "Runs as a workflow", inputSchema }, note: { description: "Runs inline", inputSchema, execute: () => "noted" } },
+    harness: defineHarness({ next: (ctx, below) => { log.push(`next:${ctx.reason}`); return below(); } }),
+  });
+  agent.tools.get("browse").workflowId = "workflow//browse";
+
+  const workflowRuns = { start: async ({ callId, hookToken }) => ({ runId: `run-${callId}`, hookToken }), send: async () => true, interrupt: async () => {}, stop: async () => [] };
+  let saved = { session: { sessionId: "session", history: [], compaction: {} } };
+  const step = async (input) => {
+    const { session, serializedContext, outcome } = await runCoreStep({
+      ...agent, ...structuredClone(saved), input, maxSteps: 1, hostPorts: { host: { workflowRuns } }, continuations: [workflowToolContinuationDriver],
+      checkpoint: async ({ session, serializedContext }) => { checkpoints.push({ after: log.length, saved: structuredClone({ session, serializedContext }) }); },
+    });
+    saved = structuredClone({ session, serializedContext });
+    return outcome.kind;
+  };
+  /** Steps until the session waits or the turn ends. */
+  const run = async (input) => {
+    let outcome = await step(input);
+    while (outcome === "continue") outcome = await step();
+    return outcome;
+  };
+  const finish = (callId, result = { status: "completed", output: "Browsed." }) => ({
+    continuationWakes: [{ callId, payload: { kind: "outcome", from: { callId, runId: `run-${callId}`, toolName: "browse" }, result } }],
+  });
+  return { log, checkpoints, step, run, finish, saved: () => saved, restart: (from) => { saved = structuredClone(from); } };
+}
+
+test("Patch 12 (workflow tools): `next` runs with reason tasks before the model step that follows them", async () => {
+  for (const result of [undefined, { status: "failed", error: "The browser closed." }]) {
+    const session = await workflowToolSession([["browse"], ["note"], ["browse"]]);
+    assert.equal(await session.run({ message: "Go" }), "waiting");
+    assert.deepEqual(session.log, ["next:input", "model"]);
+    assert.equal(await session.run(session.finish("call-0-0", result)), "waiting");
+    // An inline tool keeps its one call, with reason model.
+    assert.deepEqual(session.log.splice(0), ["next:input", "model", "next:tasks", "model", "next:model", "model"]);
+    assert.equal(await session.run(session.finish("call-2-0", result)), "settled");
+    assert.deepEqual(session.log, ["next:tasks", "model", "next:model"]);
+  }
+});
+
+test("Patch 12 (workflow tools): tools called together get one `next`, once all of them have finished", async () => {
+  const session = await workflowToolSession([["browse", "note", "browse"]]);
+  assert.equal(await session.run({ message: "Go" }), "waiting");
+  assert.equal(await session.run(session.finish("call-0-2")), "waiting");
+  assert.deepEqual(session.log, ["next:input", "model"]);
+  assert.equal(await session.run(session.finish("call-0-0")), "settled");
+  assert.deepEqual(session.log.slice(2), ["next:tasks", "model", "next:model"]);
+});
+
+test("Patch 12 (workflow tools): a restart neither drops nor repeats that `next`", async () => {
+  const session = await workflowToolSession([["browse"], ["note"]]);
+  await session.run({ message: "Go" });
+  // The result is stored, and the process ends before the model step.
+  assert.equal(await session.step(session.finish("call-0-0")), "continue");
+  assert.deepEqual(session.log, ["next:input", "model"]);
+  session.restart(session.saved());
+  // The process ends again inside the model step, after its inline tool started.
+  const before = session.checkpoints.length;
+  await session.step();
+  assert.deepEqual(session.log.splice(0), ["next:input", "model", "next:tasks", "model", "next:model"]);
+  const started = session.checkpoints[before];
+  assert.equal(started.after, 4);
+  session.restart(started.saved);
+  assert.equal(await session.run(), "settled");
+  assert.equal(session.log.includes("next:tasks"), false);
+  assert.equal(session.log.at(-1), "next:model");
+});

@@ -144,6 +144,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `browser-live` | Running [cloud browsers](agent.md#live-view-and-take-over) (encrypted). |
 | `connect-origin` | The chat behind each open [connect link](integrations.md#connecting-an-account). |
 | `connector-room-sign-in` | The Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days). |
+| `goal-reply` | [Gmail reply receipts](scheduled-tasks.md#goals) keyed by a hash of goal, connection and message IDs for 24 hours. |
 | `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
 | `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |

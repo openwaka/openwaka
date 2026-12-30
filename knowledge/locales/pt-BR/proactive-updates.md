@@ -54,7 +54,7 @@ Quando a equipe fica sem atividade:
 
 ## Equívocos comuns
 
-- “A Waka está quieta, então deve estar com defeito.” O silêncio é o resultado normal. "Rotinas do sistema" mostra a próxima verificação. Se ali disser que a Waka não entrou em nenhum canal público do Slack, use "Adicionar a canais".
+- “A Waka está quieta, então deve estar com defeito.” O silêncio é o resultado normal. "Rotinas do sistema" mostra a próxima verificação. Se ali disser que a Waka não entrou em nenhum canal público do Slack, um administrador pode usar "Adicionar a canais".
 - “As Rotinas do sistema são minhas automações.” Não. Você não pode mudar o horário nem as instruções delas. Para um relatório fixo, crie uma [automação](scheduled-tasks.md).
 - “A Waka pode aprovar algo enquanto um gestor está fora.” Não. Ela só repete o que a equipe já registrou.
 - “Pausar as rotinas também desativa a cobertura.” Não. A cobertura tem um controle próprio em "Membros".

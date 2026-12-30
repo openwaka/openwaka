@@ -54,7 +54,7 @@ Wenn es im Team ruhig wird:
 
 ## Häufige Irrtümer
 
-- „Waka ist still, also ist etwas kaputt.“ Stille ist das normale Ergebnis. Unter „Systemroutinen“ sehen Sie die nächste Prüfung. Steht dort, dass Waka in keinem öffentlichen Slack-Kanal ist, wählen Sie „Zu Channels hinzufügen“.
+- „Waka ist still, also ist etwas kaputt.“ Stille ist das normale Ergebnis. Unter „Systemroutinen“ sehen Sie die nächste Prüfung. Steht dort, dass Waka in keinem öffentlichen Slack-Kanal ist, kann ein Admin „Zu Channels hinzufügen“ wählen.
 - „Systemroutinen sind meine Automatisierungen.“ Nein. Uhrzeit und Anweisungen lassen sich nicht ändern. Für einen festen Bericht erstellen Sie eine [Automatisierung](scheduled-tasks.md).
 - „Waka kann etwas freigeben, während eine Führungskraft fehlt.“ Nein. Waka gibt nur wieder, was das Team festgehalten hat.
 - „Pausierte Routinen schalten auch die Vertretung aus.“ Nein. Die Vertretung hat einen eigenen Schalter unter „Mitglieder“.

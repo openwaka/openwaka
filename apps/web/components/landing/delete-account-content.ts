@@ -65,7 +65,7 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "deleted",
         heading: "What is deleted",
         paragraphs: [
-          "Deletion is immediate and permanent. We can’t bring an account back. Erasing files and memory can take a little longer in the background, and Waka retries until it is done.",
+          "Deletion is immediate and permanent. We can’t bring an account back. Erasing files and memory can take a little longer in the background, and Waka retries until it is done. Temporary copies that take longer are listed under “What stays, and for how long”.",
         ],
         bullets: [
           "Your account: name, email address, photo, settings and every sign-in.",
@@ -79,12 +79,14 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "kept",
         heading: "What stays, and for how long",
         bullets: [
-          "Shared Docs, skills, files and group chats of teams that continue. They are no longer linked to your account and stay until the team deletes them.",
+          "In teams that continue: shared files, skills, group chats and team automations, and Docs you made there, also those only some people can open. They are no longer linked to your account and stay until the team deletes them.",
           "The credits you used in those teams: only amounts and times, without your name or what you asked. They stay as long as the team exists.",
           "Your email address in those teams: on past invitations, and on a list that stops Slack or Microsoft Teams from adding you back. The list entry goes when you join that team again. Both go when the team is deleted.",
           "If you received free credits: irreversible codes made from your email address, its company domain, your sign-ins and the workspaces or chat accounts that earned them. They only prevent a second claim and have no end date.",
           "Private chats, files and memory in teams you had already left. They stay until you ask us to delete them at support@openwaka.com or the team is deleted.",
-          "Records already sent to the analytics, referral and advertising services named in the Privacy Policy, such as PostHog: an internal account ID, what was used and paid and, unless you signed up with Slack, your sign-up email address. They contain no chat messages or files. To have them deleted, email support@openwaka.com.",
+          "Records already sent to the analytics, referral and advertising services named in the Privacy Policy, such as PostHog: an internal account ID, what was used and paid and, unless you signed up with Slack, your sign-up email address. Records of how Waka worked can also contain what was said in a chat and the results of tools. To have them deleted, email support@openwaka.com.",
+          "The workspace Waka used in a chat, with the files sent there. This temporary copy is deleted 7 days after its last use.",
+          "Technical run records at Vercel, our hosting provider. They can contain what was said in a chat. Vercel deletes them no later than 126 days after the run ends.",
           "Payment and tax records such as invoices, at Stripe and with us, for as long as the law requires.",
           "Messages already delivered to Slack, Microsoft Teams, WhatsApp, Telegram or iMessage. You can only delete them there.",
         ],
@@ -164,7 +166,7 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
       {
         id: "deleted",
         heading: "会删除什么",
-        paragraphs: ["删除立即生效且不可恢复，我们也无法找回账号。文件和记忆可能需要在后台多花一点时间清除，Waka 会一直重试，直到完成。"],
+        paragraphs: ["删除立即生效且不可恢复，我们也无法找回账号。文件和记忆可能需要在后台多花一点时间清除，Waka 会一直重试，直到完成。需要更久才消失的临时副本，见「会保留什么，保留多久」。"],
         bullets: [
           "你的账号：姓名、邮箱、头像、设置和所有登录方式。",
           "你在各团队里的私人数据：与 Waka 的私聊、个人文件、个人记忆和个人自动任务。",
@@ -177,12 +179,14 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "kept",
         heading: "会保留什么，保留多久",
         bullets: [
-          "继续存在的团队里共享的文档、技能、文件和群聊。它们不再与你的账号关联，会保留到团队删除为止。",
+          "继续存在的团队里共享的文件、技能、群聊和团队自动任务，以及你在那里创建的文档，包括只给部分人看的。它们不再与你的账号关联，会一直保留，直到团队把它们删除。",
           "你在这些团队里用掉的额度：只有数量和时间，没有你的姓名，也没有你问了什么。团队存在期间一直保留。",
           "你在这些团队里的邮箱：保留在过去的邀请记录里，也保留在一份名单里，以免 Slack 或 Microsoft Teams 又自动把你加回团队。你重新加入该团队时，名单里的记录会删除。团队删除时，两者都会删除。",
           "如果你领取过免费额度：由你的邮箱、公司邮箱域名、登录方式，以及获得额度的工作区或聊天账号生成的不可逆编码。它们只用来防止重复领取，没有保留期限。",
           "你在之前已经退出的团队里的私聊、个人文件和记忆。它们会保留到你发邮件至 support@openwaka.com 请我们删除，或该团队被删除为止。",
-          "已经发送给隐私政策中列出的分析、推荐和广告服务（例如 PostHog）的记录：内部账号编号、使用和付款情况；如果你不是用 Slack 注册，还有注册邮箱。其中没有聊天消息和文件。如需删除，请发邮件至 support@openwaka.com。",
+          "已经发送给隐私政策中列出的分析、推荐和广告服务（例如 PostHog）的记录：内部账号编号、使用和付款情况；如果你不是用 Slack 注册，还有注册邮箱。Waka 的运行记录还可能包含聊天内容和工具返回的结果。如需删除，请发邮件至 support@openwaka.com。",
+          "Waka 在聊天中使用的临时工作区，包括你在聊天里发送的文件。最后一次使用后 7 天删除。",
+          "托管服务商 Vercel 保存的技术运行记录，其中可能包含聊天内容。运行结束后，Vercel 最晚在 126 天内删除。",
           "发票等付款和税务记录，由 Stripe 和我们按法律要求的期限保存。",
           "已经发送到 Slack、Microsoft Teams、WhatsApp、Telegram 或 iMessage 的消息。这些消息只能在对应的应用里删除。",
         ],
@@ -263,7 +267,7 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "deleted",
         heading: "O que é excluído",
         paragraphs: [
-          "A exclusão é imediata e permanente. Não conseguimos recuperar uma conta. Apagar arquivos e memória pode levar um pouco mais de tempo em segundo plano, e a Waka tenta de novo até terminar.",
+          "A exclusão é imediata e permanente. Não conseguimos recuperar uma conta. Apagar arquivos e memória pode levar um pouco mais de tempo em segundo plano, e a Waka tenta de novo até terminar. As cópias temporárias que demoram mais estão em “O que permanece e por quanto tempo”.",
         ],
         bullets: [
           "Sua conta: nome, e-mail, foto, configurações e todas as formas de entrar.",
@@ -277,12 +281,14 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "kept",
         heading: "O que permanece e por quanto tempo",
         bullets: [
-          "Docs, habilidades, arquivos e conversas em grupo compartilhados das equipes que continuam. Eles deixam de estar ligados à sua conta e ficam até a equipe excluí-los.",
+          "Nas equipes que continuam: arquivos, habilidades, conversas em grupo e automações da equipe, e os Docs que você criou ali, inclusive os que só algumas pessoas podem abrir. Eles deixam de estar ligados à sua conta e ficam até a equipe excluí-los.",
           "Os créditos que você usou nessas equipes: só quantidades e horários, sem seu nome nem o que você pediu. Ficam enquanto a equipe existir.",
           "Seu e-mail nessas equipes: em convites antigos e em uma lista que impede o Slack ou o Microsoft Teams de adicionar você de volta. O registro na lista é apagado quando você volta para a equipe. Os dois são apagados quando a equipe é excluída.",
           "Se você recebeu créditos grátis: códigos irreversíveis criados a partir do seu e-mail, do domínio da empresa, das suas formas de entrar e dos workspaces ou contas de chat que renderam os créditos. Eles só evitam um segundo resgate e não têm prazo para acabar.",
           "Conversas privadas, arquivos e memória em equipes das quais você já tinha saído. Ficam até você pedir a exclusão em support@openwaka.com ou a equipe ser excluída.",
-          "Registros já enviados aos serviços de análise, indicação e publicidade citados na Política de Privacidade, como o PostHog: um ID interno da conta, o que foi usado e pago e, se você não se cadastrou pelo Slack, o e-mail do cadastro. Não contêm mensagens de chat nem arquivos. Para excluí-los, escreva para support@openwaka.com.",
+          "Registros já enviados aos serviços de análise, indicação e publicidade citados na Política de Privacidade, como o PostHog: um ID interno da conta, o que foi usado e pago e, se você não se cadastrou pelo Slack, o e-mail do cadastro. Os registros de como a Waka trabalhou também podem conter o que foi dito em uma conversa e os resultados de ferramentas. Para excluí-los, escreva para support@openwaka.com.",
+          "A área de trabalho temporária que a Waka usou em uma conversa, com os arquivos enviados ali. Ela é excluída 7 dias após o último uso.",
+          "Registros técnicos de execução na Vercel, nosso provedor de hospedagem. Eles podem conter o que foi dito em uma conversa. A Vercel os exclui no máximo 126 dias após o fim da execução.",
           "Registros de pagamento e fiscais, como faturas, na Stripe e conosco, pelo tempo que a lei exigir.",
           "Mensagens já entregues ao Slack, Microsoft Teams, WhatsApp, Telegram ou iMessage. Só é possível apagá-las nesses apps.",
         ],
@@ -363,7 +369,7 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "deleted",
         heading: "Was gelöscht wird",
         paragraphs: [
-          "Die Löschung erfolgt sofort und endgültig. Wir können ein Konto nicht wiederherstellen. Dateien und Gedächtnis zu löschen kann im Hintergrund etwas länger dauern. Waka versucht es, bis es erledigt ist.",
+          "Die Löschung erfolgt sofort und endgültig. Wir können ein Konto nicht wiederherstellen. Dateien und Gedächtnis zu löschen kann im Hintergrund etwas länger dauern. Waka versucht es, bis es erledigt ist. Vorübergehende Kopien, die länger bleiben, stehen unter „Was bleibt und wie lange“.",
         ],
         bullets: [
           "Ihr Konto: Name, E-Mail-Adresse, Foto, Einstellungen und alle Anmeldungen.",
@@ -377,12 +383,14 @@ export const DELETE_ACCOUNT: Record<Locale, InfoDocument> = {
         id: "kept",
         heading: "Was bleibt und wie lange",
         bullets: [
-          "Geteilte Docs, Skills, Dateien und Gruppenchats von Teams, die bestehen bleiben. Sie sind nicht mehr mit Ihrem Konto verknüpft und bleiben, bis das Team sie löscht.",
+          "In Teams, die bestehen bleiben: geteilte Dateien, Skills, Gruppenchats und Team-Automatisierungen sowie Docs, die Sie dort erstellt haben, auch solche, die nur einige öffnen können. Sie sind nicht mehr mit Ihrem Konto verknüpft und bleiben, bis das Team sie löscht.",
           "Die Credits, die Sie in diesen Teams verbraucht haben: nur Mengen und Zeiten, ohne Ihren Namen und ohne Ihre Fragen. Sie bleiben, solange das Team besteht.",
           "Ihre E-Mail-Adresse in diesen Teams: in früheren Einladungen und auf einer Liste, damit Slack oder Microsoft Teams Sie nicht wieder hinzufügt. Der Eintrag auf der Liste wird gelöscht, wenn Sie dem Team wieder beitreten. Beides wird gelöscht, wenn das Team gelöscht wird.",
           "Falls Sie kostenlose Credits erhalten haben: nicht umkehrbare Codes aus Ihrer E-Mail-Adresse, der Firmendomain, Ihren Anmeldungen und den Workspaces oder Chat-Konten, für die es Credits gab. Sie verhindern nur eine zweite Gutschrift und haben kein Ablaufdatum.",
           "Private Chats, Dateien und Gedächtnis in Teams, die Sie schon vorher verlassen hatten. Sie bleiben, bis Sie uns unter support@openwaka.com um Löschung bitten oder das Team gelöscht wird.",
-          "Daten, die bereits an die in der Datenschutzerklärung genannten Analyse-, Empfehlungs- und Werbedienste wie PostHog gesendet wurden: eine interne Konto-ID, was genutzt und bezahlt wurde und, falls Sie sich nicht über Slack registriert haben, Ihre E-Mail-Adresse bei der Registrierung. Chatnachrichten und Dateien sind nicht enthalten. Schreiben Sie an support@openwaka.com, wenn sie gelöscht werden sollen.",
+          "Daten, die bereits an die in der Datenschutzerklärung genannten Analyse-, Empfehlungs- und Werbedienste wie PostHog gesendet wurden: eine interne Konto-ID, was genutzt und bezahlt wurde und, falls Sie sich nicht über Slack registriert haben, Ihre E-Mail-Adresse bei der Registrierung. Aufzeichnungen über Wakas Arbeit können auch Inhalte aus Chats und Ergebnisse von Tools enthalten. Schreiben Sie an support@openwaka.com, wenn sie gelöscht werden sollen.",
+          "Der temporäre Arbeitsbereich, den Waka in einem Chat genutzt hat, mit den dort gesendeten Dateien. Er wird 7 Tage nach der letzten Nutzung gelöscht.",
+          "Technische Aufzeichnungen bei Vercel, unserem Hosting-Anbieter. Sie können Inhalte aus Chats enthalten. Vercel löscht sie spätestens 126 Tage nach dem Ende des jeweiligen Laufs.",
           "Zahlungs- und Steuerunterlagen wie Rechnungen, bei Stripe und bei uns, solange das Gesetz es verlangt.",
           "Nachrichten, die bereits an Slack, Microsoft Teams, WhatsApp, Telegram oder iMessage zugestellt wurden. Sie können sie nur dort löschen.",
         ],

@@ -17,7 +17,7 @@ export function ChatAppDialog({ id, orgId, error, connected, disconnectHint, not
   id: "whatsapp" | "telegram" | "imessage";
   orgId: string;
   error?: string | null;
-  connected?: { detail?: string; hint: string } | null;
+  connected?: { detail?: string; hint: React.ReactNode } | null;
   disconnectHint: string;
   note?: React.ReactNode;
   onDisconnected(): void;

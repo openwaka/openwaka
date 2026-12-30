@@ -71,4 +71,4 @@ Switch or create teams from the top menu, subject to [early access](early-access
 ## Common misconceptions
 
 - Admins see the same pages with more controls.
-- Waka replies in the language of your latest message. If it has none (like an emoji), Waka keeps the chat's. So do reminders and other automations that continue a chat. Team ones and those run separately (except scripts) use the team reply language, or their own if none is set. Fixed Slack messages and new chats with no clear language use the team's, then yours.
+- Waka follows your message or chat language. Tasks use the language you request, else the chat's for continuations and the instructions' for separate runs. Team runs prefer the team's setting. Scripts send text unchanged. Fixed Slack messages and new chats with no clear language use the team's setting, then yours.

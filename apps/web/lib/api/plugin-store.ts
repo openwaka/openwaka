@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { writeZip, type ObjectStore } from "@waka/db";
 
 import type { selectPlugin } from "./plugin-preview";
 
 type Selection = NonNullable<Awaited<ReturnType<typeof selectPlugin>>>;
-type Origin = { github?: string; commit?: string };
+type Origin = { github?: string; commit?: string; branch?: string | null };
 type Installed = Selection["plugin"] & Origin & {
   id: string;
   fingerprint: string;
@@ -13,7 +13,18 @@ type Installed = Selection["plugin"] & Origin & {
   removing?: true;
 };
 
-const packageKey = (orgId: string, item: Installed) =>
+export function pluginSkillName(plugin: string, skill: string) {
+  const prefix = plugin.replaceAll(".", "_");
+  const full = prefix + "--" + skill;
+  if (full.length <= 64) return full;
+  // Leave room for the namespace, a readable skill name and a digest of both uncut names.
+  const digest = createHash("sha256").update(full).digest("hex").slice(0, 12);
+  const left = prefix.slice(0, Math.max(24, 49 - skill.length)).replace(/[-_]+$/, "");
+  const right = skill.slice(0, 49 - left.length).replace(/-$/, "");
+  return left + "--" + right + "-" + digest;
+}
+
+export const packageKey = (orgId: string, item: Installed) =>
   orgId + "/meta/plugins/" + item.name + "/" + item.fingerprint + "/" + item.id + ".zip";
 const conflict = { ok: false, status: 409, error: "conflict" } as const;
 
@@ -57,6 +68,14 @@ export async function installPlugin(objects: ObjectStore, orgId: string, selecti
     return conflict;
   }
   return { ok: true, plugin: item } as const;
+}
+
+/** Record an explicit admin choice on a legacy install without changing its archive or enabled state. */
+export async function rememberPluginBranch(objects: ObjectStore, orgId: string, id: string, branch: string) {
+  const { items, save } = await index(objects, orgId);
+  const item = items.find(p => p.id === id);
+  if (!item?.github || item.removing || item.branch !== undefined) return false;
+  return save(items.map(p => p.id === id ? { ...p, branch } : p));
 }
 
 export async function changePlugin(objects: ObjectStore, orgId: string, id: string, enabled: boolean | null) {

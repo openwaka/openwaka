@@ -25,6 +25,8 @@ import type { ToolContext } from "eve/tools";
 import { conversationNamespace } from "../../agent/lib/memory-slot";
 import { memoryBackend } from "../../agent/lib/memory-store";
 import { GET as installedPlugins, POST as installPlugin, PATCH as togglePlugin, DELETE as removePlugin } from "../../app/api/orgs/[orgId]/plugins/route";
+import { GET as pluginCatalog } from "../../app/api/orgs/[orgId]/plugins/catalog/route";
+import { POST as checkUpdate } from "../../app/api/orgs/[orgId]/plugins/updates/route";
 import { POST as previewPlugins } from "../../app/api/orgs/[orgId]/plugins/preview/route";
 import { GET as preferences } from "../../app/api/orgs/[orgId]/my-preferences/route";
 import { availableSkillNames } from "../../agent/lib/skill-command";
@@ -742,21 +744,101 @@ describe("previewing plugin packages", () => {
     assert.equal((await remove(again.id)).status, 200);
   });
 
+  it("compares a new ZIP for the installed package only, never replacing files or accepting a different plugin", async t => {
+    const zip = (name = "order-list", folder = "v1", body = "Find orders.") => zipForm([
+      { path: folder + "/.claude-plugin/plugin.json", data: JSON.stringify({ name, version: "1.0" }) },
+      { path: folder + "/skills/orders/SKILL.md", data: skillMd("orders", "Find orders", body) },
+    ]);
+    const form = zip();
+    const viewed = await (await preview(form)).json();
+    const ctx = { params: Promise.resolve({ orgId }) };
+    form.set("directory", "v1");
+    form.set("fingerprint", viewed.plugins[0].fingerprint);
+    const { plugin } = await (await installPlugin(new Request("http://localhost/api", { method: "POST", body: form }), ctx)).json();
+    const events = captureProductEvents(t);
+    const check = (form: FormData, user: string | null = carol) => {
+      asUser(user);
+      form.set("id", plugin.id);
+      return checkUpdate(new Request("http://localhost/api", { method: "POST", body: form }), ctx);
+    };
+    assert.equal((await check(zip(), null)).status, 401);
+    assert.equal((await check(zip(), alice)).status, 403);
+    assert.equal((await check(zip(), stranger)).status, 404);
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = otherOrgId;
+    try { assert.equal((await check(zip())).status, 404); }
+    finally { process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId; }
+    await events.none();
+    const changed = await check(zip("order-list", "v2", "Find shipments. Private test phrase."));
+    assert.equal(changed.status, 200);
+    const result = await changed.json();
+    assert.equal(result.version, "1.0");
+    assert.deepEqual(result.files, { added: 0, removed: 0, modified: 1 });
+    assert.deepEqual(result.skills.modified, ["orders"]);
+    assert.doesNotMatch(JSON.stringify(result), /Private|SKILL.md|order-list/);
+    const event = await events.next();
+    assert.equal(event.event, "waka_plugin_update_checked");
+    assert.equal(event.properties.outcome, "changed");
+    assert.doesNotMatch(JSON.stringify(event), /orders|SKILL|Private|order-list/);
+    assert.equal((await (await check(zip())).json()).changed, false);
+    assert.equal((await events.next()).properties.outcome, "same");
+    assert.equal((await check(zip("another-plugin"))).status, 400);
+    assert.equal((await check(new FormData())).status, 400);
+    const huge = new FormData();
+    huge.set("zip", new Blob([new Uint8Array(4 * 1024 * 1024 + 1)]), "large.zip");
+    assert.equal((await check(huge)).status, 413);
+    const current = await installedPlugins(new Request("http://localhost/api"), ctx);
+    assert.equal((await current.json()).plugins[0].fingerprint, plugin.fingerprint);
+    assert.equal((await removePlugin(new Request("http://localhost/api", { method: "DELETE", body: JSON.stringify({ id: plugin.id }) }), ctx)).status, 200);
+    assert.equal((await check(zip())).status, 404);
+  });
+
+  it("records the actual default branch once, pins tags and commits, and keeps paging on the same revision", async t => {
+    const root = "https://github.com/team/packages", sha = "d".repeat(40);
+    const api = "https://api.github.com/repos/team/packages";
+    const calls: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+      calls.push(url);
+      if (url === api) return Response.json({ default_branch: "release/first" });
+      if (url.startsWith(api + "/commits/")) return new Response(sha);
+      if (url.endsWith("/git/ref/heads/release/first")) return Response.json({ ref: "refs/heads/release/first", object: { type: "commit", sha } });
+      if (url.endsWith("/git/ref/heads/v2")) return new Response(null, { status: 404 });
+      if (url.endsWith("/git/ref/tags/v2")) return Response.json({ ref: "refs/tags/v2", object: { type: "tag", sha: "f".repeat(40) } });
+      if (url.includes("/git/trees/")) return Response.json({ tree: [] });
+      throw new Error(url);
+    });
+    const choose = async (fields: Record<string, string>) => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(fields)) form.set(key, value);
+      return (await preview(form)).json();
+    };
+    const first = await choose({ github: root });
+    assert.equal(first.branch, "release/first");
+    assert.equal((await choose({ github: first.github, commit: sha, branch: first.branch, offset: "10" })).branch, first.branch);
+    assert.equal((await choose({ github: root + "/tree/v2" })).branch, null);
+    assert.equal((await choose({ github: root + "/tree/" + sha })).branch, null);
+    assert.equal(calls.filter(url => url === api).length, 1);
+    assert.equal(calls.filter(url => url.endsWith("/git/ref/heads/release/first")).length, 1);
+  });
+
   it("pins GitHub confirmation to the same repository, directory and commit", async t => {
     const sha = "a".repeat(40), other = "b".repeat(40);
     const repo = "https://github.com/example/inventory";
     const input = new Map([
-      ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "inventory" })],
+      ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "inventory",
+        privacyPolicyUrl: "https://publisher.example.org/privacy#rights", termsOfServiceUrl: "https://publisher.example.org/terms" })],
+      ["hooks.json", "{}"],
       ["skills/count/SKILL.md", skillMd("count", "Count items.", "Look at the inventory.")],
     ]);
-    let heads = 0;
+    let heads = 0, tip = sha;
     t.mock.method(globalThis, "fetch", async (url: string) => {
       if (url.endsWith("/commits/main")) { heads++; return new Response(sha); }
+      if (url.endsWith("/git/ref/heads/missing")) return new Response(null, { status: 404 });
+      if (url.endsWith("/git/ref/heads/main")) return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: tip } });
       if (url.includes("/git/trees/")) return Response.json({ tree: [...input].map(([path, bytes]) => ({
         path, size: bytes.length, type: "blob", mode: "100644",
         sha: createHash("sha1").update("blob " + bytes.length + "\0" + bytes).digest("hex"),
       })) });
-      const prefix = "https://raw.githubusercontent.com/example/inventory/" + sha + "/box/";
+      const prefix = "https://raw.githubusercontent.com/example/inventory/" + tip + "/box/";
       assert.ok(url.startsWith(prefix));
       return new Response(input.get(url.slice(prefix.length)));
     });
@@ -766,6 +848,8 @@ describe("previewing plugin packages", () => {
     const ctx = { params: Promise.resolve({ orgId }) };
     const install = () => installPlugin(new Request("http://localhost/api", { method: "POST", body: form }), ctx);
     form.set("directory", "");
+    assert.equal(result.branch, "main");
+    form.set("branch", result.branch);
     form.set("fingerprint", result.plugins[0].fingerprint);
     form.set("github", result.github.replace(sha, other));
     form.set("commit", other);
@@ -774,10 +858,68 @@ describe("previewing plugin packages", () => {
     form.set("commit", sha);
     assert.equal((await install()).status, 409);
     form.set("github", result.github);
+    form.set("branch", "different");
+    assert.equal((await install()).status, 409);
+    form.set("branch", "main");
     const saved = await (await install()).json();
     assert.equal(saved.plugin.github, result.github);
+    assert.equal(saved.plugin.branch, "main");
     assert.equal(saved.plugin.commit, sha);
+    const catalog = () => pluginCatalog(new Request("http://localhost/api"), ctx);
+    assert.equal((await (await catalog()).json()).plugins[0].github, result.github);
+    asUser(alice);
+    const member = await catalog();
+    assert.equal(member.status, 200);
+    assert.equal(member.headers.get("Cache-Control"), "private, no-store");
+    assert.deepEqual((await member.json()).plugins, [{
+      id: saved.plugin.id, name: "inventory", enabled: true, source: "github", installedAt: saved.plugin.installedAt,
+      privacyPolicyUrl: "https://publisher.example.org/privacy#rights", termsOfServiceUrl: "https://publisher.example.org/terms",
+      unsupported: { local: 0, hooks: true, other: 0, ignored: 0 },
+      skills: [{ name: "count", description: "Count items." }], connections: [],
+    }]);
+    asUser(null);
+    assert.equal((await catalog()).status, 401);
+    asUser(stranger);
+    assert.equal((await catalog()).status, 404);
+    asUser(carol);
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = otherOrgId;
+    try { assert.equal((await catalog()).status, 404); }
+    finally { process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId; }
     assert.equal(heads, 1);
+    const check = (branch?: string) => {
+      const data = new FormData();
+      data.set("id", saved.plugin.id);
+      if (branch !== undefined) data.set("branch", branch);
+      return checkUpdate(new Request("http://localhost/api", { method: "POST", body: data }), ctx);
+    };
+    tip = other;
+    input.set("other/.claude-plugin/plugin.json", JSON.stringify({ name: "other" }));
+    input.set("other/text", "outside");
+    assert.equal((await (await check()).json()).changed, false, "a new nested plugin is independent");
+    tip = "c".repeat(40);
+    input.set("skills/count/SKILL.md", skillMd("count", "Count items.", "Count *all* stock."));
+    input.delete("hooks.json");
+    input.set("instructions.txt", "new");
+    const update = await (await check()).json();
+    assert.equal(update.changed, true);
+    assert.deepEqual(update.files, { modified: 1, added: 1, removed: 1 });
+    assert.deepEqual(update.skills.modified, ["count"]);
+    assert.equal((await check("main")).status, 400, "a known source cannot be overridden");
+    const key = orgId + "/meta/plugins.json";
+    const legacy = { ...saved.plugin };
+    delete legacy.branch;
+    await blobs.objects().put(key, Buffer.from(JSON.stringify([legacy])));
+    assert.equal((await check()).status, 400);
+    assert.equal((await check("../main")).status, 400);
+    assert.equal((await check("missing")).status, 400);
+    assert.equal((await (await catalog()).json()).plugins[0].branch, undefined);
+    assert.equal((await check("main")).status, 200);
+    assert.equal((await (await catalog()).json()).plugins[0].branch, "main");
+    assert.equal((await check()).status, 200);
+    await blobs.objects().put(key, Buffer.from(JSON.stringify([{ ...legacy, branch: null }])));
+    assert.equal((await check()).status, 400);
+    assert.equal((await check("main")).status, 400);
+    assert.equal(heads, 1, "never rediscovers a source from the default branch");
     assert.equal((await removePlugin(new Request("http://localhost/api", {
       method: "DELETE", body: JSON.stringify({ id: saved.plugin.id }),
     }), ctx)).status, 200);

@@ -4,7 +4,8 @@ import { begin, resume } from "../slack/flows";
 import { bounded, until } from "../slack/observe";
 import { action, mailbox } from "../user-cases/mail";
 import { task } from "../user-cases/schedules";
-import { seedDoc } from "../user-cases/storage";
+import { writeZip } from "../../../../packages/db/src/zip";
+import { route, seedDoc } from "../user-cases/storage";
 import { api, everyday, room } from "./fixture";
 import { direct, review } from "./parity";
 
@@ -194,6 +195,28 @@ export default defineEval<typeof config>({
       await f.sql("INSERT INTO organization(id,name,slug) VALUES ($1,'Eval Team',$1)", team);
       const lin = await f.web(await f.teammate(team)), boss = await f.web(await f.teammate(team, "admin"));
       const settings = (input: Record<string, unknown>) => ({ toolName: "workspace_settings", input: { ...input, language: "en" } });
+      const bundle = new FormData();
+      bundle.set("zip", new Blob([new Uint8Array(writeZip([
+        { path: ".claude-plugin/plugin.json", bytes: Buffer.from('{"name":"inventory"}') },
+        { path: "skills/count/SKILL.md", bytes: Buffer.from("---\nname: count\ndescription: Count items.\n---\nCount.") },
+      ]))]), "inventory.zip");
+      const upload = (path: string) => route("orgs/[orgId]/plugins" + path, { orgId: team }, boss.cookie, { method: "POST", body: bundle });
+      const [item] = (await (await upload("/preview")).json()).plugins;
+      bundle.set("fingerprint", item.fingerprint);
+      bundle.set("directory", item.directory);
+      f.check((await upload("")).status, "admin installs the reviewed plugin", 201);
+      const pluginOn = async () => (await (await api(boss, "plugins")).json()).plugins[0].enabled;
+      const check = settings({ action: "check_plugin_update", plugin: "inventory" });
+      const memberCheck = await direct(lin, check, "Member checks for a plugin update");
+      f.check(/Only a team admin/.test(memberCheck.text) && await pluginOn(), "a member cannot check for a plugin update");
+      const zipCheck = await direct(boss, check, "Admin checks an uploaded plugin");
+      f.check(/ZIP.*Integrations/.test(zipCheck.text) && await pluginOn(), "a ZIP comparison stays in Integrations and the install is unchanged");
+      const pause = settings({ action: "toggle_plugin", plugin: "inventory", enabled: false });
+      const deniedPause = await direct(lin, pause, "Member turns off a plugin");
+      f.check(/Only a team admin/.test(deniedPause.text) && await pluginOn(), "a member cannot pause a team plugin");
+      const stopped = await review(boss, pause, "Pause plugin", {
+        shows: ["whole team", "inventory", "On → Off", "Scheduled tasks"], untouched: pluginOn });
+      f.check(stopped.status === "completed" && !await pluginOn(), "the console shows the plugin off after approval");
       const sent = (orgId = team) => f.sql<{ id: string; status: string }>('SELECT id,status FROM skill_submission WHERE "organizationId"=$1 ORDER BY "createdAt"', orgId);
       const published = async () => { const r = await api(boss, "skills/[name]", "GET", undefined, { name: "refund-report" }); return r.ok ? String((await r.json()).instructions) : null; };
       const draft = (text: string, member = lin) => direct(member, { toolName: "write_file", input: { filePath: "drafts/refund-report/SKILL.md",

@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**118 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,278 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**118 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,277 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -1692,7 +1692,6 @@ Each package and version appears once, even when different peer combinations use
 | [remark-math](https://www.npmjs.com/package/remark-math/v/6.0.0) | 6.0.0 | remark plugin to parse and stringify math | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:remark-math+sort:updated-desc) | — |
 | [remark-stringify](https://www.npmjs.com/package/remark-stringify/v/11.0.0) | 11.0.0 | remark plugin to add support for serializing markdown | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:remark-stringify+sort:updated-desc) | — |
 | [remark](https://www.npmjs.com/package/remark/v/15.0.1) | 15.0.1 | markdown processor powered by plugins part of the unified collective | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:remark+sort:updated-desc) | — |
-| [remend](https://www.npmjs.com/package/remend/v/1.4.0) | 1.4.0 | Self-healing markdown | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:remend+sort:updated-desc) | — |
 | [remend](https://www.npmjs.com/package/remend/v/1.5.1) | 1.5.1 | Self-healing markdown | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:remend+sort:updated-desc) | — |
 | [require-directory](https://www.npmjs.com/package/require-directory/v/2.1.1) | 2.1.1 | Loads modules recursively from a directory | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:require-directory+sort:updated-desc) | — |
 | [require-from-string](https://www.npmjs.com/package/require-from-string/v/2.0.2) | 2.0.2 | Require module from string | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:require-from-string+sort:updated-desc) | — |

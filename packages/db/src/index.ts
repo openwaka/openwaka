@@ -200,6 +200,7 @@ export {
   whatsappMemberOf,
 } from "./whatsapp-binding";
 export type { WhatsappMember } from "./whatsapp-binding";
+export { recordWhatsappCountryStatus, whatsappBlockedCountries } from "./whatsapp-country-block";
 
 export {
   readWhatsappSettings,

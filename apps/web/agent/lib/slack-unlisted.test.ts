@@ -6,9 +6,10 @@ import { db } from "@waka/db";
 after(() => db.$client.end());
 
 // Load the deployment-scoped schema in its own test process, as an unlisted app.
+process.env.WAKA_MULTI_TEAM = "1";
+process.env.SLACK_MARKETPLACE_APPROVED = "";
+
 test("unlisted Slack tool advertises and enforces 15 and shares the automatic history budget", async t => {
-  process.env.WAKA_MULTI_TEAM = "1";
-  process.env.SLACK_MARKETPLACE_APPROVED = "";
   const { loadTopLevelSlackChannelContext, readCurrentSlackChannelHistory, slackHistoryInput } = await import("./slack-channel-history");
   const { slackWebhookContext } = await import("./slack-webhook");
   const { slackWorkspace } = await import("./slack-room-fixture");
@@ -156,3 +157,42 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
   });
   assert.match(coldContext ?? "", /channel-context-unavailable reason="rate_limited"/);
 });
+
+for (const cache of ["cold", "empty", "mention only"]) {
+  test(`a quiet internal channel spends its one read on the previous post (cache: ${cache})`, async t => {
+    const { loadTopLevelSlackChannelContext, readCurrentSlackChannelHistory, readHistory } = await import("./slack-channel-history");
+    const { hydrateSlackChannelCache, readSlackChannelCache, restartSlackSaving } = await import("./slack-thread-cache");
+    const { slackWorkspace } = await import("./slack-room-fixture");
+    const { makeContext, orgId } = await slackWorkspace(t);
+    const row = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });
+    assert.ok(row);
+    const channelId = "CQUIET";
+    const now = Math.floor(Date.now() / 1000);
+    const triggerTs = `${now}.000001`;
+    const previous = { ts: `${now - 27 * 3600}.000001`, text: "Previous post" };
+    const source = { connectionId: row.id, slackTeamId: row.slackTeamId, botToken: "test-token", channelId, triggerTs, internal: true };
+    if (cache !== "cold") {
+      await hydrateSlackChannelCache(row.id, channelId, cache === "empty" ? [] : [{ ts: triggerTs, text: "mention" }], true);
+    }
+    const reads: unknown[] = [];
+    const context = await loadTopLevelSlackChannelContext({ ...source, request: async ({ body }) => {
+      reads.push(body);
+      return { ok: true, messages: [previous] };
+    } });
+    const tool = await readCurrentSlackChannelHistory(makeContext(channelId).session.auth.current, {}, triggerTs,
+      async () => assert.fail("the automatic read already spent this minute's allowance"));
+    assert.ok("error" in tool);
+    assert.equal(tool.error, "ratelimited");
+    assert.match(context ?? "", /\d{4}-\d\d-\d\d .*Z ts=.*Previous post/);
+    assert.deepEqual(reads, [{ channel: channelId, latest: triggerTs, inclusive: false, limit: 15 }]);
+    assert.match(tool.message ?? "", /retry.*60 seconds/i);
+    const saved = await readSlackChannelCache(row.id, channelId);
+    assert.deepEqual(saved?.messages.map(m => m.ts), cache === "mention only" ? [triggerTs] : []);
+    if (cache === "empty") {
+      await restartSlackSaving(row.id, channelId, Date.now() - 25 * 3_600_000);
+      const routine = await readHistory(source, { limit: 15, budget: 8000, savedFirst: true });
+      assert.ok(!("error" in routine));
+      assert.match(routine.context, /Nobody wrote in this channel or its threads in the last 24 hours/);
+    }
+  });
+}

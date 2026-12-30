@@ -272,9 +272,11 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     }
     if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||
         (message.threadTs && message.threadTs !== message.ts)) return result;
+    // A team member may be speaking in a shared channel or one with guests.
+    const room = sender && "member" in sender ? await chatAudience({ current: result.auth }) : null;
     const channelContext = await loadTopLevelSlackChannelContext({
       botToken: connection.botToken, slackTeamId: connection.slackTeamId, channelId, triggerTs: message.ts,
-      connectionId: connection.id, orgId,
+      connectionId: connection.id, orgId, internal: room?.audience === "public" || room?.audience === "private",
     });
     return channelContext ? { ...result, context: [channelContext] } : result;
   };

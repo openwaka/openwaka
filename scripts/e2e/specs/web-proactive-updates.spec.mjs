@@ -25,8 +25,10 @@ test("admins turn on, pause and resume system routines, members only read them",
   const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite"), member = await joinAsMember(t, admin, team);
   const open = async (page, scope = "Filter by trigger", option = "System routines") => {
     await page.goto("/reminders");
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
     await page.getByRole("combobox", { name: scope, exact: true }).click();
     await page.getByRole("option", { name: option }).click();
+    await page.keyboard.press("Escape");
     const list = page.getByRole("list", { name: option });
     await list.waitFor();
     return list;
@@ -103,8 +105,10 @@ test("the page says when Waka is in no Slack channel it can read, and links admi
         { kind: "workflow_discovery", title: "Workflow Discovery", description: "Looks for repeated work.", ...active, status: "paused", pauseReason: "not_enabled", nextEligibleAt: null }],
     } }));
     await page.goto("/reminders");
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
     await page.getByRole("combobox", { name: "Filter by trigger", exact: true }).click();
     await page.getByRole("option", { name: "System routines" }).click();
+    await page.keyboard.press("Escape");
     const list = page.getByRole("list", { name: "System routines" });
     await list.getByText("Waka has not joined a public Slack channel of your team yet").waitFor();
     t.assert.ok(await fits(page));

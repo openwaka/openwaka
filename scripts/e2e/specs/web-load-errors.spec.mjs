@@ -21,7 +21,7 @@ test("workbench: a failed first load shows Retry instead of skeletons", async (t
 
   await page.route(list, proxyError);
   await page.goto("/reminders");
-  await page.getByRole("alert").filter({ hasText: "Sync failed: Something went wrong on our side." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: "Couldn't load this page. Something went wrong on our side." }).waitFor({ timeout: 60_000 });
   await t.screenshot(page, "reminders-proxy-error", { caption: "定时任务页：代理返回 HTML 的 502（不是 JSON）时同样显示错误和「Retry」。" });
   await page.unroute(list, proxyError);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -30,7 +30,7 @@ test("workbench: a failed first load shows Retry instead of skeletons", async (t
 
   await page.route(list, offline);
   await page.goto(`/reminders/${task.id}`);
-  await page.getByRole("alert").filter({ hasText: "Sync failed: Can't reach the server." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: "Couldn't load this page. Can't reach the server." }).waitFor({ timeout: 60_000 });
   await t.screenshot(page, "task-offline", { caption: "任务详情页：工作台第一次读取失败时显示错误和「Retry」，不再一直是骨架。" });
   await page.unroute(list, offline);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -43,9 +43,9 @@ test("workbench: a failed first load shows Retry instead of skeletons", async (t
   const zh = await t.page(lin, { locale: "zh" });
   await zh.route(new RegExp(`/api/orgs/${linTeam.id}/reminders$`), offline);
   await zh.goto("/reminders");
-  await zh.getByRole("alert").filter({ hasText: "同步失败：连不上服务器" }).waitFor({ timeout: 60_000 });
+  await zh.getByRole("alert").filter({ hasText: "页面没有加载出来。连不上服务器" }).waitFor({ timeout: 60_000 });
   await zh.getByRole("button", { name: "重试" }).waitFor();
-  await t.screenshot(zh, "reminders-offline-zh", { caption: "中文：「同步失败：连不上服务器，请检查网络后再试。」和「重试」。" });
+  await t.screenshot(zh, "reminders-offline-zh", { caption: "中文：「页面没有加载出来。连不上服务器，请检查网络后再试。」和「重试」。" });
 
   // The 502 is the injected proxy error; nothing else may fail on the pages.
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context|HTTP 502 \/api\/orgs\/[^/]+\/reminders$/.test(e)), []);

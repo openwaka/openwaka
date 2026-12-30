@@ -1,6 +1,8 @@
 "use client";
 
-import { RotateCw, Search, TriangleAlert } from "lucide-react";
+import * as React from "react";
+import Link from "next/link";
+import { ChevronRight, RotateCw, Search, TriangleAlert, X } from "lucide-react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
@@ -20,13 +22,34 @@ export function PageHeader({
 }) {
   return (
     // The actions move below a title whose longest word leaves no room for them, instead of covering it.
-    <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
-      <div className="min-w-0 sm:grow sm:basis-[min-content]">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.01em] text-foreground">{title}</h1>
-        {description ? <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">{description}</p> : null}
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className={cn("min-w-0 grow basis-[min-content]", description && "max-sm:basis-full")}>
+        <h1 className="text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-foreground">{title}</h1>
+        {description ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
+  );
+}
+
+/** The way back to the page above, then where this is. Every page under another one begins with it. */
+export function Breadcrumb({ items, current }: { items: { href: string; label: string }[]; current?: string | null }) {
+  const { t } = useLocale();
+  return (
+    <nav aria-label={t("skillsBreadcrumb")} className="flex min-w-0 items-center gap-1 text-2sm text-muted-foreground">
+      {items.map((item, index) => (
+        <React.Fragment key={item.href}>
+          {index > 0 ? <ChevronRight aria-hidden strokeWidth={1.7} className="size-3.5 shrink-0" /> : null}
+          <Link href={item.href} className={cn("rounded-xs hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid", index === 0 ? "shrink-0" : "truncate")}>
+            {item.label}
+          </Link>
+        </React.Fragment>
+      ))}
+      {current ? <>
+        <ChevronRight aria-hidden strokeWidth={1.7} className="size-3.5 shrink-0" />
+        <span aria-current="page" title={current} className="truncate text-foreground">{current}</span>
+      </> : null}
+    </nav>
   );
 }
 
@@ -52,16 +75,41 @@ export function PageLoadError({ error, message, onRetry }: { onRetry?: () => voi
   );
 }
 
-/** Shared search field for scheduled tasks, skills and connectors, with a left search icon, 38px height and 15rem width on wide screens. */
+/** Shared search field, at the left above a list. With text in it, a grey button and Escape clear it. */
 export function SearchInput({
   wrapperClassName,
   className,
+  value,
+  onChange,
+  onKeyDown,
   ...props
-}: React.ComponentProps<typeof Input> & { wrapperClassName?: string }) {
+}: Omit<React.ComponentProps<typeof Input>, "ref"> & { wrapperClassName?: string }) {
+  const { t } = useLocale();
+  const field = React.useRef<HTMLInputElement>(null);
+  const filled = typeof value === "string" && value.length > 0;
+  /** Empties the field as typing would, so that `onChange` hears of it. */
+  const clear = () => {
+    const input = field.current;
+    if (!input) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+  };
   return (
     <div className={cn("relative w-full sm:w-60", wrapperClassName)}>
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-      <Input type="search" aria-label={props.placeholder} className={cn("h-[38px] pl-9 text-sm", className)} {...props} />
+      <Input type="search" aria-label={props.placeholder} ref={field} value={value} onChange={onChange}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (event.key === "Escape" && filled && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); clear(); }
+        }}
+        className={cn("pl-9 text-sm text-ellipsis [&::-webkit-search-cancel-button]:hidden", filled && "pr-9", className)} {...props} />
+      {filled ? (
+        <button type="button" aria-label={t("clear")} onClick={clear}
+          className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid">
+          <X aria-hidden className="size-4" />
+        </button>
+      ) : null}
     </div>
   );
 }

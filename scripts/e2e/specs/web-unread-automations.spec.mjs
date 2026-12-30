@@ -16,7 +16,8 @@ async function shot(t, page, name, caption, fullPage = false) {
 
 /** The database stores UTC without a zone, so a Date would be saved in this machine's own time. */
 const utc = date => date.toISOString().slice(0, -1);
-const day = date => date.toLocaleDateString("en-GB", { month: "short", day: "numeric", timeZone: "UTC" });
+/** As the pages write a day: with the year only when it is another one. */
+const day = date => date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...(date.getUTCFullYear() === new Date().getUTCFullYear() ? {} : { year: "numeric" }) });
 
 /** A daily team report in Slack that was asked about some days ago and ran an hour ago. */
 async function seed(t, askedDaysAgo) {
@@ -27,6 +28,8 @@ async function seed(t, askedDaysAgo) {
     VALUES ($1, $2, $3, 'Sales', 'AAPP', 'UBOT', 'sealed', now())`, [randomUUID(), team.id, "T" + randomUUID()]);
   const chat = randomUUID();
   await t.query(`INSERT INTO chat (id, "organizationId", platform, "channelId", "chatType", "threadRootId") VALUES ($1, $2, 'slack', 'CSALES', 'group', $3)`, [chat, team.id, member]);
+  // The pages show times in the member's own zone.
+  await t.query('UPDATE "user" SET "timeZone" = $1 WHERE id = $2', ["UTC", owner.userId]);
   // Its slot is an hour ago, so the next one is tomorrow whenever this runs.
   const now = new Date(), slot = new Date(Math.floor(now / 60_000) * 60_000 - 3_600_000);
   const time = slot.toISOString().slice(11, 16);

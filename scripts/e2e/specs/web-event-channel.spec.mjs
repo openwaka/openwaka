@@ -40,8 +40,10 @@ test("send an event to a joined Slack channel and change it to the creator's pri
     async function openEvents(page) {
       await page.goto(web.url + "/reminders");
       await page.getByRole("tab", { name: "Calendar" }).click();
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
       await page.getByRole("combobox", { name: "Filter by trigger", exact: true }).click();
       await page.getByRole("option", { name: "On an event" }).click();
+      await page.keyboard.press("Escape");
       await page.getByRole("tab", { name: "List", selected: true }).waitFor();
     }
     await openEvents(page);

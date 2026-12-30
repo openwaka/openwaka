@@ -56,7 +56,6 @@ import { docInlineFailure } from "@/lib/api/docs-api";
 import { skillErrorText } from "@/lib/skill-error-text";
 import { validateSkillFile } from "@waka/db";
 import { readSkillUpload } from "@/lib/api/skill-upload";
-import { dayFormatter } from "@/components/reminder-calendar";
 import { describeSchedule } from "@/lib/api/reminder-view-model";
 
 describe("Brazilian Portuguese", () => {
@@ -89,7 +88,6 @@ describe("Brazilian Portuguese", () => {
   });
 
   it("localizes schedule and relative-time labels without changing the scheduled wall clock", () => {
-    assert.match(dayFormatter("pt-BR", "UTC").format(new Date("2026-05-04T12:00:00Z")), /04\/05$/);
     assert.equal(describeSchedule({ kind: "weekly", time: "09:00", weekdays: [1, 2, 3, 4, 5] }, "pt-BR"), "De segunda a sexta às 09:00");
   });
 

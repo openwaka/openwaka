@@ -5,7 +5,7 @@ import { parseScheduleInput } from "@waka/db/reminder-schedule";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { reminderCopy, reminderDestination, type ReminderRoom } from "@/lib/reminder-destination";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { WebhookDestination, canDeliver, useEventChoices, EventFields, NEW_EVENT_DRAFT, createWebhookAutomation, type CreatedEvent } from "@/components/event-form-fields";
@@ -67,11 +67,19 @@ export function reminderFormSubmissionMeta(mode: ReminderFormMode) {
 }
 
 /** Create or edit a task, or duplicate it as a new task owned by the current user. */
-export type ReminderFormMode = { kind: "create"; trigger?: "event" } | { kind: "edit"; item: ReminderItem } | { kind: "duplicate"; item: ReminderItem };
+export type ReminderFormMode = { kind: "create"; trigger?: "event"; /** The side of the dialog it opens on. */ tab?: "templates" } | { kind: "edit"; item: ReminderItem } | { kind: "duplicate"; item: ReminderItem };
 
 type FormErrors = { title?: string; instruction?: string; schedule?: string; script?: string; target?: string; aisaBudget?: string; save?: string };
 
-/** Map server error codes to form fields and messages. Unknown codes use a toast. */
+/** What was typed and not saved yet. It is back when the same form opens again. */
+type FormDraft = {
+  title: string; instruction: string; trigger: "schedule" | "event"; event: typeof NEW_EVENT_DRAFT; cadence: ScheduleCadence; at: string; time: string;
+  weekdays: number[]; dayOfMonth: number; everyMinutes: number; platform: ReminderTarget; aisaBudget: string;
+};
+
+const draftKey = (mode: ReminderFormMode) => mode.kind === "create" ? "create" : `${mode.kind}:${mode.item.id}`;
+
+/** Map server error codes to form fields and messages. Any other is told above the buttons. */
 function saveErrorField(code: string): { field: keyof FormErrors; key: TranslationKey } | null {
   if (code === "interval_too_short") return { field: "schedule", key: "remindersErrorIntervalTooShort" };
   if (code === "schedule_in_past") return { field: "schedule", key: "remindersErrorScheduleInPast" };
@@ -103,6 +111,8 @@ export function ReminderFormDialog({
   // Keep the previous form visible during the closing animation. Mount a fresh form with the current task's state on each open.
   const [shown, setShown] = React.useState<{ mode: ReminderFormMode; key: number } | null>(null);
   if (mode && mode !== shown?.mode) setShown({ mode, key: (shown?.key ?? 0) + 1 });
+  const drafts = React.useRef(new Map<string, FormDraft>());
+  const titleRef = React.useRef<HTMLInputElement>(null);
   return (
     <Dialog
       open={mode !== null}
@@ -110,8 +120,10 @@ export function ReminderFormDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto p-6 sm:max-w-[520px] md:has-[form[data-event]]:max-w-[900px]" showCloseButton={false} finalFocus={finalFocus}>
-        {shown ? <ReminderFormBody key={shown.key} mode={shown.mode} onClose={onClose} onSaved={onSaved} onEventCreated={onEventCreated} /> : null}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto p-6 sm:max-w-[520px] md:has-[form[data-event]]:max-w-[900px]" showCloseButton={false} finalFocus={finalFocus}
+        // Typing comes first. A phone keeps its keyboard down until a field is chosen.
+        initialFocus={() => window.matchMedia("(pointer: coarse)").matches ? null : titleRef.current}>
+        {shown ? <ReminderFormBody key={shown.key} mode={shown.mode} drafts={drafts} titleRef={titleRef} onStartOver={() => { drafts.current.delete(draftKey(shown.mode)); setShown({ ...shown, key: shown.key + 1 }); }} onClose={onClose} onSaved={onSaved} onEventCreated={onEventCreated} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -119,11 +131,17 @@ export function ReminderFormDialog({
 
 function ReminderFormBody({
   mode,
+  drafts,
+  titleRef,
+  onStartOver,
   onClose,
   onSaved,
   onEventCreated,
 }: {
   mode: ReminderFormMode;
+  drafts: React.RefObject<Map<string, FormDraft>>;
+  titleRef: React.RefObject<HTMLInputElement | null>;
+  onStartOver: () => void;
   onClose: () => void;
   onSaved?: (id: string | null) => void;
   onEventCreated?: (created: CreatedEvent) => void;
@@ -166,23 +184,31 @@ function ReminderFormBody({
     };
   });
 
-  const [title, setTitle] = React.useState(initial.title);
-  const [typedInstruction, setInstruction] = React.useState(initial.instruction);
-  const [trigger, setTrigger] = React.useState<"schedule" | "event">((mode.kind === "create" && mode.trigger) || "schedule");
+  const key = draftKey(mode);
+  const [draft] = React.useState(() => drafts.current.get(key));
+  const [title, setTitle] = React.useState(draft?.title ?? initial.title);
+  const [typedInstruction, setInstruction] = React.useState(draft?.instruction ?? initial.instruction);
+  const firstTrigger = (mode.kind === "create" && mode.trigger) || "schedule";
+  const [trigger, setTrigger] = React.useState<"schedule" | "event">(draft?.trigger ?? firstTrigger);
   const onEvent = trigger === "event";
-  const [eventDraft, setEventDraft] = React.useState(NEW_EVENT_DRAFT);
+  const [eventDraft, setEventDraft] = React.useState(draft?.event ?? NEW_EVENT_DRAFT);
   const { choices: destinations } = useEventChoices(onEvent, eventDraft.delivery.target === "teams");
   // A script reads the event itself, so its instruction only says what the script does.
   const onScript = onEvent && eventDraft.script;
-  const [cadence, setCadence] = React.useState<ScheduleCadence>(initial.cadence);
-  const [at, setAt] = React.useState(initial.at);
-  const [time, setTime] = React.useState(initial.time);
-  const [weekdays, setWeekdays] = React.useState<number[]>(initial.weekdays);
-  const [dayOfMonth, setDayOfMonth] = React.useState(initial.dayOfMonth);
-  const [everyMinutes, setEveryMinutes] = React.useState(initial.everyMinutes);
+  const [cadence, setCadence] = React.useState<ScheduleCadence>(draft?.cadence ?? initial.cadence);
+  const [at, setAt] = React.useState(draft?.at ?? initial.at);
+  const [time, setTime] = React.useState(draft?.time ?? initial.time);
+  const [weekdays, setWeekdays] = React.useState<number[]>(draft?.weekdays ?? initial.weekdays);
+  const [dayOfMonth, setDayOfMonth] = React.useState(draft?.dayOfMonth ?? initial.dayOfMonth);
+  const [everyMinutes, setEveryMinutes] = React.useState(draft?.everyMinutes ?? initial.everyMinutes);
   const [intervalStart] = React.useState<string | null>(initial.intervalStart);
-  const [platform, setPlatform] = React.useState<ReminderTarget>(initial.platform);
-  const [aisaBudget, setAisaBudget] = React.useState(initial.aisaBudget);
+  const [platform, setPlatform] = React.useState<ReminderTarget>(draft?.platform ?? initial.platform);
+  const [aisaBudget, setAisaBudget] = React.useState(draft?.aisaBudget ?? initial.aisaBudget);
+  // Closing keeps what was typed. A choice of schedule alone is nothing to bring back.
+  React.useEffect(() => {
+    if (title === initial.title && typedInstruction === initial.instruction) drafts.current.delete(key);
+    else drafts.current.set(key, { title, instruction: typedInstruction, trigger, event: eventDraft, cadence, at, time, weekdays, dayOfMonth, everyMinutes, platform, aisaBudget });
+  }, [drafts, key, initial, title, typedInstruction, trigger, eventDraft, cadence, at, time, weekdays, dayOfMonth, everyMinutes, platform, aisaBudget]);
   const showAisaBudget = state.aisaEnabled || (source?.aisaBudgetMicros !== null && source?.aisaBudgetMicros !== undefined);
   const showTargetSelector = shouldShowReminderTargetSelector(mode, targets);
   const parsedBudgetPreview = editedBudget(aisaBudget, source?.aisaBudgetMicros, pricing);
@@ -243,9 +269,10 @@ function ReminderFormBody({
       void createWebhookAutomation(organizationId, title.trim(), instruction.trim(), eventDraft).then((created) => {
         setSaving(false);
         if (!created) {
-          toast.error(t("remindersErrorSaveFailed"), { description: t("errorGeneric") });
+          setErrors({ save: t("remindersNotCreated", { reason: t("errorGeneric") }) });
           return;
         }
+        drafts.current.delete(key);
         toast.success(t("remindersToastCreated", { title: title.trim() }));
         onEventCreated?.(created);
         onClose();
@@ -286,6 +313,7 @@ function ReminderFormBody({
       platform: editing ? undefined : platform,
     };
     setSaving(true);
+    setErrors({});
     const saved = editing ? updateReminder(editing.id, draft) : addReminder({ ...draft, entryPoint: mode.kind === "duplicate" ? "duplicate" : "form" });
     void saved
       .then((result) => {
@@ -298,9 +326,10 @@ function ReminderFormBody({
             setErrors({
               [mapped.field]: result.error === "interval_too_short" ? intervalTooShortMessage : t(mapped.key, { max: TITLE_MAX.schedule }),
             });
-          } else toast.error(t("remindersErrorSaveFailed"), { description: t(errorCopyKey(result.error)) });
+          } else setErrors({ save: t(editing ? "remindersNotSaved" : "remindersNotCreated", { reason: t(errorCopyKey(result.error)) }) });
           return;
         }
+        drafts.current.delete(key);
         toast.success(t(editing ? "remindersToastSaved" : "remindersToastCreated", { title: draft.title }));
         onSaved?.(editing ? editing.id : (result.id ?? null));
         onClose();
@@ -325,7 +354,7 @@ function ReminderFormBody({
                 if (errors.schedule) setErrors((prev) => ({ ...prev, schedule: undefined }));
               }}
             >
-              <SelectTrigger className="h-[38px] w-full" aria-label={t("remindersFieldType")}>
+              <SelectTrigger className="w-full" aria-label={t("remindersFieldType")}>
                 <SelectValue>{(value) => cadenceLabel((value as ScheduleCadence) ?? "daily")}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -346,8 +375,7 @@ function ReminderFormBody({
               <Input
                 id="reminder-at"
                 type="datetime-local"
-                className="h-[38px]"
-                value={at}
+                                value={at}
                 aria-invalid={errors.schedule ? true : undefined}
                 onChange={(event) => {
                   setAt(event.target.value);
@@ -367,8 +395,7 @@ function ReminderFormBody({
                 type="number"
                 min={1}
                 max={31}
-                className="h-[38px]"
-                value={dayOfMonth}
+                                value={dayOfMonth}
                 aria-invalid={errors.schedule ? true : undefined}
                 onChange={(event) => {
                   setDayOfMonth(Number(event.target.value));
@@ -379,15 +406,14 @@ function ReminderFormBody({
           ) : null}
 
           {cadence !== "once" && cadence !== "interval" ? (
-            <div className="flex flex-col gap-2 sm:w-[120px]">
+            <div className="flex flex-col gap-2 sm:w-[148px]">
               <label htmlFor="reminder-time" className={FIELD_LABEL}>
                 {t("remindersFieldTime")}
               </label>
               <Input
                 id="reminder-time"
                 type="time"
-                className="h-[38px]"
-                value={time}
+                                value={time}
                 aria-invalid={errors.schedule ? true : undefined}
                 onChange={(event) => {
                   setTime(event.target.value);
@@ -407,8 +433,7 @@ function ReminderFormBody({
                 type="number"
                 min={minIntervalMinutes}
                 step={5}
-                className="h-[38px]"
-                value={everyMinutes}
+                                value={everyMinutes}
                 aria-invalid={errors.schedule ? true : undefined}
                 onChange={(event) => {
                   setEveryMinutes(Number(event.target.value));
@@ -470,7 +495,7 @@ function ReminderFormBody({
               if (errors.target) setErrors((prev) => ({ ...prev, target: undefined }));
             }}
           >
-            <SelectTrigger className="h-[38px] w-full" aria-labelledby="reminder-target-label">
+            <SelectTrigger className="w-full" aria-labelledby="reminder-target-label">
               <SelectValue>
                 {(value) => (
                   <span className="flex items-center gap-2">
@@ -524,12 +549,6 @@ function ReminderFormBody({
           <p className="text-xs text-muted-foreground">{t("remindersFieldAisaBudgetHint")}</p>
         </div>
       ) : null}
-      {errors.save ? (
-        <p role="alert" className="text-xs text-destructive">
-          {errors.save}
-        </p>
-      ) : null}
-
       <p aria-live="polite" className="text-[13px] leading-5 text-muted-foreground [overflow-wrap:anywhere]">
         {editing?.status === "paused" ? `${t("remindersStatusPaused")} (${formTimeZone})`
           : !runTime ? t("remindersFieldScheduleHint", { tz: formTimeZone })
@@ -558,12 +577,19 @@ function ReminderFormBody({
             </div>
           ) : null}
 
+          {draft ? (
+            <p className="text-2sm text-muted-foreground">
+              {t("remindersDraftBack")}{" "}
+              <button type="button" onClick={onStartOver} className="rounded-xs font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid">{t("remindersDraftDiscard")}</button>
+            </p>
+          ) : null}
           {onEvent && <p className="text-2sm text-muted-foreground">{t("eventAskInChat")}</p>}
           <div className="space-y-2">
             <label htmlFor="reminder-title" className={FIELD_LABEL}>
               {t("remindersFieldTitle")}
             </label>
             <Input
+              ref={titleRef}
               id="reminder-title"
               placeholder={t(onEvent ? "eventTitlePlaceholder" : "remindersFieldTitlePlaceholder")}
               value={title}
@@ -618,11 +644,13 @@ function ReminderFormBody({
             <p className="text-2sm text-muted-foreground">{t(onScript ? "eventAfterSave" : "eventAfterSaveAgent")}</p>
           </div>}
           </div>
+          {errors.save ? <p role="alert" className="text-2sm text-destructive">{errors.save}</p> : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving} focusableWhenDisabled>
+              {saving ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : null}
               {editing ? t("remindersSaveBtn") : t("remindersCreateBtn")}
             </Button>
           </DialogFooter>
@@ -639,7 +667,7 @@ function ReminderFormBody({
         </div>
 
         {mode.kind === "create" && organizationId ? (
-          <Tabs defaultValue="custom" className="min-w-0 gap-4">
+          <Tabs defaultValue={mode.tab ?? "custom"} className="min-w-0 gap-4">
             <TabsList aria-label={t(dialogTitle)}>
               <TabsTrigger value="custom">{copy.custom}</TabsTrigger>
               <TabsTrigger value="templates">{copy.templates}</TabsTrigger>

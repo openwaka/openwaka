@@ -15,8 +15,10 @@ async function openEvents(page, chinese = false, title = "Flag delayed orders") 
   await page.goto("/reminders");
   // Events have no planned times, so choosing them leaves the calendar.
   if (!chinese) await page.getByRole("tab", { name: "Calendar" }).click();
+  await page.getByRole("button", { name: chinese ? "筛选" : "Filter", exact: true }).click();
   await page.getByRole("combobox", { name: chinese ? "按触发方式筛选" : "Filter by trigger", exact: true }).click();
   await page.getByRole("option", { name: chinese ? "有事件时" : "On an event" }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: chinese ? "列表" : "List", selected: true }).waitFor();
   if (title) await page.getByRole("button", { name: chinese ? `打开「${title}」` : `Open ${title}`, exact: true }).click();
 }

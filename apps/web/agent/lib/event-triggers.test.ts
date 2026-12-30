@@ -938,6 +938,36 @@ test("only an automation the reconnect stopped says so, until someone completes 
   assert.deepEqual(await item(sibling.handlerId), ["paused", null, 0]);
 });
 
+test("the release marks automations that an earlier reconnect stopped and leaves other pauses alone", async t => {
+  const { readFile } = await import("node:fs/promises");
+  const migration = await readFile(new URL("../../../../packages/db/drizzle/20261230193401_reconnected_event_handlers/migration.sql", import.meta.url), "utf8");
+  const { actor, connection, review, input } = await appWorkspace(t);
+  const { handlerId, sourceId } = await (await review())();
+  const failed = await (await review({ ...input, sourceId }))();
+  const pausedFor = async (id: string) => (await eventTriggers(actor)).items.find(row => row.id === id)!.pausedFor;
+  const failures = (id: string, consecutiveFailures: number) =>
+    db.update(tables.eventHandler).set({ consecutiveFailures }).where(eq(tables.eventHandler.id, id));
+
+  // Paused by its owner on a working account.
+  await changeEventHandler(actor, handlerId, { status: "paused" }, syncSubscription);
+  await db.execute(sql.raw(migration));
+  assert.equal(await pausedFor(handlerId), null);
+
+  // The previous release saved the message on the source only.
+  await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+  await failures(handlerId, 1);
+  await failures(failed.handlerId, 3);
+  assert.equal(await pausedFor(handlerId), null);
+  await db.execute(sql.raw(migration));
+  assert.equal(await pausedFor(handlerId), "reconnected");
+  assert.equal(await pausedFor(failed.handlerId), null);
+
+  // Completing it sticks, including through another reconnect.
+  await changeEventHandler(actor, handlerId, { status: "paused" }, syncSubscription);
+  await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+  assert.equal(await pausedFor(handlerId), null);
+});
+
 test("a failed replacement save compensates the subscription and leaves the handler paused", async t => {
   const { actor, connection, review } = await appWorkspace(t, true);
   const { handlerId } = await (await review())();

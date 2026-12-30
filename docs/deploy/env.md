@@ -191,8 +191,8 @@ Lets members [email Waka](../channels.md#email). It is separate from the [emails
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. With `1`, people in [organizations nobody has linked](../channels.md#messages-from-an-unlinked-organization) get a reply with a setup link. |
-| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams pilot must also be enabled. |
+| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs to limit access. With `1`, people in [organizations nobody has linked](../channels.md#messages-from-an-unlinked-organization) get a reply with a setup link. |
+| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams channel must also be enabled. |
 | `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
 | `TEAMS_PACKAGE_ID` | Optional | App ID (UUID) in the manifest of the ZIP package, when it differs from the bot's `TEAMS_APP_ID`. Set it before organizations install the package: Teams treats a package with another ID as a different app. |
 | `TEAMS_STORE_APP_ID` | Optional | Teams Store app ID (UUID). Set it once Waka is listed: setup and **Chat apps** then link to the store listing instead of offering the ZIP package. |
@@ -261,7 +261,7 @@ Workspace files and skills use S3 on Vercel. The Deploy Button names the AWS con
 | `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. Files attached in web chat have [their own limit](../channels.md#web-chat). |
 | `FILE_QUOTA_SCOPE` | Optional | Total bytes in one file scope (session, personal, or team shared). Default 5 GiB. |
 | `FILE_MAX_PATHS` | Optional | Maximum files and folders in one scope. Default 10,000. |
-| `FILE_QUOTA_ORG` | Optional | Parsed (default 10 GiB) but not enforced by any code path. Setting it has no effect. |
+| `FILE_QUOTA_ORG` | Optional | Storage per team in bytes (default 10 GiB). Uploads in web chat and on Sites are refused above it. One Site can use a fifth of it. |
 
 The four `FILE_*` variables are numbers; an invalid or negative value falls back to the default.
 
@@ -342,7 +342,7 @@ See [Observability](../observability.md).
 
 ### Agent traces
 
-Set `WAKA_AGENT_TRACES_ENDPOINT` to the full URL of an OTLP/HTTP traces endpoint to enable [agent traces](../observability.md#agent-traces). Put credentials in `WAKA_AGENT_TRACES_HEADERS`, in the OpenTelemetry header format: comma-separated `key=value` pairs with percent-encoded values, for example `Authorization=Bearer%20<token>`. Only these headers are sent; the `OTEL_EXPORTER_OTLP_*` variables for request traces, logs and metrics do not apply. Any OTLP backend works. For PostHog AI observability, use PostHog's AI OTLP traces endpoint for your region and the project token as the bearer token. Web-search queries and sources are exported; chat content and other tool payloads are omitted by default. Set `WAKA_TRACE_CONTENT=full` to include them. Any other value uses the default. Use separate development and production projects. The production privacy policy must cover conversation processing before enabling it.
+Set `WAKA_AGENT_TRACES_ENDPOINT` to the full URL of an OTLP/HTTP traces endpoint to enable [agent traces](../observability.md#agent-traces). Put credentials in `WAKA_AGENT_TRACES_HEADERS`, in the OpenTelemetry header format: comma-separated `key=value` pairs with percent-encoded values, for example `Authorization=Bearer%20<token>`. Only these headers are sent; the `OTEL_EXPORTER_OTLP_*` variables for request traces, logs and metrics do not apply. Any OTLP backend works. For PostHog AI observability, use PostHog's AI OTLP traces endpoint for your region and the project token as the bearer token. Web-search queries and sources are exported; chat content and other tool payloads are omitted by default. Set `WAKA_TRACE_CONTENT=full` to include them. Any other value uses the default. With full content, set `WAKA_TRACE_EXCLUDED_SERVICES` to a comma-separated list of connected service IDs, such as `quickbooks,gmail`, to [withhold the content of conversations that use them](../observability.md#services-excluded-from-full-content). Redeploy after changing either variable. Use separate development and production projects. The production privacy policy must cover conversation processing before enabling it.
 
 ## Vercel-provided
 

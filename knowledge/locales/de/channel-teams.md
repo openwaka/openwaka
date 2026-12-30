@@ -6,14 +6,14 @@ summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und p
 
 ## Überblick
 
-Beschäftigte eines Pilotteams können Waka eine private Nachricht senden oder ihn in einem internen Kanal oder Gruppenchat mit @Waka erwähnen. Waka antwortet in derselben Unterhaltung. In einem Kanal bleibt die Antwort im Thread der Frage.
+Beschäftigte mit Zugriff können Waka eine private Nachricht senden oder ihn in einem internen Kanal oder Gruppenchat mit @Waka erwähnen. Waka antwortet in derselben Unterhaltung. In einem Kanal bleibt die Antwort im Thread der Frage.
 Waka nutzt KI und kann Fehler machen. Prüfen Sie wichtige Angaben. Um eine unangemessene Antwort zu melden, senden Sie den Nachrichtenlink an die E-Mail-Adresse in der Begrüßung, in der ersten privaten Antwort oder in `help`.
 
 ## Verfügbarkeit und Voraussetzungen
 
 Auf der öffentlichen Microsoft-Teams-Seite von Waka finden Sie diesen Leitfaden und einen Link zum Support.
 
-Ihr Waka-Team muss ausdrücklich für das Pilotprojekt freigeschaltet sein. Öffnen Sie die Einrichtungsseite oder **Chat-Apps**. Ein Waka-Admin mit der Microsoft-Rolle „Teams-Administrator“ oder „Globaler Administrator“ verbindet die Organisation. Danach lädt ein Teams-Admin das App-Paket hoch und kann es für alle installieren. Die Seite zeigt die Schritte mit Links zu den Anleitungen von Microsoft. Die Einrichtungsseite zeigt **In Teams installiert**, sobald jemand die App hinzugefügt oder eine erste Nachricht gesendet hat. Der Betreiber muss den Bot so konfigurieren, dass Teams Nachrichten an Waka zustellt. Bei der Installation oder Aktualisierung in einem Team oder Gruppenchat fragt Teams nach der Zustimmung zum Zugriff von Waka auf alle neuen Nachrichten in den Kanälen dieses Teams bzw. in diesem Chat, auch auf solche ohne Erwähnung. Für Dateien im privaten Chat muss die persönliche App mit dem neuesten Paket installiert oder aktualisiert werden. Bei der Installation oder Aktualisierung muss der Teambesitzer auch das Lesen der Kanalmitglieder dieses Teams erlauben. Kann Waka nicht alle Beteiligten prüfen, sendet es keine Ergebnisse in den Kanal.
+Alle Teams auf openwaka.com können Microsoft Teams verbinden. Bei selbst gehosteten Installationen kann der Betreiber den Zugriff einschränken. Öffnen Sie die Einrichtungsseite oder **Chat-Apps**. Ein Waka-Admin mit der Microsoft-Rolle „Teams-Administrator“ oder „Globaler Administrator“ verbindet die Organisation. Danach lädt ein Teams-Admin das App-Paket hoch und kann es für alle installieren. Die Seite zeigt die Schritte mit Links zu den Anleitungen von Microsoft. Die Einrichtungsseite zeigt **In Teams installiert**, sobald jemand die App hinzugefügt oder eine erste Nachricht gesendet hat. Bei eigener Installation muss der Betreiber den Bot so konfigurieren, dass Teams Nachrichten an Waka zustellt. Bei der Installation oder Aktualisierung in einem Team oder Gruppenchat fragt Teams nach der Zustimmung zum Zugriff von Waka auf alle neuen Nachrichten in den Kanälen dieses Teams bzw. in diesem Chat, auch auf solche ohne Erwähnung. Für Dateien im privaten Chat muss die persönliche App mit dem neuesten Paket installiert oder aktualisiert werden. Bei der Installation oder Aktualisierung muss der Teambesitzer auch das Lesen der Kanalmitglieder dieses Teams erlauben. Kann Waka nicht alle Beteiligten prüfen, sendet es keine Ergebnisse in den Kanal.
 
 Standardmäßig können berechtigte Beschäftigte als reine Teams-Mitglieder beitreten, indem sie Waka privat schreiben oder intern erwähnen. Unter **Chat-Apps** kann ein Waka-Admin den Zugang auf [bestehende Mitglieder](who-can-use-waka.md) beschränken, auch auf solche, die nur Teams nutzen. Admins können Waka in Teams auch nur für ausgewählte Personen freigeben oder einzelne Personen sperren.
 
@@ -60,4 +60,4 @@ Waka liest Dateien im privaten Chat, ohne sie automatisch im Arbeitsbereich zu s
 
 ## Häufige Irrtümer
 
-Das Verbinden der Microsoft-Organisation und das Herunterladen des Pakets gehören zur Einrichtung. Zum Chatten benötigt Ihr Team außerdem die Freischaltung für das Pilotprojekt, die installierte Teams-App und einen konfigurierten Bot.
+Das Verbinden der Microsoft-Organisation und das Herunterladen des Pakets gehören zur Einrichtung. Zum Chatten benötigt Ihr Team die installierte Teams-App. Bei eigener Installation muss auch der Bot eingerichtet sein.

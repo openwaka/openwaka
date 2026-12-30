@@ -506,8 +506,8 @@ test("web: the homepage, the Resources menu and the footer lead to the Slack pag
     const footer = page.getByRole("contentinfo");
     t.assert.equal(await footer.getByRole("link", { name: "Slack", exact: true }).getAttribute("href"), `${prefix}/slack`, `${locale}: footer Slack`);
     t.assert.equal(await footer.getByRole("link", { name: templates, exact: true }).getAttribute("href"), `${prefix}/templates`, `${locale}: footer templates`);
-    // The Teams pilot's guide is published but not promoted.
-    t.assert.equal(await page.locator('a[href$="/teams"]').count(), 0, `${locale}: no link to the Teams pilot guide`);
+    // The Teams setup guide is published but not promoted.
+    t.assert.equal(await page.locator('a[href$="/teams"]').count(), 0, `${locale}: no link to the Teams setup guide`);
     const menuButton = page.getByRole("banner").getByRole("button", { name: resources });
     await menuButton.click();
     const menuLink = page.locator("#nav-resources").getByRole("link", { name: templates, exact: true });

@@ -1,3 +1,4 @@
+import type { WebTaskData } from "@chat-adapter/web";
 import type { FileUIPart, UIMessage } from "ai";
 
 export type SendMode = "steer" | "queue";
@@ -26,6 +27,13 @@ export function nextQueued(queue: QueuedMessage[], state: {
 export function queuedUser({ id, text, files, run, modelTier }: QueuedMessage, extra?: Record<string, unknown>): UIMessage {
   const metadata = { ...(run && { run }), ...(modelTier && { modelTier }), ...extra };
   return { id, role: "user", parts: text ? [...files, { type: "text", text }] : [...files], ...(Object.keys(metadata).length && { metadata }) };
+}
+
+export function activeProgress(message: UIMessage) {
+  const part = message.parts.find(part => part.type === "data-task" && part.id === "progress");
+  if (part?.type !== "data-task") return;
+  const task = part.data as WebTaskData;
+  return task.status === "in_progress" ? task.title : undefined;
 }
 
 export function withSteers(messages: UIMessage[], steers: UIMessage[]) {

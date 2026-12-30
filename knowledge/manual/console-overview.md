@@ -50,7 +50,7 @@ Switch or create teams from the top menu, subject to [early access](early-access
 - Profile → Avatar: upload or replace a PNG, JPEG, WebP or GIF up to 10 MB and 40 million pixels. Waka makes a small centered square from the first frame. Teammates see it in the signed-in web app.
 - Profile → Appearance: light or dark theme, or your device's; font; sidebar names; chat width. Phones offer theme and font. For this browser only.
 - Chat apps: everyone connects and disconnects only their own accounts. Only admins connect Slack. **Manage** has settings and Disconnect.
-- In Chat apps, a Waka admin who is a Microsoft Teams or Global admin can connect one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Install or update asks consent for message access. Install or update the personal app for private files. Admins manage shared files, auto-join (on by default), Teams access and channel models.
+- In Chat apps, a Waka admin who is a Microsoft Teams or Global admin can connect one organization and download the [Teams](channel-teams.md) package. Self-hosting requires bot setup. Install or update asks consent for message access. Install or update the personal app for private files. Admins manage shared files, auto-join (on by default), Teams access and channel models.
 - Automations: everyone manages their own personal ones and can pause a scheduled team one. Other changes to a team automation need its creator or an admin.
 - Integrations: everyone can add accounts, share them with teammates or the team, and manage their own. Only admins manage custom APIs, MCP servers and all team accounts.
 - Docs: creators and admins can rename, delete or change access.

@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 | **源码与部署** | 直接 Fork 仓库，修改智能体和控制台，自行部署。 | 在 Viktor 的托管服务中创建工作区。 |
 | **市场调研** | 结合自家销售数据和 [6,000+ 个外部数据 API](#6000-个外部数据-api)，分析竞品价格、广告素材和搜索需求。 | 搜索网页，并使用已连接的业务应用开展调研。 |
 | **应用集成** | 通过 [OpenConnector](https://github.com/oomol-lab/open-connector) 接入 [1,700+ 个应用](#1700-个应用集成)，以及团队添加的任意远程 MCP 服务。 | 9,800+ 个集成。 |
-| **聊天渠道** | 网页、Slack、WhatsApp、Telegram 和 iMessage | 网页、Slack、Microsoft Teams、Discord 和邮件 |
+| **聊天渠道** | 网页、Slack、Microsoft Teams、WhatsApp、Telegram 和 iMessage | 网页、Slack、Microsoft Teams、Discord 和邮件 |
 
 <sub>自托管的基础设施和模型用量另计。使用前端需保留品牌和版权信息，同一部署服务多个团队需另获商业授权。Viktor 的信息来自 2026 年 12 月的 viktor.com；产品名称归各自所有者。</sub>
 

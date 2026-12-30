@@ -35,7 +35,7 @@ From the agent to the team console, you can inspect the code, change how Waka wo
 | **Source code** | Fork the repo and customize the agent and console. | Set up a workspace in Viktor’s hosted service. |
 | **Market research** | Combine your sales data with [6,000+ external data APIs](#6000-external-data-apis) covering prices, ads, search demand and more. | Research the web and use connected business apps. |
 | **Integrations** | [1,700+ apps](#1700-app-integrations) through [OpenConnector](https://github.com/oomol-lab/open-connector), plus any remote MCP server your team adds. | 9,800+ integrations. |
-| **Chat** | Web, Slack, WhatsApp, Telegram and iMessage | Web, Slack, Microsoft Teams, Discord and email |
+| **Chat** | Web, Slack, Microsoft Teams, WhatsApp, Telegram and iMessage | Web, Slack, Microsoft Teams, Discord and email |
 
 <sub>Hosting and model usage cost extra. Keep the Waka branding and copyright notices in the frontend. Hosting multiple teams in one deployment requires a commercial license. Viktor details from viktor.com in December 2026; product names belong to their owners.</sub>
 

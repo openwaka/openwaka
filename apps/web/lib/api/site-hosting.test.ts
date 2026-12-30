@@ -75,7 +75,7 @@ test("Neon warns at 80 projects and refuses new projects at 90", async t => {
 });
 
 test("Neon resumes after enabling auth and keeps the same origin and project", async () => {
-  let created = false, auth = false, domains = false;
+  let created = false, auth = false, domains = false, email: unknown;
   const hosting = siteHosting(settings, async (url, init) => {
     const path = new URL(String(url)).pathname.split("/").pop();
     if (path === "projects" && init?.method === "GET") return reply({ projects: created ? [project] : [] });
@@ -87,6 +87,7 @@ test("Neon resumes after enabling auth and keeps the same origin and project", a
       if (init?.method === "POST") { assert.ok(!auth); auth = true; }
       return auth ? reply({ auth_provider: "better_auth", base_url: "https://auth.example" }) : new Response(null, { status: 404 });
     }
+    if (path === "email_and_password") email = JSON.parse(String(init?.body));
     if (path === "domains") {
       if (!domains) { domains = true; return new Response(null, { status: 503 }); }
       assert.equal(init?.method, "GET");
@@ -96,6 +97,8 @@ test("Neon resumes after enabling auth and keeps the same origin and project", a
   });
   await assert.rejects(hosting.neon.create(doc), /503/);
   assert.equal(await hosting.neon.create(doc), "https://auth.example");
+  // Neon answers 404 to email-code requests while email sign-in is off. With sign-up on, anyone could set a password for an invited address.
+  assert.deepEqual(email, { enabled: true, disable_sign_up: true, email_verification_method: "otp", require_email_verification: true });
 });
 
 test("OIDC and login protection must be verified before sending files or credentials", async () => {

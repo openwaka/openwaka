@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db, tables } from "@waka/db";
+import { db, readParts, tables } from "@waka/db";
 import { emptySessionView } from "eve/events";
+import { sessions } from "eve/server";
 
+import { getReminderDetailForOrg, turnSentContent } from "../../lib/api/reminders-api";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import scheduledHook from "../hooks/scheduled";
 import slackChart from "../tools/slack_chart";
+import { readPrivateChats, rememberPrivateChat } from "./private-chats";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { markExternalSlackTurn } from "./slack-external-review";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -64,6 +68,94 @@ for (const type of ["bar", "line", "area"]) test(type + " posts a single native 
   assert.equal((await readSlackThreadCache(connection.id, "CROOM", "123.456"))?.messages[0].text, posts[0].text);
 });
 
+test("long funnel labels get a key in the same post and a single series keeps only one copy of its name", async t => {
+  const { send, posts } = await setup(t);
+  const categories = ["Started Slack setup", "Slack connected", "Sent a message", "Sent a message again today"];
+  const takeaway = "Most people dropped off before sending a message.";
+  await send({ title: "Last 7 days", type: "bar", categories, takeaway, yLabel: "people",
+    series: [{ name: "People", values: [60, 55, 20, 15] }] });
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].blocks, [
+    { type: "markdown", text: takeaway },
+    { type: "data_visualization", title: "Last 7 days", chart: {
+      type: "bar", axis_config: { categories: ["1", "2", "3", "4"] },
+      series: [{ name: "People", data: [
+        { label: "1", value: 60 }, { label: "2", value: 55 }, { label: "3", value: 20 }, { label: "4", value: 15 },
+      ] }],
+    } },
+    { type: "section", text: { type: "plain_text", text: "1. Started Slack setup\n2. Slack connected\n3. Sent a message\n4. Sent a message again today" } },
+  ]);
+  assert.equal(posts[0].text, takeaway + "\nLast 7 days\nPeople: Started Slack setup: 60, Slack connected: 55, Sent a message: 20, Sent a message again today: 15");
+});
+
+test("takeaways use Slack reply Markdown without broadcasting or turning IDs into mentions", async t => {
+  const { send, posts } = await setup(t);
+  const takeaway = "**June led**\n- [Report](https://example.org/report)\n- https://example.org/data";
+  await send({ ...bar, takeaway });
+  const blocks = posts[0].blocks;
+  assert.ok(Array.isArray(blocks));
+  assert.deepEqual(blocks[0], { type: "markdown", text:
+    "**June led**\n- [Report](https://example.org/report)\n- [https://example.org/data](https://example.org/data)" });
+  await send({ ...pie, takeaway: "FYI <!channel> @here <@U123456789|Manager> @U987654321 <!subteam^S1234>" });
+  assert.doesNotMatch(JSON.stringify(posts[1]), /<[@!]|@here/);
+  assert.match(JSON.stringify(posts[1].blocks), /&lt;!channel&gt;/);
+  assert.match(JSON.stringify(posts[1].blocks), /&lt;@U987654321&gt;/);
+});
+
+test("web chat can read the confirmed takeaway from the member's own Slack DM after settlement", async t => {
+  const f = await setup(t);
+  process.env.WAKA_FLAG_NATIVE_CLIENT = f.orgId;
+  const dm = f.makeContext("DROOM");
+  await rememberPrivateChat(dm.session);
+  const input = { ...bar, takeaway: "**June led.**" };
+  const output = await f.send(input, dm, (await f.tools(dm)).send_slack_chart);
+  const turnId = dm.turn.id;
+  t.mock.method(sessions, "attach", () => ({ async *stream() {
+    yield { type: "turn.started", data: { turnId, follows: null } };
+    yield { type: "call.requested", scope: { turnId }, data: { callId: "chart", capability: { name: "send_slack_chart" }, input } };
+    yield { type: "call.settled", scope: { turnId }, data: { callId: "chart", outcome: "completed", output } };
+    yield { type: "turn.settled", data: { turnId, outcome: "completed", reply: [] } };
+  } }));
+  const { chats } = await readPrivateChats(f, "slack");
+  assert.deepEqual(chats[0]?.messages, [{ from: "waka", text: input.takeaway }]);
+});
+
+test("web run history shows delivery after settlement but keeps Slack message bodies private", async t => {
+  const f = await setup(t);
+  const { ctx, task } = await scheduledToolsContext(f, "CROOM");
+  const takeaway = "**June led.** See [orders](https://example.org/orders).";
+  await f.send({ ...bar, takeaway }, ctx, (await f.tools(ctx)).send_slack_chart);
+  await scheduledHook.events["turn.settled"]!({ data: { outcome: "completed", turnId: ctx.turn.id } } as never,
+    { ...ctx, view: emptySessionView(), end() {} } as never);
+  const detail = await getReminderDetailForOrg({ organizationId: f.orgId, userId: f.userId }, task.id);
+  assert.equal(detail?.runs[0]?.status, "delivered");
+  assert.equal(detail?.runs[0]?.taskOutcome, "completed");
+  assert.deepEqual(detail?.runs[0]?.messages, []);
+  const { scheduledSegmentId: id } = ctx.session.auth.current.attributes as Record<string, string>;
+  const segment = await db.query.message.findFirst({ where: { id }, columns: { parts: true } });
+  assert.deepEqual(turnSentContent([{ role: "assistant", parts: readParts(segment!.parts) }]).messages, [takeaway]);
+  assert.equal(f.posts.length, 1);
+  assert.equal(await readWakaSlackPost(f.connection.id, "CROOM", f.ts), f.ts);
+});
+
+test("short Chinese labels stay on the axis and a long label switches every series to the same numbered ticks", async t => {
+  const { send, posts } = await setup(t);
+  const categories = ["开始", "发送消息"];
+  const series = [{ name: "本周", values: [3, 2] }, { name: "上周", values: [4, 0] }];
+  const input = { title: "使用漏斗", type: "bar", categories, yLabel: "人数", series };
+  await send({ ...input, series: [series[0]] });
+  await send({ ...input, categories: ["开始", "发送第一条消息"] });
+  for (const [i, ticks] of [categories, ["1", "2"]].entries()) {
+    const blocks = posts[i].blocks;
+    assert.ok(Array.isArray(blocks));
+    assert.equal(blocks.length, i + 1);
+    assert.deepEqual(blocks[0].chart.axis_config, { categories: ticks, y_label: "人数" });
+    assert.deepEqual(blocks[0].chart.series, series.slice(0, i + 1).map(({ name, values }) =>
+      ({ name, data: ticks.map((label, index) => ({ label, value: values[index] })) })));
+  }
+  assert.match(String(posts[1].text), /上周: 开始: 4, 发送第一条消息: 0/);
+});
+
 test("identical pie charts share one delivery and analytics event, changed data sends again", async t => {
   const { posts, send } = await setup(t);
   const events = captureProductEvents(t);
@@ -93,7 +185,8 @@ test("the schema rejects mixed shapes and out-of-range data without trimming the
   assert.throws(() => schema.parse({ ...full, series: [{ name: "A", values: [...values, 21] }] }), /Aggregate.*Doc/);
   for (const extra of [
     { title: " " }, { title: "x".repeat(51) }, { xLabel: "x".repeat(51) }, { yLabel: "x".repeat(51) },
-    { categories: [long, "Feb"] }, { categories: ["A", "A"] }, { series: [] }, { series: [...full.series, bar.series[0]] },
+    { categories: ["x".repeat(101), "Feb"] }, { categories: ["A", "A"] }, { series: [] }, { series: [...full.series, bar.series[0]] },
+    { takeaway: " " }, { takeaway: "x".repeat(3001) },
     { series: [bar.series[0], bar.series[0]] }, { series: [{ name: long, values: [1, 2] }] },
     { series: [{ name: "A", values: [1] }] }, { series: [{ name: "A", values: [1, Infinity] }] },
     { segments: pie.segments }, { type: "pie" }, { type: "scatter" }, { channel: "COTHER" },

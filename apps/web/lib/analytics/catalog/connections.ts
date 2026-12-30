@@ -11,6 +11,8 @@ const accessScope = ["team", "shared", "personal"] as const;
 const entryPoint = ["console", "chat", "direct_install", "setup", "channels", "app", "tools_page", "start"] as const;
 
 export const events = {
+  waka_email_confirmation: { outcome: ["held", "confirmed", "dismissed"] },
+  waka_email_confirmation_clicked: { action: ["confirm", "dismiss"] },
   waka_connection_started: { kind, provider_class: provider, method: ["oauth", "link_code", "api_key", "custom", "headers", "none"], scope, entry_point: entryPoint },
   waka_connection_failed: { kind, provider_class: provider, phase: ["start", "exchange", "submit"], reason: ["provider", "denied", "expired", "identity", "configuration", "credential", "conflict", "invalid_state", "forbidden"], entry_point: entryPoint, duration_ms: "duration" },
   waka_admin_approval_interacted: { surface: ["console", "chat", "result"], action: ["link_copied", "approved", "declined"] },

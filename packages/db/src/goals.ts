@@ -422,6 +422,8 @@ export async function startGoal(actor: GoalActor, input: {
   title: string; instruction: string; capMicros: bigint; plan: string[]; visibility?: "personal" | "org"; transferGrants?: string[];
   /** The charge anchor of the turn that starts the goal and goes on to work on it. */
   turn?: string;
+  /** Working time allowed after approval, or zero when unlimited. */
+  turnMinutes?: number;
 }) {
   const web = parseWebThreadId(actor.threadId);
   if (actor.wakeId || (actor.app === "web" ? !web?.conversation || web.memberId !== actor.memberId
@@ -441,10 +443,16 @@ export async function startGoal(actor: GoalActor, input: {
       where: { chatId: target.id, capMicros: { isNotNull: true } }, columns: { id: true },
     })) throw new Error("Start a new conversation for another goal.");
     const board: Board = { plan: input.plan.map(step => ({ step, done: false })), log: [], postTo: actor.postTo };
+    // An interrupted approval may never settle. Save a fallback beyond its working window in this transaction.
+    // Starts elsewhere need the check now. Both dispatchers must see the same whole-minute slot.
+    const now = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+    const first = actor.app === "web" && !input.turn
+      ? { localStart: now, nextRunAt: now }
+      : slot(new Date(Date.now() + Math.max(60, (input.turnMinutes ?? 0) + 1) * 60_000));
     const [created] = await tx.insert(reminder).values({
       title: input.title, instruction: input.instruction, capMicros: input.capMicros, board,
       organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: target.id,
-      visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
+      visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...first,
     }).onConflictDoNothing().returning();
     if (!created) throw new Error("This thread already has an unfinished goal.");
     await saveApprovedPlan(tx, created.id, input.plan);

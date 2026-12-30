@@ -1,11 +1,13 @@
 import { db, tables } from "@waka/db";
 import { selectedIndices } from "@waka/protocol/batch-selection";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 
+import { getAuth } from "../../lib/auth/auth";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
 import { answersCard, type ApprovalOption } from "./approval-ux";
+import { currentEmailLink, emailAuth } from "./email-auth";
 
 const cache = tables.chatStateCache;
 const keyPrefix = "openwaka:email-approval";
@@ -15,14 +17,14 @@ const live = and(eq(cache.keyPrefix, keyPrefix), gt(cache.expiresAt, sql`now()`)
 const record = sql`CASE WHEN ${cache.keyPrefix} = ${keyPrefix} THEN ${cache.value}::jsonb END`;
 const pending = sql`(${record}) ->> 'status' = 'pending'`;
 
-type Request = {
+type ApprovalRequest = {
   orgId: string; userId: string; memberId: string; sessionId: string; interactionId: string;
   prompt: string; options: readonly ApprovalOption[]; locale: Locale;
   emailSender?: string; emailThreadId?: string; batchSize?: number;
 };
-type EmailApproval = Request & { status: "pending" | "settled"; outcome?: string };
+type EmailApproval = ApprovalRequest & { status: "pending" | "settled"; outcome?: string };
 
-export async function createEmailApproval(input: Request) {
+export async function createEmailApproval(input: ApprovalRequest) {
   const token = randomBytes(32).toString("base64url");
   const emailSender = input.emailSender ?? (await db.query.user.findFirst({
     where: { id: input.userId, emailVerified: true }, columns: { email: true },
@@ -37,14 +39,28 @@ export async function readEmailApproval(token: string): Promise<EmailApproval | 
   return row ? JSON.parse(row.value) : null;
 }
 
-export async function answersEmailApproval(memberId: string, threadId: string, text: string) {
-  if (!/^(?:[1-9]\d?(?:\s*[,，]\s*[1-9]\d?)*|approve|deny|all|none)$/i.test(text)) return false;
-  const rows = await db.select({ value: cache.value }).from(cache).where(and(live, pending,
-    sql`(${record}) ->> 'memberId' = ${memberId} AND (${record}) ->> 'emailThreadId' = ${threadId}`));
-  return rows.some(row => {
+/** Both reading a review link and acting on it require the original member and verified mailbox. */
+export async function requesterEmailApproval(request: Request, token: string) {
+  const session = await (await getAuth()).api.getSession({ headers: request.headers });
+  if (!session) return null;
+  const record = await readEmailApproval(token);
+  if (!record?.emailSender || record.userId !== session.user.id) return null;
+  const auth = emailAuth({ ...record, email: record.emailSender }, { emailThreadId: record.emailThreadId ?? "" });
+  return await currentEmailLink(auth) ? { record, auth } : null;
+}
+
+export async function matchEmailApproval(memberId: string, threadId: string, text: string, receivedAt: Date) {
+  if (!/^(?:[1-9]\d?(?:\s*[,，]\s*[1-9]\d?)*|approve|deny|all|none)$/i.test(text)) return;
+  // A web click can settle the request while this reply is in transit or waiting for confirmation.
+  const rows = await db.select({ token: cache.cacheKey, value: cache.value }).from(cache).where(and(live,
+    or(pending, Number.isFinite(receivedAt.getTime()) ? gte(cache.updatedAt, receivedAt) : undefined),
+    sql`(${record}) ->> 'memberId' = ${memberId} AND (${record}) ->> 'emailThreadId' = ${threadId}`)).orderBy(asc(cache.updatedAt));
+  for (const row of rows) {
     const card: EmailApproval = JSON.parse(row.value);
-    return card.batchSize ? selectedIndices(text, card.batchSize) !== null : answersCard({ ...card, options: [...card.options] }, text);
-  });
+    if (card.batchSize ? selectedIndices(text, card.batchSize) !== null : answersCard({ ...card, options: [...card.options] }, text)) {
+      return { token: row.token, interactionId: card.interactionId };
+    }
+  }
 }
 
 export async function claimEmailApproval(token: string, interactionId: string) {

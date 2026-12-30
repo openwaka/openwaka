@@ -6,7 +6,7 @@ summary: Bitten Sie Waka um ein Balken-, Linien-, Flächen- oder Kreisdiagramm u
 
 ## Überblick
 
-Wenn wenige Zahlen als Bild klarer sind, postet Waka ein natives Slack-Diagramm in der Unterhaltung und schreibt das Fazit darunter. Sie können ein Balken-, Linien-, Flächen- oder Kreisdiagramm wählen.
+Waka kann das Fazit und ein Balken-, Linien-, Flächen- oder Kreisdiagramm in derselben Slack-Nachricht posten. Das Fazit kann Fettdruck, Links und Listen enthalten. Wenn Sie Waka bitten, jemanden mit @ zu erwähnen, postet Waka zuerst das Diagramm und erwähnt die Person in einer separaten Nachricht. Sind die Beschriftungen der horizontalen Achse für einen schmalen Thread zu lang, zeigt Waka dort Nummern an und listet die vollständigen Namen unter dem Diagramm auf.
 
 ## Verfügbarkeit und Voraussetzungen
 

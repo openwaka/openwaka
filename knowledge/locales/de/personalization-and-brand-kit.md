@@ -12,7 +12,7 @@ Legen Sie fest, wie Waka schreibt, geben Sie dauerhafte Anweisungen und pflegen 
 
 Alle Mitglieder können Stil und Anweisungen in den Einstellungen unter Team einsehen oder im internen Chat danach fragen. Nur Admins können beides ändern. Das Markenkit liegt in den gemeinsamen Teamdateien. Wählen Sie Material, das alle im Team verwenden dürfen.
 
-Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) gelten in privaten Chats und verifizierten internen Räumen dieselben Einstellungen wie in anderen internen Chats.
+In [Microsoft Teams](channel-teams.md) gelten in privaten Chats und verifizierten internen Räumen dieselben Einstellungen wie in anderen internen Chats.
 
 ## Verwendung
 

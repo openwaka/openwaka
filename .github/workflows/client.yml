@@ -30,7 +30,7 @@ env:
 jobs:
   headless:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       # Only what the client may import, so an import of anything else fails here. See docs/architecture.md#native-client.
       - uses: actions/checkout@v4
@@ -41,13 +41,13 @@ jobs:
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_RELEASE }}
-      # Checks nsh-extra too, which it builds with the Rust that GitHub's machines have.
+      # Checks nsh-ui and nsh-extra too. Every platform builds nsh-ui with the Rust that GitHub's machines have, and a host of its own around it.
       - run: nsh check
       - run: nsh test
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: native-shell/setup-nsh@v1
@@ -60,7 +60,7 @@ jobs:
 
   apple:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: native-shell/setup-nsh@v1
@@ -107,13 +107,14 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_RELEASE }}
           components: android
+      - run: rustup target add x86_64-linux-android && echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - name: Let the emulator use KVM
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2

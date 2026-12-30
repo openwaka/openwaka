@@ -47,3 +47,23 @@ test("keeps the generic notice for a payment error of a custom endpoint", async 
     assert.match((await turnFailureNotice(payment)) ?? "", /^I hit an error/);
   });
 });
+
+test("says that the model declined a request instead of asking to try again", async () => {
+  // Every refusal the installed Eve can report, so an upgrade that words one differently fails here.
+  const { MODEL_PROVIDER_RULES } = await import(new URL(
+    "../../node_modules/eve/dist/src/execution/model-port/semantic-errors/rules/model-provider.js", import.meta.url,
+  ).href) as { MODEL_PROVIDER_RULES: { tags: string[]; message: unknown; hint?: string }[] };
+  const refusals = MODEL_PROVIDER_RULES.filter(({ tags }) => tags.includes("refused"));
+  assert.ok(refusals.length >= 5);
+  for (const { message, hint } of refusals) {
+    const error = { code: "MODEL_CALL_FAILED", message: String(message), hint, id: "err_1" };
+    for (const sessionEnded of [false, true]) {
+      const notice = (await turnFailureNotice({ outcome: "failed", error }, sessionEnded)) ?? "";
+      assert.match(notice, /^The AI model declined this request/, error.message);
+      assert.match(notice, /rephrase it[^]*Error id: err_1$/);
+      assert.doesNotMatch(notice, /try again|content policy/i);
+    }
+  }
+  const other = { code: "MODEL_CALL_FAILED", message: "The model provider returned an error." };
+  assert.match((await turnFailureNotice({ outcome: "failed", error: other })) ?? "", /^I hit an error/);
+});

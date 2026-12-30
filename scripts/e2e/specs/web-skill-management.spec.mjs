@@ -3,6 +3,8 @@ import { test } from "../harness.mjs";
 import { zipFiles } from "../fake-github.mjs";
 
 const report = "amazon-category-report";
+/** Its name in the list. */
+const reportTitle = "Amazon Category First-Batch Report";
 const external = "sales-brief";
 const commit = "f12e9b1d7f762cd0ab9ec07cd933a5b8ca9f437a";
 
@@ -110,7 +112,7 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   const page = await t.page(admin);
   await page.goto("/skills");
   const managed = page.getByRole("tree", { name: "Provided by Waka" });
-  await managed.getByRole("treeitem", { name: report, exact: true }).click({ timeout: 60_000 });
+  await managed.getByRole("treeitem", { name: reportTitle, exact: true }).click({ timeout: 60_000 });
   await page.locator("article").waitFor();
   await page.getByRole("button", { name: "Copy as team skill" }).waitFor();
   t.assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0);
@@ -133,7 +135,7 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   await t.screenshot(page, "copy-dialog", { fullPage: false, caption: "管理员为独立维护的团队副本命名。" });
   await dialog.getByRole("button", { name: "Copy as team skill" }).click();
   await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
-  await page.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "catalog-review", exact: true }).waitFor();
+  await page.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "Catalog review", exact: true }).waitFor();
 
   const archive = zipFiles([{ path: "SKILL.md", data: manifest(report, "Team procedure") }]);
   await page.getByRole("button", { name: "Upload skill" }).click();
@@ -146,7 +148,7 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Turn off" }).click();
   await collision.waitFor({ state: "detached" });
-  await managed.getByRole("treeitem", { name: report, exact: true }).click();
+  await managed.getByRole("treeitem", { name: reportTitle, exact: true }).click();
   await page.getByRole("button", { name: "Copy as team skill" }).waitFor();
   t.assert.equal(await collision.count(), 0);
 

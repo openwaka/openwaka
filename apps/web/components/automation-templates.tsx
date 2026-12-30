@@ -39,10 +39,10 @@ export function TemplateBrowser({ items, locale, gallery, onSelect }: {
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row">
-        <SearchInput wrapperClassName={gallery ? "sm:w-80" : "min-w-0 sm:flex-1"} placeholder={copy.search}
+        <SearchInput wrapperClassName={gallery ? "sm:w-80" : "min-w-0 sm:flex-1"} placeholder={copy.search} clearLabel={copy.clear}
           value={query} onChange={event => setQuery(event.target.value)} />
         <select aria-label={copy.category} value={category} onChange={event => setCategory(event.target.value as typeof category)}
-          className="h-[38px] min-w-0 rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-ring">
+          className="h-9 min-w-0 rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-ring">
           {(["all", ...automationCategories] as const).map(id => <option key={id} value={id}>{copy.categories[id]}</option>)}
         </select>
       </div>

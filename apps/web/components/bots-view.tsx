@@ -113,7 +113,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   );
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-8">
+    <div className="w-full space-y-8">
       <PageHeader title={t("botsTitle")} />
       <ChannelsStaleBanner />
       {aiReadiness.error ? (

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRight, CreditCard, QrCode } from "lucide-react";
+import { cn } from "cn";
 import { toast } from "sonner";
 
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -46,7 +47,7 @@ export function TeamTrialSummary({ format, trial }: { format: BillingFormat; tri
       <p className="text-2sm leading-normal text-muted-foreground">
         {format.fill(format.copy.trialDetails, {
           remaining: format.credits(trial.remainingMicros), total: format.credits(trial.amountMicros),
-          date: format.date(trial.expiresAt), time: format.time(trial.expiresAt),
+          date: format.day(trial.expiresAt), time: format.time(trial.expiresAt),
         })}
       </p>
     </div>
@@ -260,7 +261,8 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
   if (!subscription || !current || !renewal) {
     title = copy.teamPlanSize;
     const date = format.day(nextMonth(new Date(openedAt)));
-    rows = blocked ? [] : discounted ? [
+    // Until a code is known to work, the regular price stays where it is, faded, so that nothing below the field jumps.
+    rows = discounted ? [
       [fill(copy.creditsPerMonth, { credits }), money(plan.priceCents, true), false],
       [copy.promotionDiscount, `−${money(plan.priceCents - discounted.firstCents, true)}`, false],
       [copy.payNow, money(discounted.firstCents, true), true],
@@ -375,7 +377,7 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
     </a>
   );
   const summary = rows.length > 0 && (
-    <dl aria-live="polite" className={checkout ? "flex flex-col gap-3 text-sm" : "flex flex-col gap-2 border-y border-border py-4 text-sm"}>
+    <dl aria-live="polite" aria-busy={promotion.checking || undefined} className={cn("flex flex-col text-sm transition-opacity", checkout ? "gap-3" : "gap-2 border-y border-border py-4", blocked && "opacity-40")}>
       {rows.map(([label, value, strong]) => (
         <div key={label} className={`flex items-baseline justify-between gap-3 ${checkout && strong ? "border-t border-border pt-4 pb-1" : ""}`}>
           <dt className={strong && !subscription ? "font-semibold" : "text-muted-foreground"}>{label}</dt>

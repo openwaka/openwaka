@@ -130,7 +130,7 @@ test("one failing list does not hide the other", async t => {
   const page = await open();
   await page.route(`**/api/orgs/${team.id}/event-triggers`, route => route.fulfill({ status: 500, json: { error: "internal_error" } }));
   await page.reload();
-  await page.getByText("Couldn't load automations that start on an event. Something went wrong on our side.").waitFor({ timeout: 60_000 });
+  await page.getByText("Couldn't load automations that start on an event.", { exact: false }).waitFor({ timeout: 60_000 });
   await page.getByText("Daily revenue report").waitFor();
   t.assert.deepEqual(await titles(page), ["Daily revenue report", "Weekly competitor digest"]);
   await shot(t, page, "one-list-failed", "Schedules stay usable when the events cannot be loaded.");

@@ -19,7 +19,6 @@ import { useNow } from "@/hooks/use-now";
 import { useTabParam } from "@/hooks/use-tab-param";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { isOrgAdminRole } from "@/lib/api/org-role";
-import { errorCopyKey } from "@/lib/error-copy";
 import { headline, plain, waited } from "@/lib/goal-days";
 import { waitsLong, type GoalSummary, type PrivateGoals, type TeamGoal } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
@@ -40,7 +39,7 @@ export function GoalListView() {
       {admin && listed ? (
         // The page below starts with empty space, which would lie over the switch.
         <div className="@container/pane relative z-1">
-          <div className="mx-auto w-full max-w-[960px] px-8 pt-12 @min-[640px]/pane:-mb-6 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
+          <div className="mx-auto w-full max-w-[1040px] px-8 pt-12 @min-[640px]/pane:-mb-6 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
             <Tabs value={team ? "team" : "mine"} onValueChange={changeTab}>
               <TabsList aria-label={t("navGoals")}>
                 <TabsTrigger value="mine">{t("goalsMine")}</TabsTrigger>
@@ -73,12 +72,11 @@ function OwnGoalList({ listed, admin }: { listed: boolean; admin: boolean }) {
 }
 
 function GoalsFailed({ error, reload }: { error: Error; reload: () => Promise<unknown> }) {
-  const { t } = useLocale();
-  return <GoalPageBody><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalPageBody>;
+  return <GoalPageBody><PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} /></GoalPageBody>;
 }
 
 function GoalPageBody({ children }: { children: React.ReactNode }) {
-  return <div className="@container/pane"><div className="mx-auto w-full max-w-[960px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">{children}</div></div>;
+  return <div className="@container/pane"><div className="mx-auto w-full max-w-[1040px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">{children}</div></div>;
 }
 
 const TITLE = "min-w-0 flex-1 text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-balance";

@@ -11,14 +11,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { sendDocRequestAnswer } from "@/lib/api/real-client";
 import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestAnswer } from "@waka/protocol/doc-access-copy";
 import { docReaderPath } from "@/lib/doc-path";
-import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { docRequestResource, LoadError, loadErrorText, useOrgResource } from "@/lib/org-data";
 import type { DocAccessRequest } from "@waka/protocol/web-chat";
 
 /** A teammate's request to open a Doc, in the chat of whoever may share it. The state is read again on focus, because it can be answered in Slack or Teams. */
 export function DocAccessCard({ request }: { request: DocAccessRequest }) {
-  const { locale, t } = useLocale();
+  const { locale } = useLocale();
   const copy = DOC_ACCESS_COPY[locale];
   const { data, error, reload } = useOrgResource(docRequestResource(request), { revalidateOnFocus: true });
   const [busy, setBusy] = React.useState<"allow" | "decline" | null>(null);
@@ -38,7 +37,7 @@ export function DocAccessCard({ request }: { request: DocAccessRequest }) {
 
   if (!data && !missing) {
     return error
-      ? <div className="mt-3 max-w-[560px]"><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={reload} /></div>
+      ? <div className="mt-3 max-w-[560px]"><PageLoadError error={loadErrorText(error)} onRetry={reload} /></div>
       : <Skeleton className="mt-3 h-24 w-full max-w-[560px] rounded-xl" />;
   }
   const outcome = missing || !data ? answer === "forbidden" ? answer : "ended"

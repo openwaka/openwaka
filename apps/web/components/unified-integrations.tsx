@@ -8,10 +8,10 @@ import { toast } from "sonner";
 
 import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import {
-  AccountGroup, AccountItem, Breadcrumb, ConnectorServiceView, PageSkeleton, PANEL, StatusBadge, useOauthReturn,
+  AccountGroup, AccountItem, ConnectorServiceView, PageSkeleton, PANEL, StatusBadge, useOauthReturn,
 } from "@/components/connector-accounts";
 import { ServiceIcon } from "@/components/connector-shared";
-import { PageLoadError } from "@/components/page-header";
+import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { ServiceConnectDialog } from "@/components/service-connect-dialog";
 import { SettingRow, SettingsSection } from "@/components/settings-panel";
 import { ToolPolicyTable } from "@/components/tool-policy-table";
@@ -63,25 +63,21 @@ export function IntegrationView({ service }: { service: string }) {
   return <ConnectorServiceView service={service} />;
 }
 
-function Page({ crumbs = [], children }: { crumbs?: { href: string; label: string }[]; children: React.ReactNode }) {
+/** `current` is missing until the page knows its name. */
+function Page({ crumbs = [], current, children }: { crumbs?: { href: string; label: string }[]; current?: string; children: React.ReactNode }) {
   const { t } = useLocale();
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-8">
-      <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }, ...crumbs]} />
+    <div className="w-full space-y-8">
+      <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }, ...crumbs]} current={current} />
       {children}
     </div>
   );
 }
 
-function LoadError({ code, onRetry }: { code: string; onRetry: () => void }) {
-  const { t } = useLocale();
-  return <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(code))}`} onRetry={onRetry} />;
-}
-
 function UnifiedView({ service }: { service: string }) {
   const { organizationId } = useDemo();
   const { body, error, reload } = useIntegrations(organizationId);
-  if (!organizationId || !body) return <Page>{error ? <LoadError code={error} onRetry={reload} /> : <PageSkeleton />}</Page>;
+  if (!organizationId || !body) return <Page>{error ? <PageLoadError error={error} onRetry={reload} /> : <PageSkeleton />}</Page>;
   // A deployment without AIsa connects these platforms through the app catalog.
   if (!aisaReady(body)) return <ConnectorServiceView service={service} />;
   const platform = platformOf(service);
@@ -118,7 +114,7 @@ function PlatformView({ orgId, service, platform, body, error, reload }: {
   ];
   const missing = body.unavailable.some((source) => platform[source]);
   return (
-    <Page>
+    <Page current={platform.name}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <ServiceIcon name={platform.name} url={platform.icon} className="size-12" />
@@ -134,7 +130,7 @@ function PlatformView({ orgId, service, platform, body, error, reload }: {
           </Button>
         ) : null}
       </div>
-      {error || missing ? <LoadError code={error ?? "connector_failed"} onRetry={reload} /> : null}
+      {error || missing ? <PageLoadError message={t("connectorLoadError")} onRetry={reload} /> : null}
       {body.canManage ? null : (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <p className="text-sm">{t("integrationAskAdmin", { admin })}</p>
@@ -169,7 +165,7 @@ function PlatformView({ orgId, service, platform, body, error, reload }: {
 function AisaView({ body }: { body: Integrations }) {
   const { t, locale } = useLocale();
   return (
-    <Page>
+    <Page current="AIsa">
       <div className="flex min-w-0 items-start gap-4">
         <ServiceIcon name="AIsa" url={AISA_ICON} className="size-12" />
         <div className="min-w-0 space-y-1.5">
@@ -205,13 +201,13 @@ export function ServiceAccountPage({ source, targetId }: { source: ServiceSource
   const { t } = useLocale();
   const { organizationId } = useDemo();
   const { body, error, reload } = useIntegrations(organizationId);
-  if (!organizationId || !body) return <Page>{error ? <LoadError code={error} onRetry={reload} /> : <PageSkeleton />}</Page>;
+  if (!organizationId || !body) return <Page>{error ? <PageLoadError error={error} onRetry={reload} /> : <PageSkeleton />}</Page>;
   const account = body.accounts.filter(isServiceAccount).find((item) => item.source === source && item.targetId === targetId);
   const platform = account && platformOf(account.platform, source);
   if (account && platform) return <ServiceAccountView orgId={organizationId} account={account} platform={platform} canManage={body.canManage} reload={reload} />;
   return (
     <Page>
-      {error || body.unavailable.includes(source) ? <LoadError code={error ?? "connector_failed"} onRetry={reload} />
+      {error || body.unavailable.includes(source) ? <PageLoadError message={t("connectorLoadError")} onRetry={reload} />
         : <p className="text-sm text-muted-foreground">{t("connectorAccountNotFound")}</p>}
     </Page>
   );
@@ -249,7 +245,7 @@ function ServiceAccountView({ orgId, account, platform, canManage, reload }: {
   };
 
   return (
-    <Page crumbs={[{ href: page, label: platform.name }]}>
+    <Page crumbs={[{ href: page, label: platform.name }]} current={label}>
       <div className="flex min-w-0 items-center gap-4">
         <ServiceIcon name={platform.name} url={platform.icon} className="size-12" />
         <div className="min-w-0 space-y-1">

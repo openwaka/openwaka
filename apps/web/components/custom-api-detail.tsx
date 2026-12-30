@@ -1,9 +1,8 @@
 "use client";
 
+import { Breadcrumb } from "@/components/page-header";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { useDemo } from "@/lib/state";
 import { useLocale } from "@/lib/i18n";
@@ -57,10 +56,8 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
     if (patch) save(body.api as CustomApiView);
     else router.replace("/connector?tab=mcp");
   }
-  return <div className="mx-auto w-full max-w-[896px] space-y-6">
-    <Link className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground" href="/connector?tab=mcp">
-      <ArrowLeft className="size-4" />{t("connectorTitle")}
-    </Link>
+  return <div className="w-full space-y-6">
+    <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }, { href: "/connector?tab=mcp", label: t("customTab") }]} current={api.name} />
     <PageHeader title={<span className="break-words">{api.name}</span>} description={<span className="break-all">{api.baseUrl}</span>} />
     {!api.connected && <p className="text-sm text-warning">{t("apiPending")}</p>}
     <Tabs defaultValue="tools" className="gap-5">

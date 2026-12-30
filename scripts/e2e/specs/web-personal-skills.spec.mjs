@@ -74,7 +74,7 @@ test("Profile edits private context and only admins see skill usage and the cred
     const capture = async (target, name, caption) =>
       copyFile(await t.screenshot(target, name, { fullPage: false, caption }), directory + "/" + name + ".png");
     const checkSkills = async target => {
-      await target.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "weekly-brief" }).waitFor({ timeout: 90_000 });
+      await target.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "Weekly brief" }).waitFor({ timeout: 90_000 });
       await target.getByRole("tree", { name: "Provided by Waka" }).waitFor();
       t.assert.doesNotMatch(await target.locator("body").innerText(), /\bYours\b|About you|Personal context/);
     };

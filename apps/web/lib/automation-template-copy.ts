@@ -2,7 +2,7 @@ import type { Locale } from "./locale";
 
 const en = {
   heading: "Automation templates", intro: "Pick a routine. Waka will ask what to check, when to run it and where to send the result.",
-  browse: "Browse templates", custom: "Custom", templates: "Templates", search: "Search templates", category: "Category",
+  browse: "Browse templates", custom: "Custom", templates: "Templates", search: "Search templates", clear: "Clear", category: "Category",
   categories: { all: "All categories", "team-ops": "Team operations", "sales-growth": "Sales and growth", engineering: "Engineering", personal: "Personal" },
   empty: "No matching templates", team: "Team", personal: "Personal", installed: "Installed", back: "All templates",
   does: "What it does", tools: "Works with", builtIn: "No connection needed", cadence: "Suggested schedule",
@@ -17,7 +17,7 @@ export const templateCopy: Record<Locale, typeof en> = {
   en,
   zh: {
     heading: "自动化模板", intro: "选一项日常工作，Waka 会问你要检查什么、何时执行、结果发到哪里。",
-    browse: "浏览模板", custom: "自定义", templates: "模板", search: "搜索模板", category: "分类",
+    browse: "浏览模板", custom: "自定义", templates: "模板", search: "搜索模板", clear: "清除", category: "分类",
     categories: { all: "全部分类", "team-ops": "团队协作", "sales-growth": "销售与增长", engineering: "研发", personal: "个人" },
     empty: "没有匹配的模板", team: "团队", personal: "个人", installed: "已安装", back: "全部模板",
     does: "任务内容", tools: "推荐工具", builtIn: "无需连接工具", cadence: "建议时间",
@@ -29,7 +29,7 @@ export const templateCopy: Record<Locale, typeof en> = {
   },
   "pt-BR": {
     heading: "Modelos de automação", intro: "Escolha uma rotina. O Waka vai perguntar o que verificar, quando executar e onde enviar o resultado.",
-    browse: "Ver modelos", custom: "Personalizar", templates: "Modelos", search: "Buscar modelos", category: "Categoria",
+    browse: "Ver modelos", custom: "Personalizar", templates: "Modelos", search: "Buscar modelos", clear: "Limpar", category: "Categoria",
     categories: { all: "Todas as categorias", "team-ops": "Operações da equipe", "sales-growth": "Vendas e crescimento", engineering: "Engenharia", personal: "Pessoal" },
     empty: "Nenhum modelo encontrado", team: "Equipe", personal: "Pessoal", installed: "Instalado", back: "Todos os modelos",
     does: "O que faz", tools: "Funciona com", builtIn: "Dispensa conexão", cadence: "Horário sugerido",
@@ -41,7 +41,7 @@ export const templateCopy: Record<Locale, typeof en> = {
   },
   de: {
     heading: "Automatisierungsvorlagen", intro: "Wähle einen Ablauf. Waka fragt, was wann geprüft werden soll und wohin das Ergebnis geht.",
-    browse: "Vorlagen ansehen", custom: "Eigene Automatisierung", templates: "Vorlagen", search: "Vorlagen suchen", category: "Kategorie",
+    browse: "Vorlagen ansehen", custom: "Eigene Automatisierung", templates: "Vorlagen", search: "Vorlagen suchen", clear: "Löschen", category: "Kategorie",
     categories: { all: "Alle Kategorien", "team-ops": "Teamorganisation", "sales-growth": "Vertrieb und Wachstum", engineering: "Entwicklung", personal: "Persönlich" },
     empty: "Keine passenden Vorlagen", team: "Team", personal: "Persönlich", installed: "Installiert", back: "Alle Vorlagen",
     does: "So funktioniert es", tools: "Funktioniert mit", builtIn: "Keine Verbindung nötig", cadence: "Zeitvorschlag",

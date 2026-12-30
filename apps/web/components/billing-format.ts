@@ -5,8 +5,9 @@ import { useMemo } from "react";
 import { billingCopy, fill } from "@/lib/billing-copy";
 import { creditsToMicros, moneyFormatter, roughly, type Runway } from "@/lib/billing-model";
 import { formatCredits } from "@/lib/credits";
+import { dayText } from "@/lib/dates";
 import { useLocale } from "@/lib/i18n";
-import type { Locale } from "@/lib/locale";
+import { listText, type Locale } from "@/lib/locale";
 
 /** Copy and number, money and date formats for the Billing page in the current language. */
 export function useBillingFormat(currency: string, creditUsd: string) {
@@ -15,15 +16,9 @@ export function useBillingFormat(currency: string, creditUsd: string) {
 }
 
 export function billingFormat(locale: Locale, currency: string, creditUsd: string) {
-  const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
-  const dayOfYear = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" });
-  const thisYear = new Date().getFullYear();
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
-  const short = new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" });
   // "14:05" in every language, as in the artboard.
   const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const number = new Intl.NumberFormat(locale);
-  const list = new Intl.ListFormat(locale, { type: "conjunction" });
   const microsPerCredit = Number(creditsToMicros(1, creditUsd));
   return {
     locale,
@@ -37,15 +32,9 @@ export function billingFormat(locale: Locale, currency: string, creditUsd: strin
     creditCount: (micros: string | number) => Number(micros) / microsPerCredit,
     number: (value: number) => number.format(value),
     /** "Nov 28"; with the year outside this one. */
-    day: (value: string | number | Date) => {
-      const date = new Date(value);
-      return (date.getFullYear() === thisYear ? day : dayOfYear).format(date);
-    },
-    date: (value: string | number | Date) => date.format(new Date(value)),
-    /** "11/18": a chart axis. */
-    shortDay: (value: string | number | Date) => short.format(new Date(value)),
+    day: (value: string | number | Date) => dayText(value, locale),
     time: (value: string | number | Date) => time.format(new Date(value)),
-    list: (items: string[]) => list.format(items),
+    list: (items: string[]) => listText(items, locale),
     /** Sentences of one paragraph: Chinese runs them together, the others separate them with a space. */
     sentences: (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(locale === "zh" ? "" : " "),
   };

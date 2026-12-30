@@ -5,14 +5,14 @@ import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-inter
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Code, Plus, Server, X } from "lucide-react";
+import { Code, Plus, Server, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { CustomApiDialog } from "./custom-api-form";
 import { ToolPolicyTable } from "./tool-policy-table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import type { CustomApiView } from "@/lib/custom-api";
-import { PageLoadError } from "@/components/page-header";
+import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { McpAuthType, McpServerView, McpTestResult } from "@/lib/api/mcp-servers";
 import { sendJson, addMcpServerRequest, deleteMcpServerRequest, fetchMcpServers, mcpToolsUrl, startMcpOAuthRequest, testMcpServerRequest, updateMcpServerRequest } from "@/lib/api/real-client";
+import { dayText } from "@/lib/dates";
 import { errorCopyKey } from "@/lib/error-copy";
 import { receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -118,7 +119,7 @@ export function CustomList({ query, state, rest }: {
   const servers = needle ? all.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)) : all;
   const apis = (rest.apis ?? []).filter(api => `${api.name} ${api.baseUrl}`.toLowerCase().includes(needle));
   useCatalogSearch("custom", organizationId, needle, null, body && rest.apis && !error ? servers.length + apis.length : null);
-  if (error) return <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} />;
+  if (error) return <PageLoadError error={error} onRetry={reload} />;
   if (rest.apis === null) return <PageLoadError message={t("connectorLoadError")} onRetry={rest.reload} />;
   if (!body || !rest.apis) return <ListSkeleton />;
   if (!servers.length && !apis.length) return (
@@ -193,17 +194,7 @@ export function McpServerDetailView({ id }: { id: string }) {
   const [authorizing, setAuthorizing] = React.useState(false);
   const stopAuthorize = React.useRef<(() => void) | null>(null);
   React.useEffect(() => () => stopAuthorize.current?.(), []);
-  const crumbs = (
-    <nav aria-label={t("skillsBreadcrumb")} className="flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground">
-      <Link href="/connector?tab=mcp" className="truncate hover:text-foreground hover:underline">
-        {t("connectorTitle")}
-      </Link>
-      <ChevronRight aria-hidden className="size-3.5 shrink-0" />
-      <Link href="/connector?tab=mcp" className="truncate hover:text-foreground hover:underline">
-        {t("customTab")}
-      </Link>
-    </nav>
-  );
+  const crumbs = [{ href: "/connector", label: t("connectorTitle") }, { href: "/connector?tab=mcp", label: t("customTab") }];
   const server = body?.servers.find((item) => item.id === id) ?? null;
   const probe = useProbe(
     organizationId && server ? { id: server.id } : null,
@@ -212,10 +203,10 @@ export function McpServerDetailView({ id }: { id: string }) {
 
   if (!body || !server) {
     return (
-      <div className="mx-auto w-full max-w-[896px] space-y-6">
-        {crumbs}
+      <div className="w-full space-y-6">
+        <Breadcrumb items={crumbs} />
         {error ? (
-          <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} />
+          <PageLoadError error={error} onRetry={reload} />
         ) : body ? (
           <p className="text-sm text-muted-foreground">{t("mcpNotFound")}</p>
         ) : (
@@ -331,8 +322,8 @@ export function McpServerDetailView({ id }: { id: string }) {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-8">
-      {crumbs}
+    <div className="w-full space-y-8">
+      <Breadcrumb items={crumbs} current={server.name} />
       <div className="flex min-w-0 items-center gap-4">
         <McpServerIcon icons={declaredIcon ? [declaredIcon, ...server.icons] : server.icons} className="size-12" />
         <div className="min-w-0 flex-1 space-y-1">
@@ -396,7 +387,7 @@ export function McpServerDetailView({ id }: { id: string }) {
             <span className="text-muted-foreground">{t("connectorAddedByUnknown")}</span>
           ),
         )}
-        {row(t("connectorAccessAddedAt"), formatDay(server.addedAt, locale))}
+        {row(t("connectorAccessAddedAt"), dayText(server.addedAt, locale))}
       </dl>
 
       <section aria-labelledby="mcp-settings" className="space-y-3">
@@ -859,15 +850,4 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
-}
-
-function formatDay(iso: string, locale: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en", {
-    ...(sameYear ? {} : { year: "numeric" }),
-    month: "short",
-    day: "numeric",
-  }).format(date);
 }

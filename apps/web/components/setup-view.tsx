@@ -27,6 +27,7 @@ import { soonOnceAt } from "@/lib/api/reminder-view-model";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
+import { listText } from "@/lib/locale";
 import { takeSetupDestination } from "@/lib/setup-destination";
 import { isChatApp, isTeamApp, parseSetupProgress, setupSteps, type SetupChatApp, type SetupProgress } from "@/lib/setup-progress";
 import { parseSlackConnection, slackResultNotice, type SlackResultNotice } from "@/lib/slack-connection-view";
@@ -188,7 +189,7 @@ function TeamSetup({ organizationId, picking, onPicked, notice }: { organization
 
   const reward = (stage: StarterReward["stage"]) => progress?.rewards?.find((item) => item.stage === stage);
   const moreApps = progress && teamApps.length > 0 ? progress.apps.filter((item) => !isTeamApp(item)) : [];
-  const listApps = (apps: SetupChatApp[]) => new Intl.ListFormat(locale, { type: "disjunction" }).format(apps.map((item) => APP_NAME[item]));
+  const listApps = (apps: SetupChatApp[]) => listText(apps.map((item) => APP_NAME[item]), locale, "disjunction");
   const appStage = teamApps.length > 0 ? "slack" : "chat_app";
 
   return (

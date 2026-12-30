@@ -14,7 +14,7 @@ import { AvatarPicker } from "@/components/avatar-picker";
 import { squareCanvas } from "@/lib/avatar-canvas";
 import { AVATAR_SIZE as LOGO_SIZE, AVATAR_INPUT_MAX_BYTES as LOGO_INPUT_MAX_BYTES } from "@/lib/avatar-upload";
 import { PageHeader, PageLoadError } from "@/components/page-header";
-import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
+import { SaveFailure, SaveStatus, SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import {
@@ -39,6 +39,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSettingSaves } from "@/hooks/use-setting-saves";
 import { authClient } from "@/lib/auth/client";
 import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
@@ -50,7 +51,7 @@ import {
   DEFAULT_WAKA_NAME, PERSONALITIES, REPLY_LANGUAGES, TEAM_NAME_MAX, WAKA_NAME_MAX, WORKSPACE_INSTRUCTIONS_MAX,
   isPersonality, isReplyLanguage,
 } from "@/lib/team-settings";
-import { browserTimeZone, timeZoneOptions } from "@/lib/time-zone";
+import { browserTimeZone } from "@/lib/time-zone";
 import { DEFAULT_TIME_ZONE } from "@waka/db/reminder-schedule";
 import { visibleEmail } from "@/lib/utils";
 
@@ -70,6 +71,9 @@ type Loaded = { kind: "ready"; team: Team } | { kind: "error" };
 type AuthResult = { error?: { code?: string; message?: string; status?: number } | null };
 
 const AUTO = "auto";
+
+/** Instructions by team that were typed and not saved, so that they are still there after a look at another page. */
+const unsavedInstructions = new Map<string, string>();
 
 async function fetchTeam(organizationId: string): Promise<Loaded> {
   const result = await authClient.organization.getFullOrganization({ query: { organizationId } });
@@ -122,9 +126,9 @@ function TeamSettingsForm() {
   const [version, setVersion] = useState(0);
   const [saving, setSaving] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
-  const [nameError, setNameError] = useState(false);
   const [wakaDraft, setWakaDraft] = useState<string | null>(null);
-  const [instructionsDraft, setInstructionsDraft] = useState<string | null>(null);
+  const [instructionsDraft, setInstructionsDraft] = useState<string | null>(() => unsavedInstructions.get(organizationId ?? "") ?? null);
+  const { saves, save, refuse, clear } = useSettingSaves();
   const browserZone = useMemo(() => browserTimeZone(), []);
 
   const [transferOpen, setTransferOpen] = useState(false);
@@ -160,69 +164,71 @@ function TeamSettingsForm() {
   }, [organizationId, version]);
 
   const team = loaded?.kind === "ready" ? loaded.team : null;
+  const unsaved = instructionsDraft !== null && !!team && (instructionsDraft.trim() || null) !== team.workspaceInstructions;
 
-  /** Save team settings, then reload them and refresh the team name and avatar in the sidebar. */
-  async function save(key: string, data: Record<string, unknown>, success: string): Promise<boolean> {
-    if (!organizationId || saving) return false;
-    setSaving(key);
-    const result: AuthResult = await authClient.organization
-      .update({ organizationId, data })
-      .catch((error: unknown) => ({ error: { message: error instanceof Error ? error.message : undefined } }));
-    setSaving(null);
-    if (result.error) {
-      toast.error(t("teamErrorSave"), { description: t(errorCopyKey(result.error)) });
-      return false;
-    }
-    if (key === "replyLanguage" || (key === "timeZone" && team?.timeZone !== data.timeZone)) {
-      trackProductEvent("waka_preference_changed", { org_id: organizationId, scope: "team", setting_class: key === "timeZone" ? "time_zone" : "language" });
-    }
-    if (key === "personality" || key === "workspaceInstructions") {
-      trackProductEvent("waka_preference_changed", { org_id: organizationId, scope: "team", setting_class: key });
-    }
-    toast.success(success);
-    setVersion((value) => value + 1);
-    workbench.refresh();
-    return true;
-  }
+  useEffect(() => {
+    if (!organizationId) return;
+    if (instructionsDraft === null) unsavedInstructions.delete(organizationId);
+    else unsavedInstructions.set(organizationId, instructionsDraft);
+  }, [organizationId, instructionsDraft]);
 
-  async function onSaveName() {
+  // Closing the tab does not take the text out of the field first, which is what saves it.
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  /** Saves one setting, then reloads the team, also for the name and picture in the sidebar. */
+  const saveTeam = (key: string, data: Partial<Pick<Team, "name" | "logo" | "wakaName" | "replyLanguage" | "personality" | "workspaceInstructions" | "timeZone">>, onSaved?: () => void) =>
+    void save(key, () => authClient.organization.update({ organizationId: organizationId!, data: data as Record<string, unknown> }), () => {
+      const setting = ({ replyLanguage: "language", timeZone: "time_zone", personality: "personality", workspaceInstructions: "workspaceInstructions" } as const)[key];
+      if (setting && (key !== "timeZone" || team?.timeZone !== data.timeZone)) {
+        trackProductEvent("waka_preference_changed", { org_id: organizationId, scope: "team", setting_class: setting });
+      }
+      setLoaded((current) => (current?.kind === "ready" ? { kind: "ready", team: { ...current.team, ...data } } : current));
+      onSaved?.();
+      setVersion((value) => value + 1);
+      workbench.refresh();
+    });
+
+  function onSaveName() {
     if (nameDraft === null || !team) return;
     const next = nameDraft.replace(/\s+/g, " ").trim();
-    if (!next) {
-      setNameError(true);
-      return;
-    }
-    if (next === team.name) {
-      setNameDraft(null);
-      return;
-    }
-    if (await save("name", { name: next }, t("teamNameSaved"))) setNameDraft(null);
+    if (!next) return refuse("name", t("teamNameRequired"));
+    if (next !== team.name) return saveTeam("name", { name: next }, () => setNameDraft((draft) => (draft === nameDraft ? null : draft)));
+    setNameDraft(null);
+    clear("name");
   }
 
-  async function onSaveWakaName() {
+  function onSaveWakaName() {
     if (wakaDraft === null || !team) return;
     const next = wakaDraft.replace(/\s+/g, " ").trim();
-    if (next === (team.wakaName ?? "")) {
-      setWakaDraft(null);
-      return;
-    }
-    if (await save("wakaName", { wakaName: next || null }, t("teamWakaNameSaved"))) setWakaDraft(null);
+    if (next !== (team.wakaName ?? "")) return saveTeam("wakaName", { wakaName: next || null }, () => setWakaDraft((draft) => (draft === wakaDraft ? null : draft)));
+    setWakaDraft(null);
+    clear("wakaName");
+  }
+
+  function onSaveInstructions() {
+    if (instructionsDraft === null || !team || Array.from(instructionsDraft).length > WORKSPACE_INSTRUCTIONS_MAX) return;
+    const next = instructionsDraft.trim() || null;
+    if (next !== team.workspaceInstructions) return saveTeam("workspaceInstructions", { workspaceInstructions: next }, () => {
+      setInstructionsDraft((draft) => (draft === instructionsDraft ? null : draft));
+      if (unsavedInstructions.get(team.id) === instructionsDraft) unsavedInstructions.delete(team.id);
+    });
+    setInstructionsDraft(null);
+    clear("workspaceInstructions");
   }
 
   async function onPickLogo(file: File | undefined) {
     if (!file) return;
-    if (file.size > LOGO_INPUT_MAX_BYTES || !file.type.startsWith("image/")) {
-      toast.error(t("teamAvatarInvalid"));
-      return;
-    }
-    let logo: string;
+    if (file.size > LOGO_INPUT_MAX_BYTES || !file.type.startsWith("image/")) return refuse("logo", t("teamAvatarInvalid"));
     try {
-      logo = await logoDataUrl(file);
+      saveTeam("logo", { logo: await logoDataUrl(file) });
     } catch {
-      toast.error(t("teamAvatarInvalid"));
-      return;
+      refuse("logo", t("teamAvatarInvalid"));
     }
-    await save("logo", { logo }, t("teamAvatarUpdated"));
   }
 
   async function onTransfer() {
@@ -337,7 +343,7 @@ function TeamSettingsForm() {
 
   if (loaded?.kind === "error") {
     return (
-      <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+      <div className="flex w-full flex-col gap-9">
         <PageHeader title={t("teamTitle")} />
         <PageLoadError
           message={t("teamLoadError")}
@@ -352,7 +358,7 @@ function TeamSettingsForm() {
 
   if (!team) {
     return (
-      <div aria-busy="true" className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+      <div aria-busy="true" className="flex w-full flex-col gap-9">
         <PageHeader title={t("teamTitle")} />
         <SettingsSection title={t("teamSectionProfile")}>
           <div aria-hidden className={settingsPanel}>
@@ -376,31 +382,30 @@ function TeamSettingsForm() {
   const instructions = instructionsDraft ?? team.workspaceInstructions ?? "";
   const length = Array.from(instructions).length;
   const overLimit = length > WORKSPACE_INSTRUCTIONS_MAX;
-  const normalized = instructions.trim() || null;
   const others = team.members.filter((member) => member.userId !== myUserId && !isTeamPlaceholderEmail(member.user.email));
   const transferTarget = others.find((member) => member.id === transferTo) ?? null;
   const memberLabel = (member: TeamMember) => member.user.name || visibleEmail(member.user.email);
 
   return (
-    <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+    <div className="flex w-full flex-col gap-9">
       <PageHeader title={t("teamTitle")} />
 
       <SettingsSection title={t("teamSectionProfile")}>
         <div className={settingsPanel}>
-          <SettingRow label={t("teamAvatar")}>
+          <SettingRow label={t("teamAvatar")} save={{ state: saves.logo }}>
             <div className="flex items-center gap-3">
               <OrgAvatar name={team.name} logo={team.logo} className="size-[38px] text-[15px]" />
               {isAdmin ? (
-                <AvatarPicker present={!!team.logo} busy={saving !== null} testId="team-avatar-input"
-                  onPick={(file) => void onPickLogo(file)} onRemove={() => void save("logo", { logo: null }, t("teamAvatarRemoved"))} />
+                <AvatarPicker present={!!team.logo} busy={saves.logo?.status === "saving"} testId="team-avatar-input"
+                  onPick={(file) => void onPickLogo(file)} onRemove={() => saveTeam("logo", { logo: null })} />
               ) : null}
             </div>
           </SettingRow>
-          <SettingRow label={t("teamName")} labelFor="team-name">
+          <SettingRow label={t("teamName")} labelFor="team-name" save={{ state: saves.name, id: "team-name-error" }}>
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                void onSaveName();
+                onSaveName();
               }}
             >
               <Input
@@ -408,32 +413,27 @@ function TeamSettingsForm() {
                 value={nameValue}
                 maxLength={TEAM_NAME_MAX}
                 autoComplete="organization"
-                disabled={!isAdmin || saving === "name"}
-                aria-invalid={nameError || undefined}
-                aria-describedby={nameError ? "team-name-error" : undefined}
+                disabled={!isAdmin}
+                aria-invalid={saves.name?.status === "failed" || undefined}
+                aria-describedby={saves.name?.status === "failed" ? "team-name-error" : undefined}
                 onChange={(event) => {
                   setNameDraft(event.target.value);
-                  if (nameError) setNameError(false);
+                  if (saves.name?.status === "failed") clear("name");
                 }}
-                onBlur={() => void onSaveName()}
+                onBlur={onSaveName}
               />
             </form>
-            {nameError ? (
-              <p id="team-name-error" role="alert" className="mt-1.5 text-[13px] text-destructive">
-                {t("teamNameRequired")}
-              </p>
-            ) : null}
           </SettingRow>
         </div>
       </SettingsSection>
 
       <SettingsSection title={t("teamSectionWaka")}>
         <div className={settingsPanel}>
-          <SettingRow label={t("teamWakaName")} labelFor="team-waka-name" hint={t("teamWakaNameHint")}>
+          <SettingRow label={t("teamWakaName")} labelFor="team-waka-name" hint={t("teamWakaNameHint")} save={{ state: saves.wakaName, id: "team-waka-name-error" }}>
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                void onSaveWakaName();
+                onSaveWakaName();
               }}
             >
               <Input
@@ -442,24 +442,25 @@ function TeamSettingsForm() {
                 placeholder={DEFAULT_WAKA_NAME}
                 maxLength={WAKA_NAME_MAX}
                 autoComplete="off"
-                disabled={!isAdmin || saving === "wakaName"}
-                onChange={(event) => setWakaDraft(event.target.value)}
-                onBlur={() => void onSaveWakaName()}
+                disabled={!isAdmin}
+                aria-invalid={saves.wakaName?.status === "failed" || undefined}
+                aria-describedby={saves.wakaName?.status === "failed" ? "team-waka-name-error" : undefined}
+                onChange={(event) => {
+                  setWakaDraft(event.target.value);
+                  if (saves.wakaName?.status === "failed") clear("wakaName");
+                }}
+                onBlur={onSaveWakaName}
               />
             </form>
           </SettingRow>
-          <SettingRow label={t("teamReplyLanguage")}>
+          <SettingRow label={t("teamReplyLanguage")} save={{ state: saves.replyLanguage }}>
             <Select
               value={language}
-              disabled={!isAdmin || saving !== null}
+              disabled={!isAdmin}
               onValueChange={(next) => {
                 const value = typeof next === "string" ? next : AUTO;
                 if (value === language) return;
-                void save(
-                  "replyLanguage",
-                  { replyLanguage: value === AUTO ? null : value },
-                  t("teamReplyLanguageSaved", { language: languageLabel(value) }),
-                );
+                saveTeam("replyLanguage", { replyLanguage: value === AUTO ? null : value });
               }}
             >
               <SelectTrigger className="w-full" aria-label={t("teamReplyLanguage")}>
@@ -474,25 +475,22 @@ function TeamSettingsForm() {
               </SelectContent>
             </Select>
           </SettingRow>
-          <SettingRow label={t("accountTimeZone")} hint={t("teamTimeZoneHint")}>
+          <SettingRow label={t("accountTimeZone")} hint={t("teamTimeZoneHint")} save={{ state: saves.timeZone }}>
             <TimeZonePicker
               value={team.timeZone ?? DEFAULT_TIME_ZONE}
               browserZone={browserZone}
-              busy={saving === "timeZone"}
-              disabled={!isAdmin || saving !== null}
-              onChange={(next) => {
-                const picked = timeZoneOptions(locale, [next])[0];
-                void save("timeZone", { timeZone: next }, t("accountTimeZoneChanged", { city: picked?.city ?? next, offset: picked?.offset ?? "" }));
-              }}
+              busy={saves.timeZone?.status === "saving"}
+              disabled={!isAdmin}
+              onChange={(next) => saveTeam("timeZone", { timeZone: next })}
             />
           </SettingRow>
-          <SettingRow label={t("teamStyle")} hint={t(style === "warm" ? "teamWarmHint" : "teamStandardHint")}>
+          <SettingRow label={t("teamStyle")} hint={t(style === "warm" ? "teamWarmHint" : "teamStandardHint")} save={{ state: saves.personality }}>
             <Select
               value={style}
-              disabled={!isAdmin || saving !== null}
+              disabled={!isAdmin}
               onValueChange={(value) => {
                 if (!isPersonality(value) || value === style) return;
-                void save("personality", { personality: value === "standard" ? null : value }, t("teamStyleSaved"));
+                saveTeam("personality", { personality: value === "standard" ? null : value });
               }}
             >
               <SelectTrigger className="w-full" aria-label={t("teamStyle")}>
@@ -516,32 +514,24 @@ function TeamSettingsForm() {
               className="field-sizing-fixed resize-y"
               placeholder={isAdmin ? t("teamInstructionsExample") : undefined}
               value={instructions}
-              disabled={!isAdmin || saving === "workspaceInstructions"}
-              aria-invalid={overLimit}
-              aria-describedby="team-instructions-count"
-              onChange={(event) => setInstructionsDraft(event.target.value)}
+              disabled={!isAdmin}
+              aria-invalid={overLimit || saves.workspaceInstructions?.status === "failed"}
+              aria-describedby="team-instructions-count team-instructions-error"
+              onChange={(event) => {
+                setInstructionsDraft(event.target.value);
+                if (saves.workspaceInstructions?.status === "failed") clear("workspaceInstructions");
+              }}
+              onBlur={onSaveInstructions}
             />
             <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
               <span id="team-instructions-count" className={overLimit ? "text-destructive" : undefined}>
                 {length.toLocaleString(locale)} / {WORKSPACE_INSTRUCTIONS_MAX.toLocaleString(locale)}
               </span>
-              {isAdmin && (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={saving !== null || overLimit || normalized === team.workspaceInstructions}
-                  onClick={async () => {
-                    if (await save("workspaceInstructions", { workspaceInstructions: normalized }, t("teamInstructionsSaved"))) {
-                      setLoaded({ kind: "ready", team: { ...team, workspaceInstructions: normalized } });
-                      setInstructionsDraft(null);
-                    }
-                  }}
-                >
-                  {saving === "workspaceInstructions" && <Loader2 className="animate-spin" />}
-                  {t("save")}
-                </Button>
-              )}
+              {unsaved && !saves.workspaceInstructions ? <span>{t("settingUnsaved")}</span> : null}
+              <SaveStatus state={saves.workspaceInstructions} />
             </div>
+            {overLimit ? <p id="team-instructions-error" role="alert" className="mt-1.5 text-2sm text-destructive">{t("teamInstructionsTooLong", { max: WORKSPACE_INSTRUCTIONS_MAX.toLocaleString(locale) })}</p>
+              : <SaveFailure id="team-instructions-error" state={saves.workspaceInstructions} />}
           </SettingRow>
           <SettingRow label={t("teamBrand")} hint={<span className="wrap-anywhere">{t("teamBrandHint")}</span>}>
             <Link

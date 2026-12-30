@@ -5,6 +5,8 @@ import { test, waitFor } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 const NAME = "weekly-refund-report";
+/** Its name on the Skills page. */
+const TITLE = "Weekly refund report";
 const FOLDER = `drafts/${NAME}`;
 const SCRIPT = "import csv, sys\n\nrows = list(csv.DictReader(open(sys.argv[1])))\nprint('Refunds', len(rows))\n";
 const skillFile = (last) => `---\nname: ${NAME}\ndescription: Sum up last week's refunds by ship date. Use when someone asks for the refund report.\nallowed-tools: Read\n---\n\n## Steps\n\n1. Take last week's refund orders and count them by **ship date**.\n2. Leave out test orders.\n3. ${last}\n`;
@@ -157,7 +159,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     // 4. Ada publishes it on the Skills page. A member finds no such group there.
     await page.goto(web.url + "/skills");
     await page.getByText("Waiting to publish").waitFor({ timeout: 60_000 });
-    await page.getByRole("link", { name: new RegExp(NAME) }).click();
+    await page.getByRole("link", { name: new RegExp(TITLE) }).click();
     await page.getByText("## Steps").waitFor({ timeout: 60_000 });
     await page.getByText("allowed-tools: Read").waitFor();
     await page.getByText("print('Refunds', len(rows))").waitFor();
@@ -167,7 +169,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("Published by Ada Admin").waitFor({ timeout: 60_000 });
     await waitFor(async () => await page.getByText("Waiting to publish").count() === 0, { message: "the page to stop saying that the skill waits" });
-    await page.getByRole("treeitem", { name: NAME }).waitFor();
+    await page.getByRole("treeitem", { name: TITLE }).waitFor();
     await t.screenshot(page, "6-published", { caption: "Published: it is now one of the team's skills." });
     const stored = (await t.storedFiles(team.id)).filter((file) => file.path.startsWith("skills/")).map((file) => file.path).sort();
     t.assert.deepEqual(stored, [`skills/${NAME}/SKILL.md`, `skills/${NAME}/scripts/refund.py`]);

@@ -75,16 +75,15 @@ export function PageLoadError({ error, message, onRetry }: { onRetry?: () => voi
   );
 }
 
-/** Shared search field, at the left above a list. With text in it, a grey button and Escape clear it. */
+/** Shared search field, at the left above a list. With text in it, a grey button and Escape clear it. A public page, which has no `LocaleProvider`, names the button with `clearLabel`. */
 export function SearchInput({
   wrapperClassName,
   className,
+  clearLabel,
   value,
-  onChange,
   onKeyDown,
   ...props
-}: Omit<React.ComponentProps<typeof Input>, "ref"> & { wrapperClassName?: string }) {
-  const { t } = useLocale();
+}: Omit<React.ComponentProps<typeof Input>, "ref"> & { wrapperClassName?: string; clearLabel?: string }) {
   const field = React.useRef<HTMLInputElement>(null);
   const filled = typeof value === "string" && value.length > 0;
   /** Empties the field as typing would, so that `onChange` hears of it. */
@@ -98,18 +97,26 @@ export function SearchInput({
   return (
     <div className={cn("relative w-full sm:w-60", wrapperClassName)}>
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-      <Input type="search" aria-label={props.placeholder} ref={field} value={value} onChange={onChange}
+      <Input type="search" aria-label={props.placeholder} ref={field} value={value}
         onKeyDown={(event) => {
           onKeyDown?.(event);
           if (event.key === "Escape" && filled && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); clear(); }
         }}
         className={cn("pl-9 text-sm text-ellipsis [&::-webkit-search-cancel-button]:hidden", filled && "pr-9", className)} {...props} />
-      {filled ? (
-        <button type="button" aria-label={t("clear")} onClick={clear}
-          className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid">
-          <X aria-hidden className="size-4" />
-        </button>
-      ) : null}
+      {!filled ? null : clearLabel ? <ClearButton label={clearLabel} onClick={clear} /> : <LocalClearButton onClick={clear} />}
     </div>
+  );
+}
+
+function LocalClearButton({ onClick }: { onClick: () => void }) {
+  return <ClearButton label={useLocale().t("clear")} onClick={onClick} />;
+}
+
+function ClearButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick}
+      className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid">
+      <X aria-hidden className="size-4" />
+    </button>
   );
 }

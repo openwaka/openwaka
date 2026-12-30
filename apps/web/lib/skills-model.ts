@@ -1,3 +1,4 @@
+import { dayText } from "@/lib/dates";
 import type { Locale } from "@/lib/locale";
 /** The skill's entry file. Every skill folder has one at its top level. */
 export const SKILL_FILE = "SKILL.md";
@@ -28,6 +29,8 @@ export function resolveSkillFile(paths: ReadonlyArray<string>, requested: string
 
 export type SkillTreeEntry = {
   name: string;
+  /** What the row shows. */
+  title: string;
   description: string;
   /** The files to list under the skill, `SKILL.md` first. Only the ones that match while searching. */
   paths: string[];
@@ -36,12 +39,12 @@ export type SkillTreeEntry = {
 };
 
 /**
- * The skills sidebar's tree for a search text: a skill matches by name, description or the path of any file (case
+ * The skills sidebar's tree for a search text: a skill matches by title, name, description or the path of any file (case
  * ignored). When the name or the description matches, all its files are listed; when only paths match, just those.
  * An empty search lists every skill with all its files.
  */
 export function filterSkillTree(
-  skills: ReadonlyArray<{ name: string; description: string; paths: ReadonlyArray<string> }>,
+  skills: ReadonlyArray<{ name: string; title?: string; description: string; paths: ReadonlyArray<string> }>,
   query: string,
 ): SkillTreeEntry[] {
   const needle = query.trim().toLowerCase();
@@ -49,12 +52,12 @@ export function filterSkillTree(
   for (const skill of skills) {
     const paths = sortSkillPaths(skill.paths);
     if (!needle) {
-      out.push({ name: skill.name, description: skill.description, paths, searching: false });
+      out.push({ name: skill.name, title: skill.title ?? skill.name, description: skill.description, paths, searching: false });
       continue;
     }
-    const whole = skill.name.toLowerCase().includes(needle) || skill.description.toLowerCase().includes(needle);
+    const whole = skill.name.toLowerCase().includes(needle) || (skill.title ?? "").toLowerCase().includes(needle) || skill.description.toLowerCase().includes(needle);
     const matching = whole ? paths : paths.filter((path) => path.toLowerCase().includes(needle));
-    if (matching.length > 0 || whole) out.push({ name: skill.name, description: skill.description, paths: matching, searching: true });
+    if (matching.length > 0 || whole) out.push({ name: skill.name, title: skill.title ?? skill.name, description: skill.description, paths: matching, searching: true });
   }
   return out;
 }
@@ -139,10 +142,7 @@ export function whenLabel(iso: string, locale: Locale, now = new Date(), timeZon
   const ago = ordinal(today) - ordinal(at);
   if (ago === 0) return locale === "zh" ? `今天 ${at.time}` : locale === "pt-BR" ? `Hoje ${at.time}` : locale === "de" ? `Heute ${at.time}` : `Today ${at.time}`;
   if (ago === 1) return locale === "zh" ? `昨天 ${at.time}` : locale === "pt-BR" ? `Ontem ${at.time}` : locale === "de" ? `Gestern ${at.time}` : `Yesterday ${at.time}`;
-  const sameYear = at.year === today.year;
-  if (locale === "zh") return `${sameYear ? "" : `${at.year}年`}${at.month}月${at.day}日`;
-  const text = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US", { timeZone, month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(date);
-  return text;
+  return dayText(date, locale, { timeZone, now: now.getTime() });
 }
 
 /** Localize the info panel's Read line (e.g. "Never", "Nunca" in pt-BR, or "12 times · Today 09:42"). */

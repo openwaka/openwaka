@@ -11,7 +11,7 @@ import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ConnectorAccessForm, SharedWithYou, teammateName } from "./connector-access";
 import { ToolPolicyTable } from "./tool-policy-table";
 import { ConnectorOAuthSettings } from "@/components/connector-oauth-settings";
-import { PageLoadError } from "@/components/page-header";
+import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,7 @@ import {
   saveConnectorCommentRequests,
 } from "@/lib/api/real-client";
 import { appEventExamples } from "@/lib/app-event-examples";
+import { dayText } from "@/lib/dates";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { docHref } from "@/lib/landing-path";
@@ -85,22 +86,6 @@ export function useOauthReturn(service: string, name: string | null, reload: () 
   }, [name, onAdded, organizationId, reload, service, t]);
 }
 
-export function Breadcrumb({ items }: { items: { href: string; label: string }[] }) {
-  const { t } = useLocale();
-  return (
-    <nav aria-label={t("skillsBreadcrumb")} className="flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground">
-      {items.map((item, index) => (
-        <React.Fragment key={item.href}>
-          {index > 0 ? <ChevronRight aria-hidden className="size-3.5 shrink-0" /> : null}
-          <Link href={item.href} className="truncate hover:text-foreground hover:underline">
-            {item.label}
-          </Link>
-        </React.Fragment>
-      ))}
-    </nav>
-  );
-}
-
 function unavailableService(modes: readonly string[]): boolean {
   return modes.includes("unavailable");
 }
@@ -130,17 +115,6 @@ export function StatusBadge({ status }: { status: AccountRow["status"] }) {
   // A neutral in-progress badge, not Sign-in expired: that label invited a second sign-in, which failed the one in progress.
   if (status === "reconnecting") return <Badge variant="secondary">{t("connectorStatusReconnecting")}</Badge>;
   return <Badge variant="warning">{t("connectorStatusExpired")}</Badge>;
-}
-
-function formatDay(iso: string, locale: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en", {
-    ...(sameYear ? {} : { year: "numeric" }),
-    month: "short",
-    day: "numeric",
-  }).format(date);
 }
 
 export function PageSkeleton() {
@@ -195,9 +169,9 @@ export function ConnectorServiceView({ service }: { service: string }) {
 
   if (!body) {
     return (
-      <div className="mx-auto w-full max-w-[896px] space-y-6">
+      <div className="w-full space-y-6">
         <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }]} />
-        {error ? <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} /> : <PageSkeleton />}
+        {error ? <PageLoadError error={error} onRetry={reload} /> : <PageSkeleton />}
       </div>
     );
   }
@@ -207,8 +181,8 @@ export function ConnectorServiceView({ service }: { service: string }) {
   const connectable = marks.length > 0;
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-8">
-      <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }]} />
+    <div className="w-full space-y-8">
+      <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }]} current={card.displayName} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <ServiceIcon name={card.displayName} url={card.iconUrl} className="size-12" />
@@ -234,7 +208,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
         ) : null}
       </div>
 
-      {error ? <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} /> : null}
+      {error ? <PageLoadError error={error} onRetry={reload} /> : null}
       {card.oauthSetup?.unavailable ? <PageLoadError message={t("connectorOAuthReadError")} onRetry={reload} /> : null}
       <Tabs value={tab} onValueChange={setTab}>
         {body.canManage && body.oauthSettings ? <TabsList aria-label={card.displayName} className="mb-6">
@@ -358,7 +332,7 @@ export function AccountSections({
           {externalPermissionsEnabled && account.scope === "team" && account.allowExternalChannels ? (
             <Badge variant="outline">{t("externalChannelBadge")}</Badge>
           ) : null}
-          <span>{formatDay(account.addedAt, locale)}</span>
+          <span>{dayText(account.addedAt, locale)}</span>
         </AccountItem>
       ))}
     </AccountGroup>
@@ -459,16 +433,16 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   ];
   if (!body) {
     return (
-      <div className="mx-auto w-full max-w-[896px] space-y-6">
+      <div className="w-full space-y-6">
         <Breadcrumb items={crumbs} />
-        {error ? <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} /> : <PageSkeleton />}
+        {error ? <PageLoadError error={error} onRetry={reload} /> : <PageSkeleton />}
       </div>
     );
   }
   const account = body.accounts.find((row) => row.id === accountId) ?? null;
   if (!account) {
     return (
-      <div className="mx-auto w-full max-w-[896px] space-y-6">
+      <div className="w-full space-y-6">
         <Breadcrumb items={crumbs} />
         <p className="text-sm text-muted-foreground">{t("connectorAccountNotFound")}</p>
       </div>
@@ -545,8 +519,8 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   );
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-8">
-      <Breadcrumb items={crumbs} />
+    <div className="w-full space-y-8">
+      <Breadcrumb items={crumbs} current={account.label} />
       <div className="flex min-w-0 items-center gap-4">
         <ServiceIcon name={card.displayName} url={card.iconUrl} className="size-12" />
         <div className="min-w-0 space-y-1">
@@ -619,7 +593,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                 <span className="text-muted-foreground">{t("connectorAddedByUnknown")}</span>
               ),
             )}
-            {row(t("connectorAccessAddedAt"), formatDay(account.addedAt, locale))}
+            {row(t("connectorAccessAddedAt"), dayText(account.addedAt, locale))}
             {row(t("connectorAccessStatus"), <StatusBadge status={account.status} />)}
           </dl>
         </TabsContent>

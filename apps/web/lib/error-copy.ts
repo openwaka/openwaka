@@ -30,6 +30,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   canonical_origin_missing: "errorNotConfigured",
   unavailable: "errorNotConfigured",
   connector_failed: "errorUpstream",
+  photo_invalid: "memberPhotoInvalid",
   // Connectors
   setup_required: "errorSetupRequired",
   oauth_incomplete: "connectorOauthIncomplete",

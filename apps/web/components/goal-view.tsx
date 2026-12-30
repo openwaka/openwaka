@@ -17,7 +17,6 @@ import { GoalPaneSkeleton } from "@/components/workbench-loading";
 import { useGoals } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
-import { errorCopyKey } from "@/lib/error-copy";
 import { endGoalDraft, goalDraft, isGoalConversation, keepDraft, startOver } from "@/lib/goal-draft";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
@@ -58,7 +57,7 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   }
   if (!goal) {
     if (!error) return <GoalPaneSkeleton />;
-    return <GoalFrame><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalFrame>;
+    return <GoalFrame><PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} /></GoalFrame>;
   }
   return <GoalTalk orgId={orgId} conversation={goal.conversation} goalId={goalId} />;
 }

@@ -26,10 +26,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
-import { errorCopyKey } from "@/lib/error-copy";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RevealMore } from "@/components/reveal-more";
@@ -235,7 +233,7 @@ export function ConnectorView() {
       <div className="space-y-10 pt-7">
         {/* Custom integrations do not come from the OOMOL catalog, so their tab never waits for it or shows its errors. */}
         {tab !== "mcp" && error ? (
-          <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={() => setRevision((value) => value + 1)} />
+          <PageLoadError error={error} onRetry={() => setRevision((value) => value + 1)} />
         ) : null}
 
         <TabsContent value="all" className="@container">

@@ -25,6 +25,7 @@ import type { AdminApproval } from "@/lib/microsoft-approval";
 import { OAUTH_RETURN_KEY, receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { accountContentNotice } from "@/lib/mailbox-services";
+import { PLAID_SERVICE } from "@/lib/plaid/service";
 import { visibleEmail } from "@/lib/utils";
 
 type CatalogMode = "oauth" | "api_key" | "custom" | "setup_required" | "unavailable";
@@ -504,6 +505,7 @@ export function ConnectDialog({
         </Tabs>
       ) : null}
       {!canManage ? <p className="text-[13px] text-muted-foreground">{t("connectorMemberHint")}</p> : null}
+      {card.service === PLAID_SERVICE ? <p className="text-sm text-muted-foreground">{t("connectBankNotice")}</p> : null}
       {method === "api_key" && methods.includes("api_key") ? (
         <form
           id="connector-credential-form"

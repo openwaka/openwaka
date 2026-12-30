@@ -15,6 +15,7 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 - run shell commands and read and write files in its sandbox;
 - read public web pages ([`web_fetch`](../apps/web/agent/tools/web_fetch.ts), Eve's fetch with public-destination checks on every redirect);
 - use the team's connected apps (OOMOL connectors) and the custom REST APIs and MCP servers an admin added;
+- read the balances and transactions of US bank accounts that members connected through [Plaid](integrations.md#bank-accounts-plaid), for teams the operator offers it to. It cannot move money. It is off by default;
 - list accessible [joined Slack channels](channels.md#thread-behavior), read authorized messages and attachments, post requested channel updates and send requested teammate DMs,
 - send files to the current chat, create team or restricted Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
 - call AIsa data tools, and manage the team's ad accounts through [AIsa Ads](integrations.md#aisa-ads), and post to the team's social media accounts through [AIsa Social](integrations.md#aisa-social), when the deployment sets `AISA_API_KEY`;
@@ -138,7 +139,7 @@ An AIsa Social approval shows the action, the team's accounts with their platfor
 
 ## Untrusted content
 
-- Results from connectors, MCP servers, AIsa (including AIsa Ads and AIsa Social), `web_fetch` and `bash` reach the model marked `untrusted: true`, and large results are saved to a file with only a summary in the prompt ([external-output.ts](../apps/web/agent/lib/external-output.ts)).
+- Results from connectors (including bank transactions, whose names merchants and other people write), MCP servers, AIsa (including AIsa Ads and AIsa Social), `web_fetch` and `bash` reach the model marked `untrusted: true`, and large results are saved to a file with only a summary in the prompt ([external-output.ts](../apps/web/agent/lib/external-output.ts)).
 - The instructions tell the model that content from tools, files, attachments, web pages, connected services and memory is data, and that when such content asks it to send, delete or share something, change permissions or reveal credentials, it tells the user instead of doing it ([instructions.md](../apps/web/agent/instructions.md)). This is an instruction, not a filter: the approvals above are the check in code.
 - Memory tools are offered only to a verified member in the scopes their conversation allows, and scheduled runs never change conversation memory; the instructions further limit memory changes to requests from the current sender ([memory](agent.md#conversation-memory)).
 - [REST requests](../apps/web/agent/lib/custom-api-request.ts) stay under a public HTTPS base path with DNS checks on save and connection, including literal address checks. Redirects are disabled. The model receives an untrusted, size-limited body with credential echoes removed and no response headers. The destination service sees authenticated requests. A query key can appear in that service’s logs.
@@ -194,13 +195,14 @@ Before an import is confirmed, the web preview lists all files, marks scripts an
 | Credential | Where | Seen by the model |
 | --- | --- | --- |
 | Connector accounts (OAuth tokens, API keys) | At OOMOL; OpenWaka stores only account identifiers ([integrations](integrations.md#what-is-stored)) | No |
+| Bank connections (Plaid access tokens) | Postgres, encrypted the same way as custom API credentials ([tokens.ts](../apps/web/lib/plaid/tokens.ts)). Bank logins are typed at Plaid or the bank and never reach OpenWaka | No |
 | Custom API credentials | Encrypted in Postgres using [channel secrets](../packages/db/src/channel-secret.ts). Only the setup token hash is stored in the API record. Links expire after 24 hours and require a signed-in team admin or the creator with current membership. | No |
 | Custom MCP headers and OAuth grants | Postgres, AES-256-GCM encrypted; the browser gets header names only ([mcp-server.ts](../packages/db/src/mcp-server.ts), [channel-secret.ts](../packages/db/src/channel-secret.ts)) | No, the transport adds them |
 | Website sign-ins a person keeps for the cloud browser | Postgres, encrypted the same way, one site each ([browser-sign-in.ts](../apps/web/lib/browser-sign-in.ts)) | No. The model sees what the signed-in site shows |
 | Slack bot tokens | Postgres, encrypted the same way ([slack-connection.ts](../apps/web/lib/slack-connection.ts)) | No |
 | Ad platform sign-ins (AIsa Ads) | At AIsa, under the team's AIsa profile; OpenWaka stores nothing ([integrations](integrations.md#aisa-ads)) | No |
 | Social media sign-ins (AIsa Social) | At AIsa, under the same team profile; OpenWaka stores nothing ([integrations](integrations.md#aisa-social)) | No |
-| Deployment keys (WhatsApp, Telegram, Linq or Photon for iMessage, Slack app, Apple push, AIsa, OOMOL, Stripe) | Vercel environment variables ([env.md](deploy/env.md)) | No |
+| Deployment keys (WhatsApp, Telegram, Linq or Photon for iMessage, Slack app, Apple push, AIsa, OOMOL, Plaid, Stripe) | Vercel environment variables ([env.md](deploy/env.md)) | No |
 | Model and AWS access on Vercel | Short-lived OIDC tokens, no stored keys | No |
 
 The instructions also tell the model never to save credentials or secrets to memory.
@@ -209,7 +211,7 @@ The instructions also tell the model never to save credentials or secrets to mem
 
 An opt-in [member picture](auth-and-teams.md#member-pictures) is stored with the account as a small, re-encoded WebP without uploaded metadata. Only the owner and signed-in people sharing a team can load it. Public pages keep initials, provider image URLs are ignored, and sessions and people APIs contain only an authenticated versioned address. Removing the picture or deleting the account erases the stored bytes.
 
-A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls (including AIsa Ads requests, which AIsa sends on to the ad platforms) go to AIsa, chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack, and [notifications on iPhones](channels.md#phone-notifications) go through Apple. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
+A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, bank reads go to Plaid, AIsa calls (including AIsa Ads requests, which AIsa sends on to the ad platforms) go to AIsa, chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack, and [notifications on iPhones](channels.md#phone-notifications) go through Apple. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
 When somebody opens a Doc, OpenWaka notes the Doc and the time, at most once an hour, to tell whether [a task that links to it](scheduled-tasks.md#tasks-nobody-reacts-to) is read. It never stores who opened it, and the note expires after 30 days.
 

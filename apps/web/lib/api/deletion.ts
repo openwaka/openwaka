@@ -32,6 +32,7 @@ import { clearSlackThreadCache } from "../../agent/lib/slack-thread-cache";
 import { appleRevocation } from "../auth/apple";
 import { getAuth } from "../auth/auth";
 import { sendNotice } from "../notification-emails";
+import { withPlaidProject } from "../plaid/connector";
 import { sendDeletionCodeEmail } from "../auth/deletion-code-email";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail } from "../auth/placeholder-email";
 import { resolveRequestUserId } from "../auth/session-user";
@@ -185,7 +186,7 @@ function resolveProjectClient(): DeletionProjectClient | null {
   if (testDeps && "projectClient" in testDeps) return testDeps.projectClient ?? null;
   const config = oomolProjectConfigFromEnv();
   if (!config) return null;
-  return new OomolProjectClient(config);
+  return withPlaidProject(new OomolProjectClient(config));
 }
 
 async function resolveEmailSender(): Promise<EmailSender | null> {

@@ -1498,6 +1498,7 @@
   "connectAnotherTitle": "Conectar outra conta {service}",
   "connectAccountHint": "Um nome para reconhecer esta conta depois. Na próxima etapa, confira se você entrou no {service} com a conta que quer conectar.",
   "connectRoomResults": "Os resultados vão para o canal do Slack em que você fez o pedido. Todos nele podem vê-los.",
+  "connectBankNotice": "O Waka pode ler os saldos e as transações das contas bancárias dos EUA que você escolher. Ele não pode movimentar dinheiro e nunca vê seu login do banco nem os números completos das contas. Quando você ou alguém com quem você compartilha a conta pergunta sobre elas, esses dados vão para o provedor do modelo de IA que escreve a resposta.",
   "connectDoneConnectedTitle": "{service} está conectado",
   "connectDoneUsedTitle": "Conta existente escolhida",
   "connectDoneProcessingTitle": "Verificando a conexão",

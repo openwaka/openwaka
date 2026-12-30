@@ -25,9 +25,9 @@ Most checks end in silence. Waka writes only when it finds something concrete.
 
 Heartbeat and Workflow Discovery work in [Slack](channel-slack.md) and [Teams](channel-teams.md), cover only in Slack. All use the team's credits, even when a check ends in silence. They stop while the team has no credits.
 
-Heartbeat and Workflow Discovery, together called System routines, start differently. Heartbeat is on for every team with Slack or Teams until an admin pauses it. Workflow Discovery is off until an admin turns it on. Everyone can see them. Only admins can change them or turn cover on.
+System routines include Heartbeat (on for teams with Slack or Teams) and Workflow Discovery (off by default). Everyone sees them. Only admins can start, pause or resume routines or enable cover.
 
-Waka reads scheduled team automations, team Docs and the public Slack channels it has joined. In Teams, each check stays in one Teams team: it reads the standard channels there and writes only there or to its members. The next check goes to another team where people wrote. Out-of-office cover can also read the private channel where the question was asked.
+Waka reads scheduled team automations, team Docs and joined public internal Slack channels. When Slack limits reads, checks may use [saved messages](data-and-privacy.md), including new replies in old threads. Older activity may be missing. Each Teams check reads standard channels in one team and writes only there or to its members. Checks rotate among active teams. Cover can also read the private channel it answers in.
 
 ## How to use it
 

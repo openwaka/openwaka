@@ -8,6 +8,8 @@ summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und pers
 
 In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Lassen Sie Waka aus einem Kanal-Thread jemanden per DM etwas fragen, speichert Waka die Frage, beide Namen und den Ort des Threads bis zu 30 Tage oder bis zur Antwort. Über das Senden der Antwort entscheidet die gefragte Person.
 
+Auch ohne Erwähnung kann Waka pro Slack-Kanal, dem sie beigetreten ist, bis zu 20 Hauptbeiträge speichern. In öffentlichen internen Kanälen kommen bis zu 20 Antworten pro Kanal hinzu, höchstens 3 pro Thread, auch in älteren Threads. Diese Kopien sind verschlüsselt und werden nach 24 Stunden gelöscht.
+
 Privat, auch gegenüber Admins:
 
 - Ihre optionale Abteilung pro Team, lesbar im Profil oder im Einzelchat. Nicht festgelegt leert das Feld. Austritt, Entfernung sowie Konto- oder Teamlöschung löschen die Angabe ebenfalls. Die Nutzungsanalyse zählt Speichern und Leeren, nie die gewählte Abteilung.

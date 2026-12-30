@@ -6,7 +6,7 @@ summary: Onde é necessário solicitar acesso, receba aprovação por e-mail, at
 
 ## O que faz
 
-Algumas instalações hospedadas exigem uma solicitação antes de novas pessoas criarem equipes. Em instalações próprias, isso vem desligado. Contas anteriores ao início das solicitações mantêm o acesso e não recebem esta oferta.
+Algumas instalações hospedadas exigem uma solicitação antes de novas pessoas criarem equipes. Em instalações próprias, isso vem desligado. Contas anteriores ao início das solicitações mantêm o acesso e não recebem esta oferta. Se os pedidos abrirem antes de a aprovação se tornar obrigatória, quem se cadastrar nesse intervalo ainda poderá criar uma equipe sem solicitar acesso e receber a oferta se tiver aprovação.
 
 ## Disponibilidade e pré-requisitos
 
@@ -29,7 +29,7 @@ Se a entrada disser que sua equipe ainda não está na Waka, solicite acesso ou 
 - Quem já usou a aprovação pode criar outras equipes dentro dos limites normais, mesmo após 365 dias. Elas não recebem outros US$ 200 nem oferta inicial. A primeira equipe também não libera etapas iniciais depois. Colegas mantêm sua própria elegibilidade.
 - Créditos anteriores não excluem automaticamente uma solicitação; a análise decide. O chat da Waka e admins de equipe não aprovam solicitações.
 - Abrir o cadastro depois preserva aprovações não usadas e ainda válidas. Nenhuma data abre o cadastro sozinha.
-- A análise vê respostas, o site e o contato de chat que você informou, se a conta é anterior às solicitações e se já houve créditos. Pendentes são removidas 90 dias após o último envio; recusadas, 90 após a decisão; aprovadas não usadas, 365 após a aprovação. Registros usados ficam até excluir a conta. Excluir a equipe não renova a oferta. Excluir a conta remove solicitações ligadas à conta ou ao e-mail verificado. A análise de uso registra categorias e resultados, nunca respostas digitadas.
+- A análise vê respostas, o site e o contato de chat que você informou, se a conta é anterior às solicitações e se já houve créditos. Pendentes são removidas 90 dias após o último envio; recusadas, 90 após a decisão; aprovadas não usadas, 365 após a aprovação. Registros usados ficam até excluir a conta. Excluir a equipe não renova a oferta. Excluir a conta remove solicitações ligadas à conta ou ao e-mail verificado. A análise de uso registra categorias e resultados, nunca respostas digitadas. A equipe de análise vê indícios de créditos anteriores e se houve outros pedidos com variações de +etiqueta do mesmo e-mail.
 
 ## Equívocos comuns
 

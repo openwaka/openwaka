@@ -20,7 +20,7 @@ O Heartbeat e a Descoberta de rotinas funcionam no [Slack](channel-slack.md) e n
 
 Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, começam de formas diferentes. O Heartbeat fica ativo em toda equipe com Slack ou Teams até um admin pausá-lo. A Descoberta de rotinas fica desativada até um admin ativá-la. Toda a equipe pode vê-las. Só admins podem ativá-las, pausá-las, retomá-las ou ativar a cobertura.
 
-A Waka lê as automações da equipe por horário, os Docs da equipe e os canais públicos do Slack em que entrou. No Teams, cada verificação fica em uma única equipe do Teams: lê os canais padrão dela e escreve só lá ou para membros dela. A próxima vai para outra equipe em que alguém escreveu. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
+A Waka lê as automações da equipe por horário, os Docs da equipe e os canais públicos internos do Slack em que entrou. No Teams, cada verificação fica em uma única equipe do Teams: lê os canais padrão dela e escreve só lá ou para membros dela. A próxima vai para outra equipe em que alguém escreveu. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita. Quando o Slack limita a leitura, as verificações podem usar [mensagens salvas](data-and-privacy.md), incluindo respostas novas em tópicos antigos. Mensagens anteriores podem ficar de fora.
 
 ## Como usar
 
@@ -35,7 +35,7 @@ Quando as verificações acontecem, no fuso horário da equipe ou, se não houve
 
 - O Heartbeat faz verificações de segunda a sexta, por volta das 9h e das 15h. Ele pula a verificação se ninguém escreveu desde a anterior.
 - A Descoberta de rotinas roda pela primeira vez em até cerca de dois dias úteis depois de ativada. A cada oferta, ela espera mais: 5, 10 e depois 20 dias úteis.
-- Nas duas rotinas, a Waka pula a verificação se o atraso passar de uma hora ou enquanto ela não estiver em nenhum canal público. O Heartbeat continua se a equipe tiver uma automação da equipe. Verificações puladas não gastam créditos.
+- A Waka pula verificações com mais de uma hora de atraso. Se não estiver em nenhum canal público, também pula a verificação, exceto no caso do Heartbeat quando há automações da equipe. Verificações puladas não gastam créditos.
 
 Quando a equipe fica sem atividade:
 

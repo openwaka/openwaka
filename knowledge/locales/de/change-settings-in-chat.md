@@ -51,7 +51,7 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 
 Ändert sich eine Einstellung, nachdem Waka Ihnen die Anfrage gezeigt hat, gilt die Freigabe nicht mehr. Bitten Sie erneut darum, um die aktuellen Werte zu sehen.
 
-Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben und API-Methodenrechte ändern. In verifizierten internen Chats kann ein Admin auch einen externen Skill aus einer ZIP-Datei, einem Ordner oder einem öffentlichen Repository installieren. Waka zeigt immer zuerst eine Vorschaukarte mit gekennzeichneten Skripten und Ersetzungen. Prüfen Sie sie vor der Freigabe; Abbrechen lässt die Team-Skills unverändert. Mitglieder können stattdessen einen Entwurf bei den Admins einreichen.
+Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben und API-Methodenrechte ändern. In verifizierten internen Chats kann ein Admin auch [einen externen Skill](skills.md) aus einer ZIP-Datei, einem Ordner oder einem öffentlichen Repository installieren. Waka zeigt immer zuerst eine Vorschaukarte mit gekennzeichneten Skripten und Ersetzungen. Prüfen Sie sie vor der Freigabe; Abbrechen lässt die Team-Skills unverändert. Mitglieder können stattdessen einen Entwurf bei den Admins einreichen.
 
 ## Grenzen
 

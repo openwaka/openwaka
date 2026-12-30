@@ -1,4 +1,4 @@
-import { Image, keyboardFrame, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
+import { Image, keyboardFrame, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
 import { Button, Input, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 
@@ -184,7 +184,7 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
         accessibilityLabel={t("job.give")}
         placeholder={t("job.give")}
         multiline
-        submitBehavior={platform.desktop ? "submit" : "newline"}
+        submitBehavior="newline"
         onSubmit={send}
         value={text()}
         onChange={({ value }) => text.set(value)}
@@ -218,7 +218,7 @@ function Results(props: { finder: Finder; jobs: Jobs; mood: Room["mood"]; onChat
         }}
       </Each>
       <If when={finder.busy()}><Waiting class="px-3 py-3" /></If>
-      <If when={finder.failed()}><SearchFailed finder={finder} class="px-3 py-2" /></If>
+      <If when={finder.failed()}><SearchFailed finder={finder} class="justify-between px-3 py-2" /></If>
       <If when={!finder.items().length && !finder.busy() && !finder.failed()}><Blank text={t("nav.search_none")} /></If>
     </View>
   );

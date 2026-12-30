@@ -115,12 +115,81 @@ test("says under a report when the next one comes, and changes that from there",
   await app.waitFor("role:dialog >> text:Every day at 8:30 AM");
 });
 
+test("asks for another time right where Change stands, and says there when the server refuses it", async () => {
+  let taken = false;
+  const asked: unknown[] = [];
+  const stock = job("stock", "Stock check", { task: { id: "t", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "slack", room: null } });
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [stock], team: [] } satisfies JobList },
+    [`GET ${ORG}/jobs/stock`]: { body: { ...stock, results: [] } },
+    [`GET ${ORG}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", canManage: true, installUrl: "/x", openUrl: null } },
+    [`GET ${ORG}/channels/slack/join`]: { body: { channels: [{ id: "C1", name: "stores", isMember: true, isExternal: false, people: 9 }], missingScope: false } },
+    [`PATCH ${ORG}/reminders/t`]: ({ body }) => { asked.push(JSON.parse(body!)); return taken ? { body: {} } : { status: 503 }; },
+  });
+  const refused = "role:dialog >> text:Couldn't save the change";
+  await app.press("id:job-stock");
+  await app.press("id:schedule >> role:button[Change When it runs]");
+  await app.press("role:dialog >> role:button[Friday]");
+  await app.press("role:button[Save]");
+  // The days stay as the member chose them.
+  await app.waitFor(refused);
+  await app.waitFor("role:dialog >> text:Every Mon, Tue, Wed, Thu at 6:00 PM");
+  taken = true;
+  await app.press("role:button[Save]");
+  await app.waitFor("role:dialog", { state: "gone" });
+  const four = { schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4] } };
+  expect(asked).toEqual([four, four]);
+
+  taken = false;
+  await app.press("id:bar");
+  await app.press("role:menuitem[Where the result goes]");
+  // What went wrong with the time is no news here.
+  await app.waitFor("text:#stores");
+  expect(app.count(refused)).toBe(0);
+  await app.press("text:#stores");
+  await app.waitFor(refused);
+  expect([app.count("text:#stores"), app.count("role:dialog >> text:Delete")]).toEqual([1, 0]);
+});
+
+test("marks in the search what the sidebar marks, in the same way", async () => {
+  const states = ["asks", "ready", "failed", "working", "paused", "idle"] as const;
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: states.map((state) => job(state, `Is ${state}`, { state })), team: [] } satisfies JobList } });
+  await app.waitFor("id:job-idle");
+  const marks = (place: string) => ({
+    all: app.count(`${place} >> id:news`),
+    dots: [0, 1, 2].map((at) => { const { backgroundColor, cornerRadii } = app.viewStyle(`${place} >> id:dot >> nth=${at}`)!; return { backgroundColor, cornerRadii }; }),
+    sizes: [0, 1, 2, 3, 4].map((at) => { const { width, height } = app.layout(`${place} >> id:news >> nth=${at}`)!; return [width, height]; }),
+  });
+  const beside = marks("id:sidebar");
+  expect([beside.all, beside.dots.map(({ backgroundColor }) => backgroundColor)]).toEqual([5, ["#e8a317ff", "#1029d6ff", "#b42318ff"]]);
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:search >> id:dot");
+  expect(marks("id:search")).toEqual(beside);
+});
+
 test("leads from the ideas for a new chat to all skills", async () => {
   const app = await start();
   await app.keyboard.press("mod+n");
   await app.press("role:button[Browse all skills]");
   await app.waitFor("id:skills");
   expect(selected(app, "id:nav-skills")).toBe(true);
+});
+
+test("cuts names that have no room, and keeps them within the buttons that open their menus", async () => {
+  const LONG = "Compare our blanket prices with Fernhill and Loomworks before the spring sale";
+  const TEAM = "Green Foods and Household Goods International Holdings", ANN = "Ann-Katharina Wilhelmina Leeuwenhoek-Schmidt";
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [job("plan", LONG)], team: [] } satisfies JobList },
+    [`GET ${SERVER}/api/me/context*`]: context({ organizations: [{ id: "org", name: TEAM, role: "admin" }], user: { name: ANN, image: null } }),
+  }, { ...COMPUTER, width: 680 });
+  await app.press("id:job-plan");
+  await app.waitFor("text:This is plan.");
+  for (const [button, name] of [["id:bar", LONG], ["id:team-pill", TEAM], ["role:button[Your account]", ANN]] as const) {
+    const [box, words] = [app.layout(button)!, app.layout(`${button} >> text:${name}`)!];
+    expect([name, words.x >= box.x, words.x + words.width <= box.x + box.width]).toEqual([name, true, true]);
+  }
+  const [bar, begin] = [app.layout("id:bar")!, app.layout("id:bar-new")!];
+  expect(bar.x + bar.width).toBeLessThanOrEqual(begin.x);
 });
 
 test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {
@@ -200,6 +269,99 @@ test("keeps the menu of a conversation open while the list is read again", async
   await app.waitFor("id:job-new");
   expect(app.accessibility("id:job-stock")?.name).toBe("Stock check, Ready for you to check");
   expect(app.count("role:menuitem[Delete]")).toBe(1);
+});
+
+test("keeps the menus of the team, the member and the open conversation open while the list is read again", async () => {
+  let more = false;
+  const app = await start({ [`GET ${ORG}/jobs`]: () => ({ body: { mine: [job("plan", "Weekly plan", { conversation: true }), ...(more ? [job("new", "Another")] : [])], team: [] } satisfies JobList }) });
+  await app.press("id:job-plan");
+  await app.waitFor("text:This is plan.");
+  for (const [trigger, item] of [["id:team-pill", "role:menuitem[Members and invitations]"], ["role:button[Your account]", "role:menuitem[Sign out]"], ["id:bar", "role:menuitem[Delete]"]]) {
+    more = false;
+    await app.wake();
+    await app.waitFor("id:job-new", { state: "gone" });
+    await app.press(trigger!);
+    await app.waitFor(item!);
+    more = true;
+    await app.wake();
+    await app.waitFor("id:job-new");
+    expect([trigger, app.count(item!)]).toEqual([trigger, 1]);
+    await app.keyboard.press("escape");
+    await app.waitFor(item!, { state: "gone" });
+  }
+});
+
+test("keeps the search in its place however far the conversations are scrolled, in a low window too", async () => {
+  const many = Array.from({ length: 40 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
+  for (const height of [800, 520]) {
+    const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } }, { ...COMPUTER, height });
+    await app.waitFor("id:job-j0");
+    await app.scroll("id:recent", 5000);
+    await app.waitUntil(() => top(app, "id:job-j39") < height);
+    expect(top(app, "id:job-j0")).toBeLessThan(0);
+    await app.press("id:find");
+    await app.waitFor("id:search");
+  }
+});
+
+test("marks where the member is in a new chat, which no list has yet", async () => {
+  const app = await start();
+  await app.press("id:job-plan");
+  await app.waitUntil(() => selected(app, "id:job-plan") && !selected(app, "id:ask"));
+  await app.keyboard.press("mod+n");
+  await app.waitUntil(() => selected(app, "id:ask") && !selected(app, "id:job-plan"));
+});
+
+test("says beside the pointer what the mark of a conversation means", async () => {
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: [job("calm", "Calm"), job("failed", "Prices", { state: "failed" }), job("paused", "Watch", { state: "paused" })], team: [] } satisfies JobList } });
+  for (const [id, says] of [["failed", "Didn't work"], ["paused", "Paused"]]) {
+    await app.hover(`id:job-${id}`);
+    await app.waitFor(`text:${says}`);
+  }
+  await app.hover("id:job-calm");
+  await app.waitFor("text:Paused", { state: "gone" });
+});
+
+test("lists the first conversations in the Window menu, with the digits that open them", async () => {
+  const many = Array.from({ length: 12 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } });
+  await app.waitFor("id:job-j7");
+  // On a Mac the digits belong to the items of the menu alone, so each of these is there.
+  for (const [digit, id] of [[9, "job-j7"], [2, "job-j0"], [1, "ask"]]) {
+    await app.keyboard.press(`mod+${digit}`);
+    await app.waitUntil(() => selected(app, `id:${id}`));
+  }
+});
+
+test("says what it did in the sidebar, over neither the page nor the member's row", async () => {
+  for (const [width, sidebar] of [[1280, 248], [960, 248], [680, 216]]) {
+    const stock = job("stock", "Stock check", { conversation: true });
+    const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: [stock], team: [] } satisfies JobList }, [`PATCH ${ORG}/jobs/stock`]: { body: { ...stock, archivedAt: "2026-12-21T08:00:00Z" } } }, { ...COMPUTER, width });
+    await app.rightClick("id:job-stock");
+    await app.press("role:menuitem[Archive]");
+    await app.waitFor("role:alert >> text:Archived “Stock check”");
+    await app.wait(500);
+    const note = app.layout("role:alert")!;
+    expect(app.layout("id:sidebar")!.width).toBe(sidebar! - 1);
+    expect([note.x >= 0, note.x + note.width < sidebar!, note.y + note.height <= top(app, "role:button[Your account]")]).toEqual([true, true, true]);
+  }
+});
+
+test("keeps the sidebar in the narrowest window of a computer", async () => {
+  const app = await start({ [`GET ${ORG}/automation-templates`]: { body: { items: [] } } }, { platform: "macos", width: 680, height: 520 });
+  await app.press("id:job-stock");
+  await app.waitFor("text:This is stock.");
+  await app.press("id:nav-docs");
+  await app.waitUntil(() => selected(app, "id:nav-docs"));
+  // The ideas of a new chat stand under each other, where two in a row would show the start of their names.
+  await app.keyboard.press("mod+n");
+  const [one, other] = ["What can you do?", "Compare 2 competitors"].map((name) => `id:ideas >> text:${name}`);
+  await app.waitFor(other!);
+  expect(app.layout(one!)!.x).toBe(app.layout(other!)!.x);
+  // A system may still make the window narrower than the app allows.
+  await app.setViewport(500, 520);
+  await app.wait(200);
+  expect(app.count("id:sidebar")).toBe(1);
 });
 
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
@@ -283,6 +445,26 @@ test("says beside each step which credits it brings, so that they make up those 
   const done = await start({ [`GET ${ORG}/setup`]: () => ({ body: setup }) });
   await done.wait(300);
   expect(done.count("id:setup-meter")).toBe(0);
+});
+
+test("puts a note where the setup stands and nothing else moves, and cuts a long name so that all of it can be read", async () => {
+  const LONG = "Compare our blanket prices with Fernhill and Loomworks";
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [job("plan", LONG, { conversation: true }), job("stock", "Stock check")], team: [] } satisfies JobList },
+    [`GET ${ORG}/setup`]: { body: { tools: true, teammates: false, apps: ["slack"], linked: [], rewards: [] } satisfies SetupState },
+    [`PATCH ${ORG}/jobs/*`]: ({ body, url }) => ({ body: { ...job(url.split("/").at(-1)!, LONG, { conversation: true }), archivedAt: (JSON.parse(body!) as { archived: boolean }).archived ? "2026-12-20T08:00:00Z" : null } }),
+  });
+  await app.waitFor("id:setup-meter");
+  const stands = () => ({ setup: app.shows("id:setup-meter"), list: app.layout("id:recent")!.height });
+  const before = stands();
+  await app.hover("id:job-plan");
+  await app.press(`role:button[More for “${LONG}”]`);
+  await app.press("role:menuitem[Archive]");
+  await app.waitFor("text:/^Archived “Compare our .+…”$/");
+  expect([before.setup, stands()]).toEqual([true, { ...before, setup: false }]);
+  await app.press("role:button[Undo]");
+  await app.waitUntil(() => stands().setup);
+  expect(stands()).toEqual(before);
 });
 
 test("keeps the sidebar's setup away from members, who can do none of its steps", async () => {

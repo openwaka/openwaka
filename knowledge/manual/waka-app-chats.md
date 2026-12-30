@@ -26,7 +26,8 @@ In [the Waka app](waka-app.md) you can give a chat another name, keep it at the 
 2. **Rename.** Write a name of up to 80 characters and choose **Save**.
 3. **Pin.** A pinned chat moves to **Pinned**, over the others. **Unpin** puts it back.
 4. **Archive.** The chat leaves the list at once. **Undo** brings it back while the note about it shows. Later you find it under **Archived**, at the end of the list, where **Unarchive** brings it back.
-5. **Search.** On a computer, press the magnifier over the list, or Command+K, on Windows Ctrl+K. On a phone, use **Search chats** at the top of the home page. Archived chats are found too.
+5. **See what needs you.** On a computer, a dot at the end of a chat means that it waits for your answer (amber), has something new (blue) or did not work (red). A turning circle means that Waka is working, and two lines that its task is paused. Point at the chat to read it.
+6. **Search.** On a computer, press the magnifier over the list, or Command+K, on Windows Ctrl+K. On a phone, use **Search chats** at the top of the home page. Archived chats are found too.
 
 ## Limits and boundaries
 

@@ -2,7 +2,7 @@ import { batch, cleanup, computed, effect, signal, Text, untracked, View, type J
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, toast } from "nsh-ui";
+import { Button } from "nsh-ui";
 
 import type { ConnectorService, DocRequestReply, DocRequests, Waiting, WaitingChange, WaitingItem } from "../../../packages/protocol/src/api";
 import { DOC_ACCESS_COPY, docAccessText, type DocRequestAnswer } from "../../../packages/protocol/src/doc-access-copy";
@@ -12,6 +12,7 @@ import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-pr
 import { momentText } from "./clock";
 import type { ConnectorsState } from "./connectors";
 import type { Jobs } from "./jobs";
+import { noteOn } from "./notes";
 import { PartIcon, type PartIconName } from "./page-parts";
 import { Nothing, WaitingRows } from "./places-ui";
 import { Logo } from "./services";
@@ -68,7 +69,7 @@ export function createActivity() {
     }
     await load();
     if (!done || !undo) return;
-    const { action } = await toast(t("activity.dismissed", { title: item.title }), { action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
+    const { action } = await noteOn((title) => t("activity.dismissed", { title }), item.title, { action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
     if (action !== "undo" || closed) return;
     await change(item.id, "undo");
     await load();

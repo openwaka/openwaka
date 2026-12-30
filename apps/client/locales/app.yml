@@ -1146,6 +1146,18 @@ job.files:
   pt-BR: "Arquivos"
   de: "Dateien"
 
+run.undelivered:
+  en: "Couldn't deliver the result"
+  zh: "结果没送到"
+  pt-BR: "O resultado não foi entregue"
+  de: "Ergebnis nicht zugestellt"
+
+run.failed:
+  en: "The last run didn't work"
+  zh: "上次没做成"
+  pt-BR: "A última execução não deu certo"
+  de: "Der letzte Lauf hat nicht geklappt"
+
 run.saved:
   en: "The result is saved. Sending it again uses no credits."
   zh: "结果已经存好，重新发送不花积分。"
@@ -2376,6 +2388,12 @@ chat.stop:
   pt-BR: "Parar"
   de: "Stopp"
 
+chat.stopping:
+  en: "Stopping…"
+  zh: "正在停下…"
+  pt-BR: "Parando…"
+  de: "Wird gestoppt …"
+
 chat.failed:
   en: "That didn't go through. Check your connection and try again."
   zh: "没发出去。看看网络，再试一次。"
@@ -2430,11 +2448,35 @@ chat.yours:
   pt-BR: "Sua mensagem"
   de: "Ihre Nachricht"
 
+chat.answer_below:
+  en: "Answer it below"
+  zh: "在下方回答"
+  pt-BR: "Responda abaixo"
+  de: "Unten beantworten"
+
 chat.copy:
   en: "Copy"
   zh: "复制"
   pt-BR: "Copiar"
   de: "Kopieren"
+
+chat.copy_all:
+  en: "Copy message"
+  zh: "复制整条消息"
+  pt-BR: "Copiar mensagem"
+  de: "Nachricht kopieren"
+
+chat.copy_selected:
+  en: "Copy selection"
+  zh: "复制所选"
+  pt-BR: "Copiar seleção"
+  de: "Auswahl kopieren"
+
+chat.open_link:
+  en: "Open link"
+  zh: "打开链接"
+  pt-BR: "Abrir link"
+  de: "Link öffnen"
 
 chat.copy_failed:
   en: "Couldn't copy this"
@@ -2447,6 +2489,12 @@ chat.edit:
   zh: "编辑"
   pt-BR: "Editar"
   de: "Bearbeiten"
+
+chat.edit_waits:
+  en: "Send or clear what you're writing first"
+  zh: "先发送或清空正在写的内容"
+  pt-BR: "Primeiro envie ou apague o que está escrevendo"
+  de: "Erst senden oder leeren, was Sie gerade schreiben"
 
 chat.latest:
   en: "Go to the latest message"

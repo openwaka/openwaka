@@ -228,16 +228,19 @@ test("does not send again when the connection drops", async () => {
   expect(server.sent).toEqual(["Report"]);
 });
 
-test("gives the words and the files back when the server did not take them", async () => {
+test("keeps the words and the files where they were written when the server did not take them, and gives them back to change them", async () => {
   const app = await openChat({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
   app.onPick(() => [{ name: "order.csv", data: Buffer.from("1,2") }]);
   await attach(app);
   await app.waitFor("text:CSV");
   await app.type("id:composer", "Report");
   await send(app);
-  await app.waitFor("role:alert");
-  expect(app.value("id:composer")).toBe("Report");
-  expect(app.count("id:upload")).toBe(1);
+  await app.waitFor("id:unsent");
+  // They stand in one place at a time.
+  expect([app.value("id:composer"), app.count("id:upload"), app.count("id:own")]).toEqual(["", 0, 1]);
+  await app.press("role:button[Edit Report]");
+  await app.waitUntil(() => app.value("id:composer") === "Report");
+  expect([app.count("id:upload"), app.count("id:own")]).toEqual([1, 0]);
 });
 
 test("sends files once the server has all of them, with words or alone", async () => {
@@ -463,8 +466,13 @@ test("answers each file comment's request with its own card, however the convers
   await app.waitFor("text:2 things need your OK");
   // The latest comes first. The other one is a press away.
   await app.waitFor("id:approval >> text:Comment in “Budget”");
+  // The message whose card stands below says so, and no longer looks like one that waits for a press.
+  const below = () => [0, 1].map((at) => app.accessibility(`id:request >> nth=${at}`)?.selected === true).join();
+  await app.waitUntil(() => below() === "false,true");
   await app.press("text:Rename Plan?");
   await app.waitFor("id:approval >> text:Comment in “Plan”");
+  await app.waitUntil(() => below() === "true,false");
+  expect(app.texts().filter((text) => text === "Answer it below").length).toBe(1);
   await app.press("role:button[Approve]");
   await app.waitFor("text:The plan is renamed.");
   expect(server.metadata).toEqual([{ answer: { interactionId: "plan", optionId: "approve" } }]);
@@ -640,6 +648,7 @@ test("says why a job brought no result, and sends one that was kept once more", 
   });
   await app.press("id:job-stock");
   await app.waitFor("id:run >> text:Waka can't post in that Slack conversation. Check that it isn't archived and that Waka is still in it.");
+  await app.waitFor("id:run >> text:Couldn't deliver the result");
   answer(app, "Close");
   await app.press("role:button[Send again]");
   await app.waitFor("id:run >> text:The result didn't get to Slack.");

@@ -9,7 +9,7 @@
       "empty-title-font-size": "15px", "toast-placement": "4", "toast-fit": "1", "toast-min-width": "0px", "toast-max-width": "440px", "toast-padding-x": "14px", "toast-padding-y": "9px", "toast-gap": "8px",
       "tabs-trigger-padding-x": "12px", "badge-font-size": "12px", "button-outline-shadow": "0", "input-shadow": "0",
       "checkbox-shadow": "0", "switch-shadow": "0", "radio-group-item-shadow": "0", "card-shadow": "0",
-      "toggle-outline-shadow": "0"
+      "toggle-outline-shadow": "0", "command-list-max-height": "340px"
     },
     "light": {
       "background": "#fbfbfb", "foreground": "#111111", "card": "#ffffff", "card-foreground": "#111111", "popover": "#ffffff",
@@ -21,7 +21,7 @@
       "input": "#d6d6d6", "input-hover": "#bdbdbd", "row-hover": "#f7f7f7", "divider": "#ededed", "count": "#e2e2e2",
       "count-foreground": "#3d3d3d", "ring": "#1029d6", "sidebar": "#f7f7f7", "sidebar-foreground": "#1a1a1a",
       "sidebar-accent": "#e9e9e9", "sidebar-accent-foreground": "#111111", "sidebar-border": "#e5e5e5",
-      "bubble": "#f0f0f0", "overlay": "#00000066",
+      "bubble": "#efefef", "overlay": "#00000066",
       "tabs-list": "var(--accent)", "tabs-trigger-selected": "var(--card)", "tabs-trigger-foreground": "var(--muted-foreground)",
       "badge-secondary-foreground": "var(--muted-foreground)", "badge-success-foreground": "var(--success)", "badge-warning": "var(--warning-bg)",
       "badge-warning-foreground": "var(--warning)", "badge-info": "var(--pale)", "badge-info-foreground": "var(--link)",
@@ -38,7 +38,7 @@
       "muted-foreground": "#a3a3a3", "subtle-foreground": "#8a8a8a", "accent": "#2a2a2a", "accent-foreground": "#f4f4f4",
       "destructive": "#f97066", "destructive-foreground": "#111111", "success": "#4cc27f", "success-dot": "#22c55e",
       "warning": "#fbbf24", "warning-bg": "#3a2c0f", "warning-dot": "#e8a317", "info": "#8c9bff", "border": "#2e2e2e",
-      "input": "#3d3d3d", "input-hover": "#5e5e5e", "row-hover": "#2a2a2a", "divider": "#2e2e2e", "count": "#262626",
+      "input": "#3d3d3d", "input-hover": "#5e5e5e", "row-hover": "#212121", "divider": "#2e2e2e", "count": "#262626",
       "count-foreground": "#a3a3a3", "ring": "#8c9bff", "sidebar": "#161616", "sidebar-foreground": "#e5e5e5",
       "sidebar-accent": "#262626", "sidebar-accent-foreground": "#f4f4f4", "sidebar-border": "#2e2e2e",
       "bubble": "#2a2a2a", "overlay": "#00000099",

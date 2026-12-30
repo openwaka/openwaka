@@ -399,9 +399,10 @@ test("counts a suggestion as sent once the server has it, and not when the perso
   await app.keyboard.press("tab");
   server.refuses = true;
   await app.submit("id:composer");
-  // The words come back, for the person to send again.
-  await app.waitFor("role:alert");
-  expect(app.value("id:composer")).toBe(WORDS);
+  // The person takes the words back into the composer, and they are still the suggestion.
+  await app.waitFor("id:unsent");
+  await app.press(`role:button[Edit ${WORDS}]`);
+  await app.waitUntil(() => app.value("id:composer") === WORDS);
   expect(server.used.map(({ action }) => action)).toEqual(["shown", "accepted"]);
   server.refuses = false;
   server.reply = "None is.";

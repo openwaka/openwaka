@@ -2,7 +2,7 @@ import { batch, cleanup, List, safeArea, Scroll, signal, Text, View, windowSize,
 import { Button, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button as Do, Select, Skeleton, toast } from "nsh-ui";
+import { Button as Do, Select, Skeleton } from "nsh-ui";
 
 import type { ConnectorCounts, ConnectorService, CustomApiList, McpServerList, SignedInSites } from "../../../packages/protocol/src/api";
 import { createAsked } from "./ask-colleague";
@@ -10,6 +10,7 @@ import { confirm } from "./confirm";
 import { inUse, type ConnectorsState } from "./connectors";
 import type { Jobs, OpenJob } from "./jobs";
 import { NotListed, type MayAdd } from "./not-listed";
+import { noteOn } from "./notes";
 import { edge, FormPanel, inset, named, Nothing, roomy, small, Views } from "./places-ui";
 import { ServicePage } from "./service-page";
 import { Logo, ServiceTile } from "./services";
@@ -177,7 +178,7 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
 
   async function remove(item: Added) {
     if (!item.remove || !await confirm({ title: t("tools.remove_title", { name: item.name }), about: item.remove.text, yes: t("tools.remove") })) return;
-    if (!await takeAway(item)) void toast(t("tools.remove_failed", { name: item.name }), { kind: "error" });
+    if (!await takeAway(item)) void noteOn((name) => t("tools.remove_failed", { name }), item.name, { kind: "error" });
     await load();
   }
 

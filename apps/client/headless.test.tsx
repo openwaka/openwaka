@@ -959,27 +959,9 @@ test("sends the first message of a job once when the window becomes narrow and w
     expect(posted.length).toBe(1);
     done = true;
     if (arrives) await app.waitFor("text:Fernhill is cheaper.", { timeout: 10_000 });
-    else await app.waitUntil(() => app.value("id:composer") === "Compare prices", { timeout: 10_000 });
+    else await app.waitFor("id:unsent", { timeout: 10_000 });
     expect(posted.length).toBe(1);
   }
-});
-
-test("starts a job with Enter from the panel of a narrow window on a computer", async () => {
-  const titles: unknown[] = [];
-  const app = await open("./App.tsx", {
-    platform: "macos", width: 700, height: 800, storage: { token: TOKEN, "welcomed:org": "1" },
-    network: {
-      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList }, [`GET ${SERVER}/eve/v1/web*`]: hello(),
-      [`GET ${SERVER}/api/orgs/org/automation-templates`]: { body: { items: [] } },
-      [`POST ${SERVER}/eve/v1/web`]: ({ body }: { body?: string | null }) => { titles.push((JSON.parse(body!) as { messages: { parts: { text: string }[] }[] }).messages[0]!.parts[0]!.text); return { error: "connection lost" }; },
-    },
-  });
-  await app.press("role:button[New job]");
-  await app.type("id:new-job", "Compare prices and shipping");
-  await app.keyboard.press("enter");
-  await app.waitFor("id:job");
-  await app.waitUntil(() => titles.length > 0);
-  expect(titles).toEqual(["Compare prices and shipping"]);
 });
 
 test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
@@ -1004,6 +986,31 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
   await app.waitFor("role:button[Ask about this doc]");
   expect(top("Ask about this doc")).toBeGreaterThanOrEqual(buttons.height);
 });
+
+test("shows all of what the buttons at a conversation's top right do, whatever the window's width and the language", async () => {
+  const jobs = [{ id: "sales", title: "Store sales", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null }] satisfies Job[];
+  for (const platform of ["macos", "windows"] as const) for (const width of [1280, 680]) for (const language of ["en", "zh-Hans-CN", "pt-BR", "de"]) {
+    const right = platform === "windows" ? 138 : 0;
+    const app = await open("./App.tsx", {
+      ...COMPUTER, platform, width, storage: { token: TOKEN, "welcomed:org": "1" }, localeSettings: { languages: [language] },
+      network: {
+        [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: jobs, team: [] } satisfies JobList },
+        [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "a", role: "assistant", parts: [{ type: "text", text: `Here.\n\n[prices.pdf](${SERVER}/api/orgs/org/files/${"a".repeat(64)}/prices.pdf)` }] }], pending: [], handled: ["a"] } },
+      },
+      modules: { "nsh/desktop": { titleBar: { height: 48, left: 0, right } } },
+    });
+    await app.press("id:job-sales");
+    await app.waitFor("id:bar-new");
+    for (const button of ["id:bar-new", "id:bar-files"]) {
+      await app.hover(button);
+      await app.waitFor("id:hint");
+      const [hint, below] = [app.layout("id:hint")!, app.layout(button)!];
+      expect([platform, width, language, button, hint.x + hint.width <= width - right - 8, hint.y >= below.y + below.height, hint.clipped]).toEqual([platform, width, language, button, true, true, false]);
+      await app.hover("id:composer");
+      await app.waitFor("id:hint", { state: "gone" });
+    }
+  }
+}, 60_000);
 
 test("has no title bar in a wide window: the sidebar begins under the buttons of macOS, and the page at the top", async () => {
   const buttons = { height: 48, left: 80, right: 0 };

@@ -18,6 +18,7 @@ import { dispatchDueReminders } from "../lib/scheduled-run";
 import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { chargeAnchorId } from "../lib/turn-credits";
+import { readTurnLimits } from "../lib/turn-limits";
 import { webGoalRoom } from "../lib/web-conversation";
 
 const text = z.string().trim().min(1);
@@ -245,14 +246,14 @@ export const goal = defineTool({
           transferGrants: main ? grants : undefined,
           // Started elsewhere, the first check does all the work.
           turn: main ? undefined : chargeAnchorId(ctx.session.auth, ctx.session.id, ctx.session.turn.id) ?? undefined,
+          turnMinutes: readTurnLimits().minutes,
         });
         if (main) {
           await startWebCheck(ctx, place.threadId, row.id);
           return { ...await goalView(row), path: goalPath(actor, row.id) };
         }
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
-        const view = await goalView(row);
-        return actor.app === "web" ? { ...view, nextStep: "Do the first step now in this turn. Set the next check for when you need it." } : view;
+        return { ...await goalView(row), nextStep: "Do the first step now in this turn. Set the next check for when you need it." };
       }
       return goalView(await changeGoal(actor, current!.id, { action: "cap", capMicros }));
     }

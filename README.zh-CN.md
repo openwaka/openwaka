@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 ## 为使用 <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack、WhatsApp 和 Telegram"> 的团队而建
 
-在 Slack 讨论串里 @Setall，或在 WhatsApp、Telegram、iMessage 上私信 Setall。任务完成后，Setall 会把结果发回原来的对话。
+在 Slack 讨论串里 @Waka，或在 WhatsApp、Telegram、iMessage 上私信 Setall。任务完成后，Setall 会把结果发回原来的对话。
 
 - **创始人和运营负责人**在周一开会前就能看到上周的回款和支出。
 - **电商和客服团队**在回复客户前可以查到订单、退货政策和过往沟通记录。

@@ -75,7 +75,7 @@ The same files are the ones the console shows: a skill has no table, version or 
 
 ## Request a skill by name
 
-Start a Web, WhatsApp, Telegram or iMessage message with `/skill-name`, followed by an optional request. For example, `/weekly-sales-report summarize last week` asks Setall to load the skill with `eve__skill` before answering. In Slack, start with a mention of the Setall bot, as in `@Setall /weekly-sales-report summarize last week`. The Web composer suggests available names as you type. Click one or use the arrow keys and Enter to insert it, then write the request and send.
+Start a Web, WhatsApp, Telegram or iMessage message with `/skill-name`, followed by an optional request. For example, `/weekly-sales-report summarize last week` asks Setall to load the skill with `eve__skill` before answering. In Slack, start with a mention of the Waka bot, as in `@Waka /weekly-sales-report summarize last week`. The Web composer suggests available names as you type. Click one or use the arrow keys and Enter to insert it, then write the request and send.
 
 The Skills page has a button for each [connected chat app](../apps/web/components/skill-channel-links.tsx) of the member. WhatsApp and Telegram open with the command typed in. A Slack link cannot carry text, so **Use in Slack** shows the message, copies it and opens the direct message. The text starts with `@Waka`, because Slack refuses to send a message that starts with a slash.
 

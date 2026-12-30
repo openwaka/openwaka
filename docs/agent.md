@@ -369,9 +369,9 @@ When a turn fails, [`turn-failure.ts`](../apps/web/agent/lib/turn-failure.ts) re
 
 | Failure | User sees |
 | --- | --- |
-| The AI Gateway needs a payment method | "Setall’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway." |
-| The model is not available to the Gateway plan | "Setall’s current AI model is unavailable on this plan. Ask your deployment admin to choose an available model." |
-| The model is not available at your own `WAKA_MODEL_BASE_URL` endpoint | "Setall’s current AI model is unavailable at the configured model endpoint. Ask your deployment admin to choose an available model." A payment error of such an endpoint is a generic failure, because it is not the AI Gateway's. |
+| The AI Gateway needs a payment method | "Waka’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway." |
+| The model is not available to the Gateway plan | "Waka’s current AI model is unavailable on this plan. Ask your deployment admin to choose an available model." |
+| The model is not available at your own `WAKA_MODEL_BASE_URL` endpoint | "Waka’s current AI model is unavailable at the configured model endpoint. Ask your deployment admin to choose an available model." A payment error of such an endpoint is a generic failure, because it is not the AI Gateway's. |
 | The model declines the request, or its provider filters the reply | "The AI model declined this request, so I could not finish it. Sending the same message again will probably not help. Please rephrase it or ask in a new conversation." plus an error id when Eve gives one. Eve removes the declined request from the conversation. |
 | Any other failed turn | "I hit an error while handling your request. Please try again." plus an error id when Eve gives one. |
 | The session cannot recover | "This session could not recover from an error. Send a new message to continue." |

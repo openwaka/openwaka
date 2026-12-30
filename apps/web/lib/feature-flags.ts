@@ -63,7 +63,7 @@ export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Prom
 
 /** Lets a team start goals in Slack. Goals that already run continue while this is off. */
 export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
-  return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
+  return evaluateBooleanFlag("slack-goals", true, { team: { id: organizationId } });
 }
 
 export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {

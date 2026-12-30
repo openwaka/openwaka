@@ -10,6 +10,7 @@ import { linkedWelcome } from "./chat-link-copy";
 import { connectAuthKey, signInInstructions } from "./connector-sign-in";
 import { eveInteractions } from "./eve-interaction-fixture";
 import { imessageAuth } from "./imessage-auth";
+import { mergedVoiceFixture } from "./voice-note-fixture";
 
 // A stand-in for Linq: it verifies nothing, records what Waka sends and serves the files members send.
 const sent: { path: string; body: { message?: { parts?: { value?: string }[]; idempotency_key?: string } } }[] = [];
@@ -227,6 +228,24 @@ describe("imessage channel", { concurrency: 1 }, () => {
     const second = received(chatId, handle, "for Friday at 10");
     await Promise.all([deliver(signed(first)), deliver(signed(second))]);
     assert.deepEqual(turns.map((turn) => turn.options.idempotencyKey).sort(), [first.data.id, second.data.id].sort());
+  });
+
+  it("transcribes an iMessage voice note without text", async t => {
+    const chatId = `chat-${randomUUID()}`, handle = newHandle();
+    await link(chatId, handle);
+    const url = `http://127.0.0.1:${(linq.address() as AddressInfo).port}/media/clip.m4a`;
+    const media = { type: "media", id: randomUUID(), url, filename: "clip.m4a", mime_type: "audio/mp4", size_bytes: 16 };
+    await deliver(signed(received(chatId, handle, "", { parts: [media] })));
+    const turn = turns.at(-1)!;
+    assert.ok(Array.isArray(turn.message));
+    const file = turn.message.find(part => part.type === "file");
+    assert.equal(file.mediaType, "audio/mp4");
+    const voice = mergedVoiceFixture(t, turn.options.auth, [{
+      files: [{ filename: file.filename, mediaType: file.mediaType, stagedType: "video/mp4" }],
+    }]);
+    const content = (await voice.run())?.content ?? "";
+    assert.ok(content.includes(voice.gateway.text));
+    assert.match(content, /Uncertain speaker.*answer questions.*confirm.*approvals/i);
   });
 
   it("gives Waka a file the member sends, downloaded from Linq when the turn needs it", async () => {

@@ -41,7 +41,7 @@ Bitten Sie Waka im Web-Chat oder in einem privaten Chat in Slack, WhatsApp oder 
 - Eine nicht verknüpfte Nummer erhält höchstens einmal pro Stunde eine Antwort mit einem Link zu Chat-Apps, und es läuft keine Anfrage. Wo Ihr Admin die Nummer weitergibt, erhält eine Nummer, die er nicht hinzugefügt hat, gar keine Antwort.
 - Ändert Ihre Installation ihre Waka-Nummer oder ihre iMessage-Einrichtung, zeigt Chat-Apps iMessage als nicht verbunden an, bis Sie Waka über die neue Einrichtung schreiben. Diese Nachricht verbindet Sie ohne neuen Code wieder. Automatisierungen, die im alten Chat geplant wurden, stoppen. Bitten Sie Waka erneut darum.
 - Bei einem falschen oder abgelaufenen Code antwortet Waka mit einem Link, über den Sie einen neuen bekommen. Nach fünf falschen Codes innerhalb einer Stunde nimmt Waka eine Stunde lang keine Codes mehr von dieser Nummer an.
-- Anhänge, die Sie senden, werden nicht in Ihren privaten Dateien gespeichert, und Sprachnachrichten werden nicht transkribiert.
+- Senden Sie eine [Sprachnachricht](files-and-code.md) mit oder ohne Text. Waka antwortet schriftlich. Anhänge werden nicht in Ihren privaten Dateien gespeichert.
 - Mit iMessage können Sie sich nicht in der Web-Konsole anmelden.
 - Waka kann HEIC-Fotos noch nicht öffnen, das Format, in dem eine iPhone-Kamera meist speichert. Senden Sie stattdessen einen Screenshot oder ein JPEG.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt.

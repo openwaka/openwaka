@@ -182,6 +182,7 @@ import { DOC_ACCESS_ACTIONS, handleDocAccessAction } from "../lib/doc-access";
 import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, isSlackDocGuest, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
+import { audioFile } from "../lib/audio-file";
 import { SLACK_FILE_LIMIT } from "../lib/whatsapp-files";
 
 function slackMemberAuth(connection: SlackWebhookConnection, member: NonNullable<Awaited<ReturnType<typeof resolveSlackMember>>>,
@@ -271,9 +272,11 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     }
     if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||
         (message.threadTs && message.threadTs !== message.ts)) return result;
+    // A team member may be speaking in a shared channel or one with guests.
+    const room = sender && "member" in sender ? await chatAudience({ current: result.auth }) : null;
     const channelContext = await loadTopLevelSlackChannelContext({
       botToken: connection.botToken, slackTeamId: connection.slackTeamId, channelId, triggerTs: message.ts,
-      connectionId: connection.id, orgId,
+      connectionId: connection.id, orgId, internal: room?.audience === "public" || room?.audience === "private",
     });
     return channelContext ? { ...result, context: [channelContext] } : result;
   };
@@ -2032,11 +2035,20 @@ const routes = slack.routes.map((route) => {
                   }
                   const answered = address.startsWith("D") && await messageScheduledBudget(options.auth, store?.typedText, address);
                   if (answered) return answered;
+                  // Eve can fill a bare mention with earlier participants' files.
+                  const files = trigger && trigger.files?.map(record);
+                  const attrs = options.auth?.attributes;
+                  const voiceSources = typeof input === "string" ? [] : input.flatMap(part => {
+                    if (part.type !== "file" || !audioFile(part)) return [];
+                    // Match the signed file object to Eve's URL, even when the adapter drops an earlier file.
+                    const file = files && files.find(raw => raw?.url_private === String(part.data));
+                    return file && file.subtype === "slack_audio" && trigger && trigger.user &&
+                      file.user === trigger.user && trigger.user === attrs?.slackUserId ? ["sender"] : ["attachment"];
+                  });
                   // Plain steer queues a different principal. A shared goal must never
                   // retain its creator's credentials for a teammate's message.
-                  const retain = options.auth?.issuer?.startsWith("slack:") &&
+                  const retain = !voiceSources.length && options.auth?.issuer?.startsWith("slack:") &&
                     !await sharedThreadHasGoal(connection.organizationId, address);
-                  const attrs = options.auth?.attributes;
                   if (trigger && (trigger.type === "app_mention" || trigger.type === "message") &&
                       typeof actionToken === "string" && actionToken && trigger.user && trigger.ts &&
                       attrs?.memberId && attrs.slackUserId === trigger.user && typeof attrs.slackThreadId === "string" &&
@@ -2050,6 +2062,9 @@ const routes = slack.routes.map((route) => {
                     ...chosen,
                     // A run is continued as its creator, never inside a turn that a colleague started.
                     ...(retain && !chosen.auth?.attributes[CONTINUED_RUN] && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
+                    ...(voiceSources.length && { metadata: {
+                      ...chosen.metadata, ...(files && files.length ? { voiceSources } : { slackHistoryFiles: true }),
+                    } }),
                     ...(inputState && { state: { ...options.state, ...inputState } }),
                   });
                   let delivery;

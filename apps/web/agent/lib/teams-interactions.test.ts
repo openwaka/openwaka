@@ -17,6 +17,7 @@ import { approveConnectorTarget, heldForDetails, rememberConnectorTarget } from 
 import { singlePrompt } from "./connector-approval-copy";
 import { approvalCard, settledCard } from "./teams-approval-card";
 import { verifiedTeamsConversation } from "./teams-directory";
+import { voiceFixture } from "./voice-note-fixture";
 import { teamsInteractionEvents } from "./teams-interactions";
 import { teamsMessaging } from "./teams-messaging";
 import { checkWaitingApprovals } from "./waiting-approvals";
@@ -86,6 +87,7 @@ async function fixture(t: TestContext) {
   });
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (new URL(url).hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    if (String(url).endsWith("/attachments/clip/views/original")) return new Response(Buffer.from("recording"));
     paths.push(new URL(url).pathname);
     const path = new URL(url).pathname.replace(/^\/(emea|amer)/, "");
     if (path.endsWith("/members/" + teamsUserId)) return Response.json(from);
@@ -111,13 +113,13 @@ async function fixture(t: TestContext) {
   assert.ok(route.transport !== "websocket");
   async function incoming(fields: Record<string, unknown>, replacement?: string) {
     const pending: Promise<unknown>[] = [];
-    let delivery: { auth: typeof auth } | undefined;
+    let delivery: { auth: typeof auth; message: unknown; metadata?: Record<string, boolean> } | undefined;
     const content = { id: randomUUID(), channelId: "msteams", type: "message", text: "hi", serviceUrl,
       conversation: { id: dm, conversationType: "personal", tenantId: tenant }, from, recipient: { id: botId },
       channelData: { tenant: { id: tenant } }, ...fields };
     await route.handler(new Request("https://example.test/eve/v1/teams", { method: "POST", headers: replacement ? { "x-fixture-replacement": replacement } : {}, body: JSON.stringify(content) }), {
       waitUntil: (work: Promise<unknown>) => pending.push(work),
-      from: () => ({ async send(_message: unknown, options: { auth: typeof auth }) { delivery = options; } }),
+      from: () => ({ async send(_message: unknown, options: { auth: typeof auth }) { delivery = { ...options, message: _message }; } }),
       resolveSession: async (key: string) => key === address ? session : undefined,
     } as unknown as Parameters<typeof route.handler>[1]);
     await Promise.all(pending);
@@ -1001,4 +1003,30 @@ test("an approval card Teams did not take in the room comes back with a private 
   await db.delete(tables.member).where(eq(tables.member.id, f.id.memberId));
   await f.incoming({ replyToId: "message-1", value: f.card().actions[0].data });
   assert.equal(f.responses.length, 1, "someone who left the team answers nothing");
+});
+
+for (const shared of [false, true]) test("Teams accepts a voice note in " + (shared ? "an internal channel" : "private chat"), async t => {
+  const f = await fixture(t);
+  const place = shared ? { conversation: { id: "room", conversationType: "channel", tenantId: f.id.teamsTenantId },
+    replyToId: "root", text: "<at>Bot</at>", entities: [{ type: "mention", mentioned: { id: f.botId }, text: "<at>Bot</at>" }] } : { text: "" };
+  const turn = await f.incoming({ ...place, attachments: [{ contentType: "audio/mp4", name: "clip.m4a",
+    contentUrl: "https://smba.trafficmanager.net/emea/v3/attachments/clip/views/original" }] });
+  assert.ok(turn && Array.isArray(turn.message));
+  const [file] = turn.message;
+  assert.equal(file.mediaType, "audio/mp4");
+  const voice = voiceFixture(t, turn.auth, { filename: file.filename, mediaType: file.mediaType });
+  const content = (await voice.run())?.content ?? "";
+  assert.ok(content.includes(voice.gateway.text));
+  assert.match(content, /Uncertain speaker.*answer questions.*confirm.*approvals/i);
+});
+
+test("an unavailable Teams recording asks for a repeat in the member's language without transcription", async t => {
+  const f = await fixture(t);
+  await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, f.id.userId));
+  const turn = await f.incoming({ text: "", attachments: [{ contentType: "audio/mp4",
+    contentUrl: "https://example.test/v3/attachments/clip/views/original" }] });
+  assert.ok(turn?.metadata?.missingVoice);
+  const voice = voiceFixture(t, turn.auth, undefined, "", turn.metadata);
+  assert.match((await voice.run())?.content ?? "", /Chinese[\s\S]*again or type/);
+  assert.equal(voice.gateway.calls, 0);
 });

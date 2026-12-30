@@ -19,7 +19,7 @@ Waka can make mistakes. Check important information. The welcome or first privat
 
 ## Availability and prerequisites
 
-A Waka admin who is a Microsoft Teams or Global admin connects the organization in setup or **Chat apps**. A Teams admin uploads the app package and can install it for everyone. **Installed in Teams** appears after installation or a first message. Approve new messages even without mentions. Update the app for files.
+A Waka admin who is a Teams or Global admin connects the organization in setup or **Chat apps**. A Teams admin uploads the app package and can install it for everyone. **Installed in Teams** appears after installation or a first message. Approve new messages even without mentions. Update the app for files.
 
 On install or update, approve access to channel member lists for this team. Without verification, Waka withholds channel results.
 
@@ -63,4 +63,4 @@ Files sent privately are not saved automatically.
 
 ## Common misconceptions
 
-Chat needs pilot access, a connected organization, app installation and bot setup.
+All teams on openwaka.com can connect Teams. Self-hosts can restrict access and must set up the bot.

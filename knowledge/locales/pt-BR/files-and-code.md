@@ -23,7 +23,7 @@ A Waka consegue ler páginas públicas da web e mandar arquivos prontos de volta
 
 Conversas externas no Teams só aceitam texto. Manter arquivos entre sessões exige armazenamento configurado no workspace.
 
-Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, por [e-mail](channel-email.md), no Slack e em [chats privados no piloto do Teams](channel-teams.md). Em um canal ou grupo interno do Teams, mencione @Waka junto com o arquivo e use o cartão de envio se a Waka pedir uma cópia. No chat na web, anexe imagens ou arquivos com o botão de clipe, arrastando-os ou colando; a Waka guarda uma cópia nos seus arquivos privados. No WhatsApp, a Waka também pode salvar um anexo que você manda nos seus arquivos privados e transcrever áudios; no iMessage, ainda não.
+Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, por [e-mail](channel-email.md), no Slack e em [chats privados no Teams](channel-teams.md). Em um canal ou grupo interno do Teams, mencione @Waka junto com o arquivo e use o cartão de envio se a Waka pedir uma cópia. No chat na web, anexe imagens ou arquivos com o botão de clipe, arrastando-os ou colando; a Waka guarda uma cópia nos seus arquivos privados. No WhatsApp, a Waka também pode salvar um anexo que você manda nos seus arquivos privados e transcrever áudios; no iMessage, ainda não.
 
 ## Como usar
 

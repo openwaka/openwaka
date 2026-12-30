@@ -20,7 +20,7 @@ import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, sta
 import { ConfirmDialog, report } from "./src/confirm";
 import { createConnectors, ServicePanel } from "./src/connectors";
 import { DocPage, DocsPage, type Doc } from "./src/docs";
-import { createNewChat, keepDraft, putDraft, type Drafts } from "./src/drafts";
+import { createNewChat, keepDraft, type Drafts } from "./src/drafts";
 import { createGoals, GoalsPage } from "./src/goals";
 import { Home, NewJobPanel } from "./src/home";
 import { AskPage, JobPage } from "./src/job";
@@ -80,14 +80,8 @@ function Shell() {
   const counts = () => ({ activity: activity.count(), goals: goals.list()?.filter(({ mine, state }) => mine && state === "waiting").length ?? 0 });
   const requests = createRequests(() => void jobs.load());
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
-  keepDraft(room, drafts);
-  keepWritten(kept, drafts, (found) => {
-    emptyChat.found(found.flatMap(({ job }) => job ?? []));
-    // This one is open already.
-    const ours = found.find(({ place }) => place === room.chat.place);
-    if (ours?.draft && room.empty()) putDraft(room, ours.draft);
-    if (ours) room.chat.resume(ours);
-  });
+  keepDraft(room, kept, drafts);
+  keepWritten(kept, drafts, emptyChat.found);
   const nav = createNavStack<Route>([HOME]);
   const sheet = signal<"new" | "account" | "search" | null>(null);
   void apps.load();

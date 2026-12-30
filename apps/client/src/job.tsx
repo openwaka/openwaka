@@ -71,7 +71,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
   /** What a run of its task asks in another app, where the member can answer it here too. */
   const asked = () => requests.items().filter(({ run }) => chat.results().some((result) => result.id === run && asks(result)));
   const room = createRoom(chat, { ...requests, items: asked });
-  keepDraft(room, props.drafts);
+  keepDraft(room, props.kept, props.drafts);
   const next = createNextStep(room);
   room.bindReader(props.onDoc);
   const live = () => jobs.find(job.id);

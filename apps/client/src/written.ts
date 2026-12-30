@@ -1,8 +1,8 @@
 import { cleanup, computed, effect, lifecycle, signal, Storage, untracked } from "nsh";
 
 import type { ChatUpload } from "../../../packages/protocol/src/chat-upload-limits";
-import { newRecord, type Kept, type Unsent, type Unsettled } from "./chat";
-import type { Drafts } from "./drafts";
+import { newRecord, takeUp, type Kept, type Unsent, type Unsettled } from "./chat";
+import { putDraft, type Draft, type Drafts } from "./drafts";
 import type { OpenJob } from "./jobs";
 import { me, token, WRITTEN } from "./session";
 import type { Upload } from "./uploads";
@@ -29,14 +29,12 @@ const unpacked = <T extends { files: Upload[] }>(of: Kind<T>) => ({ ...of, files
 /** The words that a conversation began with wait as a message. Its page must not send them by itself. */
 const unsaid = (job: OpenJob): OpenJob => ({ ...job, start: { ...job.start!, text: "" } });
 
-/** What the app finds of the time before it was closed. */
-export type Found = { place: string; job?: OpenJob; draft?: { text: string; files: Upload[] }; unsent: Unsent[]; unsettled: Unsettled[] };
-
 /**
- * Keeps on this device what the member wrote and Waka does not have: the drafts, and what did not go out or was on its way. It
- * goes to `onFound` once, when the app knows the team. What belongs to a conversation without a page yet waits for that page.
+ * Keeps on this device what the member wrote and Waka does not have: the drafts, and what did not go out or was on its way. When
+ * the app knows the team, each conversation gets back what is its own: at once where its page is open, or else for when it opens.
+ * `onBegun` gets those that no list has.
  */
-export function keepWritten(kept: Kept, drafts: Drafts, onFound: (found: Found[]) => void) {
+export function keepWritten(kept: Kept, drafts: Drafts, onBegun: (jobs: OpenJob[]) => void) {
   /** The team whose words these are, once they are read. */
   let team: string | null = null;
   let begun = false;
@@ -74,15 +72,21 @@ export function keepWritten(kept: Kept, drafts: Drafts, onFound: (found: Found[]
     cleanup(() => { gone = true; });
     void readTeams().then((all) => {
       if (gone) return;
-      const found = Object.entries(all[id] ?? {}).map(([place, { job, draft, unsent, unsettled }]): Found =>
-        ({ place, job, draft: draft && unpacked<NonNullable<Found["draft"]>>(draft), unsent: unsent.map(unpacked<Unsent>), unsettled: unsettled.map((sent) => ({ ...unpacked<Unsettled>(sent), posting: false })) }));
-      for (const { place, job, draft, unsent, unsettled } of found) {
-        if (kept.has(place)) continue;
-        kept.set(place, { ...newRecord(), job, unsent: signal(unsent), unsettled });
-        if (draft && !drafts.has(place)) drafts.set(place, draft);
+      const found = Object.entries(all[id] ?? {});
+      for (const [place, { job, draft, unsent, unsettled }] of found) {
+        const record = kept.get(place) ?? newRecord();
+        kept.set(place, record);
+        record.job ??= job;
+        takeUp(record, { unsent: unsent.map(unpacked<Unsent>), unsettled: unsettled.map((sent) => ({ ...unpacked<Unsettled>(sent), posting: false })) });
+        record.room?.chat.resume();
+        // What the member has begun to write since then stays.
+        if (!draft || drafts.has(place)) continue;
+        const words = unpacked<Draft>(draft);
+        if (record.room) putDraft(record.room, words);
+        else drafts.set(place, words);
       }
       team = id;
-      onFound(found);
+      onBegun(found.flatMap(([, { job }]) => job ?? []));
       wrote();
     });
   });

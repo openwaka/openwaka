@@ -1,4 +1,4 @@
-import { batch, effect } from "nsh";
+import { batch, cleanup, effect } from "nsh";
 
 import type { Kept } from "./chat";
 import { emptyJob, type OpenJob } from "./jobs";
@@ -7,10 +7,11 @@ import type { Upload } from "./uploads";
 import { wrote } from "./written";
 
 /** What the member has written in each conversation and not sent, by the conversation's ID. */
-export type Drafts = Map<string, { text: string; files: Upload[] }>;
+export type Drafts = Map<string, Draft>;
+export type Draft = { text: string; files: Upload[] };
 
 /** Puts what was written before into the composer. */
-export function putDraft({ draft, uploads }: Room, kept: { text: string; files: Upload[] }) {
+export function putDraft({ draft, uploads }: Room, kept: Draft) {
   batch(() => {
     draft.set(kept.text);
     // An upload ends with its page. What was still on its way starts again.
@@ -23,10 +24,13 @@ export function putDraft({ draft, uploads }: Room, kept: { text: string; files: 
  * Keeps the words and files in this conversation's composer. Its page goes when the member looks at another conversation, and
  * is made again when the window becomes wide or narrow.
  */
-export function keepDraft(room: Room, drafts: Drafts) {
+export function keepDraft(room: Room, kept: Kept, drafts: Drafts) {
   const { chat, draft, uploads } = room;
-  const kept = drafts.get(chat.place);
-  if (kept) putDraft(room, kept);
+  const record = kept.get(chat.place)!;
+  record.room = room;
+  cleanup(() => { if (record.room === room) record.room = undefined; });
+  const before = drafts.get(chat.place);
+  if (before) putDraft(room, before);
   effect(() => {
     const text = draft(), files = uploads.items();
     if (text || files.length) drafts.set(chat.place, { text, files });

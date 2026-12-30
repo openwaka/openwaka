@@ -13,6 +13,7 @@ import { asFile, type Attachment } from "./files";
 import type { OpenJob } from "./jobs";
 import { countNextStep, type NextStep } from "./next-step";
 import { notifies } from "./notify";
+import type { Room } from "./room";
 import { api, whileOpen } from "./session";
 import type { Upload } from "./uploads";
 import { wrote } from "./written";
@@ -49,9 +50,10 @@ export type PendingFollow = { id: string; text: string; at: number };
 /**
  * What outlives the page of each conversation: what was last read of it, to show while the server answers, the IDs of what was written here,
  * what Waka suggested to write next, active follow-up buttons, and what is on its way. The page is made again when the window becomes wide or narrow.
- * `job` is there for a conversation that its first message makes.
+ * `job` is there for a conversation that its first message makes, and `room` while its page is open.
  */
-export type Kept = Map<string, {
+export type Kept = Map<string, KeptChat>;
+type KeptChat = {
   messages: ChatMessage[] | null;
   written: Set<string>;
   step: Signal<NextStep | null>;
@@ -63,9 +65,10 @@ export type Kept = Map<string, {
   unsettled: Unsettled[];
   unsent: Signal<Unsent[]>;
   job?: OpenJob;
-}>;
+  room?: Room;
+};
 
-export const newRecord = (): NonNullable<ReturnType<Kept["get"]>> => ({
+export const newRecord = (): KeptChat => ({
   messages: null,
   written: new Set(),
   step: signal<NextStep | null>(null),
@@ -77,6 +80,14 @@ export const newRecord = (): NonNullable<ReturnType<Kept["get"]>> => ({
   unsettled: [],
   unsent: signal<Unsent[]>([]),
 });
+
+/** Gives a conversation what was written there before the app was closed: what did not go out, and what nobody knows about. */
+export function takeUp(record: KeptChat, back: { unsent: Unsent[]; unsettled: Unsettled[] }) {
+  // The history that is already read may have it.
+  const missing = ({ id }: { id: string }) => !record.messages?.some((message) => message.id === id);
+  record.unsettled.unshift(...back.unsettled.filter(missing));
+  record.unsent.update((all) => [...back.unsent.filter(missing), ...all]);
+}
 
 /**
  * The member's own conversation with Waka, which is the web chat page's too, or the one about a job. `onChange` is called when the server took
@@ -390,14 +401,10 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     void settle(id, !posting && Date.now() - at >= PENDING_REFRESH_MS);
   }
 
-  /** Takes up what was written here before the app was closed: what did not go out, and what nobody knows about. */
-  function resume(back: { unsent: Unsent[]; unsettled: Unsettled[] }) {
-    // The history that is already read may have it.
-    const has = ({ id }: { id: string }) => messages().some((message) => message.id === id);
-    record.unsent.update((all) => [...back.unsent.filter((one) => !has(one)), ...all]);
-    const open = back.unsettled.filter((one) => !has(one));
-    record.unsettled.unshift(...open);
-    if (open.length && !sending()) follow(open.at(-1)!);
+  /** Goes on with what `takeUp` has brought back while the page is open. */
+  function resume() {
+    const open = record.unsettled.at(-1);
+    if (open && !sending()) follow(open);
   }
 
   const promptAt = (index: number) => resolveChatMessagePrompt({

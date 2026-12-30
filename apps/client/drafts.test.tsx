@@ -18,10 +18,11 @@ async function start(options: { platform?: "macos" | "ios"; width?: number; heig
   server.talks.get("chat")!.push(say("hello", "assistant", "Hi, I'm Waka."));
   server.talks.get("stock")!.push(say("stock-1", "assistant", "12 blankets are left."));
   server.talks.get("plan")!.push(say("plan-1", "assistant", "The plan is ready."));
-  /** Starts the app with what this device kept of the time before. */
-  const begin = async (storage: Record<string, string>) => {
+  /** Starts the app with what this device kept of the time before, which it can read after `slow`. */
+  const begin = async (storage: Record<string, string>, slow?: Promise<void>) => {
     const app = await open("./App.tsx", {
       ...options, storage, localeSettings: { languages: ["en"] },
+      ...(slow && { modules: { nsh: { "Storage.getItem": async (key: string) => { if (key === "written") await slow; return storage[key] ?? null; } } } }),
       network: {
         [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
         [`GET ${ORG}/jobs`]: () => ({ body: { mine: [...server.titles].map(([id, title]) => row(id, title)).reverse(), team: [] } satisfies JobList }),
@@ -184,6 +185,41 @@ test("still has what did not go out, its files and every draft after the app was
   await later.keyboard.press("mod+n");
   await later.waitFor("text:About Compare prices", { state: "gone" });
   expect(later.count("id:unsent")).toBe(0);
+});
+
+test("gives a conversation back what was written in it when its page is there first, open or left again", async () => {
+  const { app, server, begin } = await start();
+  server.down = true;
+  for (const [id, told, sent, draft] of [["stock", "12 blankets are left.", "Order 20 more", "And 5 pillows"], ["plan", "The plan is ready.", "Move it to Friday", "Or to Monday"]] as const) {
+    await app.press(`id:job-${id}`);
+    await app.waitFor(`text:${told}`);
+    await app.type("id:composer", sent);
+    await app.keyboard.press("enter");
+    await app.waitFor("id:unsent", { timeout: 10_000 });
+    await app.type("id:composer", draft);
+  }
+  const all = ["Order 20 more", "And 5 pillows", "Move it to Friday", "Or to Monday"];
+  await app.waitUntil(() => all.every((words) => kept(app).includes(words)));
+
+  // The device takes a while to read it, and the member is in a conversation by then, as after a press on a notification.
+  const storage = app.storage();
+  let give = () => {};
+  const later = await begin(storage, new Promise<void>((resolve) => { give = resolve; }));
+  await later.press("id:job-plan");
+  await later.waitFor("text:The plan is ready.");
+  await later.press("id:job-stock");
+  await later.waitFor("text:12 blankets are left.");
+  expect([later.value("id:composer"), later.count("id:unsent")]).toEqual(["", 0]);
+  give();
+  await later.waitUntil(() => later.value("id:composer") === "And 5 pillows");
+  await later.waitFor("id:unsent");
+  await later.press("id:job-plan");
+  await later.waitUntil(() => later.value("id:composer") === "Or to Monday");
+  await later.waitFor("id:unsent");
+  await later.type("id:composer", "Or to Monday, at 9");
+  await later.waitUntil(() => kept(later).includes("Or to Monday, at 9"));
+  expect(all.filter((words) => !kept(later).includes(words))).toEqual([]);
+  expect(server.posts.length).toBe(2);
 });
 
 test("finds out what became of a message that was on its way when the app was closed", async () => {

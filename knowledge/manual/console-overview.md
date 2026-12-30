@@ -56,9 +56,11 @@ Switch or create teams from the top menu, subject to [early access](early-access
 - Docs: creators and admins can rename, delete or change access.
 - Skills: only admins add, edit, delete or turn skills on or off, and publish [submitted ones](skill-submissions.md).
 - In Team, choose a [personal model](model-selection.md) if unlocked. Only admins change shared settings, transfer admin or delete the team.
-- Members: everyone sees the list. Only admins invite or remove people, manage invites and links, change roles and turn on [cover](proactive-updates.md) or [websites](use-websites.md).
+- Members: everyone sees the list. Only admins manage members, invites, links, roles, [cover](proactive-updates.md) and [websites](use-websites.md).
 - Billing: everyone sees balance and plan and can ask admins for credits. Only admins change plans, buy credits, set automatic top-ups and see invoices. Usage shows yours, and for admins the team's.
 - Profile → Personal context: private notes for your requests in this team. Internal channels use their style, not private details; teammates and admins can’t view them. Also [change settings in chat](change-settings-in-chat.md).
+
+Long Billing Usage and Members tabs wrap on phones.
 
 ## Limits and boundaries
 

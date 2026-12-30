@@ -48,6 +48,8 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 - Cobrança: todos veem saldo e plano e podem pedir créditos ao admin. Só admins alteram plano, compram créditos, configuram recarga automática e veem faturas. Uso mostra consumo pessoal e, para admins, o da equipe.
 - Perfil → Contexto pessoal: edite as notas que a Waka usa para responder aos seus pedidos nesta equipe. Em canais internos, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver as notas. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
 
+Em telas estreitas, as abas mais longas de Uso e Membros podem ocupar outra linha para manter os rótulos inteiros visíveis.
+
 ## Limites
 
 - Quando disponível, **Ajuda e sugestões** no fim do menu abre a comunidade oficial no Slack para todos os membros. Se o convite venceu, peça ao operador que o renove.

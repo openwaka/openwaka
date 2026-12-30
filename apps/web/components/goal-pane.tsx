@@ -546,7 +546,7 @@ function GoalAsk({ chat }: { chat: Pick<ChatParts, "draft" | "setDraft" | "send"
             send();
           }}
           placeholder={t("goalsAskPlaceholder")}
-          className="field-sizing-content block max-h-[50svh] min-h-[78px] w-full resize-none bg-transparent px-1 text-md leading-[26px] outline-none placeholder:text-subtle-foreground max-md:[font-size:1rem]"
+          className="field-sizing-content block max-h-[50svh] min-h-[78px] w-full resize-none bg-transparent px-1 text-md leading-[26px] outline-none placeholder:text-muted-foreground max-md:[font-size:1rem]"
         />
         <div className="-mx-2">{attached}</div>
         <div className="mt-3 flex items-center justify-between gap-3 pl-1 text-2sm text-muted-foreground">

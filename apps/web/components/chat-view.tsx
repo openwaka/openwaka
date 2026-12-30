@@ -993,7 +993,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
               aria-label={placeholder}
               aria-describedby={withdrawsApproval ? warningId : nextStep.text ? suggestionId : undefined}
               className={cn(
-                "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
+                "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-muted-foreground",
                 nextStep.text ? "absolute inset-0 h-full" : "relative max-h-52",
                 COMPOSER_FIELD_CLASSES,
                 showMirror ? "text-transparent caret-foreground selection:bg-primary/20 selection:text-transparent dark:selection:bg-primary/35" : "text-foreground",

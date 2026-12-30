@@ -12,7 +12,7 @@
 ## Start
 
 ```bash
-git clone https://github.com/openwaka/openwaka.git
+git clone https://github.com/setall-ai/openwaka.git
 cd openwaka/docker
 cp .env.example .env          # set AI_GATEWAY_API_KEY
 docker compose up -d

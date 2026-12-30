@@ -340,3 +340,19 @@ test("voice transcription bills gateway cost once per call, settles on late fail
   });
   assert.deepEqual(billedRows.map((row) => row.costMicrosUsd).toSorted((a, b) => a! - b!), [700, 800, 1_250, 1_250]);
 });
+
+test("WhatsApp routes outgoing messages through the configured delivery transport exactly once", async () => {
+  const { createWhatsAppAdapter } = await import("@chat-adapter/whatsapp");
+  const requests: string[] = [];
+  const adapter = createWhatsAppAdapter({
+    accessToken: "fake-token", appSecret: "fake-secret", verifyToken: "fake-verify",
+    phoneNumberId: "1000000", apiUrl: "http://127.0.0.1:1",
+    fetch: async input => {
+      requests.push(new URL(input instanceof Request ? input.url : input).pathname);
+      return Response.json({ messages: [{ id: "OUTBOUND" }] });
+    },
+  });
+  await adapter.postMessage("whatsapp:1000000:5511900012345", "Done");
+  assert.equal(requests.length, 1);
+  assert.match(requests[0]!, /\/1000000\/messages$/);
+});

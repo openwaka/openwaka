@@ -1,5 +1,5 @@
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 46ab2884900991ac9a31188ac897ecd2d3231bf7..d39b9a98978768a1bae8674636a02501f887b4ba 100644
+index ca387e63e9dcdf0201b724102adaf1c54ae67484..1c879785a1cc6a861b4c19522d334d47cd47414a 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -76,6 +76,8 @@ interface WhatsAppAdapterConfig {
@@ -10,9 +10,9 @@ index 46ab2884900991ac9a31188ac897ecd2d3231bf7..d39b9a98978768a1bae8674636a02501
 +    fetch?: typeof globalThis.fetch;
      /** Logger instance for error reporting */
      logger?: Logger;
-     /** WhatsApp Business phone number ID (not the phone number itself). Defaults to WHATSAPP_PHONE_NUMBER_ID env var. */
+     /**
 diff --git a/dist/index.js b/dist/index.js
-index 3b3339e30f9e11ff59b87e004139362084f5b88d..9ac15fc5a0fe7da3c550441134c457d94e841ac3 100644
+index 8a89140a0be51878dcd03cf19a9f8805e2a2f986..b1376f0b1ad17f87a1f5f9943bebad86c47f869c 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -684,6 +684,7 @@ var WhatsAppAdapter = class {
@@ -22,8 +22,8 @@ index 3b3339e30f9e11ff59b87e004139362084f5b88d..9ac15fc5a0fe7da3c550441134c457d9
 +  graphFetch;
    chat = null;
    logger;
-   _botUserId = null;
-@@ -702,6 +703,7 @@ var WhatsAppAdapter = class {
+   onStatus;
+@@ -704,6 +705,7 @@ var WhatsAppAdapter = class {
      const apiVersion = config.apiVersion ?? DEFAULT_API_VERSION;
      const baseUrl = config.apiUrl ?? "https://graph.facebook.com";
      this.graphApiUrl = `${baseUrl}/${apiVersion}`;
@@ -31,7 +31,7 @@ index 3b3339e30f9e11ff59b87e004139362084f5b88d..9ac15fc5a0fe7da3c550441134c457d9
    }
    /**
     * Initialize the adapter and fetch business profile info.
-@@ -2189,7 +2191,7 @@ var WhatsAppAdapter = class {
+@@ -2258,7 +2260,7 @@ var WhatsAppAdapter = class {
    async graphFetchJson(url, init, label, context) {
      let response;
      try {
@@ -40,7 +40,7 @@ index 3b3339e30f9e11ff59b87e004139362084f5b88d..9ac15fc5a0fe7da3c550441134c457d9
      } catch (error) {
        this.logger.error(label, { ...context, error });
        throw new NetworkError(
-@@ -2265,6 +2267,7 @@ function createWhatsAppAdapter(config) {
+@@ -2334,6 +2336,7 @@ function createWhatsAppAdapter(config) {
      apiUrl: config?.apiUrl ?? process.env.WHATSAPP_API_URL,
      apiVersion: config?.apiVersion,
      appSecret,

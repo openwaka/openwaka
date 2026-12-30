@@ -244,7 +244,7 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
   if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
     return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage", "waka-email"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
-  const key = principalCacheKey(principal);
+  const key = principalCacheKey(principal) + (auth.refusedSlackGoal ? "\0reply" : "");
   if (readScope instanceof AbortSignal) {
     readScope.throwIfAborted();
     let cache = signalReads.get(readScope);

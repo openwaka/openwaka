@@ -116,7 +116,7 @@ export function followUpHarness(judge = judgeApproval) {
       const item = pending.get();
       if (!item?.delivery || item.handled || item.turn !== ctx.turn?.id || item.owner !== identity(ctx.session.auth) ||
           ctx.reason !== "model" || result.settle === undefined || !ctx.lastStep?.text.trim() ||
-          ctx.tasks?.working.length || openInteractions(ctx.view).length) return result;
+          (await ctx.getTasks())?.working.length || openInteractions(ctx.view).length) return result;
       pending.update(current => current && { ...current, handled: true });
 
       const index = ctx.calls.findIndex(c => c.callId === card?.call?.callId);

@@ -93,7 +93,7 @@ function teamPatchOrThrow(data: Record<string, unknown>): Record<string, unknown
 }
 
 /**
- * Password recovery and the unused email OTP routes stay disabled.
+ * Password recovery and the unused email OTP and session routes stay disabled.
  */
 const DISABLED_AUTH_PATHS = [
   "/request-password-reset",
@@ -105,6 +105,11 @@ const DISABLED_AUTH_PATHS = [
   "/email-otp/request-password-reset",
   "/email-otp/reset-password",
   "/forget-password/email-otp",
+  // Their list answers with session tokens. lib/api/devices.ts lists and ends sessions by id.
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
   // Team deletion must go through DELETE /api/orgs/[orgId] so billing, OTP, Slack, OOMOL, and storage cleanup run.
   "/organization/delete",
 ];

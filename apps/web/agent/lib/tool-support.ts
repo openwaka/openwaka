@@ -20,6 +20,8 @@ import { verifyWebScheduledRun } from "./web-scheduled";
 import { MEMBER_AUTHENTICATORS, verifyInteractiveWhatsapp, verifyScheduledRun } from "./whatsapp-auth";
 
 export type MemberAuth = {
+  /** Set by goalReplyAuth only for the final reply of a refused Slack check. */
+  refusedSlackGoal?: string;
   current?: {
     principalType: string;
     principalId: string;
@@ -87,7 +89,7 @@ export async function requireMember(auth: MemberAuth) {
     if (attrs.goalId && ((auth.current?.authenticator === "waka-web" && !isGoalWake(auth.current)) || !scope.userId || !await db.query.reminderOccurrence.findFirst({
         where: { id: String(attrs.scheduledOccurrenceId), messageId: String(attrs.scheduledTurnId), status: "executed",
           reminder: { organizationId: scope.orgId, id: String(attrs.goalId), chatId: String(attrs.scheduledChatId),
-            createdByUserId: scope.userId, status: "active", capMicros: { isNotNull: true } } }, columns: { id: true },
+            createdByUserId: scope.userId, status: auth.refusedSlackGoal === attrs.goalId ? "completed" : "active", capMicros: { isNotNull: true } } }, columns: { id: true },
       }))) throw new Error("The goal is no longer active.");
     if (auth.current?.authenticator === "waka-slack") {
       const recipient = await verifySlackScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId,

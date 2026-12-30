@@ -17,7 +17,7 @@ Read or change settings with the console's permissions.
 
 | Who | What you can ask for |
 | --- | --- |
-| Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md) (when unlocked). In your one-to-one chat with Waka, see or remove the [websites you stay signed in to](use-websites.md) |
+| Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md) (when unlocked). In your one-to-one chat, see or remove the [websites you stay signed in to](use-websites.md) and your [signed-in devices](signed-in-devices.md) |
 | Everyone, for the team | See the team's settings, built-in skills, custom APIs and MCP servers. See automation templates. Ask the admins for more credits. [Submit a skill](skill-submissions.md) |
 | Admins, for the team | Change the team's name, picture, reply language, time zone, default model and Waka's name. Turn a team or built-in skill, [out-of-office cover](proactive-updates.md) or [using websites](use-websites.md) on or off. Turn on, pause or resume Waka's own checks |
 | Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |
@@ -42,14 +42,14 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”
-- “Rename our team to North Wind and answer in Portuguese.” Waka changes both and says so. When it [asks first](approval-modes.md), the card shows both values. For a new default model, it also counts the members affected.
+- “Rename our team to North Wind and answer in Portuguese.” Waka changes both. When it [asks first](approval-modes.md), the card shows both values. For a new default model, it also counts the members affected.
 - “Call yourself Momo” or “Use this picture for our team.” Attach the picture. “Use your normal name again” restores the default.
 - “Turn off the Ad library skill for the team.”
 - “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” These belong to [System routines and cover](proactive-updates.md).
 - “Does our Orders MCP server still work?” Waka tests the connection and lists its tools.
 - “Stop using the Order desk API in external channels.”
 - “Use Claude Haiku in this channel.” Elsewhere, name the Slack channel.
-- “Can people outside our team ask Waka in #partners?” or “Let them ask there.” Check the channel and approve the change. “Pause Waka in all external Slack channels” affects the whole workspace.
+- “Can people outside our team ask Waka in #partners?” or “Let them ask there.” Check the channel and approve. “Pause Waka in all external Slack channels” affects the whole workspace.
 - “Invite ana@example.com and leo@example.com.” Waka asks first if anyone is outside your company or you invite 10 or more. The limit is 20 at a time.
 - “Who hasn’t accepted our invitation?” or “Revoke the invitation for leo@example.com.”
 - “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams; a Teams channel lists only its own team.

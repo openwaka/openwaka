@@ -10,7 +10,7 @@ Toda conta conectada pertence à sua equipe. Ela pode ser usada por:
 
 - **Somente eu** (privada). Qualquer membro pode adicionar uma. Ninguém mais consegue vê-la, nem os admins.
 - **Pessoas específicas** (compartilhada). O titular escolhe até 50 pessoas. Os demais, até admins, não a veem. A remoção do acesso é imediata.
-- **Meu departamento** (compartilhada). Quem escolheu o mesmo departamento pode [ler com ela](department-accounts.md), só em conversas privadas.
+- **Meu departamento** (compartilhada). Quem um admin confirmou no departamento pode [ler com ela](department-accounts.md), só em conversas privadas.
 - **Toda a equipe** (da equipe). Todos os membros e as automações da equipe podem usá-la. Qualquer membro pode adicionar uma ou transformar a própria conta em conta da equipe.
 
 O titular gerencia uma conta privada ou compartilhada: acesso, nome, login e permissões das ferramentas. Os admins gerenciam as contas da equipe. Quem adicionou uma também a gerencia, até que um admin a reconecte. Mudar quem pode usar a conta mantém as permissões das ferramentas.

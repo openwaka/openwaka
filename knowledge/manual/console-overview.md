@@ -46,7 +46,7 @@ Switch or create teams from the top menu, subject to [early access](early-access
 
 ## How to use it
 
-- Profile → Department: choose yours for this team; it saves at once. Only you change it, also in 1:1 chat. Opens [its accounts](department-accounts.md).
+- Profile → Department: choose yours for this team, also in 1:1 chat. It saves at once and opens [its accounts](department-accounts.md) once an admin confirms it.
 - Profile → Avatar: upload or replace a PNG, JPEG, WebP or GIF up to 10 MB and 40 million pixels. Waka makes a small centered square from the first frame. Teammates see it in the signed-in web app.
 - Profile → Appearance: light or dark theme, or your device's; font; sidebar names; chat width. Phones offer theme and font. For this browser only.
 - Chat apps: everyone connects and disconnects only their own accounts. Only admins connect Slack. **Manage** has settings and Disconnect.
@@ -56,7 +56,7 @@ Switch or create teams from the top menu, subject to [early access](early-access
 - Docs: creators and admins can rename, delete or change access.
 - Skills: only admins add, edit, delete or turn skills on or off, and publish [submitted ones](skill-submissions.md).
 - In Team, choose a [personal model](model-selection.md) if unlocked. Only admins change shared settings, transfer admin or delete the team.
-- Members: everyone sees the list. Only admins manage members, invites, links, roles, [cover](proactive-updates.md) and [websites](use-websites.md).
+- Members: everyone sees the list. Only admins manage members, invites, links, roles, departments, [cover](proactive-updates.md) and [websites](use-websites.md).
 - Billing: everyone sees balance and plan and can ask admins for credits. Only admins change plans, buy credits, set automatic top-ups and see invoices. Usage shows yours, and for admins the team's.
 - Profile → Personal context: private notes for your requests in this team. Internal channels use their style, not private details; teammates and admins can’t view them. Also [change settings in chat](change-settings-in-chat.md).
 

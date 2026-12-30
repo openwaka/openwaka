@@ -34,7 +34,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 
 ## Verwendung
 
-- Profil → Abteilung: Wählen Sie Ihre Abteilung in diesem Team; die Auswahl wird sofort gespeichert. Nicht festgelegt leert das Feld. Nur Sie können es ändern, auch im Einzelchat mit Waka. Danach können Sie mit [Konten, die mit dieser Abteilung geteilt sind](department-accounts.md), Daten lesen.
+- Profil → Abteilung: Wählen Sie Ihre Abteilung in diesem Team; die Auswahl wird sofort gespeichert. Nicht festgelegt leert das Feld. Nur Sie können es ändern, auch im Einzelchat mit Waka. Sobald ein Admin sie bestätigt, können Sie mit [Konten, die mit dieser Abteilung geteilt sind](department-accounts.md), Daten lesen.
 - Profil → Avatar: eigenes Bild hochladen, ersetzen oder mit Entfernen zur Initiale zurückkehren. PNG, JPEG, WebP oder GIF bis 10 MB und 40 Millionen Pixel. Waka erstellt einen kleinen quadratischen Ausschnitt aus der Mitte; Animationen verwenden das erste Bild. Mitglieder aller Ihrer Teams sehen es in der angemeldeten Web-App. Siehe [Daten und Datenschutz](data-and-privacy.md).
 - Profil → Darstellung: Wählen Sie ein helles oder dunkles Design oder das Ihres Geräts, Inter oder die Systemschrift, eine Seitenleiste mit Namen oder nur mit Symbolen und einen normalen oder breiten Chat. Auf dem Smartphone gibt es nur Design und Schriftart. Jede Auswahl gilt sofort und nur in diesem Browser. Veröffentlichte Docs behalten ihr eigenes Aussehen.
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
@@ -44,7 +44,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.
 - Nur Admins erstellen, importieren, bearbeiten, schalten oder löschen Teamskills, veröffentlichen [eingereichte Skills](skill-submissions.md) und schalten integrierte Skills.
 - Team: [Persönliches Modell](model-selection.md) (falls freigeschaltet) frei wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen Adminrechte oder löschen das Team.
-- Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen, entfernen Personen und schalten im Tab Einstellungen die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein.
+- Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen, bestätigen Abteilungen, entfernen Personen und schalten im Tab Einstellungen die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein.
 - Abrechnung: Alle sehen Guthaben und Tarif und können Admins um Guthaben bitten. Nur Admins wechseln Tarif, kaufen Guthaben, richten automatisches Aufladen ein und sehen Rechnungen. Nutzung zeigt Eigenverbrauch, Admins auch das ganze Team.
 - Profil → Persönlicher Kontext: Bearbeiten Sie Ihre Notizen für Anfragen in diesem Team. In internen Kanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).
 

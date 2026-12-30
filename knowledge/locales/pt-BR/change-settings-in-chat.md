@@ -27,7 +27,7 @@ As configurações pessoais exigem uma conta da Waka com a qual você possa entr
 
 ## Como usar
 
-Na conversa individual, diga “Defina meu departamento nesta equipe como Financeiro” ou “Limpe meu departamento”. Salva na hora, e você passa a poder ler dados com as [contas compartilhadas com ele](department-accounts.md). Você não pode mudar o departamento de outra pessoa.
+Na conversa individual, diga “Defina meu departamento nesta equipe como Financeiro” ou “Limpe meu departamento”. Salva na hora. Depois que um admin confirmar em Membros, você pode ler dados com as [contas compartilhadas com ele](department-accounts.md). Você não pode mudar o departamento de outra pessoa.
 
 Anexe uma imagem e diga “Use esta imagem no meu perfil da Waka”, ou peça “Remova minha imagem de perfil”. Só a sua imagem muda, na hora. Colegas a veem no app web após entrar; a imagem dos apps de mensagens não muda. Os [limites do Perfil](console-overview.md) também valem no chat.
 

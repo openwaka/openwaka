@@ -90,7 +90,7 @@ The [native client](../apps/client) draws its own screens in [Native Shell](http
 | `Account` | A Better Auth sign-in credential for a user (for example Google). |
 | `Verification` | Better Auth one-time tokens, including email sign-in codes. |
 | `Organization` | A team. Name, slug, logo, the agent's display name, its time zone, whether Setall [covers for absent teammates](channels.md#out-of-office-cover) and may [use websites](agent.md#cloud-browser), when a person last wrote, the shared invite-link token, the Stripe customer and auto top-up settings. |
-| `Member` | A user's membership in a team. Role is `admin` or `member`. Optional `department` is self-reported in [Profile or private chat](auth-and-teams.md#account-settings) or on the [tools page of a Slack invitation](integrations.md#the-tools-page-of-a-slack-invitation), gives read access to [accounts shared with it](integrations.md#who-can-use-an-account) and is deleted with the membership. |
+| `Member` | A user's membership in a team. Role is `admin` or `member`. Optional `department` is self-reported in [Profile or private chat](auth-and-teams.md#account-settings) or on the [tools page of a Slack invitation](integrations.md#the-tools-page-of-a-slack-invitation), and is deleted with the membership. `confirmedDepartment` is the one an admin [confirmed](auth-and-teams.md#members-page). While both are the same, the member can read with [accounts shared with it](integrations.md#who-can-use-an-account). |
 | `Invitation` | A pending email invitation to a team. |
 | `WhatsappBinding` | Links a member to one WhatsApp account: hash of a pending one-time code, the linked WhatsApp user id, and when it was linked. |
 | `TelegramBinding` | The same for a member's private Telegram chat. |
@@ -103,7 +103,7 @@ The [native client](../apps/client) draws its own screens in [Native Shell](http
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
 | `reminder_tool_consent` | One connector action [approved with a scheduled task](scheduled-tasks.md#actions-approved-with-the-task): account, sign-in at approval, fixed inputs, names of the inputs a run fills in, and who approved. Foreign keys keep the task, account and approver in one team. Deleted when the approval ends or the task is cancelled, and with the task, account, membership or team. |
 | `proactive_routine_state` | The schedule and pause state of a team's two [System routines](scheduled-tasks.md#system-routines), one row per routine. Deleted with the team. |
-| `Connection` | One connector account (OOMOL) owned by the team or by a member. `department` names the one department that may read with a member's account. See [integrations.md](integrations.md). |
+| `Connection` | One connector account (OOMOL) owned by the team or by a member. `department` names the one department whose confirmed members may read with a member's account. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
 | `browser_sign_in` | A website the [cloud browser](agent.md#stay-signed-in) stays signed in to for one member: its encrypted state and the hosts it may reach. One row per team, person and site. |
 | `activity_item` | How a member's approvals and goal questions ended, with the first line that was asked, and which items they opened, dismissed or removed on the [Activity page](channels.md#activity-page). Deleted after 12 months or with the membership. |

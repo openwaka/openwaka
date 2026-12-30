@@ -17,7 +17,7 @@ Every connected account belongs to your team. It can be used by:
 
 - **Only me** (private). Any member can add one. Nobody else sees it, admins included.
 - **Specific teammates** (shared). Up to 50 people chosen by the owner have access. Other members, including admins, cannot see it. Removal is immediate.
-- **My department** (shared). People who chose the same one can [read with it](department-accounts.md).
+- **My department** (shared). Its confirmed members can [read with it](department-accounts.md).
 - **Whole team** (team). Every member and team automations can use it. Any member can add one, or turn their own account into one.
 
 The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.

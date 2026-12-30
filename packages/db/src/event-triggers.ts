@@ -1,9 +1,9 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, like, lt, ne, notExists, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { webhookTargets, webhookMemoryKeys } from "./deletion";
-import { manualGoalOccurrence, pauseGoal, type GoalRow } from "./goals";
+import { manualGoalOccurrence, pauseGoal } from "./goals";
 import { memberPhotoUrl } from "./member-photo";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
@@ -434,50 +434,14 @@ export function goalEventIds(payload: unknown, gmail: boolean) {
   }));
 }
 
-/** A signed delivery and a connector read can see the same message under different envelope IDs. */
-function replyKey(goalId: string, connectionId: string, messageId: string) {
-  return { keyPrefix: "goal-reply:" + goalId, cacheKey: hash(JSON.stringify([connectionId, messageId])) };
-}
-
-export async function claimGoalReply(goalId: string, connectionId: string, messageId: string, tx: Database = db, value = "1") {
+/** A signed delivery and the single read after subscription can see the same message under different envelope IDs. */
+export async function claimGoalReply(goalId: string, connectionId: string, messageId: string, tx: Database = db) {
   const now = new Date(), expiresAt = new Date(now.getTime() + 86_400_000);
-  const key = replyKey(goalId, connectionId, messageId);
-  const [saved] = await tx.insert(chatStateCache).values({ ...key, value, expiresAt }).onConflictDoUpdate({
-    target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt, value }, setWhere: lt(chatStateCache.expiresAt, now),
+  const key = { keyPrefix: "goal-reply", cacheKey: hash(JSON.stringify([goalId, connectionId, messageId])) };
+  const [saved] = await tx.insert(chatStateCache).values({ ...key, value: "1", expiresAt }).onConflictDoUpdate({
+    target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, now),
   }).returning({ id: chatStateCache.cacheKey });
   return !!saved;
-}
-
-/** A read can beat the notification or clear an already deferred one. Only acknowledge messages actually returned. */
-export async function recordGoalReplyReads(goalId: string, connectionId: string, ids: string[]) {
-  const expiresAt = new Date(Date.now() + 86_400_000);
-  const rows = [...new Set(ids)].map(id => ({ ...replyKey(goalId, connectionId, id), value: "1", expiresAt }));
-  if (rows.length) await db.insert(chatStateCache).values(rows).onConflictDoUpdate({
-    target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { value: "1", expiresAt },
-  });
-}
-
-/** Serialize the end of the wait with admission. A replacement deadline belongs to the next wait. */
-export async function settleGmailDeadline(organizationId: string, goalId: string, at: string) {
-  await transaction(async tx => {
-    const [goal] = await tx.select({ localStart: reminder.localStart }).from(reminder)
-      .where(and(eq(reminder.id, goalId), eq(reminder.organizationId, organizationId), eq(reminder.status, "active"))).for("update");
-    if (!goal) return;
-    if (goal.localStart?.toISOString() === at) {
-      await tx.update(reminder).set({ board: sql`${reminder.board} - 'gmailCheck'` }).where(eq(reminder.id, goalId));
-    }
-    const prefix = "goal-reply:" + goalId;
-    const pending = await tx.select().from(chatStateCache).where(and(eq(chatStateCache.keyPrefix, prefix),
-      ne(chatStateCache.value, "1"), gt(chatStateCache.expiresAt, new Date()))).for("update");
-    const unread = pending.filter(row => JSON.parse(row.value).at === at);
-    if (!unread.length) return;
-    // A pending manual occurrence has no event payload. Keep just the untrusted IDs until dispatch.
-    const occurrence = await manualGoalOccurrence(tx, goalId);
-    await tx.insert(chatStateCache).values({ keyPrefix: "goal-catchup", cacheKey: occurrence.id,
-      value: JSON.stringify(unread.map(row => JSON.parse(row.value).ids)), expiresAt: new Date(Date.now() + 86_400_000) });
-    await tx.update(chatStateCache).set({ value: "1" }).where(and(eq(chatStateCache.keyPrefix, prefix),
-      inArray(chatStateCache.cacheKey, unread.map(row => row.cacheKey))));
-  });
 }
 
 export function incomingGmailId(payload: unknown, accountLabel: string | null) {
@@ -578,14 +542,7 @@ export async function enqueueEvent(...input: EventArgs | [watch: { organizationI
       // Ordinary handlers still get each envelope. Deduplicate only the goal that already saw this message.
       const admitted = [];
       for (const target of targets) {
-        if (!target.goal) { admitted.push(target); continue; }
-        const [goal] = await tx.select({ board: reminder.board, localStart: reminder.localStart }).from(reminder)
-          .where(and(eq(reminder.id, target.goal), eq(reminder.organizationId, organizationId), eq(reminder.status, "active"))).for("update");
-        if (!goal) continue;
-        const due = (goal.board as GoalRow["board"])?.gmailCheck && goal.localStart && goal.localStart.getTime() <= Date.now() ? goal.localStart : null;
-        const value = due ? JSON.stringify({ at: due.toISOString(),
-          ids: { sourceId, connectionId: parent.connectionId, ...goalEventIds(payload, true), messageId: gmailId } }) : "1";
-        if (await claimGoalReply(target.goal, parent.connectionId, gmailId, tx, value) && !due) admitted.push(target);
+        if (!target.goal || await claimGoalReply(target.goal, parent.connectionId, gmailId, tx)) admitted.push(target);
       }
       targets = admitted;
       if (!targets.length) return { status: 204, runs: [] } as const;
@@ -652,8 +609,7 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 // Returns the runs whose failure paused their handler.
 export async function expireEventRuns(sync?: SubscriptionAction) {
-  await db.delete(chatStateCache).where(and(or(like(chatStateCache.keyPrefix, "goal-reply:%"),
-    inArray(chatStateCache.keyPrefix, ["goal-catchup", "event-run-live", "event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES])), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", "goal-reply", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
     // A delivery or an access change can replace lastError. Retry from actual handler state.
     const retries = await db.select({ id: source.id }).from(source).where(and(

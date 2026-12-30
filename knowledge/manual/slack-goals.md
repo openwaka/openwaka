@@ -45,4 +45,4 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 
 ## Common misconceptions
 
-Set one deadline for Gmail invitations. Waka checks for early replies and waits without spending credits. Alerts may lag. Setup failures trigger a warning. At the deadline Waka checks once and follows your plan or asks you. Active watches still catch late replies. Resuming checks missed replies.
+Set one Gmail deadline. Waka checks now and on resume, then waits at no cost. It warns if setup fails. Alerts may lag. At the deadline it checks once and follows your plan or asks you. Replies during that check can cost an extra turn. Active watches still catch late replies.

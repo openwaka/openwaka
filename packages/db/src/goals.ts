@@ -606,10 +606,9 @@ export async function goalFailures(id: string, segmentId: string) {
   return (end < 0 ? runs : runs.slice(0, end)).map(run => run.error);
 }
 
-/** The poll clears nextRunAt when it queues a check, before that check is claimed. A Gmail deadline also owns its slot until settlement. */
+/** The poll clears nextRunAt when it queues a check, before that check is claimed. Moving localStart then would drop it. */
 const checkQueued = sql`(${reminder.nextRunAt} IS NULL AND EXISTS (SELECT 1 FROM ${reminderOccurrence}
-  WHERE ${reminderOccurrence.reminderId} = ${reminder.id} AND ${reminderOccurrence.scheduledAt} = ${reminder.localStart}
-  AND (${reminderOccurrence.status} = 'pending' OR (${reminderOccurrence.status} = 'executed' AND ${reminder.board} ? 'gmailCheck'))))`;
+  WHERE ${reminderOccurrence.reminderId} = ${reminder.id} AND ${reminderOccurrence.status} = 'pending' AND ${reminderOccurrence.scheduledAt} = ${reminder.localStart}))`;
 
 /** Give an active goal without a next check one. `sooner` also brings a later check forward. No check moves back. */
 export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true, fallback = false) {

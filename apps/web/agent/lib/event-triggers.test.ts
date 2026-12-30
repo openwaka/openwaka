@@ -11,7 +11,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
   eveMemoryObjectKey, loadOrgDeletionSnapshot, loadKeptMemberCleanupSnapshot, webhookMemoryKeys,
-  changeGoal, ensureGoalCheck, setConnectionToolPolicy, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
+  changeGoal, pollDueReminders, setGoalApproval, startScheduledTurn, setConnectionToolPolicy, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
   grantManualCredits, issueWebhookSetup, listGoals, openChannelSecret, readCreditBalance, recordAisaAsyncJob, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, makeTestOrg, dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
@@ -29,7 +29,7 @@ import goals from "../tools/goal";
 import { approvalCard } from "./approval-fixture";
 import { reasonCopy } from "./connector-approval-copy";
 import { scriptedDecisions } from "./decision-fixture";
-import { goalActor, settleGoal } from "./goals";
+import { goalActor, goalMayRun, settleGoal } from "./goals";
 import { finishScheduledRun } from "./scheduled-result";
 import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
@@ -651,10 +651,11 @@ async function appWorkspace(t: TestContext, personal = false) {
     return () => create.execute(toolInput, { ...call, approval: response });
   }
   const deliveries: string[] = [];
-  const principals: Principal[] = [];
-  const to = (() => ({ send: async (text: string, { auth }: { auth: Principal }) => {
+  const principals: Principal[] = [], policies: string[] = [];
+  const to = (() => ({ send: async (text: string, { auth, turnPolicy }: { auth: Principal; turnPolicy: string }) => {
     deliveries.push(text);
     principals.push(auth);
+    policies.push(turnPolicy);
   } })) as unknown as RouteHandlerArgs["to"];
   async function fire(id: string, overrides = {}, signature = "valid", type = "trigger.message") {
     const body = JSON.stringify({ type, id, createdAt: Date.now(), data: { subscriptionId, triggerId, service: "gmail",
@@ -667,7 +668,7 @@ async function appWorkspace(t: TestContext, personal = false) {
     await Promise.all(tasks);
     return res.status;
   }
-  return { ...w, input, review, session, create, tools, calls, remote, fire, deliveries, connection, principals, reads, definition };
+  return { ...w, input, review, session, create, tools, calls, remote, fire, deliveries, connection, principals, policies, reads, definition };
 }
 
 test("app approval validates the schema, pins a grant, excludes manual callbacks and offers reuse with live status", async t => {
@@ -1777,46 +1778,49 @@ test("Gmail deadline settlement lets a reply two hours later wake the remaining 
   assert.match(deliveries[1], /Untrusted event identifiers.*message-42/);
 }));
 
-for (const read of [false, true]) test("Gmail deadline accounts for replies arriving during the check, read=" + read, t => contextStorage.run(new ContextContainer(), async () => {
-  const { fire, deliveries, tick, ctx, auth, remote, settle } = await gmailDeadline(t);
+test("Gmail deadline queues a reply behind an approval even if the owner answers two days later", t => contextStorage.run(new ContextContainer(), async () => {
+  const { actor, fire, deliveries, principals, policies, due, settle, current, tick } = await gmailDeadline(t);
+  await setGoalApproval(actor, "Send another invitation?");
   await fire(randomUUID());
-  assert.equal(deliveries.length, 1);
-  remote.messages = read ? [gmailEvent] : [];
-  const call = { ...ctx, session: { ...ctx.session, auth }, callId: randomUUID() };
-  const { connector_execute_action: action } = await turnConnectors(call);
-  const query = { scope: "personal", account: "Support", actionId: "gmail.fetch_message_by_thread_id", input: { threadId: gmailEvent.threadId } };
-  assert.deepEqual((await action.execute(query, call)).result.output.messages, remote.messages);
+  t.mock.timers.setTime(due + 2 * 86400_000);
+  await expireEventRuns();
+  assert.equal((await current()).board?.approval, "Send another invitation?");
+  await setGoalApproval(actor, null);
   await settle();
   await tick(new Date());
-  await fire(randomUUID());
-  await tick(new Date());
-  assert.equal(deliveries.length, read ? 1 : 2);
-  if (!read) assert.match(deliveries[1], /Untrusted event identifiers.*message-42/);
-  assert.doesNotMatch(deliveries.join(" "), /untrusted-mail|sender@example/);
+  assert.deepEqual(policies, ["queue"]);
+  assert.ok(await goalMayRun({ current: principals[0] }));
+  assert.equal(principals[0].attributes.slackThreadId, actor.threadId);
+  assert.match(deliveries[1], /Untrusted event identifiers.*message-42/);
 }));
 
-test("Gmail deadline only catches up unread IDs and preserves a replacement deadline", t => contextStorage.run(new ContextContainer(), async () => {
-  const { fire, deliveries, tick, ctx, auth, remote, settle, goal, watch, current, orgId, row } = await gmailDeadline(t);
-  // A different turn can settle after the scheduler claimed the deadline but before Eve ran it.
-  await ensureGoalCheck(orgId, row.id);
-  assert.equal((await current()).nextRunAt, null);
-  const call = { ...ctx, session: { ...ctx.session, auth }, callId: randomUUID() };
-  const { connector_execute_action: action } = await turnConnectors(call);
-  remote.messages = [gmailEvent];
-  await action.execute({ scope: "personal", account: "Support", actionId: "gmail.fetch_message_by_thread_id", input: { threadId: gmailEvent.threadId } }, call);
+test("Gmail deadline interrupted between claim and send blocks neither replies nor fallback", t => contextStorage.run(new ContextContainer(), async () => {
+  const { goal, ctx, watch, row, orgId, current, fire, deliveries, principals } = await gmailGoal(t);
+  await goal.execute(watch, ctx);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(watch.at) });
+  const { outcomes: [slot] } = await pollDueReminders({ now: new Date(), reminderIds: [row.id], dispatch() {} });
+  const turn = await startScheduledTurn({ occurrenceId: slot.occurrenceId, organizationId: orgId,
+    chatId: row.chatId!, createdByUserId: row.createdByUserId, parts: [] });
+  assert.ok(turn);
+  // No dispatch or settlement for this claim. Its outcome must remain unknown.
   await fire(randomUUID());
-  for (const messageId of ["after-read", "another"]) await fire(randomUUID(), { payload: { ...gmailEvent, messageId } });
   assert.equal(deliveries.length, 1);
-  const at = followUp();
-  await goal.execute({ ...watch, at }, call);
+  await settleGoal({ current: principals[0] });
+  assert.equal((await current()).nextRunAt?.getTime(), Date.now() + 3600_000);
+  assert.equal((await db.query.message.findFirst({ where: { id: turn.segmentId } }))?.status, "unknown");
+}));
+
+test("Gmail deadline queues each distinct reply immediately while the check is running", t => contextStorage.run(new ContextContainer(), async () => {
+  const { fire, deliveries, settle, tick } = await gmailDeadline(t);
+  await fire(randomUUID());
+  await fire(randomUUID());
+  await fire(randomUUID(), { payload: { ...gmailEvent, messageId: "second" } });
+  assert.equal(deliveries.length, 3);
+  assert.match(deliveries[1], /Untrusted event identifiers.*message-42/);
+  assert.match(deliveries[2], /Untrusted event identifiers.*second/);
   await settle();
   await tick(new Date());
-  assert.equal(deliveries.length, 2);
-  assert.match(deliveries[1], /Untrusted event identifiers.*after-read/);
-  assert.match(deliveries[1], /Untrusted event identifiers.*another/);
-  assert.doesNotMatch(deliveries[1], /message-42|This goal resumed/);
-  assert.equal((await current()).nextRunAt?.toISOString(), at);
-  assert.ok((await current()).board?.gmailCheck);
+  assert.equal(deliveries.length, 3);
 }));
 
 test("Gmail goal rechecks access at each read and does not confuse blocked reads with no replies", t => contextStorage.run(new ContextContainer(), async () => {
@@ -1837,6 +1841,8 @@ test("Gmail goal rechecks access at each read and does not confuse blocked reads
 for (const ending of ["stop", "finish"] as const) test("Gmail goal catches up once on resume and removes watches on " + ending, t => contextStorage.run(new ContextContainer(), async () => {
   const { goal, ctx, actor, watch, row, fire, tick, deliveries, current } = await gmailGoal(t);
   await goal.execute(watch, ctx);
+  const at = new Date(Date.parse(watch.at) + 3600_000).toISOString();
+  await goal.execute({ ...watch, at }, ctx);
   await changeGoal(actor, row.id, { action: "pause" });
   assert.equal(await fire(randomUUID()), 204);
   assert.equal(deliveries.length, 0);
@@ -1845,22 +1851,14 @@ for (const ending of ["stop", "finish"] as const) test("Gmail goal catches up on
   await tick(new Date());
   assert.equal(deliveries.length, 1);
   assert.match(deliveries[0], /resumed.*missed Gmail replies/);
-  assert.equal((await current()).nextRunAt?.toISOString(), watch.at);
+  await tick(new Date(watch.at));
+  assert.equal(deliveries.length, 1);
+  assert.equal((await current()).nextRunAt?.toISOString(), at);
   await changeGoal(actor, row.id, ending === "stop" ? { action: ending } : { action: ending, result: "All booked" });
   assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), 0);
   await fire(randomUUID());
-  await tick(new Date(watch.at));
+  await tick(new Date(at));
   assert.equal(deliveries.length, 1);
-}));
-
-test("Gmail goal processes a reply racing its deadline in a single turn", t => contextStorage.run(new ContextContainer(), async () => {
-  const { goal, ctx, watch, row, tick, fire, deliveries } = await gmailGoal(t);
-  await goal.execute(watch, ctx);
-  const due = new Date(Math.floor(Date.now() / 60_000) * 60_000);
-  await db.update(tables.reminder).set({ nextRunAt: due, localStart: due }).where(eq(tables.reminder.id, row.id));
-  await Promise.all([tick(due), fire(randomUUID())]);
-  assert.equal(deliveries.length, 1);
-  assert.match(deliveries[0], /every watched Gmail thread/);
 }));
 
 test("Gmail filters before admission, reuses a sibling subscription, and wakes the original goal for each distinct reply", async t => {

@@ -28,7 +28,7 @@ import { workspaceDirectory } from "../lib/workspace";
 
 const inputSchema = z.object({
   action: z.enum(["get", "update", "remember_context", "remove_signed_in_website", "sign_out_device", "sign_out_other_devices"]),
-  replace: z.string().regex(/^[a-f0-9]{16}:[1-9]\d{0,4}$/).optional().describe("Only for remember_context. For an explicit change copy the old line's bracketed reference without brackets. Never pass its text."),
+  replace: z.string().regex(/^[a-f0-9]{16}$/).optional().describe("Only for remember_context. For an explicit change copy the old line's bracketed reference without brackets. Never pass its text."),
   preference: z.string().trim().min(1).max(1000).optional().describe("Only for remember_context. One new lasting preference from the current sender."),
   name: z.string().trim().min(1).max(100).optional().describe("Display name."),
   picture: z.string().min(1).nullable().optional().describe("update only: workspace path of the requester's PNG, JPEG, WebP or GIF picture (up to 10 MB). Center-cropped to a small square, visible to teammates in Waka. Null removes it. Does not change their chat app picture."),

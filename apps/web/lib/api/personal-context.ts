@@ -45,10 +45,8 @@ export async function savePersonalContext(actor: OrgActor, blobs: BlobStore, inp
   return { instructions, revision: saved.sha256 };
 }
 
-// The selector describes this speaker's current file, not the preference text. Never persist it in the Markdown.
+// Keep other lines addressable after a change in the same turn. Never persist the selector in Markdown.
 function preferenceRows(actor: OrgActor, context: PersonalContext) {
-  const scope = JSON.stringify([actor.organizationId, actor.userId, context.revision]);
-  const version = createHash("sha256").update(scope).digest("hex").slice(0, 16);
   const lines = context.instructions.split("\n");
   const unique = new Set<string>(), duplicates = new Set<string>();
   for (const line of lines) {
@@ -60,7 +58,10 @@ function preferenceRows(actor: OrgActor, context: PersonalContext) {
     // Only ordinary single-line bullets, not a continuation, a heading or a paragraph in the editor.
     const next = lines[i + 1]?.trimEnd();
     const standalone = /^- \S[^\r\n]{0,999}\r?$/.test(line) && (!next || next.startsWith("- ")) && !duplicates.has(line.trimEnd());
-    return { line, ref: standalone ? version + ":" + (i + 1) : null };
+    const ref = standalone
+      ? createHash("sha256").update(JSON.stringify([actor.organizationId, actor.userId, line])).digest("hex").slice(0, 16)
+      : null;
+    return { line, ref };
   });
 }
 
@@ -76,8 +77,9 @@ export async function rememberPreference(actor: OrgActor, blobs: BlobStore, pref
   let updated: string;
   if (replace !== undefined) {
     const rows = preferenceRows(actor, context);
-    const row = rows.find(r => r.ref === replace);
-    if (!row) throw new Error("Personal context changed or the note is not standalone. Don't append. Try again later.");
+    const matches = rows.filter(r => r.ref === replace);
+    const [row] = matches;
+    if (matches.length !== 1 || !row) throw new Error("Personal context changed or the note is not standalone. Don't append. Try again later.");
     if (row.line.trimEnd() === line) return false;
     if (rows.some(r => r.line.trimEnd() === line)) throw new Error("That preference already exists. Ask the member to edit Personal context.");
     row.line = line + (row.line.endsWith("\r") ? "\r" : "");

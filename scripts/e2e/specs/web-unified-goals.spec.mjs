@@ -11,6 +11,7 @@ const MOBILE = { width: 390, height: 844 };
 const CREDIT = 2_500;
 const PROOF_DIR = process.env.WAKA_PROOF_DIR || "";
 const FIXES_PROOF_DIR = process.env.WAKA_FIXES_PROOF_DIR || "";
+const SYSTEM_PAUSED_PROOF_DIR = process.env.WAKA_SYSTEM_PAUSED_PROOF_DIR || "";
 
 const hoursFromNow = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
 
@@ -1086,6 +1087,230 @@ test(
 
       page.off("request", trackGoalPatch);
       t.assert.deepEqual(page.errors, [], "No console or 5xx errors in unified goals fixes verification");
+    } finally {
+      await web.stop();
+    }
+  },
+  { timeout: 360_000 },
+);
+
+test(
+  "unified-goals system-paused tasks: event failures, delivery_failed, and creator_left stay in Active / Running with actions and non-manager gray hints",
+  async (t) => {
+    const ada = await t.user("陈明");
+    const team = await t.team(ada, "凌云团队");
+    const bob = await t.member(ada, team, "许宁");
+    const lin = await t.member(ada, team, "林悦");
+
+    const memberIdOf = async (user) =>
+      (await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, user.userId]))[0].id;
+    const members = new Map([
+      [ada, await memberIdOf(ada)],
+      [bob, await memberIdOf(bob)],
+      [lin, await memberIdOf(lin)],
+    ]);
+
+    // 1) Real event automation paused after 3 consecutive failures (live DB columns, no mock needed)
+    const createdEvent = await t.api(ada, `/api/orgs/${team.id}/event-triggers`, {
+      method: "POST",
+      body: {
+        name: "订单系统",
+        title: "大额订单提醒",
+        instruction: "有大额订单时立即提醒我。",
+        handlerType: "agent",
+        deliveryChannel: "web",
+      },
+    });
+    const eventFailId = createdEvent.handlerId;
+    await t.query(
+      `UPDATE event_handler SET status = 'paused', "consecutiveFailures" = 3, "lastError" = 'Webhook 返回 500 错误', "lastRunAt" = now() - interval '2 hours' WHERE id = $1`,
+      [eventFailId],
+    );
+
+    async function seedPausedReminder(user, { title, instruction, visibility = "personal" }) {
+      const id = randomUUID();
+      const chatId = randomUUID();
+      await t.query(
+        'INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,\'web\',$3,\'p2p\',$4)',
+        [chatId, team.id, `web:${members.get(user)}:task-${id}`, members.get(user)],
+      );
+      await t.query(
+        `INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,kind,"minuteOfDay","weekdays","timeZone",status,"nextRunAt",visibility,"contextMode","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,$6,'weekly',540,'{1}','Asia/Shanghai','paused',NULL,$7,'task',now()-interval '5 hours',now())`,
+        [id, team.id, user.userId, chatId, title, instruction, visibility],
+      );
+      return id;
+    }
+
+    const deliveryFailedId = await seedPausedReminder(ada, {
+      title: "销售周报",
+      instruction: "每周一早上 9 点汇总销售进展。",
+      visibility: "org",
+    });
+    const creatorLeftId = await seedPausedReminder(bob, {
+      title: "客户回访巡检",
+      instruction: "每周一检查待回访客户名单。",
+      visibility: "org",
+    });
+    await seedPausedReminder(ada, {
+      title: "每月核对报销明细",
+      instruction: "每月整理报销单据。",
+      visibility: "personal",
+    });
+
+    const web = await t.stack.startWeb("unified-goals-syspause", { WAKA_FLAG_UNIFIED_GOALS: "1", WAKA_BILLING: "1" });
+    try {
+      for (const route of ["/goals", "/reminders", `/api/orgs/${team.id}/reminders`, `/api/orgs/${team.id}/event-triggers`]) {
+        await fetch(`${web.url}${route}`).catch(() => undefined);
+      }
+
+      const pausedForById = new Map([
+        [deliveryFailedId, "delivery_failed"],
+        [creatorLeftId, "creator_left"],
+      ]);
+
+      const attachPausedForShim = async (p) => {
+        await p.addInitScript((orgId) => {
+          window.localStorage.setItem(`waka:starter-rewards-seen:${orgId}`, JSON.stringify(["signup", "slack", "chat_app", "team"]));
+        }, team.id);
+        await p.route(`**/api/orgs/${team.id}/reminders**`, async (route) => {
+          const req = route.request();
+          if (req.method() === "PATCH") {
+            const match = req.url().match(/\/reminders\/([^/?]+)/);
+            if (match?.[1]) pausedForById.delete(match[1]);
+            await route.continue();
+            return;
+          }
+          if (req.method() !== "GET") {
+            await route.continue();
+            return;
+          }
+          const resp = await route.fetch();
+          const body = await resp.json().catch(() => null);
+          if (!body || typeof body !== "object") {
+            await route.fulfill({ response: resp });
+            return;
+          }
+          const inject = (row) => {
+            if (row && typeof row === "object" && typeof row.id === "string" && pausedForById.has(row.id) && row.status === "paused") {
+              return { ...row, pausedFor: pausedForById.get(row.id) };
+            }
+            return row;
+          };
+          const patched = Array.isArray(body.items)
+            ? { ...body, items: body.items.map(inject) }
+            : body.reminder
+              ? { ...body, reminder: inject(body.reminder) }
+              : body;
+          await route.fulfill({ response: resp, json: patched });
+        });
+      };
+
+      const page = await t.page(ada, { locale: "zh", viewport: DESKTOP, timezoneId: "Asia/Shanghai" });
+      await attachPausedForShim(page);
+
+      // 1) Mine list: event failures & delivery_failed stay in Active; user-paused stays in Completed
+      await page.goto(`${web.url}/goals`);
+      await page.getByRole("button", { name: /大额订单提醒/ }).waitFor({ timeout: 120_000 });
+      await page.getByText("连续 3 次没跑成，已停下").waitFor({ timeout: 30_000 });
+      await page.getByText("结果一直送不到，已停下").waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: /^已完成 1$/ }).waitFor({ timeout: 30_000 });
+      await saveProof(t, page, "01-event-failures-list.png", "列表（监听失败停）：连续 3 次没跑成的监听任务留在进行中", { dir: SYSTEM_PAUSED_PROOF_DIR });
+      await saveProof(t, page, "03-delivery-failed-list.png", "列表（送不到停）：结果一直送不到的定时任务留在进行中", { dir: SYSTEM_PAUSED_PROOF_DIR });
+
+      // Event failures modal: banner + Resume & Mark complete + preserved lastError
+      await page.locator(`button[data-goal-row-key="event:${eventFailId}"]`).click();
+      const evtDialog = page.getByRole("dialog");
+      await evtDialog.getByText("连续 3 次没跑成，已停下").waitFor({ timeout: 30_000 });
+      await evtDialog.getByRole("button", { name: "继续" }).waitFor();
+      await evtDialog.getByRole("button", { name: "标为完成" }).waitFor();
+      await evtDialog.getByText("Webhook 返回 500 错误").waitFor();
+      await saveProof(t, page, "02-event-failures-modal.png", "弹层（监听失败停）：展示原因、继续与标为完成按钮，并保留上次报错", { dir: SYSTEM_PAUSED_PROOF_DIR });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // Delivery failed modal: banner + Resume & Mark complete
+      await page.locator(`button[data-goal-row-key="schedule:${deliveryFailedId}"]`).click();
+      const delivDialog = page.getByRole("dialog");
+      await delivDialog.getByText("结果一直送不到，已停下").waitFor({ timeout: 30_000 });
+      await delivDialog.getByRole("button", { name: "继续" }).waitFor();
+      await delivDialog.getByRole("button", { name: "标为完成" }).waitFor();
+      await saveProof(t, page, "04-delivery-failed-modal.png", "弹层（送不到停）：展示原因、继续与标为完成按钮", { dir: SYSTEM_PAUSED_PROOF_DIR });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // 2) Team list: creator_left stays in Active; admin non-creator sees ONLY Mark complete (no Resume)
+      await page.getByRole("tab", { name: "团队" }).click();
+      await page.getByRole("button", { name: /客户回访巡检/ }).waitFor({ timeout: 30_000 });
+      await page.getByText("创建者已离开团队，已停下。还需要的话请新建一个").waitFor({ timeout: 30_000 });
+      await saveProof(t, page, "05-creator-left-list.png", "列表（创建者离开）：创建者离开停下的任务留在进行中", { dir: SYSTEM_PAUSED_PROOF_DIR });
+
+      await page.locator(`button[data-goal-row-key="schedule:${creatorLeftId}"]`).click();
+      const leftDialog = page.getByRole("dialog");
+      await leftDialog.getByText("创建者已离开团队，已停下。还需要的话请新建一个").waitFor({ timeout: 30_000 });
+      await leftDialog.getByRole("button", { name: "标为完成" }).waitFor();
+      t.assert.equal(await leftDialog.getByRole("button", { name: "继续" }).count(), 0, "Non-creator admin does not see Resume for creator_left");
+      await saveProof(t, page, "06-creator-left-modal.png", "弹层（创建者离开）：非创建者管理员仅见「标为完成」，不显示「继续」", { dir: SYSTEM_PAUSED_PROOF_DIR });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // Non-manager colleague (Lin) sees muted gray explanation and no actions
+      const linPage = await t.page(lin, { locale: "zh", viewport: DESKTOP, timezoneId: "Asia/Shanghai" });
+      await attachPausedForShim(linPage);
+      await linPage.goto(`${web.url}/goals?tab=team`);
+      await linPage.getByRole("button", { name: /销售周报/ }).waitFor({ timeout: 60_000 });
+      await linPage.getByText("结果一直送不到，已停下").waitFor({ timeout: 30_000 });
+      await linPage.locator(`button[data-goal-row-key="schedule:${deliveryFailedId}"]`).click();
+      const linDialog = linPage.getByRole("dialog");
+      await linDialog.getByText("结果一直送不到，已停下").waitFor({ timeout: 30_000 });
+      t.assert.equal(await linDialog.getByRole("button", { name: "继续" }).count(), 0, "Non-manager cannot Resume");
+      t.assert.equal(await linDialog.getByRole("button", { name: "标为完成" }).count(), 0, "Non-manager cannot Mark complete");
+      await linPage.close();
+
+      // 3) Automations Overview: all 3 system-paused tasks sit in Running with red reason; user-paused sits in Not running
+      await page.goto(`${web.url}/reminders`);
+      await page.getByRole("heading", { name: "自动任务", level: 1 }).waitFor({ timeout: 30_000 });
+      await page.getByText("连续 3 次没跑成，已停下").waitFor({ timeout: 30_000 });
+      await page.getByText("结果一直送不到，已停下").waitFor({ timeout: 30_000 });
+      await page.getByText("创建者已离开团队，已停下。还需要的话请新建一个").waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: /^没在运行 1$/ }).waitFor({ timeout: 30_000 });
+      await page.getByText("正在读取团队数据").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
+      await saveProof(t, page, "07-overview-system-paused-tasks.png", "总览：三类系统停任务均留在「在运行」并红字说明原因，用户暂停任务在「没在运行」", { dir: SYSTEM_PAUSED_PROOF_DIR });
+
+      // 4) Action verification: Resume event failures -> PATCH { status: "active" }; Mark complete delivery_failed -> PATCH { status: "paused" }
+      await page.goto(`${web.url}/goals`);
+      await page.locator(`button[data-goal-row-key="event:${eventFailId}"]`).click();
+      const eventPatchBodies = [];
+      const trackEventPatch = (req) => {
+        if (req.method() === "PATCH" && req.url().includes(`/handlers/${eventFailId}`)) {
+          eventPatchBodies.push(req.postDataJSON());
+        }
+      };
+      page.on("request", trackEventPatch);
+      await page.getByRole("dialog").getByRole("button", { name: "继续" }).click();
+      await page.getByRole("dialog").getByText("连续 3 次没跑成，已停下").waitFor({ state: "detached", timeout: 30_000 });
+      page.off("request", trackEventPatch);
+      t.assert.deepEqual(eventPatchBodies, [{ status: "active" }], "Resume sends { status: 'active' }");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      await page.locator(`button[data-goal-row-key="schedule:${deliveryFailedId}"]`).click();
+      const reminderPatchBodies = [];
+      const trackReminderPatch = (req) => {
+        if (req.method() === "PATCH" && req.url().includes(`/reminders/${deliveryFailedId}`)) {
+          reminderPatchBodies.push(req.postDataJSON());
+        }
+      };
+      page.on("request", trackReminderPatch);
+      await page.getByRole("dialog").getByRole("button", { name: "标为完成" }).click();
+      await page.getByRole("dialog").getByText("结果一直送不到，已停下").waitFor({ state: "detached", timeout: 30_000 });
+      page.off("request", trackReminderPatch);
+      t.assert.deepEqual(reminderPatchBodies, [{ status: "paused" }], "Mark complete on system-paused reminder sends { status: 'paused' }");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: /^已完成 2$/ }).waitFor({ timeout: 30_000 });
+
+      t.assert.deepEqual(page.errors, [], "No console or 5xx errors in system-paused tasks verification");
     } finally {
       await web.stop();
     }

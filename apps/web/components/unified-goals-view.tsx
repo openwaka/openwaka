@@ -178,6 +178,8 @@ function UnifiedGoalsContent() {
           ? {
               ...item,
               status,
+              waiting: status === "completed" ? null : item.waiting,
+              canResume: status === "completed" ? false : item.canResume,
               canComplete: status === "active" ? (item.canComplete || item.canReopen) : false,
               canReopen: status === "completed" ? (item.canReopen || item.canComplete) : false,
             }
@@ -347,7 +349,7 @@ function UnifiedGoalsContent() {
     const targetStatus: UnifiedGoalStatus = complete ? "completed" : "active";
     setStatusOverrides((prev) => ({ ...prev, [key]: targetStatus }));
 
-    const res = await toggleReminderStatus(reminder.id);
+    const res = await toggleReminderStatus(reminder.id, complete ? "paused" : "active");
     if (!res.ok) {
       setStatusOverrides((prev) => {
         const copy = { ...prev };
@@ -373,6 +375,27 @@ function UnifiedGoalsContent() {
         },
       },
     });
+  }
+
+  async function mutateReminderResume(reminder: ReminderItem) {
+    const res = await toggleReminderStatus(reminder.id, "active");
+    if (!res.ok) {
+      toast.error(t(errorCopyKey(res.error)));
+    }
+  }
+
+  async function mutateEventResume(event: EventItem) {
+    if (!orgId) return;
+    const res = await fetch(`${eventRoot(orgId)}/handlers/${event.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "active" }),
+    });
+    if (!res.ok) {
+      toast.error(t("errorGeneric"));
+      return;
+    }
+    await eventList.reload().catch(() => undefined);
   }
 
   async function mutateEventCompletion(event: EventItem, complete: boolean) {
@@ -421,6 +444,17 @@ function UnifiedGoalsContent() {
       if (item.kind === "goal" && item.goal) await mutateGoalCompletion(item.goal, complete);
       else if (item.kind === "schedule" && item.reminder) await mutateReminderCompletion(item.reminder, complete);
       else if (item.kind === "event" && item.event) await mutateEventCompletion(item.event, complete);
+    } finally {
+      inFlightToggleKeysRef.current.delete(item.key);
+    }
+  };
+
+  const handleResumeItem = async (item: UnifiedGoalItem) => {
+    if (inFlightToggleKeysRef.current.has(item.key)) return;
+    inFlightToggleKeysRef.current.add(item.key);
+    try {
+      if (item.kind === "schedule" && item.reminder) await mutateReminderResume(item.reminder);
+      else if (item.kind === "event" && item.event) await mutateEventResume(item.event);
     } finally {
       inFlightToggleKeysRef.current.delete(item.key);
     }
@@ -558,6 +592,7 @@ function UnifiedGoalsContent() {
                       currentUserName={currentUserName}
                       highlighted={Boolean(newGoalHighlight && item.id === newGoalHighlight)}
                       onOpen={openModalForItem}
+                      onResume={() => void handleResumeItem(item)}
                       onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                       onVisibility={(goal) => setVisibilityTarget(goal)}
                       onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
@@ -599,6 +634,7 @@ function UnifiedGoalsContent() {
                         currentUserName={currentUserName}
                         highlighted={false}
                         onOpen={openModalForItem}
+                        onResume={() => void handleResumeItem(item)}
                         onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                         onVisibility={(goal) => setVisibilityTarget(goal)}
                         onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
@@ -760,6 +796,7 @@ function UnifiedGoalsContent() {
                               currentUserName={currentUserName}
                               highlighted={false}
                               onOpen={openModalForItem}
+                              onResume={() => void handleResumeItem(item)}
                               onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                               onVisibility={(goal) => setVisibilityTarget(goal)}
                               onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
@@ -800,6 +837,7 @@ function UnifiedGoalsContent() {
                                 currentUserName={currentUserName}
                                 highlighted={false}
                                 onOpen={openModalForItem}
+                                onResume={() => void handleResumeItem(item)}
                                 onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                                 onVisibility={(goal) => setVisibilityTarget(goal)}
                                 onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
@@ -849,6 +887,8 @@ function UnifiedGoalsContent() {
           finalFocus={returnFocusRef}
           onClose={closeModal}
           onEventChanged={() => eventList.reload()}
+          onResumeReminder={mutateReminderResume}
+          onResumeEvent={mutateEventResume}
           onToggleReminder={mutateReminderCompletion}
           onToggleEvent={mutateEventCompletion}
         />
@@ -956,6 +996,7 @@ function UnifiedGoalRow({
   currentUserName,
   highlighted,
   onOpen,
+  onResume,
   onToggleComplete,
   onVisibility,
   onCap,
@@ -969,6 +1010,7 @@ function UnifiedGoalRow({
   currentUserName: string | null;
   highlighted: boolean;
   onOpen: (item: UnifiedGoalItem, trigger: HTMLElement | null) => void;
+  onResume: () => void;
   onToggleComplete: (complete: boolean, event?: React.MouseEvent<HTMLButtonElement>) => void;
   onVisibility: (goal: GoalSummary) => void;
   onCap: (goalId: string) => void;
@@ -1012,12 +1054,13 @@ function UnifiedGoalRow({
   const canCap = Boolean(goal && billingEnabled && !completed && (goal.mine || (isAdmin && goal.visibility === "org")));
   const canHandover = Boolean(goal && goal.mine && goal.app === "web" && !goalEnded(goal));
   const canEditSchedule = Boolean(reminder && reminder.canManage && reminder.status !== "cancelled");
+  const canResumeAction = Boolean(item.canResume);
   const canCompleteAction = item.canComplete;
   const canReopenAction = item.canReopen;
-  const hasMenu = canDiscuss || canVisibility || canCap || canHandover || canEditSchedule || canCompleteAction || canReopenAction;
+  const hasMenu = canDiscuss || canVisibility || canCap || canHandover || canEditSchedule || canResumeAction || canCompleteAction || canReopenAction;
 
-  // On Team tab, hide menu unless admin has a permitted action (D7, 31.png).
-  const showMenu = teamTab ? (canCap || canEditSchedule || canCompleteAction || canReopenAction) : hasMenu;
+  // On Team tab, hide menu unless admin/manager has a permitted action (D7, 31.png).
+  const showMenu = teamTab ? (canCap || canEditSchedule || canResumeAction || canCompleteAction || canReopenAction) : hasMenu;
 
   const showCheckbox = !teamTab && (completed ? item.canReopen : item.canComplete);
   const showMutedCheck = !teamTab && completed && !item.canReopen;
@@ -1113,17 +1156,17 @@ function UnifiedGoalRow({
                 {waitingText(item.waiting)}
               </Link>
             )
+          ) : item.waiting.tone === "muted" ? (
+            <p className="mt-1 text-2sm break-words text-muted-foreground">
+              {waitingText(item.waiting)}
+            </p>
           ) : (
             <button
               type="button"
               onClick={(event) => onOpen(item, event.currentTarget)}
               className={cn(
                 "mt-1 block rounded-xs text-left text-2sm font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                item.waiting.tone === "danger"
-                  ? "text-destructive"
-                  : item.waiting.tone === "warning"
-                    ? "text-warning"
-                    : "text-muted-foreground",
+                item.waiting.tone === "danger" ? "text-destructive" : "text-warning",
               )}
             >
               {waitingText(item.waiting)}
@@ -1179,9 +1222,14 @@ function UnifiedGoalRow({
                   {t("remindersActionEdit")}
                 </DropdownMenuItem>
               ) : null}
-              {(canCompleteAction || canReopenAction) &&
+              {(canResumeAction || canCompleteAction || canReopenAction) &&
               (canDiscuss || canVisibility || canCap || canHandover || canEditSchedule) ? (
                 <DropdownMenuSeparator />
+              ) : null}
+              {canResumeAction ? (
+                <DropdownMenuItem onClick={() => onResume()}>
+                  {t("remindersActionResume")}
+                </DropdownMenuItem>
               ) : null}
               {canCompleteAction ? (
                 <DropdownMenuItem onClick={() => onToggleComplete(true)}>

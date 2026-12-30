@@ -17,6 +17,10 @@ type WaitingReasonKind =
   | "team_credits_ready"
   | "delivery"
   | "run_failed"
+  | "event_failures"
+  | "delivery_failed"
+  | "creator_left"
+  | "auto_paused"
   | "reconnect"
   | "takeover"
   | "takeover_returned";
@@ -99,6 +103,158 @@ export type WaitingHint = {
   forOwner?: string | null;
 };
 
+type TaskSystemPauseKind =
+  | "reconnect"
+  | "event_failures"
+  | "delivery_failed"
+  | "creator_left"
+  | "auto_paused";
+
+type TaskPauseResolution = {
+  /** True when the task belongs in "In progress" / Overview "Running". */
+  inProgress: boolean;
+  /** Non-null when paused automatically by the system (never treated as user-completed). */
+  systemPause: TaskSystemPauseKind | null;
+  waiting: WaitingHint | null;
+  canResume: boolean;
+  canComplete: boolean;
+  canReopen: boolean;
+};
+
+/**
+ * Single shared pause/status classifier for scheduled tasks (including one-time reminders) and event automations
+ * across the unified list, task modals, and Automations Overview (PRD ST4).
+ */
+export function resolveTaskPauseState(
+  input: { kind: "reminder"; reminder: ReminderItem } | { kind: "event"; event: EventItem },
+): TaskPauseResolution {
+  if (input.kind === "reminder") {
+    const { reminder } = input;
+    const isOnce = reminder.schedule?.kind === "once";
+    if (reminder.status === "paused") {
+      const pausedFor = typeof reminder.pausedFor === "string" && reminder.pausedFor.length > 0 ? reminder.pausedFor : null;
+      if (pausedFor !== null) {
+        const systemPause: TaskSystemPauseKind =
+          pausedFor === "delivery_failed"
+            ? "delivery_failed"
+            : pausedFor === "creator_left"
+              ? "creator_left"
+              : "auto_paused";
+        return {
+          inProgress: true,
+          systemPause,
+          waiting: {
+            kind: systemPause,
+            tone: reminder.canManage ? "warning" : "muted",
+            detail: null,
+            since: reminder.simulationHistory[0]?.runAt || reminder.createdAt || null,
+          },
+          // creator_left can only be resumed by the creator themselves; others would immediately be paused again.
+          canResume: systemPause === "creator_left" ? reminder.canManage && reminder.mine : reminder.canManage,
+          canComplete: reminder.canManage,
+          canReopen: false,
+        };
+      }
+      return {
+        inProgress: false,
+        systemPause: null,
+        waiting: null,
+        canResume: false,
+        canComplete: false,
+        canReopen: !isOnce && reminder.canManage,
+      };
+    }
+    if (reminder.status === "active") {
+      const failed = failingRun(reminder);
+      return {
+        inProgress: true,
+        systemPause: null,
+        waiting: failed
+          ? {
+              kind: isDeliveryFailureReason(failed.reason) ? "delivery" : "run_failed",
+              tone: reminder.mine ? "warning" : "muted",
+              detail: failed.reason ?? null,
+              since: failed.runAt || reminder.createdAt || null,
+              forOwner: reminder.mine ? null : reminder.createdBy?.name ?? null,
+            }
+          : null,
+        canResume: false,
+        canComplete: !isOnce && reminder.canManage,
+        canReopen: false,
+      };
+    }
+    return {
+      inProgress: false,
+      systemPause: null,
+      waiting: null,
+      canResume: false,
+      canComplete: false,
+      canReopen: false,
+    };
+  }
+
+  const { event } = input;
+  const disconnected = isDisconnectedEventSource(event);
+  // Disconnected app takes priority over consecutive-failure auto-pause and keeps existing reconnect behavior.
+  if (disconnected && (event.status === "active" || event.status === "paused")) {
+    return {
+      inProgress: true,
+      systemPause: "reconnect",
+      waiting: {
+        kind: "reconnect",
+        tone: event.mine ? "danger" : "muted",
+        detail: event.source.name.split(" · ")[0] ?? event.source.name,
+        since: event.lastRunAt ?? event.createdAt ?? null,
+        forOwner: event.mine ? null : event.createdBy?.name ?? null,
+      },
+      canResume: false,
+      canComplete: event.status === "active" && event.canManage,
+      canReopen: false,
+    };
+  }
+  if (event.status === "paused" && (event.consecutiveFailures ?? 0) >= 3) {
+    return {
+      inProgress: true,
+      systemPause: "event_failures",
+      waiting: {
+        kind: "event_failures",
+        tone: event.canManage ? "warning" : "muted",
+        detail: event.lastError ?? null,
+        since: event.lastRunAt ?? event.createdAt ?? null,
+      },
+      canResume: event.canManage,
+      canComplete: event.canManage,
+      canReopen: false,
+    };
+  }
+  if (event.status === "active") {
+    return {
+      inProgress: true,
+      systemPause: null,
+      waiting: isFailing(event)
+        ? {
+            kind: isDeliveryFailureReason(event.lastError) ? "delivery" : "run_failed",
+            tone: event.mine ? "warning" : "muted",
+            detail: event.lastError ?? null,
+            since: event.lastRunAt ?? event.createdAt ?? null,
+            forOwner: event.mine ? null : event.createdBy?.name ?? null,
+          }
+        : null,
+      canResume: false,
+      canComplete: event.canManage,
+      canReopen: false,
+    };
+  }
+  return {
+    inProgress: false,
+    systemPause: null,
+    waiting: null,
+    canResume: false,
+    canComplete: false,
+    canReopen: event.canManage,
+  };
+}
+
 export type UnifiedGoalItem = {
   key: string;
   id: string;
@@ -112,6 +268,8 @@ export type UnifiedGoalItem = {
   visibility: "personal" | "people" | "org";
   people: { memberId: string; name: string }[];
   waiting: WaitingHint | null;
+  /** True when the viewer can resume a system-paused automation directly. */
+  canResume?: boolean;
   /** True when the viewer is permitted to mark this active item complete via checkbox / menu. */
   canComplete: boolean;
   /** True when the viewer is permitted to move this completed item back to active. */
@@ -243,18 +401,8 @@ function mapReminder(reminder: ReminderItem): UnifiedGoalItem | null {
   // One-time reminders never enter the Goals list; they stay in the Automations overview (A3, E1).
   if (reminder.schedule?.kind === "once") return null;
 
-  const status: UnifiedGoalStatus = reminder.status === "active" ? "active" : "completed";
-  const failed = status === "active" ? failingRun(reminder) : undefined;
-  const waiting: WaitingHint | null = failed
-    ? {
-        kind: isDeliveryFailureReason(failed.reason) ? "delivery" : "run_failed",
-        tone: reminder.mine ? "warning" : "muted",
-        detail: failed.reason ?? null,
-        since: failed.runAt || reminder.createdAt || null,
-        forOwner: reminder.mine ? null : reminder.createdBy?.name ?? null,
-      }
-    : null;
-
+  const taskState = resolveTaskPauseState({ kind: "reminder", reminder });
+  const status: UnifiedGoalStatus = taskState.inProgress ? "active" : "completed";
   const ownerName = reminder.createdBy?.name ?? "";
   const ownerId = reminder.createdBy?.id ?? (ownerName ? `name:${ownerName}` : "unknown");
 
@@ -269,9 +417,10 @@ function mapReminder(reminder: ReminderItem): UnifiedGoalItem | null {
     owner: { id: ownerId, name: ownerName },
     visibility: reminder.visibility === "org" ? "org" : "personal",
     people: [],
-    waiting,
-    canComplete: status === "active" && reminder.canManage,
-    canReopen: reminder.status === "paused" && reminder.canManage,
+    waiting: taskState.waiting,
+    canResume: taskState.canResume,
+    canComplete: taskState.canComplete,
+    canReopen: taskState.canReopen,
     createdAt: reminder.createdAt,
     endedAt: null,
     searchText: [reminder.title, ownerName, reminder.instruction].join(" "),
@@ -280,32 +429,8 @@ function mapReminder(reminder: ReminderItem): UnifiedGoalItem | null {
 }
 
 function mapEvent(event: EventItem): UnifiedGoalItem {
-  const disconnected = isDisconnectedEventSource(event);
-  // System-paused event automations (disconnected app / lost access) stay in progress with a red reconnect hint (ST4).
-  const status: UnifiedGoalStatus =
-    event.status === "active" || (event.status === "paused" && disconnected) ? "active" : "completed";
-
-  let waiting: WaitingHint | null = null;
-  if (status === "active") {
-    if (disconnected) {
-      waiting = {
-        kind: "reconnect",
-        tone: event.mine ? "danger" : "muted",
-        detail: event.source.name.split(" · ")[0] ?? event.source.name,
-        since: event.lastRunAt ?? event.createdAt ?? null,
-        forOwner: event.mine ? null : event.createdBy?.name ?? null,
-      };
-    } else if (isFailing(event)) {
-      waiting = {
-        kind: isDeliveryFailureReason(event.lastError) ? "delivery" : "run_failed",
-        tone: event.mine ? "warning" : "muted",
-        detail: event.lastError ?? null,
-        since: event.lastRunAt ?? event.createdAt ?? null,
-        forOwner: event.mine ? null : event.createdBy?.name ?? null,
-      };
-    }
-  }
-
+  const taskState = resolveTaskPauseState({ kind: "event", event });
+  const status: UnifiedGoalStatus = taskState.inProgress ? "active" : "completed";
   const ownerName = event.createdBy?.name ?? "";
   const ownerId = event.createdBy?.id ?? (ownerName ? `name:${ownerName}` : "unknown");
 
@@ -320,9 +445,10 @@ function mapEvent(event: EventItem): UnifiedGoalItem {
     owner: { id: ownerId, name: ownerName },
     visibility: event.visibility === "org" ? "org" : "personal",
     people: [],
-    waiting,
-    canComplete: event.status === "active" && event.canManage,
-    canReopen: status === "completed" && event.canManage,
+    waiting: taskState.waiting,
+    canResume: taskState.canResume,
+    canComplete: taskState.canComplete,
+    canReopen: taskState.canReopen,
     createdAt: event.createdAt,
     endedAt: null,
     searchText: [event.title, ownerName, event.instruction, event.source.name].join(" "),
@@ -473,11 +599,11 @@ export function buildAutomationsOverview(input: {
 
   for (const reminder of input.reminders) {
     const isOnce = reminder.schedule?.kind === "once";
-    if (isOnce && reminder.status !== "active") {
-      // Finished or cancelled one-time reminders stay hidden from the overview; old links still open their runs.
+    const taskState = resolveTaskPauseState({ kind: "reminder", reminder });
+    if (isOnce && !taskState.inProgress) {
+      // Finished, cancelled, or user-paused one-time reminders stay hidden from the overview; old links still open their runs.
       continue;
     }
-    const problem = failingRun(reminder);
     const lastRun = reminder.simulationHistory[0];
     const row: OverviewRow = {
       key: `${isOnce ? "once" : "schedule"}:${reminder.id}`,
@@ -486,9 +612,9 @@ export function buildAutomationsOverview(input: {
       title: reminder.title,
       goalTitle: isOnce ? null : reminder.title,
       goalId: null,
-      running: reminder.status === "active",
-      hasProblem: Boolean(problem),
-      stoppedReason: reminder.status === "paused" ? "paused" : reminder.status === "active" ? null : "ended",
+      running: taskState.inProgress,
+      hasProblem: Boolean(taskState.systemPause || failingRun(reminder)),
+      stoppedReason: taskState.inProgress ? null : reminder.status === "paused" ? "paused" : "ended",
       lastRunAt: lastRun?.runAt ?? null,
       nextRunAt: reminder.nextRunAt,
       createdAt: reminder.createdAt,
@@ -499,8 +625,7 @@ export function buildAutomationsOverview(input: {
   }
 
   for (const event of input.events) {
-    const disconnected = isDisconnectedEventSource(event);
-    const isRunning = event.status === "active" || (event.status === "paused" && disconnected);
+    const taskState = resolveTaskPauseState({ kind: "event", event });
     const row: OverviewRow = {
       key: `event:${event.id}`,
       id: event.id,
@@ -508,9 +633,9 @@ export function buildAutomationsOverview(input: {
       title: event.title,
       goalTitle: event.title,
       goalId: null,
-      running: isRunning,
-      hasProblem: disconnected || isFailing(event),
-      stoppedReason: isRunning ? null : "paused",
+      running: taskState.inProgress,
+      hasProblem: Boolean(taskState.systemPause || isFailing(event)),
+      stoppedReason: taskState.inProgress ? null : "paused",
       lastRunAt: event.lastRunAt,
       nextRunAt: null,
       createdAt: event.createdAt,

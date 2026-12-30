@@ -23,6 +23,7 @@ export type EventItem = {
   inboundUrl?: string;
   lastRun: { status: "completed" | "failed" | "skipped"; output: string | null } | null;
   lastError: string | null;
+  consecutiveFailures?: number;
   canManage: boolean;
   source: EventSource;
 };

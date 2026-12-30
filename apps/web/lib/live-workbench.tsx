@@ -243,13 +243,15 @@ export function LiveWorkbenchProvider({
       return writtenReminder(res.body);
     });
 
-  const toggleReminderStatus = (id: string): Promise<ActionResult> => {
+  const toggleReminderStatus = (id: string, targetStatus?: "active" | "paused"): Promise<ActionResult> => {
     const current = stateRef.current.reminders.find((reminder) => reminder.id === id);
     if (!current || current.status === "cancelled") return Promise.resolve({ ok: false, error: "not_found" });
-    const status = current.status === "active" ? "paused" : "active";
+    const status = targetStatus ?? (current.status === "active" ? "paused" : "active");
     setState((prev) => ({
       ...prev,
-      reminders: prev.reminders.map((reminder) => (reminder.id === id ? { ...reminder, status } : reminder)),
+      reminders: prev.reminders.map((reminder) =>
+        reminder.id === id ? { ...reminder, status, pausedFor: null } : reminder,
+      ),
     }));
     return sync(async () => {
       const res = await updateOrgReminder(orgId!, id, { status });

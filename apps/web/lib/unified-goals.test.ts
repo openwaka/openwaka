@@ -18,6 +18,7 @@ import {
   resolveCreditsPauseKind,
   resolveModalReturnRowKeys,
   resolveRecurringTaskModalState,
+  resolveTaskPauseState,
   resolveTeamBalanceState,
   teamOwners,
 } from "./unified-goals";
@@ -805,5 +806,206 @@ describe("resolveCreditsPauseKind on active goals when team balance is depleted"
     assert.equal(resolveCreditsPauseKind({ state: "waiting", pausedFor: null }, "depleted"), null);
     assert.equal(resolveCreditsPauseKind({ state: "paused", pausedFor: "owner" }, "depleted"), null);
     assert.equal(resolveCreditsPauseKind({ state: "paused", pausedFor: "access" }, "depleted"), null);
+  });
+});
+
+describe("system-paused automations stay in Active / Running across list, modal, and overview", () => {
+  it("classifies event failure auto-pause, delivery_failed, creator_left, unknown pausedFor, user-paused, disconnected priority, one-time reminders, permissions, and post-action transitions", () => {
+    // 1) Event paused with consecutiveFailures >= 3 -> Active / Running, event_failures, manager can Resume & Mark complete
+    const eventFailed = makeEvent({
+      id: "evt_fail3",
+      status: "paused",
+      consecutiveFailures: 3,
+      lastError: "Webhook 500",
+      canManage: true,
+      mine: true,
+    });
+    const evtRes = resolveTaskPauseState({ kind: "event", event: eventFailed });
+    assert.equal(evtRes.inProgress, true);
+    assert.equal(evtRes.systemPause, "event_failures");
+    assert.equal(evtRes.waiting?.kind, "event_failures");
+    assert.equal(evtRes.waiting?.tone, "warning");
+    assert.equal(evtRes.canResume, true);
+    assert.equal(evtRes.canComplete, true);
+    assert.equal(evtRes.canReopen, false);
+
+    // Disconnected app takes priority over consecutiveFailures >= 3 and keeps existing reconnect behavior (no resume/complete).
+    const eventDisconnectedAndFailed = makeEvent({
+      id: "evt_disc3",
+      status: "paused",
+      consecutiveFailures: 4,
+      canManage: true,
+      mine: true,
+      source: { ...makeEvent().source, connectionId: null, lastError: "expired" },
+    });
+    const discRes = resolveTaskPauseState({ kind: "event", event: eventDisconnectedAndFailed });
+    assert.equal(discRes.inProgress, true);
+    assert.equal(discRes.systemPause, "reconnect");
+    assert.equal(discRes.waiting?.kind, "reconnect");
+    assert.equal(discRes.waiting?.tone, "danger");
+    assert.equal(discRes.canResume, false);
+    assert.equal(discRes.canComplete, false);
+    assert.equal(discRes.canReopen, false);
+
+    // 2) Scheduled task paused with delivery_failed -> Active / Running, manager can Resume & Mark complete
+    const deliveryFailed = makeReminder({
+      id: "rem_deliv",
+      status: "paused",
+      pausedFor: "delivery_failed",
+      canManage: true,
+      mine: true,
+    });
+    const delivRes = resolveTaskPauseState({ kind: "reminder", reminder: deliveryFailed });
+    assert.equal(delivRes.inProgress, true);
+    assert.equal(delivRes.systemPause, "delivery_failed");
+    assert.equal(delivRes.waiting?.kind, "delivery_failed");
+    assert.equal(delivRes.waiting?.tone, "warning");
+    assert.equal(delivRes.canResume, true);
+    assert.equal(delivRes.canComplete, true);
+    assert.equal(delivRes.canReopen, false);
+
+    // 3) Scheduled task paused with creator_left:
+    //    - Admin (canManage=true, mine=false): can Mark complete, CANNOT Resume (would be paused again)
+    //    - Creator returned (canManage=true, mine=true): can Resume AND Mark complete
+    const creatorLeftAdmin = makeReminder({
+      id: "rem_left_admin",
+      status: "paused",
+      pausedFor: "creator_left",
+      canManage: true,
+      mine: false,
+      visibility: "org",
+    });
+    const leftAdminRes = resolveTaskPauseState({ kind: "reminder", reminder: creatorLeftAdmin });
+    assert.equal(leftAdminRes.inProgress, true);
+    assert.equal(leftAdminRes.systemPause, "creator_left");
+    assert.equal(leftAdminRes.waiting?.kind, "creator_left");
+    assert.equal(leftAdminRes.waiting?.tone, "warning");
+    assert.equal(leftAdminRes.canResume, false);
+    assert.equal(leftAdminRes.canComplete, true);
+    assert.equal(leftAdminRes.canReopen, false);
+
+    const creatorLeftOwner = makeReminder({
+      id: "rem_left_owner",
+      status: "paused",
+      pausedFor: "creator_left",
+      canManage: true,
+      mine: true,
+    });
+    const leftOwnerRes = resolveTaskPauseState({ kind: "reminder", reminder: creatorLeftOwner });
+    assert.equal(leftOwnerRes.canResume, true);
+    assert.equal(leftOwnerRes.canComplete, true);
+
+    // 4) Unknown pausedFor value -> stays in Active / Running as auto_paused (never misclassified as completed)
+    const unknownPausedFor = makeReminder({
+      id: "rem_unknown",
+      status: "paused",
+      pausedFor: "future_system_reason",
+      canManage: true,
+      mine: true,
+    });
+    const unknownRes = resolveTaskPauseState({ kind: "reminder", reminder: unknownPausedFor });
+    assert.equal(unknownRes.inProgress, true);
+    assert.equal(unknownRes.systemPause, "auto_paused");
+    assert.equal(unknownRes.waiting?.kind, "auto_paused");
+    assert.equal(unknownRes.canResume, true);
+    assert.equal(unknownRes.canComplete, true);
+
+    // 5) Non-manager (canManage=false) sees muted gray hint and zero actions
+    const nonManagerTask = makeReminder({
+      id: "rem_nomgr",
+      status: "paused",
+      pausedFor: "delivery_failed",
+      canManage: false,
+      mine: false,
+      visibility: "org",
+    });
+    const nonMgrRes = resolveTaskPauseState({ kind: "reminder", reminder: nonManagerTask });
+    assert.equal(nonMgrRes.inProgress, true);
+    assert.equal(nonMgrRes.waiting?.kind, "delivery_failed");
+    assert.equal(nonMgrRes.waiting?.tone, "muted");
+    assert.equal(nonMgrRes.canResume, false);
+    assert.equal(nonMgrRes.canComplete, false);
+    assert.equal(nonMgrRes.canReopen, false);
+
+    // 6) Missing pausedFor field (undefined) or explicit null -> user-paused, stays in Completed with canReopen
+    const missingFieldPaused = makeReminder({ id: "rem_user_undef", status: "paused", canManage: true, mine: true });
+    delete missingFieldPaused.pausedFor;
+    const nullPaused = makeReminder({ id: "rem_user_null", status: "paused", pausedFor: null, canManage: true, mine: true });
+    const eventUserPaused = makeEvent({ id: "evt_user_paused", status: "paused", consecutiveFailures: 0, canManage: true, mine: true });
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: missingFieldPaused }).inProgress, false);
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: missingFieldPaused }).canReopen, true);
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: nullPaused }).inProgress, false);
+    assert.equal(resolveTaskPauseState({ kind: "event", event: eventUserPaused }).inProgress, false);
+    assert.equal(resolveTaskPauseState({ kind: "event", event: eventUserPaused }).canReopen, true);
+
+    // 7) One-time reminder with pausedFor stays in Overview Running with hasProblem=true (never excluded from list, stays out of /goals)
+    const onceSystemPaused = makeReminder({
+      id: "once_deliv",
+      schedule: { kind: "once", at: "2027-01-02T15:00" },
+      status: "paused",
+      pausedFor: "delivery_failed",
+      canManage: true,
+      mine: true,
+    });
+    const onceUserPaused = makeReminder({
+      id: "once_user",
+      schedule: { kind: "once", at: "2027-01-02T15:00" },
+      status: "paused",
+      pausedFor: null,
+      canManage: true,
+      mine: true,
+    });
+
+    // Verify Unified List placement (Mine & Team)
+    const lists = buildUnifiedGoals({
+      goals: [],
+      reminders: [deliveryFailed, creatorLeftAdmin, unknownPausedFor, nonManagerTask, missingFieldPaused, onceSystemPaused],
+      events: [eventFailed, eventDisconnectedAndFailed, eventUserPaused],
+    });
+    assert.deepEqual(
+      new Set(lists.mine.active.map((item) => item.id)),
+      new Set(["rem_deliv", "rem_unknown", "evt_fail3", "evt_disc3"]),
+    );
+    assert.deepEqual(
+      new Set(lists.mine.completed.map((item) => item.id)),
+      new Set(["rem_user_undef", "evt_user_paused"]),
+    );
+    assert.deepEqual(
+      new Set(lists.team.active.map((item) => item.id)),
+      new Set(["rem_left_admin", "rem_nomgr"]),
+    );
+
+    // Verify Automations Overview placement (all system-paused tasks including one-time stay in Running with hasProblem=true)
+    const overview = buildAutomationsOverview({
+      goals: [],
+      reminders: [deliveryFailed, creatorLeftAdmin, unknownPausedFor, missingFieldPaused, onceSystemPaused, onceUserPaused],
+      events: [eventFailed, eventDisconnectedAndFailed, eventUserPaused],
+    });
+    const runningById = new Map(overview.running.map((row) => [row.id, row]));
+    for (const id of ["rem_deliv", "rem_left_admin", "rem_unknown", "once_deliv", "evt_fail3", "evt_disc3"]) {
+      assert.equal(runningById.get(id)?.running, true, `${id} should stay in overview Running`);
+      assert.equal(runningById.get(id)?.hasProblem, true, `${id} should be marked hasProblem in overview`);
+    }
+    assert.equal(runningById.has("once_user"), false, "user-paused one-time reminder omitted from overview");
+    assert.deepEqual(
+      new Set(overview.stopped.map((row) => row.id)),
+      new Set(["rem_user_undef", "evt_user_paused"]),
+    );
+
+    // 8) Post-action destinations:
+    //    - After Resume ({ status: "active", pausedFor: null / consecutiveFailures: 0 }) -> Active without waiting hint
+    //    - After Mark complete ({ status: "paused", pausedFor: null / consecutiveFailures: 0 }) -> Completed with canReopen=true
+    const afterResumeRem = makeReminder({ ...deliveryFailed, status: "active", pausedFor: null });
+    const afterCompleteRem = makeReminder({ ...deliveryFailed, status: "paused", pausedFor: null });
+    const afterResumeEvt = makeEvent({ ...eventFailed, status: "active", consecutiveFailures: 0, lastError: null });
+    const afterCompleteEvt = makeEvent({ ...eventFailed, status: "paused", consecutiveFailures: 0 });
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: afterResumeRem }).inProgress, true);
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: afterResumeRem }).systemPause, null);
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: afterCompleteRem }).inProgress, false);
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: afterCompleteRem }).canReopen, true);
+    assert.equal(resolveTaskPauseState({ kind: "event", event: afterResumeEvt }).inProgress, true);
+    assert.equal(resolveTaskPauseState({ kind: "event", event: afterResumeEvt }).systemPause, null);
+    assert.equal(resolveTaskPauseState({ kind: "event", event: afterCompleteEvt }).inProgress, false);
+    assert.equal(resolveTaskPauseState({ kind: "event", event: afterCompleteEvt }).canReopen, true);
   });
 });

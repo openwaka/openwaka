@@ -83,6 +83,7 @@ import {
   overviewGoalFallbackResultKey,
   resolveCreditsPauseKind,
   resolveRecurringTaskModalState,
+  resolveTaskPauseState,
   type TeamBalanceState,
   type WaitingHint,
 } from "@/lib/unified-goals";
@@ -640,6 +641,8 @@ export function RecurringTaskModal({
   onRetryEvents,
   onClose,
   onEventChanged,
+  onResumeReminder,
+  onResumeEvent,
   onToggleReminder,
   onToggleEvent,
   finalFocus,
@@ -652,6 +655,8 @@ export function RecurringTaskModal({
   onRetryEvents?: () => Promise<unknown>;
   onClose: () => void;
   onEventChanged: () => Promise<unknown>;
+  onResumeReminder: (item: ReminderItem) => Promise<void>;
+  onResumeEvent: (item: EventItem) => Promise<void>;
   onToggleReminder: (item: ReminderItem, complete: boolean) => Promise<void>;
   onToggleEvent: (item: EventItem, complete: boolean) => Promise<void>;
   finalFocus?: React.RefObject<HTMLElement | null>;
@@ -665,6 +670,7 @@ export function RecurringTaskModal({
         item={state.event}
         onClose={onClose}
         onChanged={onEventChanged}
+        onResume={onResumeEvent}
         onToggleComplete={onToggleEvent}
         finalFocus={finalFocus}
       />
@@ -709,6 +715,7 @@ export function RecurringTaskModal({
       reminderId={taskId}
       selectedRunId={selectedRunId}
       onClose={onClose}
+      onResume={onResumeReminder}
       onToggleComplete={onToggleReminder}
       finalFocus={finalFocus}
     />
@@ -719,6 +726,7 @@ function ScheduledTaskModal({
   reminderId,
   selectedRunId,
   onClose,
+  onResume,
   onToggleComplete,
   finalFocus,
   oneTime = false,
@@ -726,12 +734,14 @@ function ScheduledTaskModal({
   reminderId: string;
   selectedRunId: string | null;
   onClose: () => void;
+  onResume: (item: ReminderItem) => Promise<void>;
   onToggleComplete: (item: ReminderItem, complete: boolean) => Promise<void>;
   finalFocus?: React.RefObject<HTMLElement | null>;
   oneTime?: boolean;
 }) {
   const { organizationId, reloadWorkbench } = useDemo();
   const { locale, t, formatAt, targetLabel, runReason } = useReminderCopy();
+  const waitingText = useWaitingText();
   const userTimeZone = useMemberTimeZone();
   const channelReady = useChannelReady();
   const actions = useReminderActions();
@@ -754,6 +764,7 @@ function ScheduledTaskModal({
   const setExpandedRunId = (value: string | null) => setExpandedRunKey({ base: selectedRunId, value });
   const [runningOptimistic, setRunningOptimistic] = React.useState(false);
   const [resendingRunId, setResendingRunId] = React.useState<string | null>(null);
+  const [statusBusy, setStatusBusy] = React.useState(false);
   const [formMode, setFormMode] = React.useState<ReminderFormMode | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<ReminderItem | null>(null);
 
@@ -856,13 +867,26 @@ function ScheduledTaskModal({
     const isCancelled = item.status === "cancelled";
     const creatorOnly = isCreatorOnly(item);
     const ready = channelReady(item);
+    const taskState = resolveTaskPauseState({ kind: "reminder", reminder: item });
     const canEdit = item.canManage && !isCancelled && !isOnce;
-    const canComplete = !isOnce && item.canManage && isActive;
-    const canReopen = !isOnce && item.canManage && item.status === "paused";
+    const canResume = taskState.canResume;
+    const canComplete = taskState.canComplete;
+    const canReopen = taskState.canReopen;
     const canCancelOnce = isOnce && item.canManage && !isCancelled && item.status !== "completed";
     const canRun = !isOnce && item.canManage && isActive && !creatorOnly;
     // Anyone who can view a reminder can duplicate it as their own task (matches legacy reminder-detail-view.tsx).
     const hasMenu = true;
+
+    const handleStatusAction = async (run: () => Promise<void>) => {
+      if (statusBusy) return;
+      setStatusBusy(true);
+      try {
+        await run();
+        await load();
+      } finally {
+        setStatusBusy(false);
+      }
+    };
 
     return (
       <>
@@ -894,14 +918,28 @@ function ScheduledTaskModal({
                     <Copy aria-hidden className="size-4" />
                     {t("remindersActionDuplicate")}
                   </DropdownMenuItem>
-                  {canComplete || canReopen ? <DropdownMenuSeparator /> : null}
+                  {canResume || canComplete || canReopen ? <DropdownMenuSeparator /> : null}
+                  {canResume ? (
+                    <DropdownMenuItem
+                      disabled={statusBusy}
+                      onClick={() => void handleStatusAction(() => onResume(item))}
+                    >
+                      {t("remindersActionResume")}
+                    </DropdownMenuItem>
+                  ) : null}
                   {canComplete ? (
-                    <DropdownMenuItem onClick={() => void onToggleComplete(item, true).then(() => void load())}>
+                    <DropdownMenuItem
+                      disabled={statusBusy}
+                      onClick={() => void handleStatusAction(() => onToggleComplete(item, true))}
+                    >
                       {t("unifiedGoalsActionMarkComplete")}
                     </DropdownMenuItem>
                   ) : null}
                   {canReopen ? (
-                    <DropdownMenuItem onClick={() => void onToggleComplete(item, false).then(() => void load())}>
+                    <DropdownMenuItem
+                      disabled={statusBusy}
+                      onClick={() => void handleStatusAction(() => onToggleComplete(item, false))}
+                    >
                       {t("unifiedGoalsActionReopen")}
                     </DropdownMenuItem>
                   ) : null}
@@ -913,6 +951,42 @@ function ScheduledTaskModal({
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6">
+          {/* System auto-pause banner (ST4): managers can resume or mark complete; non-managers see muted explanation */}
+          {taskState.systemPause && taskState.waiting ? (
+            canResume || canComplete ? (
+              <div role="status" className="space-y-3 rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">
+                <p className="font-medium break-words">{waitingText(taskState.waiting)}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canResume ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={statusBusy}
+                      onClick={() => void handleStatusAction(() => onResume(item))}
+                    >
+                      {t("remindersActionResume")}
+                    </Button>
+                  ) : null}
+                  {canComplete ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={statusBusy}
+                      onClick={() => void handleStatusAction(() => onToggleComplete(item, true))}
+                    >
+                      {t("unifiedGoalsActionMarkComplete")}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <div role="status" className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+                <p className="break-words">{waitingText(taskState.waiting)}</p>
+              </div>
+            )
+          ) : null}
+
           {/* Unread automation banner if active */}
           {item.weeklyFrom ? (
             <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted px-4 py-3 text-2sm">
@@ -1180,12 +1254,19 @@ export function OneTimeReminderCardModal({
   onClose: () => void;
   finalFocus?: React.RefObject<HTMLElement | null>;
 }) {
+  const { toggleReminderStatus } = useDemo();
+  const { t } = useLocale();
+  const changeStatus = async (item: ReminderItem, status: "active" | "paused") => {
+    const res = await toggleReminderStatus(item.id, status);
+    if (!res.ok) toast.error(t(errorCopyKey(res.error)));
+  };
   return (
     <ScheduledTaskModal
       reminderId={reminderId}
       selectedRunId={selectedRunId}
       onClose={onClose}
-      onToggleComplete={async () => {}}
+      onResume={(item) => changeStatus(item, "active")}
+      onToggleComplete={(item, complete) => changeStatus(item, complete ? "paused" : "active")}
       finalFocus={finalFocus}
       oneTime
     />
@@ -1198,17 +1279,20 @@ function EventTaskModal({
   item,
   onClose,
   onChanged,
+  onResume,
   onToggleComplete,
   finalFocus,
 }: {
   item: EventItem;
   onClose: () => void;
   onChanged: () => Promise<unknown>;
+  onResume: (item: EventItem) => Promise<void>;
   onToggleComplete: (item: EventItem, complete: boolean) => Promise<void>;
   finalFocus?: React.RefObject<HTMLElement | null>;
 }) {
   const { orgId } = useWorkbenchOrg();
   const { t, formatAt } = useReminderCopy();
+  const waitingText = useWaitingText();
   const zone = useMemberTimeZone();
   const triggerLabel = useEventTriggerLabel();
 
@@ -1219,7 +1303,7 @@ function EventTaskModal({
   const { choices } = useEventChoices(item.mine && (item.deliveryChannel === "chat" || editingDelivery !== null));
 
   const { source, lastRun, deliveryPlatform } = item;
-  const active = item.status === "active";
+  const taskState = resolveTaskPauseState({ kind: "event", event: item });
   const webhook = source.kind === "webhook";
   const needsSetup = webhook && source.canManage && !source.id.startsWith("site_");
   const watch = pageWatch(source);
@@ -1275,6 +1359,16 @@ function EventTaskModal({
     }
   };
 
+  const runStatusAction = async (run: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await run();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const canMenu = item.canManage || item.mine || (webhook && source.canManage);
 
   return (
@@ -1320,12 +1414,28 @@ function EventTaskModal({
                         {t("eventNewLink")}
                       </DropdownMenuItem>
                     ) : null}
-                    {item.canManage ? (
+                    {taskState.canResume ? (
                       <DropdownMenuItem
-                        disabled={busy || (!active && Boolean(problem))}
-                        onClick={() => void onToggleComplete(item, active)}
+                        disabled={busy}
+                        onClick={() => void runStatusAction(() => onResume(item))}
                       >
-                        {active ? t("unifiedGoalsActionMarkComplete") : t("unifiedGoalsActionReopen")}
+                        {t("remindersActionResume")}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {taskState.canComplete ? (
+                      <DropdownMenuItem
+                        disabled={busy}
+                        onClick={() => void runStatusAction(() => onToggleComplete(item, true))}
+                      >
+                        {t("unifiedGoalsActionMarkComplete")}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {taskState.canReopen ? (
+                      <DropdownMenuItem
+                        disabled={busy || Boolean(problem)}
+                        onClick={() => void runStatusAction(() => onToggleComplete(item, false))}
+                      >
+                        {t("unifiedGoalsActionReopen")}
                       </DropdownMenuItem>
                     ) : null}
                     {item.canManage ? (
@@ -1350,6 +1460,39 @@ function EventTaskModal({
                 {t(problem)}
                 {watch ? source.lastError?.match(/ \(HTTP \d+\)/)?.[0] : null}
               </div>
+            ) : taskState.systemPause === "event_failures" && taskState.waiting ? (
+              taskState.canResume || taskState.canComplete ? (
+                <div role="status" className="space-y-3 rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">
+                  <p className="font-medium break-words">{waitingText(taskState.waiting)}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {taskState.canResume ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void runStatusAction(() => onResume(item))}
+                      >
+                        {t("remindersActionResume")}
+                      </Button>
+                    ) : null}
+                    {taskState.canComplete ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void runStatusAction(() => onToggleComplete(item, true))}
+                      >
+                        {t("unifiedGoalsActionMarkComplete")}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : (
+                <div role="status" className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+                  <p className="break-words">{waitingText(taskState.waiting)}</p>
+                </div>
+              )
             ) : null}
             {notice ? (
               <div className="rounded-xl bg-muted px-4 py-3 text-sm text-foreground">{t(notice)}</div>

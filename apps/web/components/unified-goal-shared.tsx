@@ -101,6 +101,14 @@ export function useWaitingText() {
           return t("unifiedGoalsWaitDelivery");
         case "run_failed":
           return t("unifiedGoalsWaitRunFailed");
+        case "event_failures":
+          return t("unifiedGoalsWaitEventFailures");
+        case "delivery_failed":
+          return t("unifiedGoalsWaitDeliveryFailed");
+        case "creator_left":
+          return t("unifiedGoalsWaitCreatorLeft");
+        case "auto_paused":
+          return t("unifiedGoalsWaitAutoPaused");
         case "reconnect":
           return waiting.detail
             ? t("unifiedGoalsWaitReconnectApp", { app: waiting.detail })

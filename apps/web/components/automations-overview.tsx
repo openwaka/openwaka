@@ -12,7 +12,7 @@ import { runStatusKey, useReminderCopy } from "@/components/reminder-parts";
 import { SystemRoutinesView } from "@/components/system-routines-view";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GoalCheckCardModal, OneTimeReminderCardModal } from "@/components/unified-goal-modals";
-import { useEventTriggerLabel, useTeamBalanceState } from "@/components/unified-goal-shared";
+import { useEventTriggerLabel, useTeamBalanceState, useWaitingText } from "@/components/unified-goal-shared";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useGoals } from "@/hooks/use-goals";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -28,6 +28,7 @@ import {
   filterOverviewRows,
   overviewGoalFallbackResultKey,
   resolveCreditsPauseKind,
+  resolveTaskPauseState,
   type OverviewRow,
 } from "@/lib/unified-goals";
 
@@ -47,6 +48,7 @@ function AutomationsOverviewContent() {
   const { state, dataSource, syncError, reloadWorkbench } = useDemo();
   const { formatAt, lastRunProblem } = useReminderCopy();
   const triggerLabel = useEventTriggerLabel();
+  const waitingText = useWaitingText();
   const viewerZone = useMemberTimeZone();
   const now = useNow();
 
@@ -121,9 +123,13 @@ function AutomationsOverviewContent() {
 
   const describeResult = (row: OverviewRow): { text: string; time: string | null; isError: boolean; isWarning?: boolean } => {
     if (row.reminder) {
-      const problem = lastRunProblem(row.reminder);
+      const taskState = resolveTaskPauseState({ kind: "reminder", reminder: row.reminder });
       const last = row.reminder.simulationHistory[0];
       const time = last?.runAt ? formatAt(last.runAt, row.reminder.timeZone) : null;
+      if (taskState.systemPause && taskState.waiting) {
+        return { text: waitingText(taskState.waiting), time, isError: true };
+      }
+      const problem = lastRunProblem(row.reminder);
       if (problem) return { text: problem, time, isError: true };
       if (row.kind === "once" && !last) return { text: t("unifiedGoalsOverviewNotDue"), time: null, isError: false };
       if (!last) return { text: t("unifiedGoalsNoRunsYet"), time: null, isError: false };
@@ -131,9 +137,13 @@ function AutomationsOverviewContent() {
       return { text: summary, time, isError: false };
     }
     if (row.event) {
+      const taskState = resolveTaskPauseState({ kind: "event", event: row.event });
       const { problem } = sourceState(row.event.source);
       const time = row.event.lastRunAt ? formatAt(row.event.lastRunAt, viewerZone) : null;
       if (problem) return { text: t(problem), time, isError: true };
+      if (taskState.systemPause === "event_failures" && taskState.waiting) {
+        return { text: waitingText(taskState.waiting), time, isError: true };
+      }
       if (row.event.lastError) return { text: row.event.lastError, time, isError: true };
       if (!row.event.lastRunAt) return { text: t("unifiedGoalsNoRunsYet"), time: null, isError: false };
       const summary = row.event.lastRun?.output

@@ -68,7 +68,7 @@ export async function trackSlackReply(auth: SlackAgentSessionAuth, thread: strin
     SELECT ${SLACK_ACTIVE_PREFIX}, id || ':' || ${thread} || ':' || ${sessionId} || ':' || ${turnId},
       ${JSON.stringify({ sessionId, turnId, userId: attrs.slackUserId })}, now() + interval '24 hours'
     FROM slack_connection WHERE "organizationId" = ${attrs.orgId} AND "slackTeamId" = ${attrs.slackTeamId} FOR KEY SHARE
-    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET cache_key = excluded.cache_key
     RETURNING cache_key
   `, "objects");
   return row?.cache_key;

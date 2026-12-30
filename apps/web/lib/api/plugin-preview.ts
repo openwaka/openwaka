@@ -45,7 +45,7 @@ async function manifest(files: FileMap, useStandard: boolean) {
   if (!result.success) throw new Error("Invalid plugin field: " + result.error.issues[0].path.join("."));
   const ignored = Object.keys(raw).filter(key => !Object.hasOwn(schema.shape, key));
   const { name, author, version, description, license } = result.data;
-  const displayName = "displayName" in result.data ? result.data.displayName : undefined;
+  const displayName = "displayName" in result.data && typeof result.data.displayName === "string" ? result.data.displayName : undefined;
   return { spec, raw, info: { name, author: author?.name, version, description, displayName, license, ignored } };
 }
 

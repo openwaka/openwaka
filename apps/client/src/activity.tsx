@@ -1,7 +1,8 @@
 import { batch, cleanup, effect, signal, Text, untracked, View, type JSX } from "nsh";
-import { Button } from "nsh/base";
+import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
+import { Button, toast } from "nsh-ui";
 
 import type { ConnectorService, DocRequestReply, DocRequests, Waiting, WaitingChange, WaitingItem } from "../../../packages/protocol/src/api";
 import { DOC_ACCESS_COPY, docAccessText, type DocRequestAnswer } from "../../../packages/protocol/src/doc-access-copy";
@@ -11,11 +12,11 @@ import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-pr
 import { momentText } from "./clock";
 import type { ConnectorsState } from "./connectors";
 import type { Jobs } from "./jobs";
-import { Act, Failed, lined, Listing, Nothing, PartIcon, Screen, Section, Skeleton, type PartIconName } from "./page-parts";
+import { Nothing, PartIcon, WaitingRows, type PartIconName } from "./page-parts";
 import { Logo } from "./services";
 import { api, get, language, me, openLink, teamPath, whileOpen } from "./session";
 import type { Tasks } from "./tasks";
-import { Mark, RIPPLE, TextButton, Trouble, wide, type Back } from "./ui";
+import { Blank, Card, Chip, dense, divided, Mark, Page, RIPPLE, SectionTitle, Trouble, wide, type Back } from "./ui";
 
 const REFRESH_MS = 30_000;
 /** How long the member can take back what they put away. */
@@ -31,8 +32,6 @@ export function createActivity() {
   /** The teammates who want to see a doc that the member may share. */
   const asks = signal<DocAsk[]>([]);
   const failed = signal(false);
-  /** What the member has just put away, until it is too late to take it back. */
-  const dismissed = signal<WaitingItem | null>(null);
   /** The row whose change did not work. */
   const trouble = signal<{ id: string; text: string } | null>(null);
   /** The request whose answer is on its way. */
@@ -56,24 +55,21 @@ export function createActivity() {
   const change = async (id: string, to: WaitingChange) =>
     (await teamPath("activity").then((path) => api(path, { method: "PATCH", body: { id, change: to } })).catch(() => null))?.ok ?? false;
 
-  /** Puts an item away for this member. The task or the question itself stays as it is. */
-  async function dismiss(item: WaitingItem) {
+  /** Puts an item away for this member, who can take it back for a while. The task or the question itself stays as it is. */
+  async function dismiss(item: WaitingItem, undo = true) {
     trouble.set(null);
     feed.update((current) => current && { ...current, waiting: current.waiting.filter(({ id }) => id !== item.id) });
     const done = await change(item.id, "dismiss");
     if (closed) return;
-    if (done) dismissed.set(item);
-    else {
+    if (!done) {
       trouble.set({ id: item.id, text: t("common.save_failed") });
       Haptics.notification("error");
     }
     await load();
-  }
-
-  async function undo() {
-    const item = dismissed();
-    dismissed.set(null);
-    if (item) await change(item.id, "undo");
+    if (!done || !undo) return;
+    const { action } = await toast(t("activity.dismissed", { title: item.title }), { action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
+    if (action !== "undo" || closed) return;
+    await change(item.id, "undo");
     await load();
   }
 
@@ -95,17 +91,12 @@ export function createActivity() {
     });
   }
 
-  effect(() => {
-    if (!dismissed()) return;
-    const timer = setTimeout(() => dismissed.set(null), UNDO_MS);
-    cleanup(() => clearTimeout(timer));
-  });
   whileOpen(REFRESH_MS, () => void load());
   cleanup(() => { closed = true; });
 
   /** How many things wait. */
   const count = () => (feed()?.waiting.length ?? 0) + asks().length;
-  return { feed, asks, failed, dismissed, trouble, deciding, count, load, dismiss, undo, seen, decide };
+  return { feed, asks, failed, trouble, deciding, count, load, dismiss, seen, decide };
 }
 
 export type Activity = ReturnType<typeof createActivity>;
@@ -148,7 +139,7 @@ export function ActivityPage(props: {
     if (!joined || mending?.service !== joined) return;
     const { item } = mending;
     mending = null;
-    untracked(() => void activity.dismiss(item));
+    untracked(() => void activity.dismiss(item, false));
   });
   async function mend(service: ConnectorService, item: WaitingItem) {
     mending = { service: service.service, item };
@@ -213,16 +204,16 @@ export function ActivityPage(props: {
     const appLost = () => APP_LOST.includes(item.run?.reason ?? "");
     return (
       <>
-        <Act look="plain" label={t("activity.dismiss")} about={item.title} onPress={() => void activity.dismiss(item)} />
+        <Plain label={t("activity.dismiss")} about={item.title} onPress={() => void activity.dismiss(item)} />
         <If
           when={expired()}
           else={
-            <If when={appLost()} else={<Act label={t(item.run?.status === "awaiting_continuation" ? "activity.answer" : "activity.open_task")} about={item.title} onPress={() => open(item)} />}>
-              <Act label={t("connectors.reconnect")} about={item.title} onPress={props.onChatApps} />
+            <If when={appLost()} else={<Chip label={t(item.run?.status === "awaiting_continuation" ? "activity.answer" : "activity.open_task")} about={item.title} onPress={() => open(item)} />}>
+              <Chip label={t("connectors.reconnect")} about={item.title} onPress={props.onChatApps} />
             </If>
           }
         >
-          {(gone) => <Act label={t("connectors.reconnect")} about={item.title} disabled={connectors.busy()} onPress={() => void mend(gone(), item)} />}
+          {(gone) => <Chip label={t("connectors.reconnect")} about={item.title} busy={connectors.busy() && connectors.open()?.service === gone().service} onPress={() => void mend(gone(), item)} />}
         </If>
       </>
     );
@@ -232,97 +223,92 @@ export function ActivityPage(props: {
   const copy = () => DOC_ACCESS_COPY[t("common.language") as Locale];
 
   return (
-    <Screen testID="activity" title={t("activity.title")} note={t("activity.about")} back={props.back}>
-      <If when={activity.dismissed()}>
-        {(item) => (
-          <View testID="dismissed" accessibilityLiveRegion="polite" class="mt-5 flex-row items-center gap-3 rounded-[12px] bg-muted px-4 py-2.5">
-            <Text class="shrink flex-1 text-sm leading-5 text-muted-foreground">{t("activity.dismissed", { title: item().title })}</Text>
-            <TextButton label={t("activity.undo")} onPress={() => void activity.undo()} />
-          </View>
-        )}
-      </If>
+    <Page testID="activity" title={t("activity.title")} note={t("activity.about")} back={props.back}>
       <If
         when={activity.feed()}
-        else={<View class="pt-8"><If when={activity.failed()} else={<Skeleton />}><Failed onRetry={() => void activity.load()} /></If></View>}
+        else={<View class="pt-8"><If when={activity.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void activity.load()} /></If></View>}
       >
-        <If when={activity.count()} else={<View class="pt-8"><Nothing title={t("activity.empty")} about={t("activity.empty_about")} /></View>}>
+        <If when={activity.count()} else={<Nothing title={t("activity.empty")} about={t("activity.empty_about")} />}>
           <If when={of("approval").length}>
-            <Section title={t("activity.approvals")}>
-              <Listing>
+            <SectionTitle text={t("activity.approvals")} />
+            <Card>
                 <Each of={of("approval")} key={(item) => item.id}>
                   {(item, index) => (
-                    <Item class={lined(index())} icon={sourceIcon(item())} title={item().title} about={place(item())} trouble={troubleOf(item().id)} onOpen={() => open(item())}>
-                      <Act look="solid" label={openText(item())} about={item().title} onPress={() => open(item())} />
+                    <Item class={divided(index())} icon={sourceIcon(item())} title={item().title} about={place(item())} trouble={troubleOf(item().id)} onOpen={() => open(item())}>
+                      <Chip solid label={openText(item())} about={item().title} onPress={() => open(item())} />
                     </Item>
                   )}
                 </Each>
-              </Listing>
-            </Section>
+              </Card>
           </If>
           <If when={of("question").length}>
-            <Section title={t("activity.questions")}>
-              <Listing>
+            <SectionTitle text={t("activity.questions")} />
+            <Card>
                 <Each of={of("question")} key={(item) => item.id}>
                   {(item, index) => (
-                    <Item class={lined(index())} icon={sourceIcon(item())} title={item().question ?? item().title} about={item().question ? item().title : place(item())} trouble={troubleOf(item().id)} onOpen={() => open(item())}>
-                      <Act look="solid" label={t("activity.answer")} about={item().title} onPress={() => open(item())} />
+                    <Item class={divided(index())} icon={sourceIcon(item())} title={item().question ?? item().title} about={item().question ? item().title : place(item())} trouble={troubleOf(item().id)} onOpen={() => open(item())}>
+                      <Chip solid label={t("activity.answer")} about={item().title} onPress={() => open(item())} />
                     </Item>
                   )}
                 </Each>
-              </Listing>
-            </Section>
+              </Card>
           </If>
           <If when={activity.asks().length}>
-            <Section title={t("activity.requests")}>
-              <Listing>
+            <SectionTitle text={t("activity.requests")} />
+            <Card>
                 <Each of={activity.asks()} key={askId}>
                   {(ask, index) => (
                     <Item
-                      class={lined(index())} icon={<PartIcon name="fileText" size={20} class="tint-foreground" />} title={ask().title} about={t("activity.wants", { name: ask().name ?? copy().someone })}
+                      class={divided(index())} icon={<PartIcon name="fileText" size={20} class="tint-foreground" />} title={ask().title} about={t("activity.wants", { name: ask().name ?? copy().someone })}
                       trouble={troubleOf(askId(ask()))} onOpen={() => openLink(`/p/${ask().docId}`)}
                     >
-                      <Act look="plain" label={copy().decline} about={ask().title} disabled={activity.deciding() !== null} onPress={() => void activity.decide(ask(), "decline")} />
-                      <Act look="solid" label={copy().allow} about={ask().title} disabled={activity.deciding() !== null} onPress={() => void activity.decide(ask(), "allow")} />
+                      <Plain label={copy().decline} about={ask().title} disabled={activity.deciding() !== null} onPress={() => void activity.decide(ask(), "decline")} />
+                      <Chip solid label={copy().allow} about={ask().title} disabled={activity.deciding() !== null} onPress={() => void activity.decide(ask(), "allow")} />
                     </Item>
                   )}
                 </Each>
-              </Listing>
-            </Section>
+              </Card>
           </If>
           <If when={of("run").length}>
-            <Section title={t("activity.unfinished")}>
-              <Listing>
+            <SectionTitle text={t("activity.unfinished")} />
+            <Card>
                 <Each of={of("run")} key={(item) => item.id}>
                   {(item, index) => (
                     <Item
-                      class={lined(index())} icon={<If when={serviceOf(item())} else={sourceIcon(item())}>{(service) => <Logo bare service={service().service} size={22} url={service().iconUrl} name={service().displayName} />}</If>}
+                      class={divided(index())} icon={<If when={serviceOf(item())} else={sourceIcon(item())}>{(service) => <Logo bare service={service().service} size={22} url={service().iconUrl} name={service().displayName} />}</If>}
                       title={item().title} about={whyText(item())} trouble={troubleOf(item().id)} onOpen={() => open(item())}
                     >
                       {unfinished(item())}
                     </Item>
                   )}
                 </Each>
-              </Listing>
-            </Section>
+              </Card>
           </If>
         </If>
       </If>
-    </Screen>
+    </Page>
   );
 }
+
+/** The answer of a row that changes the least. */
+const Plain = (props: { label: string; about: string; disabled?: boolean; onPress: () => void }) => (
+  <Button variant="ghost" size="sm" accessibilityLabel={`${props.label} ${props.about}`} disabled={props.disabled} onPress={() => props.onPress()} class={dense() ? "" : "h-11 rounded-[14px]"} labelClass={dense() ? "" : "text-[15px] font-semibold"}>
+    {props.label}
+  </Button>
+);
 
 /** One thing that waits: what it is about, why, and what the member can do. On a phone the buttons stand under it. */
 function Item(props: { icon: JSX.Element; title: string; about: string; trouble: string | null; class: string; onOpen: () => void; children: JSX.Element }) {
   return (
     <View testID="waiting" class={`${wide() ? "min-h-[69px] flex-row items-center gap-3 px-5" : "gap-3 px-4 py-3.5"} ${props.class}`}>
-      <Button accessibilityLabel={props.title} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-row gap-3.5 active:opacity-70 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "flex-1 items-center self-stretch py-2.5" : "items-start"}`}>
-        <View accessibilityElementsHidden class="h-10 w-10 items-center justify-center rounded-[10px] border border-border bg-white dark:bg-muted">{props.icon}</View>
+      <Press accessibilityLabel={props.title} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-row gap-3.5 active:opacity-70 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "flex-1 items-center self-stretch py-2.5" : "items-start"}`}>
+        <View accessibilityElementsHidden class="h-10 w-10 items-center justify-center rounded-lg border border-border bg-white dark:bg-muted">{props.icon}</View>
         <View class="shrink flex-1">
-          <Text class={`font-medium text-foreground ${wide() ? "text-sm leading-[21px]" : "text-base leading-[22px]"}`}>{props.title}</Text>
-          <Text class="text-[13px] leading-5 text-muted-foreground">{props.about}</Text>
-          <Trouble class="text-[13px] leading-5" text={props.trouble} />
+          <Text class={`text-foreground ${dense() ? "text-sm font-medium leading-[21px]" : "text-base font-semibold leading-[22px]"}`}>{props.title}</Text>
+          <Text class={dense() ? "text-[13px] leading-5 text-muted-foreground" : "text-sm leading-5 text-muted-foreground"}>{props.about}</Text>
+          <Trouble text={props.trouble} />
         </View>
-      </Button>
+      </Press>
       <View class={`flex-row gap-2 ${wide() ? "items-center" : "flex-wrap justify-end"}`}>{props.children}</View>
     </View>
   );

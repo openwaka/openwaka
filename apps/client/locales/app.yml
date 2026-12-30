@@ -798,6 +798,12 @@ when.on:
   pt-BR: "Semanal: %{days} às"
   de: "Jeden %{days} um"
 
+when.days:
+  en: "Days"
+  zh: "日期"
+  pt-BR: "Dias"
+  de: "Tage"
+
 when.hour:
   en: "Hour"
   zh: "小时"

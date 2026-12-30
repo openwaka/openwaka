@@ -110,10 +110,10 @@ test("lists the tasks that still run, with their state, time and place", async (
 test("filters by state, by words, and shows the finished ones on their own", async () => {
   const app = await show("tasks", team(DAYS).network);
   await app.waitFor("id:task-list");
-  await app.press("role:button[Paused 1]");
+  await app.press("role:radio[Paused 1]");
   expect(inside(app, "id:task-list")).toContain("Stock check");
   expect(app.count("id:task")).toBe(1);
-  await app.press("role:button[All 3]");
+  await app.press("role:radio[All 3]");
   await app.type("id:find", "ben");
   await app.waitUntil(() => app.count("id:task") === 1);
   expect(inside(app, "id:task-list")).toContain("Ad spend");
@@ -124,7 +124,7 @@ test("filters by state, by words, and shows the finished ones on their own", asy
   await app.press("text:Finished");
   await app.waitFor("text:Old launch");
   expect(app.count("id:task")).toBe(1);
-  expect(app.count("role:button[All 1]")).toBe(0);
+  expect(app.count("role:radio[All 1]")).toBe(0);
 });
 
 test("runs, pauses and ends a task, and says when the server refuses", async () => {
@@ -134,17 +134,21 @@ test("runs, pauses and ends a task, and says when the server refuses", async () 
   await app.waitUntil(() => server.calls.length === 1);
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Pause]");
-  await app.waitFor("role:button[Active 0]");
+  await app.waitFor("role:radio[Active 0]");
+  // The menu is on its way out.
+  await app.wait(300);
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Turn on again]");
-  await app.waitFor("role:button[Active 1]");
+  await app.waitFor("role:radio[Active 1]");
+  await app.wait(300);
   server.refuses = "channel_not_connected";
   await app.press("role:button[Run now Store sales]");
   await app.waitFor("text:Slack isn't connected to Waka any more. Connect it again in Chat apps.");
   server.refuses = null;
-  app.onDialog(() => "Delete");
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Delete]");
+  await app.waitFor("text:Delete “Store sales”?");
+  await app.press("role:button[Delete]");
   await app.waitFor("text:No scheduled tasks yet");
   expect(server.calls).toEqual([
     { call: "POST reminders/sales/run" }, { call: "PATCH sales", body: { status: "paused" } }, { call: "PATCH sales", body: { status: "active" } }, { call: "POST reminders/sales/run" }, { call: "DELETE sales" },
@@ -159,10 +163,14 @@ test("offers a teammate's task only what the member may do", async () => {
   await app.waitFor("role:menuitem[Pause]");
   expect(["Open", "Pause", "Run now", "Turn on again", "Change days or time", "Change where it goes", "Who can see it", "Delete"].filter((name) => app.count(`role:menuitem[${name}]`))).toEqual(["Open", "Pause"]);
   // Only its creator can turn it on again, so the app asks first.
-  app.onDialog(() => "Cancel");
   await app.press("role:menuitem[Pause]");
+  await app.press("role:button[Cancel]");
   await app.wait(200);
   expect(server.calls).toEqual([]);
+  await app.press("role:button[More Team digest]");
+  await app.press("role:menuitem[Pause]");
+  await app.press("role:button[Pause]");
+  await app.waitUntil(() => server.calls.length === 1);
 });
 
 test("changes the days and time, turns a task off, and moves it to a channel", async () => {
@@ -170,14 +178,14 @@ test("changes the days and time, turns a task off, and moves it to a channel", a
   const app = await show("tasks", server.network);
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Change days or time]");
-  await app.press("role:checkbox[Saturday]");
-  await app.press("role:checkbox[Sunday]");
+  await app.press("role:button[Saturday]");
+  await app.press("role:button[Sunday]");
   await app.press("role:button[Save, 8:30 AM]");
   await app.waitFor("text:Every weekday at 8:30 AM");
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Change days or time]");
   await app.press("role:button[Turn off]");
-  await app.waitFor("role:button[Paused 1]");
+  await app.waitFor("role:radio[Paused 1]");
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Change where it goes]");
   await app.press("role:button[#sales 7 people]");
@@ -195,7 +203,7 @@ test("lets the creator choose who sees a task, and read what it does before it u
   await app.waitFor("role:button[Save]");
   expect(app.enabled("role:button[Save]")).toBe(false);
   expect(app.count("id:check")).toBe(0);
-  await app.press("text:Only me");
+  await app.press("role:radio[Only me]");
   expect(app.value("id:check")).toBe("Do Store sales");
   await app.press("role:button[Save]");
   await app.waitUntil(() => server.calls.length === 1);
@@ -206,7 +214,7 @@ test("writes a new task", async () => {
   const server = team([]);
   const app = await show("tasks", server.network);
   await app.waitFor("text:No scheduled tasks yet");
-  await app.press("role:button[New task] >> nth=0");
+  await app.press("role:button[New task]");
   await app.waitFor("id:title");
   expect(app.enabled("role:button[Create task]")).toBe(false);
   await app.type("id:title", "Stock check");
@@ -260,14 +268,14 @@ test("shows a week with what ran and what will run", async () => {
   const server = team([past, hourly], { upcoming: [{ id: "sales", at: [at(1), at(2)] }, { id: "hourly", at: [10, 11, 12, 13, 14].map((hour) => at(1, hour, 0)) }] });
   const app = await show("tasks", server.network);
   await app.waitFor("id:task-list");
-  await app.press("role:button[Calendar]");
+  await app.press("role:radio[Calendar]");
   await app.waitFor("id:week");
   await app.waitFor("text:Dec 28 – Jan 3, 2027");
   expect(app.texts("id:slot")).toEqual(["8:30 AMStore sales", "8:30 AMStore sales", "5 runsQueue check", "8:30 AMStore sales"]);
   expect(app.enabled("role:button[This week]")).toBe(false);
   await app.press("role:button[Next week]");
   await app.waitFor("text:Jan 4 – Jan 10, 2027");
-  await app.press("role:button[List]");
+  await app.press("role:radio[List]");
   await app.waitFor("id:task-list");
 });
 

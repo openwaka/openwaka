@@ -1,5 +1,11 @@
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
+import { Toaster } from "nsh-ui";
+
+import "./assets/fonts/Inter-Bold.woff2";
+import "./assets/fonts/Inter-Medium.woff2";
+import "./assets/fonts/Inter-Regular.woff2";
+import "./assets/fonts/Inter-SemiBold.woff2";
 
 import { ActivityPage, createActivity } from "./src/activity";
 import { createChatApps } from "./src/chat-apps";
@@ -45,7 +51,7 @@ function Pages(props: { name: string }) {
 function Harness() {
   const name = signal<string | null>(null);
   void restoreSession().then(() => Storage.getItem("page")).then(name.set);
-  return <View class="flex-1 bg-background"><If when={name()}>{(page) => <Pages name={page()} />}</If></View>;
+  return <View class="flex-1 bg-background"><If when={name()}>{(page) => <Pages name={page()} />}</If><Toaster /></View>;
 }
 
 mount(() => <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} titleBar={{ style: "hidden", height: 44 }}>{Harness}</Window>);

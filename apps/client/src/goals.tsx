@@ -1,12 +1,12 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { Goal, GoalList } from "../../../packages/protocol/src/api";
 import { momentText } from "./clock";
-import { Badge, Failed, lined, Listing, Nothing, Screen, Skeleton, type Tone } from "./page-parts";
+import { Nothing, State, WaitingRows, type Tone } from "./page-parts";
 import { get, me, openLink, teamPath, whileOpen } from "./session";
-import { Icon, RIPPLE, wide, type Back } from "./ui";
+import { Blank, Card, dense, divided, Icon, Page, RIPPLE, type Back } from "./ui";
 
 const REFRESH_MS = 60_000;
 
@@ -40,33 +40,34 @@ export function GoalsPage(props: { back: Back | null; goals: Goals }) {
     goal.endedAt ? t("goals.ended", { when: momentText(goal.endedAt) }) : null,
   ].filter((text) => text !== null);
   const open = (goal: Goal) => openLink(`/goals/${goal.id}?${new URLSearchParams({ org: me()?.orgId ?? "" })}`);
+  const small = (color: string) => `${dense() ? "text-[13px]" : "text-sm"} leading-5 ${color}`;
   return (
-    <Screen testID="goals" title={t("goals.title")} back={props.back}>
-      <View class={wide() ? "pt-7" : "pt-4"}>
-        <If when={goals.list()} else={<If when={goals.failed()} else={<Skeleton />}><Failed onRetry={() => void goals.load()} /></If>}>
+    <Page testID="goals" title={t("goals.title")} back={props.back}>
+      <View class={dense() ? "pt-7" : "pt-4"}>
+        <If when={goals.list()} else={<If when={goals.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void goals.load()} /></If>}>
           {(list) => (
             <If when={list().length} else={<Nothing title={t("goals.empty")} about={t("goals.empty_about")} />}>
-              <Listing>
+              <Card>
                 <Each of={list()} key={(goal) => goal.id}>
                   {(goal, index) => (
-                    <Button testID="goal" onPress={() => open(goal())} android={RIPPLE} class={`min-h-[73px] flex-row items-center gap-3.5 px-5 py-3 hover:bg-muted/50 active:bg-muted focus-visible:ring-2 focus-visible:ring-link ${lined(index())}`}>
+                    <Press testID="goal" onPress={() => open(goal())} android={RIPPLE} class={`min-h-[73px] flex-row items-center gap-3.5 px-5 py-3 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link ${divided(index())}`}>
                       <View class="shrink flex-1 gap-[5px]">
-                        <Text class={`font-medium text-foreground ${wide() ? "text-sm leading-[21px]" : "text-base leading-[22px]"}`}>{goal().title}</Text>
+                        <Text class={`text-foreground ${dense() ? "text-sm font-medium leading-[21px]" : "text-base font-semibold leading-[22px]"}`}>{goal().title}</Text>
                         <View class="flex-row flex-wrap items-center gap-x-2.5 gap-y-1">
-                          <Badge text={t(goal().state === "waiting" && !goal().mine ? "goals.waiting_other" : `goals.${goal().state}`)} tone={TONES[goal().state]} />
-                          <Each of={about(goal())}>{(text) => <Text class="text-[13px] leading-5 text-muted-foreground">{text()}</Text>}</Each>
+                          <State text={t(goal().state === "waiting" && !goal().mine ? "goals.waiting_other" : `goals.${goal().state}`)} tone={TONES[goal().state]} />
+                          <Each of={about(goal())}>{(text) => <Text class={small("text-muted-foreground")}>{text()}</Text>}</Each>
                         </View>
-                        <If when={goal().state === "waiting" && goal().waitingFor}><Text class="text-[13px] leading-5 text-foreground">{goal().waitingFor}</Text></If>
+                        <If when={goal().state === "waiting" && goal().waitingFor}><Text class={small("text-foreground")}>{goal().waitingFor}</Text></If>
                       </View>
                       <Icon name="chevronRight" size={16} class="tint-muted-foreground" />
-                    </Button>
+                    </Press>
                   )}
                 </Each>
-              </Listing>
+              </Card>
             </If>
           )}
         </If>
       </View>
-    </Screen>
+    </Page>
   );
 }

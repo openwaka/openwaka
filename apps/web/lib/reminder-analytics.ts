@@ -4,6 +4,7 @@ import { cancelReminder, editReminder, effectiveContextMode, scheduleFromColumns
 import { assertLockedReminderUpdateAllowed, type ReminderActor } from "@waka/db/reminder-management";
 import { captureProductEvent } from "./analytics/product-server";
 import { captureQuiet, closeQuestion } from "./quiet-tasks";
+import { clearFailureNoticeState, clearKeepSnooze } from "./task-summaries";
 import { endsConsents } from "../agent/lib/scheduled-consent";
 import { clearTaskConsents, readTaskConsents, type TaskConsent } from "../agent/lib/scheduled-consent-store";
 
@@ -55,6 +56,10 @@ export async function editTrackedReminder(
     captureQuiet(after, channel, patch.status === "paused" ? "paused" : "kept", changes.some(change => change !== "status") ? "edit" : source === "web" ? "console" : "chat");
   }
   if (changes.length) {
+    await clearFailureNoticeState(id).catch(() => {});
+    if (changes.some((change) => change !== "status") || (before.status === "paused" && patch.status === "active")) {
+      await clearKeepSnooze(id).catch(() => {});
+    }
     const action = before.status !== after.status && patch.status === "paused" ? "pause"
       : before.status === "paused" && patch.status === "active" ? "resume" : "update";
     captureProductEvent("waka_scheduled_task_changed", { userId: actor.userId, orgId: actor.organizationId, source, at: after.updatedAt }, {

@@ -40,6 +40,7 @@ export {
   boundRow,
 } from "./message-parts";
 export {
+  pauseDepartedCreatorReminders,
   pollDueReminders,
   resolveScheduledTarget,
   recentRunOutcomes,
@@ -47,7 +48,7 @@ export {
   scheduledTriggerParts,
   startScheduledTurn,
 } from "./reminder-run";
-export type { RecentRunOutcome, ScheduledRunJob } from "./reminder-run";
+export type { DepartedCreatorPausedTask, RecentRunOutcome, ScheduledRunJob } from "./reminder-run";
 export { copyMemberFiles, mergeMember } from "./member-merge";
 export { databaseSecret } from "./deployment-secret";
 export { openChannelSecret, sealChannelSecret } from "./channel-secret";
@@ -95,7 +96,7 @@ export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, asyncChargeId, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
+  CHARGE_ROW_ID_PREFIX, TASK_SUMMARY_CHARGE_CHANNEL, UNATTRIBUTED_CHARGE_CHANNEL, asyncChargeId, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
   webThreadId,
 } from "./chat";
 export type { ChatType } from "./chat";
@@ -254,6 +255,11 @@ export {
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,
   QUIET_TASK_PREFIX,
+  TASK_SUMMARY_STATE_PREFIX,
+  TASK_SUMMARY_OPT_OUT_PREFIX,
+  TASK_SUMMARY_FAIL_PREFIX,
+  TASK_SUMMARY_KEEP_PREFIX,
+  TASK_SUMMARY_LEFT_NOTICE_PREFIX,
   RUN_NOTICE_PREFIX,
   DOC_OPENED_PREFIX,
   DOC_REQUEST_PREFIX,

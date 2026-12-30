@@ -247,6 +247,20 @@ async function prepareReminderOccurrence(input: {
     return { outcome: "skipped", reason: !paused ? null : !resolved.ok && resolved.reason === "web_member_unavailable"
       ? "web_member_unavailable" : "slack_member_unavailable" };
   }
+  if (!resolved.ok && reminder.capMicros === null && reminder.executionMode === "turn" && reminder.createdByUserId !== null) {
+    const stillMember = await db.query.member.findFirst({
+      where: { organizationId: reminder.organizationId, userId: reminder.createdByUserId },
+      columns: { id: true },
+    });
+    if (!stillMember) {
+      const paused = await db.update(tables.reminder)
+        .set({ status: "paused", nextRunAt: null, scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1` })
+        .where(and(eq(tables.reminder.id, reminder.id), eq(tables.reminder.status, "active")))
+        .returning({ id: tables.reminder.id });
+      await skipPendingOccurrence(occurrence.id);
+      return { outcome: "skipped", reason: paused.length > 0 ? "creator_left" : null };
+    }
+  }
   if (!resolved.ok || !input.dispatch) {
     const reason = !resolved.ok ? resolved.reason : "scheduled_runner_unavailable";
     const owned = await failPendingOccurrence(occurrence.id, reason);
@@ -464,6 +478,40 @@ async function noteOccurrenceStartFailed(occurrenceId: string, reason: string): 
     return true;
   });
   return updated.owned && updated.value;
+}
+
+export type DepartedCreatorPausedTask = {
+  id: string;
+  organizationId: string;
+  visibility: "personal" | "org";
+  title: string;
+  scheduleVersion: number;
+};
+
+/**
+ * Pause active ordinary turn reminders whose creator is no longer a member of the organization.
+ * Goals handle departure via their own board/access flow; installation-owned tasks (createdByUserId IS NULL) are left alone.
+ */
+export async function pauseDepartedCreatorReminders(limit = 50): Promise<DepartedCreatorPausedTask[]> {
+  const rows = await db.execute<DepartedCreatorPausedTask>(sql`
+    UPDATE reminder r
+    SET status = 'paused', "nextRunAt" = NULL, "scheduleVersion" = r."scheduleVersion" + 1, "updatedAt" = now()
+    WHERE r.id IN (
+      SELECT r2.id FROM reminder r2
+      WHERE r2.status = 'active'
+        AND r2."executionMode" = 'turn'
+        AND r2."capMicros" IS NULL
+        AND r2."createdByUserId" IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM member m
+          WHERE m."organizationId" = r2."organizationId" AND m."userId" = r2."createdByUserId"
+        )
+      ORDER BY r2."createdAt" ASC
+      LIMIT ${limit}
+    )
+    RETURNING r.id, r."organizationId", r.visibility, r.title, r."scheduleVersion"
+  `, "objects");
+  return rows;
 }
 
 /**

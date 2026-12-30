@@ -22,7 +22,7 @@ import { SignedInDevices } from "@/components/signed-in-devices";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { squareCanvas } from "@/lib/avatar-canvas";
 import { AVATAR_ACCEPT, AVATAR_INPUT_MAX_BYTES, AVATAR_REQUEST_MAX_BYTES, AVATAR_SIZE } from "@/lib/avatar-upload";
-import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
+import { SettingRow, SettingsSection, settingsPanel, SwitchRow } from "@/components/settings-panel";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -113,7 +113,42 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [summaryEnabled, setSummaryEnabled] = useState<boolean | null>(null);
+  const [savingSummary, setSavingSummary] = useState(false);
   const loaded = !isPending && Boolean(user);
+
+  useEffect(() => {
+    if (!loaded) return;
+    let active = true;
+    fetch("/api/me/task-summary", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() as Promise<{ enabled: boolean }> : null))
+      .then((data) => {
+        if (active && data && typeof data.enabled === "boolean") setSummaryEnabled(data.enabled);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [loaded]);
+
+  async function onToggleTaskSummary(next: boolean) {
+    if (savingSummary) return;
+    const previous = summaryEnabled;
+    setSummaryEnabled(next);
+    setSavingSummary(true);
+    try {
+      const res = await fetch("/api/me/task-summary", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (!res.ok) throw new Error("request_failed");
+      toast.success(t(next ? "accountTaskSummaryEnabled" : "accountTaskSummaryDisabled"));
+    } catch {
+      setSummaryEnabled(previous);
+      toast.error(t("accountTaskSummaryError"));
+    } finally {
+      setSavingSummary(false);
+    }
+  }
 
   // The link to this section opens the page before the section is there to scroll to. The lists above it load later and
   // push it down, so the page stays with it until the person does something.
@@ -388,6 +423,15 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
               </Button>
             ) : null}
           </SettingRow>
+          <div id="task-summaries">
+            <SwitchRow
+              label={t("accountTaskSummary")}
+              hint={t("accountTaskSummaryHint")}
+              checked={summaryEnabled ?? true}
+              disabled={summaryEnabled === null || savingSummary}
+              onChange={(next) => void onToggleTaskSummary(next)}
+            />
+          </div>
         </div>
       </Section>
 

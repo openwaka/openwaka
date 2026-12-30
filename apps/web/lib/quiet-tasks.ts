@@ -62,7 +62,7 @@ async function recentRuns(reminderId: string, limit: number): Promise<Run[]> {
   return occurrences.flatMap(({ message, ...occurrence }) => {
     const rows = (message?.turnRows ?? []).map(row => ({ ...row, parts: readParts(row.parts) }));
     const { status } = runOf(occurrence, rows.length ? summarizeTurn(rows) : null);
-    if (status === "failed") return [];
+    if (status === "failed" || status === "running" || status === "pending" || status === "unknown") return [];
     const sent = rows.flatMap(row => row.parts).find(part => isToolPart(part) && toolNameOf(part) === POST_MESSAGE_TOOL && part.state === "output-available");
     return [{
       slot: occurrence.scheduledAt, status, usedTool: scheduledTriggerOf(rows[0]?.parts ?? [])?.usedTool === true,
@@ -154,8 +154,11 @@ export async function claimQuestion({ id, createdByUserId, timeZone }: Reminder,
   });
 }
 
-export async function openQuestion(id: string) {
-  await db.update(cache).set({ expiresAt: null }).where(question(id));
+/** Records a confirmed delivered unread notice so the 7-day weekly-pace countdown starts from `now`. */
+export async function openDeliveredQuestion(id: string, now: Date) {
+  const row = { value: now.toISOString(), expiresAt: null, updatedAt: now };
+  await db.insert(cache).values({ keyPrefix: QUIET_TASK_PREFIX, cacheKey: id, ...row })
+    .onConflictDoUpdate({ target, set: row });
 }
 
 /** Ends an open question. False when it already was, or when the open one is not the one asked at `askedAt`. */

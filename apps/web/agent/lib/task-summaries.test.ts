@@ -1,0 +1,539 @@
+import {
+  CHARGE_ROW_ID_PREFIX,
+  createReminder,
+  db,
+  deleteOrganizationDatabaseRecords,
+  deleteUserDatabaseRecords,
+  ensureChat,
+  grantManualCredits,
+  QUIET_TASK_PREFIX,
+  scheduleFromColumns,
+  tables,
+  TASK_SUMMARY_CHARGE_CHANNEL,
+  TASK_SUMMARY_FAIL_PREFIX,
+  TASK_SUMMARY_KEEP_PREFIX,
+  TASK_SUMMARY_OPT_OUT_PREFIX,
+  TASK_SUMMARY_STATE_PREFIX,
+  webThreadId,
+} from "@waka/db";
+import type { Schedule } from "@waka/db/reminder-schedule";
+import { eq } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test, type TestContext } from "node:test";
+
+import { readUsageBreakdown, readWorkSummary } from "../../lib/api/billing-usage";
+import {
+  fallbackRecommendation,
+  type SummaryModelCaller,
+} from "./task-summary-ai";
+import {
+  claimSummaryCheckSlot,
+  HIGH_SPEND_WEEKLY_MICROS,
+  isDeterministicFailure,
+  isSummaryOptedOut,
+  readFailureNoticeState,
+  readReminderWindowSpends,
+  setSummaryOptOut,
+  staggerWeekday,
+  weeklySuggestionFor,
+} from "../../lib/task-summaries";
+import { finishScheduledRun, recordToolUse, scheduledDeliveryParts } from "./scheduled-result";
+import { dispatchDueReminders } from "./scheduled-run";
+import { slackWorkspace } from "./slack-room-fixture";
+import {
+  answerSummaryAction,
+  runScheduledTaskSummaries,
+  SUMMARY_ACTIONS,
+} from "./task-summaries";
+import { loadWebChannel } from "./web-channel-fixture";
+
+after(() => db.$client.end());
+
+const DAY = 86_400_000;
+const DAILY_9AM: Schedule = { kind: "weekly", minuteOfDay: 9 * 60, weekdays: [1, 2, 3, 4, 5, 6, 7] };
+
+type PostedSlack = { channel: string; text: string; blocks?: Record<string, unknown>[] };
+
+function mockSlackPosts(t: TestContext, opts: { refuse?: boolean; emoji?: Map<string, string[]> } = {}) {
+  const posts: PostedSlack[] = [];
+  const state = { refuse: opts.refuse ?? false, emoji: opts.emoji ?? new Map<string, string[]>() };
+  const { fetch } = globalThis;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const raw = String(init?.body ?? "");
+    const body = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
+    if (url.pathname.endsWith("/conversations.open")) return Response.json({ ok: true, channel: { id: "DCREATOR" } });
+    if (url.pathname.endsWith("/chat.postMessage")) {
+      if (state.refuse) return Response.json({ ok: false, error: "channel_not_found" });
+      posts.push({
+        channel: String(body.channel),
+        text: String(body.text ?? ""),
+        blocks: typeof body.blocks === "string" ? JSON.parse(body.blocks) : body.blocks,
+      });
+      return Response.json({ ok: true, channel: "DCREATOR", ts: "1.1" });
+    }
+    if (url.pathname.endsWith("/reactions.get")) {
+      return Response.json({ ok: true, message: { reactions: [{ name: "eyes", users: state.emoji.get(String(body.timestamp)) ?? ["UBOT"] }] } });
+    }
+    return fetch(input, init);
+  });
+  return { posts, state };
+}
+
+async function seedOccurrence(input: {
+  reminderId: string;
+  organizationId: string;
+  chatId: string;
+  userId: string;
+  scheduledAt: Date;
+  status: "delivered" | "completed" | "failed";
+  error?: string | null;
+  usedTool?: boolean;
+  costMicrosUsd?: number;
+}) {
+  const turnId = randomUUID();
+  const segmentId = randomUUID();
+  const occId = randomUUID();
+  await db.insert(tables.message).values({
+    id: turnId,
+    turnId,
+    organizationId: input.organizationId,
+    chatId: input.chatId,
+    role: "user",
+    parts: [{
+      type: "data-scheduled-trigger",
+      data: {
+        reminderId: input.reminderId,
+        title: "Test task",
+        instruction: "Run check",
+        scheduledAt: input.scheduledAt.toISOString(),
+        timeZone: "UTC",
+        ...(input.usedTool ? { usedTool: true } : {}),
+      },
+    }],
+    createdByUserId: input.userId,
+    createdAt: input.scheduledAt,
+  });
+  const ts = `${Math.floor(input.scheduledAt.getTime() / 1000)}.000100`;
+  await db.insert(tables.message).values({
+    id: segmentId,
+    turnId,
+    organizationId: input.organizationId,
+    chatId: input.chatId,
+    role: "assistant",
+    status: input.status === "failed" ? "failed" : "done",
+    error: input.status === "failed" ? (input.error ?? "model_error") : null,
+    parts: input.status === "delivered" ? scheduledDeliveryParts(ts, "Report ready", []) : [],
+    createdAt: input.scheduledAt,
+    finishedAt: input.scheduledAt,
+  });
+  await db.insert(tables.reminderOccurrence).values({
+    id: occId,
+    reminderId: input.reminderId,
+    trigger: "schedule",
+    status: "executed",
+    scheduledAt: input.scheduledAt,
+    executedAt: input.scheduledAt,
+    messageId: turnId,
+    createdAt: input.scheduledAt,
+  });
+  if (input.costMicrosUsd && input.costMicrosUsd > 0) {
+    const anchorId = CHARGE_ROW_ID_PREFIX + turnId;
+    await db.insert(tables.message).values({
+      id: anchorId,
+      turnId: anchorId,
+      organizationId: input.organizationId,
+      chatId: input.chatId,
+      role: "user",
+      parts: [],
+      createdByUserId: input.userId,
+      createdAt: input.scheduledAt,
+    });
+    await db.insert(tables.message).values({
+      id: CHARGE_ROW_ID_PREFIX + randomUUID(),
+      turnId: anchorId,
+      organizationId: input.organizationId,
+      chatId: input.chatId,
+      role: "assistant",
+      status: "done",
+      parts: [],
+      costMicrosUsd: input.costMicrosUsd,
+      createdAt: input.scheduledAt,
+      finishedAt: input.scheduledAt,
+    });
+  }
+}
+
+test("deterministic failure classifier allows target/permission errors and excludes credits and transient outages", () => {
+  assert.equal(isDeterministicFailure("slack_channel_unavailable"), true);
+  assert.equal(isDeterministicFailure("slack_send_failed is_archived"), true);
+  assert.equal(isDeterministicFailure("slack_send_failed thread_deleted"), true);
+  assert.equal(isDeterministicFailure("telegram_not_linked"), true);
+  assert.equal(isDeterministicFailure("approval_required"), true);
+
+  assert.equal(isDeterministicFailure("credits_exhausted"), false);
+  assert.equal(isDeterministicFailure("low_balance_busy"), false);
+  assert.equal(isDeterministicFailure("slack_unavailable"), false);
+  assert.equal(isDeterministicFailure("model_error"), false);
+  assert.equal(isDeterministicFailure("slack_send_failed http=502"), false);
+  assert.equal(isDeterministicFailure(null), false);
+});
+
+test("first-week stagger spreads across Mon–Fri after 09:00 local time and enforces 7-day cadence", async (t) => {
+  const { orgId, userId } = await slackWorkspace(t);
+  const targetDay = staggerWeekday(orgId, userId);
+  assert.ok(targetDay >= 1 && targetDay <= 5);
+
+  // Pick a Monday (2026-10-05 is Monday, ISO weekday 1).
+  const dayDate = (isoWeekday: number, hour: number) =>
+    new Date(Date.UTC(2026, 9, 4 + isoWeekday, hour, 0, 0));
+
+  // Wrong hour (08:00) on target weekday is rejected.
+  assert.equal(await claimSummaryCheckSlot(orgId, userId, "UTC", dayDate(targetDay, 8)), false);
+  // Wrong weekday (Saturday = 6) at 10:00 is rejected.
+  assert.equal(await claimSummaryCheckSlot(orgId, userId, "UTC", dayDate(6, 10)), false);
+  // Target weekday at 09:00 succeeds once, and concurrent/same-week retries fail.
+  const first = dayDate(targetDay, 9);
+  const claims = await Promise.all([
+    claimSummaryCheckSlot(orgId, userId, "UTC", first),
+    claimSummaryCheckSlot(orgId, userId, "UTC", first),
+  ]);
+  assert.deepEqual(claims.toSorted(), [false, true]);
+  assert.equal(await claimSummaryCheckSlot(orgId, userId, "UTC", new Date(first.getTime() + 6 * DAY)), false);
+  assert.equal(await claimSummaryCheckSlot(orgId, userId, "UTC", new Date(first.getTime() + 7 * DAY)), true);
+});
+
+test("healthy recurring tasks trigger zero AI calls and zero notifications", async (t) => {
+  const { orgId, userId, memberId } = await slackWorkspace(t);
+  const { posts } = mockSlackPosts(t);
+  const chat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: "CROOM", threadRootId: memberId, chatType: "group" });
+  const created = new Date("2026-09-01T00:00:00Z");
+  const task = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Healthy check", instruction: "Check status", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+  // Silent completed checks (monitors with nothing to report) are healthy.
+  for (let d = 1; d <= 6; d++) {
+    await seedOccurrence({ reminderId: task.id, organizationId: orgId, chatId: chat.id, userId, scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "completed" });
+  }
+  let modelCalls = 0;
+  const res = await runScheduledTaskSummaries({
+    now: new Date("2026-09-08T10:00:00Z"),
+    force: true,
+    scope: { organizationId: orgId, userId },
+    callModel: async () => { modelCalls++; throw new Error("should not be called"); },
+  });
+  assert.deepEqual(res, { departedPaused: 0, autoPausedFailing: 0, digestsSent: 0, aiCalls: 0 });
+  assert.equal(modelCalls, 0);
+  assert.equal(posts.length, 0);
+});
+
+test("bundled digest combines failing, unread, and high-spend tasks; bills team under task_summary; supports real weekly edit, pause, and 90d keep", async (t) => {
+  const { orgId, userId, memberId } = await slackWorkspace(t);
+  process.env.WAKA_BILLING = "1";
+  await grantManualCredits(orgId, BigInt(5_000_000));
+  const { posts } = mockSlackPosts(t);
+  const chat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: "CROOM", threadRootId: memberId, chatType: "group" });
+  const created = new Date("2026-09-01T00:00:00Z");
+
+  const failingTask = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Broken sync", instruction: "Post to archived channel", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+  const expensiveTask = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Heavy research", instruction: "Deep market scan", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+  const healthyTask = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Silent monitor", instruction: "Alert only on outage", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+
+  // 5 consecutive deterministic failures on failingTask.
+  for (let d = 2; d <= 6; d++) {
+    await seedOccurrence({
+      reminderId: failingTask.id, organizationId: orgId, chatId: chat.id, userId,
+      scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "failed", error: "slack_channel_unavailable",
+    });
+  }
+  // High spend inside the 7-day window ($1.50 = 1_500_000 micros > HIGH_SPEND_WEEKLY_MICROS) + old spend outside window ($10).
+  await seedOccurrence({
+    reminderId: expensiveTask.id, organizationId: orgId, chatId: chat.id, userId,
+    scheduledAt: new Date("2026-08-20T09:00:00Z"), status: "completed", costMicrosUsd: 10_000_000,
+  });
+  await seedOccurrence({
+    reminderId: expensiveTask.id, organizationId: orgId, chatId: chat.id, userId,
+    scheduledAt: new Date("2026-09-06T09:00:00Z"), status: "completed", costMicrosUsd: Number(HIGH_SPEND_WEEKLY_MICROS) + 250_000,
+  });
+  await seedOccurrence({
+    reminderId: healthyTask.id, organizationId: orgId, chatId: chat.id, userId,
+    scheduledAt: new Date("2026-09-06T09:00:00Z"), status: "completed",
+  });
+
+  const now = new Date("2026-09-08T10:00:00Z");
+  const windowSpends = await readReminderWindowSpends(orgId, [expensiveTask.id], new Date(now.getTime() - 7 * DAY), now);
+  assert.equal(windowSpends.get(expensiveTask.id), HIGH_SPEND_WEEKLY_MICROS + BigInt(250_000), "excludes spend outside 7-day window");
+
+  let capturedPrompt = "";
+  const callModel: SummaryModelCaller = async ({ prompt }) => {
+    capturedPrompt = prompt;
+    return {
+      text: JSON.stringify({
+        recommendations: {
+          [failingTask.id]: "Reconnect or pick an active channel, or pause it.",
+          [expensiveTask.id]: "Switch to weekly Monday 09:00 to cut credit spend.",
+        },
+      }),
+      finishReason: "stop",
+      costMicrosUsd: 5_000,
+      modelId: "test-fast-model",
+      inputTokens: 400,
+      outputTokens: 60,
+      cachedInputTokens: 0,
+    };
+  };
+
+  const res = await runScheduledTaskSummaries({ now, force: true, scope: { organizationId: orgId, userId }, callModel });
+  assert.deepEqual(res, { departedPaused: 0, autoPausedFailing: 0, digestsSent: 1, aiCalls: 1 });
+  assert.equal(posts.length, 1, "one bundled Slack DM for all flagged tasks");
+  assert.match(capturedPrompt, /Broken sync/);
+  assert.match(capturedPrompt, /Heavy research/);
+  assert.doesNotMatch(capturedPrompt, /Silent monitor/);
+  assert.match(posts[0]!.text, /Reconnect or pick an active channel/);
+  assert.match(posts[0]!.text, /Switch to weekly Monday 09:00/);
+
+  // Verify billing attribution on Usage page: appears under task_summary, does not inflate work requests.
+  const actor = { organizationId: orgId, userId, role: "admin" };
+  const usage = await readUsageBreakdown(actor, "30d", null);
+  const summaryChannel = usage.byChannel.find((row) => row.channel === "task_summary");
+  assert.equal(summaryChannel?.totalMicros, "5000");
+  assert.ok(usage.recentActivity.some((row) => row.kind === "summary" && row.totalMicros === "5000"));
+  const work = await readWorkSummary(orgId);
+  assert.equal(work, null, "task_summary charge does not inflate user requests");
+
+  // Verify Slack buttons: creator-only, real weekly schedule edit (not passOver), pause, and 90-day keep.
+  const blocks = posts[0]!.blocks!;
+  const expensiveActions = blocks.find((b) => b.block_id === `summary_actions:${expensiveTask.id}`) as { elements: { action_id: string; value: string }[] };
+  const failingActions = blocks.find((b) => b.block_id === `summary_actions:${failingTask.id}`) as { elements: { action_id: string; value: string }[] };
+  const weeklyBtn = expensiveActions.elements.find((e) => e.action_id === SUMMARY_ACTIONS.weekly)!;
+  const pauseBtn = failingActions.elements.find((e) => e.action_id === SUMMARY_ACTIONS.pause)!;
+
+  // Non-creator cannot click.
+  assert.equal(await answerSummaryAction({ orgId, userId: randomUUID() }, SUMMARY_ACTIONS.weekly, weeklyBtn.value, blocks), null);
+
+  // Clicking "Switch to Mon 09:00" performs a real schedule edit and keeps failingTask's buttons intact.
+  const weeklyRes = await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.weekly, weeklyBtn.value, blocks);
+  assert.ok(weeklyRes?.card);
+  const reloadedExpensive = (await db.query.reminder.findFirst({ where: { id: expensiveTask.id } }))!;
+  assert.deepEqual(scheduleFromColumns(reloadedExpensive), { kind: "weekly", weekdays: [1], minuteOfDay: 540 });
+  assert.ok(weeklyRes.card.blocks.some((b) => b.block_id === `summary_actions:${failingTask.id}`), "other task's buttons stay interactive");
+
+  // Clicking "Pause" pauses failingTask.
+  const pauseRes = await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.pause, pauseBtn.value, weeklyRes.card.blocks);
+  assert.ok(pauseRes?.card);
+  assert.equal((await db.query.reminder.findFirst({ where: { id: failingTask.id } }))!.status, "paused");
+
+  // Clicking "Keep (90d)" sets 90-day snooze so next summary skips it.
+  const keepBtn = expensiveActions.elements.find((e) => e.action_id === SUMMARY_ACTIONS.keep)!;
+  const keepRes = await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.keep, keepBtn.value, blocks);
+  assert.ok(keepRes?.card);
+  const keepRow = await db.query.chatStateCache.findFirst({ where: { keyPrefix: TASK_SUMMARY_KEEP_PREFIX, cacheKey: expensiveTask.id } });
+  assert.ok(keepRow?.expiresAt && keepRow.expiresAt.getTime() > Date.now() + 80 * DAY);
+});
+
+test("empty team credits or AI errors fall back to deterministic recommendations and still deliver the summary", async (t) => {
+  const { orgId, userId, memberId } = await slackWorkspace(t);
+  process.env.WAKA_BILLING = "1";
+  // Zero balance!
+  const { posts } = mockSlackPosts(t);
+  const chat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: "CROOM", threadRootId: memberId, chatType: "group" });
+  const created = new Date("2026-09-01T00:00:00Z");
+  const task = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Broken report", instruction: "Send weekly update", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+  for (let d = 2; d <= 6; d++) {
+    await seedOccurrence({
+      reminderId: task.id, organizationId: orgId, chatId: chat.id, userId,
+      scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "failed", error: "slack_channel_unavailable",
+    });
+  }
+  let modelCalls = 0;
+  const res = await runScheduledTaskSummaries({
+    now: new Date("2026-09-08T10:00:00Z"),
+    force: true,
+    scope: { organizationId: orgId, userId },
+    callModel: async () => { modelCalls++; throw new Error("should not call model when out of credits"); },
+  });
+  assert.deepEqual(res, { departedPaused: 0, autoPausedFailing: 0, digestsSent: 1, aiCalls: 0 });
+  assert.equal(modelCalls, 0);
+  assert.equal(posts.length, 1);
+  assert.match(posts[0]!.text, /Check the broken channel or app connection/);
+
+  // Verify fallbackRecommendation helper in zh too.
+  assert.match(
+    fallbackRecommendation({
+      id: task.id, title: task.title, instruction: task.instruction, flags: ["failing"],
+      windowRuns: 5, deliveredRuns: 0, failedRuns: 5, deterministicFailStreak: 5,
+      latestFailureReason: "slack_channel_unavailable", spendMicros: BigInt(0), weeklyLabel: null,
+    }, "zh"),
+    /检查目标频道/,
+  );
+});
+
+test("deterministic failure auto-pause requires 5 consecutive deterministic failures and 2 delivered notices over 14 days, and excludes credits_exhausted", async (t) => {
+  const { orgId, userId, memberId } = await slackWorkspace(t);
+  const { posts, state } = mockSlackPosts(t);
+  const chat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: "CROOM", threadRootId: memberId, chatType: "group" });
+  const created = new Date("2026-09-01T00:00:00Z");
+
+  const broken = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Archived target", instruction: "Post report", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+  const outOfCredits = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Credit blocked", instruction: "Post report", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+  await db.update(tables.reminder).set({ updatedAt: created }).where(eq(tables.reminder.id, broken.id));
+  for (let d = 2; d <= 6; d++) {
+    await seedOccurrence({
+      reminderId: broken.id, organizationId: orgId, chatId: chat.id, userId,
+      scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "failed", error: "slack_send_failed is_archived",
+    });
+    await seedOccurrence({
+      reminderId: outOfCredits.id, organizationId: orgId, chatId: chat.id, userId,
+      scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "failed", error: "credits_exhausted",
+    });
+  }
+
+  const fakeModel: SummaryModelCaller = async () => ({
+    text: JSON.stringify({ recommendations: { [broken.id]: "Fix the archived channel or pause." } }),
+    finishReason: "stop", costMicrosUsd: 0, modelId: "fast", inputTokens: 10, outputTokens: 10, cachedInputTokens: 0,
+  });
+
+  // Delivery failure does NOT record a warning notice.
+  state.refuse = true;
+  await runScheduledTaskSummaries({ now: new Date("2026-09-07T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });
+  assert.equal(await readFailureNoticeState(broken.id, new Date("2026-09-07T10:00:00Z")), null);
+
+  // Notice #1 delivered on Day 8.
+  state.refuse = false;
+  await runScheduledTaskSummaries({ now: new Date("2026-09-08T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });
+  assert.equal((await readFailureNoticeState(broken.id, new Date("2026-09-08T10:00:00Z")))?.notices.length, 1);
+  assert.doesNotMatch(posts[0]!.text, /Credit blocked/, "credits_exhausted is excluded");
+
+  // Notice #2 delivered on Day 15 (only 7 days elapsed — not auto-paused yet).
+  await runScheduledTaskSummaries({ now: new Date("2026-09-15T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });
+  assert.equal((await readFailureNoticeState(broken.id, new Date("2026-09-15T10:00:00Z")))?.notices.length, 2);
+  assert.equal((await db.query.reminder.findFirst({ where: { id: broken.id } }))!.status, "active");
+
+  // Day 22 (14 days after Notice #1 + 2 delivered notices) → auto-paused!
+  const pauseRes = await runScheduledTaskSummaries({ now: new Date("2026-09-22T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });
+  assert.equal(pauseRes.autoPausedFailing, 1);
+  assert.equal((await db.query.reminder.findFirst({ where: { id: broken.id } }))!.status, "paused");
+  assert.equal((await db.query.reminder.findFirst({ where: { id: outOfCredits.id } }))!.status, "active");
+  assert.match(posts.at(-1)!.text, /was paused automatically after repeated failures/);
+});
+
+test("creator leaving pauses personal tasks silently and pauses team tasks with an admin notice", async (t) => {
+  await loadWebChannel();
+  const { orgId, userId: adminId, memberId: adminMemberId } = await slackWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
+  const { posts } = mockSlackPosts(t);
+
+  // Add a second member who creates both a personal and a team task, then leaves.
+  const leaverId = randomUUID();
+  const leaverMemberId = randomUUID();
+  await db.insert(tables.user).values({ id: leaverId, name: "Leaver", email: `leaver-${leaverId}@example.org`, emailVerified: true });
+  await db.insert(tables.member).values({ id: leaverMemberId, organizationId: orgId, userId: leaverId, role: "member" });
+  const personalChat = await ensureChat({ organizationId: orgId, platform: "web", channelId: webThreadId(leaverMemberId), threadRootId: leaverMemberId, chatType: "p2p" });
+  const teamChat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: "CTEAM", threadRootId: leaverMemberId, chatType: "group" });
+
+  const created = new Date("2026-09-01T00:00:00Z");
+  const personalTask = await createReminder({
+    organizationId: orgId, createdByUserId: leaverId, chatId: personalChat.id, visibility: "personal",
+    title: "Secret personal notes", instruction: "Private diary", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+  const teamTask = await createReminder({
+    organizationId: orgId, createdByUserId: leaverId, chatId: teamChat.id, visibility: "org",
+    title: "Weekly sales board", instruction: "Share sales numbers", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+
+  // Member leaves the team.
+  await db.delete(tables.member).where(eq(tables.member.id, leaverMemberId));
+
+  // Verify due-slot dispatch pauses both immediately without failing occurrences, and notifies admin ONLY for teamTask.
+  await dispatchDueReminders(async () => { throw new Error("should not dispatch"); }, new Date("2026-09-01T09:00:05Z"), {
+    reminderIds: [personalTask.id, teamTask.id],
+  });
+  assert.equal((await db.query.reminder.findFirst({ where: { id: personalTask.id } }))!.status, "paused");
+  assert.equal((await db.query.reminder.findFirst({ where: { id: teamTask.id } }))!.status, "paused");
+  assert.equal(posts.length, 1, "only team task notifies admin");
+  assert.match(posts[0]!.text, /Weekly sales board/);
+  assert.match(posts[0]!.text, /create a new automation/);
+  assert.doesNotMatch(posts[0]!.text, /Secret personal notes/, "personal task title is never leaked");
+
+  // Confirm adminId is untouched and sweep handles another departed team task before its due slot too.
+  assert.ok(adminId);
+  const teamTask2 = await createReminder({
+    organizationId: orgId, createdByUserId: leaverId, chatId: teamChat.id, visibility: "org",
+    title: "Ops digest", instruction: "Share ops", timeZone: "UTC", schedule: DAILY_9AM, now: new Date("2026-09-10T00:00:00Z"),
+  });
+  const sweep = await runScheduledTaskSummaries({ now: new Date("2026-09-01T10:00:00Z") });
+  assert.ok(sweep.departedPaused >= 1);
+  assert.equal((await db.query.reminder.findFirst({ where: { id: teamTask2.id } }))!.status, "paused");
+  assert.ok(posts.some((p) => p.text.includes("Ops digest")));
+});
+
+test("opt-out suppresses summaries and account/org deletion cleans up all summary cache state", async (t) => {
+  const { orgId, userId, memberId } = await slackWorkspace(t);
+  const { posts } = mockSlackPosts(t);
+  const chat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: "CROOM", threadRootId: memberId, chatType: "group" });
+  const task = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Broken task", instruction: "Run", timeZone: "UTC", schedule: DAILY_9AM, now: new Date("2026-09-01T00:00:00Z"),
+  });
+  for (let d = 2; d <= 6; d++) {
+    await seedOccurrence({
+      reminderId: task.id, organizationId: orgId, chatId: chat.id, userId,
+      scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "failed", error: "slack_channel_unavailable",
+    });
+  }
+
+  assert.equal(await isSummaryOptedOut(userId), false);
+  await setSummaryOptOut(userId, true);
+  assert.equal(await isSummaryOptedOut(userId), true);
+
+  const res = await runScheduledTaskSummaries({
+    now: new Date("2026-09-08T10:00:00Z"),
+    force: true,
+    scope: { organizationId: orgId, userId },
+    callModel: async () => { throw new Error("should not call model when opted out"); },
+  });
+  assert.equal(res.digestsSent, 0);
+  assert.equal(posts.length, 0);
+
+  // Seed cache rows and verify org + user deletion cleans them up cleanly.
+  await db.insert(tables.chatStateCache).values([
+    { keyPrefix: TASK_SUMMARY_STATE_PREFIX, cacheKey: `${orgId}:${userId}`, value: "{}" },
+    { keyPrefix: TASK_SUMMARY_FAIL_PREFIX, cacheKey: task.id, value: "{}" },
+    { keyPrefix: TASK_SUMMARY_KEEP_PREFIX, cacheKey: task.id, value: "{}" },
+    { keyPrefix: QUIET_TASK_PREFIX, cacheKey: task.id, value: new Date().toISOString() },
+  ]).onConflictDoNothing();
+
+  await deleteOrganizationDatabaseRecords(orgId, { memberIds: [memberId], waUserIds: [], slackPlaceholderUserIds: [] });
+  await deleteUserDatabaseRecords({ userId, email: `u-${userId}@example.org`, waUserIds: [], keptMemberships: [] });
+
+  const leftover = await db.query.chatStateCache.findMany({
+    where: {
+      keyPrefix: { in: [TASK_SUMMARY_STATE_PREFIX, TASK_SUMMARY_FAIL_PREFIX, TASK_SUMMARY_KEEP_PREFIX, TASK_SUMMARY_OPT_OUT_PREFIX] },
+      cacheKey: { in: [`${orgId}:${userId}`, task.id, userId] },
+    },
+  });
+  assert.deepEqual(leftover, []);
+  assert.equal(TASK_SUMMARY_CHARGE_CHANNEL, "billing:task-summary");
+  assert.deepEqual(weeklySuggestionFor(DAILY_9AM, "UTC"), { weekday: 1, minuteOfDay: 540 });
+  assert.equal(weeklySuggestionFor({ kind: "weekly", weekdays: [3], minuteOfDay: 540 }, "UTC"), null);
+});

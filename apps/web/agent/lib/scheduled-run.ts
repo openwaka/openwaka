@@ -24,6 +24,7 @@ import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
 import { tellRunCreator } from "./slack-run-notice";
 import { quietTasks } from "./quiet-question";
+import { notifyCreatorLeftPaused } from "./task-summaries";
 import { mayAsk } from "./scheduled-ask";
 import { waitingInChat } from "./scheduled-budget";
 import { finishScheduledRun } from "./scheduled-result";
@@ -231,10 +232,11 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
   const jobs: ScheduledRunJob[] = [];
   const quiet = quietTasks(now);
   const { outcomes } = await pollDueReminders({ now, reminderIds, dispatch: (job) => jobs.push(job), passOver: quiet.passOver });
-  // The poll pauses a goal whose creator left the team, and only then skips with this reason.
+  // The poll pauses a goal or ordinary task whose creator left the team, and skips with this reason.
   for (const { reminderId, outcome, reason } of outcomes) {
     if (outcome === "failed" && reason) pushFailure({ reminderId }, reason);
     if (outcome === "skipped" && (reason === "slack_member_unavailable" || reason === "web_member_unavailable")) await postGoalPaused(reminderId, "access");
+    if (outcome === "skipped" && reason === "creator_left") await notifyCreatorLeftPaused(reminderId, now);
   }
   const errors: unknown[] = [];
   for (const job of jobs) {
@@ -251,7 +253,8 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
     if (!turn) continue;
     await dispatchScheduledTurn(send, job, turn);
   }
-  await quiet.ask();
+  // Unread questions are delivered via the unified weekly task summary (`runScheduledTaskSummaries`)
+  // so creators are never double-notified; `quiet.passOver` still enforces the 7-day weekly throttle once delivered.
   // Still a failed tick, so that the alert on it fires.
   if (errors.length) throw errors[0];
 }

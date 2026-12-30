@@ -92,6 +92,7 @@ import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued
 import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import { answerSummaryAction, SUMMARY_ACTIONS } from "../lib/task-summaries";
 import { scheduledSlackReply } from "../lib/slack-scheduled-reply";
 import { repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import {
@@ -2235,6 +2236,20 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
+          if (action?.action_id === SUMMARY_ACTIONS.weekly || action?.action_id === SUMMARY_ACTIONS.pause || action?.action_id === SUMMARY_ACTIONS.keep) {
+            const { action_id: id, value } = action;
+            const responseUrl = payload.response_url;
+            if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
+              args.waitUntil((async () => {
+                const member = await resolveSlackMember(userId, teamId, false, true);
+                const answer = member && await answerSummaryAction(member, id, value, payload.message?.blocks);
+                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
+              })().catch(() => console.warn("Slack task summary action failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id === SUMMARY_ACTIONS.open) return new Response("ok");
           if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause || action?.action_id === WEEKDAYS_ACTION) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;

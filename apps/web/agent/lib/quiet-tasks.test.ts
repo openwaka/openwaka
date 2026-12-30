@@ -7,13 +7,14 @@ import { after, test, type TestContext } from "node:test";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { getReminderDetailForOrg, listRemindersForOrg, updateReminderForOrg } from "../../lib/api/reminders-api";
-import { claimQuestion, pruneQuietTasks, readQuietTask, recordDocOpened } from "../../lib/quiet-tasks";
+import { claimQuestion, openDeliveredQuestion, pruneQuietTasks, readQuietTask, recordDocOpened } from "../../lib/quiet-tasks";
 import { answerQuietQuestion } from "./quiet-question";
 import { finishScheduledRun, recordToolUse, scheduledDeliveryParts, unfinishedRunLine } from "./scheduled-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
 import { recordSlackInboundEvent } from "./slack-thread-cache";
+import { runScheduledTaskSummaries } from "./task-summaries";
 import { loadWebChannel } from "./web-channel-fixture";
 
 after(() => db.$client.end());
@@ -66,16 +67,29 @@ async function setup(t: TestContext, { schedule = EVERY_DAY, timeZone = "UTC", t
   await db.update(tables.reminder).set({ updatedAt: created }).where(eq(tables.reminder.id, task.id));
   /** Every run that started: its slot, the timestamp of its Slack post and the line under its result. */
   const runs: { at: string; ts: string; line: string }[] = [];
-  const tick = (at: Date, run: Run = {}) => dispatchDueReminders(async ({ auth }) => {
-    const { scheduledSegmentId, scheduledAt } = auth.attributes as Record<string, string>;
-    const segmentId = scheduledSegmentId!, slot = scheduledAt!;
-    const { tool = true, text = `Sales are up: https://waka.example/p/${task.id}`, failed } = run;
-    const ts = `${Date.parse(slot) / 1_000 + 30}.000100`;
-    const { line } = await unfinishedRunLine(segmentId, true);
-    if (tool) await recordToolUse(segmentId);
-    await finishScheduledRun(segmentId, failed ? "model_error" : null, text && !failed ? scheduledDeliveryParts(ts, text, []) : []);
-    if (!failed) runs.push({ at: slot, ts, line });
-  }, new Date(at.getTime() + 5_000), { reminderIds: [task.id] });
+  const fakeModel = async () => ({
+    text: JSON.stringify({ recommendations: { [task.id]: "Switch this automation to weekly or pause it." } }),
+    finishReason: "stop",
+    costMicrosUsd: 0,
+    modelId: "test-fast",
+    inputTokens: 100,
+    outputTokens: 20,
+    cachedInputTokens: 0,
+  });
+  const tick = async (at: Date, run: Run = {}) => {
+    const now = new Date(at.getTime() + 5_000);
+    await runScheduledTaskSummaries({ now, force: true, scope: { organizationId, userId }, callModel: fakeModel });
+    await dispatchDueReminders(async ({ auth }) => {
+      const { scheduledSegmentId, scheduledAt } = auth.attributes as Record<string, string>;
+      const segmentId = scheduledSegmentId!, slot = scheduledAt!;
+      const { tool = true, text = `Sales are up: https://waka.example/p/${task.id}`, failed } = run;
+      const ts = `${Date.parse(slot) / 1_000 + 30}.000100`;
+      const { line } = await unfinishedRunLine(segmentId, true);
+      if (tool) await recordToolUse(segmentId);
+      await finishScheduledRun(segmentId, failed ? "model_error" : null, text && !failed ? scheduledDeliveryParts(ts, text, []) : []);
+      if (!failed) runs.push({ at: slot, ts, line });
+    }, now, { reminderIds: [task.id] });
+  };
   const reload = () => db.query.reminder.findFirst({ where: { id: task.id } }).then(found => found!);
   /** Runs every slot that comes due up to this time, as a scheduler that polls every minute would. */
   const until = async (end: string | Date, run?: Run | ((slot: Date) => Run)) => {
@@ -107,12 +121,16 @@ test("a daily task nobody reacts to asks its creator once, then runs once a week
   // Two servers poll the same slot.
   const slot = new Date("2026-09-08T09:00:00Z");
   await Promise.all([item.tick(slot), item.tick(slot)]);
-  assert.deepEqual(item.posts.map(post => [post.channel, post.text]), [["DCREATOR",
-    "“Sales digest” has run 7 times since 1 Sept, and I can’t tell whether anyone reads it. Should it stay as it is? If I don’t hear back by 15 Sept, I’ll run it once a week."]]);
-  assert.deepEqual(item.posts[0]!.blocks?.[1]?.elements?.map(button => button.action_id), ["waka_quiet_keep", "waka_quiet_pause"]);
-  const section = item.posts[0]!.blocks?.[0]?.text;
+  assert.equal(item.posts.length, 1);
+  assert.equal(item.posts[0]!.channel, "DCREATOR");
+  assert.match(item.posts[0]!.text, /Weekly automation summary/);
+  assert.deepEqual(item.posts[0]!.blocks?.[2]?.elements?.map(button => button.action_id), [
+    "waka_summary_weekly", "waka_summary_pause", "waka_summary_keep", "waka_summary_open",
+  ]);
+  const section = item.posts[0]!.blocks?.[1]?.text;
   assert.equal(section?.type, "mrkdwn");
-  assert.match(section.text, new RegExp(`^“<https?://[^|]+/reminders/${item.task.id}\\?org=${item.actor.organizationId}\\|Sales digest>” has run 7 times`));
+  assert.match(section.text, new RegExp(`<https?://[^|]+/reminders/${item.task.id}\\?org=${item.actor.organizationId}\\|Sales digest>`));
+  assert.match(section.text, /If I don’t hear back by 15 Sept, I’ll run it once a week\./);
   assert.equal(item.runs.at(-1)!.at, slot.toISOString(), "the run goes ahead");
   assert.equal((await item.detail()).weeklyFrom, "2026-09-15T09:00:05.000Z");
 
@@ -138,7 +156,10 @@ test("a creator Waka knows only from Slack gets the question without a link to a
   await ensureChat({ organizationId: item.orgId, platform: "slack", channelId: "DCREATOR", threadRootId: item.memberId, chatType: "p2p" });
   await item.until("2026-09-08T09:00:00Z");
   assert.equal(item.posts.length, 1);
-  assert.deepEqual(item.posts[0]!.blocks?.[0]?.text, { type: "plain_text", text: item.posts[0]!.text, emoji: false });
+  assert.doesNotMatch(item.posts[0]!.blocks?.[1]?.text?.text ?? "", /https?:\/\//);
+  assert.deepEqual(item.posts[0]!.blocks?.[2]?.elements?.map(button => button.action_id), [
+    "waka_summary_weekly", "waka_summary_pause", "waka_summary_keep",
+  ]);
 });
 
 test("an hourly and a weekday task also go to once a week, at the same local time across a clock change", async t => {
@@ -252,7 +273,8 @@ test("a message in the private chat counts where Waka stores it, and a web task 
     await item.until("2026-09-08T09:00:00Z");
     const [notice, ...more] = await notices(item);
     assert.equal(more.length, 0);
-    assert.match(notice!, /has run 7 times since 1 Sept/);
+    assert.match(notice!, /Weekly automation summary/);
+    assert.match(notice!, /No recent signs anyone reads this\./);
     assert.match(notice!, new RegExp(`/reminders/${item.task.id}`));
     await item.until("2026-09-24T09:00:00Z");
     assert.deepEqual(slots(item, "2026-09-16"), ["2026-09-22T09:00:00.000Z"]);
@@ -279,8 +301,8 @@ test("outside Slack the creator gets a link in their own chat of that app, in th
   });
   await item.tick(new Date("2026-09-08T09:00:00Z"));
   assert.deepEqual([sent.length, String(sent[0]?.chat_id), item.posts.length], [1, telegramUserId, 0]);
-  assert.match(sent[0]!.rich_message.markdown, /„Sales digest“ ist seit dem 1\. Sept\. 7-mal gelaufen/);
-  assert.match(sent[0]!.rich_message.markdown, new RegExp(`\\[Beibehalten oder pausieren\\]\\(.*/reminders/${item.task.id}\\?org=${item.orgId}\\)`));
+  assert.match(sent[0]!.rich_message.markdown, /Wöchentliche Aufgaben-Zusammenfassung/);
+  assert.match(sent[0]!.rich_message.markdown, new RegExp(`\\[In Konsole bearbeiten\\]\\(.*/reminders/${item.task.id}\\?org=${item.orgId}\\)`));
   assert.equal((await item.question())?.expiresAt, null, "the question is open");
 });
 
@@ -383,12 +405,14 @@ test("a creator gets at most one question a day", async t => {
   assert.equal(await claimQuestion(left, new Date("2026-12-09T08:00:00Z")), true);
 });
 
-test("the Slack buttons work once, and only for the creator", async t => {
+test("the legacy Slack buttons still work once, and only for the creator", async t => {
   const ask = async (t: TestContext) => {
     const item = await setup(t);
-    await item.until("2026-09-08T09:00:00Z");
-    const [keep, pause] = item.posts[0]!.blocks![1]!.elements!;
-    return { item, member: { orgId: item.orgId, userId: item.userId }, keep: keep!.value, pause: pause!.value };
+    const askedAt = new Date("2026-09-08T09:00:05Z");
+    await item.until("2026-09-07T09:00:00Z");
+    await openDeliveredQuestion(item.task.id, askedAt);
+    const payload = JSON.stringify({ id: item.task.id, askedAt: askedAt.toISOString() });
+    return { item, member: { orgId: item.orgId, userId: item.userId }, keep: payload, pause: payload };
   };
   await t.test("Keep", async t => {
     const { item, member, keep, pause } = await ask(t);

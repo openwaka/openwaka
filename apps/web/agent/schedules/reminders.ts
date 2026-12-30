@@ -18,6 +18,7 @@ import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
 import { expireScheduledBudgets } from "../lib/scheduled-budget";
 import { dispatchDueReminders } from "../lib/scheduled-run";
+import { runScheduledTaskSummaries } from "../lib/task-summaries";
 import { slackThreadTarget } from "../lib/slack-auth";
 import { cleanSlackProgress } from "../lib/slack-progress";
 import { expireAllSlackReviews } from "../lib/slack-external-review";
@@ -52,6 +53,7 @@ export default defineSchedule({
         await pruneExpiredNextStepActions().catch(() => console.warn("Next-step action cleanup unavailable"));
         await continueStoppedRequests().catch(() => console.warn("Stopped requests could not be continued"));
         await endDeletedChats().catch(() => console.warn("Sessions of deleted chats could not be ended"));
+        await runScheduledTaskSummaries().catch(() => console.warn("Scheduled task summaries unavailable"));
       }
     }).finally(flushPrivateStorageCleanup);
   },

@@ -33,7 +33,7 @@ Em uma conversa privada, você também pode pedir para desconectar sua conta. Ap
 
 - Só chats privados. Se alguém mencionar a Waka em um grupo do Telegram, ela responde no máximo uma vez por dia com um link para o chat privado.
 - Uma conta do Telegram pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no Telegram. Responda `/confirm_move` em até cinco minutos ou `/cancel_move` para cancelar. O histórico antigo não acompanha a mudança. Os dois comandos também funcionam com o @nome deste bot. A Waka avisa se não houver mudança pendente. Se a confirmação expirou, inicie o vínculo de novo.
-- Mensagens de voz, áudio e vídeo não são passados para a Waka. Mande texto, uma foto ou um documento.
+- Envie uma [mensagem de voz](files-and-code.md) ou um áudio com ou sem legenda. A Waka responde por escrito. Vídeos não são transcritos.
 - Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio Telegram também valem.
 - Na conversa, um rascunho mostra o que a Waka está fazendo e exibe a resposta à medida que ela escreve. A mensagem final substitui o rascunho. Automações enviam apenas o resultado. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.
 - As respostas evitam tabelas e usam parágrafos curtos ou linhas numeradas.

@@ -30,6 +30,7 @@ Es gibt drei Wege, Guthaben aufzuladen, alle auf der Seite Abrechnung:
 
 ## Grenzen
 
+- Wenn eine Antwort das letzte Guthaben aufbraucht, können Sie nach dem Aufladen nachfragen. Waka behält die Antwort und wiederholt sie nicht.
 - Eine Anfrage im Chat, die ohne Guthaben angehalten hat, geht in derselben Unterhaltung von selbst weiter, wenn das Guthaben innerhalb von 24 Stunden (in WhatsApp 22) über 0,50 US-Dollar steigt. Waka sagt vorher Bescheid, wiederholt keine fertigen Schritte und fragt weiter nach Freigaben. Zum Abbrechen senden Sie dort `!stop` oder eine neue Anfrage, oder löschen Sie Ihre Nachricht in Slack. Steht im Hinweis, dass Sie Waka zum Weitermachen auffordern sollen, tun Sie das nach dem Aufladen, zum Beispiel wenn ein Schritt noch lief oder Externe mitlesen können. Automatisierungen und Ziele gehen nie auf diese Weise weiter.
 - Die Schwelle muss niedriger sein als das Guthaben im Paket. Das Speichern geänderter Einstellungen kauft außerdem ein Paket oder sendet eine Pix-Rechnung, wenn das Guthaben bereits bei der Schwelle oder darunter liegt. Weitere Ausgaben bei weiterhin niedrigem Guthaben wiederholen den Kauf oder die Erinnerung nicht.
 - Das Limit für den Abrechnungszeitraum muss mindestens ein Paket abdecken. Admins mit Karte erhalten bei 80 % des Limits eine E-Mail. Würde das nächste Paket das Limit überschreiten, erhalten sie stattdessen einen Pausenhinweis. Automatische Käufe können im nächsten Zeitraum fortgesetzt werden oder wenn ein Admin das Limit erhöht.

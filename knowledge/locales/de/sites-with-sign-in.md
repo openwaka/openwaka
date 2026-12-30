@@ -8,7 +8,7 @@ summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail an
 
 Bitten Sie Waka um ein Kundenportal, ein Antragsformular oder eine Bestellliste. Waka veröffentlicht die Website und schickt einen Link. Eingaben bleiben bei Änderungen erhalten.
 
-Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse, etwa eine Subdomain von openwaka.ai. Alte Links funktionieren weiterhin. Bei neuen Websites und Änderungen verwendet Waka für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch.
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse, etwa eine Subdomain von openwaka.ai. Alte Links funktionieren weiterhin. Bei neuen Websites und Änderungen verwendet Waka für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch. Wenn die Website Daten aus verbundenen Konten nutzt, öffnen Sie die Website selbst. Docs zeigt keinen Aktualisierungsstatus an.
 
 Zum reinen Anzeigen genügt eine [Website mit Live-Daten](sites.md).
 

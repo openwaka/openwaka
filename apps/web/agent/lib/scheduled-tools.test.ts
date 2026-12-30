@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
 import { after, test } from "node:test";
-import { db, LocalDirBlobStore, publishDoc, readDoc, readDocPdf, tables, updateDoc, webThreadId } from "@waka/db";
+import { createEventTrigger, db, LocalDirBlobStore, publishDoc, readDoc, readDocPdf, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
@@ -14,6 +14,8 @@ import { uploadDocPdf } from "../channels/slack";
 import { mcpForTurn } from "../integrations/turn-fixture";
 import docs, { exportDocPdfTool, publishDocTool } from "../tools/docs";
 import teamMembers from "../tools/team_members";
+import { receiveSlackMessage } from "./event-dispatch";
+import { dispatchDueReminders } from "./scheduled-run";
 import { memoryGrant } from "./memory-scope";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { markExternalSlackTurn } from "./slack-external-review";
@@ -276,6 +278,28 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   await check(team.ctx, run, ["organization", "task+"]);
   const webTask = await scheduledToolsContext(f, "web");
   await check(webTask.ctx, [...internal, "no_reply", "report_problem"], ["organization", "task+"]);
+
+  // A watched message adds exactly one tool to the same goal's timed checks.
+  const threadId = webConversationThreadId(memberId, "goal-" + randomUUID());
+  const owner = { organizationId: orgId, memberId, userId, app: "web" as const, threadId };
+  const instruction = { title: "Orders", instruction: "Follow up on orders" };
+  const goal = await startGoal(owner, { ...instruction, plan: ["Reply"], capMicros: BigInt(1000) });
+  const connection = { organizationId: orgId, slackTeamId: web.channel.metadata.teamId, botUserId: "UBOT" };
+  await createEventTrigger(owner, { kind: "slack_channel", name: "Orders", slackTeamId: connection.slackTeamId, slackChannelId: "CROOM" },
+    { ...instruction, goal: { id: goal.id, match: { channel: ["CROOM"] } } });
+  const checks: Context["session"]["auth"]["current"][] = [];
+  await dispatchDueReminders(async job => { checks.push(job.auth); }, goal.nextRunAt!, { reminderIds: [goal.id] });
+  const send = async (_: string, { auth }: { auth: typeof checks[number] }) => { checks.push(auth); };
+  await receiveSlackMessage((() => ({ send })) as unknown as Parameters<typeof receiveSlackMessage>[0], connection,
+    { type: "message", channel: "CROOM", user: "ULISTENER", ts: "12.0", text: "Order" });
+  assert.equal(checks.length, 2);
+  const checkTools = (current: typeof checks[number]): Promise<string[]> => contextStorage.run(new ContextContainer(), () =>
+    available({ ...web, session: { ...web.session, auth: { current, initiator: current } } }));
+  const timed = await checkTools(checks[0]);
+  const triggered = await checkTools(checks[1]);
+  assert.deepEqual(triggered, [...timed, "reply_to_slack_goal_message"].sort());
+  assert.deepEqual(triggered.filter(name => name.includes("slack")), ["reply_to_slack_goal_message"]);
+  triggered.forEach(name => all.add(name));
 
   f.room.external = true;
   const external = f.makeContext("CROOM");

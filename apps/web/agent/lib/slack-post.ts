@@ -234,7 +234,16 @@ const card: Record<Locale, {
 export async function reviewSlackPostHere(auth: MemberAuth, input: SlackPostInput, signal?: AbortSignal): Promise<SlackPostDraft | null> {
   const post = await resolvePost(auth, input, signal);
   if (!post.ok || !post.target.review || !post.target.fromTeam || !post.scope?.userId || !post.scope.memberId) return null;
-  const { target: { channelId, connection, external }, scope: { orgId, userId, memberId }, text, destination: { channel, threadTs } } = post;
+  const { target: { channelId, connection }, scope: { orgId, userId, memberId }, text, destination: { channel, threadTs } } = post;
+  return { input: inputKey(input), channelId, connectionId: connection.id, text,
+    prompt: await slackPostPrompt({ orgId, userId, memberId }, post.target, channel, text, threadTs) };
+}
+
+export async function slackPostPrompt(
+  { orgId, userId, memberId }: { orgId: string; userId: string; memberId: string },
+  { channelId, connection, external }: Extract<Awaited<ReturnType<typeof resolveJoinedChannel>>, { ok: true }>,
+  channel: string, text: string, threadTs?: string,
+) {
   const locale = await memberLocale(userId);
   const labels = card[locale];
   const [offer, thread] = await Promise.all([
@@ -243,13 +252,10 @@ export async function reviewSlackPostHere(auth: MemberAuth, input: SlackPostInpu
   ]);
   const shortened = text.length > PREVIEW_LENGTH;
   const facts = [external ? labels.external : labels.unverified, offer?.admin ? labels.admin : offer?.admins && labels.member(offer.admins)];
-  return {
-    input: inputKey(input), channelId, connectionId: connection.id, text,
-    prompt: [
-      (threadTs ? labels.reply : labels.post)(channel), facts.filter(Boolean).join(" "), ...(thread ? [`[${labels.thread}](${thread})`] : []), "",
-      shortened ? text.slice(0, PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "") + "…" : text, ...(shortened ? [shownPartLine(locale)] : []),
-    ].join("\n"),
-  };
+  return [
+    (threadTs ? labels.reply : labels.post)(channel), facts.filter(Boolean).join(" "), ...(thread ? [`[${labels.thread}](${thread})`] : []), "",
+    shortened ? text.slice(0, PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "") + "…" : text, ...(shortened ? [shownPartLine(locale)] : []),
+  ].join("\n");
 }
 
 /** `draft` is what the requester approved on the card in the thread. The channel and both memberships are checked again. */

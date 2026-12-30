@@ -5,7 +5,7 @@ summary: Start a goal, review its plan and credit limit, answer questions and de
 category: automations
 visibility: public
 status: shipped
-coversTools: [goal]
+coversTools: [goal, reply_to_slack_goal_message]
 coversSkills: []
 coversChannels: [web, slack, teams]
 ownerDoc: docs/scheduled-tasks.md
@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Web and Teams goals start in private web conversations. Waka picks check times and reacts to replies or order changes.
+Web and Teams goals start in private web chats. Waka schedules checks and reacts to replies or order changes.
 
 ## Availability and prerequisites
 
@@ -30,6 +30,7 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 
 ## Limits and boundaries
 
+- When a watched Slack message triggers an approved goal, Waka can reply once in its thread and mention only the creator. Both must be in the channel. Timers and web readers gain no Slack access.
 - **Who can see it** on the web shows who can read your entire chat, files and account results. Check before sharing. **Only me** keeps it private while you’re a member. **People I choose** invites up to 20 teammates by email. **Whole team** lets everyone read and admins adjust the limit. Only invitees and you can write.
 - Whoever can open a Slack channel finds its goals under **Goals**, with plan, progress and result. Under **Team**, admins see what waits longest, and of other goals only numbers per person: open goals, credits used and how many wait over a day.
 - While a goal is active, people you chose can write, answer Waka’s questions, attach files and ask for an earlier check. **Change** removes someone, **Only me** everyone. Work underway goes on, except what a removed person just asked for.
@@ -41,8 +42,8 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 - If the creator leaves or loses channel access, Waka pauses. Others in the channel can ask for the goal again in a new thread. Slack goals have no handover.
 - A goal you have not approved stays in your browser. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** can be undone. Web goals keep the last 500 messages. Once a goal ends, they expire after 90 days without a new one.
 - Reminders and other automations you ask for in a web goal report in your main web chat. Once others can read it, ask there for these, websites with sign-in, web browsing and new accounts.
-- The limit covers the work right after approval and all checks, including tools and work billed later. The first work always finishes and a step underway can exceed the limit. Then Waka pauses, and you can raise it. Your own messages do not count: on the web, the goal’s page shows them on a separate line. If the team runs out of credits, Waka also pauses and says so once. After an admin adds some, the creator resumes. With billing off, no limit applies. One check often uses 300 credits or more: Waka rereads the thread.
+- The limit covers initial work, checks, tools and later charges. Initial work finishes even over budget. A step can also run over. Waka then pauses until you raise the limit. Your messages count separately on the goal page. If team credits run out, Waka pauses and tells you once. Resume after an admin tops up. With billing off, there’s no limit. A check often uses 300+ credits as Waka rereads the thread.
 
 ## Common misconceptions
 
-Messages you start are billed as usual, outside the goal’s limit. Without a reply, Waka still checks as planned.
+Your messages are billed separately. Checks continue without a reply.

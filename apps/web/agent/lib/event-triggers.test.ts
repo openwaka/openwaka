@@ -203,6 +203,29 @@ test("three consecutive failures including timeouts pause only the failed handle
   assert.equal((await changeEventHandler(actor, handlerId, { status: "active" }))?.consecutiveFailures, 0);
 });
 
+test("pausing a failed automation again clears the streak but keeps its last error", async t => {
+  const { actor, orgId } = await workspace(t);
+  const { handlerId, sourceId } = await createEventTrigger(actor, webhook, instruction);
+  const next = async () => (await enqueueEvent(orgId, sourceId, 1)).runs[0].id;
+  const late = await next();
+  for (let i = 1; i <= 3; i++) {
+    const result = await finishEventRun(await next(), "failed", "Delivery failed");
+    assert.deepEqual([result?.failures, result?.paused], [i, i === 3]);
+  }
+  const paused = await changeEventHandler(actor, handlerId, { status: "paused" });
+  assert.deepEqual([paused?.status, paused?.consecutiveFailures, paused?.lastError], ["paused", 0, "Delivery failed"]);
+  assert.equal((await finishEventRun(late, "failed", "Late failure"))?.failures, 0);
+});
+
+test("a late success cannot hide a failure pause", async t => {
+  const { actor, orgId } = await workspace(t);
+  const { sourceId } = await createEventTrigger(actor, webhook, instruction);
+  const next = async () => (await enqueueEvent(orgId, sourceId, 1)).runs[0].id;
+  const late = await next();
+  for (let i = 0; i < 3; i++) await finishEventRun(await next(), "failed", "Failed");
+  assert.equal((await finishEventRun(late, "completed"))?.failures, 3);
+});
+
 test("rolling admission counts events once and bounds concurrent workspace backlog across sources", async t => {
   const { actor, orgId } = await workspace(t);
   const first = await createEventTrigger(actor, webhook, instruction);
@@ -1438,7 +1461,8 @@ test("the third failure in a row pauses an automation and tells its creator once
   await finishEventRun(runs[0].id, "failed", "Failed");
   await finishEventRun(runs[1].id, "failed", "Failed");
   await changeEventHandler(w.actor, own.handlerId, { status: "paused" });
-  assert.equal((await finishEventRun(runs[2].id, "failed", "Failed"))?.paused, false);
+  const result = await finishEventRun(runs[2].id, "failed", "Failed");
+  assert.deepEqual([result?.paused, result?.failures], [false, 2]);
 });
 
 test("a chat gets every webhook, even with the same body, unless the sender repeats an event ID", async t => {
@@ -2277,6 +2301,18 @@ test("a matching event queues a web goal in its own conversation as the creator"
   await dispatchEvents(to as unknown as RouteHandlerArgs["to"], runs, '{"id":42}');
   assert.deepEqual(sent, [[{ threadId }, w.userId, row.id, threadId, "queue"]]);
   assert.equal((await db.query.eventHandlerRun.findFirst({ where: { id: runs[0].id } }))?.status, "completed");
+});
+
+test("a late failure still counts for a completed goal's watch and prevents its restart", async t => {
+  const { actor, row } = await createGoal(await workspace(t));
+  const { sourceId, handlerId } = await createEventTrigger(actor, webhook, { ...instruction, goal: { id: row.id, match: { id: [42] } } });
+  const next = async () => (await enqueueEvent(actor.organizationId, sourceId, 10, undefined, undefined, { id: 42 })).runs[0].id;
+  for (let i = 0; i < 2; i++) await finishEventRun(await next(), "failed", "Failed");
+  const late = await next();
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  assert.equal((await finishEventRun(late, "failed", "Failed"))?.failures, 3);
+  await changeVisibleGoal(actor, row.id, { action: "reopen" });
+  assert.equal((await db.query.eventHandler.findFirst({ where: { id: handlerId } }))?.status, "paused");
 });
 
 test("a queued event pauses its goal if the creator leaves before dispatch", async t => {

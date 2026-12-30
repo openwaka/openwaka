@@ -18,6 +18,7 @@ export type EventItem = {
   visibility: "personal" | "org";
   status: "active" | "paused";
   createdAt: string;
+  consecutiveFailures: number;
   lastRunAt: string | null;
   lastRunReceivedAt?: string | null;
   inboundUrl?: string;

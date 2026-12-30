@@ -337,6 +337,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     const [next] = await tx.update(handler).set({
       ...patch,
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
+      ...("status" in change && change.status === "paused" && current.status === "paused" && { consecutiveFailures: 0 }),
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
     if (next && app && isBuiltInSource(app)) {
@@ -611,16 +612,18 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
   const countFailure = failed && options?.countFailure !== false;
   const app = countFailure && options?.sync && await lockApp(tx, done.sourceId);
   const [before] = countFailure ? await tx.select({ status: handler.status }).from(handler).where(eq(handler.id, done.handlerId)).for("update") : [];
+  // Late runs must not change why a standalone handler paused. Goal watches still count failures for reopening.
+  const paused = and(eq(handler.status, "paused"), isNull(handler.reminderId));
   const [{ handlerType, failures, state }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
     ...(failed
       ? countFailure
         ? {
-          consecutiveFailures: sql`${handler.consecutiveFailures} + 1`,
+          consecutiveFailures: sql`${handler.consecutiveFailures} + case when ${paused} then 0 else 1 end`,
           status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END`,
         }
         : {}
-      : { consecutiveFailures: 0 }),
+      : { consecutiveFailures: sql`case when ${paused} then ${handler.consecutiveFailures} else 0 end` }),
   }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures, state: handler.status });
   if (app && failures >= 3) {
     try {

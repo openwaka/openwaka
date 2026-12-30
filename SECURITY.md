@@ -1,6 +1,6 @@
 # Security policy
 
-For how OpenWaka limits what the agent can do (approvals, untrusted content, the sandbox, skills, credentials and where data lives), see the [security overview](docs/security.md).
+For how Setall limits what the agent can do (approvals, untrusted content, the sandbox, skills, credentials and where data lives), see the [security overview](docs/security.md).
 
 ## Report a vulnerability
 

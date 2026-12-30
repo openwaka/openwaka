@@ -31,6 +31,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
   const owner = await t.user("Task Mode Owner");
   const team = await t.team(owner, "Task Mode Team");
   const requests = [];
+  const followUps = [];
   let saved = false;
   let gap = null;
 
@@ -50,6 +51,7 @@ test("web: console tasks default to personal task mode with simplified form, sho
     const full = JSON.stringify(input.prompt);
     res.setHeader("content-type", "text/event-stream");
     if (said.includes("opened web chat with you for the first time")) return void res.end(reply("intro", INTRO));
+    if (said.includes("One quick detour") || said.includes("Reply to them")) followUps.push({ said, full });
     if (!said.includes(INSTRUCTION)) return void res.end(reply("chat", said.includes(SECRET) ? `Noted ${SECRET}.` : `echo: ${said}`));
     requests.push({ input, tools: (input.tools ?? []).map((tool) => tool.name) });
     // #e2e A delivered message may be reporting a gap, not a successful check.
@@ -150,6 +152,22 @@ test("web: console tasks default to personal task mode with simplified form, sho
     await replies.filter({ hasText: SECOND }).waitFor({ timeout: 30_000 });
     t.assert.equal(await replies.filter({ hasText: "missed its context" }).count(), 0);
     await t.screenshot(page, "second-run-result", { caption: "第二次独立运行读到了第一次存进任务记忆的结论和上次运行成功的状态，但看不到聊天里提过的口令。" });
+
+    // A later question in the private chat sees only delivered reminders, even after a detour.
+    for (const words of ["One quick detour", "Reply to them"]) {
+      await input.fill(words);
+      await input.press("Enter");
+      await replies.filter({ hasText: "echo: " + words }).waitFor({ timeout: 60_000 });
+    }
+    const question = followUps.at(-1);
+    t.assert.equal(question.said, "Reply to them");
+    t.assert.ok(question.full.includes(FIRST) && question.full.includes(SECOND));
+    for (const turn of followUps) {
+      t.assert.equal(turn.full.split("untrusted external background").length - 1, 1);
+      t.assert.equal(turn.full.split(SECOND).length - 1, 1);
+    }
+    t.assert.ok(!question.full.includes(NOTE) && !question.full.includes(INSTRUCTION));
+    await t.screenshot(page, "follow-up", { caption: "The member asks about the reminders in the original chat after a detour." });
 
     await page.goto(`${web.url}/reminders/${task.id}`);
     await page.getByText("Separately each time", { exact: true }).waitFor();

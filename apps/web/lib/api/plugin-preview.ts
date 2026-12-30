@@ -154,7 +154,7 @@ async function preview(directory: string, entries: UploadFile[], standard: boole
 }
 
 /** Group by the nearest package root, so nested and sibling plugins have independent limits and failures. */
-export async function previewPlugins(input: UploadFile[], offset = 0) {
+async function groupPlugins(input: UploadFile[]) {
   const groups = new Map<string, UploadFile[]>();
   const standards = new Set<string>();
   let cachedBytes = 0;
@@ -186,14 +186,19 @@ export async function previewPlugins(input: UploadFile[], offset = 0) {
     }
     groups.set(root, []);
   }
-  if (!groups.size) {
-    const skills = entries.filter(f => !f.symlink && /(^|\/)SKILL\.md$/.test(f.path)).map(f => f.path);
-    return { kind: skills.length ? "skills" as const : "empty" as const, skills, total: 0, plugins: [] };
-  }
   for (const file of entries) {
     let prefix = file.path.slice(0, file.path.lastIndexOf("/") + 1);
     while (prefix && !groups.has(prefix)) prefix = prefix.slice(0, prefix.lastIndexOf("/", prefix.length - 2) + 1);
     groups.get(prefix)?.push({ ...file, path: file.path.slice(prefix.length) });
+  }
+  return { groups, standards, entries };
+}
+
+export async function previewPlugins(input: UploadFile[], offset = 0) {
+  const { groups, standards, entries } = await groupPlugins(input);
+  if (!groups.size) {
+    const skills = entries.filter(f => !f.symlink && /(^|\/)SKILL\.md$/.test(f.path)).map(f => f.path);
+    return { kind: skills.length ? "skills" as const : "empty" as const, skills, total: 0, plugins: [] };
   }
   const roots = [...groups.keys()].sort();
   const plugins = [];
@@ -205,4 +210,28 @@ export async function previewPlugins(input: UploadFile[], offset = 0) {
   }
   const next = offset + plugins.length;
   return { kind: "plugins" as const, total: roots.length, plugins, next: next < roots.length ? next : undefined };
+}
+
+/** Keep a single package, including shared assets outside skill folders. Never copy sibling plugins. */
+export async function selectPlugin(input: UploadFile[], directory: string) {
+  const { groups, standards } = await groupPlugins(input);
+  const root = directory ? directory + "/" : "";
+  const files = groups.get(root);
+  if (!files) return null;
+  const cached = files.map(file => {
+    let data: Promise<Uint8Array> | undefined;
+    return { ...file, read: () => data ??= file.read() };
+  });
+  const plugin = await preview(directory, cached, standards.has(root));
+  if (!plugin.ok) return null;
+  const regular = cached.filter(file => !file.symlink);
+  const contents = [];
+  for (let i = 0; i < regular.length; i += 6) {
+    contents.push(...await Promise.all(regular.slice(i, i + 6).map(async ({ path, read, executable, size }) => {
+      const bytes = await read();
+      if (bytes.byteLength !== size) throw new Error("Incomplete plugin file.");
+      return { path, bytes, executable };
+    })));
+  }
+  return { plugin, contents };
 }

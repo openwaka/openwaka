@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Entrypoint of the OpenWaka image (Dockerfile) in the Docker Compose stack (docker/docker-compose.yaml).
+// Entrypoint of the Setall image (Dockerfile) in the Docker Compose stack (docker/docker-compose.yaml).
 // See docker/README.md.
 //
 //   init           As root, before any other service: create the stack's secrets once and give the app user its
@@ -157,7 +157,7 @@ function startWeb() {
   // Eve records the sandbox template of this build on the daemon it will run on, so the agent is built here, not in
   // the image. The first start pulls the sandbox base image and installs the workspace packages, which takes minutes.
   run("build the Eve agent and prepare its sandbox template", join(web, "node_modules/.bin/eve"), ["build"], web);
-  step("start OpenWaka");
+  step("start Setall");
   serve(join(web, "node_modules/.bin/next"), ["start", "--hostname", "0.0.0.0", "--port", process.env.PORT || "3000"], web);
 }
 

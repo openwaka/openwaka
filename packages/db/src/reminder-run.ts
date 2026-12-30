@@ -342,7 +342,7 @@ export async function recentRunOutcomes(reminderId: string, excludeOccurrenceId:
 }
 
 /** Parts for the trigger message. */
-export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | "title" | "instruction" | "scheduledAt" | "timeZone" | "executionMode"> & Partial<Pick<ScheduledRunJob, "visibility">>): MessagePart[] {
+export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | "title" | "instruction" | "scheduledAt" | "timeZone" | "executionMode"> & Partial<Pick<ScheduledRunJob, "visibility" | "contextMode">>): MessagePart[] {
   return [
     {
       type: "data-scheduled-trigger",
@@ -353,6 +353,7 @@ export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | 
         scheduledAt: job.scheduledAt.toISOString(),
         timeZone: job.timeZone,
         visibility: job.visibility,
+        ...(job.contextMode === "task" && { contextMode: "task" as const }),
         ...(job.executionMode === "memory" ? { executionMode: "memory" as const } : {}),
       },
     },

@@ -47,7 +47,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { authClient } from "@/lib/auth/client";
-import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, DELETE_ACCOUNT_SECTION } from "@/lib/auth/post-auth-destination";
 import { billingCopy } from "@/lib/billing-copy";
 import { DEPARTMENTS, DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
 import { LoadError, useOrgResource } from "@/lib/org-data";
@@ -71,6 +71,7 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 ];
 
 const panel = settingsPanel;
+const DELETE_ID = DELETE_ACCOUNT_SECTION.split("#")[1];
 const Section = SettingsSection;
 
 /** Four times the final size, so that the server's own resize still has detail to work with. */
@@ -112,6 +113,12 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const loaded = !isPending && Boolean(user);
+
+  // The link to this section opens the page before the section is there to scroll to.
+  useEffect(() => {
+    if (loaded && window.location.hash === `#${DELETE_ID}`) document.getElementById(DELETE_ID)?.scrollIntoView();
+  }, [loaded]);
 
   async function onPhoto(file: File | null) {
     if (savingPhoto) return;
@@ -431,7 +438,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
         </Section>
       ) : null}
 
-      <Section title={t("accountDeleteSection")}>
+      <Section id={DELETE_ID} title={t("accountDeleteSection")}>
         <div className={panel}>
           <div className="flex flex-col gap-3 px-5 py-3.5 sm:min-h-16 sm:flex-row sm:items-center sm:gap-6">
             <div className="min-w-0 flex-1 space-y-[3px]">

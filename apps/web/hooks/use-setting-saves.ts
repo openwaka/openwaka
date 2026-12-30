@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { errorCopyKey } from "@/lib/error-copy";
@@ -24,13 +24,24 @@ export function useSettingSaves() {
   const [states, setStates] = useState<Record<string, State | undefined>>({});
   const busy = useRef(new Set<string>());
   const waiting = useRef(new Map<string, Save>());
+  /** Why what they chose is still not saved, by setting. */
+  const unsaved = useRef(new Map<string, string>());
   const mounted = useRef(true);
+  // The reason stands beside the control and goes with the page, sometimes before anyone could read it.
+  const leave = useEffectEvent(() => {
+    mounted.current = false;
+    const [reason] = unsaved.current.values();
+    if (reason) toast.error(t("settingNotSaved", { reason }));
+  });
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => leave();
   }, []);
 
-  const set = useCallback((key: string, value?: State) => setStates((all) => ({ ...all, [key]: value })), []);
+  const set = useCallback((key: string, value?: State) => {
+    unsaved.current.delete(key);
+    setStates((all) => ({ ...all, [key]: value }));
+  }, []);
 
   const save = useCallback(async (key: string, action: Save["action"], onSaved?: () => void) => {
     if (busy.current.has(key)) return void waiting.current.set(key, { action, onSaved });
@@ -46,8 +57,8 @@ export function useSettingSaves() {
       if (error) {
         const reason = t(errorCopyKey(error));
         set(key, { status: "failed", reason, again: current });
-        // They left the page before the answer came.
-        if (!mounted.current) toast.error(t("settingNotSaved", { reason }));
+        if (mounted.current) unsaved.current.set(key, reason);
+        else toast.error(t("settingNotSaved", { reason }));
       } else {
         const saved: State = { status: "saved" };
         set(key, saved);

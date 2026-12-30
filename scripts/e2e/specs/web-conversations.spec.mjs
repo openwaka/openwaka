@@ -301,6 +301,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
         await zh.getByRole("button", { name: "打开导航" }).tap();
       }
       await words.nav.getByText("最近").waitFor();
+      await words.rows.first().waitFor();
       t.assert.deepEqual(await words.rows.allInnerTexts(), [SUPPLIERS_ZH], "only the member's own conversations");
       await t.screenshot(zh, name, { caption: "The same in Chinese and in the dark.", fullPage: false });
       t.assert.deepEqual(zh.errors, []);

@@ -256,7 +256,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
       ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin,
       WAKA_FLAG_SLACK_EXTERNAL_UX: team.id,
       WAKA_MODEL_FAST_CONTEXT_TOKENS: "200000",
-      WAKA_MODEL: modelId, WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25",
+      WAKA_MODEL: modelId, WAKA_MODEL_CONTEXT_TOKENS: "200000", WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25",
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
       WHATSAPP_ACCESS_TOKEN: "",
@@ -677,7 +677,8 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       const text = (value) => [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: value }, { type: "text-end", id: "r" }];
       // #e2e schedule in a mention asks for a reminder more than 7 days ahead, which needs approval. Unmentioned replies are answered only when
       // they ask for it (an edit's diff may repeat an earlier marker); otherwise the model stays quiet.
-      const parts = latest.includes("#e2e follow fail")
+      const parts = latest.includes("clicked a suggested follow-up") ? text("Follow-up received.")
+        : latest.includes("#e2e follow fail")
         ? [{ type: "tool-call", toolCallId: "follow-fail", toolName: "list_scheduled_tasks", input: "{}" }]
         : latest.includes("[Scheduled task") ? text("Scheduled result.")
         : answered("follow-schedule") ? text("Follow reminder saved.")
@@ -711,7 +712,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     }
     if (operation === "conversations.members") return json({ ok: true, members: ["UFIRST", "USECOND"] });
     if (operation === "users.list") return json({ ok: true, members: ["UFIRST", "USECOND"].map(id => ({ id, team_id: followTeam, is_restricted: false })) });
-    if (operation === "conversations.info") return json({ ok: true, channel: { id: fields.channel, is_channel: true, is_shared: false, is_private: false } });
+    if (operation === "conversations.info") return json({ ok: true, channel: { id: fields.channel, is_member: true, is_channel: true, is_shared: false, is_private: false } });
     if (operation === "conversations.replies" || operation === "conversations.history") return json({ ok: true, messages: [], has_more: false });
     if (operation === "agents.sessions.setStatus") {
       sessionStatuses.push(fields);
@@ -738,7 +739,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
   let web;
   try {
     const env = {
-      ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId,
+      ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId, WAKA_MODEL_CONTEXT_TOKENS: "200000",
       WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25", AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "",
     };
     // Reuse the runtime test's process names, so no new Next.js type paths are generated.
@@ -767,6 +768,9 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     });
     const receive = (event) => signedPost(envelope(event));
     const channel = "CFOLLOW";
+    // Require a mention for new posts, even though Waka is a member. A button in a thread is an explicit request.
+    await t.query("INSERT INTO slack_channel_policy (id, organization_id, slack_team_id, slack_channel_id, reply_without_mention) VALUES ($1,$2,$3,$4,false)",
+      [randomUUID(), team.id, followTeam, channel]);
     const say = (user, text, ts, threadTs) => receive({ type: "message", channel, channel_type: "channel", user, text, ts, ...threadTs && { thread_ts: threadTs } });
     const posts = (filter) => outbound.filter((message) => message.operation === "chat.postMessage" && filter(message));
     const credits = async () => {
@@ -921,6 +925,22 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
 
     // A teammate cannot answer or displace the open request, even by mentioning Waka.
     const approvalRoot = slackClock();
+    const [{ id: memberRow }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, first.userId]);
+    // An existing suggestion in this thread must never count as the answer to a newer confirmation.
+    const suggestionTs = slackClock(), token = randomUUID();
+    const suggestion = {
+      orgId: team.id, memberId: memberRow, token, userId: first.userId, requesterName: first.name, locale: "en",
+      channel: "slack", conversationKey: [followTeam, channel, approvalRoot].join(":"), status: "open",
+      auth: { authenticator: "slack", principalId: first.userId, principalType: "user", attributes: {} },
+      messageRef: { channel: "slack", channelId: channel, teamId: followTeam, ts: suggestionTs, threadTs: approvalRoot },
+      actions: [{ kind: "prompt", label: "Yes", message: "Hidden suggestion details" }],
+      createdAt: new Date().toISOString(), sessionId: "earlier", replyId: randomUUID(),
+    };
+    const ask = user => signedPost(new URLSearchParams({ payload: JSON.stringify({
+      type: "block_actions", api_app_id: followApp, user: { id: user }, team: { id: followTeam }, channel: { id: channel },
+      message: { ts: suggestionTs, thread_ts: approvalRoot },
+      actions: [{ action_id: "waka_next_step:0", value: JSON.stringify({ t: token, i: 0 }), type: "button", action_ts: slackClock() }],
+    }) }).toString(), { "content-type": "application/x-www-form-urlencoded" });
     const card = await requestReminder(approvalRoot);
     await say("UFIRST", "<@USECOND> #e2e follow reply sounds good", slackClock(), approvalRoot);
     await say("USECOND", "#e2e follow reply I'm curious too", slackClock(), approvalRoot);
@@ -930,6 +950,18 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal((await reminders()).length, 0);
     t.assert.equal(modelRequests.some(request => request.includes("I'm curious too")), false);
     t.assert.equal(modelRequests.filter((request) => request.includes("sounds good")).length, 0, "the requester's chatter did not reach the paused turn");
+    await t.query(
+      "INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at) VALUES ('openwaka:next-step-actions', $1, $2, now() + interval '7 days')",
+      [[team.id, memberRow, token].join(":"), JSON.stringify(suggestion)],
+    );
+    const receipts = () => posts(m => m.thread_ts === approvalRoot && m.text?.includes("asked “Yes”"));
+    const answers = () => posts(m => m.thread_ts === approvalRoot && (m.text ?? m.markdown_text) === "Follow-up received.");
+    await ask("UFIRST");
+    await waitFor(() => receipts().length, { message: "the owner's question to appear while the approval waits" });
+    await ask("USECOND");
+    await waitFor(() => receipts().length === 2, { message: "a teammate's separate question in the same thread" });
+    t.assert.equal(answers().length, 0, "neither suggestion displaced the decision");
+    t.assert.equal((await reminders()).length, 0, "clicking Yes did not approve a pending task");
     const button = findApproval(typeof card.blocks === "string" ? JSON.parse(card.blocks) : card.blocks);
     t.assert.ok(button, "the card still has its approve button");
     const timestamp = String(Math.floor(Date.now() / 1_000));
@@ -948,6 +980,17 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       { timeout: 60_000, message: "the approved reminder to be saved" });
     await waitFor(() => posts((message) => message.thread_ts === approvalRoot && (message.text ?? message.markdown_text) === "Follow reminder saved.")[0],
       { timeout: 50_000, message: "the requester's turn to finish" });
+    await waitFor(() => answers().length === 2, { timeout: 50_000, message: "both questions after the decision" });
+    t.assert.equal(receipts().length, 2);
+    t.assert.ok(receipts()[0].text.includes("Slack follow first"));
+    t.assert.ok(receipts()[1].text.includes("Slack follow second"));
+    const questions = modelRequests.filter(text => text.includes("clicked a suggested follow-up"));
+    t.assert.equal(questions.length, 2);
+    for (const [i, id] of ["UFIRST", "USECOND"].entries()) {
+      t.assert.ok(questions[i].includes("id: " + id));
+      t.assert.ok(questions[i].includes("Yes"));
+      t.assert.ok(!questions[i].includes("Hidden suggestion details"));
+    }
     await say("UFIRST", "#e2e follow reply thanks, one more thing", slackClock(), approvalRoot);
     await waitFor(() => modelRequests.find((request) => request.includes("one more thing")), { timeout: 50_000, message: "the requester heard again after the approval" });
     t.assert.equal(posts(message => message.thread_ts === fresh).length, 1, "the interrupted generation posted no extra reply");
@@ -956,7 +999,6 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
 
     // A scheduled result posted in a thread Waka never spoke in makes that thread followed.
     const scheduledRoot = slackClock();
-    const [{ id: memberRow }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, first.userId]);
     const [{ id: chatRow }] = await t.query(`INSERT INTO chat (id, "organizationId", platform, "channelId", "chatType", "threadRootId")
       VALUES ($1, $2, 'slack', $3, 'group', $4) RETURNING id`, [randomUUID(), team.id, `${channel}:${scheduledRoot}`, memberRow]);
     const [{ id: scheduled }] = await t.query(`INSERT INTO reminder (id, "organizationId", "createdByUserId", title, instruction, kind, "localStart",

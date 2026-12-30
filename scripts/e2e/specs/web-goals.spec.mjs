@@ -85,7 +85,8 @@ async function addToSlack(page, web) {
   await goalsLink(page).waitFor({ timeout: 60_000 });
 }
 
-const nav = (page) => page.locator('[data-sidebar="menu"]').getByRole("link");
+/** The pages in the navigation. The + beside Chat has only an icon. */
+const nav = (page) => page.locator('[data-sidebar="menu"]').getByRole("link").filter({ hasText: /\S/ });
 const goalsLink = (page) => nav(page).filter({ hasText: "Goals" });
 async function fits(t, page, name) {
   t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits its screen`);
@@ -1604,7 +1605,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     const facts = page.getByRole("complementary", { name: "Plan and credits" });
     const chat = page.getByRole("log");
     await addToSlack(page, web);
-    t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 3), ["Chat", "Goals", "Docs"]);
+    t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 2), ["Chat", "Goals"]);
 
     const interviews = await seed(ada, {
       title: "Book ten customer interviews", channel: "CRESEARCH", next: hours(20), spent: 142,

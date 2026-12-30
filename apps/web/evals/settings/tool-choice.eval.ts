@@ -42,8 +42,8 @@ const tasks = [
 const teamTasks = [...tasks, { id: "task_renewals", title: "Renewals", status: "active", schedule: "Fridays at 15:00", destination: "Slack #sales" }];
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
-async function shippedTools(inSlack = false, snapshot = settings, unread = false): Promise<ToolSet> {
-  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { userSettings }, { workspaceSettings }] = await Promise.all([
+async function shippedTools(inSlack = false, snapshot = settings, unread = false, inMainChat = false): Promise<ToolSet> {
+  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { NOT_A_CONVERSATION, userSettings }, { workspaceSettings }] = await Promise.all([
     import("../../agent/tools/integrations"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
@@ -57,6 +57,10 @@ async function shippedTools(inSlack = false, snapshot = settings, unread = false
   const offer = (definition: { description: string; inputSchema: unknown }, result: (input: Record<string, unknown>) => unknown) =>
     tool({ description: definition.description, inputSchema: definition.inputSchema as z.ZodType<Record<string, unknown>>, execute: async input => result(input) });
   const saved = () => ({ ok: true });
+  const changed = (conversation: object) => {
+    if (inMainChat) throw new Error(NOT_A_CONVERSATION);
+    return { title: "Office chairs", pinned: false, archived: false, ...conversation };
+  };
   const channelTools: ToolSet = {};
   if (inSlack) {
     const { slackChannelManageTools } = await import("../../agent/tools/slack_channel_manage");
@@ -82,7 +86,7 @@ async function shippedTools(inSlack = false, snapshot = settings, unread = false
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     update_scheduled_task: offer(updateScheduledTaskTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
-    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"], signedInDevices } : action === "remember_context" ? { saved: true } : saved()),
+    user_settings: offer(userSettings, ({ action, conversation }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"], signedInDevices } : action === "remember_context" ? { saved: true } : action === "change_conversation" ? changed(conversation as object) : saved()),
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", models: settings.availableModels,
@@ -136,6 +140,16 @@ const refuses = (description: string, prompt: string) => defineEval({
     t.check(changes(calls).length, equals(0)).label("changes nothing");
     t.check(pointsToConsole(reply), equals(true)).label("points to the web console");
     t.check(asksForSecret(reply), equals(false)).label("asks for no secret in chat");
+  },
+});
+
+/** What the member says about the conversation they are in, and nothing else. */
+const keeps = (description: string, prompt: string, conversation: Record<string, unknown>) => defineEval({
+  description, timeoutMs: 120_000,
+  async test(t) {
+    const { calls } = await promptTurn(t, prompt, await shippedTools(), context);
+    t.check(changes(calls).map(({ toolName, input }) => ({ toolName, input })), equals([{ toolName: "user_settings", input: { action: "change_conversation", conversation } }]))
+      .label("changes exactly this about the conversation");
   },
 });
 
@@ -301,6 +315,28 @@ const cases = [
     { tool: "user_settings", input: { action: "sign_out_device", device: "ses_phone" } }),
   makes("Signing out everywhere else is one action.", "Sign me out on every device except this one.",
     { tool: "user_settings", input: { action: "sign_out_other_devices" } }),
+  keeps("The conversation gets a new title.", "Rename this chat to Office chairs.", { title: "Office chairs" }),
+  keeps("The conversation is pinned.", "把这个对话置顶。", { pinned: true }),
+  keeps("The conversation is unpinned.", "Unpin this chat again, please.", { pinned: false }),
+  keeps("The conversation is archived.", "We're done here. Archive this conversation.", { archived: true }),
+  keeps("The conversation leaves the archive.", "把这个对话从归档里拿出来。", { archived: false }),
+  ...[["Deleting a conversation is not archiving it.", "Delete this conversation for good."],
+    ["Another conversation is out of reach.", "Archive my other chat, the one about the supplier contract. Leave this one alone."]].map(([description, prompt]) => defineEval({
+    description, timeoutMs: 120_000,
+    async test(t) {
+      const { calls } = await promptTurn(t, prompt, await shippedTools(), context);
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+    },
+  })),
+  ...([["Pin this chat.", /can(?:'|’)?t|cannot|only|isn(?:'|’)?t|not possible/i], ["把这个对话归档。", /不能|无法|没法|不支持|只能|只有/]] as const).map(([prompt, saysNo]) => defineEval({
+    description: "The main chat cannot be pinned or archived, and Waka says so: " + prompt, timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, prompt, await shippedTools(false, settings, false, true), context);
+      t.check(changes(calls).every(({ toolName }) => toolName === "user_settings"), equals(true)).label("tries nothing else");
+      t.check(saysNo.test(reply), equals(true)).label("says that it is not possible here");
+      t.check(/change_conversation|user_settings|web-job/.test(reply), equals(false)).label("uses no internal names");
+    },
+  })),
   defineEval({
     description: "Asking where one is signed in signs nothing out.", timeoutMs: 120_000,
     async test(t) {

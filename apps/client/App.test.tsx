@@ -463,8 +463,13 @@ test("answers each file comment's request with its own card, however the convers
   await app.waitFor("text:2 things need your OK");
   // The latest comes first. The other one is a press away.
   await app.waitFor("id:approval >> text:Comment in “Budget”");
+  // The message whose card stands below says so, and no longer looks like one that waits for a press.
+  const below = () => [0, 1].map((at) => app.accessibility(`id:request >> nth=${at}`)?.selected === true).join();
+  await app.waitUntil(() => below() === "false,true");
   await app.press("text:Rename Plan?");
   await app.waitFor("id:approval >> text:Comment in “Plan”");
+  await app.waitUntil(() => below() === "true,false");
+  expect(app.texts().filter((text) => text === "Answer it below").length).toBe(1);
   await app.press("role:button[Approve]");
   await app.waitFor("text:The plan is renamed.");
   expect(server.metadata).toEqual([{ answer: { interactionId: "plan", optionId: "approve" } }]);

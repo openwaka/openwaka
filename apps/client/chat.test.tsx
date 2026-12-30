@@ -85,16 +85,40 @@ test("holds the place of a reply from the moment a message is sent, says there w
 test("copies a message with its button and from the menu of a right click, and says so", async () => {
   const alone = await openChat(waka([say("a", "assistant", "They are **up 12%**.")], () => ({ status: 503 })).network);
   await alone.press("id:copy");
-  await alone.waitUntil(() => alone.clipboard() === "They are **up 12%**.");
+  await alone.waitUntil(() => alone.clipboard() === "They are up 12%.");
   await alone.waitFor("role:button[Copied]");
-  const app = await openChat(waka([HELLO, say("q", "user", "How are sales?")], () => ({ status: 503 })).network);
-  for (const text of ["Hi, I'm Waka.", "How are sales?"]) {
-    await app.rightClick(`text:${text}`);
-    await app.press("role:menuitem[Copy]");
+  const app = await openChat(waka([HELLO, say("q", "user", "How are **sales**?\nAnd stock?")], () => ({ status: 503 })).network);
+  // On the words themselves, which can be selected and so take the right button first. What the member wrote stays as it is.
+  for (const [words, text] of [["Hi, I'm Waka.", "Hi, I'm Waka."], ["How are **sales**?\nAnd stock?", "How are **sales**?\nAnd stock?"]]) {
+    await app.rightClick(`text:${words}`);
+    await app.waitUntil(() => app.menu() !== null);
+    expect(app.menu()!.map((item) => "label" in item && item.label)).toEqual(["Copy message"]);
+    await app.chooseMenuItem("Copy message");
     await app.waitUntil(() => app.clipboard() === text);
-    // The menu fades, and would be there twice for the next one.
-    await app.waitFor("role:menuitem[Copy]", { state: "gone" });
   }
+});
+
+test("copies a reply as people read it, with its looks for mail and documents, and code as it is", async () => {
+  const reply = [
+    "## What I found", "Fernhill is **cheaper**, see [its page](https://fernhill.test/a?b=1&c=2) and [our plan](/p/plan).", "| Shop | Price |\n| --- | ---: |\n| Ours | $129 |\n| R&D | *$125* |",
+    "- Wool only\n  - No <mixes>\n- No bundles", "3. Keep it\n4. Match it", "> Until Monday", "```js\nif (a < b) {\n  run();\n}\n```",
+  ].join("\n\n");
+  const app = await openChat(waka([say("a", "assistant", reply)], () => ({ status: 503 })).network);
+  await app.press("id:copy >> nth=1");
+  await app.waitUntil(() => app.clipboard() !== null);
+  const { text, html } = app.clipboardItem()!;
+  expect(text).toBe([
+    "What I found", `Fernhill is cheaper, see its page (https://fernhill.test/a?b=1&c=2) and our plan (${SERVER}/p/plan).`, "Shop\tPrice\nOurs\t$129\nR&D\t$125",
+    "- Wool only\n  - No <mixes>\n- No bundles", "3. Keep it\n4. Match it", "Until Monday", "if (a < b) {\n  run();\n}",
+  ].join("\n\n"));
+  for (const part of [
+    "<h2>What I found</h2>", "<strong>cheaper</strong>", '<a href="https://fernhill.test/a?b=1&amp;c=2">its page</a>', `<a href="${SERVER}/p/plan">our plan</a>`, "R&amp;D</td>", 'text-align:right"><em>$125</em></td>',
+    "<ul><li>Wool only<ul><li>No &lt;mixes&gt;</li></ul></li><li>No bundles</li></ul>", '<ol start="3"><li>Keep it</li><li>Match it</li></ol>', "<blockquote><p>Until Monday</p></blockquote>", "<pre><code>if (a &lt; b) {\n  run();\n}</code></pre>",
+  ]) expect(html).toContain(part);
+  // The button over the code gives the code alone.
+  await app.press("id:code >> id:copy");
+  await app.waitUntil(() => app.clipboard() === "if (a < b) {\n  run();\n}");
+  expect(app.clipboardItem()?.html ?? null).toBe(null);
 });
 
 test("copies the member's own message on a phone from the sheet of a held finger", async () => {
@@ -125,7 +149,7 @@ test("offers the way back to the end only to a person who reads further up, and 
 });
 
 test("keeps the fill of Stop and of the way back to the end under the pointer, in the dark too", async () => {
-  for (const [colorScheme, stop, latest] of [["light", ["#111111ff", "#111111d9"], ["#ffffffff", "#f7f7f7ff"]], ["dark", ["#f4f4f4ff", "#f4f4f4d9"], ["#1a1a1aff", "#2a2a2aff"]]] as const) {
+  for (const [colorScheme, stop, latest] of [["light", ["#111111ff", "#111111d9"], ["#ffffffff", "#f7f7f7ff"]], ["dark", ["#f4f4f4ff", "#f4f4f4d9"], ["#1a1a1aff", "#212121ff"]]] as const) {
     const long = Array.from({ length: 30 }, (_, index) => say(`m${index}`, "assistant", `Line ${index}`));
     const app = await openChat(waka(long, () => ({ headers: STREAM, body: "", parts: [{ body: words("Yes"), delay: 20_000 }] })).network, { colorScheme });
     const fills = async (button: string) => {

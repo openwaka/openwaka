@@ -19,7 +19,8 @@ import type { Chat, ChatMessage, OpenPrompt, Unsent } from "./chat";
 import { Decision, Question, questionOf, Settled, Waits } from "./chat-cards";
 import { Composer } from "./chat-composer";
 import { Ideas } from "./chat-ideas";
-import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, rowsOf, sidebarWidth, ToLatest, Working, type ChatRow } from "./chat-parts";
+import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, rowsOf, sidebarWidth, ToLatest, Words, wordsOf, Working, type ChatRow } from "./chat-parts";
+import { copiedOf, type Copied } from "./copying";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { NextStepController } from "./next-step";
 import { Choices, type Choice } from "./page-parts";
@@ -379,7 +380,7 @@ export function TopBar(props: Omit<BarProps, "tile" | "room"> & { choices?: Choi
 }
 
 /** Copies a message and says when it was written, while the pointer or the keyboard is there, and always for the `last` reply. A held finger does the same on a phone. */
-const Actions = (props: { text: () => string; at: string | undefined; last?: boolean; class?: string }) => (
+const Actions = (props: { text: () => string | Copied; at: string | undefined; last?: boolean; class?: string }) => (
   <View class={`h-7 flex-row items-center gap-1 ${props.class ?? ""} ${!props.last ? "opacity-0 focus-within:opacity-100 group-hover:opacity-100" : ""}`}>
     <CopyButton text={props.text} />
     <If when={clockText(props.at)}>{(time) => <Text testID="time" class="text-xs text-muted-foreground">{time()}</Text>}</If>
@@ -392,8 +393,10 @@ function Own(props: { message: ChatMessage; room: Room }) {
   const unsent = () => props.message.unsent;
   const offered = () => room.offered()?.ids.includes(props.message.id);
   const bubble = () => (
-    <View class={`px-4 py-2.5 ${dense() ? "rounded-2xl rounded-br-xs bg-muted" : "rounded-[18px] bg-bubble"} ${unsent() ? "opacity-60" : ""}`}>
-      <Text class={`text-foreground ${dense() ? "select-text text-[15px] leading-[22px]" : "text-base leading-6"}`}>{props.message.text}</Text>
+    <View testID="own" class={`bg-bubble px-4 py-2.5 ${dense() ? "rounded-2xl rounded-br-xs" : "rounded-[18px]"} ${unsent() ? "opacity-60" : ""}`}>
+      <If when={dense()} else={<Text class="text-base leading-6 text-foreground">{props.message.text}</Text>}>
+        <Words document={wordsOf(props.message.text)} whole={() => props.message.text} class="text-[15px] leading-6 text-foreground" />
+      </If>
     </View>
   );
   return (
@@ -465,24 +468,25 @@ function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string
   const asks = () => props.last && standsUnder(props.room, message().id);
   const bare = () => asks() && !words().trim();
   /** What there is to copy: words, and not a card that asks for something. */
-  const copies = () => !live() && !prompt() && !signIn() && !access() && words().trim() ? words() : "";
+  const copies = () => !live() && !prompt() && !signIn() && !access() && Boolean(words().trim());
+  const copied = () => copiedOf(TextView.parse(words()));
   const report = () => reply()?.report ?? null;
   const body = () => (
     <View class="gap-3">
       <If when={asks() ? null : scheduled()}>{(from) => <Text class="text-[13px] leading-5 text-muted-foreground">{from().heading}</Text>}</If>
       <If when={live()}>
         <If when={words()} else={<Working text={props.room.work()} />}>
-          <TextView
-            markdown={words()} selectable options={{ streaming: true }}
+          <Words
+            markdown={words()} options={{ streaming: true }}
             class={prose()} classes={proseParts()} styles={{ tableCell: roomyCell() }} renderCodeBlock={(code) => <CodeBlock of={code} />} onLinkPress={({ url }) => visit(url)}
           />
           <If when={chat.doing()}>{(text) => <Working text={text()} />}</If>
         </If>
       </If>
-      <If when={report()} else={<Parts of={reply()?.parts ?? []} onLink={visit} />}>
+      <If when={report()} else={<Parts of={reply()?.parts ?? []} whole={copies() ? copied : undefined} onLink={visit} />}>
         {(of) => (
           <ReportCard
-            of={of()} parts={reply()?.parts ?? []} service={props.service} onLink={visit}
+            of={of()} parts={reply()?.parts ?? []} service={props.service} whole={copies() ? copied : undefined} onLink={visit}
             foot={props.repeats && <ReportFoot text={props.repeats.text} action={props.repeats.onChange && { label: t("when.change"), about: t("job.schedule"), onPress: props.repeats.onChange }} />}
           />
         )}
@@ -502,7 +506,7 @@ function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string
       </If>
       {/* The list reuses a row for another message, whose request then has its own card. */}
       <Each of={access()?.request ? [access()!.request!] : []} key={({ docId, memberId }) => `${docId} ${memberId}`}>{(request) => <AccessRequest request={request()} />}</Each>
-      <If when={asks() ? null : open()?.card}>{(asked) => <Waits card={asked()} onPress={() => props.room.pick(message().id)} />}</If>
+      <If when={asks() ? null : open()?.card}>{(asked) => <Waits card={asked()} picked={!chat.sending() && props.room.card()?.id === message().id} onPress={() => props.room.pick(message().id)} />}</If>
       <If when={open() ? null : approval()}>{(card) => <Settled card={card()} batch={batch()} how={decision()} />}</If>
       <If when={prompt()?.prompt.kind === "choice" && !open()?.batch && !batch() && (open() || question() || prompt()?.selectedLabel)}>
         <Question asked={question()} options={open() ? prompt()!.prompt.options : []} chosen={open() ? null : prompt()?.selectedLabel ?? null} onAnswer={props.room.answer} />
@@ -515,21 +519,23 @@ function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string
       <View class="w-full flex-row">
         <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={props.row.begins}><Mark round size={MARK} mood={live() ? "working" : "done"} /></If></View>}</If>
         <View class={`shrink flex-1 ${gutter() ? "pt-0.5" : ""}`}>
-          <If when={platform.desktop} else={body()}><MessageMenu text={copies} at={message().at}>{body()}</MessageMenu></If>
+          <If when={platform.desktop} else={body()}><MessageMenu text={copied} none={!copies()} at={message().at}>{body()}</MessageMenu></If>
         </View>
       </View>
       {/* The space to the next message holds what can be done with this one, so nothing moves when it shows. */}
       <View style={{ height: asks() || !props.row.ends ? 12 : BETWEEN, paddingLeft: gutter() }}>
-        <If when={platform.desktop && props.row.ends && copies()}><Actions text={copies} at={message().at} last={props.last} class="-ml-1.5" /></If>
+        <If when={platform.desktop && props.row.ends && copies()}><Actions text={copied} at={message().at} last={props.last} class="-ml-1.5" /></If>
       </View>
       {/* A message that goes on in the next one has no such space. */}
-      <If when={platform.desktop && !props.row.ends && copies()}><Actions text={copies} at={message().at} class="absolute bottom-3 right-0 rounded-sm bg-background pr-1.5" /></If>
+      <If when={platform.desktop && !props.row.ends && copies()}><Actions text={copied} at={message().at} class="absolute bottom-3 right-0 rounded-sm bg-background pr-1.5" /></If>
     </If>
   );
 }
 
 /** The space between two speakers. */
 const BETWEEN = dense() ? 28 : 24;
+/** On a computer that space holds the button that copies the last message. What comes after it is not a part of that. */
+const APART = dense() ? "pt-3" : "";
 
 /** The open request of this message is the one to decide on, which stands in full at the end of the conversation. */
 const standsUnder = ({ chat, card }: Room, id: string) => !chat.sending() && card()?.id === id && chat.items().at(-1)?.id === id;
@@ -587,7 +593,7 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
   return (
     <If
       when={actionError() !== "expired"}
-      else={<Text testID="next-step-actions" role="status" class="pb-3 text-sm leading-5 text-muted-foreground" style={{ paddingLeft: gutter() }}>{copy().expired}</Text>}
+      else={<Text testID="next-step-actions" role="status" class={`pb-3 text-sm leading-5 text-muted-foreground ${APART}`} style={{ paddingLeft: gutter() }}>{copy().expired}</Text>}
     >
       <If when={actionSet()}>
         {(set) => (
@@ -595,7 +601,7 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
             when={set().status === "claimed" ? set().scheduleState : undefined}
             else={
               <If when={set().status === "open" && set().actions.length}>
-                <View testID="next-step-actions" class="w-full gap-2 pb-3" style={{ paddingLeft: gutter() }}>
+                <View testID="next-step-actions" class={`w-full gap-2 pb-3 ${APART}`} style={{ paddingLeft: gutter() }}>
                   <View accessibilityLabel={copy().cardPrompt} class="flex-row flex-wrap gap-2">
                     <Each of={set().actions} key="index">
                       {(action, index) => {
@@ -629,7 +635,7 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
               <View
                 testID="next-step-schedule-status"
                 accessibilityLiveRegion="polite"
-                class="mb-3 flex-row flex-wrap items-center gap-2 self-start rounded-xl border border-border bg-card px-4 py-3"
+                class={`mb-3 flex-row flex-wrap items-center gap-2 self-start rounded-xl border border-border bg-card px-4 py-3 ${dense() ? "mt-3" : ""}`}
                 style={{ marginLeft: gutter() }}
               >
                 <If when={state().status !== "setting"} else={<Spinner class="text-muted-foreground" />}>
@@ -702,9 +708,9 @@ export function Stream(props: {
           footer={
             <View>
               <If when={props.next}>{(next) => <NextStepActions next={next()} onOpenTask={props.onOpenTask} />}</If>
-              <If when={asked()} else={<If when={!chat.sending() && !report()}><View style={{ paddingLeft: gutter() }}>{props.foot}</View></If>}>
+              <If when={asked()} else={<If when={!chat.sending() && !report()}><View class={APART} style={{ paddingLeft: gutter() }}>{props.foot}</View></If>}>
                 {(open) => (
-                  <View class="flex-row pb-2">
+                  <View class={`flex-row pb-2 ${standsUnder(room, open().id) ? "" : APART}`}>
                     <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={!follows()}><Mark round size={MARK} mood="needs" /></If></View>}</If>
                     <View class="shrink flex-1"><Decision room={room} open={open()} /></View>
                   </View>

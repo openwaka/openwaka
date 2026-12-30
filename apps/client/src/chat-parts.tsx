@@ -1,4 +1,6 @@
-import { Clipboard, cleanup, createAnimatedValue, effect, Image, platform, signal, Text, View, windowSize, type ImageAsset, type JSX } from "nsh";
+import { Clipboard, cleanup, createAnimatedValue, effect, Image, platform, signal, Text, View, windowSize, type ContextMenuEvent, type ImageAsset, type JSX } from "nsh";
+import { TextView, type TextViewProps } from "nsh/base";
+import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import { Button, Shimmer, Skeleton, toast, Tooltip } from "nsh-ui";
@@ -8,6 +10,7 @@ import { webReplyPrefix } from "../../../packages/protocol/src/web-chat";
 import arrowDown from "../assets/arrow-down.svg";
 import arrowUpRight from "../assets/arrow-up-right.svg";
 import type { ChatMessage } from "./chat";
+import type { Copied } from "./copying";
 import { timeText } from "./jobs";
 import { HoldMenu } from "./page-parts";
 import { language } from "./session";
@@ -145,9 +148,11 @@ export const lines = () => dense() ? "gap-2.5 px-4 py-3.5" : "";
  * What something is, and a line about it. `index` is its place in the card: a phone draws a line over all but the first. Without
  * one it stands in something that a press answers, where an iPhone would give the press to words that can be selected.
  */
-export const Pair = (props: { title: string; index?: number; children?: JSX.Element }) => (
+export const Pair = (props: { title: string; index?: number; whole?: () => string | Copied; children?: JSX.Element }) => (
   <View class={dense() || props.index === undefined ? "" : `gap-0.5 px-4 py-3 ${divided(props.index)}`}>
-    <Text class={`text-foreground ${props.index === undefined ? "" : "select-text"} ${named()}`}>{props.title}</Text>
+    <If when={dense() && props.index !== undefined} else={<Text class={`text-foreground ${props.index === undefined ? "" : "select-text"} ${named()}`}>{props.title}</Text>}>
+      <Words document={wordsOf(props.title)} whole={props.whole} class={`text-foreground ${named()}`} />
+    </If>
     {props.children}
   </View>
 );
@@ -168,9 +173,9 @@ export const Working = (props: { text: string }) => (
 );
 
 /** Puts words on the clipboard and says so. */
-async function copy(text: string) {
+async function copy(what: string | Copied) {
   Haptics.impact("light");
-  const failed = await Clipboard.writeText(text).catch(() => "failed") === "failed";
+  const failed = await (typeof what === "string" ? Clipboard.writeText(what) : Clipboard.write(what)).catch(() => "failed") === "failed";
   if (failed) void toast(t("chat.copy_failed"), { id: "copy", kind: "error" });
   else Haptics.notification("success");
   return !failed;
@@ -179,7 +184,7 @@ async function copy(text: string) {
 const COPIED_MS = 1600;
 
 /** Copies, and says so itself for a moment. Nothing comes over what the person reads. */
-export function CopyButton(props: { text: () => string }) {
+export function CopyButton(props: { text: () => string | Copied }) {
   const done = signal(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const press = async () => {
@@ -198,15 +203,41 @@ export function CopyButton(props: { text: () => string }) {
   );
 }
 
-/** What a held finger or the right mouse button does with a message. It says when the message was written. A phone has this only for the member's own. */
-export const MessageMenu = (props: { text: () => string; at: string | undefined; children: JSX.Element }) => (
+/** What a held finger or the right mouse button does with a message, `none` of which there may be to copy. It says when the message was written. A phone has this only for the member's own. */
+export const MessageMenu = (props: { text: () => string | Copied; none?: boolean; at: string | undefined; children: JSX.Element }) => (
   <HoldMenu
     title={t("chat.yours")} note={clockText(props.at) ?? undefined} label={clockText(props.at) ?? undefined} small={dense()}
-    choices={props.text() ? [{ id: "copy", label: t("chat.copy"), icon: "copy", onPress: () => void copy(props.text()) }] : []}
+    choices={props.none ? [] : [{ id: "copy", label: t(dense() ? "chat.copy_all" : "chat.copy"), icon: "copy", onPress: () => void copy(props.text()) }]}
   >
     {props.children}
   </HoldMenu>
 );
+
+/**
+ * Words of a message that can be selected. They take the right mouse button for themselves, so on a computer they have a menu too:
+ * for what is selected, and with `whole` for the message that they are a part of. A link has its own.
+ */
+export function Words(props: TextViewProps & { whole?: () => string | Copied }) {
+  const selected = signal("");
+  // The view reads its own menu only once, and what there is to copy changes.
+  const offer = ({ pagePosition }: ContextMenuEvent) => {
+    const [words, { whole }] = [selected(), props];
+    const items = [
+      ...(words ? [{ label: t("chat.copy_selected"), onSelect: () => void copy(words) }] : []),
+      ...(whole ? [{ label: t("chat.copy_all"), onSelect: () => void copy(whole()) }] : []),
+    ];
+    if (items.length) Menu.popup(items, pagePosition);
+  };
+  return (
+    <TextView
+      {...props} selectable onSelectionChange={({ text }) => selected.set(text)} onContextMenu={platform.desktop ? offer : undefined}
+      contextMenu={platform.desktop ? [{ id: "openLink", label: t("chat.open_link") }, { id: "copyLink", label: t("common.copy_link") }] : undefined}
+    />
+  );
+}
+
+/** Words without any marks, line by line as they were written. */
+export const wordsOf = (text: string) => ({ blocks: [{ type: "paragraph" as const, content: text.split("\n").flatMap((line, index) => [...(index ? [{ type: "break" as const }] : []), { type: "text" as const, text: line }]) }] });
 
 /** The way back to what was said last. The dot says that something came meanwhile. */
 export function ToLatest(props: { shown: boolean; fresh: boolean; onPress: () => void }) {

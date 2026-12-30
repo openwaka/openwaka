@@ -17,7 +17,7 @@ export const watchInput = z.object({
   action: z.literal("watch"), at: z.iso.datetime({ offset: true }).optional(), sourceId: id.optional(), slackChannel: id.optional(), webhook: id.optional(),
   connectionId: id.optional(), triggerId: id.optional(), config: z.record(z.string(), z.unknown()).optional(),
   match: z.record(id, z.array(z.union([id, z.number(), z.boolean()])).min(1))
-    .describe("Exact fields, all must match one of their values. For Gmail pass connectionId, match.threadId with ALL outstanding threads on that account, and at for the one common follow-up deadline. For Slack use threadId or channel. For Teams use replyTo or channel."),
+    .describe("Exact fields, all must match one of their values. For Gmail pass connectionId, match.threadId with ALL outstanding threads on that account, and at for the one common follow-up deadline. For Slack use threadId or channel. Checks never see what a Slack message says, so if the person wants only some messages by content, tell them this is not possible before starting or watching. For Teams use replyTo or channel."),
 });
 
 const copy = {
@@ -25,6 +25,13 @@ const copy = {
   zh: "当匹配的事件发生时继续这个目标？",
   "pt-BR": "Continuar a meta quando chegar um evento correspondente?",
   de: "Das Ziel bei einem passenden Ereignis fortsetzen?",
+};
+
+const replyNotice = {
+  en: "Waka can reply once per matching Slack message in its thread and mention you.",
+  zh: "Waka 可以在每条匹配消息的 Slack 话题里回复一次并提及你。",
+  "pt-BR": "A Waka pode responder uma vez na conversa de cada mensagem correspondente no Slack e mencionar você.",
+  de: "Waka kann zu jeder passenden Slack-Nachricht einmal im Thread antworten und Sie erwähnen.",
 };
 
 const mailCopy = {
@@ -126,7 +133,8 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
     : input.webhook ? { kind: "webhook" as const, name: input.webhook, authMode: "hmac_sha256" as const } : null;
   if (!target) throw new Error("Source unavailable.");
   const locale = await goalCardLocale(actor.userId, row.title);
-  const prompt = [copy[locale], ...await channelNotice(actor, locale, row.board?.postTo), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
+  const replies = kind === "slack_channel" && (!existing || existing.slackChannelId);
+  const prompt = [copy[locale], ...replies ? [replyNotice[locale]] : [], ...await channelNotice(actor, locale, row.board?.postTo), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
     JSON.stringify(input.match)].join("\n");
   if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");
   return { review: { actor, pin: JSON.stringify([actor, instruction, target, prompt]), prompt }, save: async () => {

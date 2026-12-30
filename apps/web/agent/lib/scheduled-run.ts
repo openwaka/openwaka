@@ -248,8 +248,10 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
   if (errors.length) throw errors[0];
 }
 
+export type SlackGoalMessage = { teamId: string; channel: string; ts: string; threadId: string };
+
 export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob,
-  turn: { turnId: string; segmentId: string }, event?: Record<string, unknown>) {
+  turn: { turnId: string; segmentId: string }, event?: Record<string, unknown>, slack?: SlackGoalMessage & { runId: string }) {
   const { occurrenceId, target } = job;
   try {
     // Outside participants' tasks have no member and keep the usual model.
@@ -258,6 +260,9 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       // Never queue a new occurrence behind a conversation waiting for its creator.
       ...(!job.goal && job.contextMode === "conversation" && await waitingInChat(target.chatRowId) && { scheduledOverlap: "true" }),
       ...(job.goal && { goalId: job.reminderId }),
+      // Eve persists these with this wake. Never derive a reply address from the untrusted prompt below.
+      ...(job.goal && slack && { goalSlackRunId: slack.runId, goalSlackTeam: slack.teamId, goalSlackChannel: slack.channel,
+        goalSlackTs: slack.ts, goalSlackThread: slack.threadId }),
       // With webAudience this decides which accounts the check may use. One without it, such as from before an upgrade, counts as read by others.
       ...(job.goal && target.platform === "web" && reportsPrivately(job.goal.board) && { goalReportsPrivately: "true" }),
       ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),

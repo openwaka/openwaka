@@ -1434,3 +1434,76 @@ test("a goal's people open every file its history shows, also from before they j
   f.as(guest);
   assert.equal((await get(attached.url + here)).status, 404);
 });
+
+for (const reschedule of [false, true]) test("goal page approval works in its own turn, next check " + (reschedule ? "tomorrow" : "by default"), async t => {
+  const { orgId, userId, memberId, threadId } = await fixture(t);
+  process.env.WAKA_FLAG_WEB_GOALS = "1";
+  const current = memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: threadId });
+  const to = t.mock.fn(() => ({ send: async () => {} }));
+  const ctx = { session: { id: "session", turn: { id: "turn" }, auth: { current } }, to };
+  const card = approvalCard(goal, { action: "start", title: "Orders", doneWhen: "Count orders", plan: ["Count"], capCredits: 300 }, ctx);
+  await card.approve();
+  const before = Date.now();
+  const started = await card.execute();
+  const after = Date.now();
+  const id = String(started.id);
+  const due = Date.parse(String(started.nextRunAt));
+  let checks = 0;
+  const tick = (at: number) => dispatchDueReminders(async () => { checks++; }, new Date(at), { reminderIds: [id] });
+  if (reschedule) {
+    const tomorrow = new Date(Math.ceil(after / 60_000) * 60_000 + 86_400_000);
+    await approvalCard(goal, { action: "check", at: tomorrow.toISOString() }, ctx).unapproved();
+    await tick(+tomorrow - 60_000);
+    assert.equal(checks, 0);
+    await tick(+tomorrow);
+  } else {
+    const slot = (ms: number) => Math.ceil((ms + 60_000) / 60_000) * 60_000;
+    assert.ok(due >= slot(before) && due <= slot(after) && due % 60_000 === 0, "default is one minute ahead rounded up");
+    await tick(due - 1);
+    assert.equal(checks, 0);
+    await tick(due);
+  }
+  assert.equal(to.mock.callCount(), 0, "approval must not queue a second turn");
+  assert.equal(checks, 1);
+  assert.match(String(started.nextStep), /first step now/);
+});
+
+for (const entry of ["main chat", "unavailable channel"] as const) test("first web check after approval from " + entry, async t => {
+  const { orgId, userId, memberId } = await fixture(t);
+  process.env.WAKA_FLAG_WEB_GOALS = "1";
+  const current = memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: webThreadId(memberId) });
+  const warn = t.mock.method(console, "warn", () => {});
+  const starts: Date[] = [];
+  const deliveries: unknown[] = [];
+  const card = approvalCard(goal, { action: "start", title: "Orders", doneWhen: "Count orders", plan: ["Count"], capCredits: 300 }, {
+    session: { id: "session", turn: { id: "turn" }, auth: { current } },
+    to(_channel: unknown, target: { threadId: string }) {
+      if (entry === "unavailable channel") throw new TypeError("private channel details");
+      return { async send(_text: string, options: { auth: { attributes: Record<string, string> }; turnPolicy: string; idempotencyKey: string }) {
+        const { webThreadId, scheduledOccurrenceId } = options.auth.attributes;
+        starts.push(new Date());
+        deliveries.push([target.threadId, webThreadId, options.turnPolicy, options.idempotencyKey, scheduledOccurrenceId]);
+      } };
+    },
+  });
+  assert.equal(await card.request(), "user-approval");
+  const approved = new Date();
+  assert.equal((await card.answer()).status, "allowed");
+  const { id } = await card.execute();
+  const row = await db.query.reminder.findFirst({ where: { id: String(id) } });
+  assert.ok(row);
+  t.diagnostic(`${entry} approved=${approved.toISOString()} due=${row.localStart?.toISOString()} firstDispatch=${starts[0]?.toISOString() ?? "none"}`);
+  assert.equal(starts.length, entry === "unavailable channel" ? 0 : 1);
+  if (entry === "unavailable channel") {
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [["Could not start the first web goal check immediately.", { errorType: "TypeError" }]]);
+  }
+  if (starts.length) {
+    assert.ok(+starts[0] - +approved < 10_000);
+    const chat = await db.query.chat.findFirst({ where: { id: row.chatId! } });
+    const occurrence = await db.query.reminderOccurrence.findFirst({ where: { reminderId: row.id } });
+    assert.ok(chat && occurrence);
+    assert.deepEqual(deliveries, [[chat.channelId, chat.channelId, "queue", occurrence.id, occurrence.id]]);
+  }
+  await dispatchDueReminders(async () => { starts.push(new Date()); }, new Date(), { reminderIds: [row.id] });
+  assert.equal(starts.length, 1, "the next tick picks up only a missed start");
+});

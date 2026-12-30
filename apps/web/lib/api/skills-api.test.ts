@@ -25,6 +25,7 @@ import type { ToolContext } from "eve/tools";
 import { conversationNamespace } from "../../agent/lib/memory-slot";
 import { memoryBackend } from "../../agent/lib/memory-store";
 import { GET as installedPlugins, POST as installPlugin, PATCH as togglePlugin, DELETE as removePlugin } from "../../app/api/orgs/[orgId]/plugins/route";
+import { GET as pluginCatalog } from "../../app/api/orgs/[orgId]/plugins/catalog/route";
 import { POST as previewPlugins } from "../../app/api/orgs/[orgId]/plugins/preview/route";
 import { GET as preferences } from "../../app/api/orgs/[orgId]/my-preferences/route";
 import { availableSkillNames } from "../../agent/lib/skill-command";
@@ -777,6 +778,23 @@ describe("previewing plugin packages", () => {
     const saved = await (await install()).json();
     assert.equal(saved.plugin.github, result.github);
     assert.equal(saved.plugin.commit, sha);
+    const catalog = () => pluginCatalog(new Request("http://localhost/api"), ctx);
+    assert.equal((await (await catalog()).json()).plugins[0].github, result.github);
+    asUser(alice);
+    const member = await catalog();
+    assert.equal(member.status, 200);
+    assert.equal(member.headers.get("Cache-Control"), "private, no-store");
+    assert.deepEqual((await member.json()).plugins, [{
+      id: saved.plugin.id, name: "inventory", enabled: true, skills: [{ name: "count", description: "Count items." }], connections: [],
+    }]);
+    asUser(null);
+    assert.equal((await catalog()).status, 401);
+    asUser(stranger);
+    assert.equal((await catalog()).status, 404);
+    asUser(carol);
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = otherOrgId;
+    try { assert.equal((await catalog()).status, 404); }
+    finally { process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId; }
     assert.equal(heads, 1);
     assert.equal((await removePlugin(new Request("http://localhost/api", {
       method: "DELETE", body: JSON.stringify({ id: saved.plugin.id }),

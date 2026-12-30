@@ -1,0 +1,26 @@
+import { workspaceBlobStore } from "@/lib/api/blob-runtime";
+import { json, requireOrgMember } from "@/lib/api/org-context";
+import { isOrgAdminRole } from "@/lib/api/org-role";
+import { installedPlugins } from "@/lib/api/plugin-store";
+import { pluginPreviewEnabled } from "@/lib/feature-flags";
+import type { PluginParams } from "@/lib/api/plugin-source";
+
+/** A team member can see installed skills and service domains, never the admin package index. */
+export async function GET(request: Request, { params }: PluginParams) {
+  const { orgId } = await params;
+  const ctx = await requireOrgMember(request, orgId);
+  if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
+  if (!await pluginPreviewEnabled(orgId)) return json({ error: "not_found" }, 404);
+  const admin = isOrgAdminRole(ctx.actor.role);
+  const items = await installedPlugins(workspaceBlobStore().objects(), orgId);
+  const plugins = items.filter(item => admin || !item.removing).map(item => ({
+    id: item.id, name: item.name, displayName: item.displayName, author: item.author, icon: item.icon,
+    description: item.description, version: item.version, license: item.license, enabled: item.enabled,
+    skills: item.skills.map(({ name, description }) => ({ name, description })),
+    connections: item.connections.map(({ name, domain }) => ({ name, domain })),
+    ...(admin && { github: item.github, commit: item.commit, removing: item.removing }),
+  }));
+  const response = json({ plugins });
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}

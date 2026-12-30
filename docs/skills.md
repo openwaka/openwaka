@@ -192,6 +192,14 @@ The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. These rout
 - DELETE with the installation `id` marks it disabled and pending removal before deleting the archive. Retry with the same ID after an interrupted removal. A request referring to an old installation cannot remove its replacement.
 - The team object store holds a separate ZIP per installation under `meta/plugins/`. It contains the selected package and its shared files, excluding symbolic links and nested packages. Conditional writes to `meta/plugins.json` publish the list. Refresh after a concurrent change.
 
+### Plugin management in Integrations
+
+When the team's `plugin-preview` flag is on, **Integrations → Add Custom** lets an admin preview a ZIP or a public GitHub source. The existing API and MCP setup flows are unchanged. Skills without a plugin manifest still use the Skills importer. Preview shows skills, declared service domains and warnings without listing package files. It never connects an account.
+
+A single package needs explicit confirmation. A collection starts with nothing selected. More pages use the same revision. Each selected directory is installed separately, in preview order. If one fails, earlier successes remain installed and the remaining selection can be retried. Uninstall requires confirmation, removes the entire package and leaves scheduled tasks in place.
+
+Team members can open `/connector?plugin=<id>` to inspect a package. The gated `GET /api/orgs/{orgId}/plugins/catalog` returns display metadata, skill summaries and service names and domains. Only admins see the GitHub revision and packages pending removal. Neither view includes archive contents, server configuration or fingerprints. The full package index and all writes still require an admin. With the flag off the UI has no plugin entry and the catalog endpoint returns 404 to team members.
+
 ## Setall-provided skills
 
 Repository packages under `skills/<name>/` are bundled into the Web and agent deployments. Members can browse and export the original package. Admins can copy it to a new team skill or toggle it for their organization, on the page or [in chat](agent.md#settings-from-chat). A valid, enabled team package with the same name takes precedence. Disabling or deleting it reveals the enabled managed version. The original remains available to browse and export.

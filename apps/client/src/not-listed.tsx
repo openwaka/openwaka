@@ -65,7 +65,7 @@ export function NotListed(props: { open: boolean; may: MayAdd; only?: Way; name?
     <FormPanel
       open={props.open}
       testID="not-listed"
-      size="wide"
+      size={560}
       title={t(props.only === "key" ? "tools.apis_add" : "tools.not_listed")}
       onClose={props.onClose}
       foot={<><Cta look="quiet" label={t("common.cancel")} onPress={props.onClose} /><Cta label={label()} busy={busy()} disabled={!ready()} onPress={() => void go()} /></>}

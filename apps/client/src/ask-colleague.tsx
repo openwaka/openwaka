@@ -108,6 +108,7 @@ export function AskPanel(props: { open: boolean; service: string; name: string; 
     <FormPanel
       open={props.open}
       testID="ask-colleague"
+      size={448}
       title={t("ask.who", { tool: props.name })}
       note={t("ask.about")}
       onClose={close}

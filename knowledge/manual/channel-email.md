@@ -22,7 +22,8 @@ There is nothing to link. Waka knows you by the email address you sign in with.
 - Email has to be set up for your installation and turned on for your team. If Chat apps does not list Email, it is not available to you yet. Ask your admin.
 - Write from the address you sign in to Waka with. Chat apps shows it as “Sending from”. Aliases and other addresses do not count.
 - That address must be verified. If it is not, sign out and sign in again with the code sent to it.
-- Your email domain must have a DMARC record that passes authentication against forged senders. Large email providers and most companies have one. If your emails get no answer at all, ask whoever manages your company's email to check it.
+- If Waka cannot verify a message, sign in to the team that handles your email and open **Chat apps → Email → Manage** within 24 hours. Compare the preview with your Sent folder. Choose **I sent this** only if you sent the entire message, including attachments, or **Not mine** to dismiss it. Until you confirm, Waka does no work and sends no reply. If Waka cannot fetch the email or an attachment, you can try confirming again before it expires.
+- Waka sends your verified sign-in address a [separate notice](email-notifications.md) at most once every 24 hours, even if someone forges your address. The link opens Chat apps. Ignore the notice if you didn’t send the message.
 
 ## How to use it
 
@@ -46,8 +47,7 @@ The first answer counts. Open requests are also listed in [Activity](activity.md
 
 - Waka replies only to you, even if other people are in To or Cc. They do not see its answer unless you forward it. To have Waka email someone else, connect your mail account and ask. See [Connect your tools](connect-your-tools.md).
 - Colleagues in the thread can write to Waka themselves, each from their own login address. Each gets a separate conversation.
-- An address Waka does not know gets a short note with a sign-in link, at most once a day. No request runs.
-- Waka ignores automatic replies, newsletters and mailing lists, and senders it cannot confirm. It sends no answer to them.
+- Waka ignores automatic replies, newsletters and mailing lists. Only authenticated mail from an unknown address gets a sign-in link, at most once a day. No request runs.
 - Approval links work for 24 hours, and only for you while signed in to Waka. For anyone else the page says that the link has expired or belongs to another account.
 - You cannot create automations by email, and their results do not arrive there. Use web chat or another chat app. See [Automations](scheduled-tasks.md).
 - You cannot connect an account from an email. Waka points you to Integrations. After you connect it, ask again.

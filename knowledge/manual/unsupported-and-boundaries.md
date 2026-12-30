@@ -32,7 +32,7 @@ Give the limit and alternative in 1–2 sentences.
 - Waka [uses websites](use-websites.md) only after an admin turns it on.
 - WhatsApp AI replies work in supported regions by default. The installation’s admin can exempt a team or turn this off.
 - In iMessage, Waka cannot yet save attachments to private files or transcribe voice notes. Suggest WhatsApp for both if set up. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
-- [Email](channel-email.md), where it is on, answers only the sender. It cannot create automations, receive their results or connect accounts. Suggest web chat or Integrations. No answer at all usually means another sender address or a mail domain without DMARC protection.
+- [Email](channel-email.md), where it is on, answers only the sender. It cannot create automations, receive their results or connect accounts. Suggest web chat or Integrations. No reply? Check the sender and pending mail in Chat apps → Email → Manage.
 
 ## Limits and boundaries
 

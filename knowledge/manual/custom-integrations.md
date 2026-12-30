@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-An admin can connect a service the team uses, such as an order system outside the catalog, so everyone can ask Waka to look up an order or update it with team access. When **Members can add personal MCP servers and REST APIs** is on in **Members → Settings** (on by default), any member can also connect personal REST APIs for their own one-to-one direct chats and personal scheduled automations delivered to their direct chat.
+An admin can connect a service the team uses, such as an order system outside the catalog, so everyone can ask Waka to look up an order or update it with team access. When **Members can add personal MCP servers and REST APIs** is on in **Members → Settings** (on by default for new teams; admins can turn it on for existing teams), any member can also connect personal REST APIs for their own one-to-one direct chats and personal scheduled automations delivered to their direct chat.
 
 ## Availability and prerequisites
 

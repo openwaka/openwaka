@@ -6,7 +6,7 @@ summary: Verbinden Sie einen Team- oder persönlichen Dienst über seine öffent
 
 ## Überblick
 
-Ein Admin kann einen Dienst außerhalb des Katalogs fürs Team anbinden, etwa die Bestellverwaltung, sodass Mitglieder Bestellungen mit dem Teamzugang abrufen oder ändern lassen können. Wenn unter **Mitglieder → Einstellungen** die Option **Mitglieder dürfen persönliche MCP-Server und REST-APIs hinzufügen** eingeschaltet ist (standardmäßig an), kann jedes Mitglied zusätzlich eigene persönliche REST-APIs für seine Einzelchats und persönlichen geplanten Automatisierungen an seinen Direktchat verbinden.
+Ein Admin kann einen Dienst außerhalb des Katalogs fürs Team anbinden, etwa die Bestellverwaltung, sodass Mitglieder Bestellungen mit dem Teamzugang abrufen oder ändern lassen können. Wenn unter **Mitglieder → Einstellungen** die Option **Mitglieder dürfen persönliche MCP-Server und REST-APIs hinzufügen** eingeschaltet ist (bei neuen Teams standardmäßig an; für bestehende Teams kann ein Admin sie einschalten), kann jedes Mitglied zusätzlich eigene persönliche REST-APIs für seine Einzelchats und persönlichen geplanten Automatisierungen an seinen Direktchat verbinden.
 
 ## Verfügbarkeit und Voraussetzungen
 

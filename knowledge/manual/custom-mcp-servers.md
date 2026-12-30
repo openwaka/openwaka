@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-An MCP server offers tools to AI assistants. Team servers added by an admin are available to everyone in supported chats (in Microsoft Teams, private chats and verified internal rooms). When **Members can add personal MCP servers and REST APIs** is on in **Members → Settings** (on by default), any member can also add personal MCP servers visible only to them for one-to-one direct chats and personal scheduled automations delivered to their direct chat.
+An MCP server offers tools to AI assistants. Team servers added by an admin are available to everyone in supported chats (in Microsoft Teams, private chats and verified internal rooms). When **Members can add personal MCP servers and REST APIs** is on in **Members → Settings** (on by default for new teams; admins can turn it on for existing teams), any member can also add personal MCP servers visible only to them for one-to-one direct chats and personal scheduled automations delivered to their direct chat.
 
 ## Availability and prerequisites
 

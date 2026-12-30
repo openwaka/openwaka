@@ -6,7 +6,7 @@ summary: Team-Admins können gemeinsame MCP-Server für das ganze Team hinzufüg
 
 ## Überblick
 
-Ein MCP-Server bietet Tools für KI-Assistenten an. Fügt ein Admin einen Team-Server hinzu, können alle im Team dessen Tools in unterstützten Chats nutzen (in Microsoft Teams in privaten Chats und verifizierten internen Räumen). Wenn unter **Mitglieder → Einstellungen** die Option **Mitglieder dürfen persönliche MCP-Server und REST-APIs hinzufügen** eingeschaltet ist (standardmäßig an), kann jedes Mitglied zusätzlich eigene persönliche MCP-Server hinzufügen, die nur es selbst sieht und in Einzelchats sowie in persönlichen geplanten Automatisierungen an seinen eigenen Direktchat nutzen kann.
+Ein MCP-Server bietet Tools für KI-Assistenten an. Fügt ein Admin einen Team-Server hinzu, können alle im Team dessen Tools in unterstützten Chats nutzen (in Microsoft Teams in privaten Chats und verifizierten internen Räumen). Wenn unter **Mitglieder → Einstellungen** die Option **Mitglieder dürfen persönliche MCP-Server und REST-APIs hinzufügen** eingeschaltet ist (bei neuen Teams standardmäßig an; für bestehende Teams kann ein Admin sie einschalten), kann jedes Mitglied zusätzlich eigene persönliche MCP-Server hinzufügen, die nur es selbst sieht und in Einzelchats sowie in persönlichen geplanten Automatisierungen an seinen eigenen Direktchat nutzen kann.
 
 ## Verfügbarkeit und Voraussetzungen
 

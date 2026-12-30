@@ -6,7 +6,7 @@ summary: Admins da equipe podem adicionar servidores MCP compartilhados para tod
 
 ## O que faz
 
-Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adiciona um servidor da equipe, todos podem usar suas ferramentas nas conversas compatíveis (no Microsoft Teams, em chats privados e conversas internas verificadas). Quando **Membros podem adicionar servidores MCP e APIs REST pessoais** está ativado em **Membros → Configurações** (ativado por padrão), qualquer membro também pode adicionar servidores MCP pessoais que só ele pode ver e usar em conversas diretas e em automações pessoais agendadas entregues no próprio chat direto.
+Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adiciona um servidor da equipe, todos podem usar suas ferramentas nas conversas compatíveis (no Microsoft Teams, em chats privados e conversas internas verificadas). Quando **Membros podem adicionar servidores MCP e APIs REST pessoais** está ativado em **Membros → Configurações** (ativado por padrão para novas equipes; admins podem ativá-lo para equipes existentes), qualquer membro também pode adicionar servidores MCP pessoais que só ele pode ver e usar em conversas diretas e em automações pessoais agendadas entregues no próprio chat direto.
 
 ## Disponibilidade e pré-requisitos
 

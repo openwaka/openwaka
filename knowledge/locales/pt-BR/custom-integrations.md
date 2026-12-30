@@ -6,7 +6,7 @@ summary: Conecte um serviço da equipe ou pessoal pelo endereço HTTPS público,
 
 ## O que faz
 
-Um admin pode conectar um serviço da equipe fora do catálogo, como o sistema de pedidos, para os membros consultarem ou atualizarem com o acesso da equipe. Quando **Membros podem adicionar servidores MCP e APIs REST pessoais** está ativado em **Membros → Configurações** (ativado por padrão), qualquer membro também pode conectar APIs REST pessoais para suas conversas diretas e automações pessoais agendadas entregues no próprio chat direto.
+Um admin pode conectar um serviço da equipe fora do catálogo, como o sistema de pedidos, para os membros consultarem ou atualizarem com o acesso da equipe. Quando **Membros podem adicionar servidores MCP e APIs REST pessoais** está ativado em **Membros → Configurações** (ativado por padrão para novas equipes; admins podem ativá-lo para equipes existentes), qualquer membro também pode conectar APIs REST pessoais para suas conversas diretas e automações pessoais agendadas entregues no próprio chat direto.
 
 ## Disponibilidade e pré-requisitos
 

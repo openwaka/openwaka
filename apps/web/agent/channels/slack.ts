@@ -16,7 +16,7 @@ import {
 } from "eve/channels/slack";
 import type { ChannelEventContext, RouteHandlerArgs } from "eve/channels";
 import { call, calls, showsActivity } from "eve/events";
-import { progressEcho, refreshSlackProgress, startSlackProgress, stopSlackProgress } from "../lib/slack-progress";
+import { progressEcho, refreshSlackProgress, resumeSlackProgress, startSlackProgress, stopSlackProgress } from "../lib/slack-progress";
 import { progressLabels, toolProgress } from "../lib/tool-progress";
 import type { SessionReader } from "eve/sessions";
 
@@ -1097,7 +1097,7 @@ const slack = slackChannel({
         await next();
       },
       async "turn.paused"(event, ctx, next) {
-        ctx.waitUntil(stopSlackProgress(ctx.channel.state, event.data.turnId));
+        ctx.waitUntil(stopSlackProgress(ctx.channel.state, event.data.turnId, "pause"));
         // Eve's default turn.paused calls assistant.threads.setStatus("") to hide the typing
         // text, which Slack translates to agent status "active". Re-apply "suspended" after
         // next() so Slack continues showing that user input is required.
@@ -1111,7 +1111,7 @@ const slack = slackChannel({
         });
       },
       async "interaction.opened"(event, ctx, next) {
-        ctx.waitUntil(stopSlackProgress(ctx.channel.state, event.scope?.turnId));
+        ctx.waitUntil(stopSlackProgress(ctx.channel.state, event.scope?.turnId, "pause"));
         const attrs = ctx.session.auth.current?.attributes;
         if ("slack" in ctx.channel && ctx.channel.slack.channelId && !ctx.channel.slack.channelId.startsWith("D") && ctx.channel.slack.threadTs) {
           const connId = await resolveSessionConnectionId(ctx.session.auth.current, ctx.channel.state);
@@ -1287,6 +1287,9 @@ const slack = slackChannel({
         return renderingApprovals.run((ctx.channel.state as ApprovalUxState).wakaPendingApprovals, next);
       },
       async "interaction.settled"(event, ctx, next) {
+        if (event.data.outcome === "accepted" || event.data.outcome === "declined") {
+          resumeSlackProgress(ctx, event.scope?.turnId ?? ctx.session.turn.id);
+        }
         const state = ctx.channel.state as SlackApprovalState;
         if (ctx.channel.slack.channelId && !ctx.channel.slack.channelId.startsWith("D") && ctx.channel.slack.threadTs) {
           const connId = await resolveSessionConnectionId(ctx.session.auth.current, ctx.channel.state);

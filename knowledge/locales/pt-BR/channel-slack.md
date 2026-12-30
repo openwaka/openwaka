@@ -12,7 +12,7 @@ Uma menção inclui até 20 posts das últimas 24 horas (às vezes 15/minuto). P
 
 A Waka saúda canais e lista ferramentas em canais internos verificados. Quem instala ou abre uma DM vazia recebe boas-vindas. Idioma de quem convidou ou do membro, depois do admin e inglês. Saudações, acenos, `help` em DM, `!stop` e `!mute` são grátis. No canal, `help` custa créditos.
 
-Em DMs e ao mencionar a Waka em conversas internas verificadas, você vê a etapa atual em um cartão após cerca de 10 segundos. A Waka atualiza o mesmo cartão e o remove quando responde, para ou aguarda uma resposta ou aprovação sua.
+Em DMs e ao mencionar a Waka em conversas internas verificadas, você vê a etapa atual em um cartão após cerca de 10 segundos. A Waka atualiza o mesmo cartão e o remove quando responde, para ou aguarda uma resposta ou aprovação sua. Quando a Waka retoma o trabalho, a contagem de 10 segundos recomeça.
 
 ## Disponibilidade e pré-requisitos
 

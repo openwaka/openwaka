@@ -32,7 +32,7 @@ Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder afte
 
 Internal channels reply without mentions by default. Admins can disable this in **Chat apps → Slack → Manage → Edit** or chat. Use @Waka in guest or external rooms. Posts cost credits. Waka may say what it checks first.
 
-In DMs and verified internal threads, a card shows the current step after 10s until Waka replies, stops or needs input.
+In DMs and verified internal threads, a step card appears 10s after work starts or resumes, until a reply, stop or pause.
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 

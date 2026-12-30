@@ -640,6 +640,128 @@ test("a pause on another instance blocks the original Slack progress timer", asy
   assert.deepEqual(f.writes(), []);
 });
 
+async function approve(f: Awaited<ReturnType<typeof progressFixture>>, interactionId = "approval1") {
+  await f.emit("interaction.opened", { ...approval, interactionId });
+  await f.emit("turn.paused", { awaiting: [{ interactionId }] });
+  await f.advance(3_000);
+  await f.emit("interaction.settled", { interactionId, outcome: "accepted" });
+}
+
+test("Slack restarts the ten-second delay for an approved call without a second request", async t => {
+  const f = await progressFixture(t, "DROOM");
+  const turnId = f.ctx.session.turn.id;
+  const request = { callId: "c1", owner: { runId: "r1" }, capability: { kind: "tool", name: "write_file" }, input: {} };
+  const view = f.ctx.view;
+  foldLine(view, { facts: [
+    { type: "turn.started", data: { turnId, cause: { deliveryId: "d1" } } },
+    { type: "model.requested", data: { runId: "r1", owner: { turnId } } },
+    { type: "call.requested", data: request },
+  ] }, view.position, { retention: "operational" });
+  await f.emit("call.requested", request);
+  await f.advance(5_000);
+  await approve(f);
+  await f.emit("call.started", { callId: "c1", clearedBy: { interactionId: "approval1" } });
+  await f.advance(9_999);
+  assert.deepEqual(f.writes(), []);
+  await f.advance(1);
+  assert.equal((await f.sent("chat.postMessage")).text, "正在写入文件…");
+  await callTool(f, "web_search");
+  await f.advance(3_000);
+  assert.equal((await f.sent("chat.update")).text, "正在搜索网页…");
+  await f.reply("Answer");
+  await f.settle();
+  assert.equal(f.writes().length, 1);
+  assert.equal(f.all("chat.delete").length, 1);
+});
+
+test("Slack skips progress when work finishes quickly after approval", async t => {
+  const f = await progressFixture(t);
+  await callTool(f, "read_file");
+  await f.advance(8_000);
+  await approve(f);
+  await callTool(f, "bash");
+  await f.advance(9_999);
+  await f.reply("Answer");
+  await f.settle();
+  await f.advance(30_000);
+  assert.deepEqual(f.writes(), []);
+});
+
+test("Slack removes each card before resuming from a second approval in the same turn", async t => {
+  const f = await progressFixture(t);
+  await approve(f);
+  await callTool(f, "read_file");
+  await f.advance(10_000);
+  await f.sent("chat.postMessage");
+  await approve(f, "approval2");
+  assert.equal(f.all("chat.delete").length, 1);
+  await callTool(f, "bash");
+  await f.advance(10_000);
+  await t.waitFor(() => assert.equal(f.writes().length, 2));
+  assert.equal(f.writes()[1].fields.text, "正在运行命令…");
+  await f.settle();
+  assert.equal(new Set(f.all("chat.delete").map(item => item.ts)).size, 2);
+});
+
+test("Slack never stacks a resumed card over a failed pause deletion", async t => {
+  const f = await progressFixture(t);
+  await callTool(f, "read_file");
+  await f.advance(10_000);
+  await f.sent("chat.postMessage");
+  f.failNext("chat.delete");
+  await approve(f);
+  f.failNext("chat.delete");
+  await f.advance(10_000);
+  await callTool(f, "bash");
+  assert.equal(f.all("chat.delete").length, 2);
+  await f.settle();
+  assert.equal(f.writes().length, 1);
+  assert.equal(f.all("chat.delete").length, 3);
+  assert.equal(new Set(f.all("chat.delete").map(item => item.ts)).size, 1);
+});
+
+test("a late timer on the paused Slack instance cannot post or edit the resumed card", async t => {
+  const f = await progressFixture(t);
+  const timers = t.mock.method(globalThis, "setTimeout");
+  await callTool(f, "read_file");
+  const fire = timers.mock.calls.find(call => call.arguments[1] === 10_000)?.arguments[0];
+  assert.ok(typeof fire === "function");
+  const other: typeof import("./slack-progress") = await import(new URL("./slack-progress.ts?instance=pause", import.meta.url).href);
+  f.ctx.state = structuredClone(f.ctx.state);
+  await other.stopSlackProgress(f.ctx.state, f.ctx.session.turn.id, "pause");
+  await approve(f);
+  await callTool(f, "bash");
+  const resumed = timers.mock.calls.findLast(call => call.arguments[1] === 10_000)?.arguments[0];
+  timers.mock.restore();
+  assert.ok(typeof resumed === "function" && resumed !== fire);
+  // Await each instance through the database write, first while the new timer waits, then after it posts.
+  t.mock.timers.setTime(Date.now() + 7_000);
+  await fire();
+  assert.deepEqual(f.writes(), []);
+  t.mock.timers.setTime(Date.now() + 3_000);
+  await resumed();
+  assert.equal(f.writes()[0]?.fields.text, "正在运行命令…");
+  t.mock.timers.setTime(Date.now() + 4_000);
+  await fire();
+  assert.deepEqual(f.all("chat.update"), []);
+  await f.settle();
+  assert.equal(f.writes().length, 1);
+  assert.equal(f.all("chat.delete").length, 1);
+});
+
+test("Stop removes the Slack card after approval", async t => {
+  const f = await progressFixture(t);
+  await approve(f);
+  await f.advance(12_000);
+  assert.deepEqual(f.writes(), [], "approval alone does not show progress");
+  await callTool(f, "web_search");
+  await f.sent("chat.postMessage");
+  await f.settle("cancelled");
+  await f.advance(30_000);
+  assert.equal(f.writes().length, 1);
+  assert.equal(f.all("chat.delete").length, 1);
+});
+
 test("Slack edits one localized card after ten seconds, then deletes it on reply", async t => {
   const f = await progressFixture(t);
   await note(f, "I’ll check the file.");

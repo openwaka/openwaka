@@ -2,7 +2,7 @@ import { Image, keymap, platform, Scroll, signal, Text, View, windowSize, type I
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import {
-  Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
+  Badge, Button, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
 } from "nsh-ui";
 
 import type { Job } from "../../../packages/protocol/src/api";
@@ -25,11 +25,13 @@ import users from "../assets/nav/users.svg";
 import wallet from "../assets/nav/wallet.svg";
 import { report } from "./confirm";
 import { createPictures } from "./files";
+import { jobChoices, JobMenu, type JobActions } from "./job-menu";
 import { stateText, type Jobs, type OpenJob } from "./jobs";
+import { Choices } from "./page-parts";
 import type { Room } from "./room";
 import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
 import { SetupMeter, type Setup } from "./setup";
-import { Face, Mark, TextButton } from "./ui";
+import { Face, Icon, Mark, TextButton } from "./ui";
 
 /** A window lower than this has no room for a list of its own, so the navigation scrolls with it. */
 const LOW = 720;
@@ -167,17 +169,12 @@ function Dot(props: { job: Job }) {
   );
 }
 
-/** What the member can do with a conversation of theirs without opening it. A right click opens it on a computer, and a held finger elsewhere. */
-export const JobMenu = (props: { job: Job; onDelete: () => void; children: JSX.Element }) => (
-  <ContextMenu disabled={Boolean(props.job.from)} trigger={props.children}><DeleteItem onDelete={props.onDelete} /></ContextMenu>
-);
-const DeleteItem = (props: { onDelete: () => void }) => <DropdownMenuItem variant="destructive" icon="trash-2" onSelect={props.onDelete}>{t("job.delete")}</DropdownMenuItem>;
-
 /** A conversation in one line. */
-function JobRow(props: { job: Job; selected: boolean; onPress: () => void; onDelete: () => void }) {
+function JobRow(props: { job: Job; selected: boolean; acts: JobActions; onPress: () => void }) {
   const from = () => props.job.from?.name.split(/\s+/)[0];
+  const choices = () => jobChoices(props.job, props.acts);
   return (
-    <JobMenu job={props.job} onDelete={props.onDelete}>
+    <JobMenu job={props.job} acts={props.acts}>
       <View class="group">
         <Press
           testID={`job-${props.job.id}`}
@@ -190,10 +187,10 @@ function JobRow(props: { job: Job; selected: boolean; onPress: () => void; onDel
           <If when={from()}><Text maxFontSizeMultiplier={1.2} class="text-xs text-muted-foreground">{from()}</Text></If>
           <Dot job={props.job} />
         </Press>
-        <If when={platform.desktop && !props.job.from}>
+        <If when={platform.desktop && choices().length}>
           <View class="absolute right-1 top-1 rounded-sm bg-sidebar-accent opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-            <DropdownMenu align="end" trigger={<Button variant="ghost" size="xs" iconOnly icon="ellipsis" accessibilityLabel={t("nav.row_menu", { title: props.job.title })} />}>
-              <DeleteItem onDelete={props.onDelete} />
+            <DropdownMenu align="end" contentClass="min-w-44" trigger={<Button variant="ghost" size="xs" iconOnly icon="ellipsis" accessibilityLabel={t("nav.row_menu", { title: props.job.title })} />}>
+              <Choices of={choices()} />
             </DropdownMenu>
           </View>
         </If>
@@ -204,35 +201,50 @@ function JobRow(props: { job: Job; selected: boolean; onPress: () => void; onDel
 
 const Label = (props: { text: string }) => <Text role="header" maxFontSizeMultiplier={1.3} class="px-2.5 pb-1 pt-4 text-xs font-medium leading-5 text-muted-foreground">{props.text}</Text>;
 
-/** The conversations, the latest first, and under them what teammates share. */
-function Recent(props: { jobs: Jobs; at: string; onJob: (job: OpenJob) => void; onDelete: (job: Job) => void }) {
+/** The conversations: those the member pinned, the others from the latest on, what teammates share, and out of the way at the end what the member archived. */
+function Recent(props: { jobs: Jobs; at: string; acts: JobActions; onJob: (job: OpenJob) => void }) {
   const { jobs } = props;
+  const aside = signal(false);
   /** Takes a function, or each reading of the list would make every row again and close a menu that is open on one. */
   const rows = (of: () => Job[]) => (
     <Each of={of()} key={(job) => job.id}>
-      {(job) => <JobRow job={job()} selected={props.at === job().id} onPress={() => props.onJob(job())} onDelete={() => props.onDelete(job())} />}
+      {(job) => <JobRow job={job()} selected={props.at === job().id} acts={props.acts} onPress={() => props.onJob(job())} />}
     </Each>
   );
   return (
     <>
-      <Label text={t("nav.recent")} />
+      <If when={jobs.groups().pinned.length}><Label text={t("nav.pinned")} />{rows(() => jobs.groups().pinned)}</If>
       <If
         when={jobs.list()}
         else={
-          <If when={jobs.failed()} else={<View accessibilityElementsHidden testID="recent-waiting" class="gap-5 px-2.5 py-2.5"><Each of={[150, 180, 120]}>{(width) => <Skeleton class="h-3 rounded-full" style={{ width: width() }} />}</Each></View>}>
-            <View class="items-start gap-1 px-2.5 py-1">
-              <Text class="text-[13px] leading-5 text-muted-foreground">{t("common.load_failed")}</Text>
-              <TextButton label={t("common.retry")} onPress={() => void jobs.load()} />
-            </View>
-          </If>
+          <>
+            <Label text={t("nav.recent")} />
+            <If when={jobs.failed()} else={<View accessibilityElementsHidden testID="recent-waiting" class="gap-5 px-2.5 py-2.5"><Each of={[150, 180, 120]}>{(width) => <Skeleton class="h-3 rounded-full" style={{ width: width() }} />}</Each></View>}>
+              <View class="items-start gap-1 px-2.5 py-1">
+                <Text class="text-[13px] leading-5 text-muted-foreground">{t("common.load_failed")}</Text>
+                <TextButton label={t("common.retry")} onPress={() => void jobs.load()} />
+              </View>
+            </If>
+          </>
         }
       >
-        {(list) => (
-          <>
-            <If when={list().mine.length} else={<Text class="px-2.5 py-1 text-[13px] leading-5 text-muted-foreground">{t("nav.recent_none")}</Text>}>{rows(() => list().mine)}</If>
-            <If when={list().team.length}><Label text={t("nav.shared")} />{rows(() => list().team)}</If>
-          </>
-        )}
+        <If when={jobs.groups().mine.length || !jobs.groups().pinned.length}>
+          <Label text={t("nav.recent")} />
+          <If when={jobs.groups().mine.length} else={<Text class="px-2.5 py-1 text-[13px] leading-5 text-muted-foreground">{t("nav.recent_none")}</Text>}>{rows(() => jobs.groups().mine)}</If>
+        </If>
+        <If when={jobs.groups().team.length}><Label text={t("nav.shared")} />{rows(() => jobs.groups().team)}</If>
+        <If when={jobs.archived().length}>
+          <Press
+            testID="archived"
+            expanded={aside()}
+            onPress={() => { aside.update((open) => !open); if (aside()) void jobs.loadArchived(); }}
+            class={`mt-3 h-8 flex-row items-center gap-1.5 rounded-md px-2.5 hover:bg-sidebar-accent/60 active:bg-sidebar-accent ${FOCUS}`}
+          >
+            <Text maxFontSizeMultiplier={1.3} class="text-xs font-medium text-muted-foreground">{t("nav.archived")}</Text>
+            <Icon name={aside() ? "chevronDown" : "chevronRight"} size={14} class="tint-muted-foreground" />
+          </Press>
+          <If when={aside()}>{rows(() => jobs.archived())}</If>
+        </If>
       </If>
     </>
   );
@@ -241,7 +253,7 @@ function Recent(props: { jobs: Jobs; at: string; onJob: (job: OpenJob) => void; 
 /** What stands beside every page of a wide window: the team, the way to each page, the conversations, and the member. `at` is the open page or conversation. */
 export function Sidebar(props: {
   room: Room; jobs: Jobs; setup: Setup; at: string; counts: Partial<Record<Place, number>>; settings: boolean;
-  onOpen: (place: Place) => void; onSettings: (place: SettingsPlace) => void; onBack: () => void; onJob: (job: OpenJob) => void; onNew: () => void; onDelete: (job: Job) => void; onSetup: () => void;
+  onOpen: (place: Place) => void; onSettings: (place: SettingsPlace) => void; onBack: () => void; onJob: (job: OpenJob) => void; onNew: () => void; acts: JobActions; onSetup: () => void;
 }) {
   const { room, jobs, setup } = props;
   const over = signal(false);
@@ -277,7 +289,7 @@ export function Sidebar(props: {
       </Each>
     </View>
   );
-  const recent = () => <Recent jobs={jobs} at={props.at} onJob={props.onJob} onDelete={props.onDelete} />;
+  const recent = () => <Recent jobs={jobs} at={props.at} acts={props.acts} onJob={props.onJob} />;
   return (
     <View testID="sidebar" class="flex-1 bg-sidebar px-3 pb-2.5">
       <If

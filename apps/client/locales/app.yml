@@ -402,6 +402,18 @@ nav.recent_none:
   pt-BR: "Suas conversas aparecem aqui."
   de: "Hier stehen Ihre Chats."
 
+nav.pinned:
+  en: "Pinned"
+  zh: "已置顶"
+  pt-BR: "Fixadas"
+  de: "Angeheftet"
+
+nav.archived:
+  en: "Archived"
+  zh: "已归档"
+  pt-BR: "Arquivadas"
+  de: "Archiviert"
+
 nav.shared:
   en: "From your team"
   zh: "团队共享"
@@ -504,6 +516,18 @@ nav.search_none:
   pt-BR: "Nada encontrado"
   de: "Nichts gefunden"
 
+nav.chats:
+  en: "Chats"
+  zh: "对话"
+  pt-BR: "Conversas"
+  de: "Chats"
+
+nav.search_failed:
+  en: "Couldn't search your messages"
+  zh: "没能搜索消息内容"
+  pt-BR: "Não foi possível buscar nas mensagens"
+  de: "Nachrichten nicht durchsucht"
+
 nav.pages:
   en: "Pages"
   zh: "页面"
@@ -539,6 +563,12 @@ home.title:
   zh: "首页"
   pt-BR: "Início"
   de: "Start"
+
+home.search:
+  en: "Search chats"
+  zh: "搜索对话"
+  pt-BR: "Buscar conversas"
+  de: "Chats durchsuchen"
 
 home.ask:
   en: "Ask Waka"
@@ -1037,6 +1067,60 @@ job.delete_talk_body:
   zh: "只删除你和 Waka 关于它的对话，这个活本身不受影响。对话无法恢复。"
   pt-BR: "Só a sua conversa sobre ela será excluída. A tarefa em si permanece. Isso não pode ser desfeito."
   de: "Nur Ihr Chat dazu wird gelöscht. Der Auftrag selbst bleibt. Das lässt sich nicht rückgängig machen."
+
+job.rename:
+  en: "Rename"
+  zh: "重命名"
+  pt-BR: "Renomear"
+  de: "Umbenennen"
+
+job.rename_title:
+  en: "Rename chat"
+  zh: "重命名对话"
+  pt-BR: "Renomear conversa"
+  de: "Chat umbenennen"
+
+job.rename_about:
+  en: "Only you see this name. The scheduled task keeps its own."
+  zh: "只有你会看到这个名称，定时任务的名称不变。"
+  pt-BR: "Só você vê este nome. A tarefa agendada mantém o dela."
+  de: "Nur Sie sehen diesen Namen. Die geplante Aufgabe behält ihren."
+
+job.name:
+  en: "Name"
+  zh: "名称"
+  pt-BR: "Nome"
+  de: "Name"
+
+job.pin:
+  en: "Pin"
+  zh: "置顶"
+  pt-BR: "Fixar"
+  de: "Anheften"
+
+job.unpin:
+  en: "Unpin"
+  zh: "取消置顶"
+  pt-BR: "Desafixar"
+  de: "Lösen"
+
+job.archive:
+  en: "Archive"
+  zh: "归档"
+  pt-BR: "Arquivar"
+  de: "Archivieren"
+
+job.unarchive:
+  en: "Unarchive"
+  zh: "移出归档"
+  pt-BR: "Desarquivar"
+  de: "Aus dem Archiv holen"
+
+job.archived:
+  en: "Archived “%{title}”"
+  zh: "已归档「%{title}」"
+  pt-BR: "“%{title}” foi arquivada"
+  de: "„%{title}“ archiviert"
 
 job.files:
   en: "Files"

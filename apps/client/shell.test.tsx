@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, DocRequests, Goal, GoalList, Job, JobList, MemberContext, SetupState, Waiting } from "../../packages/protocol/src/api";
+import type { ChatHistory, DocRequests, Goal, GoalList, Job, JobList, JobSearch, MemberContext, SetupState, Waiting } from "../../packages/protocol/src/api";
 
 // Headless only: the platforms' test hosts have no size of their own to change.
 const SERVER = "https://waka.test";
@@ -10,7 +10,7 @@ type Network = Exclude<NonNullable<NonNullable<Parameters<typeof open>[1]>["netw
 type Routes = { [route: string]: Network[keyof Network] };
 
 const job = (id: string, title: string, changes: Partial<Job> = {}): Job =>
-  ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, ...changes });
+  ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null, ...changes });
 const context = (changes: object = {}, role: "admin" | "member" = "admin") =>
   ({ body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role }], user: { name: "Ann Lee", image: null }, ...changes } satisfies MemberContext });
 const goal = (id: string, mine: boolean, state: Goal["state"]): Goal => ({ id, title: id, state, mine, owner: { name: "Ann Lee" }, steps: { done: 0, total: 0 }, nextCheckAt: null, endedAt: null });
@@ -203,7 +203,7 @@ test("keeps the menu of a conversation open while the list is read again", async
 });
 
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
-  const app = await start();
+  const app = await start({ [`GET ${ORG}/jobs?q=*`]: { body: { items: [] } satisfies JobSearch } });
   const search = async (words: string) => {
     await app.keyboard.press("mod+k");
     await app.waitFor("id:search");

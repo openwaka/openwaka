@@ -9,6 +9,7 @@ import { report } from "./confirm";
 import type { Doc } from "./docs";
 import { keepDraft, type Drafts } from "./drafts";
 import { FilesPanel, readReply, type Attachment } from "./files";
+import { jobChoices, type JobActions } from "./job-menu";
 import { isPrivate, placeText, runText, scheduleText, taskText, type Jobs, type OpenJob } from "./jobs";
 import { createNextStep } from "./next-step";
 import { Bar, Conversation, createRoom, Dock, isReport, Stream, type Room } from "./room";
@@ -56,7 +57,7 @@ function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boo
 }
 
 /** One job: what Waka did for it, when it runs, and what the member and Waka said about it. Its results can go to Slack once the team has it, and `canPost` allows channels. */
-export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; kept: Kept; drafts: Drafts; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onOpenTask?: (taskId: string) => void; onSkills: () => void; onGone: () => void }) {
+export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; requests: Requests; kept: Kept; drafts: Drafts; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onOpenTask?: (taskId: string) => void; onSkills: () => void; onGone: () => void }) {
   const { job, jobs, requests } = props;
   const chat = createChat(job, props.kept, () => void jobs.load());
   /** What a run of its task asks in another app, where the member can answer it here too. */
@@ -115,6 +116,9 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
   const canMove = () => props.canPost || canMoveToMe();
   /** Anyone may pause a task that runs for the team. Only its creator or an admin may turn it on again. */
   const canSwitch = () => task()?.canManage || task()?.status === "active" && task()?.visibility === "org";
+
+  /** What a list offers too, besides deleting, which this page knows more about. */
+  const keeping = () => live() ? jobChoices(live()!, props.acts).filter(({ danger }) => !danger) : [];
 
   async function save(body: Record<string, unknown>) {
     const now = live();
@@ -185,6 +189,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
               </>
             )}
           </If>
+          <Each of={keeping()} key={(choice) => choice.id}>{(choice) => <Option title={choice().label} onPress={() => { close(); choice().onPress(); }} />}</Each>
           <If when={live() && (mine() || chat.loaded() && (talk() || task()?.canManage))}>
             <Option look="danger" title={t(talk() ? "job.delete_talk" : "job.delete")} disabled={busy()} onPress={() => { const current = live(); if (current) void jobs.remove(current, talk()).then((gone) => { if (gone) { props.kept.delete(job.id); props.drafts.delete(job.id); close(); props.onGone(); } }); }} />
           </If>

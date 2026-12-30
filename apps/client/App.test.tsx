@@ -123,6 +123,8 @@ async function giveJob(app: App, words: string) {
   await app.press("role:button[New job]");
   await app.type("id:new-job", words);
   await app.press("role:button[Give Waka a job]");
+  // The panel covers the conversation until it has slid away.
+  await app.waitFor("text:Morning update", { state: "gone" });
 }
 
 /** Opens the invitations, which a wide window has with the members of the team. */
@@ -456,7 +458,7 @@ test("answers each file comment's request with its own card, however the convers
   const server = waka([card("plan", "Plan"), card("budget", "Budget"), { id: "asked", role: "user", text: "Anything new?" }, assistant("said", "Nothing new.")],
     { [clickMessage("plan", "Approve")]: ["The plan is renamed."] });
   const app = await openChat(server.network);
-  await app.waitFor("id:bar >> text:2 things need your OK");
+  await app.waitFor("text:2 things need your OK");
   // The latest comes first. The other one is a press away.
   await app.waitFor("id:approval >> text:Comment in “Budget”");
   await app.press("text:Rename Plan?");
@@ -553,14 +555,14 @@ async function openWithRequests(items: WaitingRequests["items"], answer: (key: s
 test("answers a request from Telegram there, and keeps the card until the server drops it", async () => {
   const items = [invitation("first"), invitation("second", "Delete the old report?")];
   const { app, server, asked } = await openWithRequests(items, () => 202);
-  await app.waitFor("text:To: supplier@example.test");
+  await app.waitFor("text:supplier@example.test");
   await app.press("role:button[Deny]");
   expect(app.texts()).toContain("Send this invitation?");
   items.shift();
   // The second tap of a double tap would land on the next request.
   await app.waitUntil(() => app.texts().includes("Delete the old report?") && !app.enabled("role:button[Approve]"));
   await app.waitUntil(() => app.enabled("role:button[Approve]"));
-  await app.waitFor("id:bar >> text:Reply is in Telegram");
+  await app.waitFor("text:Reply is in Telegram");
   expect(asked).toEqual([{ key: "first", optionId: "deny" }]);
   // Nothing of it is said in this conversation.
   expect(server.sent).toEqual([]);
@@ -574,7 +576,7 @@ test("says when a request from another app was answered elsewhere, and when an a
     return 409;
   });
   await app.press("role:button[Approve]");
-  await app.waitFor("id:bar >> text:Already answered");
+  await app.waitFor("text:Already answered");
   await app.waitFor("text:Delete the old report?");
   await app.wait(800);
   await app.press("role:button[Approve]");
@@ -743,7 +745,7 @@ test("shows which job waits for the member's yes when they come back, and does n
   expect(server.sent).toEqual(["Remind Mia"]);
 
   await app.press(`id:job-${id}`);
-  await app.waitFor("text:To: mia@example.test");
+  await app.waitFor("text:mia@example.test");
   expect(server.sent).toEqual(["Remind Mia"]);
   await app.press("role:button[Approve]");
   await app.waitFor("text:Mia has the email.");
@@ -826,11 +828,14 @@ test("deletes a job with its task after asking, and offers one that needs no too
   await app.waitFor("id:job", { state: "gone", timeout: 10_000 });
   await app.waitFor("id:job-stock", { state: "gone" });
   // What is left is the member's own chat, or on a phone the home page.
-  if (wide(app)) return void await app.waitFor("id:chat");
+  if (wide(app)) await app.waitFor("id:chat");
   await app.waitFor("text:Compare 2 competitors");
-  await app.press("text:Compare 2 competitors");
-  await app.waitFor("id:bar >> text:Compare 2 competitors");
+  // On a computer the conversation beside the list offers it too.
+  await app.press("text:Compare 2 competitors >> nth=0");
+  // A computer begins with it in the member's own chat, and a phone in a conversation of its own.
   await app.waitFor("text:ok");
+  if (wide(app)) return;
+  await app.waitFor("id:bar >> text:Compare 2 competitors");
   expect(server.metadata).toEqual([{ job: { title: "Compare 2 competitors", quiet: true } }]);
 });
 

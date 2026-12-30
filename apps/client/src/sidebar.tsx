@@ -7,7 +7,7 @@ import {
 
 import type { Job } from "../../../packages/protocol/src/api";
 import arrowLeft from "../assets/nav/arrow-left.svg";
-import arrowUpRight from "../assets/nav/arrow-up-right.svg";
+import arrowUpRight from "../assets/arrow-up-right.svg";
 import building from "../assets/nav/building-2.svg";
 import calendar from "../assets/nav/calendar-days.svg";
 import chevrons from "../assets/nav/chevrons-up-down.svg";
@@ -31,8 +31,6 @@ import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
 import { SetupMeter, type Setup } from "./setup";
 import { Face, Mark, TextButton } from "./ui";
 
-/** How wide the sidebar of a wide window is. */
-export const SIDEBAR = 248;
 /** A window lower than this has no room for a list of its own, so the navigation scrolls with it. */
 const LOW = 720;
 

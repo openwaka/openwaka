@@ -3,7 +3,7 @@ import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
-  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, Skeleton,
+  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, Skeleton, Tooltip,
 } from "nsh-ui";
 
 import arrowLeft from "../assets/arrow-left.svg";
@@ -224,7 +224,7 @@ export const Idea = (props: { text: string; onPress: () => void }) => (
   </Press>
 );
 
-/** A button with only an icon. `label` is its name, which a computer also shows under the pointer. */
+/** A button with only an icon. `label` is its name, which a computer also shows beside the pointer. */
 export function IconButton(props: { icon: IconName; label: string; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
   return (
     <Button
@@ -232,6 +232,7 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
       iconOnly
       size="sm"
       accessibilityLabel={props.label}
+      tooltip={platform.desktop ? <Tooltip>{props.label}</Tooltip> : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
       class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}

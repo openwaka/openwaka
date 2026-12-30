@@ -2286,6 +2286,102 @@ chat.idea:
   pt-BR: "O que você sabe fazer?"
   de: "Was kannst du alles?"
 
+chat.copy:
+  en: "Copy"
+  zh: "复制"
+  pt-BR: "Copiar"
+  de: "Kopieren"
+
+chat.copy_failed:
+  en: "Couldn't copy this"
+  zh: "没能复制"
+  pt-BR: "Não foi possível copiar"
+  de: "Das konnte nicht kopiert werden"
+
+chat.edit:
+  en: "Edit"
+  zh: "编辑"
+  pt-BR: "Editar"
+  de: "Bearbeiten"
+
+chat.latest:
+  en: "Go to the latest message"
+  zh: "回到最新消息"
+  pt-BR: "Ir para a mensagem mais recente"
+  de: "Zur neuesten Nachricht"
+
+chat.latest_new:
+  en: "New message. Go to it"
+  zh: "有新消息，去看看"
+  pt-BR: "Mensagem nova. Ir até ela"
+  de: "Neue Nachricht. Dorthin springen"
+
+chat.today:
+  en: "Today"
+  zh: "今天"
+  pt-BR: "Hoje"
+  de: "Heute"
+
+chat.yesterday:
+  en: "Yesterday"
+  zh: "昨天"
+  pt-BR: "Ontem"
+  de: "Gestern"
+
+chat.loading:
+  en: "Loading the conversation"
+  zh: "正在加载对话"
+  pt-BR: "Carregando a conversa"
+  de: "Unterhaltung wird geladen"
+
+chat.empty:
+  en: "What can I take off your hands?"
+  zh: "有什么可以交给我？"
+  pt-BR: "O que eu posso fazer por você?"
+  de: "Was kann ich Ihnen abnehmen?"
+
+chat.waits:
+  en: "Waiting for your approval"
+  zh: "等你批准"
+  pt-BR: "Aguardando sua aprovação"
+  de: "Wartet auf Ihre Freigabe"
+
+chat.connect_now:
+  en: "Connect"
+  zh: "连接"
+  pt-BR: "Conectar"
+  de: "Verbinden"
+
+chat.try:
+  en: "Try one of these"
+  zh: "试试这些"
+  pt-BR: "Experimente uma destas"
+  de: "Probieren Sie etwas davon"
+
+chat.skills:
+  en: "Browse all skills"
+  zh: "查看全部技能"
+  pt-BR: "Ver todas as habilidades"
+  de: "Alle Skills ansehen"
+
+chat.uses:
+  en: "Uses %{tools}"
+  zh: "会用到 %{tools}"
+  pt-BR: "Usa %{tools}"
+  de: "Nutzt %{tools}"
+
+chat.idea_about:
+  en: "See what Waka does best"
+  zh: "看看 Waka 擅长什么"
+  pt-BR: "Veja o que a Waka faz de melhor"
+  de: "Sehen Sie, was Waka am besten kann"
+
+chat.compare_about:
+  en: "Prices and shipping, no tool needed"
+  zh: "比价格和运费，不用连接工具"
+  pt-BR: "Preços e frete, sem precisar de ferramenta"
+  de: "Preise und Versand, ohne Tool"
+
 upload.uploading:
   en: "Uploading…"
   zh: "正在上传…"

@@ -611,9 +611,10 @@ test("keeps paragraph breaks and indentation on multiline email approvals from a
   await chat(app);
   await app.waitFor("id:approval >> text:Send an email to nina@example.test from the Sales mailbox?");
   const texts = app.texts();
-  expect(texts).toContain("Subject: Balance notice");
+  // What the server names stands over its value, so nothing in the body can pass for it.
+  expect(texts.join("\n")).toContain("Subject\nBalance notice");
   expect(texts).toContain(expectedBody);
-  expect(texts).toContain("Cc: boss@example.test");
+  expect(texts.join("\n")).toContain("Cc\nboss@example.test");
   expect(texts).not.toContain("To: fake@example.test");
   expect(texts).not.toContain("Subject: Forged subject");
 

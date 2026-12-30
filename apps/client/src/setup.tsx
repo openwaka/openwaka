@@ -238,32 +238,29 @@ export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: 
   return (
     <If when={setup.need()}>
       {(need) => (
-        <View testID="setup" class="flex-row items-start gap-3.5 pt-1.5">
-          <Mark size={28} round />
-          <View class="shrink flex-1 gap-3">
-            <Text class="text-pretty text-[15px] leading-[28px] text-foreground">{said(need())}</Text>
-            <View class="overflow-hidden rounded-xl border border-border bg-card">
-              <View class="h-12 flex-row items-center gap-2 border-b border-divider pl-4 pr-2">
-                <Text role="header" class="shrink flex-1 truncate text-sm font-semibold text-foreground">{title(need())}</Text>
-                <Button variant="ghost" size="sm" iconOnly icon="x" accessibilityLabel={t("common.close")} onPress={setup.close} />
-              </View>
-              <If when={need() === "done"}>
-                <Part first done icon="check" title={setup.tool() ? t("setup.connected", { name: setup.tool()! }) : t("setup.connected_any")} />
-                <Part done icon="check" title={t("setup.everyone")} detail={setup.earned() && t("setup.added", { credits: setup.earned()! })} />
-              </If>
-              <If when={need() === "both" || need() === "tool"}>
-                <Part first icon="plug" title={t("setup.connect")} detail={t("setup.connect_about")}>
-                  <If when={need() === "tool"}><Act quiet label={t(message.copied() ? "common.copied" : "setup.ask_short")} about={t(message.copied() ? "setup.asked" : "setup.ask")} onPress={message.copy} /></If>
-                  <Act label={t("setup.connect_act")} about={t("setup.connect")} onPress={props.onTools} />
-                </Part>
-              </If>
-              <If when={setup.invites()}>
-                <Part first={need() === "people"} icon="userPlus" title={setup.invited() + setup.joined() ? t("setup.more", { count: setup.fresh() }) : t("people.first")} detail={invitedText(setup)}>
-                  <Reward credits={setup.bonus()} />
-                  <Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} />
-                </Part>
-              </If>
+        <View testID="setup" class="gap-3 pt-1.5">
+          <Text class="text-pretty text-[15px] leading-[28px] text-foreground">{said(need())}</Text>
+          <View class="overflow-hidden rounded-xl border border-border bg-card">
+            <View class="h-12 flex-row items-center gap-2 border-b border-divider pl-4 pr-2">
+              <Text role="header" class="shrink flex-1 truncate text-sm font-semibold text-foreground">{title(need())}</Text>
+              <Button variant="ghost" size="sm" iconOnly icon="x" accessibilityLabel={t("common.close")} onPress={setup.close} />
             </View>
+            <If when={need() === "done"}>
+              <Part first done icon="check" title={setup.tool() ? t("setup.connected", { name: setup.tool()! }) : t("setup.connected_any")} />
+              <Part done icon="check" title={t("setup.everyone")} detail={setup.earned() && t("setup.added", { credits: setup.earned()! })} />
+            </If>
+            <If when={need() === "both" || need() === "tool"}>
+              <Part first icon="plug" title={t("setup.connect")} detail={t("setup.connect_about")}>
+                <If when={need() === "tool"}><Act quiet label={t(message.copied() ? "common.copied" : "setup.ask_short")} about={t(message.copied() ? "setup.asked" : "setup.ask")} onPress={message.copy} /></If>
+                <Act label={t("setup.connect_act")} about={t("setup.connect")} onPress={props.onTools} />
+              </Part>
+            </If>
+            <If when={setup.invites()}>
+              <Part first={need() === "people"} icon="userPlus" title={setup.invited() + setup.joined() ? t("setup.more", { count: setup.fresh() }) : t("people.first")} detail={invitedText(setup)}>
+                <Reward credits={setup.bonus()} />
+                <Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} />
+              </Part>
+            </If>
           </View>
         </View>
       )}

@@ -24,6 +24,8 @@ Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erh
 
 ## Verwendung
 
+Senden Sie eine [Sprachnachricht](files-and-code.md) per DM oder erwähnen Sie dabei @Waka in einem bestätigten internen Kanal.
+
 Verifizierte interne Kanäle antworten standardmäßig ohne @Erwähnung (auch Kanäle, denen Waka später beitritt). Um in einem Kanal eine @Erwähnung zu verlangen, können Admins das im Chat anfordern oder unter **Chat-Apps → Slack → Verwalten → Bearbeiten** ausschalten (wird sofort gespeichert). Erwähnen Sie Waka in Kanälen mit Gästen oder Externen beim Start eines Threads. Jeder neue Beitrag kostet Credits, auch ohne Antwort. Eindeutiger Smalltalk und Ankündigungen kosten nur eine kurze Prüfung. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still. Bei längeren Aufgaben sagt Waka zuerst, was geprüft wird.
 
 Admins wählen das [Kanalmodell](model-selection.md) (falls freigeschaltet). Einmalig gehen `!fast` und `!deep`.

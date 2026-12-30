@@ -24,6 +24,8 @@ O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência,
 
 ## Como usar
 
+Envie uma [mensagem de voz](files-and-code.md) por DM ou mencione @Waka com o áudio em um canal interno verificado.
+
 Canais internos verificados respondem sem @menção por padrão (incluindo canais em que a Waka entrar depois). Para exigir @menção em um canal específico, um admin pode pedir no chat ou desativar em **Apps de mensagens → Slack → Gerenciar → Editar** (salvo na hora). Em canais com convidados ou pessoas de fora, mencione a Waka ao iniciar um tópico. Todo post novo consome créditos, mesmo sem resposta. Conversa informal e avisos evidentes custam só uma verificação rápida. A Waka responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Não interfere em mensagens dirigidas a outra pessoa. Em trabalhos mais longos, primeiro diz o que vai verificar.
 
 Admins escolhem o [modelo do canal](model-selection.md) (quando disponível). Para uma resposta use `!fast` ou `!deep`.

@@ -1,6 +1,6 @@
 ---
 id: slack-goals
-title: Ongoing goals in web chat and Microsoft Teams
+title: Ongoing goals in web chat, Slack and Microsoft Teams
 summary: Start a goal, review its plan and credit limit, answer questions and decide who can follow progress.
 category: automations
 visibility: public
@@ -17,7 +17,7 @@ Web and Teams goals start in private web chats. Waka can act on replies or order
 
 ## Availability and prerequisites
 
-The web needs no chat app. Teams requires a web login. Use a private chat or a room without guests. If Slack goals are enabled, use a linked account in a direct message or internal channel with Waka. Group messages and external channels are excluded.
+The web needs no chat app. Teams requires a web login. Use a private chat or a room without guests. In Slack, use a linked account in a DM or internal channel with Waka. Group DMs, guests and external channels are excluded.
 
 ## How to use it
 

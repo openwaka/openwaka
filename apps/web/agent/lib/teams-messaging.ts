@@ -27,7 +27,7 @@ import { isTeamsRoomFile, offerTeamsUpload } from "./teams-upload-card";
 import { clearWorking, createTeamsTypingEvents, privateTeamsIntro, restartTeamsProgress, stopTeamsTyping, teamsNotice, type TeamsTurnState } from "./teams-feedback";
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
-import { isTeamsFile, teamsPrivateContent } from "./teams-files";
+import { isTeamsAudio, isTeamsFile, teamsMessageContent } from "./teams-files";
 import { admitTeamsMessage, installedRoom, noteExpiredCard, noteGoalCard, noteRequesterCard, teamsInstallerAccess, teamsSender, welcomeUnlinked } from "./teams-member";
 import { conversationLink, notePrivateReply } from "./teams-private-chat";
 import { memberLocale } from "./connector-sign-in";
@@ -502,7 +502,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
         if (claimed !== "new" && (source || claimed !== "held")) return null;
       }
       let graph;
-      if (roomFile) {
+      // Inline audio is already available through the bot connector. Other shared files keep their consent path.
+      if (roomFile && !activity.attachments.filter(isTeamsRoomFile).every(isTeamsAudio)) {
         const issue = await reserveTeamsUpload({ attrs: attributes, botId: activity.recipient.id, serviceUrl: ctx.teams.serviceUrl,
           activityId: activity.id, text: activity.text });
         if (!issue) return null;
@@ -514,7 +515,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
           return null;
         }
       }
-      const content = graph?.parts ?? await teamsPrivateContent(activity, credentials);
+      const content = graph?.parts ?? await teamsMessageContent(activity, credentials);
       if (typeof content !== "string") {
         // A download can outlive membership, directory access or the installation.
         const member = await requireMember({ current: principal }).catch(() => null);
@@ -527,6 +528,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
       const personal = activity.scope === "personal";
       const answer = personal ? await messageScheduledBudget(principal, extractPlainMessageText(content)) : undefined;
       if (answer) return null;
+      const expectedAudio = activity.attachments.filter(isTeamsAudio).length;
+      const missingVoice = expectedAudio > 0 && Array.isArray(content) &&
+        content.filter(part => part.type === "file" && part.mediaType.startsWith("audio/")).length < expectedAudio;
       const { context } = admission;
       const background = context && await context.read(session?.contextAt && session.contextAt - CONTEXT_OVERLAP_MS);
       // An unmentioned follow-up that Waka left unanswered already used the plain activity ID.
@@ -544,7 +548,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen,
       const send = (chosen: typeof options) => sessionAddress.run(key, () => ctx.send(content, {
         ...chosen,
         ...(follow && { turnPolicy: "queue" as const }),
-        ...(context && { metadata: { teamsContextAt: context.at } }),
+        ...((context || missingVoice) && { metadata: {
+          ...(context && { teamsContextAt: context.at }), ...(missingVoice && { missingVoice: true }),
+        } }),
         idempotencyKey,
       }));
       // A reaction answers a question, and outsiders have no tasks.

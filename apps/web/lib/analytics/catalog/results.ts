@@ -18,6 +18,7 @@ export const events = {
   waka_site_upload_finished: { outcome: ["stored", "quota", "unsupported", "too_large", "invalid", "unavailable"] },
   waka_upload_started: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand },
   waka_upload_finished: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand, outcome: ["accepted", "failed", "cancelled"], reason: ["too_large", "quota", "network", "failed"] },
+  waka_voice_note_finished: { channel: ["slack", "teams", "telegram", "imessage"], outcome: ["success", "empty", "failed", "no_credits"] },
   waka_voice_input_finished: { outcome: ["success", "empty", "failed", "no_credits"], fallback: "boolean", audio_ms: "duration", duration_ms: "duration" },
   waka_phone_notified: { about: ["message", "failure"], outcome: ["accepted", "gone", "failed"] },
   waka_artifact_created: { kind: ["doc"], visibility, source_format: ["markdown", "html", "app"] },

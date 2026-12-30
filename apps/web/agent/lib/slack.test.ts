@@ -90,6 +90,7 @@ import { askedStep } from "./scheduled-step-fixture";
 import { recordScheduledOutcome } from "./scheduled-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { slackButtonIds } from "./slack-button-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { type MemberAuth } from "./tool-support";
 import { fetchSlack, slackWebhookContext, verifySlackWebhook } from "./slack-webhook";
@@ -2318,8 +2319,8 @@ test("Slack agent session lifecycle transitions processing -> suspended -> proce
 });
 
 test("Slack budget clicks preserve direct and routed action IDs for native settlement", () => {
-  for (const prefix of ["", "route:DLOCAL:1700.1:", "route:CLOCAL:1700.2:", "code:CLOCAL:"]) {
-    const actionId = "eve_input:" + prefix + "tool-approval:lookup:button:0";
+  for (const actionId of [...["", "code:CLOCAL:"].map(prefix => "eve_input:" + prefix + "tool-approval:lookup:button:0"),
+    ...["DLOCAL:1700.1", "CLOCAL:1700.2"].flatMap(thread => [slackButtonIds(thread, "lookup")[0], slackButtonIds(thread, "lookup", JSON.stringify([thread, "team", "connection"]))[0]])]) {
     const action = { action_id: "waka_budget:2000000:" + actionId, value: "approve" };
     assert.deepEqual(slackBudgetSelection(action), {
       actionId, attributes: { budgetInteraction: "lookup", budgetMicros: "2000000" },
@@ -2391,13 +2392,15 @@ test("signed Slack DM approvals, denials, budgets and batch selections answer th
     } }),
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
-  for (const [id, value, extra] of [
+  const address = JSON.stringify([thread, "team", connection.id]);
+  for (const [form, carried] of [["tok", address], ["route", undefined]] as const) for (const [id, value, extra] of [
     ["single", "approve", {}], ["single", "deny", {}],
     ["budget", "approve", { budgetInteraction: "budget", budgetMicros: "2000000" }],
     ["batch", "approve", { batchInteraction: "batch", batchSelection: "2" }],
   ] as const) {
-    const prefix = id === "budget" ? "waka_budget:2000000:" : "";
-    const actionId = `${prefix}eve_input:route:${thread}:tool-approval:${id}:button:${value === "deny" ? 1 : 0}`;
+    const button = slackButtonIds(thread, id, carried)[value === "deny" ? 1 : 0];
+    assert.ok(button.startsWith(`eve_input:${form}:${thread}:`), button);
+    const actionId = (id === "budget" ? "waka_budget:2000000:" : "") + button;
     const group = "waka_batch:batch:0";
     const body = new URLSearchParams({ payload: JSON.stringify({
       type: "block_actions", api_app_id: "AAPP", team: { id: teamId }, user: { id: "USENDER" }, channel: { id: "DDM" },
@@ -2410,7 +2413,7 @@ test("signed Slack DM approvals, denials, budgets and batch selections answer th
     assert.equal((await slackPostRoute.handler(request, routes)).status, 200);
     await Promise.all(pending.splice(0));
     assert.deepEqual(deliveries.splice(0), [{
-      address: JSON.stringify([thread, "team", connection.id]), answers: [{ interactionId: id, optionId: value }],
+      address, answers: [{ interactionId: id, optionId: value }],
       attributes: { orgId, userId, memberId, slackTeamId: teamId, slackUserId: "USENDER", slackThreadId: thread, ...extra },
     }]);
   }
@@ -2463,13 +2466,14 @@ test("a signed View all press opens the pending input to its requester only, and
     },
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   }) as unknown as RouteHandlerArgs<SlackChannelState>;
-  async function press(id: string, { user = "USENDER", locale = "en", dm = false, app = "AAPP" } = {}) {
+  const address = JSON.stringify([thread, "team", connection.id]);
+  async function press(id: string, { user = "USENDER", locale = "en", button = `eve_input:tool-approval:${id}:button:1`, dm = false, app = "AAPP" } = {}) {
     calls.length = 0;
     const channel = dm ? "DDM" : "CROOM";
     const payload = { type: "block_actions", api_app_id: app, trigger_id: "trigger", team: { id: teamId }, user: { id: user }, channel: { id: channel },
       container: { type: "message", channel_id: channel, message_ts: "1800.1", ...(!dm && { thread_ts: "1700.000100" }) },
       message: { ts: "1800.1", ...(!dm && { thread_ts: "1700.000100" }), blocks: [] },
-      actions: [{ type: "button", action_id: `waka_view:eve_input:${dm ? `route:${thread}:` : ""}tool-approval:${id}:button:1`, value: locale, action_ts: "1800.2" }] };
+      actions: [{ type: "button", action_id: "waka_view:" + button, value: locale, action_ts: "1800.2" }] };
     const pending: Promise<unknown>[] = [];
     const request = slackRequest(new URLSearchParams({ payload: JSON.stringify(payload) }).toString(), { signedWith: secret, contentType: "application/x-www-form-urlencoded" });
     assert.equal((await slackPostRoute.handler(request, routes(pending))).status, 200);
@@ -2479,15 +2483,15 @@ test("a signed View all press opens the pending input to its requester only, and
   const lines = (view?: View) => view!.blocks.map(block => block.text.text).join("\n");
   const note = "Only the person who requested this can respond to an open request.";
 
-  for (const dm of [false, true]) for (const [locale, title, close] of [["en", "Full content", "Close"], ["zh", "完整内容", "关闭"],
+  for (const button of [undefined, slackButtonIds(thread, "rows", address)[1], slackButtonIds(thread, "rows")[1]]) for (const [locale, title, close] of [["en", "Full content", "Close"], ["zh", "完整内容", "关闭"],
     ["pt-BR", "Conteúdo completo", "Fechar"], ["de", "Vollständiger Inhalt", "Schließen"]] as const) {
-    const { calls: [opened, ...rest] } = await press("rows", { locale, dm });
+    const { calls: [opened, ...rest] } = await press("rows", { locale, button, dm: !!button });
     assert.equal(opened?.operation, "views.open");
     assert.deepEqual([opened.view!.title.text, opened.view!.close.text, opened.view!.submit], [title, close, undefined]);
     assert.match(lines(opened.view), /^range: Budget!A1:B120\nvalues:\n {2}1\. Day 1 \| Winter 1\n/);
     assert.match(lines(opened.view), /\n {2}120\. Day 120 \| Winter 120$/);
     assert.equal(rest.length, 0);
-    assert.equal(addresses.at(-1), JSON.stringify([thread, "team", connection.id]), "a card in a direct message reads the channel's session");
+    assert.equal(addresses.at(-1), address, "a card in a direct message reads the channel's session");
   }
   const { calls: [batch] } = await press("batch");
   assert.match(lines(batch!.view), /^1\.\n {2}to: a1@example\.test\n {2}body: Hello [^]*\n2\.\n {2}to: a2@example\.test\n/);

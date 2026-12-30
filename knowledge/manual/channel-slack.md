@@ -13,9 +13,9 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-DM or mention Waka, or reply in a followed thread. Threads default to shared. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
+DM or @mention Waka, or reply in a followed thread. Threads start shared. Send [voice notes](files-and-code.md) in DMs or verified internal rooms. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
 
-Top-level @mentions can include up to 20 posts (sometimes 15/min). Verified internal channels can go back days, others 24h. Ask about older [posts](data-and-privacy.md), threads or files up to 100 MB.
+Top-level mentions see up to 20 [posts](data-and-privacy.md) (some 15/min). Verified internal channels go back days, others 24h. Ask for older posts, threads or files (100 MB).
 
 Waka greets channels, listing internal team tools, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 
@@ -23,7 +23,7 @@ Waka greets channels, listing internal team tools, and welcomes installers and m
 
 Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder after 1d, 7d reset, no retry on uncertain sends, no console toggle).
 
-- Check Chat apps. Admins need Slack install rights.
+- Admins need Slack install rights.
 - One team per workspace and vice versa. Disconnect to switch.
 - Verified emails match accounts. Other full members join on first DM, mention, form reply or eligible post.
 - Reconnect older Slack installs in **Manage**.
@@ -32,7 +32,7 @@ Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder afte
 
 Internal channels reply without mentions by default. Admins can disable this in **Chat apps → Slack → Manage → Edit** or chat. Use @Waka in guest or external rooms. Posts cost credits. Waka may say what it checks first.
 
-In DMs and verified internal threads, a step card appears 10s after work starts or resumes, until a reply, stop or pause.
+DMs and verified internal threads show a step card 10s after starting or resuming until reply, stop or pause.
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 

@@ -677,6 +677,50 @@ test("a rate-limited member directory keeps recently confirmed members, refuses 
   await assert.rejects(requireTeamAudience(auth), temporary);
 });
 
+test("a Slack check that times out or loses its connection is asked once more, and a rate limit is not", async t => {
+  t.mock.method(console, "warn", () => {});
+  const { makeContext, room } = await slackWorkspace(t);
+  const { auth } = makeContext("CPUBLIC").session;
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(Math.min(ms, 200)));
+  const asked: string[] = [];
+  let failures = 0;
+  let fail: (init?: RequestInit) => Promise<Response>;
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "slack.com") return baseFetch(input, init);
+    const operation = url.pathname.split("/").at(-1)!;
+    asked.push(operation);
+    if (operation === "conversations.members" && failures-- > 0) return fail(init);
+    return baseFetch(input, init);
+  });
+  const attempts = async (times: number, failure: typeof fail, check: () => Promise<unknown>) => {
+    asked.length = 0;
+    failures = times;
+    fail = failure;
+    await check();
+    return asked.filter(operation => operation === "conversations.members").length;
+  };
+  const silent: typeof fail = init => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
+  const dropped: typeof fail = async () => { throw new TypeError("fetch failed"); };
+  const limited: typeof fail = async () => new Response(null, { status: 429, headers: { "Retry-After": "30" } });
+  const temporary = /Slack did not answer the check.*Access has not changed/;
+
+  // The calls of one step share the check and its second attempt.
+  assert.equal(await attempts(1, silent, async () => {
+    assert.deepEqual(await Promise.all(Array.from({ length: 12 }, () => requireTeamAudience(auth))), Array(12).fill("public"));
+  }), 2);
+  assert.equal(await attempts(1, dropped, async () => assert.equal(await requireTeamAudience(auth), "public")), 2);
+  // Never open without an answer, and no third attempt.
+  assert.equal(await attempts(5, dropped, () => assert.rejects(requireTeamAudience(auth), temporary)), 2);
+  assert.equal(await attempts(1, limited, () => assert.rejects(requireTeamAudience(auth), temporary)), 1);
+  // A refusal is an answer, also on the second attempt.
+  room.guest = true;
+  assert.equal(await attempts(0, dropped, () => assert.rejects(requireTeamAudience(auth), /Team resources are unavailable/)), 1);
+  assert.equal(await attempts(1, dropped, () => assert.rejects(requireTeamAudience(auth), /Team resources are unavailable/)), 2);
+});
+
 test("a deactivated account still listed in a channel does not block it while the directory is rate-limited", async t => {
   t.mock.method(console, "warn", () => {});
   const team = "T" + randomUUID();

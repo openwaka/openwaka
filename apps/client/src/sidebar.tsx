@@ -208,7 +208,7 @@ const Label = (props: { text: string }) => <Text role="header" maxFontSizeMultip
 /** The conversations, the latest first, and under them what teammates share. */
 function Recent(props: { jobs: Jobs; at: string; onJob: (job: OpenJob) => void; onDelete: (job: Job) => void }) {
   const { jobs } = props;
-  /** Takes a function, or each reading of the list would make every row again and close a menu that is open on one. */
+  /** Takes a function, or each reading of the list would make every row again: a press or a menu that is open on one would be lost. */
   const rows = (of: () => Job[]) => (
     <Each of={of()} key={(job) => job.id}>
       {(job) => <JobRow job={job()} selected={props.at === job().id} onPress={() => props.onJob(job())} onDelete={() => props.onDelete(job())} />}

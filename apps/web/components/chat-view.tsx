@@ -33,7 +33,7 @@ import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } f
 import { ChatQueue } from "@/components/chat-queue";
 import { CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
 import {
-  SEND_MODE_KEY, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
+  SEND_MODE_KEY, activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -132,6 +132,7 @@ export type ChatParts = {
   aside: (index: number) => boolean;
   /** Waka works on something and has shown nothing yet. */
   waiting: boolean;
+  progress?: string;
   /** Waka went on without a stream to this page. */
   pending: boolean;
   /** The reply that is being written. */
@@ -331,7 +332,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       }
       if (last?.role === "assistant" && textOf(last)) {
         // A stream that was cut leaves its text open, even when the connection closed without an error.
-        const cut = last.parts.findLast(part => part.type === "text")?.state === "streaming";
+        // A task part closes the acknowledgment's text even while the tool is still running.
+        const cut = !!activeProgress(last) || last.parts.findLast(part => part.type === "text")?.state === "streaming";
         if (!cut && !isError && !isDisconnect) replied.current = user.id;
         if (cut) setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: true, started: "here" }]);
         else if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
@@ -502,6 +504,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     return () => window.clearTimeout(timer);
   }, [interrupted]);
   const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
+  const progress = streaming && last?.role === "assistant" ? activeProgress(last) : undefined;
   const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
     () => withSteers(messages, [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
@@ -1078,7 +1081,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
 
   const parts = {
-    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed, browser,
+    messages: visible, prompts: resolvedPrompts, waiting, progress, pending: !!pending, failed: sendFailed, browser,
     writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
   };
   if (place) {
@@ -1147,7 +1150,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
  * The conversation itself, drawn the same wherever one stands: Waka's words and cards, what people wrote and clicked, and what
  * Waka does right now.
  */
-export function ChatMessages({ surface, label, messages, prompts, waiting, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
+export function ChatMessages({ surface, label, messages, prompts, waiting, progress, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
   Partial<ChatParts> & Pick<ChatParts, "messages" | "prompts"> & {
     surface: "chat" | "goal";
     /** Names a conversation that takes the focus once what had it is gone. */
@@ -1201,13 +1204,13 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, pendi
           );
         })}
         {before?.(messages.length)}
-        {waiting ? (
-          <div role="status" className="flex items-center gap-3.5">
-            <AssistantAvatar />
+        {waiting || progress ? (
+          <div role="status" className={cn("flex items-center gap-3.5", !waiting && "-mt-4 pl-[42px]")}>
+            {waiting ? <AssistantAvatar /> : null}
             <span aria-hidden className="flex h-7 items-center gap-1">
               {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
             </span>
-            <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
+            <span className={pending || progress ? "truncate text-sm text-muted-foreground" : "sr-only"}>{progress ?? t(pending ? "chatStillWorking" : "chatWorking")}</span>
           </div>
         ) : null}
         {browser ? (

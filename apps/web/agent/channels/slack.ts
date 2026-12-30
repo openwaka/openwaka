@@ -15,7 +15,8 @@ import {
   type SlackChannelState, type SlackEventContext, type SlackHandle, type SlackThread, type SlackInboundMessageContext, type SlackMentionResult, type SlackMessage, type SlackRenderHandler,
 } from "eve/channels/slack";
 import type { ChannelEventContext, RouteHandlerArgs } from "eve/channels";
-import { call } from "eve/events";
+import { call, calls, showsActivity } from "eve/events";
+import { progressLabels, toolProgress } from "../lib/tool-progress";
 import type { SessionReader } from "eve/sessions";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -1039,6 +1040,21 @@ const slack = slackChannel({
     }
   },
   renderers: [{
+    // Keep Eve's native typing queue, refreshes, Stop button and pause/settlement cleanup.
+    // Its default text can contain a model narration or a tool label with private arguments.
+    status(ctx, next) {
+      const current = next(ctx);
+      if (ctx.phase !== "working" || ctx.codeChannel || ctx.quiet) return current;
+      // A refresh can run before any typing or after the reply has already cleared it.
+      if (!current.text) return { text: null, session: null };
+      const model = turnModel.get();
+      const turn = model?.turnId === ctx.turnId ? model : null;
+      if (!turn && current.text === "Thinking...") return current;
+      const locale = turn?.locale ?? "en";
+      const active = turn?.internal && calls(ctx.view, { turnId: ctx.turnId }).findLast(item =>
+        !item.parentCallId && showsActivity(item) && (item.state === "running" || item.state === "requested"));
+      return { ...current, text: active ? toolProgress(active, active.input, locale) : progressLabels.working[locale] };
+    },
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
       const parts = localizeSlackApprovalCard({ ...card, superseded: pending?.superseded, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
@@ -1377,7 +1393,9 @@ const slack = slackChannel({
         if (!externalTurn(ctx)) await next();
       },
       async "call.settled"(event, ctx, next) {
-        if (isScheduledSlackTurn(ctx.session.auth.current)) {
+        // Eve lifts deferred typing after a tool settles. A decision to stay silent must not open a status.
+        const auth = ctx.session.auth.current;
+        if (isScheduledSlackTurn(auth) || (quietFollow(auth?.attributes) && call(ctx.view, event.data.callId)?.name === "no_reply")) {
           (ctx.channel.state as SlackAgentSessionState).quietStatus = true;
         }
         if (!externalTurn(ctx)) await uploadDocPdf(event, ctx, next);

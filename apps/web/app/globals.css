@@ -246,6 +246,11 @@ html[data-font="system"] {
     @apply font-sans;
   }
 
+  /* What looks like a button keeps the arrow of one, also when it is a link. The hand is for links in text. */
+  a.group\/button:not(.underline) {
+    cursor: default;
+  }
+
   /*
    * Balance heading lines, avoid orphaned characters in body text and use strict Chinese punctuation rules at line
    * breaks.

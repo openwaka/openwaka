@@ -19,7 +19,7 @@ test("a Site keeps its own app/brand.css while every other starter file is repla
     assert.equal(bytes.toString("base64"), path === "app/brand.css" ? Buffer.from("changed").toString("base64") : content, path);
   }
   for (const path of ["app/layout.tsx", "app/globals.css", "app/sign-in/form.tsx", "components/ui/button.tsx", "components/fonts/inter.woff2",
-    "lib/auth.ts", "lib/db.ts", "lib/member.ts", "lib/waka.ts", "package.json", "pnpm-lock.yaml", "proxy.ts"]) assert.ok(files[path], path);
+    "app/api/waka/open/route.ts", "lib/site-sso.ts", "lib/auth.ts", "lib/db.ts", "lib/member.ts", "lib/waka.ts", "package.json", "pnpm-lock.yaml", "proxy.ts"]) assert.ok(files[path], path);
 
   // A Site from before brand.css gets the default, which globals.css imports.
   assert.equal(text(siteFiles([page]), "app/brand.css"), Buffer.from(files["app/brand.css"]!, "base64").toString());

@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Waka can build a site where people sign in and enter data, for example a client portal, a request form for the office or a list of orders that suppliers keep up to date. Waka builds and publishes the site and replies with a link. What people enter is stored, and it stays when you change the site later.
+Waka can build a client portal, an office request form or an order list for suppliers. Ask in chat and Waka replies with a link. Entries stay when you change the site.
 
 The site is on the Docs page, marked **Site**, and runs at its own web address.
 
@@ -21,7 +21,7 @@ To show figures from a connected account without letting people enter anything, 
 
 ## Availability and prerequisites
 
-- Sites with sign-in are available automatically for eligible teams (all teams or paid Team plans, depending on the deployment). If Waka says it cannot build one, check your plan in [Billing](credits-and-billing.md) or ask the person who runs your installation. Hosting and the site database are included without extra credit charges beyond the chat turns that build or update the site; operators may set a per-team site limit.
+- Depending on your installation, all teams or paid Team plans get sites automatically. Check [Billing](credits-and-billing.md) or ask your operator about eligibility and site limits. Hosting and storage are included. Only chat turns cost credits.
 - Ask in a direct chat with Waka or in a room only your team can read. Rooms with guests or other companies and automations cannot create or change these sites.
 - The person who created the site and team admins can change, restore, share or delete it, and manage its clients and data in chat.
 
@@ -29,7 +29,7 @@ To show figures from a connected account without letting people enter anything, 
 
 **Ask for a site.** “Build a site where clients see their projects, approve each delivery and leave comments. Studio A is ana@studio-a.example.” Say who will use it and what they should see and enter. Waka shows a card with the title, the clients and the chat that gets messages. Nothing is published until you approve.
 
-**Sign in.** Open the address, enter your email and type the code you receive. There is no password. Teammates use the email of their Waka account. Clients use the email you gave Waka and need no Waka account.
+**Sign in.** If you're signed in to Waka with a verified email and have access, open the site's standard link in web chat to go straight in. Each site keeps its own sign-in. Older sites need to be published again first. If asked for a code, use your Waka email. Clients still enter the code sent to their invited email and need no Waka account.
 
 **Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can belong to one account.
 

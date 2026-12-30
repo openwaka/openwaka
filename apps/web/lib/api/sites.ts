@@ -4,7 +4,8 @@ import { createEventTrigger, deleteDoc, docDataFingerprint, docDataSources, open
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { appBaseURL } from "../auth/origin";
+import { siteSsoSecret } from "./site-open";
+import { appBaseURL, authBaseURL } from "../auth/origin";
 import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -408,10 +409,16 @@ export async function publishSite(input: {
         await database.sync(currentTeam);
       }, { timeout: 240_000 });
       const dataSecret = siteDataSecret(doc.id);
+      const ssoSecret = siteSsoSecret(doc.id);
       const deployed = await host.deploy(doc.id, files, {
         ...webhookEnv, WAKA_SITE_TITLE: targetTitle,
         DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
         NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
+        ...(ssoSecret && {
+          WAKA_SITE_ID: doc.id,
+          WAKA_SSO_URL: new URL(`/api/sites/${doc.id}/open`, authBaseURL()).href,
+          WAKA_SSO_SECRET: ssoSecret,
+        }),
         ...(dataSecret && {
           WAKA_DATA_URL: `${appBaseURL()}/api/sites/${doc.id}/data`,
           WAKA_DATA_SECRET: dataSecret,

@@ -245,17 +245,6 @@ export async function withMcpOAuthLock<T>(
 
 const mcpOAuthSlots = poolSlots(2, 10_000);
 
-export async function deleteMcpServer(organizationId: string, id: string): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    const { rowCount } = await tx
-      .delete(tables.mcpServer)
-      .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
-    if ((rowCount ?? 0) !== 1) return false;
-    await deleteToolPolicies({ organizationId, source: "mcp", targetIds: [id] }, tx);
-    return true;
-  });
-}
-
 /** Delete an MCP server after verifying team-admin or personal-owner access inside the row lock. */
 export async function deleteMcpServerForActor(
   organizationId: string,

@@ -8,7 +8,7 @@ import { after, before, describe, it } from "node:test";
 import { db } from "./client.ts";
 import {
   createMcpServer,
-  deleteMcpServer,
+  deleteMcpServerForActor,
   listEnabledMcpServers,
   listMcpServers,
   normalizeMcpServerName,
@@ -86,7 +86,7 @@ describe("mcp servers", () => {
     // Treat ids belonging to another team as nonexistent.
     assert.equal(await readMcpServer(organizationId, other.id), null);
     assert.deepEqual(await updateMcpServer(organizationId, other.id, { enabled: false }), { ok: false, error: "not_found" });
-    assert.equal(await deleteMcpServer(organizationId, other.id), false);
+    assert.deepEqual(await deleteMcpServerForActor(organizationId, other.id, { memberId: "", isAdmin: true }), { status: "not_found" });
     assert.equal((await readMcpServer(otherOrg, other.id))?.enabled, true);
 
     // An omitted credential can be kept on the same origin only.
@@ -98,7 +98,7 @@ describe("mcp servers", () => {
     await updateMcpServer(organizationId, second.id, { headersCiphertext: null });
     assert.equal((await readMcpServer(organizationId, second.id))?.headersCiphertext, null);
 
-    assert.equal(await deleteMcpServer(organizationId, second.id), true);
+    assert.deepEqual(await deleteMcpServerForActor(organizationId, second.id, { memberId: "", isAdmin: true }), { status: "deleted", scope: "team" });
     assert.equal(await readMcpServer(organizationId, second.id), null);
   });
 

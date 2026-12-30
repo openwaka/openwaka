@@ -411,7 +411,7 @@ test("web: root 404 follows the saved language and toggles it", async (t) => {
   const page = await t.page(null, { locale: "zh" });
   await page.goto("/does-not-exist");
   await page.getByRole("heading", { name: "页面不存在" }).waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.getByRole("link", { name: "返回工作台" }).getAttribute("href"), "/chat");
+  t.assert.equal(await page.getByRole("link", { name: "返回 Waka" }).getAttribute("href"), "/chat");
   t.assert.equal(await page.getByRole("link", { name: "回到首页" }).getAttribute("href"), "/");
   t.assert.equal(await page.getByRole("link", { name: "联系支持" }).getAttribute("href"), "/support");
   await t.screenshot(page, "root-404-zh", { caption: "统一的 404 页：「4 Waka 标志 4」、标题、一句说明，「返回工作台」和「回到首页」，下面是联系支持。" });

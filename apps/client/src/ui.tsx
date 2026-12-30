@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, fontScale, Image, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { batch, cleanup, createMotion, effect, fontScale, Image, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
 import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -379,6 +379,42 @@ export const buttonsOverPage = () => wide() && titleBar().right > 0 && !updateRe
  */
 export const topSpace = () => buttonsOverPage() ? 8 : wide() ? 24 : updateReady() ? 8 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
 
+/** The least time that the sign of a pull stays, so that the person sees something was done. */
+const PULL_MS = 600;
+const MISSED_MS = 4_000;
+
+/**
+ * Reads a phone's page again when the person pulls it down. What it shows stays when the server does not answer. `missed` is whether
+ * that happened to a page that shows something, which says so for a moment. An empty one says it by itself.
+ */
+export function createPull(read: () => Promise<unknown>, missed: () => boolean) {
+  const busy = signal(false);
+  const note = signal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+  cleanup(() => { closed = true; clearTimeout(timer); });
+  async function start() {
+    if (busy()) return;
+    clearTimeout(timer);
+    batch(() => { busy.set(true); note.set(false); });
+    await Promise.all([read().catch(() => {}), new Promise((resolve) => { setTimeout(resolve, PULL_MS); })]);
+    if (closed) return;
+    batch(() => { busy.set(false); note.set(missed()); });
+    if (note()) timer = setTimeout(() => note.set(false), MISSED_MS);
+  }
+  return { busy, note, start: dense() ? undefined : () => void start() };
+}
+export type Pull = ReturnType<typeof createPull>;
+
+/** Says over the foot of a page that a pull brought nothing new. */
+export const PullNote = (props: { pull: Pull }) => (
+  <If when={props.pull.note()}>
+    <View class="pointer-events-none absolute inset-x-0 items-center px-5" style={{ bottom: Math.max(safeArea().bottom, 16) + 8 }}>
+      <View class="max-w-full rounded-full border border-border bg-popover px-4 py-2.5 shadow-lg shadow-black/10"><Text role="alert" class="text-center text-[15px] leading-5 text-foreground">{t("common.pull_failed")}</Text></View>
+    </View>
+  </If>
+);
+
 /** Where a page came from, and the way there. */
 export type Back = { label: string; onPress: () => void };
 
@@ -415,15 +451,16 @@ export const SectionTitle = (props: { text: string; children?: JSX.Element }) =>
 /**
  * A page: the way back, its name, what it holds, and at its foot the way on. In a wide window it has the width of the console's
  * pages, and `narrow` that of a form, or of a page about one thing or one table. `actions` stand at the right of the name.
+ * `pull` reads what it lists again.
  */
-export function Page(props: { back?: Back | null; title?: string; note?: string; actions?: JSX.Element; foot?: JSX.Element; narrow?: boolean | "table"; testID?: string; children: JSX.Element }) {
+export function Page(props: { back?: Back | null; title?: string; note?: string; actions?: JSX.Element; foot?: JSX.Element; narrow?: boolean | "table"; pull?: Pull; testID?: string; children: JSX.Element }) {
   const width = () => props.narrow === true ? "max-w-[440px]" : !dense() ? "max-w-[760px]" : props.narrow ? "max-w-[936px]" : "max-w-[1016px]";
   return (
     <View testID={props.testID} class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }}>
       <If when={props.back}>
         {(back) => <View class={`w-full self-center ${dense() ? "px-5" : "px-4"} ${width()}`}><BackLink back={back()} /></View>}
       </If>
-      <Scroll class="flex-1" contentClass={dense() ? "pb-12" : "pb-6"} keyboardShouldPersistTaps="handled">
+      <Scroll class="flex-1" contentClass={dense() ? "pb-12" : "pb-6"} keyboardShouldPersistTaps="handled" refreshing={props.pull?.busy()} onRefresh={props.pull?.start}>
         <View class={`w-full self-center px-5 ${dense() && wide() && !props.back ? "pt-6" : "pt-2"} ${width()}`}>
           <If when={props.title}>{(title) => <PageHeader title={title()} note={props.note}>{props.actions}</PageHeader>}</If>
           {props.children}
@@ -432,6 +469,7 @@ export function Page(props: { back?: Back | null; title?: string; note?: string;
       <If when={props.foot}>
         <View class={`w-full gap-2 self-center px-5 pt-3 ${width()}`} style={{ paddingBottom: Math.max(safeArea().bottom, 16) + (wide() || android() ? 16 : 0) }}>{props.foot}</View>
       </If>
+      <If when={props.pull}>{(pull) => <PullNote pull={pull()} />}</If>
     </View>
   );
 }

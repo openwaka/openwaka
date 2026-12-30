@@ -3864,6 +3864,12 @@ common.load_failed:
   pt-BR: "Não foi possível carregar"
   de: "Konnte nicht geladen werden"
 
+common.pull_failed:
+  en: "Couldn't refresh. Try again in a moment."
+  zh: "没刷新成功，稍后再试。"
+  pt-BR: "Não foi possível atualizar. Tente de novo daqui a pouco."
+  de: "Aktualisieren fehlgeschlagen. Versuchen Sie es gleich noch einmal."
+
 common.retry:
   en: "Try again"
   zh: "重试"

@@ -136,6 +136,13 @@ export async function stopSlackProgress(state: State, turnId?: string) {
   }
   if (Date.now() >= progress.due || task?.writing) {
     await cleanSlackProgress(progress.key).catch(() => console.warn("Slack progress cleanup deferred"));
+  } else if (!task && progress.step) {
+    // A different instance armed the timer. Its late write must see a cleared card even while Stop stays active.
+    await db.execute(sql`
+      INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+      VALUES (${SLACK_PROGRESS_PREFIX}, ${progress.key}, '{}', now() + interval '24 hours')
+      ON CONFLICT (key_prefix, cache_key) DO NOTHING
+    `).catch(() => console.warn("Could not suppress late Slack progress"));
   }
 }
 

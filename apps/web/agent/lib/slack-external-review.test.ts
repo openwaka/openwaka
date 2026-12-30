@@ -611,12 +611,32 @@ async function progressFixture(t: TestContext, channel = "CROOM", attrs = {}, ex
 
 test("short Slack turns never post a progress card", async t => {
   const f = await progressFixture(t);
+  const key = f.ctx.state.wakaProgress.key;
   await callTool(f, "read_file");
   await f.advance(9999);
   await f.reply("Answer");
   await f.settle();
   await f.advance(30_000);
   assert.deepEqual(f.posts, ["Answer"]);
+  assert.deepEqual(f.writes(), []);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_PROGRESS_PREFIX, cacheKey: key } }), undefined);
+});
+
+test("a pause on another instance blocks the original Slack progress timer", async t => {
+  const f = await progressFixture(t);
+  const timers = t.mock.method(globalThis, "setTimeout");
+  await callTool(f, "read_file");
+  const fire = timers.mock.calls.find(call => call.arguments[1] === 10_000)?.arguments[0];
+  assert.ok(typeof fire === "function");
+  timers.mock.restore();
+
+  // The pause handler has the serialized state, but a separate module has no local timer.
+  const other: typeof import("./slack-progress") = await import(new URL("./slack-progress.ts?instance=b", import.meta.url).href);
+  await f.advance(9_999);
+  await other.stopSlackProgress(structuredClone(f.ctx.state), f.ctx.session.turn.id);
+  // Await the original callback through its database write before asserting that nothing was sent.
+  t.mock.timers.setTime(Date.now() + 1);
+  await fire();
   assert.deepEqual(f.writes(), []);
 });
 

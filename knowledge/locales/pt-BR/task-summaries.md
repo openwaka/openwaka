@@ -6,7 +6,7 @@ summary: Veja quais tarefas precisam de atenção e decida se quer mantê-las, a
 
 ## O que faz
 
-A cada sete dias, o sistema verifica falhas repetidas de entrega, consumo alto e falta de reações. Só quando necessário, você recebe um resumo privado por equipe com execuções, entregas, falhas, créditos e sugestões para até cinco tarefas.
+A cada sete dias, o sistema verifica falhas repetidas de entrega, consumo de pelo menos 15.000 créditos por tarefa nos últimos sete dias e falta de reações. Só quando necessário, você recebe um resumo privado por equipe com execuções, entregas, falhas, créditos e sugestões para até cinco tarefas.
 
 ## Disponibilidade e pré-requisitos
 

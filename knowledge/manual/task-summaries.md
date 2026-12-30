@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Every seven days, a check looks for repeated delivery failures, high credit use or frequent reports with no signs of a reader. If something needs attention, one private summary per team shows runs, deliveries, failures, credits and suggestions. It details up to five tasks.
+Every seven days, a check looks for repeated delivery failures, a single automation using at least 15,000 credits in the past seven days or frequent reports with no signs of a reader. If something needs attention, one private summary per team shows runs, deliveries, failures, credits and suggestions. It details up to five tasks.
 
 ## Availability and prerequisites
 

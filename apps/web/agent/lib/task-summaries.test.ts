@@ -52,7 +52,7 @@ import { loadWebChannel } from "./web-channel-fixture";
 
 after(() => db.$client.end());
 
-const HIGH_SPEND_WEEKLY_MICROS = BigInt(1_250_000);
+const HIGH_SPEND_WEEKLY_MICROS = BigInt(37_500_000);
 const DAY = 86_400_000;
 const DAILY_9AM: Schedule = { kind: "weekly", minuteOfDay: 9 * 60, weekdays: [1, 2, 3, 4, 5, 6, 7] };
 
@@ -271,7 +271,7 @@ test("bundled digest combines failing, unread, and high-spend tasks; bills team 
       scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "failed", error: "slack_channel_unavailable",
     });
   }
-  // High spend inside the 7-day window ($1.50 = 1_500_000 micros > HIGH_SPEND_WEEKLY_MICROS) + old spend outside window ($10).
+  // Only the recent run counts toward the weekly credit limit.
   await seedOccurrence({
     reminderId: expensiveTask.id, organizationId: orgId, chatId: chat.id, userId,
     scheduledAt: new Date("2026-08-20T09:00:00Z"), status: "completed", costMicrosUsd: 10_000_000,
@@ -484,7 +484,7 @@ test("creator leaving pauses personal tasks silently and pauses team tasks with 
 
   // Verify due-slot dispatch pauses both immediately without failing occurrences, and notifies admin ONLY for teamTask.
   await dispatchDueReminders(async () => { throw new Error("should not dispatch"); }, new Date("2026-09-01T09:00:05Z"), {
-    reminderIds: [personalTask.id, teamTask.id],
+    reminderIds: [personalTask.id, teamTask.id], summaries: true,
   });
   assert.equal((await db.query.reminder.findFirst({ where: { id: personalTask.id } }))!.status, "paused");
   assert.equal((await db.query.reminder.findFirst({ where: { id: teamTask.id } }))!.status, "paused");
@@ -561,8 +561,9 @@ test("summary preflight includes markup, available credit and the deployment's c
   t.after(() => { process.env = before; });
   process.env.WAKA_CREDIT_MARKUP = "2";
   process.env.WAKA_CREDIT_USD = "0.00125";
-  assert.equal(highWeeklySpend(BigInt(624999)), false);
-  assert.equal(highWeeklySpend(BigInt(625000)), true);
+  assert.equal(highWeeklySpend(BigInt(18_748_750)), false); // 14,999 credits
+  assert.equal(highWeeklySpend(BigInt(18_749_999)), false); // one micro-USD short
+  assert.equal(highWeeklySpend(BigInt(18_750_000)), true); // exactly 15,000 credits
   const pricing = { input: "0.000001", output: "0.000005" };
   const cap = BigInt(20000);
   assert.equal(summaryFitsBudget(pricing, 3000, cap), true);

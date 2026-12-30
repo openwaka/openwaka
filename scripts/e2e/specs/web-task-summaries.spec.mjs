@@ -13,6 +13,7 @@ test("weekly automation summaries can be disabled on desktop and restored on a p
     await section.locator('[role="switch"]:enabled').waitFor({ timeout: 60_000 });
     t.assert.equal(await toggle.isChecked(), enabled);
     t.assert.match(await section.innerText(), locale === "en" ? /16 team credits/ : /16 积分/);
+    t.assert.match(await section.innerText(), locale === "en" ? /15,000 credits in seven days/ : /近 7 天消耗满 15,000 积分/);
     await section.scrollIntoViewIfNeeded();
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await t.screenshot(page, "summary-" + locale, { caption: enabled

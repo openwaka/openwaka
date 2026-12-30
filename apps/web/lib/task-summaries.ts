@@ -19,6 +19,7 @@ import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 import { captureProductEvent } from "./analytics/product-server";
+import { HIGH_SPEND_CREDITS } from "./task-summary-limits";
 import { wholeCredits } from "./credits";
 
 const cache = tables.chatStateCache;
@@ -37,7 +38,7 @@ const AUTO_PAUSE_NOTICE_COUNT = 2;
 /** Minimum elapsed days since the first delivered failure notice before auto-pausing. */
 const AUTO_PAUSE_WAIT_DAYS = 14;
 const AUTO_PAUSE_WAIT_MS = AUTO_PAUSE_WAIT_DAYS * DAY;
-export const HIGH_SPEND_CREDITS = 500;
+
 export function highWeeklySpend(micros: bigint): boolean {
   return wholeCredits(micros, readCreditUsd()) >= HIGH_SPEND_CREDITS;
 }

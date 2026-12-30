@@ -28,8 +28,8 @@ type Post = { channel: string; text: string; blocks?: { text?: { type: string; t
 type Run = { tool?: boolean; text?: string; failed?: boolean };
 
 /** A Slack workspace whose member created a task on 1 September, and a scheduler that runs it at simulated times. */
-async function setup(t: TestContext, { schedule = EVERY_DAY, timeZone = "UTC", target = "CROOM", from = "2026-09-01T00:00:00Z" }: {
-  schedule?: Schedule; timeZone?: string; target?: string; from?: string;
+async function setup(t: TestContext, { summaries = true, schedule = EVERY_DAY, timeZone = "UTC", target = "CROOM", from = "2026-09-01T00:00:00Z" }: {
+  summaries?: boolean; schedule?: Schedule; timeZone?: string; target?: string; from?: string;
 } = {}) {
   const workspace = await slackWorkspace(t);
   const { orgId: organizationId, userId, memberId } = workspace;
@@ -78,7 +78,7 @@ async function setup(t: TestContext, { schedule = EVERY_DAY, timeZone = "UTC", t
   });
   const tick = async (at: Date, run: Run = {}) => {
     const now = new Date(at.getTime() + 5_000);
-    await runScheduledTaskSummaries({ now, force: true, scope: { organizationId, userId }, callModel: fakeModel });
+    if (summaries) await runScheduledTaskSummaries({ now, force: true, scope: { organizationId, userId }, callModel: fakeModel });
     await dispatchDueReminders(async ({ auth }) => {
       const { scheduledSegmentId, scheduledAt } = auth.attributes as Record<string, string>;
       const segmentId = scheduledSegmentId!, slot = scheduledAt!;
@@ -88,7 +88,7 @@ async function setup(t: TestContext, { schedule = EVERY_DAY, timeZone = "UTC", t
       if (tool) await recordToolUse(segmentId);
       await finishScheduledRun(segmentId, failed ? "model_error" : null, text && !failed ? scheduledDeliveryParts(ts, text, []) : []);
       if (!failed) runs.push({ at: slot, ts, line });
-    }, now, { reminderIds: [task.id] });
+    }, now, { reminderIds: [task.id], summaries });
   };
   const reload = () => db.query.reminder.findFirst({ where: { id: task.id } }).then(found => found!);
   /** Runs every slot that comes due up to this time, as a scheduler that polls every minute would. */
@@ -182,6 +182,14 @@ test("an hourly and a weekday task also go to once a week, at the same local tim
     await item.until("2026-10-05T12:30:00Z");
     assert.deepEqual(slots(item, "2026-09-21"), ["2026-09-27T04:30:00.000Z", "2026-09-27T05:30:00.000Z", "2026-10-04T05:30:00.000Z"]);
   });
+});
+
+test("without the summary rollout, an unread task still sends its original private question", async t => {
+  const item = await setup(t, { summaries: false });
+  await item.until("2026-09-09T09:00:00Z");
+  assert.equal(item.posts.length, 1);
+  assert.match(item.posts[0]!.text, /Should it stay as it is/);
+  assert.ok(await item.question());
 });
 
 const signs: Record<string, (item: Case, at: string) => Promise<unknown>> = {

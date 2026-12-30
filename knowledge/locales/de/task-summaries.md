@@ -6,7 +6,7 @@ summary: Aufgaben mit Handlungsbedarf prüfen, ändern oder pausieren.
 
 ## Überblick
 
-Alle sieben Tage wird auf wiederholte Zustellfehler, hohen Verbrauch und fehlende Reaktionen geprüft. Nur bei Handlungsbedarf erhalten Sie pro Team eine private Übersicht mit Ausführungen, Zustellungen, Fehlern, Credits und Tipps für bis zu fünf Aufgaben.
+Alle sieben Tage wird auf wiederholte Zustellfehler, einen Verbrauch von mindestens 15.000 Credits pro Aufgabe in den letzten sieben Tagen und fehlende Reaktionen geprüft. Nur bei Handlungsbedarf erhalten Sie pro Team eine private Übersicht mit Ausführungen, Zustellungen, Fehlern, Credits und Tipps für bis zu fünf Aufgaben.
 
 ## Verfügbarkeit und Voraussetzungen
 

@@ -225,6 +225,7 @@ type Execution = { outcome: "queued" | "failed" | "skipped" | null; reason: stri
 
 /** Resolve the recipient and queue the occurrence for dispatch, or record why it cannot run. */
 async function prepareReminderOccurrence(input: {
+  pauseDeparted?: boolean;
   occurrenceId: string;
   memoryOrganizationIds?: string[];
   dispatch?: ScheduledRunDispatch;
@@ -247,7 +248,7 @@ async function prepareReminderOccurrence(input: {
     return { outcome: "skipped", reason: !paused ? null : !resolved.ok && resolved.reason === "web_member_unavailable"
       ? "web_member_unavailable" : "slack_member_unavailable" };
   }
-  if (!resolved.ok && reminder.capMicros === null && reminder.executionMode === "turn" && reminder.createdByUserId !== null) {
+  if (input.pauseDeparted && !resolved.ok && reminder.capMicros === null && reminder.executionMode === "turn" && reminder.createdByUserId !== null) {
     const stillMember = await db.query.member.findFirst({
       where: { organizationId: reminder.organizationId, userId: reminder.createdByUserId },
       columns: { id: true },
@@ -496,7 +497,7 @@ export async function pauseDepartedCreatorReminders(limit = 50): Promise<Departe
   const rows = await db.execute<DepartedCreatorPausedTask>(sql`
     UPDATE reminder r
     SET status = 'paused', "nextRunAt" = NULL, "scheduleVersion" = r."scheduleVersion" + 1, "updatedAt" = now()
-    WHERE r.id IN (
+    WHERE r.status = 'active' AND r.id IN (
       SELECT r2.id FROM reminder r2
       WHERE r2.status = 'active'
         AND r2."executionMode" = 'turn'
@@ -508,6 +509,7 @@ export async function pauseDepartedCreatorReminders(limit = 50): Promise<Departe
         )
       ORDER BY r2."createdAt" ASC
       LIMIT ${limit}
+      FOR UPDATE OF r2 SKIP LOCKED
     )
     RETURNING r.id, r."organizationId", r.visibility, r.title, r."scheduleVersion"
   `, "objects");
@@ -520,6 +522,7 @@ export async function pauseDepartedCreatorReminders(limit = 50): Promise<Departe
  * Then prepare pending occurrences, including manual runs and retries.
  */
 export async function pollDueReminders(input: {
+  pauseDeparted?: boolean;
   now?: Date;
   /** Automatic memory is opt-in. Filter before the budget so disabled tasks cannot starve ordinary tasks. */
   memoryOrganizationIds?: string[];
@@ -610,7 +613,7 @@ export async function pollDueReminders(input: {
   for (const target of pending) {
     if (!accepting()) break;
     try {
-      const result = await prepareReminderOccurrence({ occurrenceId: target.id, dispatch: input.dispatch, memoryOrganizationIds: input.memoryOrganizationIds });
+      const result = await prepareReminderOccurrence({ occurrenceId: target.id, pauseDeparted: input.pauseDeparted, dispatch: input.dispatch, memoryOrganizationIds: input.memoryOrganizationIds });
       outcomes.push({ reminderId: target.reminderId, occurrenceId: target.id, outcome: result.outcome, reason: result.reason });
     } catch (error) {
       const reason = errorReason(error, "execute_failed");

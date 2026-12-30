@@ -154,6 +154,10 @@ export async function claimQuestion({ id, createdByUserId, timeZone }: Reminder,
   });
 }
 
+export async function openQuestion(id: string) {
+  await db.update(cache).set({ expiresAt: null }).where(question(id));
+}
+
 /** Records a confirmed delivered unread notice so the 7-day weekly-pace countdown starts from `now`. */
 export async function openDeliveredQuestion(id: string, now: Date) {
   const row = { value: now.toISOString(), expiresAt: null, updatedAt: now };

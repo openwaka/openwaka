@@ -474,7 +474,7 @@ test("says where a run of a job asks, until the member has answered it there", a
   const digest = (): Job => ({
     id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
-    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   });
   const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
     [CONTEXT]: context({ id: "org", name: "Green Foods" }),
@@ -497,7 +497,7 @@ test("answers on a job's page what its run asks in another app", async () => {
   const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
     id, title, service: null, state: "asks", at, from: null,
     task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
-    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   });
   const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
   let waits = true, reads = 0;

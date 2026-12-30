@@ -23,7 +23,7 @@ Any member can connect a private account or one for the whole team, and can shar
 
 ## How to use it
 
-You can also choose **Connect** on a [skill](skills.md) that lists the service.
+You can also choose **Connect** on a [skill](skills.md) that lists the service. For an expired social account, admins can choose **Reconnect**. If several accounts have expired, choose one first.
 
 Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 

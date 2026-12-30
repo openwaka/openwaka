@@ -1,5 +1,5 @@
 import { platformOf, preferredPlatform, type IntegrationPlatform, type ServiceSource } from "./integration-platforms";
-import { isServiceAccount, serviceStatus, type Integrations } from "./unified-catalog";
+import { isServiceAccount, platformAccounts, serviceStatus, type Integrations } from "./unified-catalog";
 
 export type SkillPlatform = { platform: IntegrationPlatform; source: ServiceSource };
 
@@ -22,14 +22,12 @@ export function catalogApp<T>(provider: string, services: ReadonlyMap<string, T>
 
 // A social account cannot satisfy an ad requirement on the same platform, or vice versa.
 export function platformState({ platform, source }: SkillPlatform, all: Integrations) {
-  for (const account of all.accounts) {
-    if (account.source === "oomol" && account.status === "active") {
-      const existing = skillPlatform(account.service);
-      if (existing?.source === source && existing.platform.id === platform.id) return "connected";
-    }
-    if (isServiceAccount(account) && account.source === source && serviceStatus(account) === "active"
-      && platformOf(account.platform, source)?.id === platform.id) return "connected";
-  }
+  const accounts = platformAccounts(all, platform).filter(account =>
+    account.source === "oomol" ? skillPlatform(account.service)?.source === source : account.source === source);
+  if (accounts.some(account => (isServiceAccount(account) ? serviceStatus(account) : account.status) === "active")) return "connected";
   if (all.unavailable.includes(source)) return "unavailable";
-  return all.canManage ? "connect" : "admin";
+  if (!all.canManage) return "admin";
+  if (!accounts.length) return "connect";
+  // The platform page handles multiple matches and legacy app-specific sign-ins.
+  return accounts.length === 1 && isServiceAccount(accounts[0]) ? accounts[0] : "choose";
 }

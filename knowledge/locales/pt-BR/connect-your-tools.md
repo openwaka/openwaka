@@ -18,7 +18,7 @@ Qualquer membro pode conectar uma conta privada ou uma para toda a equipe, e com
 
 ## Como usar
 
-Se a [habilidade](skills.md) listar o serviço, você também pode selecionar **Conectar** nos detalhes dela.
+Se a [habilidade](skills.md) listar o serviço, você também pode selecionar **Conectar** nos detalhes dela. Se o acesso a uma conta de rede social expirar, o administrador pode selecionar **Reconectar**. Se houver várias contas com acesso expirado, escolha uma delas primeiro.
 
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 

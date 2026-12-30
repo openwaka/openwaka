@@ -10,11 +10,20 @@ test("skills: connect the right account after import and show only accounts the 
   const remove = t.connector.addServices([["gmail", "Gmail"]]);
   const profile = { id: "prf_team", name: "waka-org-" + team.id, isDefault: false, createdAt: "2026-01-01T00:00:00Z" };
   const ads = [{ id: "adc_META1", platform: "meta", profileId: profile.id, displayName: "Shop Ads", status: "active" }];
+  const social = [{ id: "acc_TT1", platform: "tiktok", profileId: profile.id, displayName: "Shop", status: "active" }];
+  const renewals = [];
   const server = createServer((req, res) => {
     const path = new URL(req.url, "http://localhost").pathname;
+    if (path === "/apis/v1/social/connect/twitter") {
+      renewals.push(new URL(req.url, "http://localhost").searchParams.get("reconnectAccountId"));
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        authUrl: "https://login.example.test/authorize", connectSessionId: "test_session",
+      }));
+      return;
+    }
     const data = {
       "/apis/v1/social/profiles": [profile],
-      "/apis/v1/social/accounts": [{ id: "acc_TT1", platform: "tiktok", profileId: profile.id, displayName: "Shop", status: "active" }],
+      "/apis/v1/social/accounts": social,
       "/apis/v1/ads/connections": ads,
     }[path];
     res.writeHead(data ? 200 : 404, { "content-type": "application/json" }).end(JSON.stringify({ data, nextCursor: null }));
@@ -123,6 +132,33 @@ test("skills: connect the right account after import and show only accounts the 
       t.assert.deepEqual(mobile.errors, []);
     }
     t.assert.equal(clicks().length, 4);
+    const expired = { id: "acc_TW1", platform: "twitter", profileId: profile.id, displayName: "Shop news", status: "expired" };
+    social.push(expired);
+    await page.reload();
+    await row(page, "X / Twitter").getByRole("button", { name: "Reconnect" }).click({ timeout: 60_000 });
+    await dialog.getByText("Reconnect · Shop news").waitFor();
+    await t.screenshot(page, "reconnect", { caption: "A single expired social account keeps its identity during sign-in." });
+    await page.context().route("https://login.example.test/**", route => route.fulfill({ body: "Test sign-in" }));
+    const popup = page.context().waitForEvent("page");
+    await dialog.getByRole("button", { name: "Continue to X / Twitter" }).click();
+    const signIn = await popup;
+    await signIn.waitForURL("https://login.example.test/authorize", { timeout: 60_000 });
+    t.assert.deepEqual(renewals, ["acc_TW1"]);
+    await signIn.close();
+    social.push({ ...expired, id: "acc_TW2", displayName: "Second store" });
+    await page.reload();
+    const choose = row(page, "X / Twitter").getByRole("link", { name: "Reconnect" });
+    await choose.waitFor({ timeout: 60_000 });
+    const choice = page.context().waitForEvent("page");
+    await choose.click();
+    const accounts = await choice;
+    await accounts.waitForURL("**/connector/twitter");
+    await accounts.getByText("Shop news", { exact: true }).waitFor();
+    await accounts.getByText("Second store", { exact: true }).waitFor();
+    t.assert.deepEqual(renewals, ["acc_TW1"]);
+    await t.screenshot(accounts, "choose-account", { caption: "With two expired accounts the admin chooses which one to reconnect. Neither sign-in starts automatically." });
+    await accounts.close();
+    await t.waitFor(() => clicks().length === 6, { message: "two reconnect actions" });
     t.assert.deepEqual(page.errors, []);
     t.assert.deepEqual(other.errors, []);
   } finally {

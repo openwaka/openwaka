@@ -12,7 +12,7 @@ import { openCatalogItem } from "@/lib/analytics/catalog-interactions";
 import { fetchConnectorCatalog, fetchIntegrations } from "@/lib/api/real-client";
 import { useLocale } from "@/lib/i18n";
 import { catalogApp, platformState, skillPlatform, type SkillPlatform } from "@/lib/skill-accounts";
-import { aisaReady, isCatalogList, isIntegrations } from "@/lib/unified-catalog";
+import { aisaReady, isCatalogList, isIntegrations, type ServiceAccount } from "@/lib/unified-catalog";
 
 // The workbench cache is scoped to this member and team. Refresh after returning from a sign-in tab.
 const refresh = { revalidateOnFocus: true, focusThrottleInterval: 0, dedupingInterval: 500 };
@@ -50,7 +50,7 @@ function AppAction({ orgId, service, track }: { orgId: string; service: string; 
 export function SkillAccounts({ providers }: { providers: string[] }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
-  const [connecting, setConnecting] = React.useState<SkillPlatform | null>(null);
+  const [connecting, setConnecting] = React.useState<(SkillPlatform & { reconnect?: ServiceAccount }) | null>(null);
   const rows = providers.map(provider => ({ provider, target: skillPlatform(provider) }));
   const all = useSWR(orgId && rows.some(r => r.target) ? ["skill-platforms", orgId] : null, async ([, org]) => {
     const res = await fetchIntegrations(org);
@@ -82,10 +82,20 @@ export function SkillAccounts({ providers }: { providers: string[] }) {
             const state = all.data && platformState(target, all.data);
             if (state === "connected") action = <Connected />;
             else if (state === "admin") action = <span>{t("skillAccountsAdmin")}</span>;
-            else if (state === "connect") action = (
-              <Button size="sm" variant="outline" onClick={() => { track(); setConnecting(target); }}>{t("connectorConnectAction")}</Button>
+            else if (state === "choose") action = (
+              <a href={"/connector/" + encodeURIComponent(platform.id)} target="_blank" rel="noopener noreferrer"
+                onClick={track} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                {t("connectorReconnectAction")}<ArrowUpRight aria-hidden />
+              </a>
             );
-            else if (state !== undefined) action = <Unavailable retry={() => void all.mutate()} />;
+            else if (state === "connect" || (state && typeof state === "object")) {
+              const reconnect = state === "connect" ? undefined : state;
+              action = (
+                <Button size="sm" variant="outline" onClick={() => { track(); setConnecting({ ...target, reconnect }); }}>
+                  {t(reconnect ? "connectorReconnectAction" : "connectorConnectAction")}
+                </Button>
+              );
+            } else if (state !== undefined) action = <Unavailable retry={() => void all.mutate()} />;
           } else if (catalog.data) {
             const app = catalogApp(provider, catalog.data);
             if (app && app.service !== "aisa") {
@@ -101,7 +111,7 @@ export function SkillAccounts({ providers }: { providers: string[] }) {
           );
         })}
       </ul>
-      {connecting && <ServiceConnectDialog orgId={orgId} platform={connecting.platform} initialSource={connecting.source}
+      {connecting && <ServiceConnectDialog orgId={orgId} platform={connecting.platform} initialSource={connecting.source} reconnect={connecting.reconnect}
         onClose={finished} onConnected={finished} />}
     </section>
   );

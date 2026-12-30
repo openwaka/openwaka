@@ -2683,16 +2683,16 @@ apps.unlink_title:
   de: "%{app} trennen?"
 
 apps.unlink_body:
-  en: "Waka stops answering you there, and results from your automations no longer arrive there."
-  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里。"
-  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá."
-  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an."
+  en: "Waka stops answering you there, and results of your scheduled tasks no longer arrive there."
+  zh: "断开后 Waka 不会再在那里回复你，定时任务的结果也不会再发到那里。"
+  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas tarefas agendadas não chegam mais lá."
+  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer geplanten Aufgaben kommen dort nicht mehr an."
 
 apps.unlink_history:
-  en: "Waka stops answering you there, and results from your automations no longer arrive there. That chat's history with Waka is deleted too."
-  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
-  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá. O histórico dessa conversa também será apagado."
-  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
+  en: "Waka stops answering you there, and results of your scheduled tasks no longer arrive there. That chat's history with Waka is deleted too."
+  zh: "断开后 Waka 不会再在那里回复你，定时任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
+  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas tarefas agendadas não chegam mais lá. O histórico dessa conversa também será apagado."
+  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer geplanten Aufgaben kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
 
 apps.personal_about:
   en: "Talk to Waka in your own %{app}"
@@ -2717,6 +2717,12 @@ apps.failed:
   zh: "%{app} 没连上，再试一次。"
   pt-BR: "Não foi possível conectar o %{app}. Tente de novo."
   de: "%{app} konnte nicht verbunden werden. Versuchen Sie es erneut."
+
+apps.unlink_failed:
+  en: "Couldn't disconnect %{app}. Try again."
+  zh: "没能断开 %{app}，再试一次。"
+  pt-BR: "Não foi possível desconectar o %{app}. Tente de novo."
+  de: "%{app} konnte nicht getrennt werden. Versuchen Sie es erneut."
 
 apps.telegram_send:
   en: "Tap Start in Telegram, then come back"
@@ -2863,10 +2869,22 @@ apps.joined:
   de: "Hinzugefügt"
 
 apps.join:
-  en: "Add Waka (%{count})"
-  zh: "让 Waka 加入（%{count}）"
-  pt-BR: "Adicionar a Waka (%{count})"
-  de: "Waka hinzufügen (%{count})"
+  en: "Add to %{count} channels"
+  zh: "加入 %{count} 个频道"
+  pt-BR: "Adicionar a %{count} canais"
+  de: "Zu %{count} Kanälen hinzufügen"
+
+apps.join_one:
+  en: "Add to 1 channel"
+  zh: "加入 1 个频道"
+  pt-BR: "Adicionar a 1 canal"
+  de: "Zu 1 Kanal hinzufügen"
+
+apps.join_idle:
+  en: "Add to channels"
+  zh: "加入频道"
+  pt-BR: "Adicionar aos canais"
+  de: "Zu Kanälen hinzufügen"
 
 apps.join_none:
   en: "Choose channels"
@@ -3048,6 +3066,12 @@ tools.remove_title:
   pt-BR: "Remover %{name}?"
   de: "%{name} entfernen?"
 
+tools.remove_failed:
+  en: "Couldn't remove %{name}. Try again."
+  zh: "没能移除 %{name}，再试一次。"
+  pt-BR: "Não foi possível remover %{name}. Tente de novo."
+  de: "%{name} konnte nicht entfernt werden. Versuchen Sie es erneut."
+
 tools.site_about:
   en: "Signed in"
   zh: "已登录"
@@ -3198,6 +3222,12 @@ tools.categories:
   pt-BR: "Categorias"
   de: "Kategorien"
 
+tools.all_categories:
+  en: "All categories"
+  zh: "全部分类"
+  pt-BR: "Todas as categorias"
+  de: "Alle Kategorien"
+
 tools.none_connected:
   en: "No integrations connected yet"
   zh: "还没有连接任何集成"
@@ -3337,10 +3367,10 @@ tools.key_reads:
   de: "Mit diesem Key kann Waka lesen. Für alles andere:"
 
 tools.open_chat:
-  en: "Sign in with Waka"
-  zh: "和 Waka 一起登录"
-  pt-BR: "Entrar com a Waka"
-  de: "Mit Waka anmelden"
+  en: "Open the site and sign in"
+  zh: "打开网站并登录"
+  pt-BR: "Abrir o site e entrar"
+  de: "Website öffnen und anmelden"
 
 tools.name_taken:
   en: "This name is taken. Try a different one."
@@ -3534,6 +3564,18 @@ connectors.private_about:
   pt-BR: "Só você, até compartilhar"
   de: "Nur Sie, bis Sie es teilen"
 
+connectors.sees_all:
+  en: "Through Waka, teammates can see everything in this account."
+  zh: "同事能通过 Waka 看到这个账号里的全部内容。"
+  pt-BR: "Pela Waka, colegas podem ver tudo o que há nesta conta."
+  de: "Über Waka können andere im Team alles in diesem Konto sehen."
+
+connectors.sees_all_mail:
+  en: "Through Waka, teammates can see everything in this account, including emails with sign-in codes and password resets."
+  zh: "同事能通过 Waka 看到这个账号里的全部内容，包括验证码和重置密码的邮件。"
+  pt-BR: "Pela Waka, colegas podem ver tudo o que há nesta conta, inclusive e-mails com códigos de acesso e de redefinição de senha."
+  de: "Über Waka können andere im Team alles in diesem Konto sehen, auch E-Mails mit Anmeldecodes und zum Zurücksetzen von Passwörtern."
+
 connectors.count_team:
   en: "%{count} Team"
   zh: "%{count} 团队"
@@ -3551,6 +3593,24 @@ connectors.count_personal:
   zh: "%{count} 私有"
   pt-BR: "%{count} privados"
   de: "%{count} Privat"
+
+connectors.one_team:
+  en: "1 Team"
+  zh: "1 团队"
+  pt-BR: "1 da equipe"
+  de: "1 Team"
+
+connectors.one_shared:
+  en: "1 Shared"
+  zh: "1 共享"
+  pt-BR: "1 compartilhado"
+  de: "1 Geteilt"
+
+connectors.one_personal:
+  en: "1 Private"
+  zh: "1 私有"
+  pt-BR: "1 privado"
+  de: "1 Privat"
 
 connectors.added_by:
   en: "%{name} added it %{day}"

@@ -164,6 +164,8 @@ const LOOKS = {
   pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80 active:bg-pale/80 disabled:bg-pale", label: "text-link" },
   /** An answer that changes nothing. */
   quiet: { variant: "outline", class: "", label: "" },
+  /** The way to something that takes away, which asks first. */
+  away: { variant: "outline", class: "", label: "text-destructive" },
   /** The way past. */
   plain: { variant: "ghost", class: "", label: "text-link" },
 } as const;
@@ -197,15 +199,16 @@ export function Cta(props: { label: string; onPress: () => void; look?: keyof ty
   );
 }
 
-/** A small action of a row. `solid` marks the one a row is waiting for; `about` names that row to a screen reader. */
-export function Chip(props: { label: string; about?: string; onPress: () => void; solid?: boolean; disabled?: boolean; busy?: boolean }) {
+/** A small action of a row. `solid` marks the one a row is waiting for; `about` names that row to a screen reader. `copied` confirms what it has copied. */
+export function Chip(props: { label: string; about?: string; onPress: () => void; solid?: boolean; disabled?: boolean; busy?: boolean; copied?: boolean }) {
   const look = () => props.solid ? LOOKS.solid : dense() ? LOOKS.quiet : LOOKS.pale;
-  const stamp = () => stamped(props.busy, "px-3");
+  const stamp = () => stamped(props.busy || props.copied, "px-3");
   return (
     <Button
       variant={look().variant}
       size="sm"
-      accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined}
+      accessibilityLabel={props.copied ? t("common.copied") : props.about ? `${props.label} ${props.about}` : undefined}
+      icon={props.copied && dense() ? "check" : undefined}
       disabled={props.disabled}
       loading={props.busy}
       onPress={() => props.onPress()}
@@ -213,7 +216,7 @@ export function Chip(props: { label: string; about?: string; onPress: () => void
       iconClass={stamp().icon}
       labelClass={`${look().label} ${stamp().words} ${dense() ? "" : "shrink whitespace-normal text-center text-[15px] font-semibold"}`}
     >
-      {props.label}
+      {copiedLabel(props.label, props.copied)}
     </Button>
   );
 }

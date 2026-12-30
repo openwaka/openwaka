@@ -1284,7 +1284,7 @@ test("an admin installs Slack in the browser and then adds channels", async () =
   await app.waitFor("text:#sales", { timeout: 6000 });
   expect(app.texts()).not.toContain("#partner");
   await app.press("role:checkbox[#sales]");
-  await app.press("role:button[Add Waka (1)]");
+  await app.press("role:button[Add to 1 channel]");
   await app.waitFor("id:slack >> text:Green Foods HQ");
   expect(app.count("id:slack >> text:Connected")).toBe(1);
   expect(joined).toEqual([{ channelIds: ["C2"] }]);
@@ -1490,6 +1490,8 @@ test("shows what the member has first among all tools in a wide window, and narr
   expect(order).toEqual([...order].sort((one, other) => one - other));
   // A category without a name in the app keeps the server's.
   await app.waitFor("id:categories >> text:New kind");
+  // The keyboard reaches them before the cards, which can be many.
+  expect(app.texts().indexOf("New kind")).toBeLessThan(app.texts().indexOf("Stock system"));
   await app.press("id:categories >> text:Marketing");
   await app.waitFor("id:service-shopify", { state: "gone" });
   expect(app.count("id:service-hubspot")).toBe(1);
@@ -1528,7 +1530,19 @@ test("connects an account from a service's own page, with a name and a choice of
   await app.press("role:button[Add account]");
   // The first account has the service's name already.
   expect(app.value("label:Account name")).toBe("Gmail 2");
-  await app.press("text:Only you, until you share it");
+  // It is only the member's own unless they say otherwise, and whoever shares a mailbox reads first what the team then sees.
+  const scopes = () => (["Private", "Team"] as const).map((name) => app.accessibility(`role:radio[${name}]`)?.checked);
+  expect(scopes()).toEqual(["true", "false"]);
+  expect(app.layout("role:radio[Private]")!.y).toBeLessThan(app.layout("role:radio[Team]")!.y);
+  const seen = "text:Through Waka, teammates can see everything in this account, including emails with sign-in codes and password resets.";
+  expect(app.count(seen)).toBe(0);
+  await app.press("role:radio[Team]");
+  await app.waitFor(seen);
+  await app.press("role:button[Cancel]");
+  await app.waitFor("id:connect", { state: "gone" });
+  await app.press("role:button[Add account]");
+  await app.waitFor("id:connect");
+  expect(scopes()).toEqual(["true", "false"]);
   await app.press("role:button[Continue]");
   await app.waitFor("text:You already have an account with this name. Try a different one.");
   await app.clear("label:Account name");
@@ -1554,6 +1568,7 @@ test("has a message for the colleague who runs a tool, and remembers that the me
   if (!app) return;
   await app.press("id:service-hubspot");
   await app.waitFor("text:No accounts yet.");
+  expect(app.count("role:button[Connect HubSpot]")).toBe(1);
   await app.press("role:button[Someone else runs it? Ask them]");
   await app.waitFor("id:ask-colleague >> text:Ben");
   // Nobody asks themselves.

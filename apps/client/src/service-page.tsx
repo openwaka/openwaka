@@ -9,7 +9,7 @@ import { taskText, type Jobs, type OpenJob } from "./jobs";
 import { dayText, FormPanel, named, Nothing, Section, small, WaitingRows } from "./places-ui";
 import { Logo } from "./services";
 import { openLink } from "./session";
-import { Card, Chip, Cta, dense, divided, Page, PageHeader, TextButton, Trouble } from "./ui";
+import { Card, Chip, Cta, dense, divided, Page, PageHeader, ROW, TextButton, Trouble } from "./ui";
 
 /** Who can use an account, in the order of the page. */
 const SCOPES = ["team", "shared", "personal"] as const;
@@ -25,7 +25,7 @@ function Account(props: { state: ConnectorsState; account: ConnectorAccount; fir
     return addedBy ? t("connectors.added_by", { name: addedBy.name, day: dayText(addedAt) }) : t("connectors.added", { day: dayText(addedAt) });
   };
   return (
-    <View testID="account" class={`min-h-[70px] flex-row items-center gap-3.5 py-3 pl-5 pr-3 ${divided(props.first ? 0 : 1)}`}>
+    <View testID="account" class={`${dense() ? ROW : "min-h-[70px]"} flex-row items-center gap-3.5 py-3 pl-5 pr-3 ${divided(props.first ? 0 : 1)}`}>
       <View class={`h-2 w-2 rounded-full ${DOT[props.account.status]}`} />
       <View class="min-w-0 shrink flex-1">
         <Text class={`truncate text-foreground ${named()}`}>{props.account.label}</Text>
@@ -55,7 +55,7 @@ export function ServicePage(props: { state: ConnectorsState; asked: string[]; on
         <View accessibilityElementsHidden class="h-12 w-12 items-center justify-center"><Logo bare service={service()?.service ?? ""} url={service()?.iconUrl} name={service()?.displayName} size={48} /></View>
         <View class="min-w-0 flex-1">
           <PageHeader title={service()?.displayName ?? ""}>
-            <If when={state.detail() && state.methods().length}><Button icon="plus" disabled={state.busy()} onPress={state.add}>{t("connectors.add")}</Button></If>
+            <If when={state.detail() && state.methods().length}><Button icon="plus" disabled={state.busy()} onPress={state.add}>{state.detail()?.accounts.length ? t("connectors.add") : t("connectors.connect", { name: service()?.displayName ?? "" })}</Button></If>
           </PageHeader>
           <If when={service()?.description}>{(about) => <Text class={`text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{about()}</Text>}</If>
         </View>
@@ -65,7 +65,7 @@ export function ServicePage(props: { state: ConnectorsState; asked: string[]; on
           <Card>
             <Each of={updates()} key={(job) => job.id}>
               {(job, index) => (
-                <View class={`min-h-[70px] flex-row items-center gap-3.5 px-5 py-3 ${divided(index())}`}>
+                <View class={`${dense() ? ROW : "min-h-[70px]"} flex-row items-center gap-3.5 px-5 py-3 ${divided(index())}`}>
                   <View class="min-w-0 shrink flex-1">
                     <Text class={`truncate text-foreground ${named()}`}>{job().title}</Text>
                     <Text class={`text-muted-foreground ${small()}`}>{taskText(job().task!)}</Text>
@@ -112,7 +112,12 @@ export function ServicePage(props: { state: ConnectorsState; asked: string[]; on
         title={t("connectors.connect", { name: service()?.displayName ?? "" })}
         note={state.form()?.account ? undefined : t("connectors.who")}
         onClose={state.clear}
-        foot={<Cta label={t(state.waiting() ? "connectors.open_again" : state.method() === "oauth" ? "update.continue" : "apps.connect")} disabled={state.busy() || !state.ready()} onPress={() => void state.connect()} />}
+        foot={
+          <>
+            <Cta look="quiet" label={t("common.cancel")} onPress={state.clear} />
+            <Cta label={t(state.waiting() ? "connectors.open_again" : state.method() === "oauth" ? "update.continue" : "apps.connect")} busy={state.busy()} disabled={!state.ready()} onPress={() => void state.connect()} />
+          </>
+        }
       >
         <If when={state.form()}>{(form) => <ConnectFields state={state} account={form().account} />}</If>
         <If when={state.waiting()}><Text accessibilityLiveRegion="polite" class={`text-muted-foreground ${small()}`}>{t("apps.in_browser")}</Text></If>

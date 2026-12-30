@@ -1,4 +1,4 @@
-import { batch, cleanup, List, safeArea, Scroll, signal, Text, View, windowSize, type JSX } from "nsh";
+import { batch, cleanup, List, safeArea, Scroll, signal, Text, View, windowSize, type JSX, type Signal } from "nsh";
 import { Button, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -14,7 +14,7 @@ import { edge, FormPanel, inset, named, Nothing, roomy, small, Views } from "./p
 import { ServicePage } from "./service-page";
 import { Logo, ServiceTile } from "./services";
 import { api, get, teamPath } from "./session";
-import { android, Blank, Chip, Cta, dense, Field, Icon, IconButton, menuBox, menuRow, Page, Panel, RIPPLE, RoundBack, SearchField, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
+import { android, Blank, Chip, Cta, dense, Field, Filters, Icon, IconButton, menuBox, menuRow, onOpening, Page, pageWidth, Panel, RIPPLE, RoundBack, SearchField, SectionTitle, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
 
 /** Tools come from the catalog. The other kinds are what a team or a member adds by hand. */
 const KINDS = ["tools", "sites", "apis", "mcp"] as const;
@@ -175,7 +175,11 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
 
   const found = () => list()?.items.filter((item) => `${item.name} ${item.about}`.toLowerCase().includes(props.query.trim().toLowerCase())) ?? [];
 
-  const remove = async (item: Added) => { if (await takeAway(item)) await load(); };
+  async function remove(item: Added) {
+    if (!item.remove || !await confirm({ title: t("tools.remove_title", { name: item.name }), about: item.remove.text, yes: t("tools.remove") })) return;
+    if (!await takeAway(item)) void toast(t("tools.remove_failed", { name: item.name }), { kind: "error" });
+    await load();
+  }
 
   function add() {
     if (props.kind === "sites") return props.onAsk(t("tools.sites_ask"));
@@ -240,16 +244,53 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
   );
 }
 
-/** Takes something away that was added by hand, after asking. */
-async function takeAway({ name, remove: gone }: Added) {
-  if (!gone) return false;
-  if (!await confirm({ title: t("tools.remove_title", { name }), about: gone.text, yes: t("tools.remove") })) return false;
-  const response = await teamPath(gone.path).then((path) => api(path, { method: "DELETE" })).catch(() => null);
-  if (!response?.ok) {
-    Haptics.notification("error");
-    void toast(t("common.save_failed"), { kind: "error" });
+/** Takes something away that was added by hand. Whether that worked. */
+async function takeAway({ remove: gone }: Added) {
+  const response = gone ? await teamPath(gone.path).then((path) => api(path, { method: "DELETE" })).catch(() => null) : null;
+  if (!response?.ok) Haptics.notification("error");
+  return Boolean(response?.ok);
+}
+
+/** Something added by hand, and the way to take it away. It asks in the same dialog, which stays and says why when that fails. */
+function AddedPanel(props: { of: Added | null; onRemoved: () => void; onClose: () => void }) {
+  /** It stays while the dialog fades out, so its words do too. */
+  const item = signal<Added | null>(null);
+  const asking = signal(false);
+  const busy = signal(false);
+  const failed = signal(false);
+  onOpening(() => props.of !== null, () => batch(() => { item.set(props.of); asking.set(false); failed.set(false); }));
+  async function remove() {
+    const current = item();
+    if (!current || busy()) return;
+    batch(() => { busy.set(true); failed.set(false); });
+    const gone = await takeAway(current);
+    batch(() => { busy.set(false); failed.set(!gone); });
+    if (!gone) return;
+    props.onClose();
+    props.onRemoved();
   }
-  return true;
+  return (
+    <FormPanel
+      open={props.of !== null}
+      testID="added"
+      size={448}
+      title={asking() ? t("tools.remove_title", { name: item()?.name ?? "" }) : item()?.name ?? ""}
+      note={asking() ? undefined : item()?.about}
+      onClose={props.onClose}
+      foot={
+        <If when={item()?.remove}>
+          {/* The button that asks is not where the one that removes comes. */}
+          <If when={asking()} else={<Cta look="away" class="mr-auto" label={t("tools.remove")} onPress={() => asking.set(true)} />}>
+            <Cta look="quiet" label={t("common.cancel")} disabled={busy()} onPress={() => batch(() => { asking.set(false); failed.set(false); })} />
+            <Cta look="danger" label={t("tools.remove")} busy={busy()} onPress={() => void remove()} />
+          </If>
+        </If>
+      }
+    >
+      <Text class={`text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{asking() ? item()?.remove?.text ?? "" : t(item()?.remove ? "tools.custom_about" : "tools.custom_admin")}</Text>
+      <Trouble text={failed() && t("tools.remove_failed", { name: item()?.name ?? "" })} />
+    </FormPanel>
+  );
 }
 
 /** The catalog's categories that have a name in the member's language. */
@@ -265,11 +306,13 @@ const EVERY = "";
 const CARDS = 60;
 
 const total = ({ active, reconnecting, expired }: ConnectorCounts) => active + reconnecting + expired;
+/** "2 Private", in the form that the number takes. */
+const countText = (scope: "team" | "shared" | "personal", count: number) => count === 1 ? t(`connectors.one_${scope}`) : t(`connectors.count_${scope}`, { count });
 /** "1 Team · 2 Private", or that a sign-in ran out. */
 function stateOf({ accounts }: ConnectorService) {
   if (!total(accounts)) return null;
   if (!accounts.active && accounts.expired) return { text: t("connectors.expired"), look: "text-destructive" };
-  const parts = (["team", "shared", "personal"] as const).flatMap((scope) => { const count = total(accounts[scope]); return count ? [t(`connectors.count_${scope}`, { count })] : []; });
+  const parts = (["team", "shared", "personal"] as const).flatMap((scope) => { const count = total(accounts[scope]); return count ? [countText(scope, count)] : []; });
   return { text: parts.join(" · "), look: "text-success" };
 }
 
@@ -282,7 +325,7 @@ function ToolCard(props: { entry: Entry; onPress: () => void }) {
     <Button
       testID={props.entry.id}
       onPress={props.onPress}
-      class="min-h-[76px] flex-row items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3 active:bg-muted hover:border-input-hover focus-visible:ring-2 focus-visible:ring-link"
+      class="min-h-[76px] flex-row items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3 active:bg-muted hover:border-input-hover hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-link"
     >
       <If when={service()} else={<View accessibilityElementsHidden class="h-8 w-8 items-center justify-center rounded-lg bg-foreground/75"><Text class="text-sm font-semibold text-background">{props.entry.name.slice(0, 1).toUpperCase()}</Text></View>}>
         {(one) => <View accessibilityElementsHidden class="h-8 w-8 items-center justify-center"><Logo bare service={one().service} url={one().iconUrl} name={one().displayName} size={32} /></View>}
@@ -297,16 +340,23 @@ function ToolCard(props: { entry: Entry; onPress: () => void }) {
 }
 
 const Grid = (props: { children: JSX.Element }) => <View class="-mx-1.5 flex-row flex-wrap">{props.children}</View>;
-const Cell = (props: { children: JSX.Element }) => <View class={`p-1.5 ${windowSize().width < 720 ? "w-full" : "w-1/2"}`}>{props.children}</View>;
+const Cell = (props: { children: JSX.Element }) => <View class={`p-1.5 ${pageWidth() < 600 ? "w-full" : "w-1/2"}`}>{props.children}</View>;
+
+/** What the member looks at among the integrations. It outlives the page, for whoever comes back from a service. */
+const createLook = () => ({
+  tab: signal<"all" | "connected" | "custom">("all"),
+  query: signal(""),
+  category: signal(EVERY),
+  sort: signal<"popular" | "name">("popular"),
+  shown: signal(CARDS),
+  /** How far down they are. */
+  at: 0,
+});
 
 /** Everything Waka can work in on one page, with what the member has first. */
-function Integrations(props: { state: ConnectorsState; asked: string[]; back?: Back | null; banner?: JSX.Element; onAsk: (text: string) => void }) {
-  const { state } = props;
-  const tab = signal<"all" | "connected" | "custom">("all");
-  const query = signal("");
-  const category = signal(EVERY);
-  const sort = signal<"popular" | "name">("popular");
-  const shown = signal(CARDS);
+function Integrations(props: { state: ConnectorsState; look: ReturnType<typeof createLook>; asked: string[]; back?: Back | null; banner?: JSX.Element; onAsk: (text: string) => void }) {
+  const { state, look } = props;
+  const { tab, query, category, sort, shown } = look;
   const adding = signal(false);
   const opened = signal<Added | null>(null);
   const custom = signal<Record<Exclude<Kind, "tools">, AddedList | null>>({ sites: null, apis: null, mcp: null });
@@ -320,7 +370,7 @@ function Integrations(props: { state: ConnectorsState; asked: string[]; back?: B
 
   const added = (): Entry[] => (["sites", "apis", "mcp"] as const).flatMap((kind) => custom()[kind]?.items.map((item) => ({
     id: `${kind}-${item.id}`, name: item.name, about: item.about, added: item,
-    state: { text: t(kind === "sites" ? "connectors.count_personal" : "connectors.count_team", { count: 1 }), look: "text-success" },
+    state: { text: countText(kind === "sites" ? "personal" : "team", 1), look: "text-success" },
   })) ?? []);
   const customFailed = () => read() && Object.values(custom()).some((list) => !list);
   const may = (): MayAdd => ({ sites: custom().sites?.offered ? custom().sites!.canAdd : null, keys: custom().apis?.canAdd ?? false, mcp: custom().mcp?.canAdd ?? false });
@@ -339,37 +389,60 @@ function Integrations(props: { state: ConnectorsState; asked: string[]; back?: B
     const mine = byName(state.mine().filter(fits).map(asEntry));
     return tab() === "connected" ? mine : [...byName(own), ...mine, ...byName(state.others().filter(fits).map(asEntry))];
   };
-  const change = (next: () => void) => batch(() => { next(); shown.set(CARDS); });
+  function set<T>(what: Signal<T>, next: T) {
+    batch(() => { what.set(next); shown.set(CARDS); });
+  }
   const categories = () => [{ value: EVERY, title: t("tools.all") }, ...(state.catalog()?.categories.filter(({ count }) => count).map((one) => ({ value: one.id, title: categoryName(one) })) ?? [])];
   /** Room for the categories beside the cards. */
-  const aside = () => windowSize().width >= 1180;
+  const aside = () => pageWidth() >= 916 && tab() !== "custom" && categories().length > 1;
   const nothing = () => {
     if (query().trim()) return t("tools.no_match", { name: query().trim() });
     return tab() === "connected" ? t("tools.none_connected") : tab() === "custom" ? t("tools.none_custom") : t("connectors.no_match");
   };
   return (
-    <Page testID="tools" back={props.back} title={t("tools.title")} actions={<Do variant="outline" onPress={() => adding.set(true)}>{t("tools.add_custom")}</Do>}>
-      <If when={props.banner}><View class="pt-6">{props.banner}</View></If>
-      <View class={`gap-5 border-b border-border pb-5 ${props.banner ? "pt-5" : "pt-7"}`}>
-        <Views
-          label={t("tools.show")}
-          options={[{ value: "all", label: t("tools.all") }, { value: "connected", label: t("apps.connected"), count: state.mine().length }, { value: "custom", label: t("tools.custom"), count: added().length }]}
-          value={tab()}
-          onChange={(next) => change(() => batch(() => { tab.set(next); if (next === "custom") category.set(EVERY); }))}
-        />
-        <View class="flex-row flex-wrap items-center justify-between gap-3">
-          <SearchField testID="tool-search" label={t("tools.search_all")} value={query()} onChange={(next) => change(() => query.set(next))} class="w-full sm:w-80 shrink" />
-          <View class="flex-row gap-2">
-            <If when={!aside() && tab() !== "custom"}>
-              <Select class="w-44" accessibilityLabel={t("tools.categories")} items={categories()} value={category()} onChange={({ value }) => change(() => category.set(value ?? EVERY))} />
-            </If>
-            <Select class="w-32" accessibilityLabel={t("tools.sort")} items={[{ value: "popular", title: t("tools.popular") }, { value: "name", title: t("tools.by_name") }]} value={sort()} onChange={({ value }) => change(() => sort.set(value === "name" ? "name" : "popular"))} />
+    <Page
+      testID="tools" back={props.back} title={t("tools.title")} from={look.at} onScroll={(y) => { look.at = y; }}
+      actions={<Do variant="outline" onPress={() => adding.set(true)}>{t("tools.add_custom")}</Do>}
+      bar={
+        <Filters search={<SearchField testID="tool-search" label={t("tools.search_all")} value={query()} onChange={(next) => set(query, next)} class="w-full" />}>
+          <Views
+            label={t("tools.show")}
+            options={[{ value: "all", label: t("tools.all") }, { value: "connected", label: t("apps.connected"), count: state.mine().length }, { value: "custom", label: t("tools.custom"), count: added().length }]}
+            value={tab()}
+            onChange={(next) => batch(() => { set(tab, next); if (next === "custom") category.set(EVERY); })}
+          />
+          <If when={!aside() && tab() !== "custom"}>
+            <Select class="w-44" cover={false} accessibilityLabel={t("tools.categories")} items={categories().map((one) => one.value === EVERY ? { ...one, title: t("tools.all_categories") } : one)} value={category()} onChange={({ value }) => set(category, value ?? EVERY)} />
+          </If>
+          <Select class="w-32" cover={false} accessibilityLabel={t("tools.sort")} items={[{ value: "popular", title: t("tools.popular") }, { value: "name", title: t("tools.by_name") }]} value={sort()} onChange={({ value }) => set(sort, value === "name" ? "name" : "popular")} />
+        </Filters>
+      }
+    >
+      <If when={props.banner}><View class="pb-6">{props.banner}</View></If>
+      {/* The categories come before the cards for the keyboard, and stand after them. */}
+      <View class="flex-row-reverse items-start gap-8">
+        <If when={aside()}>
+          <View testID="categories" class="w-60 rounded-xl border border-border bg-card p-2">
+            <Text role="header" class="px-2.5 pb-3 pt-2 text-sm font-semibold leading-5 text-foreground">{t("tools.categories")}</Text>
+            <Each of={categories()} key={(one) => one.value}>
+              {(one) => {
+                const on = () => one().value === category();
+                return (
+                  <Button
+                    accessibilityState={{ selected: on() }}
+                    onPress={() => set(category, one().value)}
+                    class={`h-[34px] justify-center rounded-md px-2.5 focus-visible:ring-2 focus-visible:ring-link ${on() ? "bg-accent" : "active:bg-muted hover:bg-row-hover"}`}
+                    style={{ marginBottom: 2 }}
+                  >
+                    <Text class={`truncate text-sm text-foreground ${on() ? "font-medium" : ""}`}>{one().title}</Text>
+                  </Button>
+                );
+              }}
+            </Each>
           </View>
-        </View>
-      </View>
-      <View class="flex-row items-start gap-8 pt-7">
+        </If>
         <View class="min-w-0 flex-1">
-          <Text role="header" class={`pb-3 font-semibold text-foreground ${dense() ? "text-lg leading-[26px]" : "text-xl leading-7"}`}>{tab() === "all" ? categories().find(({ value }) => value === category())?.title ?? "" : t(tab() === "custom" ? "tools.custom" : "apps.connected")}</Text>
+          <SectionTitle first text={tab() === "all" ? categories().find(({ value }) => value === category())?.title ?? "" : t(tab() === "custom" ? "tools.custom" : "apps.connected")} />
           <If when={tab() === "custom" ? read() : state.catalog()} else={
             <If when={state.failed() && !state.open() && tab() !== "custom"} else={<Grid><Each of={[1, 2, 3, 4, 5, 6, 7, 8]}>{() => <Cell><Skeleton class="h-[76px] rounded-xl" /></Cell>}</Each></Grid>}>
               <Nothing text={t("common.load_failed")} onRetry={() => void state.load()} />
@@ -389,34 +462,9 @@ function Integrations(props: { state: ConnectorsState; asked: string[]; back?: B
             <If when={customFailed() && tab() !== "connected"}><View class="pt-4"><Nothing text={t("tools.custom_failed")} onRetry={() => void loadCustom()} /></View></If>
           </If>
         </View>
-        <If when={aside() && tab() !== "custom" && categories().length > 1}>
-          <View testID="categories" class="w-60 rounded-xl border border-border bg-card p-2">
-            <Text role="header" class="px-2.5 pb-3 pt-2 text-sm font-semibold leading-5 text-foreground">{t("tools.categories")}</Text>
-            <Each of={categories()} key={(one) => one.value}>
-              {(one) => (
-                <Button
-                  accessibilityState={{ selected: one().value === category() }}
-                  onPress={() => change(() => category.set(one().value))}
-                  class={`h-[34px] justify-center rounded-md px-2.5 active:bg-muted hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-link ${one().value === category() ? "bg-muted" : ""}`}
-                  style={{ marginBottom: 2 }}
-                >
-                  <Text class="truncate text-sm text-foreground">{one().title}</Text>
-                </Button>
-              )}
-            </Each>
-          </View>
-        </If>
       </View>
       <NotListed open={adding()} may={may()} name={query().trim()} onChat={props.onAsk} onSaved={() => void loadCustom()} onClose={() => adding.set(false)} />
-      <FormPanel
-        open={opened() !== null}
-        title={opened()?.name ?? ""}
-        note={opened()?.about}
-        onClose={() => opened.set(null)}
-        foot={<If when={opened()?.remove}><Cta look="quiet" label={t("tools.remove")} onPress={() => void takeAway(opened()!).then((gone) => { if (gone) { opened.set(null); void loadCustom(); } })} /></If>}
-      >
-        <Text class={`text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t(opened()?.remove ? "tools.custom_about" : "tools.custom_admin")}</Text>
-      </FormPanel>
+      <AddedPanel of={opened()} onRemoved={() => void loadCustom()} onClose={() => opened.set(null)} />
     </Page>
   );
 }
@@ -430,11 +478,12 @@ export function ToolsPage(props: { state: ConnectorsState; onBack?: () => void; 
   const { state } = props;
   const { asked, add } = createAsked();
   void state.load();
+  const look = createLook();
   // Leaving the page leaves its service too.
   cleanup(() => { if (state.paged()) state.show(null); });
   return (
     <If when={roomy()} else={<PhoneTools state={state} asked={asked()} onBack={props.onBack} onAsk={props.onAsk} />}>
-      <If when={state.paged() && state.open()} else={<Integrations state={state} asked={asked()} back={props.onBack ? { label: t("common.back"), onPress: props.onBack } : null} banner={props.banner} onAsk={props.onAsk} />}>
+      <If when={state.paged() && state.open()} else={<Integrations state={state} look={look} asked={asked()} back={props.onBack ? { label: t("common.back"), onPress: props.onBack } : null} banner={props.banner} onAsk={props.onAsk} />}>
         <ServicePage state={state} asked={asked()} onAsked={add} onBack={() => state.show(null)} jobs={props.jobs} onJob={props.onJob} />
       </If>
     </If>

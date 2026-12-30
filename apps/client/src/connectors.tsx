@@ -22,6 +22,9 @@ const METHODS: ConnectorMethod[] = ["oauth", "api_key", "custom"];
 /** The field of an API key itself, beside the extra fields a service names. */
 const KEY = "";
 
+/** Services whose account is a mailbox. Whoever can use one can also read its sign-in codes and password resets. The web console has the same list in `mailbox-services.ts`. */
+const MAILBOXES = new Set(["gmail", "outlook", "zoho_mail", "generic_imap", "qq_mail", "netease_mail", "netease_enterprise_mail", "agent_mail", "porteden"]);
+
 /** Whether the member has an account of this service. */
 export const inUse = ({ accounts }: ConnectorService) => accounts.active + accounts.reconnecting + accounts.expired > 0;
 
@@ -82,13 +85,13 @@ export function createConnectors() {
   /** Opens a service on a page of its own. */
   const visit = (service: ConnectorService) => batch(() => { show(service); paged.set(true); });
 
-  /** Asks for a new account, first of all who may use it. The names of a service's accounts differ. */
+  /** Asks for a new account. It is the member's own until they choose to share it. The names of a service's accounts differ. */
   function add() {
     const name = open()?.displayName ?? "";
     const names = detail()?.accounts.map((account) => account.label.toLowerCase()) ?? [];
     let next = name;
     for (let count = 2; names.includes(next.toLowerCase()); count++) next = `${name} ${count}`;
-    batch(() => { clear(); scope.set("team"); label.set(next); form.set({ account: null }); });
+    batch(() => { clear(); label.set(next); form.set({ account: null }); });
   }
 
   const asked = () => form() ?? (!paged() && detail()?.accounts.length === 0 ? { account: null } : null);
@@ -169,15 +172,16 @@ export function createConnectors() {
     form.set({ account });
   }
 
-  const disconnect = (account: ConnectorAccount) => run(async () => {
+  async function disconnect(account: ConnectorAccount) {
     const service = open();
-    const yes = await confirm({ title: t("apps.unlink_title", { app: account.label }), about: t("connectors.unlink_body"), yes: t("apps.unlink") });
-    if (!yes || !service) return null;
-    const response = await api(await path(`/${service.service}/accounts/${account.id}`), { method: "DELETE" });
-    if (!response.ok) return "failed";
-    await Promise.all([loadDetail(service), load()]);
-    return null;
-  });
+    if (!service || busy() || !await confirm({ title: t("apps.unlink_title", { app: account.label }), about: t("connectors.unlink_body"), yes: t("apps.unlink") })) return;
+    await run(async () => {
+      const response = await api(await path(`/${service.service}/accounts/${account.id}`), { method: "DELETE" });
+      if (!response.ok) return "failed";
+      await Promise.all([loadDetail(service), load()]);
+      return null;
+    });
+  }
 
   /** Reading the accounts also makes the server ask whether the sign-in is done. */
   async function check(current: Waiting) {
@@ -239,7 +243,7 @@ function AccountRow(props: { state: ConnectorsState; account: ConnectorAccount; 
 
 /** What a service asks for before it lets Waka in: what the account is called and who may use it, the way to connect, and its fields. */
 export function ConnectFields(props: { state: ConnectorsState; account: ConnectorAccount | null }) {
-  const { methods, method, picked, fields, values, scope, label, busy } = props.state;
+  const { open, methods, method, picked, fields, values, scope, label, busy } = props.state;
   const name = (field: ConnectorField) => field.label ?? (field.key === KEY ? t("connectors.api_key") : field.key);
   return (
     <View testID="connect-form" class="gap-4">
@@ -248,10 +252,16 @@ export function ConnectFields(props: { state: ConnectorsState; account: Connecto
         <Choices<Scope>
           label={t("connectors.scope")}
           disabled={busy()}
-          options={[{ value: "team", title: t("connectors.of_team"), about: t("connectors.team_about", { team: myTeam()?.name ?? "" }) }, { value: "personal", title: t("connectors.of_personal"), about: t("connectors.private_about") }]}
+          options={[{ value: "personal", title: t("connectors.of_personal"), about: t("connectors.private_about") }, { value: "team", title: t("connectors.of_team"), about: t("connectors.team_about", { team: myTeam()?.name ?? "" }) }]}
           value={scope()}
           onChange={(next) => scope.set(next)}
         />
+        {/* What teammates can then see, before anyone shares it. */}
+        <If when={scope() === "team"}>
+          <View class="rounded-lg bg-muted px-4 py-3">
+            <Text accessibilityLiveRegion="polite" class={`text-pretty text-foreground ${dense() ? "text-sm" : "text-[15px] leading-[22px]"}`}>{t(MAILBOXES.has(open()?.service ?? "") ? "connectors.sees_all_mail" : "connectors.sees_all")}</Text>
+          </View>
+        </If>
       </If>
       <If when={methods().length > 1}>
         <View class="gap-2">

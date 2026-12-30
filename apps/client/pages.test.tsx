@@ -44,7 +44,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
       [`GET ${ORG}/channels/slack`]: { body: { configured: true, connected: slack, workspaceName: "Northshore", canManage: true, installUrl: null, openUrl: null, connectedAt: null } satisfies SlackStatus },
       [`GET ${ORG}/channels/slack/join`]: { body: { channels: [{ id: "C1", name: "sales", isMember: true, isExternal: false, people: 7 }], missingScope: false } satisfies SlackChannels },
       [`GET ${ORG}/channels/*`]: { status: 404 },
-      [`GET ${ORG}/connectors`]: () => ({ body: { runtime: "ready", canManage: true, services: server.services } }),
+      [`GET ${ORG}/connectors`]: () => ({ body: { runtime: "ready", canManage: true, categories: [], services: server.services } }),
       [`GET ${ORG}/reminders*`]: ({ url }: Request) => ({
         body: { items: server.items, hasMore: false, targets: [{ platform: "web" }, { platform: "telegram" }], ...(url.includes("from=") && { upcoming }) } satisfies TaskList,
       }),
@@ -79,7 +79,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
   return server;
 }
 
-const NAMES = { tasks: "Scheduled tasks", activity: "Activity", goals: "Goals" };
+const NAMES = { tasks: "Scheduled tasks", activity: "Activity", goals: "Goals", apps: "Chat apps", tools: "Integrations" };
 /** Goes to a page: with the sidebar of a wide window, or behind the member's picture on a phone. */
 async function visit(app: App, page: keyof typeof NAMES) {
   if (app.count("id:sidebar")) return app.press(`id:nav-${page}`);
@@ -584,4 +584,111 @@ test("lists goals, and opens one in the browser", async () => {
   ]);
   await app.press("text:Find a new supplier");
   expect(app.openedUrls()).toEqual([`${SERVER}/goals/g1?org=org`]);
+});
+
+const QR = "data:image/png;base64,iVBORw0KGgo=";
+/** What a team's server says, but for these answers. The first address that fits a request answers it. */
+const over = (server: ReturnType<typeof team>, answers: Network): Network => ({ ...answers, ...server.network, ...answers });
+
+test("waits for one chat app beside another, stops when the member cancels, and copies a code in place", async () => {
+  const expiresAt = new Date(NOW.getTime() + 600_000).toISOString();
+  const app = await show("apps", over(team([]), {
+    [`GET ${ORG}/channels/teams`]: { body: { configured: true, connected: false, installed: false, canManage: true, chatUrl: null } },
+    [`GET ${ORG}/channels/whatsapp`]: { body: { available: true, linked: false, openUrl: null, pendingUntil: expiresAt } },
+    [`POST ${ORG}/channels/whatsapp?from=app`]: { body: { link: "https://wa.me/15550100?text=code", qrImage: QR, expiresAt } },
+    [`GET ${ORG}/channels/imessage`]: { body: { available: true, linked: false, handle: null, openUrl: null, pendingUntil: expiresAt } },
+    [`POST ${ORG}/channels/imessage?from=app`]: { body: { code: "IMSG-0123-4567-89AB-CDEF", expiresAt } },
+  }));
+  await app.press("role:button[Connect WhatsApp]");
+  await app.waitFor("role:button[Open WhatsApp]");
+  await app.press("role:button[Connect Microsoft Teams]");
+  await app.waitFor("role:button[Open it again Microsoft Teams]");
+  // The phone may be scanning it.
+  expect(app.count("role:button[Open WhatsApp]")).toBe(1);
+  await app.press("role:button[Cancel WhatsApp]");
+  await app.waitFor("role:button[Connect WhatsApp]");
+  expect(app.count("role:button[Open it again Microsoft Teams]")).toBe(1);
+
+  await app.press("role:button[Connect iMessage]");
+  await app.press("role:button[Copy code]");
+  await app.waitFor("role:button[Copied]");
+  expect(app.clipboard()).toBe("IMSG-0123-4567-89AB-CDEF");
+  await app.wait(2_000);
+  await app.waitFor("role:button[Copy code]");
+});
+
+test("says which way it failed when a chat app stays connected", async () => {
+  const app = await show("apps", over(team([]), {
+    [`GET ${ORG}/channels/telegram`]: { body: { available: true, linked: true, openUrl: "https://t.me/WakaBot", pendingUntil: null } },
+    [`DELETE ${ORG}/channels/telegram`]: { status: 500, body: {} },
+  }));
+  await app.press("role:button[Disconnect Telegram]");
+  await app.waitFor("text:Waka stops answering you there, and results of your scheduled tasks no longer arrive there.");
+  await app.press("role:alertdialog >> role:button[Disconnect]");
+  await app.waitFor("id:telegram >> text:Couldn't disconnect Telegram. Try again.");
+  expect(app.count("id:telegram >> text:Connected")).toBe(1);
+});
+
+test("opens the channels at once, reads them again after a failure, and keeps what was chosen when Slack refuses", async () => {
+  let reads = 0;
+  const joined: unknown[] = [];
+  const list = { missingScope: false, channels: [{ id: "C1", name: "general", isMember: true, isExternal: false, people: 7 }, { id: "C2", name: "sales", isMember: false, isExternal: false, people: 3 }, { id: "C3", name: "support", isMember: false, isExternal: false, people: 3 }] } satisfies SlackChannels;
+  const app = await show("apps", over(team([]), {
+    [`GET ${ORG}/channels/slack/join`]: () => ++reads === 1 ? { status: 500, body: {}, delay: 1_500 } : { body: list },
+    [`POST ${ORG}/channels/slack/join`]: (request: Request) => { joined.push(bodyOf(request)); return joined.length === 1 ? { status: 500, body: {} } : { body: { joined: ["C2", "C3"], alreadyIn: [], failed: [], missingScope: false } }; },
+  }));
+  await app.press("role:button[Manage Slack]");
+  await app.press("role:button[Choose channels]");
+  await app.waitFor("id:channels >> id:skeleton");
+  await app.wait(1_600);
+  await app.press("id:channels >> role:button[Try again]");
+  await app.waitFor("text:#sales");
+  expect(app.enabled("role:button[Add to channels]")).toBe(false);
+  // Every name begins at the same place.
+  expect(app.layout("text:#general")!.x).toBe(app.layout("text:#sales")!.x);
+  await app.press("role:checkbox[#sales]");
+  await app.press("role:checkbox[#support]");
+  await app.press("role:button[Add to 2 channels]");
+  await app.waitFor("id:channels >> text:Slack didn't accept every channel. Try again.");
+  await app.press("role:button[Add to 2 channels]");
+  await app.waitFor("id:channels", { state: "gone" });
+  expect(joined).toEqual([{ channelIds: ["C2", "C3"] }, { channelIds: ["C2", "C3"] }]);
+});
+
+test("asks in the same dialog before it removes a tool added by hand, and says there when that fails", async () => {
+  let refuses = true;
+  let servers = [{ id: "erp", name: "Stock", url: "https://mcp.shop.test/sse", auth: { type: "none" } }];
+  const app = await show("tools", over(team([]), {
+    [`GET ${ORG}/browser-sign-ins`]: { body: { offered: true, available: true, signIns: [] } },
+    [`GET ${ORG}/custom-apis`]: { body: { canManage: true, apis: [] } },
+    [`GET ${ORG}/mcp-servers`]: () => ({ body: { canManage: true, servers } }),
+    [`DELETE ${ORG}/mcp-servers/erp`]: () => { if (refuses) return { status: 500, body: {} }; servers = []; return { body: {} }; },
+  }));
+  await app.press("id:mcp-erp");
+  await app.waitFor("id:added");
+  const before = app.layout("role:button[Remove]")!;
+  await app.press("role:button[Remove]");
+  await app.waitFor("text:Remove Stock?");
+  // One window at a time, and a second press at the same place removes nothing.
+  expect([app.count("role:alertdialog"), app.count("role:dialog")]).toEqual([0, 1]);
+  const after = app.layout("role:button[Remove]")!;
+  expect(after.x).toBeGreaterThan(before.x + before.width);
+  await app.press("role:button[Remove]");
+  await app.waitFor("id:added >> text:Couldn't remove Stock. Try again.");
+  refuses = false;
+  await app.press("role:button[Remove]");
+  await app.waitFor("id:added", { state: "gone" });
+  await app.waitFor("id:mcp-erp", { state: "gone" });
+});
+
+test("comes back from a service to the same place among the integrations", async () => {
+  const app = await show("tools", over(team([], { services: [service("shopify", "Shopify", { active: 1 }), service("gmail", "Gmail"), service("googleads", "Google Ads")] }), {
+    [`GET ${ORG}/connectors/gmail/accounts`]: { body: { canManage: true, service: { ...service("gmail", "Gmail"), modes: ["oauth"], customFields: [], apiKeyFields: [], apiKeyLabel: "", apiKeyDescription: "" }, accounts: [] } as unknown as ConnectorDetail },
+  }));
+  await app.type("id:tool-search", "gm");
+  await app.waitFor("id:service-shopify", { state: "gone" });
+  await app.press("id:service-gmail");
+  await app.press("id:service >> role:button[Integrations]");
+  await app.waitFor("id:tools");
+  expect([app.value("id:tool-search"), app.count("id:service-shopify"), app.count("id:service-gmail")]).toEqual(["gm", 0, 1]);
 });

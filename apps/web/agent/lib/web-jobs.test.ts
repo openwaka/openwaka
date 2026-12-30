@@ -350,6 +350,42 @@ test("history has times and leaves out a quiet first message, also after a reloa
   assert.deepEqual(texts(await read(ana)), []);
 });
 
+for (const place of ["main chat", "job"] as const) test(`the ${place} keeps its latest 500 messages until 90 days after the last one`, async () => {
+  const DAY = 86_400_000, ana = await join(), job = place === "job" ? newId() : undefined;
+  const lists = tables.chatStateLists, list = eq(lists.listKey, "msg-history:" + webThreadId(ana.memberId, job));
+  const say = (text: string, options?: Post) => talk(ana, job ?? "chat", text, "Noted.", options);
+  /** Earlier messages, with the seven days that they got before. */
+  const fill = (count: number) => db.execute(sql`INSERT INTO chat_state_lists (key_prefix, list_key, value, expires_at)
+    SELECT key_prefix, list_key, jsonb_set(value::jsonb, '{id}', to_jsonb(gen_random_uuid()::text))::text, now() + interval '7 days'
+    FROM (SELECT * FROM chat_state_lists WHERE ${list} ORDER BY seq DESC LIMIT 1) last, generate_series(1, ${count}::int)`);
+  const age = (days: number) => db.execute(sql`UPDATE chat_state_lists SET expires_at = expires_at - ${days} * interval '1 day' WHERE ${list}`);
+  const lastsNinetyDays = async () => {
+    const rows = await db.select({ expiresAt: lists.expiresAt }).from(lists).where(list);
+    assert.ok(rows.every(({ expiresAt }) => expiresAt && Math.abs(expiresAt.getTime() - Date.now() - 90 * DAY) < 60_000));
+    return rows.length;
+  };
+
+  await say("First", job ? { job: { title: "Report" } } : {});
+  await fill(100);
+  await say("More");
+  assert.equal(await lastsNinetyDays(), 104, "a message extends the older ones too");
+  const history = texts(await read(ana, job)) as string[];
+  assert.deepEqual([history.length, history[0], history.at(-2)], [104, "First", "More"]);
+
+  await age(89);
+  assert.equal((texts(await read(ana, job)) as string[]).length, 104);
+  await fill(400);
+  await say("Last");
+  assert.equal(await lastsNinetyDays(), 500);
+  const latest = texts(await read(ana, job)) as string[];
+  assert.deepEqual([latest.length, latest.includes("First"), latest.at(-2)], [500, false, "Last"]);
+
+  await age(91);
+  assert.deepEqual(texts(await read(ana, job)), []);
+  await say("Back again");
+  assert.deepEqual(texts(await read(ana, job)), ["Back again", "Noted."], "expired messages do not come back");
+});
+
 test("Waka introduces itself in the member's own chat only", async () => {
   const ana = await join(), job = newId();
   const intro = await post(ana, job, WEB_CHAT_INTRO, { job: { title: "Intro" } });

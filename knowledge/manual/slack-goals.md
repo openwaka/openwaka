@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Web and Teams goals start in private web conversations. Waka picks check times and reacts to replies or order changes.
+Web and Teams goals start in private web chats. Waka can act on replies or order changes.
 
 ## Availability and prerequisites
 
@@ -22,7 +22,7 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 ## How to use it
 
 1. Open **Goals** and choose **New goal**, or ask in the main web chat. Say “Book ten customer interviews by June 30. Spend up to 3,000 credits.”
-2. Review the result, steps, accounts and credit limit. On the web, edit the limit and choose **Approve and start**. In Slack or Teams, state the limit before approval. Everyone in a Teams room sees the card. Only you can approve and start. Request other changes by message. On the goal page, Waka works on the first step as soon as you approve. From main chat or Teams, Waka starts in the new goal chat. The open page updates steps, credits and messages.
+2. Review the result, steps, accounts and credit limit. On the web, adjust it and choose **Approve and start**. In Slack or Teams, state the limit before approval. Everyone in a Teams room sees the card. Only you can approve and start. Request other changes by message. On the goal page, Waka works on the first step as soon as you approve. From main chat or Teams, Waka starts in the new goal chat. The page updates automatically.
 3. **New goal** opens the goal page. Otherwise follow Waka’s link. Waiting goals come first and count toward the menu badge. Slack links open the thread.
 4. Ask “Which steps are done?” or “Check again Monday.” Answer and approve in chat, even days later. Teams also sends a private card. Rooms see only that you’re needed. Ask Teams for progress (in rooms, only for goals you started there). On the web, other words under a waiting card decline it and give the reason.
 5. Change the limit, pause, resume or stop on the goal page. Pending web questions wait through a pause unless you write. Results appear in chat. Web and Teams goals can email you when waiting, paused or done. Teams sends a private pause notice too. Recent visitors skip alerts and cards. Teams posts results where you started, privately if a guest joined.
@@ -41,8 +41,8 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 - If the creator leaves or loses channel access, Waka pauses. Others in the channel can ask for the goal again in a new thread. Slack goals have no handover.
 - A goal you have not approved stays in your browser. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** can be undone. Web goals keep the last 500 messages. Once a goal ends, they expire after 90 days without a new one.
 - Reminders and other automations you ask for in a web goal report in your main web chat. Once others can read it, ask there for these, websites with sign-in, web browsing and new accounts.
-- The limit covers the work right after approval and all checks, including tools and work billed later. The first work always finishes and a step underway can exceed the limit. Then Waka pauses, and you can raise it. Your own messages do not count: on the web, the goal’s page shows them on a separate line. If the team runs out of credits, Waka also pauses and says so once. After an admin adds some, the creator resumes. With billing off, no limit applies. One check often uses 300 credits or more: Waka rereads the thread.
+- The limit covers initial work and checks, including tools and later charges. The first work always finishes and a step underway can exceed the limit. Then Waka pauses, and you can raise it. Your own messages do not count: on the web, the goal’s page shows them on a separate line. If the team runs out of credits, Waka also pauses and says so once. After an admin adds some, the creator resumes. With billing off, no limit applies. One check often uses 300 credits or more: Waka rereads the thread.
 
 ## Common misconceptions
 
-Messages you start are billed as usual, outside the goal’s limit. Without a reply, Waka still checks as planned.
+Set one follow-up time for multiple Gmail invitations. Waka checks for early replies, then waits without spending credits. Replies update progress. Alerts can be delayed. If setup fails, Waka warns you. At the deadline Waka checks once and follows your plan or asks you. Resuming checks missed replies.

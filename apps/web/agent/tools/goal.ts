@@ -253,8 +253,7 @@ export const goal = defineTool({
           return { ...await goalView(row), path: goalPath(actor, row.id) };
         }
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
-        const view = await goalView(row);
-        return actor.app === "web" ? { ...view, nextStep: "Do the first step now in this turn. Set the next check for when you need it." } : view;
+        return { ...await goalView(row), nextStep: "Do the first step now in this turn. Set the next check for when you need it." };
       }
       return goalView(await changeGoal(actor, current!.id, { action: "cap", capMicros }));
     }

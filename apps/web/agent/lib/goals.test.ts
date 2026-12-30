@@ -50,7 +50,7 @@ async function fixture(t: TestContext, billing = false) {
   for (const part of [proposal.doneWhen, ...proposal.plan, "own accounts", ...billing ? ["Credit cap", "This may not cover one check. The work right after approval counts too."] : ["Billing is off"]]) {
     assert.ok(prompt.includes(part), prompt);
   }
-  await card.execute();
+  const started = await card.execute();
   const [row] = await listGoals(actor);
   const read = async () => (await listGoals(actor, row.id))[0];
   async function tick(at = row.nextRunAt!) {
@@ -58,7 +58,7 @@ async function fixture(t: TestContext, billing = false) {
     await dispatchDueReminders(async job => { jobs.push(job); }, at, { reminderIds: [row.id] });
     return jobs;
   }
-  return { f, ctx, actor, goal, row, read, tick };
+  return { f, ctx, actor, goal, row, read, tick, started };
 }
 
 test("without the flag a team cannot start a goal, and a running one still wakes with its tool", async t => {
@@ -207,8 +207,9 @@ test("creator controls work across threads, list all statuses newest first and e
   await assert.rejects(changeVisibleGoal(creator, active.id, { action: "pause" }));
 });
 
-for (const outcome of ["failed", "cancelled"]) test(`Slack goal keeps its check after a ${outcome} approval turn`, async t => {
-  const { ctx, tick, read } = await fixture(t);
+for (const outcome of ["completed", "failed", "cancelled"]) test(`Slack goal keeps its check after a ${outcome} approval turn`, async t => {
+  const { ctx, tick, read, started } = await fixture(t);
+  assert.equal(started.nextStep, "Do the first step now in this turn. Set the next check for when you need it.");
   assert.equal((await tick(new Date(Date.now() + 2 * 60_000))).length, 0, "no extra check while approval is working");
   await scheduled.events["turn.settled"]!({ data: { outcome } } as never, ctx as never);
   const { nextRunAt } = await read();

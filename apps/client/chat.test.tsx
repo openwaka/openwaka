@@ -344,3 +344,15 @@ test("offers what to begin with on a computer, from the team's own templates, an
   expect(server.sent).toEqual(["Set up a daily Slack digest"]);
   expect(app.count("id:ideas")).toBe(0);
 });
+
+test("discards a recording on a computer with Escape, as its button says", async () => {
+  const app = await openChat(waka([HELLO], () => ({ status: 503 })).network);
+  await app.waitFor("text:Hi, I'm Waka.");
+  await app.type("id:composer", "Report");
+  await app.press("role:button[Speak]");
+  await app.hover("role:button[Discard recording]");
+  await app.waitFor("text:Esc");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:composer");
+  expect(app.value("id:composer")).toBe("Report");
+});

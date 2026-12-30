@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, DocRequests, Goal, GoalList, Job, JobList, JobSearch, MemberContext, SetupState, Waiting } from "../../packages/protocol/src/api";
+import type { ChatHistory, DocList, DocRequests, Goal, GoalList, Job, JobList, JobSearch, MemberContext, SetupState, Waiting } from "../../packages/protocol/src/api";
 
 // Headless only: the platforms' test hosts have no size of their own to change.
 const SERVER = "https://waka.test";
@@ -527,4 +527,31 @@ test("opens the search from the button beside the conversations", async () => {
   const app = await start();
   await app.press("id:find");
   await app.waitFor("id:search");
+});
+
+test("comes back from a doc to the place in the list, with the search and what was read", async () => {
+  const docs = Array.from({ length: 50 }, (_, index) => ({ id: `d${index}`, title: `Report ${index}`, kind: index === 1 ? "site" as const : "doc" as const, creatorName: "Ann Lee", version: { createdAt: "2026-12-20T08:00:00Z" } }));
+  let asked = 0;
+  const app = await start({
+    [`GET ${ORG}/docs*`]: ({ url }) => { asked++; return { body: { items: docs.filter(({ title }) => title.includes(new URL(url).searchParams.get("query") ?? "")), nextOffset: null, total: 50 } satisfies DocList }; },
+  });
+  await app.press("id:nav-docs");
+  await app.waitFor("id:docs >> text:Report 40");
+  await app.type("id:doc-search", "Report");
+  await app.wait(600);
+  await app.scroll("id:doc-row >> nth=20", 900);
+  const y = app.layout("id:doc-row >> nth=20")!.y;
+  await app.press("id:doc-row >> nth=20");
+  await app.waitFor("id:doc");
+  const before = asked;
+  await app.press("id:doc >> role:button[Docs]");
+  await app.waitFor("id:docs");
+  expect(app.value("id:doc-search")).toBe("Report");
+  await app.waitUntil(() => asked > before);
+  expect(app.layout("id:doc-row >> nth=20")!.y).toBe(y);
+  // Whoever comes from the sidebar starts anew.
+  await app.press("id:nav-skills");
+  await app.press("id:nav-docs");
+  await app.waitFor("id:docs");
+  expect(app.value("id:doc-search")).toBe("");
 });

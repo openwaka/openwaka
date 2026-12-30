@@ -1,0 +1,77 @@
+import { randomUUID } from "node:crypto";
+import { writeZip, type ObjectStore } from "@waka/db";
+
+import type { selectPlugin } from "./plugin-preview";
+
+type Selection = NonNullable<Awaited<ReturnType<typeof selectPlugin>>>;
+type Origin = { github?: string; commit?: string };
+type Installed = Selection["plugin"] & Origin & {
+  id: string;
+  fingerprint: string;
+  installedAt: string;
+  enabled: boolean;
+  removing?: true;
+};
+
+const packageKey = (orgId: string, item: Installed) =>
+  orgId + "/meta/plugins/" + item.name + "/" + item.fingerprint + "/" + item.id + ".zip";
+const conflict = { ok: false, status: 409, error: "conflict" } as const;
+
+/** Only the index publishes a package. Never replace bytes in place or reuse an installation's key. */
+async function index(objects: ObjectStore, orgId: string) {
+  const key = orgId + "/meta/plugins.json";
+  const found = await objects.get(key);
+  const items: Installed[] = found ? JSON.parse(Buffer.from(found.bytes).toString()) : [];
+  return {
+    items,
+    async save(next: Installed[]) {
+      const result = await objects.put(key, Buffer.from(JSON.stringify(next)),
+        found ? { ifMatch: found.meta.etag } : { ifAbsent: true });
+      return result.status === "written";
+    },
+  };
+}
+
+export async function installedPlugins(objects: ObjectStore, orgId: string) {
+  return (await index(objects, orgId)).items;
+}
+
+export async function installPlugin(objects: ObjectStore, orgId: string, selection: Selection, origin: Origin, fingerprint: string) {
+  const { items, save } = await index(objects, orgId);
+  const { plugin, contents } = selection;
+  if (items.some(p => p.name === plugin.name)) return { ok: false, status: 409, error: "already_installed" } as const;
+  if (items.reduce((n, p) => n + p.fileCount, plugin.fileCount) > 300 ||
+      items.reduce((n, p) => n + p.bytes, plugin.bytes) > 10 * 1024 * 1024) {
+    return { ok: false, status: 413, error: "team_limit" } as const;
+  }
+  const item: Installed = { ...plugin, ...origin, fingerprint, id: randomUUID(), installedAt: new Date().toISOString(), enabled: true };
+  const key = packageKey(orgId, item);
+  const stored = await objects.put(key, writeZip(contents), { ifAbsent: true });
+  if (stored.status !== "written") return conflict;
+  // A retry after a lost success response can return a precondition failure as well as throw.
+  // Check this installation ID (not just the package name) before deleting its archive.
+  const published = await save([...items, item]).catch(error => ({ error }));
+  if (published !== true && !(await installedPlugins(objects, orgId)).some(p => p.id === item.id)) {
+    await objects.delete(key);
+    if (published !== false) throw published.error;
+    return conflict;
+  }
+  return { ok: true, plugin: item } as const;
+}
+
+export async function changePlugin(objects: ObjectStore, orgId: string, id: string, enabled: boolean | null) {
+  const { items, save } = await index(objects, orgId);
+  const current = items.find(item => item.id === id);
+  if (!current) return { ok: false, status: 404, error: "not_found" } as const;
+  if (current.removing && enabled !== null) return conflict;
+  if (enabled === current.enabled) return { ok: true, changed: false, plugin: current } as const;
+  const next = enabled === null ? { ...current, enabled: false, removing: true as const } : { ...current, enabled };
+  if (!current.removing && !await save(items.map(item => item.id === id ? next : item))) return conflict;
+  if (enabled !== null) return { ok: true, changed: true, plugin: next } as const;
+  // Keep a disabled entry until cleanup succeeds. A retry only deletes this installation's archive.
+  await objects.delete(packageKey(orgId, current));
+  const latest = await index(objects, orgId);
+  if (!latest.items.some(p => p.id === id)) return { ok: true, changed: false, plugin: null } as const;
+  if (!await latest.save(latest.items.filter(p => p.id !== id))) return conflict;
+  return { ok: true, changed: true, plugin: null } as const;
+}

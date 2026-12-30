@@ -8,6 +8,7 @@ export const events = {
   waka_preferences_opened: { origin: ["skills"] },
   waka_skill_selected: { origin: ["composer", "starter", "skill_card", "skill_detail", "team_settings"], source_kind: ["managed", "team"] },
   waka_skill_used: { invocation_mode: ["command_instruction", "other", "unknown"], source_kind: ["builtin", "team", "managed_or_team"] },
+  waka_plugin_changed: { action: ["install", "enable", "disable", "uninstall"] },
   waka_plugin_preview_finished: { source_kind: ["github", "zip", "unknown"], outcome: ["plugins", "skills", "empty", "invalid", "source_error", "too_large"] },
   waka_skill_import_finished: { source_kind: ["folder", "github", "zip", "unknown"], stage: ["preview", "import"], outcome: ["success", "failure"], reason: ["too_large", "invalid", "conflict", "storage", "source"], action: ["create", "replace"], file_count: "count" },
   waka_skill_state_changed: { action: ["enable", "disable", "delete", "save", "copy", "refine"], source_kind: ["managed", "team", "personal"] },

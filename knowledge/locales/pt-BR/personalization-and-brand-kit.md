@@ -23,7 +23,7 @@ No [Microsoft Teams](channel-teams.md), chats privados e conversas internas veri
 
 ## Limites
 
-O tom vale em todos os chats. A Waka usa as instruções e consulta automaticamente o kit ao criar materiais em chats internos verificados, em automações da equipe e nas iniciadas por um evento que publicam em um canal interno do Slack. Em canais do Slack Connect habilitados, a Waka também usa o kit de marca e carrega as instruções apenas quando um membro ou automação criada por um membro pergunta (nunca para participantes externos ou automações criadas por externos). Automações pessoais, salas externas no Teams e conversas com convidados ou não verificadas pulam essas duas etapas. Automações que usam um [script](event-triggers.md) não usam nenhuma das duas. Evite dados confidenciais no kit e nas instruções.
+O tom vale em todos os chats. A Waka usa as instruções e consulta automaticamente o kit ao criar materiais em chats internos verificados, em automações da equipe e nas iniciadas por um evento que publicam em um canal interno do Slack. Nos canais habilitados do Slack Connect, a Waka só usa as instruções e o kit de marca para membros da equipe e automações da equipe criadas por eles. Automações pessoais, salas externas no Teams e conversas com convidados ou não verificadas pulam essas duas etapas. Automações que usam um [script](event-triggers.md) não usam nenhuma das duas. Evite dados confidenciais no kit e nas instruções.
 
 ## Equívocos comuns
 

@@ -59,7 +59,7 @@ With consent, Waka links sign-up, new subscriptions and manual top-ups to Google
 - Starter checks use irreversible markers. IP checks last 24 hours. Email, company email domain, login, workspace, Teams and chat account markers survive deletion to stop repeat claims.
 - Public Slack history may enter internal chats or reports. Private and shared history stays there or in your DM. History cannot approve actions.
 - The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or contact questions.
-- Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.
+- In [Slack Connect](channel-slack.md), only members can use team files, team memory and team skills.
 - Team automations run as the team, never with personal files or accounts.
 - [Routines](proactive-updates.md) read only team schedules, team Docs and joined public Slack or Teams channels. Cover can read the private channel it answers in. Heartbeat uses web search.
 - Internal chats read team memory. Keep private details out.

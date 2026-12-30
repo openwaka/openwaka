@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="654" viewBox="0 0 1000 654" role="img" aria-labelledby="title desc">
-<title id="title">OpenWaka · 1,700+ App integrations</title>
+<title id="title">Setall · 1,700+ App integrations</title>
 <desc id="desc">Every Monday, share last week’s sales and ad spend in Slack. E-commerce — Shopify, Shopee, WooCommerce, AfterShip. Finance — Stripe, Xero, QuickBooks Online, PayPal. Marketing — Meta (Facebook), HubSpot, Google Ads, Klaviyo. Data &amp; analytics — Google Analytics, PostHog, Amplitude, Grafana. Social — Discord, Vimeo, Instagram, LinkedIn. Communication — Slack, Outlook, Gmail, Microsoft Teams. Productivity — Linear, Google Calendar, Airtable, Trello. Docs &amp; content — Notion, Google Drive, Google Sheets, Google Docs. AI — OpenAI, Gemini, Anthropic, DeepSeek. Design &amp; media — Figma, Canva, Cloudinary, Unsplash. Developer tools — GitHub, Jira, GitLab, Bitbucket. Storage — Box, Amazon S3, Dropbox, OneDrive. Maps &amp; location — Google Maps, Mapbox, TomTom, Geoapify. Security &amp; identity — Okta, Auth0, Clerk, 1Password</desc>
 <defs>
   <linearGradient id="bg" x1="0" x2="1" y1="0" y2="0.3">
@@ -126,7 +126,7 @@
   <g transform="translate(23 125) scale(.78)" fill="none" stroke="#1029D6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 1h13q4 0 4 4v7q0 4-4 4H9l-7 5v-5q-1 0-1-4V5q0-4 3-4Z"/><path d="M6 7h10M6 11h6"/>
   </g>
-  <text x="47" y="139" fill="#1029D6" font-size="16.5" font-weight="500">@Waka</text>
+  <text x="47" y="139" fill="#1029D6" font-size="16.5" font-weight="500">@Setall</text>
   <text x="23" y="169" font-size="17.5" font-weight="400" fill="#1d2941">Every Monday, share</text>
   <text x="23" y="195" font-size="17.5" font-weight="400" fill="#1d2941">last week’s sales and</text>
   <text x="23" y="221" font-size="17.5" font-weight="400" fill="#1d2941">ad spend in Slack.</text>

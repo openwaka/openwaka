@@ -96,6 +96,8 @@ export type ScheduledTriggerData = {
   timeZone: string;
   /** The task's visibility when the run started. Absent on older runs, which count as personal. */
   visibility?: "personal" | "org";
+  /** Only separate runs need to carry their delivered result into the original chat. */
+  contextMode?: "task";
   /** Automatic memory maintenance: an execution snapshot, never a request to send a message. */
   executionMode?: "memory";
   /** Absent on conversation-mode runs, runs before this snapshot existed, and runs whose audience could not be confirmed. */

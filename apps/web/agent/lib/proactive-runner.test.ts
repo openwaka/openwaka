@@ -52,6 +52,9 @@ test("a run reads only what the whole team can see and offers no other tool", as
   const run = await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
   assert.deepEqual([run.outcome, run.delivered], ["silent", []]);
   assert.deepEqual(team.prompts[0]!.tools.sort(), ["check_domain", "list_channels", "list_team_docs", "list_team_tasks", "message_admin", "no_action", "post_to_channel", "read_channel", "read_team_doc", "web_fetch", "web_search"]);
+  // Every step reads the earlier ones from the prompt cache, at the provider that wrote it.
+  assert.ok(team.prompts.length > 1 && team.prompts[0]!.gateway?.sessionId);
+  assert.ok(team.prompts.every(({ gateway }) => gateway?.caching === "auto" && gateway.sessionId === team.prompts[0]!.gateway!.sessionId));
   const seen = team.prompts[1]!.prompt;
   for (const expected of ["Weekly numbers", "Launch plan", "The launch is on 4 March.", "TEXT-room"]) assert.ok(seen.includes(expected), expected);
   for (const hidden of ["SECRET-TASK", "SECRET-GOAL", "TEXT-private", "TEXT-guest", "TEXT-connect", "TEXT-group"]) assert.ok(!seen.includes(hidden), hidden);

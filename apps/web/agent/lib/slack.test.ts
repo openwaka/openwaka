@@ -3856,15 +3856,12 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   nextResult = () => run1Done;
   const sendsBeforeCoalesce = sends.length;
   await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "hey there" }, { wait: false });
-  // Wait a tick for route handler to reach from().send() and register waitUntil.
-  await new Promise(r => setTimeout(r, 30));
-  assert.equal(sends.length, sendsBeforeCoalesce + 1);
+  await t.waitFor(() => assert.equal(sends.length, sendsBeforeCoalesce + 1));
   assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT1");
 
   // Same external sender steers right into active session.
   await sendEvent({ type: "message", user: "UEXT1", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "order #A123" }, { wait: false });
-  await new Promise(r => setTimeout(r, 30));
-  assert.equal(sends.length, sendsBeforeCoalesce + 2);
+  await t.waitFor(() => assert.equal(sends.length, sendsBeforeCoalesce + 2));
   assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT1");
 
   // Different external sender arrives with a file_share attachment while UEXT1's run is still in progress -> coalesced, NOT concurrent.
@@ -3889,8 +3886,7 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   const outerWait = Promise.all(pending.splice(0)).then(() => { outerSettled = true; });
   nextResult = () => run2Done;
   resolveRun1({ outcome: "completed" });
-  await new Promise(r => setTimeout(r, 50));
-  assert.equal(sends.length, sendsBeforeCoalesce + 3, "UEXT2's coalesced message must run once after UEXT1 finishes");
+  await t.waitFor(() => assert.equal(sends.length, sendsBeforeCoalesce + 3, "UEXT2's coalesced message must run once after UEXT1 finishes"));
   assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT2");
   const replayedParts = sends.at(-1)!.message;
   assert.ok(Array.isArray(replayedParts), "queued external file_share must replay as multipart message with file attachment");

@@ -576,3 +576,21 @@ test("upgrading a v20 session retains a pending decision and reconnects an activ
   assert.equal(turn.detached[0].task.status, "working");
   assert.deepEqual(turn.detached[0].waiting.hookTokens, ["hook"]);
 });
+
+test("Eve counts completed delegates when the task ID arrives after the call starts", async () => {
+  const { deriveRunFacts } = await import(eveModule("dist/src/evals/runner/derive-run-facts.js"));
+  const events = [];
+  const event = (type, data) => events.push({ type, data, meta: { position: { line: events.length, index: 0 } } });
+  for (const name of ["east", "west"]) {
+    const callId = "call-" + name;
+    event("call.requested", { callId, capability: { kind: "tool", name: "agent" }, input: {}, owner: { runId: "run" } });
+    event("call.started", { callId });
+    event("child.opened", { name: "agent", owner: { callId }, sessionId: "child-" + name });
+    event("task.started", { kind: "agent", name: "agent", startedBy: { callId }, taskId: "task-" + name });
+  }
+  for (const name of ["west", "east"]) event("call.settled", { callId: "call-" + name, outcome: "completed", output: name });
+  const { subagentCalls } = deriveRunFacts(events);
+  assert.deepEqual(subagentCalls.map(({ name, childSessionId, status, output }) => [name, childSessionId, status, output]), [
+    ["agent", "child-east", "completed", "east"], ["agent", "child-west", "completed", "west"],
+  ]);
+});

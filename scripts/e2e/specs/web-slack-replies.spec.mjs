@@ -323,7 +323,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     const edit = admin.getByRole("button", { name: "Edit", exact: true });
     const form = admin.getByRole("dialog"), field = form.getByLabel("What should Waka do?");
     const save = form.getByRole("button", { name: "Save automation" });
-    const why = form.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false });
+    const why = form.getByText(/^Only its creator, or an admin who can open its channel or group, can change the instruction\./);
     roomPeople = ["UADA"];
     await edit.click();
     await why.waitFor();
@@ -340,6 +340,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     roomPeople = ["UADA"];
     await save.click();
     await form.getByRole("alert").filter({ hasText: "Not saved. Only its creator" }).waitFor();
+    await why.waitFor();
     t.assert.ok(await field.isDisabled());
     t.assert.equal(await field.inputValue(), RETURNS_INSTRUCTION);
     await form.getByRole("button", { name: "Cancel", exact: true }).click();

@@ -685,9 +685,9 @@ test("goals: from the first sentence to the result", async (t) => {
     await chat.getByText("Ten interviews are booked.").waitFor({ timeout: 30_000 });
     await main.getByRole("cell", { name: "Robin" }).waitFor();
     await main.getByText(/Finished .*, 2,500 credits used/).waitFor();
-    t.assert.equal(await main.getByRole("textbox", { name: "Message Waka" }).getAttribute("placeholder"), "Ask about this goal. It won’t start again.");
+    const afterEnd = main.getByRole("textbox", { name: "Ask about this goal. It won’t start again.", exact: true });
     for (const name of ["Pause", "Stop goal", "Resume", "Change cap"]) t.assert.equal(await main.getByRole("button", { name, exact: true }).count(), 0, name);
-    t.assert.equal(await box.count(), 1, "one can still ask about it");
+    t.assert.equal(await afterEnd.count(), 1, "one can still ask about it");
     t.assert.equal(await chat.getByRole("table").count(), 1, "a missing reply leaves the full result");
     await t.screenshot(page, "done", { caption: "The result ends the conversation of a goal that is done." });
     // A brief acknowledgement or an interrupted reply cannot take the place of the saved result.
@@ -699,8 +699,8 @@ test("goals: from the first sentence to the result", async (t) => {
       talk.messages.pop();
     }
     // What is said after the end stays in sight, also after a reload.
-    await box.fill("Who comes first?");
-    await box.press("Enter");
+    await afterEnd.fill("Who comes first?");
+    await afterEnd.press("Enter");
     const said = main.getByText("Noted: Who comes first?");
     await said.waitFor();
     await page.reload();

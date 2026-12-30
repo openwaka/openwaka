@@ -1,13 +1,23 @@
 import { createHash } from "node:crypto";
+import { slackContinuationToken } from "eve/channels/slack";
 import { calls } from "eve/events";
 import { defineDynamic, defineTool, toolOutput } from "eve/tools";
 import { z } from "zod";
 
-import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, turnChatAudience } from "../lib/chat-audience";
+import { updateStopNotice } from "../../lib/stopped-runs";
+import { escapeSlackTextChunk } from "../lib/approval-ux";
+import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { deliverFinalReply } from "../lib/final-reply";
+import { turnModel } from "../lib/model-selection";
+import { withoutBroadcast } from "../lib/proactive-runner";
+import { finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts } from "../lib/scheduled-result";
 import { agentActor } from "../lib/product-events";
 import { requireSlackDeliveryTarget } from "../lib/slack-auth";
 import { hasSlackReview } from "../lib/slack-external-review";
+import { slackModelFooter } from "../lib/slack-follow";
+import { linkifySlackMarkdown } from "../lib/slack-markdown";
+import { scheduledSlackReply } from "../lib/slack-scheduled-reply";
+import { slackThreadActivity } from "../lib/slack-thread-cache";
 import { requestSlack } from "../lib/slack-webhook";
 import { record, requireMember } from "../lib/tool-support";
 
@@ -18,7 +28,7 @@ const tooMany = "Slack supports up to 20 points per series. Aggregate the data o
 const inputSchema = z.object({
   title: heading,
   type: z.enum(["bar", "line", "area", "pie"]),
-  takeaway: z.string().trim().min(1).max(3000).optional().describe("Plain-text answer above the chart. Include it when this completes the request."),
+  takeaway: z.string().trim().min(1).max(3000).optional().describe("Markdown answer above the chart. Include it when this completes the request."),
   categories: z.array(singleLine.max(100)).min(1).max(20, tooMany)
     .refine(items => new Set(items).size === items.length, "Use unique category labels.").optional(),
   series: z.array(z.object({
@@ -39,7 +49,9 @@ const inputSchema = z.object({
 
 function chartMessage({ title, type, categories = [], series = [], segments, xLabel, yLabel, takeaway }: z.infer<typeof inputSchema>) {
   const section = (text: string) => ({ type: "section", text: { type: "plain_text", text } });
-  const lines = takeaway ? [takeaway, title] : [title];
+  // Linkification can create Slack user tags even from bare IDs. Keep chart text non-notifying.
+  const safe = (text: string) => withoutBroadcast(text.replace(/<[@!#][^>]*>/g, escapeSlackTextChunk));
+  const lines = takeaway ? [safe(takeaway), title] : [title];
   // Slack's bar preview cuts ticks after ten characters. Budget two spaces for wide glyphs.
   const wide = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
   const numbered = categories.some(name => name.replace(wide, "xx").length > 10);
@@ -56,7 +68,7 @@ function chartMessage({ title, type, categories = [], series = [], segments, xLa
   };
   if (segments) lines.push(segments.map(p => `${p.label}: ${p.value}`).join(", "));
   const blocks = [
-    ...(takeaway ? [section(takeaway)] : []),
+    ...(takeaway ? [{ type: "markdown", text: safe(linkifySlackMarkdown(takeaway)) }] : []),
     { type: "data_visualization", title, chart },
     ...(numbered ? [section(categories.map((name, i) => `${i + 1}. ${name}`).join("\n"))] : []),
   ];
@@ -72,7 +84,7 @@ export default defineDynamic(async ctx => {
   if (review || await hasSlackReview(ctx.session, ctx.turn?.id)) return null;
 
   const previous = ctx.turn ? calls(ctx.view, { turnId: ctx.turn.id, name: "send_slack_chart" }) : [];
-  const requests = new Map<string, Promise<void>>();
+  const requests = new Map<string, Promise<string>>();
   return {
     send_slack_chart: defineTool({
       availableInSubagents: false,
@@ -95,9 +107,20 @@ export default defineDynamic(async ctx => {
           throw new Error("Cannot post a chart to this audience. Reply with a Markdown table instead.");
         }
         const { connection, channelId, threadTs } = await requireSlackDeliveryTarget(orgId, current.attributes, ctx.channel?.metadata);
-        const message = chartMessage(input);
+        const attrs = current.attributes;
+        const segmentId = typeof attrs.scheduledSegmentId === "string" ? attrs.scheduledSegmentId : undefined;
+        let scheduled;
+        if (segmentId && input.takeaway) {
+          await recordScheduledOutcome(segmentId, undefined, true);
+          const muted = !!threadTs && await slackThreadActivity(connection, channelId, threadTs) === "muted";
+          scheduled = await scheduledSlackReply(segmentId, input.takeaway, attrs, muted);
+        }
+        const model = input.takeaway && !segmentId && attrs.slackModelCommand && teamAudience(room.audience) ? turnModel.get() : null;
+        const footer = model?.turnId === ctx.session.turn.id ? slackModelFooter(model) : "";
+        const message = chartMessage({ ...input, takeaway: scheduled?.text ?? (input.takeaway && input.takeaway + footer) });
+        const blocks = scheduled?.actions ? [...message.blocks, scheduled.actions] : message.blocks;
         const receipt = createHash("sha256").update(JSON.stringify([
-          ctx.session.id, ctx.session.turn.id, connection.id, channelId, threadTs, message,
+          ctx.session.id, ctx.session.turn.id, connection.id, channelId, threadTs, { ...message, blocks },
         ])).digest("hex");
         const output = { sent: true, receipt, final: !!input.takeaway };
         if (previous.some(call => call.state === "completed" && record(call.output)?.receipt === receipt)) {
@@ -109,13 +132,18 @@ export default defineDynamic(async ctx => {
           // requestSlack records the outbound message and Waka's latest post in the thread on acceptance.
           requests.set(receipt, deliverFinalReply("slack", async () => {
             const result = await requestSlack({ botToken: connection.botToken, signal: ctx.abortSignal }, "chat.postMessage", {
-              channel: channelId, ...(threadTs && { thread_ts: threadTs }), ...message,
+              channel: channelId, ...(threadTs && { thread_ts: threadTs }), ...message, blocks,
             });
             if (result.error === "invalid_blocks") throw new Error("Slack rejected the chart (invalid_blocks). Reply with a Markdown table instead.");
-            if (!result.ok || !result.ts) throw new Error("Slack chart delivery unconfirmed. Check the conversation before sending again.");
+            if (!result.ok || typeof result.ts !== "string" || !result.ts) throw new Error("Slack chart delivery unconfirmed. Check the conversation before sending again.");
+            return result.ts;
           }, undefined, agentActor(current, ctx.session.id + ":" + ctx.callId), "rate-limit"));
         }
-        await requests.get(receipt);
+        const ts = await requests.get(receipt)!;
+        if (segmentId && input.takeaway && scheduled) {
+          if (threadTs) await updateStopNotice(attrs.scheduledOccurrenceId, "slack:" + slackContinuationToken({ channelId, threadTs }), scheduled.stopped);
+          await finishScheduledRun(segmentId, null, scheduledDeliveryParts(ts, input.takeaway, []));
+        }
         return output;
       },
     }),

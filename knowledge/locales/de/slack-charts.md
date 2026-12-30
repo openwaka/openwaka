@@ -6,7 +6,7 @@ summary: Bitten Sie Waka um ein Balken-, Linien-, Flächen- oder Kreisdiagramm u
 
 ## Überblick
 
-Waka kann das Fazit und ein Balken-, Linien-, Flächen- oder Kreisdiagramm in derselben Slack-Nachricht posten. Sind die Beschriftungen der horizontalen Achse für einen schmalen Thread zu lang, zeigt Waka dort Nummern an und listet die vollständigen Namen unter dem Diagramm auf.
+Waka kann das Fazit und ein Balken-, Linien-, Flächen- oder Kreisdiagramm in derselben Slack-Nachricht posten. Das Fazit kann Fettdruck, Links und Listen enthalten. Sind die Beschriftungen der horizontalen Achse für einen schmalen Thread zu lang, zeigt Waka dort Nummern an und listet die vollständigen Namen unter dem Diagramm auf.
 
 ## Verfügbarkeit und Voraussetzungen
 

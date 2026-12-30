@@ -40,14 +40,15 @@ export default defineEval<typeof config>({
         charts[0].text === "Orders\nOnline: May: 10, June: 15",
         "two steps send one chart with fallback text in the current thread");
 
-      const finalChart = { ...chart, input: { ...chart.input, takeaway: "June led." } };
+      const finalChart = { ...chart, input: { ...chart.input, takeaway: "**June** led. See https://example.org/orders" } };
       const finalStart = f.models.length;
       f.script = (_, i) => i === finalStart ? [finalChart] : "Unexpected follow-up.";
       const final = await begin(f, "#e2e Chart the orders and give the takeaway in one message.");
       const postsInThread = final.posts.filter(m => m.thread_ts === final.root);
       const blocks = postsInThread[0]?.blocks;
-      f.check(postsInThread.length === 1 && Array.isArray(blocks) && blocks[0]?.text?.text === "June led." &&
-        blocks[1]?.type === "data_visualization" && postsInThread[0].text === "June led.\nOrders\nOnline: May: 10, June: 15",
+      f.check(postsInThread.length === 1 && Array.isArray(blocks) && blocks[0]?.type === "markdown" &&
+        blocks[0]?.text === "**June** led. See [https://example.org/orders](https://example.org/orders)" &&
+        blocks[1]?.type === "data_visualization" && postsInThread[0].text === "**June** led. See https://example.org/orders\nOrders\nOnline: May: 10, June: 15",
         "the takeaway and chart end the turn in one message");
 
       f.faults.set("chat.postMessage", [{ error: "invalid_blocks" }]);

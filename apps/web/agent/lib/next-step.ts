@@ -26,6 +26,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { calls, deliveries, reply, type SessionView } from "eve/events";
 import { messageText } from "./message-text";
 
+import { postedChartTakeaway } from "./slack-chart-reply";
 import { deploymentModels, modelDisplayName } from "../../lib/model-catalog";
 import { parseModelCommand } from "../../lib/model-command";
 import { modelSelection } from "./model-selection";
@@ -83,7 +84,7 @@ export function conversationTurnsFromView(view: SessionView | undefined): ChatTu
     if (!seenTurns.has(d.turnId)) {
       seenTurns.add(d.turnId);
       const replyParts = reply(view, d.turnId).filter(p => !p.interrupted && p.kind === "text");
-      const replyText = replyParts.map(p => (typeof p.value === "string" ? p.value : "")).join("\n").trim();
+      const replyText = replyParts.map(p => (typeof p.value === "string" ? p.value : "")).join("\n").trim() || postedChartTakeaway(view, d.turnId);
       if (replyText) turns.push({ from: "waka", text: replyText });
     }
   }

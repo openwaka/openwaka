@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka can post the takeaway and a bar, line, area or pie chart in one Slack message. If the labels along the bottom are too long for a narrow thread, Waka numbers them and lists the full names below the chart.
+Waka can post the takeaway and a bar, line, area or pie chart in one Slack message. The takeaway can include bold text, links and lists. If the labels along the bottom are too long for a narrow thread, Waka numbers them and lists the full names below the chart.
 
 ## Availability and prerequisites
 

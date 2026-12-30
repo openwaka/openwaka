@@ -87,9 +87,10 @@ import { deliverFinalReply, RefusedDelivery, sentSlackTs } from "../lib/final-re
 import { sessionIdentity } from "../lib/identity";
 import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued-run";
 import { requestContinued } from "../lib/stopped-requests";
-import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
-import { aroundFirstUpdate, repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
+import { scheduledSlackReply } from "../lib/slack-scheduled-reply";
+import { repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import {
   handleSlackNextStepAction,
   offerSlackNextStepActions,
@@ -707,12 +708,10 @@ const quietFollow = (attrs: Record<string, unknown> | undefined) => attrs?.slack
 /** A saved reply goes through the same formatting, transport and receipt as a new one. */
 export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: string, value: string, internal: boolean, key: string, externalRoom = false) {
   const auth = ctx.session.auth.current!;
-  const { eventHeading, eventRunId, goalId, scheduledReminderId } = auth.attributes;
-  const { line, stopped } = eventHeading ? { line: "", stopped: false } : await unfinishedRunLine(segmentId, true, await threadMuted(ctx) ? undefined : "thread");
-  const first = await aroundFirstUpdate(scheduledReminderId);
-  const heading = eventHeading ?? first?.lead;
-  const { text, table } = await slackReplyMarkdown(ctx, (heading ? heading + "\n\n" : "") + value + line, internal, "", externalRoom);
-  const reply = first ? { markdown: text, blocks: [...table?.blocks ?? [{ type: "markdown", text }], first.actions] } : table ?? text;
+  const { eventHeading, eventRunId, goalId } = auth.attributes;
+  const { text: body, stopped, actions } = await scheduledSlackReply(segmentId, value, auth.attributes, !eventHeading && await threadMuted(ctx));
+  const { text, table } = await slackReplyMarkdown(ctx, body, internal, "", externalRoom);
+  const reply = actions ? { markdown: text, blocks: [...table?.blocks ?? [{ type: "markdown", text }], actions] } : table ?? text;
   const retry = eventRunId && !eventHeading ? "rate-limit" : eventRunId || goalId ? "transient" : "scheduled";
   let sentId: string | undefined;
   try {

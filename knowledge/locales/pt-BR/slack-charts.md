@@ -6,7 +6,7 @@ summary: Peça à Waka um gráfico de barras, linhas, área ou pizza e veja-o di
 
 ## O que faz
 
-A Waka pode publicar a conclusão e um gráfico de barras, linhas, área ou pizza na mesma mensagem do Slack. Se os rótulos do eixo horizontal forem longos demais para uma conversa em uma coluna estreita, a Waka usa números no eixo e lista os nomes completos abaixo do gráfico.
+A Waka pode publicar a conclusão e um gráfico de barras, linhas, área ou pizza na mesma mensagem do Slack. A conclusão pode incluir texto em negrito, links e listas. Se os rótulos do eixo horizontal forem longos demais para uma conversa em uma coluna estreita, a Waka usa números no eixo e lista os nomes completos abaixo do gráfico.
 
 ## Disponibilidade e pré-requisitos
 

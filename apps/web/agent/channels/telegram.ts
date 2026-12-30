@@ -225,6 +225,17 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
   if (!telegramWebhookSecret()) return new Response("Telegram is not configured", { status: 503 });
   if (!validTelegramWebhook(request)) return new Response("unauthorized", { status: 401 });
   const update = record(await request.clone().json().catch(() => null));
+  // Eve 1.31 handles documents but skips native voice and audio fields. Reuse its authenticated file download.
+  const incoming = record(update?.message);
+  const voice = record(incoming?.voice);
+  const audio = voice ?? record(incoming?.audio);
+  if (incoming && !incoming.document && typeof audio?.file_id === "string" && audio.file_id) {
+    incoming.document = {
+      ...audio, file_name: audio.file_name ?? (voice ? "voice.ogg" : "audio.mp3"),
+      mime_type: audio.mime_type ?? (voice ? "audio/ogg" : "audio/mpeg"),
+    };
+    request = new Request(request, { body: JSON.stringify(update) });
+  }
   const callback = record(update?.callback_query);
   let callbackAuth: ReturnType<typeof telegramAuth> | undefined;
   let callbackMessageId: string | undefined;

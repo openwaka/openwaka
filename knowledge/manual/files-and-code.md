@@ -30,7 +30,9 @@ Waka can read public web pages and send finished files back to your chat.
 
 External Teams rooms accept text only. Keeping files between sessions requires workspace storage on your installation.
 
-You can send attachments in web chat, WhatsApp, Telegram, iMessage, [email](channel-email.md), Slack and [private Teams chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and use the upload card if Waka asks for a copy. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage and email it cannot yet.
+You can send attachments in web chat, WhatsApp, Telegram, iMessage, [email](channel-email.md), Slack and [private Teams chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and use the upload card if Waka asks for a copy. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save attachments to your private files and transcribe voice notes. iMessage and email cannot.
+
+Send a voice note in a Slack or Teams DM, with @Waka in a verified internal room, or in a linked Telegram or iMessage chat. Waka reads your spoken request with any caption and answers in writing in your language. If unclear, Waka asks you to repeat it or type. Each recording can be up to 25 MB, with no separate time limit. App and model limits may be lower. Transcription uses team credits even if the service charges for a recording it cannot understand. Without credits, Waka skips transcription.
 
 ## How to use it
 

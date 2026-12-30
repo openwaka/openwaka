@@ -23,7 +23,9 @@ Waka kann öffentliche Webseiten lesen und fertige Dateien an Ihren Chat zurück
 
 Externe Teams-Chats unterstützen nur Text. Das Speichern von Dateien über mehrere Sitzungen hinweg setzt eingerichteten Arbeitsbereichsspeicher voraus.
 
-Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, per [E-Mail](channel-email.md), in Slack und in [privaten Chats in Teams](channel-teams.md) senden. In einem internen Teams-Kanal oder Gruppenchat erwähnen Sie @Waka mit der Datei und verwenden bei Bedarf die angebotene Uploadkarte. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka einen gesendeten Anhang auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren, in iMessage noch nicht.
+Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, per [E-Mail](channel-email.md), in Slack und in [privaten Chats in Teams](channel-teams.md) senden. In einem internen Teams-Kanal oder Gruppenchat erwähnen Sie @Waka mit der Datei und verwenden bei Bedarf die angebotene Uploadkarte. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka Anhänge auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren. In iMessage und per E-Mail ist das nicht möglich.
+
+Senden Sie eine Sprachnachricht im Direktchat in Slack oder Teams, mit @Waka in einer bestätigten internen Gruppe oder einem internen Kanal oder im verknüpften Telegram- oder iMessage-Chat. Waka berücksichtigt auch den Begleittext und antwortet schriftlich in der gesprochenen Sprache. Ist die Aufnahme unklar, bittet Waka Sie, die Nachricht zu wiederholen oder zu tippen. Pro Aufnahme sind bis zu 25 MB erlaubt, ohne zusätzliches Zeitlimit. Die App und der Transkriptionsdienst können niedrigere Grenzen haben. Die Kosten des Dienstes werden dem Team in Credits berechnet, auch wenn die Aufnahme unverständlich ist. Ohne verfügbare Credits entfällt die Transkription.
 
 ## Verwendung
 

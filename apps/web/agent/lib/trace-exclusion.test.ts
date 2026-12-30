@@ -219,3 +219,21 @@ for (const [services, content] of [["", "full"], ["ledger_app", ""]] as const) {
     assert.equal(attributes["waka.content_excluded"], undefined);
   });
 }
+
+test("a voice delivery withholds transcripts and later tool arguments even without a service list", async t => {
+  env(t, "");
+  const hook = (await import("../hooks/trace-exclusion")).default;
+  const state = new ContextContainer();
+  const { span, wire } = instance(t);
+  await inSession(state, async () => {
+    await hook.events["delivery.consumed"]!({ data: { parts: [{ kind: "file", mediaType: "audio/mp4" }] } } as never,
+      { session: { auth: { current: { authenticator: "waka-slack" } } } } as never);
+    assert.equal(sessionExcluded(), true);
+  });
+  const root = span("invoke_agent waka");
+  span("chat model", { ...inSession(state, flag), "gen_ai.input.messages": SECRET }, root).end();
+  span("execute_tool bash", { "gen_ai.tool.call.arguments": SECRET }, root).end();
+  root.end();
+  assert.ok(!wire().includes(SECRET));
+  assert.match(wire(), /content_excluded/);
+});

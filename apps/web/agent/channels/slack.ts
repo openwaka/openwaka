@@ -181,6 +181,7 @@ import { DOC_ACCESS_ACTIONS, handleDocAccessAction } from "../lib/doc-access";
 import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
+import { audioFile } from "../lib/audio-file";
 import { SLACK_FILE_LIMIT } from "../lib/whatsapp-files";
 
 function slackMemberAuth(connection: SlackWebhookConnection, member: NonNullable<Awaited<ReturnType<typeof resolveSlackMember>>>,
@@ -2024,7 +2025,10 @@ const routes = slack.routes.map((route) => {
                   if (answered) return answered;
                   // Plain steer queues a different principal. A shared goal must never
                   // retain its creator's credentials for a teammate's message.
-                  const retain = options.auth?.issuer?.startsWith("slack:") &&
+                  // Eve may fill a bare mention with earlier participants' files. They are never this speaker's words.
+                  const audio = typeof input !== "string" && input.some(part => part.type === "file" && audioFile(part));
+                  const historyAudio = audio && !(trigger && trigger.files?.length);
+                  const retain = !audio && options.auth?.issuer?.startsWith("slack:") &&
                     !await sharedThreadHasGoal(connection.organizationId, address);
                   const attrs = options.auth?.attributes;
                   if (trigger && (trigger.type === "app_mention" || trigger.type === "message") &&
@@ -2040,6 +2044,7 @@ const routes = slack.routes.map((route) => {
                     ...chosen,
                     // A run is continued as its creator, never inside a turn that a colleague started.
                     ...(retain && !chosen.auth?.attributes[CONTINUED_RUN] && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
+                    ...(historyAudio && { metadata: { ...chosen.metadata, slackHistoryFiles: true } }),
                     ...(inputState && { state: { ...options.state, ...inputState } }),
                   });
                   let delivery;

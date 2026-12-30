@@ -73,8 +73,9 @@ export function traceDimensions(caller?: Caller | null) {
 
 /** Tells the exporter, on each model call, whether the session holds content of an excluded service. */
 export function traceExclusion(): Record<string, string> | undefined {
-  if (!excludedServices().length) return undefined;
-  return { "waka.content_excluded": String(sessionExcluded() ?? true) };
+  const excluded = sessionExcluded();
+  if (!excluded && !excludedServices().length) return undefined;
+  return { "waka.content_excluded": String(excluded ?? true) };
 }
 
 /** Every exported string passes through here: attachment bytes become their size, then links, tokens, tax numbers and Pix codes are redacted. */
@@ -301,10 +302,10 @@ export function agentTraceProcessor(delegate: SpanProcessor): SpanProcessor {
   const excludedTraces = new Map<string, boolean>();
 
   function checkExclusion(span: ReadableSpan, traceId: string) {
-    if (!excluded.length) return;
     // A span mostly ends inside its session, where Eve's saved state is readable. Model calls also carry it.
     const session = sessionExcluded();
     const reported = span.attributes["ai.settings.context.waka.content_excluded"];
+    if (!excluded.length && !session && reported !== "true") return;
     const found = excludedTraces.get(traceId) || session || reported === "true" || spanUses(span, excluded);
     if (!found && session === undefined && reported !== "false") return;
     if (!excludedTraces.has(traceId) && excludedTraces.size >= MAX_TRACKED_TRACES) {
@@ -315,7 +316,8 @@ export function agentTraceProcessor(delegate: SpanProcessor): SpanProcessor {
 
   function emit(span: ReadableSpan, inherited: TraceContext | undefined) {
     // A trace nothing is known about is withheld too.
-    const withheld = excluded.length > 0 && excludedTraces.get(span.spanContext().traceId) !== false;
+    const mark = excludedTraces.get(span.spanContext().traceId);
+    const withheld = mark ?? (excluded.length > 0);
     const content = withheld ? "none" : fullContent ? "full" : "searches";
     const attributes = mapped(span, content, inherited);
 

@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { db, grantManualCredits, readCreditBalance, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
+
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { slackWorkspace } from "./slack-room-fixture";
+import { voiceFixture } from "./voice-note-fixture";
+
+after(() => db.$client.end());
+
+test("Slack voice with a caption is user input and bills the team once across steps and a replay", async t => {
+  const f = await slackWorkspace(t);
+  Object.assign(process.env, { WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1" });
+  const voice = voiceFixture(t, f.makeContext("CPUBLIC").session.auth.current, undefined, "For this month");
+  const collector = captureProductEvents(t);
+  await grantManualCredits(f.orgId, BigInt(10_000));
+  const result = await voice.run();
+  assert.equal(result?.role, "user");
+  assert.ok(result.content.includes(voice.gateway.text));
+  assert.deepEqual(await voice.run(), result);
+  assert.equal(voice.gateway.calls, 1);
+  const event = await collector.next();
+  assert.equal(event.event, "waka_voice_note_finished");
+  assert.equal(event.properties.outcome, "success");
+  assert.equal(event.properties.channel, "slack");
+  assert.doesNotMatch(JSON.stringify(event), /stock report|clip\.m4a|For this month/);
+  voice.cache.clear();
+  await voice.run();
+  assert.equal(await readCreditBalance(f.orgId), BigInt(8750));
+  assert.equal((await collector.next()).uuid, event.uuid);
+});
+
+test("no spend for a guest, an external room, a revoked member or a team without credits", async t => {
+  const f = await slackWorkspace(t);
+  process.env.WAKA_BILLING = "1";
+  const voice = voiceFixture(t, f.makeContext("CPUBLIC").session.auth.current);
+  const collector = captureProductEvents(t);
+  await voice.run();
+  assert.equal((await collector.next()).properties.outcome, "no_credits");
+  assert.equal(voice.gateway.calls, 0);
+  await grantManualCredits(f.orgId, BigInt(10_000));
+  for (const reason of ["external", "guest", "revoked"]) {
+    f.room.external = reason === "external";
+    f.room.senderGuest = reason === "guest";
+    if (reason === "revoked") await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+    voice.cache.clear();
+    await voice.run();
+    assert.equal(voice.gateway.calls, 0, reason);
+  }
+  await collector.none();
+  assert.equal(await readCreditBalance(f.orgId), BigInt(10_000));
+});
+
+test("empty speech and failed transcription ask for a repeat in the member's language, never the team's", async t => {
+  const f = await slackWorkspace(t);
+  await db.update(tables.organization).set({ replyLanguage: "de" }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, f.userId));
+  const voice = voiceFixture(t, f.makeContext("DM").session.auth.current);
+  voice.gateway.text = " ";
+  for (const failed of [false, true]) {
+    voice.cache.clear();
+    voice.gateway.failed = failed;
+    const text = (await voice.run())?.content ?? "";
+    assert.match(text, /Chinese/);
+    assert.match(text, /again or type/);
+    assert.doesNotMatch(text, /German|private error/);
+  }
+  assert.equal(voice.gateway.calls, 2);
+});
+
+test("missing locale defaults to English and disabled analytics does not affect the reply", async t => {
+  const f = await slackWorkspace(t);
+  await db.update(tables.organization).set({ replyLanguage: "de" }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.user).set({ locale: null }).where(eq(tables.user.id, f.userId));
+  const voice = voiceFixture(t, f.makeContext("DM").session.auth.current);
+  const collector = captureProductEvents(t);
+  delete process.env.POSTHOG_KEY;
+  voice.gateway.failed = true;
+  assert.match((await voice.run())?.content ?? "", /use English/);
+  await collector.none();
+});
+
+test("a bare Slack mention never attributes earlier audio to the mentioning member", async t => {
+  const f = await slackWorkspace(t);
+  const voice = voiceFixture(t, f.makeContext("CPUBLIC").session.auth.current, undefined, "", { slackHistoryFiles: true });
+  assert.doesNotMatch((await voice.run())?.content ?? "", /Voice message/);
+  assert.equal(voice.gateway.calls, 0);
+});

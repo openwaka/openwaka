@@ -69,6 +69,19 @@ export default defineEval<typeof config>({
         "outbound tool rejects before upload");
       f.check(!/stack|\/tmp\/|\/team\/workspace/i.test(outgoing.reply) && /smaller/.test(outgoing.reply), "safe recovery on the wire");
 
+      for (const room of [f.rooms.dm, channel]) {
+        const audio = f.file(room, "clip.m4a", "audio/mp4", Buffer.from("recording"));
+        const voice = await scriptedTurn(f, ["Stock increased."], { channel: room, files: [audio] }, "");
+        f.check(voice.calls[0]?.input.includes("What changed in the stock report?"), "voice reaches the first model call in " + (room === channel ? "a channel" : "a DM"));
+      }
+
+      const captioned = await scriptedTurn(f, ["Stock increased this month."], {
+        channel: f.rooms.dm, files: [f.file(f.rooms.dm, "new.m4a", "audio/mp4", Buffer.from("new recording"))],
+      }, "For this month");
+      const prompt = captioned.calls[0]?.input;
+      f.check(!!prompt?.includes("For this month") && prompt.includes("What changed in the stock report?"),
+        "the caption accompanies the recording");
+
       const input = f.file(channel, "source.csv", "text/csv", large);
       const edit = { toolName: "bash", input: { command: "cp /workspace/.eve/attachments/*/source.csv large.csv && echo >> large.csv" } };
       const sent = await scriptedTurn(f, [[edit], [send], ""], { files: [input] });

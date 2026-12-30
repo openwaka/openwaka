@@ -68,7 +68,7 @@ export function MetaDot() {
   );
 }
 
-export function statusKey(status: ReminderItem["status"]): TranslationKey {
+function statusKey(status: ReminderItem["status"]): TranslationKey {
   return status === "active"
     ? "remindersStatusActive"
     : status === "paused"

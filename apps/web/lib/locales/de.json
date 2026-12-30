@@ -1946,7 +1946,7 @@
   "prefDisabled": "Auf dieser Installation ist das Speichern von Präferenzen deaktiviert.",
   "prefFailed": "Dieser Abschnitt konnte nicht geladen werden.",
   "skillsHomeTitle": "Skills & Playbooks",
-  "skillsHomeLead": "Playbooks zum direkten Einsatz für Ihr Team. Sie nutzen AIsa-Marktdaten, sofern konfiguriert (kein externes OAuth nötig), oder Sie bringen Waka bei, wie Ihr Team arbeitet.",
+  "skillsHomeLead": "Fertige Abläufe für Ihr Team. Marktdaten kommen von AIsa, sofern eingerichtet, ohne dass Sie Konten verbinden. Sie können Waka auch beibringen, wie Ihr Team arbeitet.",
   "skillsGalleryAll": "Alle",
   "skillsSetupAisa": "Nutzt AIsa-Daten · Keine Anmeldung nötig",
   "skillsSetupReady": "Sofort einsatzbereit · Keine Einrichtung",

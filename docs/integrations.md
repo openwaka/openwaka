@@ -354,7 +354,7 @@ Full schemas never reach the model through search; `integration_describe` return
 
 ## Custom REST APIs
 
-An admin uses **Integrations → Add Custom → API** to save a bearer token or a key sent in a named header. The **Custom** tab lists these APIs alongside MCP servers even without a catalog. Members can inspect an API at `/connector/api/{id}`. Its **Tools** tab shares the [account permissions controls](../apps/web/components/tool-policy-table.tsx). Only admins can change configuration, permissions and external access, or delete the API. The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
+An admin uses **Integrations → Add custom → API** to save a bearer token or a key sent in a named header. The **Custom** tab lists these APIs alongside MCP servers even without a catalog. Members can inspect an API at `/connector/api/{id}`. Its **Tools** tab shares the [account permissions controls](../apps/web/components/tool-policy-table.tsx). Only admins can change configuration, permissions and external access, or delete the API. The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
 
 The [organization endpoints](../apps/web/app/api/orgs/%5BorgId%5D/custom-apis/route.ts) support list/create, read/patch/delete by ID and read/patch at `/{id}/tools`. The latter accepts the same action updates and reset as connector tools, using the uppercase method as `actionId`. Removing a method clears its override. Deletion cascades to all overrides and deletes the sealed credential. Disabling keeps both. Blank credentials preserve an existing secret for an unchanged target and auth configuration. Changes to the base URL or authentication require a replacement.
 
@@ -505,7 +505,7 @@ A team admin can add remote [MCP](https://modelcontextprotocol.io) servers. Thei
 
 ### Adding and managing
 
-Choose **Add Custom → MCP Server** in Integrations. Saved servers appear under **Custom**.
+Choose **Add custom → MCP server** in Integrations. Saved servers appear under **Custom**.
 
 | Action | Who |
 | --- | --- |

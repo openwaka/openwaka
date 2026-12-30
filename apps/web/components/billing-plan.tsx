@@ -391,7 +391,7 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
   const field = promotion.field(pending, checkout && amountOff ? quote?.once ? fill(copy.firstMonthOff, { price: amountOff }) : `${copy.promotionDiscount} ${amountOff}` : undefined);
   const mismatch = quote && !discounted && <p role="alert" className="text-2sm text-destructive">{copy.promotionPlan}</p>;
   const pay = (
-    <Button size="lg" className="h-11 w-full" disabled={pending || blocked} onClick={() => void confirm()}>
+    <Button size={checkout ? "lg" : "default"} className={cn("w-full", checkout && "h-11")} disabled={pending || blocked} onClick={() => void confirm()}>
       {cta}<ArrowRight aria-hidden />
     </Button>
   );

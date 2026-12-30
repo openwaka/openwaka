@@ -107,7 +107,7 @@ export function AccountContext({ orgId, userId }: { orgId: string; userId: strin
 }
 
 /** A few lines of text on their way. */
-export function TextSkeleton() {
+function TextSkeleton() {
   return (
     <div aria-hidden className="space-y-3 rounded-xl border border-border bg-card px-5 py-5">
       {["w-2/5", "w-4/5", "w-3/5"].map((width) => <Skeleton key={width} className={cn("h-3.5", width)} />)}

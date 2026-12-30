@@ -1,6 +1,14 @@
 import { dkimVerify } from "mailauth/lib/dkim/verify";
 import { Resolver } from "node:dns/promises";
 
+function matchesSenderDomain(signer: string | undefined, domain: string) {
+  if (signer === domain) return true;
+  // Workspace flattens dots to hyphens. Only a single separator is unambiguous:
+  // mail.example.org and mail-example.org would both become mail-example-org.
+  const workspace = signer?.match(/^([a-z0-9]+)-([a-z]{2,})\.\d{8}\.gappssmtp\.com$/);
+  return !!workspace && domain === `${workspace[1]}.${workspace[2]}`;
+}
+
 // Resend's verdicts have no signing domain. Only the original bytes can prove which
 // signature passed. Neither Authentication-Results nor Return-Path proves alignment.
 export async function hasAlignedDkim(raw: Buffer, from: string, resolver = new Resolver({ timeout: 1500, tries: 1 })) {
@@ -32,7 +40,7 @@ export async function hasAlignedDkim(raw: Buffer, from: string, resolver = new R
     return result.results.some(signature => {
       const signed = signature.signingHeaders?.keys.toLowerCase().split(/:\s*/);
       return signature.status.result === "pass" && signature.signatureTimeValid &&
-        signature.canonBodyLengthLimited === false && signature.signingDomain?.toLowerCase() === domain &&
+        signature.canonBodyLengthLimited === false && matchesSenderDomain(signature.signingDomain?.toLowerCase(), domain) &&
         fields.every(key => signed?.includes(key));
     });
   } catch {

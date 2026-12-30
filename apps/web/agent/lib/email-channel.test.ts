@@ -572,25 +572,34 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       await db.delete(tables.user).where(eq(tables.user.id, member.userId));
     }
   });
-  it("admits an aligned DKIM signature from the raw download without a DMARC pass", async t => {
-    const start = sent.length;
-    const mail = incoming(ben.email, "signed request");
+  it("accepts direct and matching Workspace signatures only for members without a DMARC pass", async t => {
     const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const key = publicKey.export({ type: "spki", format: "der" }).toString("base64");
-    t.mock.method(Resolver.prototype, "resolveTxt", async (name: string) => {
-      assert.equal(name, "test._domainkey.example.com");
-      return [["v=DKIM1; k=rsa; p=" + key]];
-    });
-    const body = [`From: ${mail.from}`, `To: ${address}`, `Subject: ${mail.subject}`, `Message-ID: ${mail.message_id}`, "", mail.text, ""].join("\r\n");
-    const { signatures } = await dkimSign(body, { signatureData: [{
-      signingDomain: "example.com", selector: "test", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
-    }] });
-    originals.set("/" + mail.id, signatures + body);
-    Object.assign(mail, { authentication: { dmarc: "gray" }, raw: { download_url: "https://raw.example.test/" + mail.id } });
-    await deliver(mail);
-    await waitFor(start + 1);
-    assert.match(turns.at(-1)!, /signed request/);
-    assert.deepEqual(await listHeldEmails(ben.userId, orgId, ben.email), []);
+    const dns = t.mock.method(Resolver.prototype, "resolveTxt", async () => [["v=DKIM1; k=rsa; p=" + key]]);
+    const google = "example-com.20260707.gappssmtp.com";
+    async function signedRequest(sender: string, signingDomain: string) {
+      const mail = incoming(sender, "signed request");
+      const body = [`From: ${mail.from}`, `To: ${address}`, `Subject: ${mail.subject}`, `Message-ID: ${mail.message_id}`, "", mail.text, ""].join("\r\n");
+      const { signatures } = await dkimSign(body, { signatureData: [{
+        signingDomain, selector: "20260707", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
+      }] });
+      originals.set("/" + mail.id, signatures + body);
+      Object.assign(mail, { authentication: { dmarc: "fail" }, raw: { download_url: "https://raw.example.test/" + mail.id } });
+      await deliver(mail);
+    }
+    const before = [sent.length, turns.length, notices.length];
+    await signedRequest(person().email, google);
+    assert.deepEqual([sent.length, turns.length, notices.length], before);
+    assert.equal(dns.mock.callCount(), 0);
+    for (const domain of ["example.com", google]) {
+      const start = sent.length;
+      await signedRequest(ben.email, domain);
+      assert.equal(dns.mock.calls.at(-1)?.arguments[0], "20260707._domainkey." + domain);
+      assert.deepEqual(await listHeldEmails(ben.userId, orgId, ben.email), []);
+      await waitFor(start + 1);
+      assert.match(turns.at(-1)!, /signed request/);
+      assert.deepEqual(sent.at(-1)?.to, [ben.email]);
+    }
   });
 
   const decide = (cookie: string, token: string, action = "confirm", team = orgId) => handler(new Request("https://example.com/eve/v1/email/confirm", {

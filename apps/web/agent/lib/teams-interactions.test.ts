@@ -1015,7 +1015,9 @@ for (const shared of [false, true]) test("Teams accepts a voice note in " + (sha
   const [file] = turn.message;
   assert.equal(file.mediaType, "audio/mp4");
   const voice = voiceFixture(t, turn.auth, { filename: file.filename, mediaType: file.mediaType });
-  assert.ok((await voice.run())?.content.includes(voice.gateway.text));
+  const content = (await voice.run())?.content ?? "";
+  assert.ok(content.includes(voice.gateway.text));
+  assert.match(content, /Uncertain speaker.*answer questions.*confirm.*approvals/i);
 });
 
 test("an unavailable Teams recording asks for a repeat in the member's language without transcription", async t => {
@@ -1025,6 +1027,6 @@ test("an unavailable Teams recording asks for a repeat in the member's language 
     contentUrl: "https://example.test/v3/attachments/clip/views/original" }] });
   assert.ok(turn?.metadata?.missingVoice);
   const voice = voiceFixture(t, turn.auth, undefined, "", turn.metadata);
-  assert.match((await voice.run())?.content ?? "", /Chinese.*again or type/);
+  assert.match((await voice.run())?.content ?? "", /Chinese[\s\S]*again or type/);
   assert.equal(voice.gateway.calls, 0);
 });

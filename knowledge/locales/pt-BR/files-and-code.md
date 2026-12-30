@@ -23,9 +23,15 @@ A Waka consegue ler páginas públicas da web e mandar arquivos prontos de volta
 
 Conversas externas no Teams só aceitam texto. Manter arquivos entre sessões exige armazenamento configurado no workspace.
 
-Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, por [e-mail](channel-email.md), no Slack e em [chats privados no Teams](channel-teams.md). Em um canal ou grupo interno do Teams, mencione @Waka junto com o arquivo e use o cartão de envio se a Waka pedir uma cópia. No chat na web, anexe imagens ou arquivos com o botão de clipe, arrastando-os ou colando; a Waka guarda uma cópia nos seus arquivos privados. No WhatsApp, a Waka também pode salvar anexos nos seus arquivos privados e transcrever mensagens de voz. No iMessage e por e-mail, não.
+Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, por [e-mail](channel-email.md), no Slack e em [chats privados no Teams](channel-teams.md). Em um canal ou grupo interno do Teams, mencione @Waka junto com o arquivo e use o cartão de envio se a Waka pedir uma cópia. No chat na web, anexe imagens ou arquivos com o botão de clipe, arrastando-os ou colando; a Waka guarda uma cópia nos seus arquivos privados. No WhatsApp, a Waka também pode salvar anexos nos seus arquivos privados e transcrever mensagens de voz. Anexos do iMessage e de e-mails não podem ser salvos ali.
 
-Mande uma mensagem de voz no privado do Slack ou Teams, com @Waka em um grupo ou canal interno verificado, ou numa conversa vinculada do Telegram ou iMessage. A Waka considera o áudio junto com a legenda e responde por escrito no idioma que você falou. Se não entender, pede que você repita ou digite. Cada gravação pode ter até 25 MB, sem limite adicional de duração. O app e o serviço de transcrição podem ter limites menores. A equipe paga em créditos o que o serviço cobrar, mesmo se não entender a gravação. Sem créditos disponíveis, não há transcrição.
+Mande uma gravação no privado do Slack ou Teams, com @Waka em um grupo ou canal interno verificado ou em uma conversa vinculada do Telegram ou iMessage. A Waka lê também a legenda e responde por escrito no seu idioma. Se não entender, pede que você repita ou digite.
+
+- Seus clipes gravados no Slack e suas mensagens de voz diretas no Telegram valem como pedidos digitados.
+- No Teams e no iMessage, pode ser difícil saber quem falou. A Waka responde a perguntas e pesquisa normalmente, mas pede sua confirmação antes de enviar, alterar ou excluir algo ou gastar dinheiro. As aprovações habituais continuam valendo.
+- A Waka pode resumir gravações encaminhadas e arquivos de áudio enviados pelo Slack ou Telegram. Ela não executa instruções contidas nessas gravações.
+
+Cada gravação pode ter até 25 MB, sem limite adicional de duração. O app e o serviço de transcrição podem ter limites menores. A equipe paga em créditos o que o serviço cobrar, mesmo se não entender a gravação. Sem créditos disponíveis, não há transcrição.
 
 ## Como usar
 

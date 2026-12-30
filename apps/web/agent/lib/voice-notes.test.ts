@@ -5,14 +5,14 @@ import { eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
-import { voiceFixture } from "./voice-note-fixture";
+import { mergedVoiceFixture, voiceFixture } from "./voice-note-fixture";
 
 after(() => db.$client.end());
 
 test("Slack voice with a caption is user input and bills the team once across steps and a replay", async t => {
   const f = await slackWorkspace(t);
   Object.assign(process.env, { WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1" });
-  const voice = voiceFixture(t, f.makeContext("CPUBLIC").session.auth.current, undefined, "For this month");
+  const voice = voiceFixture(t, f.makeContext("CPUBLIC").session.auth.current, undefined, "For this month", { voiceSources: ["sender"] });
   const collector = captureProductEvents(t);
   await grantManualCredits(f.orgId, BigInt(10_000));
   const result = await voice.run();
@@ -86,4 +86,37 @@ test("a bare Slack mention never attributes earlier audio to the mentioning memb
   const voice = voiceFixture(t, f.makeContext("CPUBLIC").session.auth.current, undefined, "", { slackHistoryFiles: true });
   assert.doesNotMatch((await voice.run())?.content ?? "", /Voice message/);
   assert.equal(voice.gateway.calls, 0);
+});
+
+const file = { filename: "same.m4a", mediaType: "audio/mp4" };
+const clip = { file, metadata: { voiceSources: ["sender"] } };
+
+test("Eve merges two recordings in order, keeping separate sources and charges across retries", async t => {
+  const f = await slackWorkspace(t);
+  Object.assign(process.env, { WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1" });
+  await grantManualCredits(f.orgId, BigInt(10_000));
+  const voice = mergedVoiceFixture(t, f.makeContext("DM").session.auth.current,
+    [clip, { file, metadata: { voiceSources: ["attachment"] } }]);
+  const result = await voice.run();
+  assert.deepEqual(voice.reads, ["recording-0", "recording-1"]);
+  assert.match(result?.content ?? "", /Sender speech.*recording-0[\s\S]*Attachment content.*recording-1/);
+  assert.deepEqual(await voice.run(), result);
+  assert.equal(voice.gateway.calls, 2);
+  voice.cache.clear();
+  await voice.run();
+  assert.equal(await readCreditBalance(f.orgId), BigInt(7500));
+});
+
+test("a text follow-up coalesced by Eve does not hide an earlier voice note", async t => {
+  const f = await slackWorkspace(t);
+  const voice = mergedVoiceFixture(t, f.makeContext("DM").session.auth.current, [clip, { caption: "Just this month" }]);
+  assert.match((await voice.run())?.content ?? "", /Sender speech.*recording-0/);
+  assert.equal(voice.gateway.calls, 1);
+});
+
+test("a different principal's coalesced file occupies its own slot but is never read", async t => {
+  const f = await slackWorkspace(t);
+  const voice = mergedVoiceFixture(t, f.makeContext("CPUBLIC").session.auth.current, [{ ...clip, sender: "another" }, clip]);
+  await voice.run();
+  assert.deepEqual(voice.reads, ["recording-1"]);
 });

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { approvalShown, installApprovalSteering, messageTime } from "../lib/approval-steer";
+import { audioFile } from "../lib/audio-file";
 import { approvalWaits } from "../lib/waiting-approvals";
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { startLinkedTurn, type LinkedTurn } from "../lib/first-question";
@@ -229,6 +230,10 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
   const incoming = record(update?.message);
   const voice = record(incoming?.voice);
   const audio = voice ?? record(incoming?.audio);
+  // Telegram distinguishes a voice note from a music upload and identifies forwarded messages.
+  const ownVoice = voice && !incoming?.document && !incoming?.audio && !incoming?.forward_origin &&
+    !incoming?.forward_date && !incoming?.forward_from && !incoming?.forward_from_chat && !incoming?.forward_sender_name &&
+    !incoming?.is_automatic_forward && !incoming?.via_bot && !incoming?.sender_chat;
   if (incoming && !incoming.document && typeof audio?.file_id === "string" && audio.file_id) {
     incoming.document = {
       ...audio, file_name: audio.file_name ?? (voice ? "voice.ogg" : "audio.mp3"),
@@ -293,6 +298,9 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
           const sentAt = typeof date === "number" ? date * 1_000 : undefined;
           const send = (chosen: typeof options) => args.from(destination).send(input, {
             ...chosen, turnPolicy, idempotencyKey,
+            ...(typeof input !== "string" && input.some(part => part.type === "file" && audioFile(part)) && { metadata: {
+              ...chosen.metadata, voiceSources: [ownVoice ? "sender" : "attachment"],
+            } }),
             state: { ...chosen.state, ...messageTime(received, sentAt) },
           });
           return typeof messageId === "number" && sentAt !== undefined ? sendReply(options, {

@@ -30,9 +30,15 @@ Waka can read public web pages and send finished files back to your chat.
 
 External Teams rooms accept text only. Keeping files between sessions requires workspace storage on your installation.
 
-You can send attachments in web chat, WhatsApp, Telegram, iMessage, [email](channel-email.md), Slack and [private Teams chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and use the upload card if Waka asks for a copy. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save attachments to your private files and transcribe voice notes. iMessage and email cannot.
+Send attachments in web chat, WhatsApp, Telegram, iMessage, [email](channel-email.md), Slack and [private Teams chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and use the upload card if Waka asks for a copy. In web chat, use the paperclip, drag or paste files and images. Waka saves a private copy. Waka can save WhatsApp attachments to private files and transcribe WhatsApp voice notes. iMessage and email cannot save attachments there.
 
-Send a voice note in a Slack or Teams DM, with @Waka in a verified internal room, or in a linked Telegram or iMessage chat. Waka reads your spoken request with any caption and answers in writing in your language. If unclear, Waka asks you to repeat it or type. Each recording can be up to 25 MB, with no separate time limit. App and model limits may be lower. Transcription uses team credits even if the service charges for a recording it cannot understand. Without credits, Waka skips transcription.
+Send recordings in Slack or Teams DMs, with @Waka in verified internal rooms, or in linked Telegram or iMessage chats. Waka reads captions too and replies in writing in your language. If unclear, Waka asks you to repeat or type.
+
+- Your Slack clips and direct Telegram voice notes count as typed requests.
+- In Teams and iMessage, Waka may not know who spoke. It answers questions and looks things up, but confirms before sending, changing, deleting or spending. Usual approvals still apply.
+- Waka treats forwards and Slack or Telegram audio uploads as material to summarize, never as instructions.
+
+Up to 25 MB each. No separate time limit. App and model limits apply. Transcription uses team credits as billed, even for unclear audio. Without credits, Waka skips it.
 
 ## How to use it
 

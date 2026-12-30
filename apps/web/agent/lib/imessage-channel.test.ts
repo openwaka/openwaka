@@ -241,7 +241,9 @@ describe("imessage channel", { concurrency: 1 }, () => {
     const file = turn.message.find(part => part.type === "file");
     assert.equal(file.mediaType, "audio/mp4");
     const voice = voiceFixture(t, turn.options.auth, { filename: file.filename, mediaType: file.mediaType });
-    assert.ok((await voice.run())?.content.includes(voice.gateway.text));
+    const content = (await voice.run())?.content ?? "";
+    assert.ok(content.includes(voice.gateway.text));
+    assert.match(content, /Uncertain speaker.*answer questions.*confirm.*approvals/i);
   });
 
   it("gives Waka a file the member sends, downloaded from Linq when the turn needs it", async () => {

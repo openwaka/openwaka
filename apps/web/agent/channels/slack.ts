@@ -2023,14 +2023,20 @@ const routes = slack.routes.map((route) => {
                   }
                   const answered = address.startsWith("D") && await messageScheduledBudget(options.auth, store?.typedText, address);
                   if (answered) return answered;
+                  // Eve can fill a bare mention with earlier participants' files.
+                  const files = trigger && trigger.files?.map(record);
+                  const attrs = options.auth?.attributes;
+                  const voiceSources = typeof input === "string" ? [] : input.flatMap(part => {
+                    if (part.type !== "file" || !audioFile(part)) return [];
+                    // Match the signed file object to Eve's URL, even when the adapter drops an earlier file.
+                    const file = files && files.find(raw => raw?.url_private === String(part.data));
+                    return file && file.subtype === "slack_audio" && trigger && trigger.user &&
+                      file.user === trigger.user && trigger.user === attrs?.slackUserId ? ["sender"] : ["attachment"];
+                  });
                   // Plain steer queues a different principal. A shared goal must never
                   // retain its creator's credentials for a teammate's message.
-                  // Eve may fill a bare mention with earlier participants' files. They are never this speaker's words.
-                  const audio = typeof input !== "string" && input.some(part => part.type === "file" && audioFile(part));
-                  const historyAudio = audio && !(trigger && trigger.files?.length);
-                  const retain = !audio && options.auth?.issuer?.startsWith("slack:") &&
+                  const retain = !voiceSources.length && options.auth?.issuer?.startsWith("slack:") &&
                     !await sharedThreadHasGoal(connection.organizationId, address);
-                  const attrs = options.auth?.attributes;
                   if (trigger && (trigger.type === "app_mention" || trigger.type === "message") &&
                       typeof actionToken === "string" && actionToken && trigger.user && trigger.ts &&
                       attrs?.memberId && attrs.slackUserId === trigger.user && typeof attrs.slackThreadId === "string" &&
@@ -2044,7 +2050,9 @@ const routes = slack.routes.map((route) => {
                     ...chosen,
                     // A run is continued as its creator, never inside a turn that a colleague started.
                     ...(retain && !chosen.auth?.attributes[CONTINUED_RUN] && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
-                    ...(historyAudio && { metadata: { ...chosen.metadata, slackHistoryFiles: true } }),
+                    ...(voiceSources.length && { metadata: {
+                      ...chosen.metadata, ...(files && files.length ? { voiceSources } : { slackHistoryFiles: true }),
+                    } }),
                     ...(inputState && { state: { ...options.state, ...inputState } }),
                   });
                   let delivery;

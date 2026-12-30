@@ -63,14 +63,15 @@ test("department changes need a private interactive chat and never appear in sha
   assert.equal((await tool.execute({ action: "get" }, ctx)).department, null);
   for (const department of ["operations", null]) {
     const result = await tool.execute({ action: "update", department }, ctx);
-    assert.equal(result.settings.department, department);
+    assert.deepEqual([result.settings.department, result.settings.departmentWaiting], [department, department !== null], "a member's choice waits for an admin");
     assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: f.orgId, scope: "member", setting_class: "department", action: department === null ? "remove" : "set" });
   }
   for (const input of [{ action: "update", department: "unknown" }, { action: "get", department: null }, { action: "update", department: "sales", userId: "someone-else" }]) {
     await assert.rejects(tool.execute(input, ctx));
   }
   const shared = f.makeContext("CROOM");
-  assert.equal("department" in await tool.execute({ action: "get" }, shared), false);
+  const inRoom = await tool.execute({ action: "get" }, shared);
+  assert.deepEqual(["department" in inRoom, "departmentWaiting" in inRoom], [false, false]);
   await assert.rejects(tool.execute({ action: "update", department: "sales", name: "Changed" }, shared), /one-to-one/);
   assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))!.name, "Member");
   const { ctx: run } = await scheduledToolsContext(f, "web", "personal");

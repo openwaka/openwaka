@@ -7,7 +7,7 @@ import { isSlackPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmai
 import type { Locale } from "@/lib/locale";
 
 import { useState } from "react";
-import { Copy, Link2, Loader2, Mail, RefreshCw, Send, UserMinus, UserPlus, X } from "lucide-react";
+import { Copy, Link2, Loader2, Mail, RefreshCw, Send, Undo2, UserMinus, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 
@@ -44,8 +44,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { batchInviteOrgMembers, disableInviteLink, fetchInviteLink, resetInviteLink } from "@/lib/api/real-client";
+import { batchInviteOrgMembers, confirmMemberDepartment, disableInviteLink, fetchInviteLink, resetInviteLink } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
+import { DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { INVITE_BATCH_MAX, parseInviteEmails } from "@/lib/invite-emails";
 import type { MemberChatAppsRow } from "@/lib/member-chat-apps";
@@ -102,6 +103,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
   const loaded = useOrgResource(organizationId ? membersResource(organizationId, isAdmin) : null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<MemberRow | null>(null);
+  const [confirmDepartment, setConfirmDepartment] = useState<MemberRow | null>(null);
   const [tab, setTab] = useState<MembersTab>("members");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [query, setQuery] = useState("");
@@ -294,8 +296,21 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     }
   }
 
+  /** A member may change their department meanwhile. The list is read again either way, so the admin sees the one they have now. */
+  async function saveDepartment(member: MemberRow, confirmed: boolean) {
+    if (!organizationId || busy || !member.department) return;
+    setBusy(`department:${member.id}`);
+    const { status, body } = await confirmMemberDepartment(organizationId, member.id, member.department, confirmed);
+    setBusy(null);
+    setConfirmDepartment(null);
+    if (status === 200) toast.success(t(confirmed ? "membersDepartmentConfirmed" : "membersDepartmentWithdrawn", { name: member.user.name, department: departmentName(member) }));
+    else toast.error(t("membersErrorDepartment"), { description: t(errorCopyKey(typeof body.error === "string" ? body.error : { status })) });
+    reload();
+  }
+
   if (!organizationId) return null;
 
+  const departmentName = ({ department }: MemberRow) => (isDepartment(department) ? t(DEPARTMENT_NAME[department]) : "—");
   const members = loaded.error ? null : (loaded.data?.members ?? null);
   const invitations = loaded.error ? null : (loaded.data?.invitations ?? null);
   const chatApps = loaded.error ? null : (loaded.data?.chatApps ?? null);
@@ -367,10 +382,29 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     );
   };
 
+  const renderDepartment = (member: MemberRow) => (
+    <span className="flex items-center gap-2">
+      <span className={cn("text-[13px]", member.departmentWaiting || !member.department ? "text-muted-foreground" : "text-foreground")}>{departmentName(member)}</span>
+      {member.departmentWaiting ? (
+        <Button variant="outline" size="xs" disabled={busy !== null} onClick={() => setConfirmDepartment(member)}
+          aria-label={t("membersDepartmentConfirmTitle", { name: member.user.name, department: departmentName(member) })}>
+          {t("membersDepartmentConfirm")}
+        </Button>
+      ) : null}
+    </span>
+  );
+
   const renderActions = (member: MemberRow) => {
     if (member.userId === myUserId) return <span className="inline-block size-8" aria-hidden />;
+    const confirmed = isDepartment(member.department) && member.department !== "other" && !member.departmentWaiting;
     return (
       <RowActionsMenu label={t("rowActions")} disabled={busy !== null}>
+        {confirmed ? (
+          <DropdownMenuItem onClick={() => void saveDepartment(member, false)}>
+            <Undo2 />
+            {t("membersDepartmentWithdraw")}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem variant="destructive" onClick={() => setConfirmRemove(member)}>
           <UserMinus />
           {t("membersRemove")}
@@ -397,6 +431,19 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       cellClassName: CELL,
       cell: renderRole,
     },
+    ...(isAdmin
+      ? [
+          {
+            id: "department",
+            header: t("accountDepartment"),
+            // The ones waiting for an admin come first.
+            sortValue: (member) => (member.department ? `${member.departmentWaiting ? 0 : 1}${departmentName(member)}` : null),
+            headClassName: `${HEAD} w-[180px]`,
+            cellClassName: CELL,
+            cell: renderDepartment,
+          } satisfies DataTableColumn<MemberRow>,
+        ]
+      : []),
     {
       id: "chatApps",
       header: t("membersColChatApps"),
@@ -430,6 +477,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       : []),
   ];
 
+  const departmentBusy = confirmDepartment ? busy === `department:${confirmDepartment.id}` : false;
   const removeBusy = confirmRemove ? busy === `remove:${confirmRemove.id}` : false;
 
   const roleSelect = (
@@ -458,13 +506,16 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       resetKey={`${roleFilter}|${query}`}
       loading={members === null}
       renderMobileRow={(member) => (
-        <div className="flex items-center gap-3">
-          {renderIdentity(member)}
-          <div className="flex shrink-0 items-center gap-1">
-            {renderRole(member)}
-            {isAdmin ? renderActions(member) : null}
+        <>
+          <div className="flex items-center gap-3">
+            {renderIdentity(member)}
+            <div className="flex shrink-0 items-center gap-1">
+              {renderRole(member)}
+              {isAdmin ? renderActions(member) : null}
+            </div>
           </div>
-        </div>
+          {member.department ? <div className="mt-2 pl-[46px]">{renderDepartment(member)}</div> : null}
+        </>
       )}
       empty={
         <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-4 py-8 text-center">
@@ -841,6 +892,27 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
             <AlertDialogAction disabled={busy === "link"} onClick={() => void onResetLink()}>
               {busy === "link" ? <Loader2 className="animate-spin" /> : null}
               {t("membersLinkResetBtn")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={confirmDepartment !== null}
+        onOpenChange={(open) => {
+          if (!open && !departmentBusy) setConfirmDepartment(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmDepartment ? t("membersDepartmentConfirmTitle", { name: confirmDepartment.user.name, department: departmentName(confirmDepartment) }) : ""}</AlertDialogTitle>
+            <AlertDialogDescription>{t("membersDepartmentConfirmBody")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={departmentBusy}>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction disabled={departmentBusy} onClick={() => { if (confirmDepartment) void saveDepartment(confirmDepartment, true); }}>
+              {departmentBusy ? <Loader2 className="animate-spin" /> : null}
+              {t("membersDepartmentConfirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -27,6 +27,8 @@ import { LOCALES } from "../locale";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
+import { PATCH as chooseDepartment } from "../../app/api/orgs/[orgId]/member-department/route";
+import { PATCH as confirmDepartment } from "../../app/api/orgs/[orgId]/members/[memberId]/department/route";
 import { DELETE as disconnect, PATCH as change } from "../../app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/route";
 import { GET as readTools, PATCH as saveTools } from "../../app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route";
 import { chatConnectSummary, listConnectorCatalog, listServiceAccounts, setOomolProjectClientForTests, setOomolTeamClientForTests, startCatalogOAuth } from "./catalog-connection";
@@ -1068,12 +1070,13 @@ const DEPARTMENT_ACTIONS = [
   { actionId: "github.sync_inbox", service, displayName: "Sync inbox" },
 ];
 
-/** Olivia's account is Finance's. The mate and the admin's department differ per test. */
+/** Olivia's account is Finance's. The mate and the admin's department differ per test. A move is confirmed unless a test says otherwise. */
 async function departmentSetup(t: TestContext) {
   const s = await setup(t);
   actions.push(...DEPARTMENT_ACTIONS as typeof actions);
   t.after(() => { actions.length = 2; });
-  const move = (who: Person, department: string | null) => db.update(tables.member).set({ department }).where(eq(tables.member.id, who.memberId));
+  const move = (who: Person, department: string | null, confirmedDepartment = department) =>
+    db.update(tables.member).set({ department, confirmedDepartment }).where(eq(tables.member.id, who.memberId));
   const toDepartment = (expectedScope = "personal", department = "finance") => s.patch(s.owner, { scope: "department", expectedScope, department });
   await move(s.owner, "finance");
   await move(s.mate, "finance");
@@ -1100,9 +1103,11 @@ test("a department's account can be read by its members in their own chats, and 
   const before = calls.length;
   await move(peer, "sales");
   // Not in the department, in none, and "other", which also stands for people who never chose. An admin is no exception.
-  for (const [who, department] of [[peer, "sales"], [peer, null], [peer, "other"], [admin, null], [admin, "marketing"]] as const) {
-    await move(who, department);
-    assert.deepEqual([await seen(who), await visible(who), await accounts(who)], [[], [], []], String(department));
+  // Neither does Finance itself while an admin has not confirmed it, or confirmed another one.
+  for (const [who, department, confirmed] of [[peer, "sales", "sales"], [peer, null, null], [peer, "other", "other"], [admin, null, null], [admin, "marketing", "marketing"],
+    [peer, "finance", null], [admin, "finance", null], [peer, "finance", "sales"], [peer, "sales", "finance"]] as const) {
+    await move(who, department, confirmed);
+    assert.deepEqual([await seen(who), await visible(who), await accounts(who)], [[], [], []], `${department} ${confirmed}`);
     await assert.rejects(run(chat(who), { actionId: read, scope: "personal" }), SIGN_IN);
     await assert.rejects(run(chat(who), { actionId: read, account: label, scope: "personal" }), SIGN_IN);
     for (const route of [readTools, disconnect]) assert.equal((await request(route, who)).status, 404);
@@ -1118,6 +1123,93 @@ test("a department's account can be read by its members in their own chats, and 
   await move(peer, "sales");
   await assert.rejects(run(chat(peer), { actionId: read, scope: "personal" }), SIGN_IN);
   assert.deepEqual(await visible(owner), [id]);
+});
+
+test("choosing a department opens its accounts only after an admin of the team confirmed that one", async (t) => {
+  const { orgId, owner, mate, peer, admin, id, move, toDepartment, seen, chat, run, tools, request, row } = await departmentSetup(t);
+  await withCatalog(t);
+  await toDepartment();
+  const answer = async (response: Response) => ({ status: response.status, body: await response.json() });
+  const send = (who: Person, body: unknown) => new Request("http://localhost", { method: "PATCH", headers: { "x-test-user": who.userId }, body: JSON.stringify(body) });
+  const choose = async (who: Person, department: string | null) => answer(await chooseDepartment(send(who, { department }), { params: Promise.resolve({ orgId }) }));
+  const confirm = async (by: Person, who: Person, body: unknown = { department: "finance", confirmed: true }, team = orgId) =>
+    answer(await confirmDepartment(send(by, body), { params: Promise.resolve({ orgId: team, memberId: who.memberId }) }));
+  const page = async (who: Person) => {
+    const body = await listServiceAccounts({ organizationId: orgId, userId: who.userId, role: "member" }, service);
+    assert.ok(!("ok" in body));
+    return { department: body.department, accounts: body.accounts.length };
+  };
+  const waiting = { status: 200, body: { department: "finance", departmentWaiting: true } }, open = { status: 200, body: { department: "finance", departmentWaiting: false } };
+  const closed = async (who: Person) => {
+    assert.deepEqual([await seen(who), await page(who)], [[], { department: null, accounts: 0 }]);
+    const found = await tools.connector_search_actions.execute({ q: "issues" }, chat(who)) as { actions: { accounts: unknown[] }[] };
+    assert.deepEqual(found.actions.flatMap(({ accounts }) => accounts), []);
+    await assert.rejects(run(chat(who), { actionId: read, account: label, scope: "personal" }), SIGN_IN);
+    assert.equal((await request(readTools, who)).status, 404);
+  };
+  const reads = async (who: Person) => {
+    assert.deepEqual([await seen(who), await page(who)], [[id], { department: "finance", accounts: 1 }]);
+    assert.equal((await run(chat(who)))?.userId, owner.memberId);
+  };
+
+  await move(mate, null);
+  assert.deepEqual(await choose(mate, "finance"), waiting);
+  await closed(mate);
+
+  // Only an admin of this team can confirm, and only the department the member is in.
+  const otherOrg = await makeTestOrg(), outsider: Person = { userId: await makeTestUser(), memberId: "" };
+  t.after(async () => { await dropTestOrgs([otherOrg]); await dropTestUsers([outsider.userId]); });
+  await makeTestMember(otherOrg, outsider.userId);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.organizationId, otherOrg));
+  assert.deepEqual([(await confirm(mate, mate)).status, (await confirm(peer, mate)).status, (await confirm(owner, mate)).status], [403, 403, 403]);
+  assert.deepEqual([(await confirm(outsider, mate)).status, (await confirm(outsider, mate, undefined, otherOrg)).status], [404, 404]);
+  assert.equal((await confirm(admin, { userId: "", memberId: "nobody" })).status, 404);
+  for (const body of [null, {}, { department: "finance" }, { confirmed: true }, { department: "finance", confirmed: "yes" }, { department: null, confirmed: true },
+    { department: "other", confirmed: true }, { department: "legal", confirmed: true }, { department: "finance", confirmed: true, role: "admin" }]) {
+    assert.equal((await confirm(admin, mate, body)).status, 400, JSON.stringify(body));
+  }
+  assert.deepEqual(await confirm(admin, mate, { department: "sales", confirmed: true }), { status: 409, body: { error: "conflict" } });
+  await closed(mate);
+
+  assert.deepEqual(await confirm(admin, mate), open);
+  await reads(mate);
+  assert.deepEqual(await choose(mate, "finance"), open, "saving the same one again changes nothing");
+  await reads(mate);
+
+  // Changing department ends it, and coming back needs an admin again.
+  assert.deepEqual((await choose(mate, "sales")).body, { department: "sales", departmentWaiting: true });
+  await closed(mate);
+  assert.deepEqual(await choose(mate, "finance"), waiting);
+  await closed(mate);
+  // Neither clearing it nor becoming an admin confirms anything.
+  await choose(mate, null);
+  await choose(mate, "finance");
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, mate.memberId));
+  await closed(mate);
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, mate.memberId));
+
+  // An admin can take a confirmation back.
+  await confirm(admin, mate);
+  await reads(mate);
+  assert.deepEqual(await confirm(admin, mate, { department: "finance", confirmed: false }), waiting);
+  await closed(mate);
+
+  // An admin's own choice counts as confirmed at once, and stays so when they stop being an admin.
+  assert.deepEqual(await choose(admin, "finance"), open);
+  await reads(admin);
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, admin.memberId));
+  await reads(admin);
+  assert.deepEqual((await choose(admin, "marketing")).body, { department: "marketing", departmentWaiting: true });
+  await closed(admin);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, admin.memberId));
+
+  // An owner shares only with a department they are confirmed in. What they shared before stays theirs to change.
+  assert.deepEqual((await choose(owner, "sales")).body, { department: "sales", departmentWaiting: true });
+  assert.equal((await toDepartment("department", "sales")).status, 409);
+  assert.deepEqual([(await row()).department, (await page(owner))], ["finance", { department: null, accounts: 1 }]);
+  await confirm(admin, owner, { department: "sales", confirmed: true });
+  assert.equal((await toDepartment("department", "sales")).status, 200);
+  assert.equal((await row()).department, "sales");
 });
 
 test("a department's members run only what certainly reads", async (t) => {

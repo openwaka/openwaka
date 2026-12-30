@@ -5,6 +5,7 @@ import {
   ACCOUNT_LABEL_MAX,
   ATTEMPT_TTL_MS,
   CONNECTION_SHARE_LIMIT,
+  confirmedDepartment,
   connectionAccessScope,
   connectionAccountStatus,
   db,
@@ -208,7 +209,7 @@ export type ServiceAccounts = {
   externalPermissionsEnabled: boolean;
   appEventsAvailable: boolean;
   service: CatalogServiceCard;
-  /** The current member's own department, which they can share an account with. Null while they have none. */
+  /** The current member's own department, which they can share an account with. Null while they have none or an admin has not confirmed it. */
   department: Department | null;
   accounts: ConnectionAccountView[];
   oauthSettings: OAuthApplicationSettings | null;
@@ -241,15 +242,17 @@ function accountWhere(actor: OrgActor, scope?: ConnectionScope) {
   return visibleConnectionWhere(actor.organizationId, actor.userId, scope);
 }
 
-/** For the pages that only list accounts: also those shared with the caller's department. Every change looks one up with accountWhere, which leaves them out. */
+/** For the pages that only list accounts: also those shared with the caller's confirmed department. Every change looks one up with accountWhere, which leaves them out. */
 function listedWhere(actor: OrgActor) {
   return visibleConnectionWhere(actor.organizationId, actor.userId, undefined, { department: true });
 }
 
-/** The department the member has now, or null when they chose none. */
+/** The department the member has now, once an admin confirmed it. Null while they have none or it waits, so they share nothing with it either. */
 async function ownDepartment(actor: OrgActor, database: Database = db): Promise<Department | null> {
-  const member = await database.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { department: true } });
-  return isDepartment(member?.department) && member.department !== NO_DEPARTMENT ? member.department : null;
+  const department = confirmedDepartment(await database.query.member.findFirst({
+    where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { department: true, confirmedDepartment: true },
+  }));
+  return isDepartment(department) ? department : null;
 }
 
 /** Guard writes with this instead of accountWhere, which also matches accounts a teammate shares with the caller. */
@@ -979,7 +982,7 @@ function captureAccessChange(actor: OrgActor, previous: ConnectionAccessScope, s
  * Move an account between its owner, the owner's department and the whole team, or stop sharing it with teammates. Any member can give the team
  * their own account and take it back; admins can take back any team account. Whoever takes it back becomes its owner.
  * Saves local access only: the remote authorization subject and credentials stay unchanged.
- * `department` is the one the form showed. It has to be the caller's own at the moment of saving.
+ * `department` is the one the form showed. It has to be the caller's own, confirmed by an admin, at the moment of saving.
  * Each change to a department is told to the team's admins, unless an admin made it.
  */
 export async function updateServiceAccountScope(

@@ -49,6 +49,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { authClient } from "@/lib/auth/client";
 import { CONSOLE_HOME, DELETE_ACCOUNT_SECTION } from "@/lib/auth/post-auth-destination";
 import { billingCopy } from "@/lib/billing-copy";
+import type { MemberDepartment } from "@/lib/api/member-department";
 import { DEPARTMENTS, DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
 import { LoadError, useOrgResource } from "@/lib/org-data";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -528,7 +529,7 @@ function DepartmentSetting({ orgId }: { orgId: string }) {
   const { t } = useLocale();
   const [saving, setSaving] = useState(false);
   const url = `/api/orgs/${orgId}/member-department`;
-  const { data, error, reload, update } = useOrgResource<{ department: string | null }>({
+  const { data, error, reload, update } = useOrgResource<MemberDepartment>({
     key: url,
     load: async () => {
       const response = await fetch(url);
@@ -545,7 +546,7 @@ function DepartmentSetting({ orgId }: { orgId: string }) {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ department }),
       });
       if (!response.ok) throw new Error("request_failed");
-      const saved = await response.json() as { department: string | null };
+      const saved = await response.json() as MemberDepartment;
       await update(() => saved);
       toast.success(t("accountDepartmentSaved"));
     } catch {
@@ -554,8 +555,10 @@ function DepartmentSetting({ orgId }: { orgId: string }) {
       setSaving(false);
     }
   }
+  const named = data?.department && data.department !== "other";
+  const hint = !named ? "accountDepartmentHint" : data.departmentWaiting ? "accountDepartmentWaiting" : "accountDepartmentConfirmed";
   return (
-    <SettingRow label={t("accountDepartment")} hint={t("accountDepartmentHint")}>
+    <SettingRow label={t("accountDepartment")} hint={t(hint)}>
       <Select value={data?.department ?? ""} disabled={!data || saving || !!error} onValueChange={(value) => void save(value)}>
         <SelectTrigger className="w-full" aria-label={t("accountDepartment")} aria-busy={!data || saving}>
           <SelectValue>{(value) => !data ? "—" : isDepartment(value) ? t(DEPARTMENT_NAME[value]) : t("accountDepartmentNotSet")}</SelectValue>

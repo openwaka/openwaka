@@ -210,8 +210,8 @@ function en(notice: Notice): Content {
     };
     case "department_access": return {
       subject: `${notice.member} shared ${notice.service} with ${DEPARTMENT.en[notice.department]}`, title: [{ accent: notice.member }, " shared an account with their department"],
-      paragraphs: [`${notice.member} shared their ${notice.service} account with the ${DEPARTMENT.en[notice.department]} department of ${notice.team} on Waka. Everyone who chose this department can read data with it in their private chats, but change nothing.`],
-      note: `People choose their own department. Only ${notice.member} can change who can use the account.`,
+      paragraphs: [`${notice.member} shared their ${notice.service} account with the ${DEPARTMENT.en[notice.department]} department of ${notice.team} on Waka. Everyone whom an admin confirmed in this department can read data with it in their private chats, but change nothing.`],
+      note: `Admins confirm departments on the Members page. Only ${notice.member} can change who can use the account.`,
       action: { label: "View members", path: "/members" }, reason: admin(notice.team),
     };
     case "mcp_sign_in_lost": return {
@@ -351,8 +351,8 @@ function zh(notice: Notice): Content {
     };
     case "department_access": return {
       subject: `${notice.member} 把 ${notice.service} 共享给了「${DEPARTMENT.zh[notice.department]}」部门`, title: [{ accent: notice.member }, " 把一个账号共享给了部门"],
-      paragraphs: [`${notice.member} 在 Waka 上把自己的 ${notice.service} 账号共享给了「${notice.team}」的「${DEPARTMENT.zh[notice.department]}」部门。选了这个部门的人都可以在自己的私聊里用它读取数据，但不能修改。`],
-      note: `部门由每个人自己选。只有 ${notice.member} 能更改谁可以使用这个账号。`,
+      paragraphs: [`${notice.member} 在 Waka 上把自己的 ${notice.service} 账号共享给了「${notice.team}」的「${DEPARTMENT.zh[notice.department]}」部门。经管理员确认属于这个部门的人，都可以在自己的私聊里用它读取数据，但不能修改。`],
+      note: `部门由管理员在「成员」页确认。只有 ${notice.member} 能更改谁可以使用这个账号。`,
       action: { label: "查看成员", path: "/members" }, reason: admin(notice.team),
     };
     case "mcp_sign_in_lost": return {
@@ -492,8 +492,8 @@ function pt(notice: Notice): Content {
     };
     case "department_access": return {
       subject: `${notice.member} compartilhou ${notice.service} com ${DEPARTMENT["pt-BR"][notice.department]}`, title: [{ accent: notice.member }, " compartilhou uma conta com o departamento"],
-      paragraphs: [`${notice.member} compartilhou a própria conta de ${notice.service} com o departamento ${DEPARTMENT["pt-BR"][notice.department]} de ${notice.team} na Waka. Quem escolheu esse departamento pode ler dados com ela nas próprias conversas privadas, mas não altera nada.`],
-      note: `Cada pessoa escolhe o próprio departamento. Só ${notice.member} pode mudar quem usa a conta.`,
+      paragraphs: [`${notice.member} compartilhou a própria conta de ${notice.service} com o departamento ${DEPARTMENT["pt-BR"][notice.department]} de ${notice.team} na Waka. Quem um administrador confirmou nesse departamento pode ler dados com ela nas próprias conversas privadas, mas não altera nada.`],
+      note: `Os administradores confirmam os departamentos na página Membros. Só ${notice.member} pode mudar quem usa a conta.`,
       action: { label: "Ver membros", path: "/members" }, reason: admin(notice.team),
     };
     case "mcp_sign_in_lost": return {
@@ -633,8 +633,8 @@ function de(notice: Notice): Content {
     };
     case "department_access": return {
       subject: `${notice.member} hat ${notice.service} mit ${DEPARTMENT.de[notice.department]} geteilt`, title: [{ accent: notice.member }, " hat ein Konto mit der eigenen Abteilung geteilt"],
-      paragraphs: [`${notice.member} hat das eigene ${notice.service}-Konto bei Waka mit der Abteilung ${DEPARTMENT.de[notice.department]} von ${notice.team} geteilt. Alle, die diese Abteilung gewählt haben, können damit in ihren privaten Chats Daten lesen, aber nichts ändern.`],
-      note: `Alle wählen ihre Abteilung selbst. Nur ${notice.member} kann ändern, wer das Konto nutzen darf.`,
+      paragraphs: [`${notice.member} hat das eigene ${notice.service}-Konto bei Waka mit der Abteilung ${DEPARTMENT.de[notice.department]} von ${notice.team} geteilt. Alle, die ein Admin in dieser Abteilung bestätigt hat, können damit in ihren privaten Chats Daten lesen, aber nichts ändern.`],
+      note: `Admins bestätigen Abteilungen auf der Seite „Mitglieder“. Nur ${notice.member} kann ändern, wer das Konto nutzen darf.`,
       action: { label: "Mitglieder ansehen", path: "/members" }, reason: admin(notice.team),
     };
     case "mcp_sign_in_lost": return {

@@ -75,6 +75,7 @@ export {
   ACCOUNT_LABEL_MAX,
   ATTEMPT_TTL_MS,
   CONNECTION_SHARE_LIMIT,
+  confirmedDepartment,
   connectionAccessScope,
   departmentReader,
   connectionAccountStatus,

@@ -254,7 +254,7 @@ test("a personal account starts private, in a direct chat, and only for its owne
     const denied = await card({ ...fresh, visibility: "private", data: [{ ...mail, source: { ...mail.source, account: "Boss inbox" } }] }).denial();
     assert.match(denied, /choose one connected mail account/);
     assert.doesNotMatch(denied, /Boss/);
-    await db.update(tables.member).set({ department: "finance" }).where(eq(tables.member.organizationId, f.orgId));
+    await db.update(tables.member).set({ department: "finance", confirmedDepartment: "finance" }).where(eq(tables.member.organizationId, f.orgId));
     await db.update(tables.connection).set({ department: "finance" }).where(eq(tables.connection.id, borrowed.id));
     const ofDepartment = await card({ ...fresh, visibility: "private", data: [{ ...mail, source: { ...mail.source, account: "Boss inbox" } }] }).denial();
     assert.match(ofDepartment, /choose one connected mail account/);

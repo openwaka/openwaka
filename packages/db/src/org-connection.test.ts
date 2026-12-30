@@ -10,6 +10,7 @@ import { db } from "./client.ts";
 import {
   ATTEMPT_TTL_MS,
   connectionAccountStatus,
+  confirmedDepartment,
   departmentReader,
   listActiveManagedConnections,
   listConnectionAccounts,
@@ -101,11 +102,11 @@ describe("connection accounts", () => {
       await dropTestUsers([mate, outsider]);
     }
   });
-  it("shows a department's account only where a caller asks for it, by the member's department at that moment", async () => {
+  it("shows a department's account only where a caller asks for it, by the member's confirmed department at that moment", async () => {
     const organizationId = await org(), otherOrg = await org();
     const mate = await makeTestUser(), outsider = await makeTestUser();
     const join = (orgId: string, userId: string, department: string | null, role = "member") =>
-      db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId, role, department }).returning().then(([row]) => requireRow(row));
+      db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId, role, department, confirmedDepartment: department }).returning().then(([row]) => requireRow(row));
     try {
       const mine = await join(organizationId, owner, "finance"), teammate = await join(organizationId, mate, "finance", "admin");
       await join(otherOrg, outsider, "finance");
@@ -121,13 +122,23 @@ describe("connection accounts", () => {
       assert.deepEqual(await listConnectionAccounts(organizationId), []);
       assert.deepEqual((await listConnectionAccounts(organizationId, undefined, owner)).map((item) => item.id), [row.id]);
 
-      const move = (department: string | null) => db.update(tables.member).set({ department }).where(eq(tables.member.id, teammate.id));
+      const move = (department: string | null, confirmed = department) =>
+        db.update(tables.member).set({ department, confirmedDepartment: confirmed }).where(eq(tables.member.id, teammate.id));
       for (const department of ["sales", null, "other", ""]) {
         await move(department);
         assert.deepEqual(await seen(mate), [], String(department));
       }
+      // The chosen department opens nothing until exactly that one is confirmed, for an admin too, and neither does one confirmed earlier.
+      for (const [department, confirmed] of [["finance", null], ["finance", "sales"], ["finance", ""], ["sales", "finance"], [null, "finance"], ["other", "finance"]] as const) {
+        await move(department, confirmed);
+        assert.deepEqual([await seen(mate), confirmedDepartment({ department, confirmedDepartment: confirmed })], [[], null], `${department} ${confirmed}`);
+      }
       await move("finance");
       assert.equal((await seen(mate)).length, 1);
+      assert.deepEqual([confirmedDepartment({ department: "finance", confirmedDepartment: "finance" }), confirmedDepartment({ department: "other", confirmedDepartment: "other" }), confirmedDepartment(undefined)], ["finance", null, null]);
+      // The owner keeps their own account while they wait for an admin themselves.
+      await db.update(tables.member).set({ confirmedDepartment: null }).where(eq(tables.member.id, mine.id));
+      assert.deepEqual([await seen(owner), (await seen(mate)).length], [[["department", true, false]], 1]);
       // "Other" is no department to share with, even if a row says so.
       await db.update(tables.connection).set({ department: "other" }).where(eq(tables.connection.id, row.id));
       await move("other");

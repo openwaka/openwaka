@@ -5,7 +5,7 @@ import { db, type Where } from "./client";
 
 /** Whose sign-in an account uses: the team's or one member's. A member's account stays "personal" while it is shared. */
 export type ConnectionScope = "team" | "personal";
-/** Who can use an account: every member, its owner and their department, its owner and the teammates they picked, or its owner alone. */
+/** Who can use an account: every member, its owner and the confirmed members of one department, its owner and the teammates they picked, or its owner alone. */
 export type ConnectionAccessScope = "team" | "department" | "shared" | "personal";
 
 /** Most teammates one account can be shared with. */
@@ -20,12 +20,21 @@ export function connectionAccessScope(row: { ownerMemberId: string | null; depar
   return row.memberAccess.length > 0 ? "shared" : "personal";
 }
 
-/** Accounts shared with the department this person is in now. Someone without a department matches none. */
+/**
+ * The department that counts for accounts: the one the member is in now, once an admin confirmed exactly that one. Null
+ * while they have none or wait for an admin. departmentWhere is the same rule in SQL.
+ */
+export function confirmedDepartment(row: { department: string | null; confirmedDepartment: string | null } | undefined): string | null {
+  return row && row.department !== NO_DEPARTMENT && row.confirmedDepartment === row.department ? row.department : null;
+}
+
+/** Accounts shared with the confirmed department this person is in now. Someone without one matches none. */
 function departmentWhere(organizationId: string, userId: string): Where<"connection"> {
   const { member } = tables;
   return { ownerMemberId: { isNotNull: true }, RAW: (connection) => sql`${connection.department} = (
     SELECT ${member.department} FROM ${member}
-    WHERE ${member.organizationId} = ${organizationId} AND ${member.userId} = ${userId} AND ${member.department} <> ${NO_DEPARTMENT})` };
+    WHERE ${member.organizationId} = ${organizationId} AND ${member.userId} = ${userId}
+      AND ${member.confirmedDepartment} = ${member.department} AND ${member.department} <> ${NO_DEPARTMENT})` };
 }
 
 /**
@@ -33,7 +42,7 @@ function departmentWhere(organizationId: string, userId: string): Where<"connect
  * them. Without a trusted user identity, return only team accounts. A scope selects by ownership, so "personal" leaves out
  * accounts owned by a teammate.
  *
- * Accounts shared with the member's department are left out unless the caller asks for them with `department`. Ask only
+ * Accounts shared with the member's confirmed department are left out unless the caller asks for them with `department`. Ask only
  * where departmentReader is honored: colleagues may read with such an account in their private chats and nothing else.
  */
 export function visibleConnectionWhere(

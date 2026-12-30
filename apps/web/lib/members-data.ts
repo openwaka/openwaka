@@ -1,8 +1,9 @@
+import type { MemberDepartment } from "@/lib/api/member-department";
 import { fetchOrgMembers } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { loadMemberChatApps, type MemberChatAppsRow } from "@/lib/member-chat-apps";
 
-export type MemberRow = { id: string; userId: string; role: string; createdAt: string | Date; user: { name: string; email: string } };
+export type MemberRow = { id: string; userId: string; role: string; createdAt: string | Date; user: { name: string; email: string } } & Partial<MemberDepartment>;
 export type InvitationRow = {
   id: string;
   email: string;

@@ -135,8 +135,8 @@ export const connection = pgTable("connection", {
   ownerMemberId: text(),
   remoteUserId: text().notNull(),
   allowExternalChannels: boolean().default(false).notNull(),
-  // The department the owner shares the account with: members whose own member.department is the same can read with it in
-  // their private chats. Null for every other access. The account keeps its owner, so code that ignores this column treats
+  // The department the owner shares the account with: members whom an admin confirmed in it can read with it in their
+  // private chats. Null for every other access. The account keeps its owner, so code that ignores this column treats
   // it as private, and the check stops such code from giving it to the whole team while a department is set.
   department: text(),
 }, (table) => [
@@ -411,8 +411,10 @@ export const member = pgTable("member", {
   userId: text().notNull(),
   role: text().default("member").notNull(),
   defaultModel: text(),
-  /** Self-reported department for this membership, one of the web app's DEPARTMENTS or null when not set. Gives read access to accounts whose connection.department is the same; deleted with the membership. */
+  /** Self-reported department for this membership, one of the web app's DEPARTMENTS or null when not set. Opens no account by itself, see confirmedDepartment; deleted with the membership. */
   department: text(),
+  /** The department an admin confirmed for this member. While it equals `department`, they can read with accounts whose connection.department is the same. Null, or a department they left, opens nothing. */
+  confirmedDepartment: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({

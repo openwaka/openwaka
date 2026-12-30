@@ -553,6 +553,11 @@ export async function fetchOrgMembers(orgId: string) {
   return getJson(`/api/orgs/${orgId}/members`);
 }
 
+/** Admins only. `department` is the one the page shows: 409 when the member changed it since. */
+export async function confirmMemberDepartment(orgId: string, memberId: string, department: string, confirmed: boolean) {
+  return sendJson(`/api/orgs/${orgId}/members/${encodeURIComponent(memberId)}/department`, "PATCH", { department, confirmed });
+}
+
 export async function fetchMemberChatApps(orgId: string) {
   return getJson(`/api/orgs/${orgId}/members/chat-apps`);
 }

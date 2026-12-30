@@ -179,11 +179,11 @@ describe("account access", () => {
     assert.deepEqual(options(form({ ...mine, canShareToTeam: false })), ["Only me*", "Specific teammates", "Whole team-"]);
   });
 
-  it("offers the owner's department once they have one, and says who else can join it", () => {
+  it("offers the owner's department once it is theirs, and says who decides who is in it", () => {
     assert.deepEqual(options(form(mine, "finance")), ["Only me*", "Specific teammates", "My department (Finance)", "Whole team"]);
     const saved = form({ ...mine, accessScope: "department", department: "finance" }, "finance");
     assert.deepEqual(options(saved), ["Only me", "Specific teammates", "My department (Finance)*", "Whole team"]);
-    assert.match(saved, /chose Finance can read data.*change nothing.*picks this one later/);
+    assert.match(saved, /in Finance can read data.*change nothing.*admin confirms who is in the department/);
     assert.doesNotMatch(saved, /get an email/, "the email went out when it was saved");
     // The owner moved on. The account stays with the department it was shared with, which is no longer theirs.
     for (const own of ["sales", null] as const) {

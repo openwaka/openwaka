@@ -50,8 +50,9 @@ for (const [locale, width] of [["en", 1440], ["zh", 375]]) {
         t.assert.equal((await saved).status(), 200);
         await page.reload();
         await t.waitFor(() => select.textContent().then(content => content.includes(text)));
-        t.assert.deepEqual(await t.api(member, `/api/orgs/${team.id}/member-department`), { department: value });
-        t.assert.doesNotMatch(JSON.stringify(await t.api(owner, `/api/auth/organization/list-members?organizationId=${team.id}`)), /department|finance/);
+        t.assert.deepEqual(await t.api(member, `/api/orgs/${team.id}/member-department`), { department: value, departmentWaiting: value !== null });
+        t.assert.doesNotMatch(JSON.stringify(await t.api(owner, `/api/auth/organization/list-members?organizationId=${team.id}`)), /"(department|confirmedDepartment)"|finance/);
+        if (value) await page.getByText(locale === "zh" ? /^等待团队管理员确认/ : /^Waiting for a team admin to confirm it/).waitFor();
         await t.screenshot(page, `department-${value ?? "cleared"}-${locale}`, { caption: `${value ? "Finance" : "Not set"} survives a full reload (${locale}, ${width} px).` });
       }
       await page.goto(web.url + "/chat");
@@ -61,7 +62,7 @@ for (const [locale, width] of [["en", 1440], ["zh", 375]]) {
         await box.fill(`#e2e department-${action}`);
         await box.press("Enter");
         await page.locator(".is-assistant", { hasText: `Department ${action} finished.` }).waitFor();
-        t.assert.deepEqual(await t.api(member, `/api/orgs/${team.id}/member-department`), { department: action === "set" ? "finance" : null });
+        t.assert.deepEqual(await t.api(member, `/api/orgs/${team.id}/member-department`), { department: action === "set" ? "finance" : null, departmentWaiting: action === "set" });
       }
       t.assert.deepEqual(page.errors, []);
     } finally {

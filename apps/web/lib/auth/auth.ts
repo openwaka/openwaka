@@ -58,12 +58,12 @@ const ORG_ROLES = new Set(["admin", "member"]);
 const INVITATION_EMAIL_LIMIT = 50;
 const INVITATION_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** Organization routes bypass Better Auth's returned:false for member extensions. Never expose department there. */
+/** Organization routes bypass Better Auth's returned:false for member extensions. Never expose a member's department there. */
 function privateMemberFields(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(privateMemberFields);
   if (!value || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
   return Object.fromEntries(Object.entries(value)
-    .filter(([key]) => key !== "department")
+    .filter(([key]) => key !== "department" && key !== "confirmedDepartment")
     .map(([key, child]) => [key, privateMemberFields(child)]));
 }
 
@@ -530,6 +530,7 @@ function buildAuth(passwordSignIn: boolean) {
             additionalFields: {
               defaultModel: { type: "string", required: false, input: false, returned: false },
               department: { type: "string", required: false, input: false, returned: false },
+              confirmedDepartment: { type: "string", required: false, input: false, returned: false },
             },
           },
           organization: {

@@ -104,7 +104,7 @@ export function useWaitingText() {
         case "event_failures":
           return t("unifiedGoalsWaitEventFailures");
         case "reconnected":
-          return t("eventAppReconnected");
+          return t("unifiedGoalsWaitReconnected");
         case "delivery_failed":
           return t("unifiedGoalsWaitDeliveryFailed");
         case "creator_left":

@@ -2236,6 +2236,7 @@
   "unifiedGoalsWaitDelivery": "Falha no envio. Aguardando você",
   "unifiedGoalsWaitRunFailed": "Última execução falhou. Aguardando você",
   "unifiedGoalsWaitEventFailures": "Parada após 3 execuções seguidas com falha",
+  "unifiedGoalsWaitReconnected": "A conta foi reconectada e esta automação continua parada. Verifique a conta e depois retome ou marque como concluída.",
   "unifiedGoalsWaitDeliveryFailed": "Parada porque os resultados não puderam ser entregues",
   "unifiedGoalsWaitCreatorLeft": "Parada porque quem criou saiu da equipe. Crie uma nova se ainda precisar",
   "unifiedGoalsWaitAutoPaused": "Parada automaticamente",

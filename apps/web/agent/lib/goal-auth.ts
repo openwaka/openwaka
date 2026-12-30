@@ -29,7 +29,7 @@ export function isGoalWake(auth: MemberAuth["current"]) {
 export function goalWakeStatus(auth: MemberAuth, continuing: boolean): Where<"reminder"> {
   if (auth.refusedSlackGoal && auth.refusedSlackGoal === auth.current?.attributes.goalId) return { status: "completed" };
   if (!continuing) return { status: "active" };
-  return { OR: [{ status: "active" }, { status: "paused", RAW: row => sql`${row.board} ->> 'pausedFor' = 'complete'` }] };
+  return { OR: [{ status: "active" }, { status: "paused", RAW: row => sql`${row.board} ->> 'finishCurrentCheck' = 'true'` }] };
 }
 
 /** Only the model reply and its delivery can finish a refused post. Never change the session or tool authorization. */

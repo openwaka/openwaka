@@ -157,6 +157,7 @@ test("lists and detail distinguish owner, access, credit and legacy pauses", asy
   await reason("owner");
   await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
   await reason("owner");
+  assert.deepEqual(await w.change(row.id, { action: "complete" }), [409, "conflict"]);
   await w.spend(row, 100);
   await reason("credits");
   assert.deepEqual(await w.change(row.id, { action: "reopen" }), [400, "goal_cap_too_low"]);
@@ -165,6 +166,21 @@ test("lists and detail distinguish owner, access, credit and legacy pauses", asy
   await changeGoal(actor, row.id, { action: "finish", result: "Done" });
   await w.spend(row, 100);
   assert.deepEqual(await w.change(row.id, { action: "reopen" }), [400, "goal_cap_too_low"]);
+});
+
+for (const reason of ["credits", "access", "legacy"] as const) test(`a goal paused for ${reason} can be marked complete without starting work`, async t => {
+  const w = await workspace(t);
+  const { row } = await w.goal(w.ada, "Waiting");
+  if (reason !== "access") await w.spend(row, 100);
+  if (reason === "legacy") await db.update(tables.reminder).set({ status: "paused", nextRunAt: null }).where(eq(tables.reminder.id, row.id));
+  else await pauseGoal(w.orgId, row.id, { reason });
+  assert.equal((await w.read(row.id)).goal.pausedFor, reason === "access" ? "access" : "credits");
+  assert.deepEqual(await w.change(row.id, { action: "complete" }), [200, undefined]);
+  const [item] = (await w.list()).body.goals;
+  const { goal } = await w.read(row.id);
+  for (const summary of [item, goal]) assert.deepEqual([summary.state, summary.pausedFor, summary.nextCheckAt], ["paused", "owner", null]);
+  assert.deepEqual(await w.change(row.id, { action: "complete" }), [409, "conflict"]);
+  if (reason !== "access") assert.deepEqual(await w.change(row.id, { action: "reopen" }), [400, "goal_cap_too_low"]);
 });
 
 test("a new goal in the Slack thread prevents reopening the old one", async t => {

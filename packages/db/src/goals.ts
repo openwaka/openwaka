@@ -13,10 +13,11 @@ type Row = typeof reminder.$inferSelect;
  * `postTo`: the Teams place a goal was started in, as `teamsDestination` writes it. Every write of the board keeps it.
  * `takenOver`: the goal came from a teammate and its first check has not started yet.
  * `gmailCheck`: this slot is the one follow-up for a Gmail wait, even if the subscription failed.
- * `pausedFor`: why work stopped. Only `complete` lets a running check finish. The API reports it as an owner pause.
+ * `pausedFor`: why work stopped. The API reports `complete` as an owner pause.
+ * `finishCurrentCheck`: set only when marking an active goal complete. A system pause cannot grant this permission.
  * `takenFrom`: the ID of the goal it came from. Every write of the board keeps it.
  */
-type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string; takenOver?: true; takenFrom?: string; gmailCheck?: true; pausedFor?: "owner" | "complete" | "access" | "credits" };
+type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string; takenOver?: true; takenFrom?: string; gmailCheck?: true; finishCurrentCheck?: true; pausedFor?: "owner" | "complete" | "access" | "credits" };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
 type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; postTo?: string };
@@ -525,10 +526,9 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
     const { role } = await membership(tx, actor, thread?.teamId);
     const [result] = await tx.select({ reminder, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
       .where(and(scope(actor, thread, change.action === "cap" && role === "admin"), eq(reminder.id, id),
-        change.action === "visibility" ? undefined : change.action === "complete" ? eq(reminder.status, "active") :
-          change.action === "reopen" ? inArray(reminder.status, ["paused", "completed"]) : isUnfinished)).for("update", { of: reminder });
+        change.action === "visibility" ? undefined : change.action === "reopen" ? inArray(reminder.status, ["paused", "completed"]) : isUnfinished)).for("update", { of: reminder });
     const row: GoalRow | undefined = result?.reminder;
-    const finishingCheck = thread?.wakeId && row?.status === "paused" && row.board?.pausedFor === "complete";
+    const finishingCheck = thread?.wakeId && row?.status === "paused" && row.board?.finishCurrentCheck === true;
     const owner = row?.createdByUserId === actor.userId && result.memberId === actor.memberId;
     if (!row || (!owner && !(role === "admin" && change.action === "cap")) ||
         (thread?.wakeId && ((!finishingCheck && row.status !== "active") || !["update", "check", "mailProgress", "finish", "pause"].includes(change.action)))) {
@@ -562,15 +562,24 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       return save({ status: "cancelled", nextRunAt: null });
     }
     if (change.action === "pause" || change.action === "complete") {
-      if (change.action === "complete") await pauseGoalWatches(tx, id);
-      const board: Board = { ...row.board!, pausedFor: change.action === "complete" ? "complete" : "owner" };
+      const complete = change.action === "complete";
+      if (complete) {
+        if (row.status === "paused") {
+          const reason = row.board?.pausedFor;
+          const legacyCap = !reason && billingEnabled() && await goalSpend(actor.organizationId, id, tx) >= row.capMicros!;
+          if (reason !== "access" && reason !== "credits" && !legacyCap) throw new Error("This goal is already paused by its owner.");
+        }
+        await pauseGoalWatches(tx, id);
+      }
+      const board: Board = { ...row.board!, pausedFor: complete ? "complete" : "owner",
+        finishCurrentCheck: complete && row.status === "active" ? true : undefined };
       return save({ status: "paused", nextRunAt: null, board });
     }
     if (change.action === "cap" || change.action === "resume" || change.action === "reopen") {
       const spent = billingEnabled() ? await goalSpend(actor.organizationId, id, tx) : BigInt(0);
       const capMicros = change.action === "cap" ? change.capMicros : row.capMicros!;
       if (capMicros <= spent) throw new Error("Choose a cap above the credits already spent.");
-      const board: Board = { ...row.board!, pausedFor: undefined, result: undefined };
+      const board: Board = { ...row.board!, pausedFor: undefined, finishCurrentCheck: undefined, result: undefined };
       if (change.action === "reopen") {
         if (row.status === "completed" && result.platform === "slack") {
           // Another speaker may have started a new goal in this thread since completion.
@@ -606,7 +615,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
     if (change.action === "update") {
       const previous: Board = row.board!;
       const board: Board = {
-        pausedFor: previous.pausedFor, plan: change.plan, progress: change.progress, gmailCheck: previous.gmailCheck, waitingFor: change.waitingFor, approval: previous.approval,
+        pausedFor: previous.pausedFor, finishCurrentCheck: previous.finishCurrentCheck, plan: change.plan, progress: change.progress, gmailCheck: previous.gmailCheck, waitingFor: change.waitingFor, approval: previous.approval,
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
         log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver, takenFrom: previous.takenFrom,
       };
@@ -645,9 +654,9 @@ export async function setGoalApproval(actor: GoalActor, prompt: string | null, k
 export async function pauseGoal(organizationId: string, id: string,
   { cap, reason = "access" }: { cap?: bigint; reason?: "access" | "credits" } = {}, tx: Database = db) {
   const [changed] = await tx.update(reminder).set({ status: "paused", nextRunAt: null, scheduleVersion: version,
-    board: sql`jsonb_set(${reminder.board}, '{pausedFor}', to_jsonb(${reason}::text))` })
+    board: sql`jsonb_set(${reminder.board} - 'finishCurrentCheck', '{pausedFor}', to_jsonb(${reason}::text))` })
     .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id),
-      or(eq(reminder.status, "active"), and(eq(reminder.status, "paused"), sql`${reminder.board} ->> 'pausedFor' = 'complete'`)),
+      or(eq(reminder.status, "active"), and(eq(reminder.status, "paused"), sql`${reminder.board} ->> 'finishCurrentCheck' = 'true'`)),
       cap === undefined ? isNotNull(reminder.capMicros) : eq(reminder.capMicros, cap))).returning({ id: reminder.id });
   return !!changed;
 }

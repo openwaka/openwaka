@@ -391,7 +391,10 @@ for (const action of ["pause", "stop", "access", "credits"] as const) test(`a ru
   const { actor, row, tick } = await fixture(t);
   const [job] = await tick();
   if (action === "pause" || action === "stop") await changeVisibleGoal(actor, row.id, { action });
-  else await pauseGoal(actor.organizationId, row.id, { reason: action });
+  else {
+    await pauseGoal(actor.organizationId, row.id, { reason: action });
+    await changeVisibleGoal(actor, row.id, { action: "complete" });
+  }
   assert.equal(await goalMayRun({ current: job.auth }, true), false);
   await assert.rejects(changeGoal({ ...actor, wakeId: row.id }, row.id, { action: "finish", result: "Too late" }));
 });
@@ -402,6 +405,8 @@ test("losing access overrides marking a goal complete", async t => {
   await changeVisibleGoal(actor, row.id, { action: "complete" });
   assert.equal(await pauseGoal(actor.organizationId, row.id), true);
   assert.equal((await read()).board?.pausedFor, "access");
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  assert.equal((await read()).board?.finishCurrentCheck, undefined);
   assert.equal(await goalMayRun({ current: job.auth }, true), false);
 });
 
@@ -483,6 +488,10 @@ test("marked-up model, tool, child and late charges share one cap and one notice
   assert.equal(posts.length, 1);
   assert.equal(posts[0][1], "DCREATOR");
   assert.equal((await readOwnGoal(actor, row.id))?.spentMicros, BigInt(2500));
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  assert.equal(await goalMayRun(auth, true), false);
+  assert.equal((await read()).board?.pausedFor, "complete");
+  await assert.rejects(changeVisibleGoal(actor, row.id, { action: "reopen" }), /cap above/);
   await assert.rejects(changeVisibleGoal(actor, row.id, { action: "cap", capMicros: BigInt(2500) }));
   assert.equal((await changeVisibleGoal(actor, row.id, { action: "cap", capMicros: BigInt(5000) })).status, "active");
   await recordTurnCharge({ ...model, chargeId: "model:another", costMicrosUsd: 2000 });

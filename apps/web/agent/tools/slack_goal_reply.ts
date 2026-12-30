@@ -43,7 +43,7 @@ async function plan(auth: MemberAuth, input: unknown, signal: AbortSignal) {
     .where(and(eq(run.id, goalSlackRunId), eq(run.organizationId, organizationId), eq(run.turnMessageId, event.scheduledTurnId),
       inArray(run.status, ["running", "completed"]), eq(handler.reminderId, goalId),
       // Marking complete pauses the watch for new events. Only this already admitted goal check can still reply.
-      or(eq(handler.status, "active"), and(eq(goal.status, "paused"), sql`${goal.board} ->> 'pausedFor' = 'complete'`, lt(handler.consecutiveFailures, 3))),
+      or(eq(handler.status, "active"), and(eq(goal.status, "paused"), sql`${goal.board} ->> 'finishCurrentCheck' = 'true'`, lt(handler.consecutiveFailures, 3))),
       eq(handler.createdByUserId, userId), eq(watch.kind, "slack_channel"), eq(watch.status, "active"),
       eq(watch.ownerMemberId, memberId), eq(watch.slackTeamId, goalSlackTeam), eq(watch.slackChannelId, channel)));
   if (!live?.types?.includes("message")) throw new Error("This Slack watch is no longer available for this goal.");

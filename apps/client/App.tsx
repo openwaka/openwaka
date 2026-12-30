@@ -108,7 +108,7 @@ function Shell() {
     const last = chat.items().at(-1);
     if (chat.sending() || last?.role !== "assistant") return [];
     // Windows itself writes the app's name over a notification.
-    const [title, body] = platform.os === "windows" ? [t("job.ready"), ""] : ["Waka", t("job.ready")];
+    const [title, body] = platform.os === "windows" ? [t("job.ready"), ""] : ["Setall", t("job.ready")];
     return [{ id: "chat", title, body, ...newsOf(last.text, title), mark: last.id }];
   });
   /** The conversation whose notification the member pressed, and the jobs that the app knew then. */
@@ -270,7 +270,7 @@ function App() {
 }
 
 mount(() => (
-  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: 44 }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
+  <Window id="main" title="Setall" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: 44 }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
     {App}
   </Window>
 ));

@@ -1,7 +1,7 @@
 import { hostApp } from "./in-app-browser";
 
-/** The Waka app itself. Every other app is a browser and goes by its own name. */
-const WAKA_APP = "Waka";
+/** The Setall app itself. Every other app is a browser and goes by its own name. */
+const WAKA_APP = "Setall";
 
 /** What a session's user agent says about where it is used. Null for what it does not say, or what it only seems to say. */
 export type DeviceKind = { app: string | null; system: string | null };
@@ -29,13 +29,13 @@ const SYSTEMS = [
 ] as const;
 
 /**
- * The Waka app names itself and its device (apps/client/src/session.ts). Versions from before that send what their system's
+ * The Setall app names itself and its device (apps/client/src/session.ts). Versions from before that send what their system's
  * network library sends, which is the same on an iPhone and a Mac. No browser sends any of these.
  */
 function wakaApp(userAgent: string): DeviceKind | null {
-  const own = /^Waka \((iPhone|iPad|Mac|Windows|Android)\)$/.exec(userAgent);
+  const own = /^(?:Setall|Waka) \((iPhone|iPad|Mac|Windows|Android)\)$/.exec(userAgent);
   if (own) return { app: WAKA_APP, system: own[1]! };
-  if (/^Waka\/\S+ CFNetwork\//.test(userAgent)) return { app: WAKA_APP, system: null };
+  if (/^(?:Setall|Waka)\/\S+ CFNetwork\//.test(userAgent)) return { app: WAKA_APP, system: null };
   if (/^Dalvik\//.test(userAgent)) return { app: WAKA_APP, system: "Android" };
   return /^ureq\//.test(userAgent) ? { app: WAKA_APP, system: "Windows" } : null;
 }
@@ -52,7 +52,7 @@ export function deviceKind(userAgent: string | null): DeviceKind {
   };
 }
 
-const ENGLISH = { waka: "Waka app", unknown: "Unknown device", on: (app: string, system: string) => `${app} on ${system}` };
+const ENGLISH = { waka: "Setall app", unknown: "Unknown device", on: (app: string, system: string) => `${app} on ${system}` };
 
 /** "Chrome on Mac", or as much of it as is known. */
 export function deviceName({ app, system }: DeviceKind, words = ENGLISH): string {

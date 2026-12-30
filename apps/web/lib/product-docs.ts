@@ -36,16 +36,16 @@ type DocCategory = (typeof DOC_CATEGORIES)[number];
 export const DOCS_SEARCH_API = "/api/docs-search";
 
 /** llms.txt's one-line summary; llms.txt and the Markdown are English only. */
-const LLMS_SUMMARY = "Waka is your team's AI coworker on the web and in WhatsApp, Telegram, iMessage and Slack. These are its product docs, one Markdown article per feature.";
+const LLMS_SUMMARY = "Setall is your team's AI coworker on the web and in WhatsApp, Telegram, iMessage and Slack. These are its product docs, one Markdown article per feature.";
 
 /** Page copy per Docs language. Group names follow DOC_CATEGORIES. */
 export const DOCS_COPY = {
   en: {
     docs: "Docs",
-    siteTitle: "Waka Docs",
-    indexTitle: "Waka documentation",
-    indexLead: "Set up your team, connect your apps and learn what Waka can do.",
-    indexDescription: "Learn how to use Waka on the web, in WhatsApp, Telegram, iMessage and Slack. Find guides to integrations, skills, automations, team settings and billing.",
+    siteTitle: "Setall Docs",
+    indexTitle: "Setall documentation",
+    indexLead: "Set up your team, connect your apps and learn what Setall can do.",
+    indexDescription: "Learn how to use Setall on the web, in WhatsApp, Telegram, iMessage and Slack. Find guides to integrations, skills, automations, team settings and billing.",
     forAgents: "For AI tools",
     home: "openwaka.com",
     start: "Start free",
@@ -66,10 +66,10 @@ export const DOCS_COPY = {
   },
   zh: {
     docs: "文档",
-    siteTitle: "Waka 文档",
-    indexTitle: "Waka 使用文档",
-    indexLead: "从创建团队、连接应用开始，了解怎么用 Waka 处理日常工作。",
-    indexDescription: "了解如何在网页、WhatsApp、Telegram、iMessage 和 Slack 里使用 Waka，查看技能、集成、自动任务、团队管理和计费指南。",
+    siteTitle: "Setall 文档",
+    indexTitle: "Setall 使用文档",
+    indexLead: "从创建团队、连接应用开始，了解怎么用 Setall 处理日常工作。",
+    indexDescription: "了解如何在网页、WhatsApp、Telegram、iMessage 和 Slack 里使用 Setall，查看技能、集成、自动任务、团队管理和计费指南。",
     forAgents: "给 AI 工具（英文）",
     home: "openwaka.com",
     start: "免费使用",
@@ -90,10 +90,10 @@ export const DOCS_COPY = {
   },
   "pt-BR": {
     docs: "Docs",
-    siteTitle: "Docs da Waka",
-    indexTitle: "Documentação da Waka",
-    indexLead: "Configure sua equipe, conecte seus apps e veja como usar a Waka no dia a dia.",
-    indexDescription: "Aprenda a usar a Waka no navegador, no WhatsApp, no Telegram, no iMessage e no Slack. Consulte guias de integrações, habilidades, automações, equipes e cobrança.",
+    siteTitle: "Docs da Setall",
+    indexTitle: "Documentação da Setall",
+    indexLead: "Configure sua equipe, conecte seus apps e veja como usar a Setall no dia a dia.",
+    indexDescription: "Aprenda a usar a Setall no navegador, no WhatsApp, no Telegram, no iMessage e no Slack. Consulte guias de integrações, habilidades, automações, equipes e cobrança.",
     forAgents: "Para ferramentas de IA (em inglês)",
     home: "openwaka.com",
     start: "Começar grátis",
@@ -114,10 +114,10 @@ export const DOCS_COPY = {
   },
   de: {
     docs: "Docs",
-    siteTitle: "Waka Docs",
-    indexTitle: "Waka-Dokumentation",
-    indexLead: "Was Waka leistet, wo Waka funktioniert, wie Sie Waka nutzen und wo die Grenzen liegen – ein kurzer Artikel je Funktion.",
-    indexDescription: "So nutzen Sie Waka, den KI-Kollegen Ihres Teams im Web sowie in WhatsApp, Telegram, iMessage und Slack: Chat-Apps, Skills, Integrationen, Automatisierungen, Teams und Abrechnung.",
+    siteTitle: "Setall Docs",
+    indexTitle: "Setall-Dokumentation",
+    indexLead: "Was Setall leistet, wo Setall funktioniert, wie Sie Setall nutzen und wo die Grenzen liegen – ein kurzer Artikel je Funktion.",
+    indexDescription: "So nutzen Sie Setall, den KI-Kollegen Ihres Teams im Web sowie in WhatsApp, Telegram, iMessage und Slack: Chat-Apps, Skills, Integrationen, Automatisierungen, Teams und Abrechnung.",
     forAgents: "Für KI-Tools (auf Englisch)",
     home: "openwaka.com",
     start: "Kostenlos starten",
@@ -418,7 +418,7 @@ export function llmsTxt(origin: string, articles: readonly DocArticle[] = PUBLIS
   const sections = docGroups("en", articles).map(
     (group) => `## ${group.title}\n\n${group.articles.map((article) => `- [${article.title}](${origin}${docMarkdownHref(article.id)}): ${article.summary}`).join("\n")}`,
   );
-  return `# Waka\n\n> ${LLMS_SUMMARY}\n\n${sections.join("\n\n")}\n`;
+  return `# Setall\n\n> ${LLMS_SUMMARY}\n\n${sections.join("\n\n")}\n`;
 }
 
 /** Every published article's English Markdown, in Docs order, for tools that read the whole documentation at once. */

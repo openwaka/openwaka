@@ -185,7 +185,7 @@ const APPS: Record<"telegram" | "whatsapp" | "imessage" | "teams", (room?: Room)
       type: "message", id, channelId: "msteams", timestamp: new Date(at).toISOString(), from: from.teams, serviceUrl, recipient: { id: "bot" },
       conversation: { id: !other ? "dm-" + from.userId : other.id + (other.type === "channel" && other.root ? ";messageid=" + other.root : ""), conversationType: other?.type ?? "personal", isGroup: !!other },
       ...(other?.root && { replyToId: other.root }), channelData: { tenant: { id: tenant } },
-      ...(mention ? { text: "<at>Waka</at> " + text, entities: [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Waka</at>" }] } : { text }),
+      ...(mention ? { text: "<at>Setall</at> " + text, entities: [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Setall</at>" }] } : { text }),
     }) }),
     route: async () => post(teams.routes),
   }),
@@ -350,8 +350,8 @@ for (const type of ["groupChat", "channel"] as const) {
     if (type === "channel") await teamsChannelHost(at, { channelData: { team: { aadGroupId: orgId } } });
     const { say, run, failTurn, state } = conversation("teams", room);
     const stopped = await run();
-    assert.match(await stopped.fail(), /The person who created the automation can continue it by replying to this message and mentioning @Waka\./);
-    assert.deepEqual(await say(ana, "continue", { mention: false }), [], "a notice does not make Waka read messages without a mention");
+    assert.match(await stopped.fail(), /The person who created the automation can continue it by replying to this message and mentioning @Setall\./);
+    assert.deepEqual(await say(ana, "continue", { mention: false }), [], "a notice does not make Setall read messages without a mention");
     assert.equal(background(await say(bob, "continue")), undefined);
     assert.equal(background(await say(ana, "continue", { room: null })), undefined, "her private chat");
     if (type === "channel") assert.equal(background(await say(ana, "continue", { room: { ...room, root: "200" } })), undefined, "another thread");
@@ -384,7 +384,7 @@ test("teams: a notice that starts its own channel post is answered in that post'
   assert.match(background(await say(ana, "continue", { room: { ...room, root: posts.at(-1)!.id } }))!, /Task: "Digest"/);
 });
 
-test("teams: a thumbs up answers Waka's question and leaves the notice to the next message", async () => {
+test("teams: a thumbs up answers Setall's question and leaves the notice to the next message", async () => {
   const { say, deliver, run } = conversation("teams");
   await (await run()).fail();
   const chat = { id: "dm-" + ana.userId, conversationType: "personal" }, question = randomUUID();

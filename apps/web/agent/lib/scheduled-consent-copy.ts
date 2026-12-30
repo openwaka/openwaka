@@ -23,7 +23,7 @@ const heading: Words = {
   de: "Nach der Freigabe führt diese Aufgabe Folgendes aus, ohne erneut zu fragen, eventuell mehrmals pro Ausführung:",
 };
 const filledIn: Words = {
-  en: "Waka fills in on each run", zh: "每次运行时由 Waka 填写", "pt-BR": "A Waka preenche a cada execução", de: "Waka füllt bei jeder Ausführung aus",
+  en: "Setall fills in on each run", zh: "每次运行时由 Setall 填写", "pt-BR": "A Setall preenche a cada execução", de: "Setall füllt bei jeder Ausführung aus",
 };
 const channelName: Words = { en: "Channel", zh: "频道", "pt-BR": "Canal", de: "Kanal" };
 const goesTo: Words = {

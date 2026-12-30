@@ -190,14 +190,14 @@ export async function submitSkill(actor: Actor, { path, language }: Input, ctx: 
         ...(sentTo ? { sentTo } : { note: "The admins could not be told. They find it on the Skills page." }),
         ...(upload.skipped.length && { leftOut: upload.skipped }),
         ...(removed.size && { invisibleCharactersRemoved: Object.fromEntries(removed) }),
-        next: `Waka tells this person the decision ${inThread ? "privately and leaves a short note about it in this thread" : "in their private chat"}. The team cannot use the skill before that.`,
+        next: `Setall tells this person the decision ${inThread ? "privately and leaves a short note about it in this thread" : "in their private chat"}. The team cannot use the skill before that.`,
       };
     },
   };
 }
 
 function requirePrivate(actor: Actor) {
-  if (actor.sharedRoom) throw new Error(movedToPrivate("Submitted skills are read in full and decided in a direct chat with Waka or on the Skills page.",
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Submitted skills are read in full and decided in a direct chat with Setall or on the Skills page.",
     actor.privateChatUrl, consoleUrl("/skills", actor.organizationId)));
 }
 
@@ -242,7 +242,7 @@ export async function listSkillSubmissions(actor: Actor, { submission }: Input) 
       submission: id, skill: name, status, ...(!sharedRoom && { returnReason }), submittedAt: createdAt.toISOString(),
     })),
     ...(sharedRoom && {
-      note: movedToPrivate("Shared rooms show only submission names, status and links. Read full drafts, return reasons or decide in a direct chat with Waka or on the Skills page.",
+      note: movedToPrivate("Shared rooms show only submission names, status and links. Read full drafts, return reasons or decide in a direct chat with Setall or on the Skills page.",
         actor.privateChatUrl, consoleUrl("/skills", organizationId)),
     }),
   };
@@ -289,7 +289,7 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
       const result = await decideSkill(actor, draft.id, publish ? { action: "publish", revision: content.revision } : { action: "return", reason: text }, "chat", task => tasks.push(task));
       await Promise.all(tasks);
       if (!result.ok) throw new Error(result.error === "already_decided" ? `Another admin already ${result.submission?.status} it. Nothing changed.` : `${decisionProblem(result.error, "en")} The skill was not ${publish ? "published" : "returned"}.`);
-      return { skill: draft.name, status: result.submission.status, note: `Waka told the person who submitted it.${publish ? " If an \`organization\` memory entry says otherwise than this skill and you have the tool to remove it, point it out and ask whether to delete it." : ""}` };
+      return { skill: draft.name, status: result.submission.status, note: `Setall told the person who submitted it.${publish ? " If an \`organization\` memory entry says otherwise than this skill and you have the tool to remove it, point it out and ask whether to delete it." : ""}` };
     },
   };
 }

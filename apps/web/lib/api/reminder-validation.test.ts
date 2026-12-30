@@ -369,7 +369,7 @@ describe("chat tasks", () => {
 });
 
 describe("run records", () => {
-  it("show each run's status, reason and what Waka sent, only to people who can see the task", async () => {
+  it("show each run's status, reason and what Setall sent, only to people who can see the task", async () => {
     const chat = await db
       .insert(tables.chat)
       .values({

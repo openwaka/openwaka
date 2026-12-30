@@ -451,7 +451,7 @@ test("only the requester can approve a pinned, attributed Slack DM, including a 
   const actor = f.ctx.session.auth.current;
   assert.equal(await draft.request(), "user-approval");
   assert.equal(tool.approval.response({ request: { principal: actor }, response: { principal: actor } }).status, "allowed");
-  assert.equal(draft.prompt(), "Send a Slack DM to Alice?\nRecipient: Alice (@alex)\n_From Member via Waka_\n_From a thread in #partners_\n\n" + text);
+  assert.equal(draft.prompt(), "Send a Slack DM to Alice?\nRecipient: Alice (@alex)\n_From Member via Setall_\n_From a thread in #partners_\n\n" + text);
   await assert.rejects(draft.execute({}, false), /approval/);
   await assert.rejects(draft.execute({ text: "Changed" }), /changed/);
   await assert.rejects(draft.execute({ recipient: "USENDER" }), /changed/);
@@ -467,7 +467,7 @@ test("only the requester can approve a pinned, attributed Slack DM, including a 
   assert.equal(message.channel, "UTARGET");
   assert.equal(message.thread_ts, undefined);
   assert.match(message.blocks, /"type":"table"/);
-  assert.match(message.text, /From Member via Waka/);
+  assert.match(message.text, /From Member via Setall/);
   const connection = await db.query.slackConnection.findFirst({ where: { slackTeamId: f.team } });
   assert.ok(await readWakaSlackPost(connection!.id, "DRESULT", result.ts));
   assert.equal(await readWakaSlackPost(connection!.id, "UTARGET", result.ts), null);
@@ -487,7 +487,7 @@ test("a DM the person asked for is sent without a card, and anything else shows 
   const sent = () => f.all("chat.postMessage").length;
   const asked = proposal(tool, f.ctx, "@alex", "The report is ready");
   assert.equal(await asked.request(), "approved");
-  assert.match(states[0], /\nPerson: @Waka tell <@UTARGET> the report is ready\n/, "the check reads Waka's own mention as Waka");
+  assert.match(states[0], /\nPerson: @Setall tell <@UTARGET> the report is ready\n/, "the check reads Setall's own mention as Setall");
   assert.match(states[0], /Action: send_slack_dm\n[^]*Reaches: 1 colleague\nInput: \{"to":\["Alice \(@alex, <@UTARGET>\)"\],"text":"The report is ready"\}/);
   await assert.rejects(asked.execute({ text: "Changed" }, false), /changed/);
   assert.equal(sent(), 0);
@@ -559,9 +559,9 @@ test("localized previews match attributed delivery and self-DMs omit attribution
   const f = await setup(t);
   const tool = (await f.tools()).send_slack_dm;
   for (const [locale, question, attribution] of [
-    ["zh", "给 Alice 发送 Slack 私信吗？", "_由 Member 通过 Waka 发送_\n_来自 #partners 的话题_"],
-    ["de", "Nachricht an Alice über Slack senden?", "_Von Member über Waka_\n_Aus einem Thread in #partners_"],
-    ["pt-BR", "Enviar uma mensagem direta para Alice no Slack?", "_De Member via Waka_\n_De uma conversa em #partners_"],
+    ["zh", "给 Alice 发送 Slack 私信吗？", "_由 Member 通过 Setall 发送_\n_来自 #partners 的话题_"],
+    ["de", "Nachricht an Alice über Slack senden?", "_Von Member über Setall_\n_Aus einem Thread in #partners_"],
+    ["pt-BR", "Enviar uma mensagem direta para Alice no Slack?", "_De Member via Setall_\n_De uma conversa em #partners_"],
   ]) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.userId));
     const draft = proposal(tool, f.ctx, "UTARGET", "42");
@@ -576,7 +576,7 @@ test("localized previews match attributed delivery and self-DMs omit attribution
   assert.ok(long.prompt().endsWith("📌…") && long.prompt().length < 600);
   const own = proposal(tool, f.ctx, "USENDER", "My notes");
   assert.equal(await own.request(), "user-approval");
-  assert.doesNotMatch(own.prompt(), /via Waka|über Waka|通过 Waka/);
+  assert.doesNotMatch(own.prompt(), /via Setall|über Setall|通过 Setall/);
   await own.execute();
   assert.equal(f.all("chat.postMessage").at(-1)?.markdown_text, "My notes");
 });
@@ -610,16 +610,16 @@ test("a DM asked for in a thread links the channel only for a teammate who can o
   const open = await originFixture(t, "CROOM");
   const dm = open.draft();
   assert.equal(await dm.request(), "user-approval");
-  assert.ok(dm.prompt().endsWith(`_From Member via Waka_\n${link("CROOM")}\n\nUpdate`));
+  assert.ok(dm.prompt().endsWith(`_From Member via Setall_\n${link("CROOM")}\n\nUpdate`));
   await dm.execute();
-  assert.equal(open.all("chat.postMessage")[0].markdown_text, `_From Member via Waka_\n${link("CROOM")}\n\nUpdate`);
+  assert.equal(open.all("chat.postMessage")[0].markdown_text, `_From Member via Setall_\n${link("CROOM")}\n\nUpdate`);
 });
 
 test("a DM asked for in a private channel names it only to its members", async t => {
   const f = await originFixture(t, "CPRIVATE");
   const outside = f.draft();
   assert.equal(await outside.request(), "user-approval");
-  assert.ok(outside.prompt().endsWith("_From Member via Waka_\n_From a channel thread_\n\nUpdate"));
+  assert.ok(outside.prompt().endsWith("_From Member via Setall_\n_From a channel thread_\n\nUpdate"));
   await outside.execute();
   f.room.members.push("UTARGET");
   f.state.rosterReads = 1; // The room itself. Slack does not answer for the recipient.
@@ -666,7 +666,7 @@ test("a DM asked for in a DM names no channel and waits for nothing", async t =>
   const f = await originFixture(t, "DDM");
   const draft = f.draft();
   assert.equal(await draft.request(), "user-approval");
-  assert.ok(draft.prompt().endsWith("_From Member via Waka_\n\nUpdate"));
+  assert.ok(draft.prompt().endsWith("_From Member via Setall_\n\nUpdate"));
   assert.equal("waiting" in await draft.execute(), false);
   assert.deepEqual(await openSlackRelays(f.connection.id, "UTARGET"), []);
 });
@@ -787,7 +787,7 @@ test("one group DM includes the requester, pins all recipients and consumes the 
   const f = await groupFixture(t);
   const two = f.draft(["Alice"]);
   assert.equal(await two.request(), "user-approval");
-  assert.match(two.prompt(), /group DM.*\nRecipients: Alice \(@alex\), member \(@member\)\n_From Member via Waka_\n\nUpdate/);
+  assert.match(two.prompt(), /group DM.*\nRecipients: Alice \(@alex\), member \(@member\)\n_From Member via Setall_\n\nUpdate/);
   assert.deepEqual(f.opens, []);
   await assert.rejects(two.execute({ recipient: ["UTARGET"] }), /changed/);
   assert.equal((await two.execute()).status, "sent");
@@ -796,7 +796,7 @@ test("one group DM includes the requester, pins all recipients and consumes the 
   assert.deepEqual(f.opens, ["UTARGET,USENDER"]);
   assert.equal(f.posts.length, 1);
   assert.equal(f.posts[0].get("channel"), "GGROUP");
-  assert.equal(f.posts[0].get("markdown_text"), "_From Member via Waka_\n\nUpdate");
+  assert.equal(f.posts[0].get("markdown_text"), "_From Member via Setall_\n\nUpdate");
   f.users.set("UOTHER", { ...f.recipient, id: "UOTHER", name: "other", profile: { display_name: "Sam" } });
   const three = f.draft(["USENDER", "Alice", "Sam", "UTARGET"]);
   assert.equal(await three.request(), "user-approval");

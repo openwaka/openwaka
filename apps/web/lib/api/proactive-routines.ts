@@ -9,19 +9,19 @@ import { isOrgAdminRole } from "./org-role";
 const COPY: Record<Locale, Record<RoutineKind, { title: string; description: string }>> = {
   en: {
     heartbeat: { title: "Heartbeat", description: "Looks for stuck work in scheduled team automations, Docs, and Slack and Teams channels, and offers help when it finds some." },
-    workflow_discovery: { title: "Workflow Discovery", description: "Looks for work people repeat by hand and suggests what Waka could take over." },
+    workflow_discovery: { title: "Workflow Discovery", description: "Looks for work people repeat by hand and suggests what Setall could take over." },
   },
   zh: {
     heartbeat: { title: "进展检查", description: "查看按时间运行的团队自动任务、文档，以及 Slack 和 Teams 频道，发现卡住的工作时主动提出帮忙。" },
-    workflow_discovery: { title: "重复工作发现", description: "找出大家反复手动做的工作，建议哪些可以交给 Waka。" },
+    workflow_discovery: { title: "重复工作发现", description: "找出大家反复手动做的工作，建议哪些可以交给 Setall。" },
   },
   "pt-BR": {
     heartbeat: { title: "Heartbeat", description: "Procura trabalho parado nas automações da equipe por horário, nos documentos e nos canais do Slack e do Teams e oferece ajuda quando encontra algo." },
-    workflow_discovery: { title: "Descoberta de rotinas", description: "Procura trabalho que as pessoas repetem à mão e sugere o que a Waka pode assumir." },
+    workflow_discovery: { title: "Descoberta de rotinas", description: "Procura trabalho que as pessoas repetem à mão e sugere o que a Setall pode assumir." },
   },
   de: {
     heartbeat: { title: "Heartbeat", description: "Sucht in geplanten Team-Automatisierungen, Dokumenten sowie Slack- und Teams-Kanälen nach blockierter Arbeit und bietet Hilfe an, wenn etwas feststeckt." },
-    workflow_discovery: { title: "Wiederkehrende Arbeit erkennen", description: "Sucht nach Arbeit, die Personen immer wieder von Hand erledigen, und schlägt vor, was Waka übernehmen kann." },
+    workflow_discovery: { title: "Wiederkehrende Arbeit erkennen", description: "Sucht nach Arbeit, die Personen immer wieder von Hand erledigen, und schlägt vor, was Setall übernehmen kann." },
   },
 };
 

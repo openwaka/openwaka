@@ -55,7 +55,7 @@ describe("published Docs articles", () => {
     );
   });
 
-  it("open with what Waka is and how to start", () => {
+  it("open with what Setall is and how to start", () => {
     assert.deepEqual(publishedArticles().slice(0, 2).map((article) => article.id), ["overview", "getting-started"]);
   });
 
@@ -124,7 +124,7 @@ describe("published Docs articles", () => {
 });
 
 describe("Docs sidebar, cards and search", () => {
-  it("build the sidebar as one open folder per group, articles in Docs order, what Waka is first", () => {
+  it("build the sidebar as one open folder per group, articles in Docs order, what Setall is first", () => {
     const tree = docsPageTree("en");
     assert.deepEqual(
       tree.children.map((node) => [node.type, node.name]),
@@ -132,19 +132,19 @@ describe("Docs sidebar, cards and search", () => {
     );
     const pages = tree.children.flatMap((node) => (node.type === "folder" ? node.children : []));
     assert.deepEqual(pages.map((page) => (page.type === "page" ? page.url : null)), publishedIds().map(docHref));
-    assert.equal(pages[0].name, "What Waka is");
+    assert.equal(pages[0].name, "What Setall is");
     const chinese = docsPageTree("zh").children.flatMap((node) => (node.type === "folder" ? node.children : []));
     assert.deepEqual(chinese.map((page) => (page.type === "page" ? page.url : null)), publishedIds().map((id) => `/zh/docs/${id}`));
     assert.ok(tree.children.every((node) => node.type === "folder" && node.defaultOpen && node.children.length > 0));
   });
 
   it("shorten a summary to its first clause, at most one line", () => {
-    assert.equal(shortSummary("Waka is your team's shared AI coworker. Each member talks to it privately."), "Waka is your team's shared AI coworker");
+    assert.equal(shortSummary("Setall is your team's shared AI coworker. Each member talks to it privately."), "Setall is your team's shared AI coworker");
     assert.equal(shortSummary("From sign-up to your first result: sign in, create a team."), "From sign-up to your first result");
-    const long = shortSummary("Waka looks up current outside information, such as web search, companies, prices, social media and finance, quoting the price.");
+    const long = shortSummary("Setall looks up current outside information, such as web search, companies, prices, social media and finance, quoting the price.");
     assert.ok(long.length <= 91 && long.endsWith("…") && !long.includes(",…"), long);
     for (const article of publishedArticles()) assert.ok(shortSummary(article.summary).length <= 91, article.id);
-    assert.equal(shortSummary("Waka 是你团队共用的 AI 同事。每个成员都可以私下和它聊。"), "Waka 是你团队共用的 AI 同事");
+    assert.equal(shortSummary("Setall 是你团队共用的 AI 同事。每个成员都可以私下和它聊。"), "Setall 是你团队共用的 AI 同事");
     for (const article of localizedArticles("zh")) assert.ok(shortSummary(article.summary).length <= 46, article.id);
   });
 
@@ -180,7 +180,7 @@ describe("Docs sidebar, cards and search", () => {
 describe("llms.txt", () => {
   it("lists every published article under its group with its Markdown address", () => {
     const text = llmsTxt("https://example.test");
-    assert.ok(text.startsWith("# Waka\n\n> "));
+    assert.ok(text.startsWith("# Setall\n\n> "));
     for (const group of docGroups("en")) assert.ok(text.includes(`\n## ${group.title}\n`), group.title);
     for (const article of publishedArticles()) {
       assert.ok(text.includes(`- [${article.title}](https://example.test/docs/${article.id}.md): ${article.summary}\n`), article.id);

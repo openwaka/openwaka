@@ -513,7 +513,7 @@ test("the member's title stays, whatever happens in the conversation or to its t
   assert.equal((await w.detail(ana, job)).body.news?.title, "Chairs");
 });
 
-test("changes of the member and of Waka at the same time do not lose each other", async (t) => {
+test("changes of the member and of Setall at the same time do not lose each other", async (t) => {
   const w = await team(t), ana = await w.join("Ana"), job = await w.job(ana, "Offers"), threadId = webThreadId(ana.memberId, job);
   const task = await w.task(ana, { to: slack("C1") }), read = new Date(Date.now() + 1_000), replied = new Date();
   for (let round = 0; round < 5; round++) {
@@ -531,7 +531,7 @@ test("changes of the member and of Waka at the same time do not lose each other"
   }
 });
 
-test("an archived conversation leaves the list until Waka writes there, and never hides a question", async (t) => {
+test("an archived conversation leaves the list until Setall writes there, and never hides a question", async (t) => {
   const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben");
   const job = await w.job(ana, "Offers"), threadId = webThreadId(ana.memberId, job), other = await w.job(ana, "Other");
   const places = async (id: string) => {
@@ -598,7 +598,7 @@ test("search finds a member's own conversations by title and by what their pages
 
   const { status, body: { items } } = await w.search(ana, "  chairs ");
   assert.equal(status, 200);
-  assert.deepEqual(items.map(({ id, title }) => [id, title]), [[offers, "Office CHAIRS"], ["chat", "Waka"], [sale, "Spring"]], "the latest first");
+  assert.deepEqual(items.map(({ id, title }) => [id, title]), [[offers, "Office CHAIRS"], ["chat", "Setall"], [sale, "Spring"]], "the latest first");
   assert.deepEqual([items[0]!.excerpt, items[1]!.excerpt, items[1]!.at, items[2]!.at], [null, "You asked about chairs in March.", w.minutesAgo(6).toISOString(), w.minutesAgo(8).toISOString()]);
   assert.match(items[2]!.excerpt!, /^….*Before that\. The grey \*\*Chairs\*\* cost 20% less, "today" only\. After.*…$/);
   assert.ok(items[2]!.excerpt!.length < 170);
@@ -636,9 +636,9 @@ test("search leaves out what the page wrote itself and the markup of cards", asy
   await say(ana, undefined, WEB_CHAT_INTRO, { member: true });
   for (const text of ["waka", "session.ask", "<br>", "answers", "intro", "the emails"]) assert.deepEqual(await found(text), [], text);
   assert.deepEqual(await found("send 2"), [["job", "Send 2 emails? - mia@example.test Hello <Mia> - owen@example.test 1. Approve 2. Deny"]]);
-  await say(ana, job, "Waka sent both.", { member: true });
-  await say(ana, job, `Go on?\n\n1. Yes\n2. No\n${promptAnswers("waka", ["yes", "no"])}`);
-  assert.deepEqual(await found("waka"), [["job", "Waka sent both."]], "a newer card does not hide the words before it");
+  await say(ana, job, "Setall sent both.", { member: true });
+  await say(ana, job, `Go on?\n\n1. Yes\n2. No\n${promptAnswers("setall", ["yes", "no"])}`);
+  assert.deepEqual(await found("setall"), [["job", "Setall sent both."]], "a newer card does not hide the words before it");
 
   await say(ana, job, "May I use more credits?", { id: "run-1" });
   assert.equal((await found("more credits")).length, 1);

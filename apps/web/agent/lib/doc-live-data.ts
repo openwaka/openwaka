@@ -82,7 +82,7 @@ export async function resolveDocData(
   if (!input.length) return [];
   const { orgId, userId, memberId } = await requireMember(auth);
   const room = await chatAudience(auth);
-  if (room.personalAccountsOnly) throw new Error("Team accounts are off in this channel. Set up live data in a direct chat with Waka.");
+  if (room.personalAccountsOnly) throw new Error("Team accounts are off in this channel. Set up live data in a direct chat with Setall.");
   if (new Set(input.map(({ name }) => name)).size !== input.length) throw new Error("Give each live data source its own name.");
   return Promise.all(input.map(async ({ name, source, select, refreshMinutes }) => {
     if (!allowAccountField && select.accountField !== undefined) {

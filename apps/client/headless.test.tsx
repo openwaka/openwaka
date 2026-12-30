@@ -12,7 +12,7 @@ const SERVER = "http://localhost:3000";
 const TOKEN = "session.signature";
 const METHODS = `GET ${SERVER}/api/auth/native-app/methods`;
 const CONTEXT = `GET ${SERVER}/api/me/context?user`;
-const hello = (text = "Hi, I'm Waka.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
+const hello = (text = "Hi, I'm Setall.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
 const context = (team?: { id: string; name: string }) =>
   ({ body: { orgId: team?.id ?? null, organizations: team ? [{ ...team, role: "admin" }] : [], user: { name: "Ann Lee", image: null } } satisfies MemberContext });
 
@@ -50,7 +50,7 @@ test("signs in the way the person picks, with the link that answers its own requ
 
   await app.openWithUrl(`waka://signed-in?code=issued&state=${page.searchParams.get("state")}`);
   await chat(app);
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   expect(exchanged.length).toBe(1);
   expect(exchanged[0]!.code).toBe("issued");
   const digest = createHash("sha256").update(exchanged[0]!.verifier).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -73,7 +73,7 @@ test("names the device it signs in on, for the person's list of signed-in device
     await app.press("role:button[Continue with Email]");
     await app.openWithUrl(`waka://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
     await app.waitUntil(() => app.storage().token === TOKEN);
-    expect(agents).toEqual([`Waka (${name})`]);
+    expect(agents).toEqual([`Setall (${name})`]);
   }
 });
 
@@ -118,7 +118,7 @@ test("keeps every button on the screen with larger text, and the title on one li
     const last = app.layout("role:button[Continue with Email]")!;
     expect(last.y + last.height <= size.height).toBe(true);
   }
-  for (const [locale, title] of [["en", "Give your whole team Waka"], ["zh-CN", "让整个团队用上 Waka"], ["pt-BR", "Waka para toda a equipe"], ["de", "Waka für Ihr ganzes Team"]] as const) {
+  for (const [locale, title] of [["en", "Give your whole team Setall"], ["zh-CN", "让整个团队用上 Setall"], ["pt-BR", "Setall para toda a equipe"], ["de", "Setall für Ihr ganzes Team"]] as const) {
     const app = await open("./App.tsx", { width: 375, height: 812, locale, network: offers(...EVERY) });
     expect(app.layout(`text:${title}`)!.height).toBe(32);
   }
@@ -202,7 +202,7 @@ test("signs in with a link that starts the app again, once", async () => {
 
   const app = await open("./App.tsx", { network, urlScheme, storage: closed.storage() });
   await chat(app);
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   expect(exchanged.length).toBe(1);
 
   const { token: _, ...signedOut } = app.storage();
@@ -299,7 +299,7 @@ test("reads the conversation again as soon as the person comes back or the compu
   await app.waitFor("text:While asleep.", { timeout: 2000 });
 });
 
-test("asks Waka once to introduce itself, and not after something else has come to the conversation", async () => {
+test("asks Setall once to introduce itself, and not after something else has come to the conversation", async () => {
   let messages: ChatHistory["messages"] = [];
   let asked = 0;
   const app = await open("./App.tsx", {
@@ -327,7 +327,7 @@ test("asks Waka once to introduce itself, and not after something else has come 
   expect(asked).toBe(1);
 });
 
-test("goes on waiting for what Waka began before the app was opened, past the card it showed", async () => {
+test("goes on waiting for what Setall began before the app was opened, past the card it showed", async () => {
   const card = `Update the price?\n\n1. Approve\n2. Deny\n\n${promptAnswers("ask", ["approve", "deny"])}`;
   const messages: ChatHistory["messages"] = [
     { id: "price", role: "user", parts: [{ type: "text", text: "Lower the price" }] },
@@ -366,7 +366,7 @@ test("keeps a reply on the screen when the person writes again before the server
     network: {
       [`GET ${SERVER}/eve/v1/web*`]: () => ({
         body: {
-          messages: [say("hello", "assistant", "Hi, I'm Waka."), ...sent.flatMap(({ id, text }, at) => [say(id, "user", text), ...(saved ? [say(`reply:${id}:s:t`, "assistant", replies[at]!.join(""))] : [])])],
+          messages: [say("hello", "assistant", "Hi, I'm Setall."), ...sent.flatMap(({ id, text }, at) => [say(id, "user", text), ...(saved ? [say(`reply:${id}:s:t`, "assistant", replies[at]!.join(""))] : [])])],
           pending: saved ? [] : sent.map(({ id }) => id), handled: saved ? sent.map(({ id }) => id) : [],
         } satisfies ChatHistory,
       }),
@@ -518,9 +518,9 @@ test("answers on a job's page what its run asks in another app", async () => {
   } });
   // The run of another job asks in the member's own chat, and its page leads there.
   await app.press("id:job-stock");
-  await app.waitFor("id:run >> text:Answer it in your chat with Waka.");
+  await app.waitFor("id:run >> text:Answer it in your chat with Setall.");
   expect(app.count("role:button[Always for this task]")).toBe(0);
-  await app.press("id:run >> role:button[Ask Waka]");
+  await app.press("id:run >> role:button[Ask Setall]");
   await app.waitFor("id:chat");
   await app.press("role:button[Back]");
   await app.press("role:button[Back]");
@@ -636,7 +636,7 @@ test("asks a team only for what is missing and for what the member can do, and n
 
   // A member cannot invite anyone, but can ask for a tool.
   const member = await home("member", false, []);
-  await member.waitFor("id:setup >> text:Waka needs a tool to work with");
+  await member.waitFor("id:setup >> text:Setall needs a tool to work with");
   await member.press("role:button[Ask a teammate to connect one]");
   await member.waitFor("text:Copied. Send it to a teammate.");
   expect(member.clipboard()).toContain(`${SERVER}/connector`);
@@ -644,7 +644,7 @@ test("asks a team only for what is missing and for what the member can do, and n
 
   // Whoever has not been invited waits below for as long as the card asks for a tool.
   const app = await home("admin", false, ["invited", "new"]);
-  await app.waitFor("id:setup >> text:Waka needs a tool to work with");
+  await app.waitFor("id:setup >> text:Setall needs a tool to work with");
   await app.waitFor("text:Invite 1 more person");
   await app.press("id:setup >> role:button[Close]");
   await app.waitFor("id:setup", { state: "gone" });
@@ -708,7 +708,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
       },
     },
   });
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   await app.paste("id:composer", { text: "Is this right?" });
   // A file manager copies the name of a file along with it.
   await app.paste("id:composer", { text: "nsh.json", uris: [file] });
@@ -723,7 +723,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
   const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null };
-  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false, unread: false };
+  const server = { mine: null as Job[] | null, reply: "Hi, I'm Setall.", ended: false, unread: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform, storage: { token: TOKEN }, clock: {},
@@ -750,7 +750,7 @@ async function watched(platform: "macos" | "windows", permission: "default" | "g
 test("tells the person on a computer what waits for them, but only while they look elsewhere", async () => {
   const { app, server, stock, shown, closed, badges, read } = await watched("macos", "default");
   await app.press("role:button[Turn on notifications]");
-  await app.waitFor("text:Know when Waka needs you", { state: "gone" });
+  await app.waitFor("text:Know when Setall needs you", { state: "gone" });
 
   // The app may open behind other windows when the computer starts. What it finds then is not new.
   await app.setLifecycle("background");
@@ -792,7 +792,7 @@ test("tells the person on a computer what waits for them, but only while they lo
   expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Needs your answer" });
   server.mine = [{ ...stock, state: "failed", at: "2026-12-20T08:04:00Z", task, problem: "channel_not_connected" }];
   await read();
-  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Slack isn't connected to Waka any more. Connect it again in Chat apps." });
+  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Slack isn't connected to Setall any more. Connect it again in Chat apps." });
 
   // Nothing else would come once the server has ended the session.
   server.ended = true;
@@ -806,7 +806,7 @@ test("tells the person on Windows without asking first, and counts on the taskba
   server.mine = [stock];
   await read();
   await app.waitFor("id:job-stock");
-  expect(app.count("text:Know when Waka needs you")).toBe(0);
+  expect(app.count("text:Know when Setall needs you")).toBe(0);
   await app.setLifecycle("background");
   server.mine = [{ ...stock, state: "asks" }];
   server.reply = "Ben answered your email about the delivery of the grey throws.";
@@ -851,7 +851,7 @@ test("sends the first message of a job once when the window becomes narrow and w
     });
     await app.press("role:button[New job]");
     await app.type("id:new-job", "Compare prices");
-    await app.press("role:button[Give Waka a job]");
+    await app.press("role:button[Give Setall a job]");
     await app.waitUntil(() => posted.length > 0);
     for (const width of [700, 1280]) {
       await app.setViewport(width, 800);
@@ -898,7 +898,7 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
     modules: { "nsh/desktop": { titleBar: buttons } },
   });
   const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   expect(top("Tools")).toBeGreaterThanOrEqual(buttons.height);
   await app.press("role:button[Your account]");
   await app.press("text:Docs");
@@ -916,8 +916,8 @@ test("does not ask again about notifications after a no, and says where they can
   const first = await start({ token: TOKEN });
   await first.press("role:button[Not now]");
   const app = await start(first.storage());
-  await app.waitFor("text:Hi, I'm Waka.");
-  expect(app.count("text:Know when Waka needs you")).toBe(0);
+  await app.waitFor("text:Hi, I'm Setall.");
+  expect(app.count("text:Know when Setall needs you")).toBe(0);
   permission = "denied";
   await app.setLifecycle("background");
   await app.setLifecycle("active");

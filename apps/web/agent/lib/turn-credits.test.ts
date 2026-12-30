@@ -429,7 +429,7 @@ test("a held low-credit warning reaches one admin turn, in both web renderings, 
     live = await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: { role: "admin", locale: "zh" } });
     return { role: "admin", locale: "zh" };
   } });
-  assert.equal(live, "你的团队还剩 400 积分。请在 Waka 暂停前到[账单](/billing)充值。");
+  assert.equal(live, "你的团队还剩 400 积分。请在 Setall 暂停前到[账单](/billing)充值。");
   assert.equal(saved, live, "both renderings of the turn show it");
   assert.equal(await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: { role: "admin", locale: "zh" } }), live,
     "and so does a later reload");

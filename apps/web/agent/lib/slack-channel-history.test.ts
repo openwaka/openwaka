@@ -526,7 +526,7 @@ test("rate-limited channel reads fall back to cached live events without bypassi
   });
   assert.ok(fallback);
   assert.match(fallback, /^<slack_channel_context>/);
-  assert.match(fallback, /Slack rate limited full channel history, so only recent messages observed directly by Waka are shown/);
+  assert.match(fallback, /Slack rate limited full channel history, so only recent messages observed directly by Setall are shown/);
   assert.match(fallback, new RegExp(`Robin \\(UROBIN\\) \\[thread: 1 replies, thread_ts=${canvasTs.replace(".", "\\.")}\\]: Shared this canvas: FCANVAS9 \\[files: canvas \\(id=FCANVAS9, application/vnd\\.slack-docs\\)\\]`));
   assert.deepEqual(fallback.match(/<[^>]+>/g), ["<slack_channel_context>", "</slack_channel_context>"]);
 

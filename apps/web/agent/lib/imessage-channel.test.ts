@@ -172,8 +172,8 @@ describe("imessage channel", { concurrency: 1 }, () => {
     const chatId = `chat-${randomUUID()}`;
     const handle = `+1415${(Date.now() + 1).toString().slice(-7)}`;
     const { code } = await startImessageBinding(memberId);
-    await deliver(signed(received(chatId, handle, `Link me to Waka: ${code}`)));
-    assert.match(sent.at(-1)!.body.message?.parts?.[0]?.value ?? "", /^Link this number to Waka for Corner Shop\? Reply YES/);
+    await deliver(signed(received(chatId, handle, `Link me to Setall: ${code}`)));
+    assert.match(sent.at(-1)!.body.message?.parts?.[0]?.value ?? "", /^Link this number to Setall for Corner Shop\? Reply YES/);
     assert.equal(await imessageMemberOf(handle), null);
     await deliver(signed(received(chatId, handle, "YES")));
     assert.equal(sent.at(-1)!.body.message?.parts?.[0]?.value, linkedWelcome.en("Corner Shop"));
@@ -248,7 +248,7 @@ describe("imessage channel", { concurrency: 1 }, () => {
     assert.match(content, /Uncertain speaker.*answer questions.*confirm.*approvals/i);
   });
 
-  it("gives Waka a file the member sends, downloaded from Linq when the turn needs it", async () => {
+  it("gives Setall a file the member sends, downloaded from Linq when the turn needs it", async () => {
     const chatId = `chat-${randomUUID()}`;
     const handle = newHandle();
     await link(chatId, handle);

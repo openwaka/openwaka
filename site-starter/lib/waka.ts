@@ -22,10 +22,10 @@ export async function notifyWaka(event: { type: string; summary: string; link?: 
       method: "POST", body, signal: AbortSignal.timeout(8000),
       headers: { "content-type": "application/json", "x-waka-event-id": crypto.randomUUID(), "x-waka-signature": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") },
     });
-    if (!response.ok) console.error("Waka event failed", response.status);
+    if (!response.ok) console.error("Setall event failed", response.status);
     return response.ok;
   } catch (error) {
-    console.error("Waka event failed", error instanceof Error ? error.name : "unknown");
+    console.error("Setall event failed", error instanceof Error ? error.name : "unknown");
     return false;
   }
 }

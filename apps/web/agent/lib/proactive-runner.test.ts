@@ -100,17 +100,17 @@ test("a check-in answers in a thread it has read to the end, and writes in a cha
   assert.equal(await run([post()]), "silent", "a second post in the same thread counts for its day");
 });
 
-test("a check-in stays out of a thread where someone paused Waka", async t => {
+test("a check-in stays out of a thread where someone paused Setall", async t => {
   const team = await proactiveTeam(t), { slack, orgId } = team, channel = slack.rooms.room;
   const ask = team.say("alice", "Which name?", { ageMs: 60_000 });
   assert.ok(await muteSlackThread(team.connection.id, channel, ask.ts, slack.ts(30_000)));
   team.steps.push([{ tool: "read_channel", input: { channel, threadTs: ask.ts } }], [{ tool: "post_to_channel", input: { channel, threadTs: ask.ts, text: "Found it." } }], quiet);
   assert.equal((await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
   assert.equal(team.posts().length, 0);
-  assert.match(team.prompts.at(-1)!.prompt, /Someone paused Waka in that thread/);
+  assert.match(team.prompts.at(-1)!.prompt, /Someone paused Setall in that thread/);
 });
 
-test("an address that only Waka wrote earlier does not open", async t => {
+test("an address that only Setall wrote earlier does not open", async t => {
   const team = await proactiveTeam(t), { slack, orgId } = team;
   const opened: string[] = [];
   t.mock.property(webNetwork, "pages", { kind: "custom", fetch: async ({ urls: [url] }) => {
@@ -224,14 +224,14 @@ test("discovery messages at most five people it read, once each, and one channel
   assert.equal(await db.$count(tables.reminder, eq(tables.reminder.organizationId, team.orgId)), 0);
 });
 
-test("whoever asked Waka to stop gets no idea and no check-in in a DM", async t => {
+test("whoever asked Setall to stop gets no idea and no check-in in a DM", async t => {
   const team = await proactiveTeam(t), { orgId, slack } = team;
   team.say("alice", "Weekly update again", { ageMs: 60_000 });
   for (const person of [slack.users.alice, slack.users.bob]) await stopSlackMessages(team.connection, person, true);
   team.steps.push([{ tool: "read_channel", input: { channel: slack.rooms.room } }],
     [{ tool: "message_teammate", input: { userId: slack.users.alice, text: "Shall I prepare your weekly update?" } }], quiet);
   assert.equal((await runRoutineTurn("workflow_discovery", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
-  assert.match(team.prompts.at(-1)!.prompt, /asked Waka not to write to them/);
+  assert.match(team.prompts.at(-1)!.prompt, /asked Setall not to write to them/);
   team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed." } }], quiet);
   assert.equal((await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
   assert.equal(team.posts().length, 0);
@@ -372,7 +372,7 @@ test("a check with nothing to read ends before the model call, and only then", a
 
   for (const [id, room] of joined) slack.channels.set(id, room);
   team.steps.push(quiet);
-  assert.equal((await run("workflow_discovery")).outcome, "silent", "the check after Waka joins a channel runs as usual");
+  assert.equal((await run("workflow_discovery")).outcome, "silent", "the check after Setall joins a channel runs as usual");
   leaveOpenChannels(slack);
 
   const task = (visibility: string) => db.insert(tables.reminder).values({ organizationId: orgId, createdByUserId: team.adminId, title: "Weekly numbers",

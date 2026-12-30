@@ -110,7 +110,7 @@ test("Teams verifies the sender and audience before matching or creating a membe
   await command(alice, true, sent + 1);
   await follow(admin);
   assert.equal(messages.length, beforeCommands);
-  assert.deepEqual(notices.splice(0), ["此频道已关闭免提及追问。", "只有 Waka 团队管理员可以更改追问设置。"]);
+  assert.deepEqual(notices.splice(0), ["此频道已关闭免提及追问。", "只有 Setall 团队管理员可以更改追问设置。"]);
   const event = await events.next();
   assert.equal(event.event, "waka_channel_policy_changed");
   assert.deepEqual(ownProperties(event), { product: "waka", source: "agent", org_id: org,

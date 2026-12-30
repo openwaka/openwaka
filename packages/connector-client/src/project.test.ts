@@ -33,7 +33,7 @@ describe("OomolProjectClient", () => {
       assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${TEAM_KEY}`);
       const body = JSON.parse(String(init?.body));
       assert.deepEqual(body, {
-        service: "attio", slug: "waka-app-unique", displayName: "Waka attio", authType: "oauth2",
+        service: "attio", slug: "waka-app-unique", displayName: "Setall attio", authType: "oauth2",
         oauth: { clientConfigSource: "custom", clientId: "client-a", clientSecret: "secret-a", redirectUri: "https://waka.example/api/connector-oauth/callback", scopes: ["record_permission:read"] },
       });
       return json(200, { success: true, data: { ...body, id: "pc_custom" } });

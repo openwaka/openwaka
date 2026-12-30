@@ -32,7 +32,7 @@ async function request(chat: Chat, operation: string, body: object, signal: Abor
   if (code === "missing_scope") throw await missingScope(chat.connection.botToken);
   if (code === "ratelimited") throw new Error("Slack is limiting requests. Try again in a minute.");
   if (operation === "files.info") throw new Error(UNAVAILABLE);
-  if (code.startsWith("free_team")) throw new Error("This Slack plan does not allow standalone canvases. Offer a Waka Doc instead.");
+  if (code.startsWith("free_team")) throw new Error("This Slack plan does not allow standalone canvases. Offer a Setall Doc instead.");
   if (code === "canvas_editing_locked") throw new Error("Editing is locked. Ask a canvas owner to unlock it.");
   if (code.startsWith("restricted_action") || code === "not_allowed_by_team") throw new Error("Slack workspace policy blocks this action.");
   if (writing && typeof response.detail === "string" && response.detail) {

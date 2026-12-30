@@ -647,7 +647,7 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.match(String((await credentials(entered)).body.location), /state=expired/, "the link works once");
   });
 
-  it("saves other entered values, for the team only after a Waka sign-in", async () => {
+  it("saves other entered values, for the team only after a Setall sign-in", async () => {
     const token = sealConnectLink(link({ service: "notification_app", chooseScope: true, callbackUrl: `${CALLBACK}/custom` }));
     const entered = { token, method: "custom", label: "Alerts", scope: "team", values: { appId: "app-1", appSecret: "secret-app" } };
     assert.equal((await credentials(entered, { origin: "https://evil.example" })).status, 403);

@@ -40,7 +40,7 @@ test("instructions change as an admin asked, with what they replaced, and a card
   ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f);
   const { workspace_instructions: read, update_workspace_instructions: update } = await tools(ctx);
   const { say, model, states } = scriptedDecisions(t, f.userId);
-  say("Tell Waka to always answer in metric units");
+  say("Tell Setall to always answer in metric units");
   await contextStorage.run(new ContextContainer(), async () => {
     const card = approvalCard(update, { workspaceInstructions: "Use metric units." }, ctx);
     assert.equal(await card.request(), "approved");

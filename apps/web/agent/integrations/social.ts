@@ -468,7 +468,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           const direct = (await chatAudience(auth)).audience === "direct";
           // An internal Slack room shows only the button. Its link opens for the admin who asked.
           if (!direct && !await liveInternalSlackChat(auth).catch(() => null)) {
-            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the account." };
+            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Setall directly (web chat or a direct message) to connect the account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
           const target = {

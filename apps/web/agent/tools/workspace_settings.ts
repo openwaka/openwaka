@@ -57,13 +57,13 @@ const REVERSIBLE = new Set<Action>(["update_org", "toggle_managed_skill", "toggl
 const inputSchema = z.object({
   action: z.enum(Object.keys(FIELDS) as [Action, ...Action[]]),
   name: z.string().optional().describe("update_org: new team name."),
-  wakaName: z.string().nullable().optional().describe("update_org: what Waka calls itself. Null restores the default."),
+  wakaName: z.string().nullable().optional().describe("update_org: what Setall calls itself. Null restores the default."),
   logo: z.string().nullable().optional().describe("update_org: workspace path of the team picture. First make a 128x128 PNG, JPEG or WebP copy in the sandbox. Null removes it."),
   locale: z.enum(LOCALES).nullable().optional().describe("update_org: reply language. Null answers in the language of each message."),
   timeZone: z.string().nullable().optional().describe("update_org: IANA name."),
   defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
-  coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
-  cloudBrowserEnabled: z.boolean().optional().describe("update_org: whether Waka may use websites in a cloud browser, which takes more credits. Only when get_settings shows it."),
+  coverOutOfOffice: z.boolean().optional().describe("update_org: whether Setall answers factual questions in Slack for teammates who are away."),
+  cloudBrowserEnabled: z.boolean().optional().describe("update_org: whether Setall may use websites in a cloud browser, which takes more credits. Only when get_settings shows it."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),
   skill: z.string().optional().describe("toggle_managed_skill, toggle_team_skill: exact name from get_settings."),
@@ -76,7 +76,7 @@ const inputSchema = z.object({
   emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member. resend_invitations, revoke_invitations: invited addresses. set_teams_access: the people to change."),
   channel: z.string().optional().describe("set_teams_channel_model: channel name."),
   teamsTeam: z.string().optional().describe("set_teams_channel_model: the channel's Teams team, when several have that channel."),
-  teamsAccess: z.enum(["allow", "block"]).nullable().optional().describe("set_teams_access: once anyone is allowed, only allowed people and admins can use Waka in Teams. Neither list affects admins. Null removes them from both lists."),
+  teamsAccess: z.enum(["allow", "block"]).nullable().optional().describe("set_teams_access: once anyone is allowed, only allowed people and admins can use Setall in Teams. Neither list affects admins. Null removes them from both lists."),
   path: z.string().optional().describe("install_team_skill, submit_team_skill: folder of the unpacked skill in the session workspace, with SKILL.md at its top."),
   submission: z.string().optional().describe("list_skill_submissions, review_skill_submission: an ID from list_skill_submissions. Listing with it returns that draft in full."),
   decision: z.enum(["publish", "return"]).optional().describe("review_skill_submission."),
@@ -198,7 +198,7 @@ async function picture(path: string, ctx: PlanContext) {
 
 const INVALID_PROFILE: Record<string, string> = {
   team_name_invalid: `The team name must be 1–${TEAM_NAME_MAX} characters.`,
-  waka_name_invalid: `Waka's name must be at most ${WAKA_NAME_MAX} characters.`,
+  waka_name_invalid: `Setall's name must be at most ${WAKA_NAME_MAX} characters.`,
   logo_invalid: `The team picture must be a PNG, JPEG or WebP file of at most ${Math.floor(TEAM_LOGO_MAX_CHARS / 4 * 3 / 1000) - 1} KB. Make a 128x128 copy in the sandbox and pass its path.`,
   time_zone_invalid: "The time zone must be an IANA name such as Europe/Berlin.",
 };
@@ -551,7 +551,7 @@ const pinned = (input: Input, change: Change) => JSON.stringify([input.action, .
 
 export const workspaceSettings = defineTool({
   description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
-    "Admins: install_team_skill (preview and approve an unpacked outside skill before installing it for the team, including replacements; always shows a card), update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
+    "Admins: install_team_skill (preview and approve an unpacked outside skill before installing it for the team, including replacements; always shows a card), update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Setall's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
     "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
@@ -567,12 +567,12 @@ export const workspaceSettings = defineTool({
     const locale = input.language ?? await memberLocale(actor.userId);
     const channel = session.auth.current!.authenticator;
     const check = REVERSIBLE.has(input.action) && !change.asks ? {
-      action: "workspace_settings." + input.action, locale, reaches: "only the team's own settings in Waka",
+      action: "workspace_settings." + input.action, locale, reaches: "only the team's own settings in Setall",
       people: change.people,
       description: input.action === "submit_team_skill" ? "Sends a skill this person has in the chat to the team's admins, who decide whether to publish it."
         : input.action === "review_skill_submission" ? "Returns a submitted skill to the colleague who wrote it, with the reason. They can submit it again."
-        : input.action === "invite_members" ? "Invites these colleagues to the team in Waka as members. An admin can withdraw an invitation or remove a member."
-        : "Changes the team's settings in Waka. An admin can change them back.",
+        : input.action === "invite_members" ? "Invites these colleagues to the team in Setall as members. An admin can withdraw an invitation or remove a member."
+        : "Changes the team's settings in Setall. An admin can change them back.",
       input: { change: settingsTitle(change.heading, "en"), details: change.lines(SETTINGS_LABELS.en, "en", channel) },
     } : undefined;
     return { actor, pin: pinned(input, change), check, prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, channel), locale, channel) };

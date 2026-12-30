@@ -21,7 +21,7 @@ export type HomePlace = "chat" | "team" | "invite" | "tools";
 /** The team this session works in, and the way to its people. With several teams a press offers the others first. */
 function TeamPill(props: { onOpen: () => void }) {
   const teams = () => me()?.organizations ?? [];
-  const name = () => myTeam()?.name ?? "Waka";
+  const name = () => myTeam()?.name ?? "Setall";
   const move = (id: string) => {
     if (id === me()?.orgId) return;
     switchTeam(id).catch(() => AlertDialog.show({ title: t("common.save_failed"), actions: [{ id: "close", label: t("common.close"), role: "cancel" }] }));

@@ -31,7 +31,7 @@ const inputSchema = z.object({
   replace: z.string().regex(/^[a-f0-9]{16}$/).optional().describe("Only for remember_context. For an explicit change copy the old line's bracketed reference without brackets. Never pass its text."),
   preference: z.string().trim().min(1).max(1000).optional().describe("Only for remember_context. One new lasting preference from the current sender."),
   name: z.string().trim().min(1).max(100).optional().describe("Display name."),
-  picture: z.string().min(1).nullable().optional().describe("update only: workspace path of the requester's PNG, JPEG, WebP or GIF picture (up to 10 MB). Center-cropped to a small square, visible to teammates in Waka. Null removes it. Does not change their chat app picture."),
+  picture: z.string().min(1).nullable().optional().describe("update only: workspace path of the requester's PNG, JPEG, WebP or GIF picture (up to 10 MB). Center-cropped to a small square, visible to teammates in Setall. Null removes it. Does not change their chat app picture."),
   locale: z.enum(LOCALES).optional().describe("Language of the web console, emails and approval cards."),
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
   defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
@@ -84,7 +84,7 @@ async function current(auth: MemberAuth) {
     account(actor.userId), readModelSettings(actor), signedInWebsites(auth),
     actor.sharedRoom ? null : emailTeamSettings(actor.userId),
   ]);
-  if (!user || !models) throw new Error("This member has no Waka console account, so personal settings do not apply. Their name comes from the chat app.");
+  if (!user || !models) throw new Error("This member has no Setall console account, so personal settings do not apply. Their name comes from the chat app.");
   const { name, locale, timeZone } = user;
   const { multiModelEnabled, personalDefaultModel, workspaceDefaultModel, deployment } = models;
   return { actor, settings: {
@@ -102,8 +102,8 @@ async function current(auth: MemberAuth) {
 
 export const userSettings = defineTool({
   description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, department in this team and default email team (when several of their teams have email). Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context for the sender's own lasting preferences. Use replace when changing one. "
-    + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser. "
-    + "In a one-to-one chat, get also lists the devices they are signed in to Waka on. sign_out_device signs out one of them, such as a lost phone, and sign_out_other_devices all but the one they use now.",
+    + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Setall's browser. "
+    + "In a one-to-one chat, get also lists the devices they are signed in to Setall on. sign_out_device signs out one of them, such as a lost phone, and sign_out_other_devices all but the one they use now.",
   inputSchema,
   availableInSubagents: false,
   async execute(value, ctx) {
@@ -118,12 +118,12 @@ export const userSettings = defineTool({
       const actor = await settingsActor(ctx.session.auth);
       const found = (await signedInWebsites(ctx.session.auth))?.find(({ site }) => site === website.toLowerCase());
       if (!found || !await removeBrowserSignIn(actor, found.id)) {
-        throw new Error("Waka is not signed in to that website for them. In their one-to-one chat, get lists the websites it is.");
+        throw new Error("Setall is not signed in to that website for them. In their one-to-one chat, get lists the websites it is.");
       }
       captureProductEvent("waka_browser_sign_in_changed", {
         orgId: actor.organizationId, userId: actor.userId, source: "agent", key: ctx.session.id + ":" + ctx.callId,
       }, { action: "removed" });
-      return { removed: found.site, note: "Waka's copy is deleted. To end the session at the website too, they sign out there." };
+      return { removed: found.site, note: "Setall's copy is deleted. To end the session at the website too, they sign out there." };
     }
     if (website !== undefined) throw new Error("Use remove_signed_in_website to remove a website.");
     if (action === "sign_out_device" || action === "sign_out_other_devices") {
@@ -150,7 +150,7 @@ export const userSettings = defineTool({
       if (ctx.session.auth.current?.attributes.webAudience) throw new Error("Save private notes in a one-to-one chat.");
       if (!preference || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one preference to remember.");
       const actor = await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth));
-      if (!actor || !await account(actor.userId)) throw new Error("Personal context requires a verified internal chat and a Waka account.");
+      if (!actor || !await account(actor.userId)) throw new Error("Personal context requires a verified internal chat and a Setall account.");
       if (await rememberPreference(actor, workspaceBlobStore(), preference, replace)) {
         captureProductEvent("waka_skill_state_changed", {
           orgId: actor.organizationId, userId: actor.userId, source: "agent", key: ctx.session.id + ":" + ctx.callId,

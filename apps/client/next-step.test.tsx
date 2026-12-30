@@ -25,7 +25,7 @@ const job = (id: string, title: string): Job => ({ id, title, service: null, sta
  */
 async function start(device: Options, { reply = "A, B and C are open.", network = {} as Network | ((server: { talks: Record<string, ChatHistory["messages"]>; sent: Map<string, string> }) => Network) } = {}) {
   const talks: Record<string, ChatHistory["messages"]> = {
-    chat: [say("hello", "assistant", "Hi, I'm Waka.")], stock: [say("stock", "assistant", "Shelf 4 is empty.")], prices: [say("prices", "assistant", "Mia raised two prices.")],
+    chat: [say("hello", "assistant", "Hi, I'm Setall.")], stock: [say("stock", "assistant", "Shelf 4 is empty.")], prices: [say("prices", "assistant", "Mia raised two prices.")],
   };
   const server = {
     talks, reply,
@@ -68,7 +68,7 @@ async function start(device: Options, { reply = "A, B and C are open.", network 
   });
   await app.waitFor("id:job-stock");
   if (!app.count("id:composer")) await app.press("id:ask");
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   return {
     app, server,
     /** Sends words and reads the reply. */
@@ -141,7 +141,7 @@ test("leaves the keys to an open panel", async () => {
   await suggest();
   await app.keyboard.press("tab");
   await app.keyboard.press("escape");
-  await app.waitFor("text:What should Waka do?", { state: "gone" });
+  await app.waitFor("text:What should Setall do?", { state: "gone" });
   expect(app.value("id:composer")).toBe("");
   expect(app.shows(SHOWN)).toBe(true);
 });
@@ -243,7 +243,7 @@ test("keeps the suggestions of two conversations apart, and asks once for each r
     await later();
     expect(app.count("id:next-step")).toBe(0);
     await go("id:ask");
-    await app.waitFor("text:Hi, I'm Waka.");
+    await app.waitFor("text:Hi, I'm Setall.");
     expect(app.count("id:next-step")).toBe(0);
     expect([server.used, server.heard]).toEqual([[], []]);
 

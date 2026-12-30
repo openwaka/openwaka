@@ -66,7 +66,7 @@ export async function emailSenderFromEnv(env: Env = process.env, fetchImpl: type
   if (!key) return null;
   const domain = env.RESEND_EMAIL_DOMAIN?.trim() || await verifiedDomain(key, fetchImpl);
   if (!domain) return null;
-  const from = `Waka <noreply@${domain}>`;
+  const from = `Setall <noreply@${domain}>`;
   return async (message) => {
     const response = await fetchImpl(RESEND_ENDPOINT, {
       method: "POST",

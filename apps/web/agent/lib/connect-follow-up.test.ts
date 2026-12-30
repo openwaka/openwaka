@@ -102,7 +102,7 @@ test("a sign-in that finishes after the person wrote something else is reported 
   const [message] = f.sent;
   assert.equal(message?.kind, "send");
   assert.equal(message.session, f.session.id);
-  assert.match(message.text, /^Note from Waka, not written by the person: Gmail is connected now\./);
+  assert.match(message.text, /^Note from Setall, not written by the person: Gmail is connected now\./);
   assert.match(message.text, /ask with ask_question whether to go on/);
   assert.match(message.text, /Do nothing else for it until they answer/);
   // Its own message: the clicked card, the continued run, the picked model and the message of the turn that asked are not repeated.

@@ -81,7 +81,7 @@ function createBridge(settings: WhatsappSettings) {
     sendTemplate: whatsapp.sendTemplate.bind(whatsapp),
   };
   const bridge = chatSdkChannel({
-    userName: "Waka",
+    userName: "Setall",
     adapters: { whatsapp },
     state,
     // Deliver consecutive messages immediately so Eve can steer the running turn.
@@ -272,7 +272,7 @@ export async function deliverWhatsappFile(threadId: string, file: FileUpload, id
 type WhatsappChannel = ReturnType<typeof createBridge>["channel"];
 type ChannelState = WhatsappChannel["routes"][number] extends import("eve/channels").RouteDefinition<infer State> ? State : never;
 const template = chatSdkChannel({
-  userName: "Waka",
+  userName: "Setall",
   adapters: {},
   state: createPostgresState({ client: db.$client, autoCreateSchema: false }),
   turnPolicy: "steer",

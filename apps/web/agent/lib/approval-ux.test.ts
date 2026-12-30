@@ -370,7 +370,7 @@ describe("usage-limit continuation", () => {
   const interactionId = "session:1:limit:usage:0";
 
   for (const [locale, start, approve, stop, approved, stopped, resume] of [
-    ["en", "Waka paused", "Approve", "Stop", "Approved", "Stopped", "continue"],
+    ["en", "Setall paused", "Approve", "Stop", "Approved", "Stopped", "continue"],
     ["zh", "当前会话", "批准", "停止", "已批准", "已停止", "继续"],
     ["pt-BR", "Esta conversa", "Aprovar", "Parar", "Aprovado", "Parado", "continuar"],
     ["de", "Diese Unterhaltung", "Freigeben", "Stoppen", "Freigegeben", "Gestoppt", "fortfahren"],
@@ -814,7 +814,7 @@ describe("approval-ux channel card rendering", () => {
     const card = buildLocalizedTelegramApproval(
       state,
       "int_tg_1",
-      { prompt: "断开 Gmail 连接「tom's Gmail」（个人）？\n确认后将撤销 Waka 对该账号的访问授权。", options: STD_OPTIONS },
+      { prompt: "断开 Gmail 连接「tom's Gmail」（个人）？\n确认后将撤销 Setall 对该账号的访问授权。", options: STD_OPTIONS },
       "zh",
     );
 
@@ -838,7 +838,7 @@ describe("approval-ux channel card rendering", () => {
   });
 
   it("renders Slack DM previews as mrkdwn before and after approval without pinging recipients", () => {
-    const prompt = "Send a Slack DM to Alice?\nRecipient: Alice (@alex)\n_From Kim via Waka_\n\n" +
+    const prompt = "Send a Slack DM to Alice?\nRecipient: Alice (@alex)\n_From Kim via Setall_\n\n" +
       "**Weekly sales**\n- [Report](https://example.test/sales)\n- Done <!here> <@U123456789>";
     const parts = { controls: { text: "Approve", blocks: [
       { type: "container", child_blocks: [{ type: "rich_text" }, { type: "actions", elements: [] }] },
@@ -849,7 +849,7 @@ describe("approval-ux channel card rendering", () => {
       } }, parts);
       const blocks = JSON.stringify(controls.blocks);
       assert.match(blocks, /"type":"mrkdwn"/);
-      assert.ok(blocks.includes("Recipient: Alice (@alex)") && blocks.includes("_From Kim via Waka_"));
+      assert.ok(blocks.includes("Recipient: Alice (@alex)") && blocks.includes("_From Kim via Setall_"));
       assert.ok(blocks.includes("*Weekly sales*") && blocks.includes("• <https://example.test/sales|Report>"));
       assert.doesNotMatch(blocks, /\*\*|<!here>|<@U123456789>|<@alex>/);
     }
@@ -1142,7 +1142,7 @@ describe("approval-ux channel card rendering", () => {
     }] } }, "en");
     const text = JSON.stringify(card.controls.blocks);
     for (const line of actions.slice(0, 3)) assert.ok(text.includes(line), line);
-    assert.match(text, /Waka fills in on each run: Message/);
+    assert.match(text, /Setall fills in on each run: Message/);
     assert.doesNotMatch(text, /"mrkdwn"[^}]*Report <!channel>/);
   });
 

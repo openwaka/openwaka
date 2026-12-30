@@ -32,7 +32,7 @@ const message: TelegramMessage = {
 
 test("an unlinked private Telegram sender gets a console link", async () => {
   assert.deepEqual(await telegramIntake(message, { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" }), {
-    reply: "To chat with Waka, link your Telegram account from Chat apps first.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dtelegram",
+    reply: "To chat with Setall, link your Telegram account from Chat apps first.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dtelegram",
   });
 });
 
@@ -41,7 +41,7 @@ test("Telegram ignores groups and bot senders before resolving bindings", async 
   assert.equal(await telegramIntake({ ...message, from: { id: message.chat.id, isBot: true } }), null);
 });
 
-test("someone who mentions Waka in a Telegram group learns once a day that it works in private chats", async (t) => {
+test("someone who mentions Setall in a Telegram group learns once a day that it works in private chats", async (t) => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: randomUUID() });
   const original = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) =>
@@ -60,7 +60,7 @@ test("someone who mentions Waka in a Telegram group learns once a day that it wo
 
 test("a wrong Telegram link code comes with the page that makes a new one", async () => {
   assert.deepEqual(await telegramIntake({ ...message, text: "/start wrong" }, { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" }), {
-    reply: "This link code is wrong or expired. Get a new one in Waka.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dtelegram",
+    reply: "This link code is wrong or expired. Get a new one in Setall.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dtelegram",
   });
 });
 
@@ -86,7 +86,7 @@ test("Telegram confirms the destination before moving the link and resuming the 
   const connected = await events.next();
   assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", first]);
   assert.deepEqual(ownProperties(connected), { source: "agent", product: "waka", org_id: first, channel: "telegram" });
-  assert.deepEqual(await start(second), { reply: "Verify your email in Waka before linking Telegram." });
+  assert.deepEqual(await start(second), { reply: "Verify your email in Setall before linking Telegram." });
   await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, second));
   const { code, expiresAt } = await startTelegramBinding(second);
   const deliveries: unknown[] = [];
@@ -133,11 +133,11 @@ test("Telegram confirms the destination before moving the link and resuming the 
 
 test("Telegram answers an unlinked sender in their Telegram app's language", async () => {
   assert.deepEqual(await telegramIntake({ ...message, from: { ...message.from!, languageCode: "zh-hans" } }, { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" }), {
-    reply: "要和 Waka 对话，请先在「聊天应用」里关联你的 Telegram。\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dtelegram",
+    reply: "要和 Setall 对话，请先在「聊天应用」里关联你的 Telegram。\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dtelegram",
   });
 });
 
-test("the welcome after linking speaks the language Waka uses with the member", async (t) => {
+test("the welcome after linking speaks the language Setall uses with the member", async (t) => {
   const id = randomUUID();
   const sender = randomUUID();
   await db.insert(tables.user).values({ id, name: "Lin", email: id + "@example.com", emailVerified: true, locale: "de" });
@@ -154,17 +154,17 @@ test("the welcome after linking speaks the language Waka uses with the member", 
   assert.ok(lost && "reply" in lost && lost.reply.startsWith(linkedWelcome.de("Acme Ops") + "\nIhre letzte Nachricht"));
   // The account language wins over the Telegram app's language.
   assert.deepEqual(await send("/start " + (await startTelegramBinding(id)).code), { reply: linkedWelcome.de("Acme Ops"), welcome: { orgId: id, userId: id } });
-  assert.ok(linkedWelcome.de("Acme Ops").startsWith("Mit Waka im Team Acme Ops verknüpft."));
+  assert.ok(linkedWelcome.de("Acme Ops").startsWith("Mit Setall im Team Acme Ops verknüpft."));
   // A team reply language wins over the account language, as in conversations.
   await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, id));
-  assert.deepEqual(await send("/start"), { reply: "你的 Waka 账号已关联，现在可以在这里对话了。" });
+  assert.deepEqual(await send("/start"), { reply: "你的 Setall 账号已关联，现在可以在这里对话了。" });
 });
 
-test("the welcome after linking offers a sign-in link only where Waka can send one", async () => {
+test("the welcome after linking offers a sign-in link only where Setall can send one", async () => {
   const keys = { OOMOL_PERSONAL_API_KEY: "test-key", OOMOL_PROJECT_API_KEY: "test-key", OOMOL_PROJECT_ID: "project" };
   const lines = {
-    en: ["say “connect Gmail”", "Connect your team's tools in Waka"], zh: ["直接说「连接 Gmail」", "在 Waka 里连上团队的工具后"],
-    "pt-BR": ["diga “conectar Gmail”", "Conecte as ferramentas da equipe na Waka"], de: ["schreiben Sie „Gmail verbinden“", "Verbinden Sie in Waka die Tools Ihres Teams"],
+    en: ["say “connect Gmail”", "Connect your team's tools in Setall"], zh: ["直接说「连接 Gmail」", "在 Setall 里连上团队的工具后"],
+    "pt-BR": ["diga “conectar Gmail”", "Conecte as ferramentas da equipe na Setall"], de: ["schreiben Sie „Gmail verbinden“", "Verbinden Sie in Setall die Tools Ihres Teams"],
   };
   for (const [missing, offered] of [[undefined, true], ["OOMOL_PERSONAL_API_KEY", false], ["OOMOL_PROJECT_API_KEY", false], ["OOMOL_PROJECT_ID", false]] as const) {
     const env = { NODE_ENV: "test", ...keys, ...(missing && { [missing]: "" }) } as NodeJS.ProcessEnv;
@@ -210,5 +210,5 @@ test("the Telegram welcome after linking lists active connected tools and MCP se
   );
   assert.ok(result && "reply" in result);
   assert.match(result.reply, /已连接可直接使用：Meta Ads \(主广告账户\)、BI MCP/);
-  assert.doesNotMatch(result.reply, /在 Waka 里连上团队的工具后/);
+  assert.doesNotMatch(result.reply, /在 Setall 里连上团队的工具后/);
 });

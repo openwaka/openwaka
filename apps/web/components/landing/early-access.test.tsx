@@ -176,7 +176,7 @@ test("all translations explain eligibility, and credit counts use the configured
 });
 
 test("positional early-access replacements still address the intended English questions and feature", () => {
-  assert.equal(en.Landing.faq.items[0].q, "How do we get started with Waka?");
+  assert.equal(en.Landing.faq.items[0].q, "How do we get started with Setall?");
   assert.equal(en.Product.overview.faq[5].q, "What does it cost?");
   assert.equal(en.Pricing.faq.items[2].q, "Do I pay per team member?");
   assert.equal(en.Pricing.plans.free.features[0], "For the first team you create: {freeSteps}. They never expire.");

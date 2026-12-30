@@ -234,7 +234,7 @@ export async function listPages<T>(
     if (typeof next !== "string" || !next || next === cursor) return items;
     cursor = next;
   }
-  throw new AisaApiError("too_many_pages", `${service} returned more pages than Waka reads.`, "failed");
+  throw new AisaApiError("too_many_pages", `${service} returned more pages than Setall reads.`, "failed");
 }
 
 function profileName(orgId: string) {
@@ -291,7 +291,7 @@ async function resolveProfile(config: AisaApiConfig, orgId: string, signal: Abor
         try {
           const { body } = await aisaApiRequest(config, {
             service: "AIsa", method: "POST", path: "/apis/v1/social/profiles", change: true, orgId, signal,
-            body: { name, description: "Ad connections and social accounts of one Waka team. Managed by Waka." },
+            body: { name, description: "Ad connections and social accounts of one Setall team. Managed by Setall." },
           });
           created = parseProfile(body);
         } catch (error) {

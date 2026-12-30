@@ -19,7 +19,7 @@ import type { MemberAuth } from "./tool-support";
 
 /** What the agent learns when nothing was sent, or nobody knows. */
 const NOT_SENT = {
-  chat: "Nothing was sent. This needs a verified member in their own Slack DM with Waka.",
+  chat: "Nothing was sent. This needs a verified member in their own Slack DM with Setall.",
   closed: "This question is closed: it expired, was already handled, or its delivery is unknown. Nothing was sent now.",
   unanswered: "A check did not finish. Nothing was sent. Try again in a minute.",
   asker: "The person who asked can no longer be reached here. Nothing was sent.",

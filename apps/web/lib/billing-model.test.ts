@@ -148,26 +148,26 @@ it("writes the runway lines of the artboard", () => {
   assert.equal(text(card({ topUpOn: true }), "2026-11-10T12:00:00.000Z"), pace + "these run out around Nov 10. Auto top-up refills them.");
   assert.equal(
     text(card({ pix: true, topUpOn: true }), "2026-11-10T12:00:00.000Z", creditsToMicros(5_000, PRICE)),
-    pace + "these run out around Nov 10. Waka sends admins a Pix code when 5,000 are left.",
+    pace + "these run out around Nov 10. Setall sends admins a Pix code when 5,000 are left.",
   );
-  assert.equal(text(card(), "2026-11-10T12:00:00.000Z"), pace + "these run out around Nov 10. Then Waka pauses.");
-  assert.equal(text({ role: "free" }, "2026-11-10T12:00:00.000Z"), pace + "these run out around Nov 10. Then Waka pauses until you upgrade.");
+  assert.equal(text(card(), "2026-11-10T12:00:00.000Z"), pace + "these run out around Nov 10. Then Setall pauses.");
+  assert.equal(text({ role: "free" }, "2026-11-10T12:00:00.000Z"), pace + "these run out around Nov 10. Then Setall pauses until you upgrade.");
   // Under one credit a day: no line.
   const slow = { ...runwayReport("1000", "2026-11-10T12:00:00.000Z"), runway: { dailyMicros: "1", runOutAt: "2026-11-10T12:00:00.000Z" } };
   assert.equal(runwayText(runwayOf(slow, card()), format), null);
 });
 
-it("names only the actions an admin has when Waka is paused", () => {
+it("names only the actions an admin has when Setall is paused", () => {
   const format = billingFormat("en", "usd", PRICE);
   const paused = (setup: RunwaySetup) => runwayText(runwayOf(runwayReport("0", null), setup), format);
-  assert.equal(paused(card({ capped: true })), "Top up, raise the auto top-up limit or move to a larger plan to start Waka again.");
-  assert.equal(paused(card()), "Top up or move to a larger plan to start Waka again.");
+  assert.equal(paused(card({ capped: true })), "Top up, raise the auto top-up limit or move to a larger plan to start Setall again.");
+  assert.equal(paused(card()), "Top up or move to a larger plan to start Setall again.");
   // One-time top-ups off.
-  assert.equal(paused(card({ canTopUp: false, capped: true })), "Raise the auto top-up limit or move to a larger plan to start Waka again.");
-  assert.equal(paused(card({ canTopUp: false })), "Move to a larger plan to start Waka again.");
-  assert.equal(paused(card({ pix: true })), "Top up or move to a larger plan to start Waka again.");
-  assert.equal(paused({ role: "free" }), "Upgrade to Team to start Waka again.");
-  assert.equal(paused({ role: "member", renewal }), "An admin can top up or change the plan to start Waka again.");
+  assert.equal(paused(card({ canTopUp: false, capped: true })), "Raise the auto top-up limit or move to a larger plan to start Setall again.");
+  assert.equal(paused(card({ canTopUp: false })), "Move to a larger plan to start Setall again.");
+  assert.equal(paused(card({ pix: true })), "Top up or move to a larger plan to start Setall again.");
+  assert.equal(paused({ role: "free" }), "Upgrade to Team to start Setall again.");
+  assert.equal(paused({ role: "member", renewal }), "An admin can top up or change the plan to start Setall again.");
   for (const locale of ["zh", "pt-BR"] as const) {
     const copy = billingFormat(locale, "usd", PRICE).copy;
     assert.ok(copy.restartLimit && copy.restartPlan && copy.restartTopUp && copy.restartTopUpLimit);

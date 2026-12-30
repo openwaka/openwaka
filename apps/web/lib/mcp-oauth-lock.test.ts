@@ -49,6 +49,6 @@ test("a sign-in that ran out is reported to the team's admins once, with the ser
     assert.deepEqual(waiting.map(({ name }) => name).sort(), ["new", "orders"]);
   }
   assert.deepEqual(sent, [{
-    to: `${adminId}@example.org`, subject: "Sign in to orders again in Waka", link: `https://waka.example/connector/mcp/${orders}?org=${orgId}`,
+    to: `${adminId}@example.org`, subject: "Sign in to orders again in Setall", link: `https://waka.example/connector/mcp/${orders}?org=${orgId}`,
   }]);
 });

@@ -153,13 +153,13 @@ export async function beginMcpAuthorization(input: {
   if (input.clientMetadataUrl && metadata?.client_id_metadata_document_supported === true) {
     client = { client_id: input.clientMetadataUrl };
   } else if (metadata && !metadata.registration_endpoint) {
-    throw new McpOAuthError("registration_unsupported", "The authorization server supports neither dynamic client registration nor Waka's client ID metadata document.");
+    throw new McpOAuthError("registration_unsupported", "The authorization server supports neither dynamic client registration nor Setall's client ID metadata document.");
   } else {
     try {
       client = await registerClient(info.authorizationServerUrl, {
         metadata,
         clientMetadata: {
-          client_name: "Waka",
+          client_name: "Setall",
           ...(input.clientUri ? { client_uri: input.clientUri } : {}),
           ...(input.logoUri ? { logo_uri: input.logoUri } : {}),
           redirect_uris: [input.redirectUrl],

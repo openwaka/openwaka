@@ -67,7 +67,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; ha
       case "rate_limited":
         return { kind: "reply", reason: outcome.status, text: localized("Too many link attempts. Try again in 15 minutes.", "关联尝试次数过多，请在 15 分钟后重试。", "Muitas tentativas. Tente novamente em 15 minutos.") };
       case "email_verification_required":
-        return { kind: "reply", reason: outcome.status, text: localized("Verify your Waka email before linking WhatsApp.", "请先验证 Waka 邮箱，再关联 WhatsApp。", "Verifique seu e-mail no Waka antes de vincular o WhatsApp.") };
+        return { kind: "reply", reason: outcome.status, text: localized("Verify your Setall email before linking WhatsApp.", "请先验证 Setall 邮箱，再关联 WhatsApp。", "Verifique seu e-mail no Setall antes de vincular o WhatsApp.") };
     }
     if (outcome.status === "linked") {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "whatsapp", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
@@ -78,7 +78,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; ha
     if (!canChat) {
       const chinese = market === "CN";
       const confirmation = outcome.status === "linked"
-        ? (chinese ? "已关联 Waka。" : "Your Waka account is linked.")
+        ? (chinese ? "已关联 Setall。" : "Your Setall account is linked.")
         : (chinese ? "关联码无效或已过期。" : "Your link code is invalid or has expired.");
       return { kind: "reply", reason, text: confirmation + "\n" + whatsappAvailabilityNotice(market, origin, outcome.status === "linked" ? outcome.organizationId : undefined) };
     }
@@ -86,7 +86,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; ha
       const result = await afterLink("whatsapp", waUserId, outcome, market === "CN" ? "zh" : portuguese ? "pt-BR" : "en", env);
       return result.kind === "reply" ? result : { ...result, member: outcome };
     }
-    let text = portuguese ? "Este código expirou ou é inválido. Gere outro no Waka." : "This link code is wrong or expired. Get a new one in Waka.";
+    let text = portuguese ? "Este código expirou ou é inválido. Gere outro no Setall." : "This link code is wrong or expired. Get a new one in Setall.";
     if (origin) text += "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dwhatsapp", origin).href;
     return { kind: "reply", reason, text };
   }
@@ -99,8 +99,8 @@ export async function whatsappIntake(input: { waUserId: string; text: string; ha
     const link = new URL("/login", origin);
     link.searchParams.set("next", "/channels?connect=whatsapp");
     const greeting = market === "BR"
-      ? "Para conversar com o Waka, entre ou crie sua conta e vincule seu WhatsApp:"
-      : "To chat with Waka, sign in or create an account and link your WhatsApp:";
+      ? "Para conversar com o Setall, entre ou crie sua conta e vincule seu WhatsApp:"
+      : "To chat with Setall, sign in or create an account and link your WhatsApp:";
     return { kind: "reply", reason: "not_linked", text: `${greeting}\n${link.href}` };
   }
   // A linked member who writes to the current number is connected through it: no new code needed.
@@ -111,8 +111,8 @@ export async function whatsappIntake(input: { waUserId: string; text: string; ha
 function whatsappAvailabilityNotice(market: string | null, origin: string | null, organizationId?: string): string {
   const channelsUrl = new URL(organizationId ? withOrg("/channels", organizationId) : "/channels", origin ?? "https://openwaka.com");
   const message = market === "CN"
-    ? "这个号码暂不支持 WhatsApp AI 对话。前往 Open Waka 官网选择其他聊天应用。"
-    : "WhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.";
+    ? "这个号码暂不支持 WhatsApp AI 对话。前往 Open Setall 官网选择其他聊天应用。"
+    : "WhatsApp AI chat is unavailable for this number. Visit Open Setall to choose another chat app.";
   return message + "\n" + channelsUrl.href;
 }
 

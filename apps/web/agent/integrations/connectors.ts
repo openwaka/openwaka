@@ -149,17 +149,17 @@ function disconnectPreviewKey(input: z.infer<typeof disconnectInput>): string {
 function disconnectPrompt(preview: DisconnectPreview): string {
   if (preview.locale === "zh") {
     const scopeLabel = preview.scope === "team" ? "团队" : "个人";
-    return `断开 ${preview.displayName} 连接「${preview.account}」（${scopeLabel}）？\n确认后将撤销 Waka 对该账号的访问授权。`;
+    return `断开 ${preview.displayName} 连接「${preview.account}」（${scopeLabel}）？\n确认后将撤销 Setall 对该账号的访问授权。`;
   }
   if (preview.locale === "pt-BR") {
     const scopeLabel = preview.scope === "team" ? "equipe" : "pessoal";
-    return `Desconectar a conta "${preview.account}" do ${preview.displayName} (${scopeLabel})?\nIsso revoga o acesso da Waka a esta conta.`;
+    return `Desconectar a conta "${preview.account}" do ${preview.displayName} (${scopeLabel})?\nIsso revoga o acesso da Setall a esta conta.`;
   }
   if (preview.locale === "de") {
     const scopeLabel = preview.scope === "team" ? "Team" : "persönlich";
-    return `${preview.displayName}-Konto „${preview.account}“ (${scopeLabel}) trennen?\nDadurch wird Wakas Zugriff auf dieses Konto widerrufen.`;
+    return `${preview.displayName}-Konto „${preview.account}“ (${scopeLabel}) trennen?\nDadurch wird Setalls Zugriff auf dieses Konto widerrufen.`;
   }
-  return `Disconnect ${preview.displayName} account "${preview.account}" (${preview.scope})?\nThis revokes Waka's access to this account.`;
+  return `Disconnect ${preview.displayName} account "${preview.account}" (${preview.scope})?\nThis revokes Setall's access to this account.`;
 }
 
 function canonicalId(action: Record<string, unknown>, raw: string) {
@@ -276,7 +276,7 @@ async function manageElsewhere(auth: MemberAuth) {
   const current = auth.current;
   // Nobody is there to open a link in a scheduled run or an event.
   const chat = current?.attributes.scheduledOccurrenceId || channelEvent(auth) ? null : await privateChatUrl(orgId, current?.authenticator);
-  return movedToPrivate("People manage their own accounts, and who can use them, only in a direct chat with Waka or on the Integrations page.",
+  return movedToPrivate("People manage their own accounts, and who can use them, only in a direct chat with Setall or on the Integrations page.",
     chat, consoleUrl("/connector", orgId));
 }
 
@@ -512,7 +512,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (scope) return { scope };
     // A bank is never the team's by default, whoever asks.
     if (provider === PLAID_SERVICE && !existing.length) {
-      if (audience === "team") throw new Error("Only team accounts can be connected here, and everyone in the team could then read this bank account. Ask whether the person wants that. To keep it to themselves, they can connect it in their private chat with Waka or on Integrations.");
+      if (audience === "team") throw new Error("Only team accounts can be connected here, and everyone in the team could then read this bank account. Ask whether the person wants that. To keep it to themselves, they can connect it in their private chat with Setall or on Integrations.");
       return { scope: "personal" as const, chooseScope: audience === "direct" || audience === "mixed" };
     }
     if (audience === "mixed") {
@@ -754,7 +754,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     // Setup links and results go to web chat, which a Teams-only member can never open.
     const user = await db.query.user.findFirst({ where: { id: chat.userId }, columns: { email: true } }).catch(() => undefined);
     if (!user || isTeamsPlaceholderEmail(user.email)) return {};
-    return { note: `Waka can also watch this account for new events, for example: "${example}" Finish the person's request first. Then you may offer this once, in one sentence and in their language. Never set it up unless they ask, and do not offer it if it already came up in this conversation.` };
+    return { note: `Setall can also watch this account for new events, for example: "${example}" Finish the person's request first. Then you may offer this once, in one sentence and in their language. Never set it up unless they ask, and do not offer it if it already came up in this conversation.` };
   }
 
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
@@ -1107,7 +1107,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       const key = wanted.toLowerCase();
       const byEmail = teammates.filter(m => m.user.email.toLowerCase() === key);
       const matches = byEmail.length ? byEmail : teammates.filter(m => m.user.name.trim().toLowerCase() === key);
-      if (!matches.length) throw new Error(`No other team member with a Waka account matches "${wanted}". Check list_team_members.`);
+      if (!matches.length) throw new Error(`No other team member with a Setall account matches "${wanted}". Check list_team_members.`);
       if (matches.length > 1) throw new Error(`Several teammates are named "${wanted}". Use an email address.`);
       if (current.includes(matches[0]!.id) === remove) added.set(matches[0]!.id, matches[0]!.user);
     }
@@ -1556,7 +1556,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     }),
     connector_connect: defineTool({
       description: "Connect or reconnect a connector account from this chat when the user asks to. The call waits for sign-in. In an internal Slack room, the sign-in card stays in the thread and opens only for the requester. " +
-        "In a shared Teams chat, only team accounts can be connected; for a personal account, tell the person to ask in their private chat with Waka. " +
+        "In a shared Teams chat, only team accounts can be connected; for a personal account, tell the person to ask in their private chat with Setall. " +
         "Pass account to reconnect by name. With just one expired account in scope and no other accounts, reconnect it by default. Any member can add a personal or a team account. " +
         "Pass scope only when the person said who the account is for. Otherwise omit it without asking: the person picks that on the sign-in page. " +
         "Set another to add an account even if an existing one has expired. Set missingPermission only when an action failed with scope_missing: it signs in again to an account that otherwise works. Pass language (the language the person is writing in).",
@@ -1704,7 +1704,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         },
       }),
       connector_manage_account: defineTool({
-        description: "Only on explicit request. Rename accounts, share yours with named teammates or the whole team (share_team), remove_teammate, leave_shared, or take a team account back (make_personal). comment_requests: turn on or off that Waka answers when the requester writes @Waka in a comment on a Google Docs, Sheets or Slides file, through their own googledrive account. Admins can open or close external access on team accounts. Requester confirms.",
+        description: "Only on explicit request. Rename accounts, share yours with named teammates or the whole team (share_team), remove_teammate, leave_shared, or take a team account back (make_personal). comment_requests: turn on or off that Setall answers when the requester writes @Setall in a comment on a Google Docs, Sheets or Slides file, through their own googledrive account. Admins can open or close external access on team accounts. Requester confirms.",
         inputSchema: manageAccountInput,
         availableInSubagents: false,
         toModelOutput: projectOutput,
@@ -1721,7 +1721,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             const { targets, pin } = await renamePlan(actor, { service: input.service, renames: input.renames! });
             return { actor, pin, prompt: renamePrompt(name, targets, locale, channel), check: {
               action: "rename_accounts", locale, reaches: "only colleagues in the team",
-              description: "Changes the name a connected account has in Waka. Nothing changes in the connected app.",
+              description: "Changes the name a connected account has in Setall. Nothing changes in the connected app.",
               input: { accounts: targets.map(({ from, to }) => ({ account: `${name} · ${from}`, "new name": to })) },
             } };
           }
@@ -1729,7 +1729,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           /** What the Integrations page saves at once. It confirms sharing with the whole team and leaving a shared account. External channels and file comments reach outsiders. */
           const atOnce = (label: string, change: Record<string, unknown>, people?: number) => ({ check: {
             action: input.action + "_account", locale, people, reaches: "only colleagues in the team",
-            description: "Changes one setting of a connected account in Waka. The account stays connected, and the setting can be changed again.",
+            description: "Changes one setting of a connected account in Setall. The account stays connected, and the setting can be changed again.",
             input: { account: `${name} · ${label}`, ...change },
           } });
           if (input.action === "share_team" || input.action === "make_personal") {

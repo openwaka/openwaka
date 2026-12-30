@@ -17,7 +17,7 @@ type Words = Record<Locale, string>;
 
 export const reasonCopy = {
   outside: { en: "This reaches people outside your company.", zh: "公司以外的人会收到这条内容。", "pt-BR": "Pessoas de fora da sua empresa vão receber este conteúdo.", de: "Das erreicht Personen außerhalb deines Unternehmens." },
-  unknown: { en: "Waka cannot tell whether everyone who gets this is in your company.", zh: "Waka 无法确认收件人是否都在公司内部。", "pt-BR": "A Waka não sabe se todos os destinatários são da sua empresa.", de: "Waka weiß nicht, ob alle Empfänger zu deinem Unternehmen gehören." },
+  unknown: { en: "Setall cannot tell whether everyone who gets this is in your company.", zh: "Setall 无法确认收件人是否都在公司内部。", "pt-BR": "A Setall não sabe se todos os destinatários são da sua empresa.", de: "Setall weiß nicht, ob alle Empfänger zu deinem Unternehmen gehören." },
   money: { en: "This involves a payment, purchase or refund.", zh: "这涉及付款、购买或退款。", "pt-BR": "Isso envolve um pagamento, uma compra ou um reembolso.", de: "Es geht um eine Zahlung, einen Kauf oder eine Erstattung." },
   publish: { en: "This will be public.", zh: "这会公开发布。", "pt-BR": "Isso ficará público.", de: "Das wird öffentlich." },
   share: { en: "This changes who has access.", zh: "这会改变谁能访问这些内容。", "pt-BR": "Isso altera quem tem acesso.", de: "Das ändert, wer Zugriff hat." },
@@ -478,7 +478,7 @@ function channelNotice(service: string, sharedBy: string | null | undefined, loc
     en: `This uses ${account ? `the ${service} account ${account}` : `your own ${service} account`}. Everyone in this ${web ? "goal" : "channel"} can see the result.`,
     zh: `将使用${account ?? "你自己的"} ${service} 账号。${web ? "这个目标" : "频道"}里的所有人都能看到结果。`,
     "pt-BR": `Esta ação usa ${account ? `a conta do ${service} ${account}` : `sua própria conta do ${service}`}. Todos ${web ? "nesta meta" : "neste canal"} podem ver o resultado.`,
-    de: `Waka verwendet ${account ? `das ${service}-Konto (${account})` : `dein eigenes ${service}-Konto`}. Alle in diesem ${web ? "Ziel" : "Kanal"} können das Ergebnis sehen.`,
+    de: `Setall verwendet ${account ? `das ${service}-Konto (${account})` : `dein eigenes ${service}-Konto`}. Alle in diesem ${web ? "Ziel" : "Kanal"} können das Ergebnis sehen.`,
   }[locale];
 }
 
@@ -700,10 +700,10 @@ export function renamePrompt(
 }
 
 const sharingCopy = {
-  en: { access: "Already shared with:", note: "They can use this account through Waka.", by: "Shared by", again: "To use it again, they have to share it with you again." },
-  zh: { access: "已共享给：", note: "对方可以通过 Waka 使用这个账号。", by: "共享人：", again: "移除后要再用，需要对方重新共享给你。" },
-  "pt-BR": { access: "Já compartilhada com:", note: "Essas pessoas poderão usar esta conta pela Waka.", by: "Compartilhada por", again: "Para usar de novo, a pessoa precisa compartilhar a conta com você outra vez." },
-  de: { access: "Bereits geteilt mit:", note: "Diese Personen können das Konto über Waka nutzen.", by: "Geteilt von", again: "Um es wieder zu nutzen, muss es erneut mit Ihnen geteilt werden." },
+  en: { access: "Already shared with:", note: "They can use this account through Setall.", by: "Shared by", again: "To use it again, they have to share it with you again." },
+  zh: { access: "已共享给：", note: "对方可以通过 Setall 使用这个账号。", by: "共享人：", again: "移除后要再用，需要对方重新共享给你。" },
+  "pt-BR": { access: "Já compartilhada com:", note: "Essas pessoas poderão usar esta conta pela Setall.", by: "Compartilhada por", again: "Para usar de novo, a pessoa precisa compartilhar a conta com você outra vez." },
+  de: { access: "Bereits geteilt mit:", note: "Diese Personen können das Konto über Setall nutzen.", by: "Geteilt von", again: "Um es wieder zu nutzen, muss es erneut mit Ihnen geteilt werden." },
 } satisfies Record<Locale, Record<string, string>>;
 
 export function sharePrompt(

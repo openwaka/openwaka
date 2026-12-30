@@ -120,7 +120,7 @@ test("devices are listed and signed out only in the person's own one-to-one chat
     return id;
   };
   const left = async () => (await db.query.session.findMany({ where: { userId: { in: [f.userId, teammate] } }, columns: { id: true } })).map(({ id }) => id).sort();
-  const here = await device(f.userId, "Waka (Mac)"), phone = await device(f.userId, "Waka (iPhone)", 3 * day), other = await device(f.userId, null), theirs = await device(teammate, "Waka (iPhone)");
+  const here = await device(f.userId, "Setall (Mac)"), phone = await device(f.userId, "Setall (iPhone)", 3 * day), other = await device(f.userId, null), theirs = await device(teammate, "Setall (iPhone)");
   const chat = webChat(f);
   const { user_settings: tool } = await evaluate(chat);
   const all = await left();
@@ -133,9 +133,9 @@ test("devices are listed and signed out only in the person's own one-to-one chat
   chat.session.auth.current = memberAuth("waka-web", f, { webDeviceId: here });
   const { signedInDevices } = await tool.execute({ action: "get" }, chat);
   assert.deepEqual(signedInDevices, [
-    { id: here, device: "Waka app on Mac", signedInAt: new Date(now).toISOString(), inUseNow: true },
+    { id: here, device: "Setall app on Mac", signedInAt: new Date(now).toISOString(), inUseNow: true },
     { id: other, device: "Unknown device", signedInAt: new Date(now).toISOString(), lastActive: "in the last 24 hours" },
-    { id: phone, device: "Waka app on iPhone", signedInAt: new Date(now - 3 * day).toISOString(), lastActive: `around ${new Date(now - 3 * day).toISOString().slice(0, 10)}` },
+    { id: phone, device: "Setall app on iPhone", signedInAt: new Date(now - 3 * day).toISOString(), lastActive: `around ${new Date(now - 3 * day).toISOString().slice(0, 10)}` },
   ]);
 
   const shared = f.makeContext("CROOM");
@@ -218,9 +218,9 @@ test("chat-app members without a console account cannot use the settings tool, a
   await db.update(tables.user).set({ email: "slack-t1-u1@slack.invalid" }).where(eq(tables.user.id, f.userId));
   const chat = webChat(f);
   assert.ok(await evaluate(chat), "the tool list must not depend on who speaks in a shared room");
-  await assert.rejects(tool.execute(input, chat), /no Waka console account/);
-  await assert.rejects(tool.execute({ action: "get" }, chat), /no Waka console account/);
-  await assert.rejects(tool.execute({ action: "remember_context", preference: "Be brief." }, chat), /a Waka account/);
+  await assert.rejects(tool.execute(input, chat), /no Setall console account/);
+  await assert.rejects(tool.execute({ action: "get" }, chat), /no Setall console account/);
+  await assert.rejects(tool.execute({ action: "remember_context", preference: "Be brief." }, chat), /a Setall account/);
   assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))?.name, "Member");
 });
 

@@ -436,7 +436,7 @@ describe("skills api", () => {
     assert.deepEqual([...new Uint8Array(await binary.arrayBuffer())], [0, 1, 2, 255, 254]);
   });
 
-  it("counts how often Waka read a skill from the agent's counter, which lives outside the team's space", async () => {
+  it("counts how often Setall read a skill from the agent's counter, which lives outside the team's space", async () => {
     asUser(alice);
     await recordSkillRead(blobs.objects(), orgId, "daily-brief", new Date("2026-11-17T01:02:03.000Z"));
     await recordSkillRead(blobs.objects(), orgId, "daily-brief", new Date("2026-11-17T04:05:06.000Z"));

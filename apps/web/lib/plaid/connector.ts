@@ -144,7 +144,7 @@ export function withPlaidProject<T extends ProjectClient>(base: T, organizationI
 
 async function startLink(config: PlaidConfig, projectId: string, input: LinkInput): Promise<SaasConnectionRequest> {
   const start = (fields: Record<string, unknown>) => plaidRequest(config, "/link/token/create", {
-    client_name: "Waka", language: "en", country_codes: ["US"], user: { client_user_id: input.userId },
+    client_name: "Setall", language: "en", country_codes: ["US"], user: { client_user_id: input.userId },
     hosted_link: { completion_redirect_uri: input.returnUri }, ...fields,
   });
   // Signing in again keeps the Item, so its history, account IDs and monthly charge continue.

@@ -77,7 +77,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.deepEqual(await stranger.say("hello"), {
       kind: "reply",
       reason: "not_linked",
-      text: "To chat with Waka, sign in or create an account and link iMessage:\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dimessage",
+      text: "To chat with Setall, sign in or create an account and link iMessage:\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dimessage",
     });
     assert.deepEqual(await stranger.say("hello?"), { kind: "ignore" });
     assert.equal(notice.mock.calls[0]!.arguments[2], 60 * 60 * 1000);
@@ -86,11 +86,11 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.deepEqual(await early.say("hello", { env: { NODE_ENV: "test" } }), { kind: "ignore" });
     assert.equal((await early.say("hello")).kind, "reply");
     const brazil = await chat(phone("5511")).say("oi");
-    assert.equal(brazil.kind === "reply" && brazil.text.split("\n")[0], "Para conversar com o Waka, entre ou crie sua conta e vincule o iMessage:");
+    assert.equal(brazil.kind === "reply" && brazil.text.split("\n")[0], "Para conversar com o Setall, entre ou crie sua conta e vincule o iMessage:");
     // Germany (+49), Austria (+43) and Switzerland (+41)
     for (const country of ["4930", "431", "4144"]) {
       const german = await chat(phone(country)).say("hallo");
-      assert.equal(german.kind === "reply" && german.text.split("\n")[0], "Um mit Waka zu chatten, melden Sie sich an oder erstellen Sie ein Konto und verknüpfen Sie iMessage:");
+      assert.equal(german.kind === "reply" && german.text.split("\n")[0], "Um mit Setall zu chatten, melden Sie sich an oder erstellen Sie ein Konto und verknüpfen Sie iMessage:");
     }
   });
 
@@ -115,8 +115,8 @@ describe("imessage intake", { concurrency: 1 }, () => {
     const handle = phone();
     const sender = chat(handle);
     const { code } = await startImessageBinding(first.memberId);
-    assert.deepEqual(await sender.say(`Link me to Waka: ${code}`), {
-      kind: "reply", reason: "confirm_link", text: "Link this number to Waka for First Shop? Reply YES to link it, or NO to cancel.",
+    assert.deepEqual(await sender.say(`Link me to Setall: ${code}`), {
+      kind: "reply", reason: "confirm_link", text: "Link this number to Setall for First Shop? Reply YES to link it, or NO to cancel.",
     });
     assert.equal(await imessageMemberOf(handle), null);
     assert.deepEqual(await sender.say("no"), { kind: "reply", reason: "link_cancelled", text: "Okay, nothing was linked." });
@@ -145,7 +145,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     const sender = chat(handle);
     const { code } = await startImessageBinding(first.memberId);
     assert.deepEqual(await sender.say(code), {
-      kind: "reply", reason: "confirm_link", text: "Diese Nummer mit Waka im Team First Shop verknüpfen? Antworten Sie JA, um sie zu verknüpfen, oder NEIN, um abzubrechen.",
+      kind: "reply", reason: "confirm_link", text: "Diese Nummer mit Setall im Team First Shop verknüpfen? Antworten Sie JA, um sie zu verknüpfen, oder NEIN, um abzubrechen.",
     });
     assert.deepEqual(await sender.say("Nein."), { kind: "reply", reason: "link_cancelled", text: "In Ordnung, es wurde nichts verknüpft." });
     assert.equal(await imessageMemberOf(handle), null);
@@ -159,7 +159,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     await austrian.say("j");
     assert.deepEqual(await austrian.say((await startImessageBinding(second.memberId)).code), {
       kind: "reply", reason: "confirm_link",
-      text: "Diese Nummer ist mit Waka im Team First Shop verknüpft. Antworten Sie JA, um sie in das Team Second Shop zu verschieben, oder NEIN, um nichts zu ändern.",
+      text: "Diese Nummer ist mit Setall im Team First Shop verknüpft. Antworten Sie JA, um sie in das Team Second Shop zu verschieben, oder NEIN, um nichts zu ändern.",
     });
     assert.equal((await austrian.say("J")).kind === "reply" && (await imessageMemberOf(austria))?.memberId, second.memberId);
   });
@@ -173,7 +173,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     await keepFirstQuestion("imessage", handle, "Pending request", false);
     assert.deepEqual(await sender.say(code), {
       kind: "reply", reason: "confirm_link",
-      text: "This number is linked to Waka for First Shop. Reply YES to move it to Second Shop, or NO to keep it.",
+      text: "This number is linked to Setall for First Shop. Reply YES to move it to Second Shop, or NO to keep it.",
     });
     // Anything but YES or NO is an ordinary message of the team the handle is still linked to.
     const turn = await sender.say("remind me at 5");
@@ -193,7 +193,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     await db.update(tables.user).set({ emailVerified: false }).where(eq(tables.user.id, first.userId));
     try {
       assert.deepEqual(await sender.say(code), {
-        kind: "reply", reason: "email_verification_required", text: "Verify your Waka email before linking iMessage.",
+        kind: "reply", reason: "email_verification_required", text: "Verify your Setall email before linking iMessage.",
       });
       assert.equal(await imessageMemberOf(handle), null);
     } finally {
@@ -204,7 +204,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
   it("answers a wrong code, and stops answering after too many", async () => {
     const sender = chat(phone());
     for (let attempt = 0; attempt < IMESSAGE_LINK_ATTEMPTS; attempt += 1) {
-      assert.deepEqual(await sender.say("IMSG-2222-2222-2222-2222"), { kind: "reply", reason: "link_invalid", text: "This link code is wrong or expired. Get a new one in Waka.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dimessage" });
+      assert.deepEqual(await sender.say("IMSG-2222-2222-2222-2222"), { kind: "reply", reason: "link_invalid", text: "This link code is wrong or expired. Get a new one in Setall.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dimessage" });
     }
     const { code } = await startImessageBinding(first.memberId);
     assert.deepEqual(await sender.say(code), { kind: "reply", reason: "link_limited", text: "Too many wrong link codes. Try again in an hour." });
@@ -266,7 +266,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.equal(confirmed.kind, "reply");
     assert.equal(confirmed.reason, "linked");
     assert.match(confirmed.text, /Already connected and ready to use: Shopify \(First Shop Main\)/);
-    assert.doesNotMatch(confirmed.text, /Connect your team's tools in Waka/);
+    assert.doesNotMatch(confirmed.text, /Connect your team's tools in Setall/);
   });
 
   it("keeps an earlier saved message when a non-YES reply arrives during link confirmation, and still saves when none existed", async () => {

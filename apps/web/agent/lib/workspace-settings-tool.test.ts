@@ -90,7 +90,7 @@ function captureEmails(t: TestContext) {
   return sent;
 }
 
-test("a setting an admin asked for changes without a card, except when it reaches anyone outside or changes when Waka asks", async t => {
+test("a setting an admin asked for changes without a card, except when it reaches anyone outside or changes when Setall asks", async t => {
   const { f, peerCtx, card, org, actor } = await setup(t);
   assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://orders.example.test/mcp", auth: { type: "none" } })).ok);
   await addApi(f.orgId, "Billing");
@@ -317,14 +317,14 @@ test("members are refused every team change, and invalid requests never reach a 
   ] as const) assert.match(await card(input).denial(), reason, JSON.stringify(input));
 });
 
-test("Waka's name and the team picture change from chat, and null restores the default", async t => {
+test("Setall's name and the team picture change from chat, and null restores the default", async t => {
   const { ctx, peerCtx, f, tool, org, card } = await setup(t);
   const small = png(3_000), chat = withFiles(ctx, { "/workspace/logo.png": small, "/workspace/huge.png": png(160_000), "/workspace/notes.txt": Buffer.from("not a picture") });
   const settings = () => tool.execute({ action: "get_settings" }, ctx);
-  assert.deepEqual([(await settings()).wakaName, (await settings()).hasPicture], ["Waka", false]);
+  assert.deepEqual([(await settings()).wakaName, (await settings()).hasPicture], ["Setall", false]);
   const input = { action: "update_org", wakaName: "  Momo  desk ", logo: "/workspace/logo.png", language: "en" };
   const review = card(input, chat);
-  assert.equal(await review.approve(), "Change settings for the whole team?\nWaka's name · Waka → Momo desk\nTeam picture · Not set → logo.png");
+  assert.equal(await review.approve(), "Change settings for the whole team?\nSetall's name · Setall → Momo desk\nTeam picture · Not set → logo.png");
   assert.deepEqual([(await org()).wakaName, (await org()).logo], [null, null], "nothing changes before approval");
   const pins = await db.query.chatStateCache.findMany({ where: { keyPrefix: "workspace-settings-target" } });
   assert.doesNotMatch(JSON.stringify(pins), /base64/, "the approval keeps only the picture's digest");
@@ -353,10 +353,10 @@ test("Waka's name and the team picture change from chat, and null restores the d
   await denied.answer("deny");
   await assert.rejects(async () => denied.execute(), /fresh approval/);
   const restore = card({ action: "update_org", wakaName: null, logo: null, language: "en" });
-  assert.equal(await restore.approve(), "Change settings for the whole team?\nWaka's name · Momo desk → Waka\nTeam picture · Current version → Not set");
+  assert.equal(await restore.approve(), "Change settings for the whole team?\nSetall's name · Momo desk → Setall\nTeam picture · Current version → Not set");
   await restore.execute();
   assert.deepEqual([(await org()).wakaName, (await org()).logo], [null, null]);
-  assert.match(await card({ action: "update_org", wakaName: "Waka" }).denial(), /differs/, "the default name is stored as no name");
+  assert.match(await card({ action: "update_org", wakaName: "Setall" }).denial(), /differs/, "the default name is stored as no name");
   const room = card({ action: "update_org", wakaName: "Momo" }, f.makeContext("CROOM"));
   await room.approve();
   assert.equal((await room.execute()).wakaName, "Momo");
@@ -598,7 +598,7 @@ test("a member asks the admins for credits once every 10 minutes", async t => {
   const ask = () => card({ action: "request_credits", language: "en" }, peerCtx);
   const review = ask();
   const second = ask();
-  assert.equal(await review.approve(), "Ask the team admins for more credits?\nWaka emails · Member");
+  assert.equal(await review.approve(), "Ask the team admins for more credits?\nSetall emails · Member");
   await second.approve();
   assert.deepEqual(await review.execute(), { ok: true, asked: ["Member"] });
   assert.deepEqual(emails.map(mail => mail.to), [[f.userId + "@example.test"]]);
@@ -799,5 +799,5 @@ test("disconnect sends a fixed receipt to the original Telegram chat", async t =
   assert.match(await unlink.approve(), /stops answering here/);
   assert.equal(receipts.length, 0);
   await unlink.execute();
-  assert.deepEqual(receipts, [{ chat_id: telegramUserId, text: "Disconnected. Waka will stop answering here." }]);
+  assert.deepEqual(receipts, [{ chat_id: telegramUserId, text: "Disconnected. Setall will stop answering here." }]);
 });

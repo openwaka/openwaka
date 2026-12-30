@@ -229,7 +229,7 @@ function DocsDirectory({ orgId, publicOrigin, customDomains, siteCustomDomains =
             </span>
             <p className="text-sm font-medium text-foreground">{tr("No docs yet", "还没有文档", "Nenhum documento ainda", "Noch keine Dokumente")}</p>
             <p className="max-w-sm text-[13px] text-muted-foreground">
-              {tr("Ask Waka in chat to write a doc for your team.", "在聊天中请 Waka 为你的团队写一份文档。", "Peça à Waka no chat para escrever um documento para sua equipe.", "Bitten Sie Waka im Chat, ein Dokument für Ihr Team zu schreiben.")}
+              {tr("Ask Setall in chat to write a doc for your team.", "在聊天中请 Setall 为你的团队写一份文档。", "Peça à Setall no chat para escrever um documento para sua equipe.", "Bitten Sie Setall im Chat, ein Dokument für Ihr Team zu schreiben.")}
             </p>
           </div>
         )

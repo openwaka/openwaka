@@ -22,7 +22,7 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
   ]);
   assert.match(manifest.description.full, /without a mention/);
   assert.match(manifest.description.short, /AI coworker/);
-  assert.match(manifest.description.full, /Waka is a paid service/);
+  assert.match(manifest.description.full, /Setall is a paid service/);
   // Limits set by the manifest schema and the Teams Store.
   assert.ok(manifest.description.short.length <= 80 && manifest.description.full.length <= 4000 && manifest.description.full.split(/\s+/).length <= 500);
   for (const need of ["(https://app.example.test/login)", "(https://app.example.test/setup?app=teams)", "(https://app.example.test/support)", "Teams Administrator or Global Administrator", "Guests can't use it"]) {
@@ -35,7 +35,7 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
   assert.deepEqual(upgraded.authorization.permissions.resourceSpecific, [
     ...manifest.authorization.permissions.resourceSpecific, { name: "File.ReadWriteSelected.User", type: "Application" },
   ]);
-  assert.deepEqual(manifest.name, { short: "Waka", full: "Waka" });
+  assert.deepEqual(manifest.name, { short: "Setall", full: "Setall" });
   assert.deepEqual(manifest.bots, [{ botId: options.appId, scopes: ["personal", "team", "groupChat"], supportsFiles: true, isNotificationOnly: false }]);
   assert.deepEqual(manifest.permissions, ["identity", "messageTeamMembers"]);
   assert.deepEqual(manifest.validDomains, ["app.example.test", "docs.example.test"]);

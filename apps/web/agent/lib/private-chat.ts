@@ -16,7 +16,7 @@ export async function privateChatUrl(organizationId: string, authenticator: stri
 export function movedToPrivate(reason: string, chatUrl: string | null | undefined, pageUrl?: string) {
   return [
     reason,
-    chatUrl && `Give the person this link to open their own chat with Waka: ${chatUrl}`,
+    chatUrl && `Give the person this link to open their own chat with Setall: ${chatUrl}`,
     pageUrl && `${chatUrl ? "Or this link to the page" : "Give the person this link to the page"}: ${pageUrl}`,
   ].filter(Boolean).join(" ");
 }

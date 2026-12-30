@@ -18,7 +18,7 @@ import { managedPackage } from "../../lib/api/managed-skills";
 const packages = fileURLToPath(new URL("../../../../skills/", import.meta.url));
 const tools = fileURLToPath(new URL("../tools/", import.meta.url));
 
-test("every managed skill has a valid manifest and references available OpenWaka tools", async () => {
+test("every managed skill has a valid manifest and references available Setall tools", async () => {
   const env = { NODE_ENV: "test" as const, AISA_API_KEY: "test", OOMOL_PERSONAL_API_KEY: "test" };
   const identity = { orgId: "org", memberId: "member", userId: "user" };
   const current = memberAuth("waka-web", identity, { webThreadId: webThreadId(identity.memberId) });

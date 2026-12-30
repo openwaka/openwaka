@@ -1,5 +1,5 @@
 {
-  "name": "Waka",
+  "name": "Setall",
   "id": "com.openwaka.client",
   "version": "0.1.0",
   "build": 1,
@@ -12,19 +12,19 @@
   "dependencies": { "nsh-extra": { "version": "^0.11.1", "features": ["push"], "targets": ["ios"] } },
   "android": { "permissions": ["MODIFY_AUDIO_SETTINGS"] },
   "ios": {
-    "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
+    "infoPlist": { "NSMicrophoneUsageDescription": "Setall turns what you say into text in the message box." },
     "infoPlistStrings": {
-      "zh-Hans": { "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。" },
-      "pt-BR": { "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem." },
-      "de": { "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um." }
+      "zh-Hans": { "NSMicrophoneUsageDescription": "Setall 会把你说的话变成输入框里的文字。" },
+      "pt-BR": { "NSMicrophoneUsageDescription": "A Setall transforma o que você diz em texto na caixa de mensagem." },
+      "de": { "NSMicrophoneUsageDescription": "Setall wandelt Gesprochenes in Text im Nachrichtenfeld um." }
     }
   },
   "macos": {
-    "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
+    "infoPlist": { "NSMicrophoneUsageDescription": "Setall turns what you say into text in the message box." },
     "infoPlistStrings": {
-      "zh-Hans": { "NSMicrophoneUsageDescription": "Waka 会把你说的话变成输入框里的文字。" },
-      "pt-BR": { "NSMicrophoneUsageDescription": "A Waka transforma o que você diz em texto na caixa de mensagem." },
-      "de": { "NSMicrophoneUsageDescription": "Waka wandelt Gesprochenes in Text im Nachrichtenfeld um." }
+      "zh-Hans": { "NSMicrophoneUsageDescription": "Setall 会把你说的话变成输入框里的文字。" },
+      "pt-BR": { "NSMicrophoneUsageDescription": "A Setall transforma o que você diz em texto na caixa de mensagem." },
+      "de": { "NSMicrophoneUsageDescription": "Setall wandelt Gesprochenes in Text im Nachrichtenfeld um." }
     }
   },
   "capabilities": {

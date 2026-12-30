@@ -36,7 +36,7 @@ after(async () => {
 const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
   VALUES ('web', ${key}, ${JSON.stringify(value)}) ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = excluded.value`);
 
-test("history names the message Waka is working on, until its turn waits, ends or is too old to be alive", async (t) => {
+test("history names the message Setall is working on, until its turn waits, ends or is too old to be alive", async (t) => {
   // tsx loads the channel as CommonJS. Chat SDK exposes only its import condition.
   const hook = registerHooks({
     resolve(specifier, context, next) {

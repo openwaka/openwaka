@@ -34,10 +34,10 @@ function denied(error: string, message: string) {
   return { ok: false as const, error, message };
 }
 
-const missing = denied("not_in_channel", "Check the channel name and invite @Waka with /invite @Waka. For a private or shared channel, you must also belong to it.");
+const missing = denied("not_in_channel", "Check the channel name and invite @Setall with /invite @Setall. For a private or shared channel, you must also belong to it.");
 const currentOnly = denied("current_channel_only", "External participants can post only in this channel with automatic new posts enabled.");
 const readChannelsOnly = denied("channel_required", "Specify a joined Slack channel to read. Other direct messages and group DMs cannot be read.");
-const isolated = denied("private_channel_isolation", "Private or shared channels can only be read inside that channel or in a 1:1 DM with Waka so messages and files are not shared with nonmembers.");
+const isolated = denied("private_channel_isolation", "Private or shared channels can only be read inside that channel or in a 1:1 DM with Setall so messages and files are not shared with nonmembers.");
 const channelsOnly = denied("channel_required", "Choose a Slack channel for the post. Direct messages and group DMs are not supported.");
 
 const SLACK_TS = /^\d+\.\d+$/;
@@ -204,25 +204,25 @@ const card: Record<Locale, {
   en: {
     post: channel => `Post this in ${channel}?`, reply: channel => `Post this as a thread reply in ${channel}?`, thread: "Open the thread",
     external: "People outside your team can read it.", unverified: "Guests or people I couldn't verify may read it.",
-    admin: "To post there without asking, tell Waka or change it in Chat apps → Slack.",
+    admin: "To post there without asking, tell Setall or change it in Chat apps → Slack.",
     member: admins => `To post there without asking, an admin (${admins}) can change it in Chat apps → Slack.`,
   },
   zh: {
     post: channel => `把这条消息发到 ${channel} 吗？`, reply: channel => `把这条消息回复到 ${channel} 的话题里吗？`, thread: "打开话题",
     external: "团队外的人也能看到。", unverified: "访客或无法确认身份的人可能会看到。",
-    admin: "以后想直接发到那里，跟 Waka 说一声，或在「聊天应用 → Slack」里改。",
+    admin: "以后想直接发到那里，跟 Setall 说一声，或在「聊天应用 → Slack」里改。",
     member: admins => `以后想直接发到那里，请找管理员（${admins}）在「聊天应用 → Slack」里改。`,
   },
   "pt-BR": {
     post: channel => `Publicar esta mensagem em ${channel}?`, reply: channel => `Publicar esta resposta em uma conversa de ${channel}?`, thread: "Abrir a conversa",
     external: "Pessoas de fora da equipe podem ler.", unverified: "Convidados ou pessoas que não consegui verificar podem ler.",
-    admin: "Para publicar lá sem perguntar, fale com a Waka ou altere em Apps de mensagem → Slack.",
+    admin: "Para publicar lá sem perguntar, fale com a Setall ou altere em Apps de mensagem → Slack.",
     member: admins => `Para publicar lá sem perguntar, um admin (${admins}) pode alterar isso em Apps de mensagem → Slack.`,
   },
   de: {
     post: channel => `Diesen Beitrag in ${channel} veröffentlichen?`, reply: channel => `Diesen Beitrag als Thread-Antwort in ${channel} veröffentlichen?`, thread: "Thread öffnen",
     external: "Personen außerhalb Ihres Teams können ihn lesen.", unverified: "Gäste oder Personen, die ich nicht prüfen konnte, können ihn eventuell lesen.",
-    admin: "Um dort ohne Rückfrage zu posten, sagen Sie es Waka oder ändern Sie es unter Chat-Apps → Slack.",
+    admin: "Um dort ohne Rückfrage zu posten, sagen Sie es Setall oder ändern Sie es unter Chat-Apps → Slack.",
     member: admins => `Damit dort ohne Rückfrage gepostet wird, kann ein Admin (${admins}) es unter Chat-Apps → Slack ändern.`,
   },
 };

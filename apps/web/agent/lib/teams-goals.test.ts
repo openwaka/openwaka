@@ -1002,7 +1002,7 @@ test("a second click on an answered card says nothing, unless the answer came fr
   assert.deepEqual(f.inbox.map(sent => sent.message).filter(Boolean), ["North", "2024"]);
 });
 
-test("a question that was just answered is not asked again until Waka has read the answer", async t => {
+test("a question that was just answered is not asked again until Setall has read the answer", async t => {
   const f = await goalsWorkspace(t);
   const page = await f.begin("channel"), other = await f.begin("channel");
   const asks = async (question: string) => { await page.update(question); return f.state.cards.length; };

@@ -179,7 +179,7 @@ function AdLibraryPreview({ locale }: { locale: Locale }) {
       </div>
       <div className="flex items-center justify-between border border-border/90 bg-card px-2 py-1 text-xs text-muted-foreground">
         <span className="truncate font-medium text-foreground">{footer}</span>
-        <span className="shrink-0 font-mono text-[#1029d6]">Waka Doc</span>
+        <span className="shrink-0 font-mono text-[#1029d6]">Setall Doc</span>
       </div>
     </div>
   );

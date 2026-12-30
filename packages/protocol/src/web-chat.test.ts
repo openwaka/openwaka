@@ -99,7 +99,7 @@ describe("scheduledReply", () => {
   it("leaves other replies alone", () => {
     assert.equal(scheduledReply("Automation “Morning check” is set up for 9:00."), null);
     assert.equal(scheduledReply("Scheduled task “Morning check” is set up for 9:00."), null);
-    assert.equal(scheduledReply("Hello from **Waka**."), null);
+    assert.equal(scheduledReply("Hello from **Setall**."), null);
     assert.equal(scheduledReply(""), null);
   });
 });
@@ -792,7 +792,7 @@ describe("withoutNarration", () => {
     const streamed = part("t1.0", "Looking at the shop.") + browserMarker("session_1");
     assert.equal(workingBrowser(streamed), "session_1");
     assert.equal(withoutNarration(streamed), "Looking at the shop.");
-    assert.equal(withoutNarration(browserMarker("session_1")), "", "without a text the page still shows that Waka works");
+    assert.equal(withoutNarration(browserMarker("session_1")), "", "without a text the page still shows that Setall works");
     const done = `${streamed}\n\n${part("t1.1", "Three offers.")}`;
     assert.equal(workingBrowser(done), undefined);
     assert.equal(withoutNarration(done), "Looking at the shop.\n\nThree offers.");
@@ -826,7 +826,7 @@ it("the card of a comment stays open until its own click, whatever comes after i
   for (const text of ["What is new?", "Approve", "1"]) {
     const chat = [doc, said("user", text), said("assistant", "Sure.")];
     assert.deepEqual([resolve(chat, 0, ["doc"]).disabled, resolve(chat, 0, ["doc"]).selectedLabel], [false, null], text);
-    assert.deepEqual([resolve(chat, 0, ["doc"], true).disabled, resolve(chat, 0, ["doc"], true).paused], [true, true], "open, but off while Waka replies");
+    assert.deepEqual([resolve(chat, 0, ["doc"], true).disabled, resolve(chat, 0, ["doc"], true).paused], [true, true], "open, but off while Setall replies");
     assert.deepEqual([resolve(chat, 0, []).disabled, resolve(chat, 0, []).selectedLabel], [true, null], "an expired card does not look approved");
   }
   assert.equal(resolve([doc], 0, []).disabled, true, "an expired card is closed even as the last message");
@@ -876,7 +876,7 @@ it("takes a colleague's words as the answer to a question, never to an approval"
   const days = ["Friday", "Saturday"], decide = ["Approve", "Deny"];
   assert.deepEqual(aside(asked("reply::check:1", days), colleague), [false, false]);
   assert.deepEqual(aside(asked("reply::check:1", decide), colleague), [false, true], "an approval waits for the owner");
-  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, false], "Waka also reads them when it asked the owner in their own turn");
+  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, false], "Setall also reads them when it asked the owner in their own turn");
   assert.deepEqual(aside(asked("reply::check:1", days), colleague, asked("reply::check:2", decide), colleague), [false, false, false, true]);
 });
 

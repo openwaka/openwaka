@@ -88,7 +88,7 @@ type Actor = Awaited<ReturnType<typeof requireActor>>;
 
 /** Why this person could never read results sent there. */
 function unreadable({ noSlack, noWebSignIn }: Actor, channel?: string) {
-  if (channel === "web" && noWebSignIn) return "This person has no web sign-in and uses Waka only in Teams. Send the results to this Teams conversation instead. Nothing changed.";
+  if (channel === "web" && noWebSignIn) return "This person has no web sign-in and uses Setall only in Teams. Send the results to this Teams conversation instead. Nothing changed.";
   if (channel === "slack_dm" && noSlack) return "This person's account comes from Teams and has no email address to match with Slack. Send the results to this chat instead. Nothing changed.";
 }
 
@@ -132,7 +132,7 @@ export async function sendSetup(actor: Pick<Actor, "organizationId" | "userId" |
     const sent = await deliverPrivately(app, actor, `${link}\n${url}`).then(() => true, () => false);
     const openUrl = sent && !actor.privateChat && await privateChatUrl(actor.organizationId, "waka-" + app);
     if (sent) return { ...result, setupLink: actor.privateChat ? SENT_HERE
-      : `Sent to this person's own ${SETUP_APPS[app]} chat with Waka. Say so, and give them openUrl to open that chat. It works once, within 30 minutes.`, ...(openUrl && { openUrl }) };
+      : `Sent to this person's own ${SETUP_APPS[app]} chat with Setall. Say so, and give them openUrl to open that chat. It works once, within 30 minutes.`, ...(openUrl && { openUrl }) };
   }
   try {
     const { deliverSetupLink } = await import("../channels/web");
@@ -166,7 +166,7 @@ const newHandler = z.object({
   authMode: z.enum(["hmac_sha256", "shared_token"]).default("hmac_sha256"),
   slackChannel: z.string().trim().min(1).max(120).optional().describe("Channel ID, #name, or * for all readable channels. Required for a new listener."),
   teamsChannel: z.string().trim().min(1).max(250).optional().describe("Microsoft Teams channel as Team › Channel. Required for a new teams_channel listener."),
-  handlerType: z.enum(["agent", "script"]).default("agent").describe("agent: Waka reads each event and replies. script: scriptSource runs instead, without a model or credits."),
+  handlerType: z.enum(["agent", "script"]).default("agent").describe("agent: Setall reads each event and replies. script: scriptSource runs instead, without a model or credits."),
   scriptSource, ...deliveryFields,
 }).strict().refine(validDestination).refine(input => (input.handlerType === "script") === (input.scriptSource !== undefined), {
   path: ["scriptSource"], message: "Pass scriptSource for a script handler only.",
@@ -228,7 +228,7 @@ function reviewable(prompt: string, auth: MemberAuth) {
 
 /** A listener reads a channel as the person who sets it up, so only their own chat can create one. */
 async function listenerRefusal({ organizationId, app }: Actor) {
-  return movedToPrivate("Listening to a channel uses this person's own access, so they set it up in their own chat with Waka. Nothing changed.",
+  return movedToPrivate("Listening to a channel uses this person's own access, so they set it up in their own chat with Setall. Nothing changed.",
     await privateChatUrl(organizationId, "waka-" + app));
 }
 

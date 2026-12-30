@@ -111,7 +111,7 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
       ts: `${nowSec - 40}.000001`,
       thread_ts: robinCanvasTs,
       user: row.botUserId,
-      text: "Waka replied in thread 1",
+      text: "Setall replied in thread 1",
     },
   });
   const robinContext = await loadTopLevelSlackChannelContext({

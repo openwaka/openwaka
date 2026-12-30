@@ -32,7 +32,7 @@ test("a batch says that approving here approves every item, and how to pick some
   }
 });
 
-test("the card leads with what Waka will do, followed by what the email sent ahead of it", () => {
+test("the card leads with what Setall will do, followed by what the email sent ahead of it", () => {
   const { text, buttons } = render({ prompt: withDetails(["To (1/1)\nana@example.com"], "Send an email?\nSubject: Offer\n" + alwaysOffer.en) });
   assert.match(text, /Send an email\?\|.*Subject: Offer\|To \(1\/1\)\|ana@example\.com/);
   assert.doesNotMatch(text, /Always approve/);

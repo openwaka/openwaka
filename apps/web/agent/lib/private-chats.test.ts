@@ -56,7 +56,7 @@ async function fixture(t: TestContext) {
   return { member, teammate, telegram, turn, rows };
 }
 
-test("a member carries on with what they and Waka said in Telegram, without the prompts of scheduled runs", async (t) => {
+test("a member carries on with what they and Setall said in Telegram, without the prompts of scheduled runs", async (t) => {
   const f = await fixture(t);
   await f.turn("tg", "Quote 500 boxes for Northwind", "Drafted at $4.20 a box.");
   await f.turn("tg", "[Scheduled task] Check stock", "Stock lasts 6 days.", f.telegram({ scheduledOccurrenceId: "run" }));
@@ -86,7 +86,7 @@ test("nobody else reads the chat, and unlinking or ending it closes it", async (
   assert.deepEqual(await f.rows(), []);
 });
 
-test("channels, web chat, subagents, scheduled runs and teams without the Waka app are never remembered", async (t) => {
+test("channels, web chat, subagents, scheduled runs and teams without the Setall app are never remembered", async (t) => {
   const f = await fixture(t);
   const slack = { slackTeamId: "T1", slackUserId: "U1" };
   process.env.WAKA_FLAG_NATIVE_CLIENT = "another-team";

@@ -35,7 +35,7 @@ export function DocEditInstructionDialog({ id, title, signIn, onClose }: { id: s
   const { locale, tr } = useDocsText();
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(false);
-  const label = tr("Edit with Agent", "让 Waka 修改", "Editar com a Waka", "Mit Waka bearbeiten");
+  const label = tr("Edit with Agent", "让 Setall 修改", "Editar com a Setall", "Mit Setall bearbeiten");
   const value = signIn
     ? tr(`Change the site “${title}” (docId: ${id}). Keep the data people entered. My requested changes: `, `请修改站点「${title}」（docId: ${id}），保留已录入的数据。我的修改要求：`, `Altere o site “${title}” (docId: ${id}). Mantenha os dados inseridos. Minhas alterações: `, `Ändern Sie die Website „${title}“ (docId: ${id}). Behalten Sie die eingegebenen Daten. Meine gewünschten Änderungen: `)
     : locale === "zh"
@@ -63,7 +63,7 @@ export function DocEditInstructionDialog({ id, title, signIn, onClose }: { id: s
         <DialogHeader className="pr-8">
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>
-            {tr("Copy into this team's Waka chat and add your requested changes.", "复制到该团队的 Waka 聊天中，并补充修改要求。", "Copie para a conversa desta equipe com a Waka e acrescente as alterações desejadas.", "Kopieren Sie den Text in den Waka-Chat dieses Teams und ergänzen Sie Ihre gewünschten Änderungen.")}
+            {tr("Copy into this team's Setall chat and add your requested changes.", "复制到该团队的 Setall 聊天中，并补充修改要求。", "Copie para a conversa desta equipe com a Setall e acrescente as alterações desejadas.", "Kopieren Sie den Text in den Setall-Chat dieses Teams und ergänzen Sie Ihre gewünschten Änderungen.")}
           </DialogDescription>
         </DialogHeader>
         <Textarea

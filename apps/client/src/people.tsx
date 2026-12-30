@@ -146,7 +146,7 @@ function MessagePanel(props: { open: boolean; text: string; onClose: () => void 
         <Mark size={38} />
         <View class="shrink flex-1">
           <View class="flex-row items-center gap-2">
-            <Text class="text-base font-bold leading-[22px] text-foreground">Waka</Text>
+            <Text class="text-base font-bold leading-[22px] text-foreground">Setall</Text>
             <Text maxFontSizeMultiplier={1.2} class="rounded-[5px] bg-accent px-1.5 text-[11px] font-semibold leading-[17px] text-muted-foreground">AGENT</Text>
             <Image src={slackLogo} style={{ width: 16, height: 16 }} />
           </View>

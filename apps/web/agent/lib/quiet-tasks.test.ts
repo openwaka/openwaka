@@ -131,7 +131,7 @@ test("a daily task nobody reacts to asks its creator once, then runs once a week
   assert.equal((await listRemindersForOrg(item.actor)).items[0]!.nextRunAt, "2026-10-06T09:00:00.000Z");
 });
 
-test("a creator Waka knows only from Slack gets the question without a link to a page they cannot open", async t => {
+test("a creator Setall knows only from Slack gets the question without a link to a page they cannot open", async t => {
   const item = await setup(t);
   const { slackTeamId } = (await db.query.slackConnection.findFirst({ where: { organizationId: item.orgId } }))!;
   await db.update(tables.user).set({ email: placeholderEmail(slackTeamId, "USENDER"), emailVerified: false }).where(eq(tables.user.id, item.userId));
@@ -222,7 +222,7 @@ test("the result of Run now does not say that nobody answered", async t => {
   assert.deepEqual(item.runs.slice(-2).map(run => [run.at, LINE.test(run.line)]), [["2026-09-22T09:00:00.000Z", true], [at.toISOString(), false]]);
 });
 
-test("a message in the private chat counts where Waka stores it, and a web task takes part only then", async t => {
+test("a message in the private chat counts where Setall stores it, and a web task takes part only then", async t => {
   await t.test("Slack DM", async t => {
     const item = await setup(t, { target: "DCREATOR" });
     await item.until("2026-09-07T09:00:00Z");

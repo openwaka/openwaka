@@ -97,7 +97,7 @@ test("each row says what is asked and how it ended", () => {
   const text = (page: ReturnType<typeof render>, title: string) => page.text(`<li${page.row(title)}`);
   assert.equal(text(waiting, "30,000"), "20,000 or 30,000? Needs an answer · Compare offers Dismiss");
   assert.equal(text(waiting, "Weekly report"), "Weekly report 09:00 Needs approval · The automation stopped Dismiss");
-  assert.match(text(waiting, "Stock"), /^Stock 2 days Failed · Waka could not finish this run/);
+  assert.match(text(waiting, "Stock"), /^Stock 2 days Failed · Setall could not finish this run/);
   const task = { kind: "run", source: "task", href: "/reminders/1", url: null, room: null, at: "2026-12-24T09:00:00.000Z" } as const;
   const done = render({ handled: [
     item("Goal", { ...goal, outcome: "answered" }),

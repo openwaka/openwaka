@@ -565,7 +565,7 @@ test("someone signed in with another address gets no second team, and nobody els
   await db.delete(tables.organization).where(eq(tables.organization.id, teamId));
 });
 
-test("early access refuses a new Slack installer without leaving an account, a team or Waka in the workspace", async t => {
+test("early access refuses a new Slack installer without leaving an account, a team or Setall in the workspace", async t => {
   t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "", WAKA_FLAG_PHONE_ONBOARDING: "1" });
   const email = newEmail("blocked-applicant");
   const team = { id: workspace.id, name: `Blocked ${randomUUID()}` };

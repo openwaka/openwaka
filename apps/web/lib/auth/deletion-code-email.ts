@@ -55,20 +55,20 @@ function deletionCodeEmail(input: DeletionCodeEmailInput): EmailMessage {
   const teamName = input.orgName?.trim() || "";
 
   const subject = zh
-    ? `${input.code} 是你的 Waka ${isOrg ? "删除团队" : "删除账号"}验证码`
+    ? `${input.code} 是你的 Setall ${isOrg ? "删除团队" : "删除账号"}验证码`
     : pt
-      ? `${input.code} é seu código para excluir ${isOrg ? "a equipe" : "sua conta"} na Waka`
+      ? `${input.code} é seu código para excluir ${isOrg ? "a equipe" : "sua conta"} na Setall`
       : de
-        ? `${input.code} ist Ihr Code zum Löschen ${isOrg ? "des Teams" : "Ihres Kontos"} bei Waka`
-        : `${input.code} is your Waka ${isOrg ? "team deletion" : "account deletion"} code`;
+        ? `${input.code} ist Ihr Code zum Löschen ${isOrg ? "des Teams" : "Ihres Kontos"} bei Setall`
+        : `${input.code} is your Setall ${isOrg ? "team deletion" : "account deletion"} code`;
 
   const actionText = zh
-    ? (isOrg ? `永久删除团队「${teamName}」` : "永久删除你的 Waka 账号")
+    ? (isOrg ? `永久删除团队「${teamName}」` : "永久删除你的 Setall 账号")
     : pt
-      ? (isOrg ? `excluir permanentemente a equipe "${teamName}"` : "excluir permanentemente sua conta Waka")
+      ? (isOrg ? `excluir permanentemente a equipe "${teamName}"` : "excluir permanentemente sua conta Setall")
       : de
-        ? (isOrg ? `das Team „${teamName}“ endgültig zu löschen` : "Ihr Waka-Konto endgültig zu löschen")
-        : (isOrg ? `permanently delete the team "${teamName}"` : "permanently delete your Waka account");
+        ? (isOrg ? `das Team „${teamName}“ endgültig zu löschen` : "Ihr Setall-Konto endgültig zu löschen")
+        : (isOrg ? `permanently delete the team "${teamName}"` : "permanently delete your Setall account");
 
   const intro = zh
     ? `你正在请求${actionText}。请在 ${input.minutes} 分钟内输入以下验证码完成确认：`
@@ -104,10 +104,10 @@ function deletionCodeEmail(input: DeletionCodeEmailInput): EmailMessage {
       : de
         ? [{ accent: isOrg ? "Team löschen" : "Konto löschen" }, " bestätigen"]
         : ["Confirm ", { accent: isOrg ? "team deletion" : "account deletion" }];
-  const reason = zh ? "你收到这封邮件，是因为这个 Waka 账号请求了永久删除。"
-    : pt ? "Você recebeu este e-mail porque esta conta Waka solicitou uma exclusão permanente."
-      : de ? "Sie erhalten diese E-Mail, weil für dieses Waka-Konto eine endgültige Löschung angefordert wurde."
-        : "You received this because this Waka account requested a permanent deletion.";
+  const reason = zh ? "你收到这封邮件，是因为这个 Setall 账号请求了永久删除。"
+    : pt ? "Você recebeu este e-mail porque esta conta Setall solicitou uma exclusão permanente."
+      : de ? "Sie erhalten diese E-Mail, weil für dieses Setall-Konto eine endgültige Löschung angefordert wurde."
+        : "You received this because this Setall account requested a permanent deletion.";
   const html = renderEmailHtml({ locale: input.locale, subject, preheader: intro, title, paragraphs: [intro], code: input.code, note: ignore, reason });
 
   return { to: input.email, subject, text, html };

@@ -9,7 +9,7 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { verificationApi } from "./slack-channel-meta";
-import { SLACK_ACTIVE_PREFIX, SLACK_PROGRESS_PREFIX } from "./slack-thread-cache";
+import { SLACK_ACTIVE_PREFIX, SLACK_PROGRESS_PREFIX, slackTsMs } from "./slack-thread-cache";
 import { progressLabels, toolProgressKey } from "./tool-progress";
 import { readTurnLimits } from "./turn-limits";
 import { record, type MemberAuth } from "./tool-support";
@@ -32,8 +32,15 @@ export function startSlackProgress(ctx: Context, turnId: string, key: string | u
   const auth = ctx.session.auth.current;
   const attrs = auth?.attributes;
   if (!key || !ctx.channel.slack.threadTs || ctx.session.schedule || auth?.principalType !== "user" ||
-      !attrs || attrs.slackFollow === "true" || attrs.eventRunId || attrs.scheduledSegmentId || attrs.scheduledOccurrenceId) return;
-  // The first visible call arms the timer after postOpening. Measure the delay from turn start.
+      !attrs || attrs.eventRunId || attrs.scheduledSegmentId || attrs.scheduledOccurrenceId) return;
+  if (attrs.slackFollow === "true") {
+    // An unmentioned channel post starts its own thread. Only replies count time spent waiting in the queue.
+    const ts = attrs.slackSearchTs;
+    if (typeof ts !== "string" || ts === ctx.channel.slack.threadTs) return;
+    started = slackTsMs(typeof attrs.slackEditedTs === "string" ? attrs.slackEditedTs : ts);
+    if (!started) return;
+  }
+  // The first visible call arms the timer, even if the delay has already elapsed.
   state.wakaProgress = { key, turnId, due: started + DELAY_MS, next: 0 };
 }
 
@@ -73,17 +80,24 @@ export function refreshSlackProgress(ctx: Context, turnId: string, requested?: C
   const task: Pending = { step };
   pending.set(key, task);
   const auth = { current: ctx.session.auth.current };
+  // Eve freezes channel state after dispatch. Reserve the update window now and let the timer own its copy.
+  const snapshot = { ...progress };
+  const now = Date.now();
+  const due = Math.max(now, progress.due, progress.next);
+  progress.next = due + UPDATE_MS;
   const write = () => {
     const sent = task.step;
-    task.writing = writeProgress(progress, auth, task).catch(() => console.warn("Slack progress unavailable")).finally(() => {
+    task.writing = writeProgress(snapshot, auth, task).catch(() => console.warn("Slack progress unavailable")).finally(() => {
       if (task.stopped) return;
-      if (sent !== task.step && !progress.limited) task.timer = setTimeout(write, UPDATE_MS).unref();
+      if (snapshot.limited) {
+        // Suppress further writes until settlement, with a fallback for abandoned turns.
+        task.timer = setTimeout(() => pending.delete(key), (readTurnLimits().minutes || 25) * 60_000).unref();
+      } else if (sent !== task.step) task.timer = setTimeout(write, UPDATE_MS).unref();
       else pending.delete(key);
     });
     return task.writing;
   };
-  const delay = Math.max(progress.due, progress.next) - Date.now();
-  if (delay > 0) task.timer = setTimeout(write, delay).unref();
+  if (due > now) task.timer = setTimeout(write, due - now).unref();
   else ctx.waitUntil(write());
 }
 
@@ -105,7 +119,8 @@ async function writeProgress(progress: Progress, auth: MemberAuth, task: Pending
   if (connection?.id !== installation || task.stopped) return;
   const room = await chatAudience(auth);
   if (task.stopped) return;
-  if (!teamAudience(room.audience) || !room.teamAllowed) {
+  const internalChannel = !room.canvas && (room.audience === "public" || room.audience === "private");
+  if (!room.teamAllowed || (attrs.slackFollow === "true" ? !internalChannel : !teamAudience(room.audience))) {
     await cleanSlackProgress(progress);
     return;
   }

@@ -644,6 +644,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
   const sessionStatuses = [];
   const ANSWER = "Answered without a mention.";
   const firstReply = Promise.withResolvers();
+  const failAfterProgress = Promise.withResolvers();
   // One clock for inbound and outbound timestamps, in the order things happen, as Slack's are: a reply always sorts
   // after the message it answers, so thread history reaches the model in order.
   let lastMicros = 0;
@@ -657,7 +658,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const body = Buffer.concat(chunks).toString();
     const json = (value) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (req.url === "/v1/models/catalog") {
-      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }], providerAliases: {} });
+      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 1_000_000 }] }], providerAliases: {} });
     }
     if (req.url?.endsWith("/language-model")) {
       const input = JSON.parse(body);
@@ -671,7 +672,10 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
         await firstReply.promise;
       }
       // #e2e follow fail: the turn shows a tool's status, then the model fails.
-      if (latest.includes("#e2e follow fail") && answered("follow-fail")) return res.writeHead(500).end("model down");
+      if (latest.includes("#e2e follow fail") && answered("follow-fail")) {
+        await failAfterProgress.promise;
+        return res.writeHead(500).end("model down");
+      }
       // Followed replies carry guidance; mentions and scheduled runs do not.
       const unmentioned = latest.includes("<guidance>");
       const text = (value) => [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: value }, { type: "text-end", id: "r" }];
@@ -721,7 +725,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       statuses.push(fields);
       return json({ ok: true });
     }
-    if (operation === "reactions.add") {
+    if (operation === "reactions.add" || operation === "chat.delete") {
       outbound.push({ operation, ...fields });
       return json({ ok: true });
     }
@@ -747,7 +751,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const bots = await t.page(admin);
     await bots.goto(web.url + "/channels");
     const slackCard = bots.getByRole("region", { name: "Team chat apps" }).getByRole("region", { name: "Slack" });
-    await slackCard.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
+    await slackCard.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 120_000 });
     await bots.waitForURL((url) => url.origin === origin && url.pathname === "/oauth/v2/authorize");
     await bots.getByRole("link", { name: "Allow", exact: true }).click();
     await bots.getByRole("button", { name: "Skip for now" }).click();
@@ -820,7 +824,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal(answer.thread_ts, greeting.ts);
     // The model sees the member as the sender and only that the reply has no Slack @mention. Nothing tells it the reply
     // isn't for Waka, so a reply that names Waka in plain text is left to the model like any other question.
-    const firstInput = modelRequests[0];
+    const firstInput = modelRequests.find(request => request.includes("#e2e follow reply"));
     t.assert.match(firstInput, /<sender>\\ntype: user\\nid: UFIRST\\n/);
     t.assert.match(firstInput, /mentioned: false/);
     t.assert.ok(firstInput.includes("no Slack @mention of you, but people also address you by name"), firstInput);
@@ -873,14 +877,21 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal(outbound.length, postsBefore, "nothing is posted, not even an ephemeral notice");
     t.assert.equal(await accounts(), membersBefore, "an unmentioned reply never creates a member");
 
-    // A reply turn that showed a tool's status and then failed posts nothing and clears the status.
+    // An unmentioned reply that fails after showing progress clears both the card and status.
     const failedBefore = outbound.length;
     await say("UFIRST", "#e2e follow fail check my tasks", slackClock(), greeting.ts);
     await waitFor(() => statuses.some((entry) => entry.thread_ts === greeting.ts && entry.status),
       { timeout: 50_000, message: "the failing turn's tool status" });
+    const progress = await waitFor(() => outbound.slice(failedBefore).find(entry =>
+      entry.operation === "chat.postMessage" && entry.thread_ts === greeting.ts && JSON.stringify(entry.blocks)?.includes("task_card")),
+      { timeout: 30_000, message: "a progress card in the followed thread" });
+    failAfterProgress.resolve();
+    await waitFor(() => outbound.some(entry => entry.operation === "chat.delete" && entry.ts === progress.ts),
+      { timeout: 60_000, message: "the failed turn to remove its progress card" });
     await waitFor(() => statuses.findLast((entry) => entry.thread_ts === greeting.ts)?.status === "",
       { timeout: 60_000, message: "the failed turn's status to be cleared" });
-    t.assert.equal(outbound.length, failedBefore, "a failed unmentioned turn posts no error");
+    t.assert.deepEqual(outbound.slice(failedBefore).filter(entry => entry.operation !== "chat.update").map(entry => entry.operation),
+      ["chat.postMessage", "chat.delete"], "no reaction, opening line or error");
 
     // A mention that Waka answers makes that thread followed too.
     await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> hello", ts: slackClock(), thread_ts: otherRoot });
@@ -982,6 +993,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Follow reminder"])).length, 1);
   } finally {
     firstReply.resolve();
+    failAfterProgress.resolve();
     await web?.stop();
     await eve?.stop();
     await fake.close();

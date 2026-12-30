@@ -532,6 +532,8 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
   }
   const auth = slackMemberAuth(connection, member, userId, slackContinuationToken(ctx.slack), {
     ...slackModelTrigger(message, connection.botUserId), slackFollow: "true", slackSearchTs: message.ts,
+    // Slack keeps the original message timestamp on edits. The wait starts with the edit.
+    ...(ctx.edit && { slackEditedTs: ctx.edit.editedTs }),
   });
   store.sender = auth.attributes;
   const session = await ctx.resolveSession();

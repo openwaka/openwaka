@@ -2641,8 +2641,10 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.equal(sends.length, 4, "edit");
   assert.ok(sends[3].message.includes(sender));
   await recordWakaSlackPost(connection.id, channel, root, slackTs(Date.now(), 5));
-  await deliver({ type: "message", channel_type: "channel", user, channel, text: "And then?", ts: slackTs(Date.now(), 6), thread_ts: root });
+  const reply = { type: "message", channel_type: "channel", user, channel, text: "And then?", ts: slackTs(Date.now(), 6), thread_ts: root };
+  await deliver(reply);
   assert.equal(sends.length, 5);
+  assert.equal(sends[4].auth.attributes.slackSearchTs, reply.ts);
   assert.equal(sends[4].auth.attributes.slackFollow, "true");
   assert.equal(reads.length, 1);
   const page = await readCurrentSlackChannelHistory(sends[4].auth, { threadTs: root, limit: 1 });
@@ -2667,6 +2669,16 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.equal(reads.length, 3);
   assert.equal(limitedReads, 2, "failed profile lookups are cached across replies");
   for (const send of sends.slice(1)) assert.doesNotMatch(send.context?.join("") ?? "", /slack_channel_context/);
+
+  const broadcast = { ...reply, subtype: "thread_broadcast", ts: slackTs(Date.now(), 11) };
+  await deliver(broadcast);
+  assert.equal(sends.at(-1)!.auth.attributes.slackSearchTs, broadcast.ts);
+  assert.equal(sends.at(-1)!.auth.attributes.slackThreadId, channel + ":" + root);
+  const editTs = slackTs(Date.now(), 12);
+  await deliver({ type: "message", subtype: "message_changed", channel, channel_type: "channel", hidden: true, ts: editTs,
+    message: { ...reply, text: "What happened next?", edited: { user, ts: editTs } }, previous_message: reply });
+  assert.equal(sends.at(-1)!.auth.attributes.slackSearchTs, reply.ts);
+  assert.equal(sends.at(-1)!.auth.attributes.slackEditedTs, editTs);
 
   // Re-evaluate the same thread with warm profiles when its audience changes.
   const before = profileReads;
@@ -3877,6 +3889,9 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   await t.waitFor(() => assert.equal(sends.length, sendsBeforeCoalesce + 2));
   assert.equal(sends.at(-1)!.auth.attributes.slackUserId, "UEXT1");
 
+  // Keep the first run pending while awaiting each later webhook's actual queue write.
+  let outerSettled = false;
+  const outerWait = Promise.all(pending.splice(0)).then(() => { outerSettled = true; });
   // Different external sender arrives with a file_share attachment while UEXT1's run is still in progress -> coalesced, NOT concurrent.
   const queuedFileUrl = "https://files.slack.com/files-pri/TPARTNER-F99/invoice.png";
   await sendEvent({
@@ -3890,13 +3905,9 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
     thread_ts: root,
     text: "Check this invoice screenshot",
     files: [{ id: "F99", name: "invoice.png", mimetype: "image/png", size: 8, url_private: queuedFileUrl }],
-  }, { wait: false });
-  await new Promise(r => setTimeout(r, 30));
+  });
   assert.equal(sends.length, sendsBeforeCoalesce + 2, "UEXT2 must wait until UEXT1's turn settles");
 
-  // Track the single outer waitUntil promise from UEXT1; it must NOT settle until UEXT2 -> UEXT3 finishes!
-  let outerSettled = false;
-  const outerWait = Promise.all(pending.splice(0)).then(() => { outerSettled = true; });
   nextResult = () => run2Done;
   resolveRun1({ outcome: "completed" });
   await t.waitFor(() => assert.equal(sends.length, sendsBeforeCoalesce + 3, "UEXT2's coalesced message must run once after UEXT1 finishes"));
@@ -3912,8 +3923,7 @@ test("Slack Connect external follow-up without mention: internal-mentioned threa
   assert.equal(outerSettled, false, "outer waitUntil must remain pending while replayed UEXT2 is still running");
 
   // While UEXT2's replayed run is active, UEXT3 sends a message -> queued for the 3rd hop.
-  await sendEvent({ type: "message", user: "UEXT3", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "And what about invoice #B456?" }, { wait: false });
-  await new Promise(r => setTimeout(r, 30));
+  await sendEvent({ type: "message", user: "UEXT3", team: "TPARTNER", channel, channel_type: "channel", ts: slackTs(Date.now(), ++seq), thread_ts: root, text: "And what about invoice #B456?" });
   assert.equal(sends.length, sendsBeforeCoalesce + 3, "UEXT3 must wait until UEXT2's replayed turn settles");
 
   // Settle UEXT2 -> UEXT3 runs and finishes inside the SAME outerWait!

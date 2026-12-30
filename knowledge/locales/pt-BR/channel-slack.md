@@ -12,7 +12,7 @@ Ao mencionar o Waka em uma nova publicação, ele pode ver até 20 publicações
 
 A Waka saúda canais e lista ferramentas em canais internos verificados. Quem instala ou abre uma DM vazia recebe boas-vindas. Idioma de quem convidou ou do membro, depois do admin e inglês. Saudações, acenos, `help` em DM, `!stop` e `!mute` são grátis. No canal, `help` custa créditos.
 
-Em DMs e ao mencionar a Waka em conversas internas verificadas, você vê a etapa atual em um cartão após cerca de 10 segundos. A Waka atualiza o mesmo cartão e o remove quando responde, para ou aguarda uma resposta ou aprovação sua. Quando a Waka retoma o trabalho, a contagem de 10 segundos recomeça.
+Em DMs e conversas internas verificadas, o cartão de progresso aparece após 10 segundos de espera se a Waka já iniciou uma ação, como uma busca. Sem @Waka, isso só vale para respostas em uma conversa de canal interno. O tempo conta a partir do envio ou da edição da resposta. Posts novos sem @Waka não exibem o cartão. Nos dois casos, a Waka não reage com 👀 nem envia uma mensagem inicial. O cartão some quando a Waka responde, decide não responder, para ou aguarda sua confirmação. Ao retomar o trabalho, a contagem recomeça.
 
 ## Disponibilidade e pré-requisitos
 
@@ -26,7 +26,7 @@ O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência,
 
 Envie uma [mensagem de voz](files-and-code.md) por DM ou mencione @Waka com o áudio em um canal interno verificado.
 
-Canais internos verificados respondem sem @menção por padrão (incluindo canais em que a Waka entrar depois). Para exigir @menção em um canal específico, um admin pode pedir no chat ou desativar em **Apps de mensagens → Slack → Gerenciar → Editar** (salvo na hora). Em canais com convidados ou pessoas de fora, mencione a Waka ao iniciar um tópico. Todo post novo consome créditos, mesmo sem resposta. Conversa informal e avisos evidentes custam só uma verificação rápida. A Waka responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Não interfere em mensagens dirigidas a outra pessoa. Em trabalhos mais longos, primeiro diz o que vai verificar.
+Canais internos verificados respondem sem @menção por padrão (incluindo canais em que a Waka entrar depois). Para exigir @menção em um canal específico, um admin pode pedir no chat ou desativar em **Apps de mensagens → Slack → Gerenciar → Editar** (salvo na hora). Em canais com convidados ou pessoas de fora, mencione a Waka ao iniciar um tópico. Todo post novo consome créditos, mesmo sem resposta. Conversa informal e avisos evidentes custam só uma verificação rápida. A Waka responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Não interfere em mensagens dirigidas a outra pessoa. Em DMs ou com @menção, a Waka pode dizer primeiro o que vai verificar.
 
 Admins escolhem o [modelo do canal](model-selection.md) (quando disponível). Para uma resposta use `!fast` ou `!deep`.
 

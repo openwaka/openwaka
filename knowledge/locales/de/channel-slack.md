@@ -12,7 +12,7 @@ Bei einer @Erwähnung in einem neuen Beitrag kann Waka bis zu 20 frühere Beitr�
 
 Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
 
-Bei DMs und @Erwähnungen in verifizierten internen Threads zeigt eine Karte nach etwa 10 Sekunden den aktuellen Schritt. Sie wird laufend aktualisiert und verschwindet, sobald Waka antwortet, stoppt oder auf Ihre Eingabe oder Freigabe wartet. Wenn Waka weiterarbeitet, beginnen die 10 Sekunden von vorn.
+In DMs und verifizierten internen Threads erscheint nach 10 Sekunden eine Fortschrittskarte, sobald Waka etwa eine Suche gestartet hat. Ohne @Waka gilt das nur für Rückfragen in einem internen Kanal-Thread. Die Zeit zählt ab dem Senden oder Bearbeiten Ihrer Antwort. Neue Kanalbeiträge ohne @Waka erhalten keine Karte. In beiden Fällen entfallen 👀 und eine einleitende Nachricht. Die Karte verschwindet, wenn Waka antwortet, sich gegen eine Antwort entscheidet, stoppt oder auf Ihre Eingabe wartet. Danach beginnen die 10 Sekunden von vorn.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -26,7 +26,7 @@ Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erh
 
 Senden Sie eine [Sprachnachricht](files-and-code.md) per DM oder erwähnen Sie dabei @Waka in einem bestätigten internen Kanal.
 
-Verifizierte interne Kanäle antworten standardmäßig ohne @Erwähnung (auch Kanäle, denen Waka später beitritt). Um in einem Kanal eine @Erwähnung zu verlangen, können Admins das im Chat anfordern oder unter **Chat-Apps → Slack → Verwalten → Bearbeiten** ausschalten (wird sofort gespeichert). Erwähnen Sie Waka in Kanälen mit Gästen oder Externen beim Start eines Threads. Jeder neue Beitrag kostet Credits, auch ohne Antwort. Eindeutiger Smalltalk und Ankündigungen kosten nur eine kurze Prüfung. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still. Bei längeren Aufgaben sagt Waka zuerst, was geprüft wird.
+Verifizierte interne Kanäle antworten standardmäßig ohne @Erwähnung (auch Kanäle, denen Waka später beitritt). Um in einem Kanal eine @Erwähnung zu verlangen, können Admins das im Chat anfordern oder unter **Chat-Apps → Slack → Verwalten → Bearbeiten** ausschalten (wird sofort gespeichert). Erwähnen Sie Waka in Kanälen mit Gästen oder Externen beim Start eines Threads. Jeder neue Beitrag kostet Credits, auch ohne Antwort. Eindeutiger Smalltalk und Ankündigungen kosten nur eine kurze Prüfung. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still. In DMs oder bei einer @Erwähnung kann Waka vorab sagen, was geprüft wird.
 
 Admins wählen das [Kanalmodell](model-selection.md) (falls freigeschaltet). Einmalig gehen `!fast` und `!deep`.
 

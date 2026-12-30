@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { after, test, type TestContext } from "node:test";
 import { createReminder, db, ensureChat, eveMemoryObjectKey, LocalDirObjectStore, retryPrivateStorageCleanup, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, seedWebConversation, webConversation } from "@waka/db/testing";
-import type { Job, JobDetail, JobList } from "@waka/protocol/api";
-import { promptAnswers } from "@waka/protocol/web-chat";
+import type { Job, JobDetail, JobList, JobSearch } from "@waka/protocol/api";
+import { clickMessage, promptAnswers, WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import { eq } from "drizzle-orm";
 
 import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
@@ -87,6 +87,10 @@ async function team(t: TestContext) {
   return {
     orgId, join, job, task, minutesAgo,
     list: async (who: Person, query = "") => { as(who); return (await body<JobList>(await list(new Request("http://localhost" + query), params))).body; },
+    search: async (who: Person, text: string) => {
+      as(who);
+      return body<JobSearch>(await list(new Request("http://localhost?" + new URLSearchParams({ q: text })), params));
+    },
     /** `input` is sent as it is when it is a string. */
     change: async (who: Person, jobId: string, input: unknown) => {
       as(who);
@@ -576,4 +580,79 @@ test("an archived conversation leaves the list until Waka writes there, and neve
   assert.deepEqual([await places(shared.id), (await w.list(ben)).mine.map(({ id }) => id)], [["archived"], [shared.id]]);
   await w.change(ana, shared.id, { archived: false });
   assert.deepEqual(await places(shared.id), ["team"]);
+});
+
+test("search finds a member's own conversations by title and by what their pages show", async (t) => {
+  const w = await team(t), elsewhere = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin");
+  // Ana's membership in another team is another member.
+  const away: Person = { organizationId: elsewhere.orgId, userId: ana.userId, memberId: `m-${elsewhere.orgId}-${ana.userId}` };
+  await makeTestMember(elsewhere.orgId, ana.userId);
+  const ids = async (text: string, who = ana) => (await w.search(who, text)).body.items.map(({ id }) => id);
+  const at = (minutes: number) => ({ dateSent: w.minutesAgo(minutes) });
+  const offers = await w.job(ana, "Office CHAIRS"), sale = await w.job(ana, "Spring"), bens = await w.job(ben, "Ben's chairs"), theirs = await elsewhere.job(away, "Chairs there");
+  await say(ana, sale, "I need new chairs.", { member: true, ...at(9) });
+  await say(ana, sale, `${"Before that. ".repeat(20)}The grey\n\n**Chairs** cost 20% less, "today" only. ${"After that. ".repeat(20)}`, at(8));
+  await say(ana, sale, "Anything else?", at(7));
+  await say(ana, undefined, "You asked about chairs in March.", at(6));
+  for (const [who, id] of [[ben, bens], [ben, undefined], [away, theirs], [away, undefined]] as const) await say(who, id, "Secret chairs.");
+
+  const { status, body: { items } } = await w.search(ana, "  chairs ");
+  assert.equal(status, 200);
+  assert.deepEqual(items.map(({ id, title }) => [id, title]), [[offers, "Office CHAIRS"], ["chat", "Waka"], [sale, "Spring"]], "the latest first");
+  assert.deepEqual([items[0]!.excerpt, items[1]!.excerpt, items[1]!.at, items[2]!.at], [null, "You asked about chairs in March.", w.minutesAgo(6).toISOString(), w.minutesAgo(8).toISOString()]);
+  assert.match(items[2]!.excerpt!, /^….*Before that\. The grey \*\*Chairs\*\* cost 20% less, "today" only\. After.*…$/);
+  assert.ok(items[2]!.excerpt!.length < 170);
+  assert.deepEqual([await ids("chairs", ben), (await elsewhere.search(away, "chairs")).body.items.map(({ id }) => id)], [["chat", bens], ["chat", theirs]]);
+
+  // Wildcards, quotes and backslashes are ordinary characters, and the names of stored fields are no words.
+  await say(ana, offers, "Saved in C:\\new_files", at(5));
+  for (const [text, found] of [["20%", [sale]], ["2%0", []], ["%", [sale]], ["_", [offers]], ["new_files", [offers]], ["newXfiles", []], ["c:\\NEW", [offers]], ["\\", [offers]],
+    ["\"today\"", [sale]], ["dateSent", []], ["isMe", []], ["", []], [" \u0000", []]] as const) assert.deepEqual(await ids(text), found, JSON.stringify(text));
+  assert.deepEqual([(await w.search(ana, "x".repeat(200))).status, (await w.search(ana, "x".repeat(201))).status], [200, 400]);
+
+  // The renamed title counts, and archived conversations are found too.
+  await w.change(ana, offers, { title: "ÜBERBLICK", archived: true });
+  assert.deepEqual([await ids("überblick"), await ids("office")], [[offers], []]);
+
+  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, sale)));
+  assert.deepEqual(await ids("20%"), [], "an expired history is gone");
+  await w.remove(ana, offers);
+  assert.deepEqual(await ids("überblick"), []);
+});
+
+test("search leaves out what the page wrote itself and the markup of cards", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), job = newId();
+  await startJob(ana.memberId, job, { title: "Digest", service: null, taskId: null }, "starter");
+  const threadId = webThreadId(ana.memberId, job);
+  await say(ana, job, "Report revenue in a fixed shape.", { id: "starter", member: true });
+  const found = async (text: string) => (await w.search(ana, text)).body.items.map(({ id, excerpt }) => [id === job ? "job" : id, excerpt]);
+  assert.deepEqual(await found("fixed shape"), []);
+  await say(ana, job, "Yesterday: revenue is up.");
+  assert.deepEqual(await found("REVENUE"), [["job", "Yesterday: revenue is up."]]);
+
+  const card = `<!--waka-batch:session.ask-->\nSend 2 emails?\n- mia@example.test<br>Hello \\<Mia\\>\n- owen@example.test\n\n1. Approve\n2. Deny\n${promptAnswers("ask", ["approve", "deny"])}`;
+  await say(ana, job, card);
+  await say(ana, job, clickMessage("ask", "Approve the emails"), { member: true });
+  await say(ana, undefined, WEB_CHAT_INTRO, { member: true });
+  for (const text of ["waka", "session.ask", "<br>", "answers", "intro", "the emails"]) assert.deepEqual(await found(text), [], text);
+  assert.deepEqual(await found("send 2"), [["job", "Send 2 emails? - mia@example.test Hello <Mia> - owen@example.test 1. Approve 2. Deny"]]);
+  await say(ana, job, "Waka sent both.", { member: true });
+  await say(ana, job, `Go on?\n\n1. Yes\n2. No\n${promptAnswers("waka", ["yes", "no"])}`);
+  assert.deepEqual(await found("waka"), [["job", "Waka sent both."]], "a newer card does not hide the words before it");
+
+  await say(ana, job, "May I use more credits?", { id: "run-1" });
+  assert.equal((await found("more credits")).length, 1);
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `answered:run-1:${threadId}`, value: '"expired"' });
+  assert.deepEqual(await found("more credits"), [], "the page drops a card that expired");
+});
+
+test("search stops at the 30 most recent conversations", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), jobs: string[] = [];
+  for (let i = 0; i < 32; i++) {
+    const id = await w.job(ana, i % 2 ? "Chairs" : "Tables");
+    if (i % 2 === 0) await say(ana, id, "Chairs too.", { dateSent: w.minutesAgo(100 - i) });
+    await db.update(tables.chatStateCache).set({ value: JSON.stringify({ ...await readJob(ana.memberId, id), at: w.minutesAgo(100 - i).toISOString() }) }).where(eq(tables.chatStateCache.cacheKey, id));
+    jobs.unshift(id);
+  }
+  assert.deepEqual((await w.search(ana, "chairs")).body.items.map(({ id }) => id), jobs.slice(0, 30));
 });

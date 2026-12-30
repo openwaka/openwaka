@@ -31,6 +31,21 @@ export type NewJob = { title?: string; service?: string; quiet?: boolean };
  * Archived ones are left out. `?archived=1` returns only those, all of them in `mine`.
  */
 export type JobList = { mine: Job[]; team: Job[] };
+/**
+ * `GET /api/orgs/{orgId}/jobs?q=`: the member's own conversations, also archived ones, whose title or kept messages contain
+ * this text of up to 200 characters. At most 30, the latest first.
+ */
+export type JobSearch = { items: JobMatch[] };
+export type JobMatch = {
+  /** The job's, or `chat` for the member's main chat. */
+  id: string;
+  /** The main chat has no title of its own, and is called Waka here. */
+  title: string;
+  /** Plain text around the match in the latest message that has one. Null when only the title does. */
+  excerpt: string | null;
+  /** When that message was sent, or without one when something last happened in the conversation. */
+  at: string;
+};
 /** Something Waka was given to do: a conversation of its own, a scheduled task, or both. */
 export type Job = {
   /** Also names its conversation: `id` in `POST /eve/v1/web`, and `?conversation=` in that route's other methods. */

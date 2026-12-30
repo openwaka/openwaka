@@ -1,12 +1,13 @@
 import { collectScopedMemoryKeys, db, deleteJobConversations, isJobId, jobOfThread, memberPhotoUrl, queuePrivateStorageCleanup, transaction, webThreadId, type Database } from "@waka/db";
 import { canManageReminder, isOwnedBy, visibleReminderWhere } from "@waka/db/reminder-management";
 import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
-import type { Job, JobChange, JobDetail, JobList } from "@waka/protocol/api";
+import type { Job, JobChange, JobDetail, JobList, JobSearch } from "@waka/protocol/api";
 import { z } from "zod";
 
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { reasonParts } from "../channel-view";
+import { searchMessages } from "../job-search";
 import {
   archivedSince, conversationPath, conversationState, historyStart, jobTitle, keepJob, mayStillWork, oneLine, readJob, readJobs, readNews, readReplies, shownTitle,
   type JobRecord,
@@ -21,6 +22,7 @@ const UNFINISHED = ["active", "paused"];
 /** How many of a task's sent results the app shows, and among how many of its last runs it looks for them. */
 const RESULTS_SHOWN = 10;
 const RUNS_READ = 50;
+const QUERY_CHARS = 200;
 
 const memberIdOf = async ({ organizationId, userId }: OrgActor) =>
   (await db.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } }))?.id ?? null;
@@ -168,6 +170,15 @@ export async function listJobs(actor: OrgActor, { archived = false } = {}): Prom
   // A conversation about a teammate's task stays with that task for as long as the team has it.
   const shared = ({ from, task }: Job) => from !== null && task?.visibility === "org" && UNFINISHED.includes(task.status);
   return { mine: jobs.filter((job) => !job.from || (job.conversation && !shared(job))), team: jobs.filter(shared) };
+}
+
+/** The member's own conversations that contain this text. Null when it is too long. */
+export async function searchJobs(actor: OrgActor, text: string): Promise<JobSearch | null> {
+  const query = oneLine(text), memberId = await memberIdOf(actor);
+  if (query.length > QUERY_CHARS) return null;
+  if (!query || !memberId) return { items: [] };
+  const conversations = (await findJobs(actor, memberId)).flatMap((job) => job.record ? [{ id: job.id, title: titleOf(job), record: job.record }] : []);
+  return { items: await searchMessages(memberId, conversations, query) };
 }
 
 /** One job that the member has a conversation about, or a task they can see, with every task that belongs to it. */

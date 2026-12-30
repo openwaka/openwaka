@@ -1354,8 +1354,9 @@ const account = (changes = {}) => ({ id: "conn", label: "Ann's Gmail", accessSco
 
 test("finds a service, signs in to it in the browser and waits for the account the server confirms", async () => {
   let accounts: ConnectorAccount[] = [];
-  const started: unknown[] = [];
+  const started: unknown[] = [], renamed: unknown[] = [];
   const app = await openTools({
+    [`PATCH ${CONNECTORS}/gmail/accounts/conn`]: (request: Request) => { renamed.push(bodyOf(request)); return { body: {} }; },
     [`GET ${CONNECTORS}`]: () => catalog([service("shopify", "Shopify"), service("gmail", "Gmail", { active: accounts.length > 1 ? 1 : 0 }, ["email"])]),
     [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: connector("Gmail", ["oauth"]), accounts } }),
     [`POST ${CONNECTORS}/gmail/oauth?from=app`]: (request: Request) => {
@@ -1369,12 +1370,13 @@ test("finds a service, signs in to it in the browser and waits for the account t
   await app.type("id:tool-search", "EMAIL");
   await app.waitFor("text:Shopify", { state: "gone" });
   await app.press("id:service-gmail");
-  // The whole team may use a new account, unless the member keeps it to themselves.
-  await app.press("text:Only you, until you share it");
+  // A new account is the member's own until they share it, and its name says whose it is.
+  await app.waitUntil(() => app.value("label:Account name") === "Ann Lee's Gmail");
   await app.press("text:Everyone in Green Foods can ask about it");
+  await app.waitUntil(() => app.value("label:Account name") === "Team Gmail");
   await app.press("role:button[Continue to Gmail]");
   await app.waitFor("text:Finish in your browser, then come back");
-  expect(started).toEqual([{ scope: "team", label: "Gmail" }]);
+  expect(started).toEqual([{ scope: "team", label: "Team Gmail" }]);
   accounts = [account({ id: "other", label: "Another account" })];
   await app.wait(3000);
   // Another account of the service is not the one this sign-in is for.
@@ -1382,6 +1384,8 @@ test("finds a service, signs in to it in the browser and waits for the account t
   accounts = [account({ accessScope: "team" }), ...accounts];
   await app.waitFor("text:Finish in your browser, then come back", { state: "gone", timeout: 6000 });
   await app.waitFor("id:service-gmail >> text:Connected");
+  // The server names the account of a sign-in after the member, so the app gives it the name of the form.
+  expect(renamed).toEqual([{ label: "Team Gmail" }]);
 });
 
 test("connects with a key only once every required field is filled, and keeps it when the service refuses", async () => {
@@ -1409,7 +1413,7 @@ test("connects with a key only once every required field is filled, and keeps it
   await app.waitFor("text:The service didn't accept this. Check it and try again.");
   await app.press("role:button[Connect]");
   await app.waitFor("role:button[Shop]");
-  const sent = { apiKey: "secret", extra: { domain: "shop.test" }, scope: "team", label: "Shop" };
+  const sent = { apiKey: "secret", extra: { domain: "shop.test" }, scope: "team", label: "Team Shop" };
   expect(saved).toEqual([sent, sent]);
 });
 
@@ -1520,25 +1524,29 @@ test("shows what the member has first among all tools in a wide window, and narr
 });
 
 test("connects an account from a service's own page, with a name and a choice of who may use it, and stays there", async () => {
-  let accounts: ConnectorAccount[] = [account({ id: "team", label: "Gmail", accessScope: "team", addedAt: new Date().toISOString() })];
-  const started: unknown[] = [];
-  let taken = true;
+  let accounts: ConnectorAccount[] = [account({ id: "team", label: "Team Gmail", accessScope: "team", addedAt: new Date().toISOString() })];
+  const started: unknown[] = [], renamed: unknown[] = [];
   const app = await openIntegrations({
     ...ADDED,
     [`GET ${CONNECTORS}`]: catalog(TOOLS, true, KINDS),
     [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: connector("Gmail", ["oauth"]), accounts } }),
     [`POST ${CONNECTORS}/gmail/oauth?from=app`]: (request: Request) => {
       started.push(bodyOf(request));
-      if (taken) { taken = false; return { status: 409, body: { error: "label_taken" } }; }
+      // A teammate's private account, which the member cannot see, has the name.
+      if (bodyOf(request).label === "Shop inbox") return { status: 409, body: { error: "label_taken" } };
       return { body: { authorizationUrl: "https://connector.test/sign-in", connectionId: "mine" } };
+    },
+    [`PATCH ${CONNECTORS}/gmail/accounts/mine`]: (request: Request) => {
+      renamed.push(bodyOf(request));
+      accounts = accounts.map((item) => item.id === "mine" ? { ...item, label: String(bodyOf(request).label) } : item);
+      return { body: {} };
     },
   });
   if (!app) return;
   await app.press("id:service-gmail");
   await app.waitFor("id:service >> text:Ann Lee added it today");
   await app.press("role:button[Add account]");
-  // The first account has the service's name already.
-  expect(app.value("label:Account name")).toBe("Gmail 2");
+  expect(app.value("label:Account name")).toBe("Ann Lee's Gmail");
   // It is only the member's own unless they say otherwise, and whoever shares a mailbox reads first what the team then sees.
   const scopes = () => (["Private", "Team"] as const).map((name) => app.accessibility(`role:radio[${name}]`)?.checked);
   expect(scopes()).toEqual(["true", "false"]);
@@ -1547,21 +1555,27 @@ test("connects an account from a service's own page, with a name and a choice of
   expect(app.count(seen)).toBe(0);
   await app.press("role:radio[Team]");
   await app.waitFor(seen);
+  // The team's first account has the name of a second one already.
+  await app.waitUntil(() => app.value("label:Account name") === "Team Gmail 2");
   await app.press("role:button[Cancel]");
   await app.waitFor("id:connect", { state: "gone" });
   await app.press("role:button[Add account]");
   await app.waitFor("id:connect");
   expect(scopes()).toEqual(["true", "false"]);
+  await app.clear("label:Account name");
+  await app.type("label:Account name", "Shop inbox");
   await app.press("role:button[Continue]");
-  await app.waitFor("text:You already have an account with this name. Try a different one.");
+  await app.waitFor("text:Your team already has an account with this name. Try a different one.");
   await app.clear("label:Account name");
   await app.type("label:Account name", "Ann's inbox");
   await app.press("role:button[Continue]");
   await app.waitFor("text:Finish in your browser, then come back");
-  expect(started).toEqual([{ scope: "personal", label: "Gmail 2" }, { scope: "personal", label: "Ann's inbox" }]);
-  accounts = [...accounts, account({ id: "mine", label: "Ann's inbox" })];
-  await app.waitFor("id:service >> text:Ann's inbox", { timeout: 6000 });
-  await app.waitFor("id:connect", { state: "gone" });
+  expect(started).toEqual([{ scope: "personal", label: "Shop inbox" }, { scope: "personal", label: "Ann's inbox" }]);
+  // The server names the account of a sign-in itself.
+  accounts = [...accounts, account({ id: "mine", label: "Ann Lee's Gmail" })];
+  await app.waitFor("id:connect", { state: "gone", timeout: 6000 });
+  await app.waitFor("id:service >> text:Ann's inbox");
+  expect(renamed).toEqual([{ label: "Ann's inbox" }]);
   await app.waitFor("id:service >> text:Private");
   await app.press("id:service >> role:button[Integrations]");
   await app.waitFor("id:tools");
@@ -1589,7 +1603,7 @@ test("has a message for the colleague who runs a tool, and remembers that the me
   await app.waitFor(`text:${words}`);
   await app.press("role:button[Copy message]");
   await app.waitFor("role:button[Copied]");
-  expect(app.clipboard()).toBe(`${words}\n${SERVER}/connector/hubspot`);
+  expect(app.clipboard()).toBe(`${words}\n${SERVER}/connector/hubspot?org=org`);
   await app.press("role:button[Close]");
   await app.waitFor("id:ask-colleague", { state: "gone" });
   await app.press("id:service >> role:button[Integrations]");
@@ -1640,7 +1654,7 @@ test("asks a colleague from the sheet of a service on a phone, and says so in th
   await app.press("id:ask-colleague >> text:Ben");
   await app.press("role:button[Copy message]");
   await app.waitFor("role:button[Copied]");
-  expect(app.clipboard()).toContain(`${SERVER}/connector/hubspot`);
+  expect(app.clipboard()).toContain(`${SERVER}/connector/hubspot?org=org`);
   await app.press("role:button[Close]");
   await app.waitFor("id:service-hubspot >> text:Asked");
 });
@@ -1921,7 +1935,7 @@ test("starts a message with a skill, and only shows the details of one that is o
   expect(app.count("role:button[Price check Off Compares prices]")).toBe(0);
   await app.press("role:button[Details Price check]");
   await app.press("role:button[Details PDF]");
-  expect(app.openedUrls()).toEqual([`${SERVER}/skills/price-check`, `${SERVER}/skills/pdf?source=managed`]);
+  expect(app.openedUrls()).toEqual([`${SERVER}/skills/price-check?org=org`, `${SERVER}/skills/pdf?source=managed&org=org`]);
   // Waka uses the team's skill of that name, so its own is not another one.
   expect(app.count("id:provided-skills >> text:Price check")).toBe(0);
   await app.type("id:skill-search", "week");

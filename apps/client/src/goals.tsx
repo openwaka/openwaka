@@ -6,7 +6,7 @@ import type { Goal, GoalList } from "../../../packages/protocol/src/api";
 import { momentText } from "./clock";
 import { PartIcon, State, type Tone } from "./page-parts";
 import { Nothing, WaitingRows } from "./places-ui";
-import { get, me, openLink, teamPath, whileOpen } from "./session";
+import { get, openLink, teamPath, webPage, whileOpen } from "./session";
 import { Blank, Card, dense, divided, FOCUS_IN, Page, RIPPLE, TAGGED_ROW, type Back } from "./ui";
 
 const REFRESH_MS = 60_000;
@@ -40,7 +40,7 @@ export function GoalsPage(props: { back: Back | null; goals: Goals }) {
     goal.state === "active" && goal.nextCheckAt ? t("goals.check", { when: momentText(goal.nextCheckAt) }) : null,
     goal.endedAt ? t("goals.ended", { when: momentText(goal.endedAt) }) : null,
   ].filter((text) => text !== null);
-  const open = (goal: Goal) => openLink(`/goals/${goal.id}?${new URLSearchParams({ org: me()?.orgId ?? "" })}`);
+  const open = (goal: Goal) => openLink(webPage(`/goals/${goal.id}`));
   const small = (color: string) => `${dense() ? "text-[13px]" : "text-sm"} leading-5 ${color}`;
   return (
     <Page testID="goals" title={t("goals.title")} back={props.back}>

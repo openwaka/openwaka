@@ -22,7 +22,7 @@ import shopify from "../assets/logos/shopify.svg";
 import mark from "../assets/eyes-done.svg";
 import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
-import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, whileOpen } from "./session";
+import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, webPage, whileOpen } from "./session";
 import { AskAdmin, createCopy, createSlackVisit, SlackTrouble } from "./slack";
 import { Card, Cta, dense, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
 
@@ -431,7 +431,7 @@ export function NoTeam() {
     busy.set(true);
     failed.set(null);
     const then = naming();
-    await createTeam(name().trim()).then(() => { if (then === "teams") openLink("/setup?app=teams"); }).catch((error: Error) => { failed.set(error.message); Haptics.notification("error"); });
+    await createTeam(name().trim()).then(() => { if (then === "teams") openLink(webPage("/setup?app=teams")); }).catch((error: Error) => { failed.set(error.message); Haptics.notification("error"); });
     busy.set(false);
   }
 

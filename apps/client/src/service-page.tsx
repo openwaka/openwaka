@@ -8,7 +8,7 @@ import { blockedText, ConnectFields, type ConnectorsState } from "./connectors";
 import { taskText, type Jobs, type OpenJob } from "./jobs";
 import { dayText, FormPanel, named, Nothing, Section, small, WaitingRows } from "./places-ui";
 import { Logo } from "./services";
-import { openLink } from "./session";
+import { openLink, webPage } from "./session";
 import { Card, Chip, Cta, dense, divided, Page, PageHeader, ROW, TextButton, Trouble } from "./ui";
 
 /** Who can use an account, in the order of the page. */
@@ -85,7 +85,7 @@ export function ServicePage(props: { state: ConnectorsState; asked: string[]; on
               {(text) => (
                 <View class="flex-row flex-wrap items-center gap-3 pt-6">
                   <Text class={`shrink text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{text()}</Text>
-                  <If when={detail().canManage && detail().service.modes.includes("setup_required")}><Chip label={t("connectors.console")} onPress={() => openLink(`/connector/${service()?.service ?? ""}`)} /></If>
+                  <If when={detail().canManage && detail().service.modes.includes("setup_required")}><Chip label={t("connectors.console")} onPress={() => openLink(webPage(`/connector/${service()?.service ?? ""}`))} /></If>
                 </View>
               )}
             </If>

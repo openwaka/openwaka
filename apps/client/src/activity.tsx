@@ -16,7 +16,7 @@ import { noteOn } from "./notes";
 import { PartIcon, type PartIconName } from "./page-parts";
 import { Nothing, WaitingRows } from "./places-ui";
 import { Logo } from "./services";
-import { api, get, language, me, openLink, teamPath, whileOpen } from "./session";
+import { api, get, language, me, openLink, teamPath, webPage, whileOpen } from "./session";
 import type { Tasks } from "./tasks";
 import { Blank, Card, Chip, dense, divided, FOCUS_IN, Mark, Page, pageWidth, RIPPLE, ROW, SectionTitle, Trouble, wide, type Back } from "./ui";
 
@@ -164,9 +164,7 @@ export function ActivityPage(props: {
     const [path, query] = item.href.split("?");
     const params = new URLSearchParams(query);
     if (path === "/chat") return props.onOpenChat(params.get("job"));
-    const team = me()?.orgId;
-    if (team) params.set("org", team);
-    openLink(`${path}?${params}`);
+    openLink(webPage(item.href));
   }
 
   const place = ({ source, room }: WaitingItem) => {

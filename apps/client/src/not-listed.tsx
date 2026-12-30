@@ -4,7 +4,7 @@ import { Haptics } from "nsh/mobile";
 
 import { AskMessage, Colleagues, createAsk } from "./ask-colleague";
 import { Choices, FormPanel, small } from "./places-ui";
-import { api, openLink, teamPath } from "./session";
+import { api, openLink, teamPath, webPage } from "./session";
 import { Cta, dense, Field, onOpening, TextButton, Trouble } from "./ui";
 
 const WAYS = ["site", "key", "mcp", "ask"] as const;
@@ -98,7 +98,7 @@ export function NotListed(props: { open: boolean; may: MayAdd; only?: Way; name?
             <Field secret label={t("connectors.api_key")} value={secret()} disabled={busy()} onChange={secret.set} onSubmit={() => void go()} />
             <View class="flex-row flex-wrap items-center gap-x-1">
               <Text class={`shrink text-muted-foreground ${small()}`}>{t("tools.key_reads")}</Text>
-              <TextButton label={t("connectors.console")} onPress={() => openLink("/connector?tab=mcp")} />
+              <TextButton label={t("connectors.console")} onPress={() => openLink(webPage("/connector?tab=mcp"))} />
             </View>
           </If>
           <If when={way() === "ask"}>

@@ -5,6 +5,7 @@ import type { ChatHistory, Job, JobDetail, JobList, MemberContext, MemberList, S
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
+import config from "./nsh.json";
 
 // Headless only: the platforms' test hosts take no links and cannot leave the app.
 const SERVER = "http://localhost:3000";
@@ -1014,6 +1015,12 @@ test("opens the account without a network, and shows the links the next time onc
   await app.waitFor("text:Privacy Policy");
   // The links take a place that was free, so nothing above them moves.
   expect(app.layout("text:Delete account")!.y).toBe(place);
+});
+
+test("allows no plain HTTP in an Android package", async () => {
+  // nsh allows it for the local web app by itself, but only in `nsh run`. See docs/testing.md#native-client.
+  const android: { permissions: string[]; usesCleartextTraffic?: boolean } = config.android;
+  expect(android.usesCleartextTraffic ?? false).toBe(false);
 });
 
 test("signs out without a network, and has the server end the session as soon as there is one", async () => {

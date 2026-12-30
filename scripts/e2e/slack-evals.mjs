@@ -22,9 +22,8 @@ async function observeDispatch(tasks) {
   return () => { H3Event.prototype.waitUntil = original; };
 }
 
-// Cover non-fetch clients too. Docker runs outside this process, so pin its
-// network separately, including the first boot of an uncached base sandbox.
-async function isolate(blobs, live, errors) {
+/** The docker command of a local run: no network, and a Slack session starts with the team files its case seeded. */
+export async function dockerWrapper(blobs) {
   const docker = join(blobs, "docker-local");
   await writeFile(docker, `#!/bin/sh
 case "$1" in
@@ -40,6 +39,12 @@ case "$1" in
       case "$arg" in eve.sandbox.tag.sessionId=*) session=\${arg#*=} ;; esac
     done
     dir="$(dirname "$0")/seed/$session"
+    # Eve starts the sandbox with the session. The case stages its files a moment later, on the first model call.
+    tries=0
+    while [ -n "$session" ] && [ -e "$(dirname "$0")/seed/expected" ] && [ ! -e "$dir.staged" ] && [ $tries -lt 100 ]; do
+      sleep 0.1
+      tries=$((tries + 1))
+    done
     if [ -z "$session" ] || [ ! -d "$dir" ]; then exec docker run --network none "$@"; fi
     container=$(docker run --network none "$@") || exit 1
     if ! docker cp "$dir/." "$container:/" >/dev/null ||
@@ -53,7 +58,13 @@ case "$1" in
 esac
 exec docker "$@"
 `, { mode: 0o700 });
-  process.env.EVE_DOCKER_PATH = docker;
+  return docker;
+}
+
+// Cover non-fetch clients too. Docker runs outside this process, so pin its
+// network separately, including the first boot of an uncached base sandbox.
+async function isolate(blobs, live, errors) {
+  process.env.EVE_DOCKER_PATH = await dockerWrapper(blobs);
   const original = Socket.prototype.connect;
   Socket.prototype.connect = function (...args) {
     const options = Array.isArray(args[0]) ? args[0][0] : args[0];

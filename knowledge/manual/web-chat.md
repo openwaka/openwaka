@@ -19,7 +19,7 @@ Chat is private to you and your team's Waka. It shares skills, files and connect
 
 - A job's run, Activity card or email links to its private conversation, titled with a way back to Chat. Other members, including admins, cannot read it. The console cannot start jobs yet.
 - Team members open Chat after sign-in, subject to [setup](getting-started.md). Creating a team may need [early-access approval](early-access.md).
-- Each team has its own main chat. Switching teams opens that team’s chat. It shows the latest 100 messages and expires after seven days without a message.
+- Each team has its own main chat. Switching teams opens that team’s chat. Main and job chats show the latest 500 messages and expire after 90 days without a message.
 
 ## How to use it
 

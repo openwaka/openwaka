@@ -4,7 +4,7 @@ import { localePath, type PublicPath } from "@/i18n/metadata";
 import { templateCopy } from "@/lib/automation-template-copy";
 import { showPartnerProgram } from "@/lib/partner-program";
 import {
-  AISA_URL, CONNECTOR_CATALOG_URL, DOCS_LOCALES, DOCS_PATH, EXPERTS_PATH, isLegalPath, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH,
+  AISA_URL, CONNECTOR_CATALOG_URL, DELETE_ACCOUNT_PATH, DOCS_LOCALES, DOCS_PATH, EXPERTS_PATH, isLegalPath, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH,
   SLACK_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TEMPLATES_PATH, TERMS_PATH,
 } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
@@ -141,6 +141,7 @@ export function footerColumns({ landing: home, product }: { landing: LandingCopy
         ...(showPartnerProgram ? [{ href: localePath(EXPERTS_PATH, locale), label: product.shared.menu.resources.partners.menu }] : []),
         { href: localePath(PRIVACY_PATH, locale), label: home.footer.privacy },
         { href: localePath(TERMS_PATH, locale), label: home.footer.terms },
+        { href: localePath(DELETE_ACCOUNT_PATH, locale), label: home.footer.deleteAccount },
       ],
     },
     {

@@ -226,7 +226,7 @@ A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one te
 
 | | One team (default) | Several teams (`WAKA_MULTI_TEAM=1`) |
 | --- | --- | --- |
-| First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead, except on the way back to the native client, which asks where the team chats | Same |
+| First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead, except on the way to `/account`, which needs no team, and back to the native client, which asks where the team chats | Same |
 | Later self-registered account | Gets no team, unless signing in with [Slack](#joining-a-team-by-signing-in-with-slack) or [Microsoft Teams](#joining-a-team-by-signing-in-with-microsoft-teams) joins it. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Names its own team, or gets `Default` through a deep link, and becomes its admin |
 | Create team (account menu, `/orgs`, `/account`) | Hidden; creating a team answers `403 TEAM_LIMIT_REACHED` | Available below the account’s administered-team limit. At the limit the API returns `403 USER_TEAM_LIMIT_REACHED`. |
 
@@ -238,7 +238,7 @@ Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/
 
 After sign-in, a user with no team names one on `/onboarding/org` when the deployment accepts a new team. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google, Slack, Microsoft Teams and AIsa sign-ups. A Slack or Microsoft Teams sign-in may already have [joined the connected team](#joining-a-team-by-signing-in-with-slack) by this point, and then counts as a user with a team.
 
-After sign-in, a valid in-app `next` path takes priority. Its query may hold a prompt with encoded spaces, line breaks and percent signs, but no address of another site. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker, or straight to `/chat` when the session already has one of them open, as it does after a Slack or Microsoft sign-in opened the connected team. A user with no team goes to `/onboarding/org`. Most deep links, such as `/channels?connect=telegram` from an unlinked chat app's reply, create and activate a `Default` team so the link opens directly. Invitations and join links create no team. If the deployment accepts no new team, the user goes to `/onboarding/org`, which asks for an invitation. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts), [destination rules](../apps/web/lib/auth/post-auth-destination.ts)
+After sign-in, a valid in-app `next` path takes priority. Its query may hold a prompt with encoded spaces, line breaks and percent signs, but no address of another site. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker, or straight to `/chat` when the session already has one of them open, as it does after a Slack or Microsoft sign-in opened the connected team. A user with no team goes to `/onboarding/org`. Most deep links, such as `/channels?connect=telegram` from an unlinked chat app's reply, create and activate a `Default` team so the link opens directly. Invitations, join links and `/account` need no team and create none. For any other link, if the deployment accepts no new team, the user goes to `/onboarding/org`, which asks for an invitation. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts), [destination rules](../apps/web/lib/auth/post-auth-destination.ts)
 
 [Add to Slack](channels.md#slack) uses the exact destination `/channels?install=slack`. Signing in activates the sole team or opens the [team picker](../apps/web/app/(app)/orgs/page.tsx) for several teams. Creating a team from either this picker or a first sign-in asks for its name and opens the Slack card directly, skipping the setup steps shown on the form. The picker only forwards this specific destination. The creation form takes any safe in-app `next`: someone signed in without a team who opens a page is sent to `/onboarding/org?next=<page>`. `/setup?…` opens as soon as the team exists. Any other page is kept in that tab and opens when setup is finished.
 
@@ -348,7 +348,7 @@ Both pages work signed out. They show the team (name and avatar, plus inviter an
 | Signed-in devices | The [devices](#signed-in-devices) this account is signed in on, with **Sign out** for each other one and **Sign out all others**. |
 | Teams | Role in each team and a switcher. |
 | Leave team | Removes the user from the active team. |
-| Delete account | Permanently deletes the user's account and personal data (with secondary confirmation). |
+| Delete account | [Permanently deletes](#self-service-account-and-team-deletion) the user's account and personal data (with secondary confirmation). `/account#delete` opens the page at this section. |
 | Sign out | Ends the session. |
 
 ## Signed-in devices
@@ -383,9 +383,11 @@ The workbench supplies one member-picture directory to `PersonAvatar`; public Do
 
 Users can delete their own account from `/account`, and team admins can permanently delete an entire team from `/team`. The account or team is removed immediately and permanently once deletion is confirmed. Better Auth's direct `/organization/delete` endpoint is disabled so every deletion goes through the billing, confirmation and storage cleanup pipeline.
 
+The public page `/delete-account` tells people how to delete their account, what is erased and what stays, as the app stores require. It is static and deletes nothing. Its button leads to `/account#delete`, through sign-in when needed. [Its text](../apps/web/components/landing/delete-account-content.ts) describes the behavior below in four languages, so a change here changes it too.
+
 ### Endpoints
 
-- `GET /api/me/deletion-preview` (optional `?orgId=<id>` for team preview): returns `blockedOrgs`, `billingBlockedOrgs`, `orgsToDelete`, `orgsToLeave`, `verificationMode` (`email_otp` | `password` | `fresh_whatsapp_session`), and `sessionFresh`.
+- `GET /api/me/deletion-preview` (optional `?orgId=<id>` for team preview): returns `blockedOrgs`, `billingBlockedOrgs`, `orgsToDelete`, `orgsToLeave`, `verificationMode` (`email_otp` | `password` | `fresh_session` | `fresh_whatsapp_session`), and `sessionFresh`.
 - `POST /api/me/deletion-code`: emails a single-use 6-digit confirmation code (`scope: "account" | "org"`, bound to `orgId` for org deletion, 10-minute TTL, stored hashed in `verification`, rate-limited to 5 codes/hour per email with a 30-second per-scope resend cooldown).
 - `DELETE /api/me`: permanently deletes the caller's account after re-verifying all blockers, acknowledged `orgsToDelete`, and secondary confirmation, then clears session cookies and redirects the console to `/login?deleted=1`.
 - `DELETE /api/orgs/{orgId}`: permanently deletes the organization for a verified `admin` (regular members receive `403 forbidden_role`; non-members receive `404 not_found`).

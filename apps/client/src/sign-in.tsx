@@ -247,7 +247,7 @@ function InBrowser(props: { onBack: () => void }) {
   );
 }
 
-const PAGES = ["terms", "privacy"] as const;
+export const PAGES = ["terms", "privacy"] as const;
 
 /** The sentence with its two links, in the order the language puts them. A server with only one of the pages shows its link. */
 function Agree(props: { legal: SignInMethods["legal"] }) {

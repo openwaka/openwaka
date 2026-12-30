@@ -781,7 +781,8 @@
       "console": "Konsole",
       "support": "Support",
       "privacy": "Datenschutzerklärung",
-      "terms": "Nutzungsbedingungen"
+      "terms": "Nutzungsbedingungen",
+      "deleteAccount": "Konto löschen"
     }
   },
   "Channels": {
@@ -1611,6 +1612,10 @@
       "security": {
         "title": "Sicherheit & Vertrauen · Waka",
         "description": "Sehen Sie, wie Waka private und geteilte Daten trennt, den Zugriff auf verbundene Konten begrenzt und vor sensiblen Aktionen um Freigabe bittet."
+      },
+      "delete-account": {
+        "title": "Konto löschen · Waka",
+        "description": "So löschen Sie Ihr Waka-Konto im Web, in der App oder per E-Mail, was gelöscht wird, was bleibt und wie Sie nur einzelne Daten löschen."
       }
     },
     "teams": {

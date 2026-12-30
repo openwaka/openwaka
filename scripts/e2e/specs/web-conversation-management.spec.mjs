@@ -284,11 +284,21 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     t.assert.deepEqual(await small.choices(), ["Rename", "Pin", "Archive", "Delete"]);
     await t.screenshot(phone, "phone-menu", { caption: "The menu of a conversation in the drawer.", fullPage: false });
     await small.item("Archive").tap();
-    await small.note.filter({ hasText: "Archived “Visa for Mia”" }).waitFor();
+    await small.undo.waitFor();
     await small.aside.waitFor();
-    await t.screenshot(phone, "phone-archived", { caption: "Archived on a phone, with Undo.", fullPage: false });
-    await small.note.getByRole("button", { name: "Undo" }).tap();
+    t.assert.equal(await small.note.filter({ hasText: "Archived" }).count(), 0);
+    await t.screenshot(phone, "phone-archived", { caption: "Archived in the drawer: the row turns into Undo where it stood.", fullPage: false });
+    await small.undo.tap();
     await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "Undo on a phone" });
+    // From the bar the list is out of sight, so a note above the message box has Undo.
+    await small.row(EMAIL).tap();
+    await small.nav.waitFor({ state: "detached" });
+    await bar.getByRole("button", { name: `Options for ${EMAIL}` }).tap();
+    await small.item("Archive").tap();
+    await small.note.filter({ hasText: `Archived “${EMAIL}”` }).waitFor();
+    await t.screenshot(phone, "phone-archived-bar", { caption: "Archived from the bar: the note with Undo stands above the message box.", fullPage: false });
+    await small.note.getByRole("button", { name: "Undo" }).tap();
+    await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "Undo in the note" });
     if (!await small.nav.isVisible()) await phone.getByRole("button", { name: "Open navigation" }).tap();
     await phone.getByRole("button", { name: "Search chats and pages" }).tap();
     await small.field.waitFor();

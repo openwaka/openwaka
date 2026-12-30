@@ -87,12 +87,18 @@ test("single email attachments and recipient receive fresh review in web chat", 
     t.assert.doesNotMatch(await attachmentCard().first().innerText(), /KioqKioq/);
     t.assert.equal(connector.attempts.length, 0);
     await send("QA180-REVISED Wait, replace the attachment with the revised invoice.pdf before sending.");
-    await attachmentCard().first().getByText("No longer needed").waitFor({ timeout: 60_000 });
-    await attachmentCard().nth(1).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
-    t.assert.equal(await attachmentCard().first().getByRole("button", { name: "Approve", exact: true }).count(), 0);
-    t.assert.doesNotMatch(await attachmentCard().nth(1).innerText(), /KysrKysr/);
+    // The first card closes to its heading, and opens again to show what it was about.
+    const cards = page.locator('[data-slot="chat-approval-card"]');
+    await cards.first().getByText("No longer needed").waitFor({ timeout: 60_000 });
+    await cards.nth(1).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
+    t.assert.equal(await cards.first().getByRole("button", { name: "Approve", exact: true }).count(), 0);
+    t.assert.equal(await cards.first().getByText(`${fileName} (16.0 KB)`).count(), 0);
+    await cards.first().getByRole("button", { expanded: false }).click();
+    await cards.first().getByText(`${fileName} (16.0 KB)`).waitFor();
+    t.assert.match(await cards.nth(1).innerText(), /invoice\.pdf \(16\.0 KB\)/);
+    t.assert.doesNotMatch(await cards.nth(1).innerText(), /KysrKysr/);
     t.assert.equal(connector.attempts.length, 0);
-    await attachmentCard().nth(1).scrollIntoViewIfNeeded();
+    await cards.nth(1).scrollIntoViewIfNeeded();
     await t.screenshot(page, "replacement-review", { caption: "Replacement attachment needs its own approval." });
     await approve().click();
     await replies.filter({ hasText: "The selected mail action is settled." }).last().waitFor({ timeout: 60_000 });

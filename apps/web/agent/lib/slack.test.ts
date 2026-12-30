@@ -2956,6 +2956,7 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     deliverQuiet?: boolean;
     withPauseResume?: boolean;
     withToolCall?: boolean;
+    noReply?: boolean;
     internal?: boolean;
   }) => {
     const timeline: [string, unknown][] = [];
@@ -3008,6 +3009,10 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     foldLine(view, { facts: [{ type: "model.requested", data: { runId: "r1", owner: { turnId: "turn-1" } } }] },
       view.position, { retention: "operational" });
     await emit("model.started", { runId: "r1" });
+    if (opts.noReply) {
+      await emit("call.requested", { callId: "silent", owner: { runId: "r1" }, capability: { kind: "tool", name: "no_reply" }, input: {} });
+      await emit("call.settled", { callId: "silent", outcome: "completed", label: "No reply" });
+    }
     if (opts.withToolCall) {
       // Eve coalesces short-lived status changes. Exercise a slow step beyond its hold window.
       elapsed += 5_000;
@@ -3084,20 +3089,23 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
   });
   assert.deepEqual(scheduledTimeline.filter(([op]) => op === "agents.sessions.setStatus"), []);
 
-  // 3. Quiet follow turn (no tools) never calls agents.sessions.setStatus.
+  // 3. Quiet follow turn (including no_reply) never calls agents.sessions.setStatus.
   const quietAuth = {
     authenticator: "waka-slack",
     principalType: "user",
     principalId: userId,
     attributes: { orgId, userId, memberId: "m1", slackUserId: "U1", slackTeamId: teamId, slackThreadId: "C10:1700.30", slackFollow: "true" },
   };
-  const quietTimeline = await runLifecycle({
-    channelId: "C10",
-    threadTs: "1700.30",
-    auth: quietAuth,
-    deliverQuiet: true,
-  });
-  assert.deepEqual(quietTimeline.filter(([op]) => op === "agents.sessions.setStatus"), []);
+  for (const noReply of [false, true]) {
+    const quietTimeline = await runLifecycle({
+      channelId: "C10",
+      threadTs: "1700.30",
+      auth: quietAuth,
+      deliverQuiet: true,
+      noReply,
+    });
+    assert.deepEqual(quietTimeline.filter(([op]) => op === "agents.sessions.setStatus" || op === "thread.startTyping"), []);
+  }
 });
 
 test("Slack content.completed resolves names only in internal rooms and preserves explicit IDs and tables", async (t) => {

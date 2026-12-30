@@ -1046,7 +1046,7 @@ const slack = slackChannel({
     status(ctx, next) {
       const current = next(ctx);
       if (ctx.phase !== "working" || ctx.codeChannel || ctx.quiet) return current;
-      // Eve also refreshes after a silent follow-up loses its quiet flag. Do not start a status there.
+      // A refresh can run before any typing or after the reply has already cleared it.
       if (!current.text) return { text: null, session: null };
       const model = turnModel.get();
       const turn = model?.turnId === ctx.turnId ? model : null;
@@ -1394,7 +1394,9 @@ const slack = slackChannel({
         if (!externalTurn(ctx)) await next();
       },
       async "call.settled"(event, ctx, next) {
-        if (isScheduledSlackTurn(ctx.session.auth.current)) {
+        // Eve lifts deferred typing after a tool settles. A decision to stay silent must not open a status.
+        const auth = ctx.session.auth.current;
+        if (isScheduledSlackTurn(auth) || (quietFollow(auth?.attributes) && call(ctx.view, event.data.callId)?.name === "no_reply")) {
           (ctx.channel.state as SlackAgentSessionState).quietStatus = true;
         }
         if (!externalTurn(ctx)) await uploadDocPdf(event, ctx, next);

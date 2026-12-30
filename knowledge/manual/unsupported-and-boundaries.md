@@ -37,7 +37,7 @@ Give the limit and alternative in 1–2 sentences.
 ## Limits and boundaries
 
 - Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
-- [Live sites](sites.md) only read. [Sign-in sites](sites-with-sign-in.md) store form data. [Slack forms](slack-forms.md) post answers in-thread.
+- [Live sites](sites.md) only read. [Sign-in sites](sites-with-sign-in.md) store entries and files. [Slack forms](slack-forms.md) post answers in-thread.
 - Managers set tools to Auto, Ask or Off. By default Waka [asks first](approval-modes.md) when something leaves the company, costs money, is public or cannot be undone. Messages to colleagues, Slack channel changes and many team and Doc settings you ask for run without a card. Public Doc updates, opening a Doc to the public, sharing an account with the whole team, tool settings, running automations now, other ad or social changes and paid data over budget need approval. Automations skip them except [connected-app steps you approve](automation-approvals.md) and approved AIsa budgets on schedules.
 - In [SharePoint](sharepoint.md), no deleting, moving, renaming or permission changes.
 - Apart from greetings and admin-requested invitation DMs, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.

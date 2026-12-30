@@ -246,20 +246,31 @@ test("one approved DM goal continues its session without a reply and reschedules
   assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, row.id)), 5);
 });
 
-for (const outcome of ["refused", "rate limited", "rate limited twice", "timeout", "internal_error", "refused check"] as const) {
+for (const { outcome, retryAfter, check, requests, expected } of [
+  { outcome: "refused", requests: 1, expected: "refused" },
+  { outcome: "rate limited", retryAfter: "1", requests: 2, expected: "posted" },
+  { outcome: "rate limited twice", retryAfter: "0", requests: 2, expected: "refused" },
+  { outcome: "timeout", requests: 1, expected: "unknown" },
+  { outcome: "internal_error", requests: 1, expected: "unknown" },
+  { outcome: "refused check", check: true, requests: 1, expected: "refused" },
+  { outcome: "Retry-After 3 on approval", retryAfter: "3", requests: 1, expected: "refused" },
+  { outcome: "Retry-After 30 during a check", retryAfter: "30", check: true, requests: 1, expected: "refused" },
+  { outcome: "timeout after retry", retryAfter: "0", requests: 2, expected: "unknown" },
+]) {
   test("Slack goal result: " + outcome, async t => {
     const { ctx, goal, actor, row, tick } = await fixture(t);
-    const check = outcome === "refused check";
     const auth = check ? { current: (await tick())[0].auth } : ctx.session.auth;
     const result = "| Store | Orders |\n| --- | --- |\n| Port | 137 |\n\n来源 https://example.com/orders。";
     const previous = globalThis.fetch;
     let attempts = 0, accepted = 0;
     t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
       if (!String(input).endsWith("/chat.postMessage")) return previous(input, init);
+      // A fetch with an expired signal never reaches Slack.
+      init?.signal?.throwIfAborted();
       attempts++;
-      if (outcome === "timeout") throw new DOMException("Timed out", "TimeoutError");
-      if (outcome !== "rate limited" && outcome !== "rate limited twice") return Response.json({ ok: false, error: outcome === "internal_error" ? outcome : "invalid_blocks" });
-      if (attempts === 1 || outcome === "rate limited twice") return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+      if (retryAfter && (attempts === 1 || outcome === "rate limited twice")) return new Response(null, { status: 429, headers: { "retry-after": retryAfter } });
+      if (outcome === "timeout" || outcome === "timeout after retry") throw new DOMException("Timed out", "TimeoutError");
+      if (!retryAfter) return Response.json({ ok: false, error: outcome === "internal_error" ? outcome : "invalid_blocks" });
       const raw = String(init?.body);
       const body = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
       const blocks = typeof body.blocks === "string" ? JSON.parse(body.blocks) : body.blocks;
@@ -272,11 +283,11 @@ for (const outcome of ["refused", "rate limited", "rate limited twice", "timeout
     });
     const input = { action: "finish", result };
     const output = await goal.execute(input, { ...ctx, session: { ...ctx.session, auth } });
-    const refused = outcome === "refused" || check || outcome === "rate limited twice";
-    assert.equal(goal.endsTurn(output), !refused);
-    assert.deepEqual([attempts, accepted], outcome === "rate limited" ? [2, 1] : outcome === "rate limited twice" ? [2, 0] : [1, 0]);
+    assert.equal(attempts, requests);
+    assert.equal(accepted, expected === "posted" ? 1 : 0);
+    assert.equal(goal.endsTurn(output), expected !== "refused");
     assert.equal((await readOwnGoal(actor, row.id))?.board?.result, result);
-    if (refused) assert.equal(output.result, result);
+    if (expected === "refused") assert.equal(output.result, result);
     else assert.equal(output.resultPosted, accepted === 1);
     if (check) {
       const turnId = ctx.turn.id, callId = "finish";

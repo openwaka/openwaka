@@ -27,7 +27,7 @@ type Delivery = {
 type Notice = { userId: unknown; authorize?: () => Promise<void>; post: (text: string) => Promise<unknown> };
 const activeReply = new AsyncLocalStorage<Delivery>();
 
-/** Slack refused a message twice in a row because of its limit, so it was not sent. */
+/** Slack rate limited the post and the retry was refused or could not start. */
 export class SlackRateLimited extends Error {}
 
 function transient(failure: Failure | undefined) {
@@ -114,6 +114,10 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
     // A caller that stops waiting now must not take this for a refusal: the second attempt can still arrive.
     if (delivery.retry === "scheduled") delivery.failure = undefined;
     await setTimeout(await retryDelay(result.response, delivery.channel));
+    // requestSlack's deadline includes Retry-After. Once the retry starts, a timeout is ambiguous.
+    if (delivery.channel === "slack" && delivery.retry === "rate-limit" && !delivery.sentParts && init?.signal?.aborted) {
+      throw new SlackRateLimited("Slack rate limited the final reply.");
+    }
     delivery.retries++;
     result = await attempt();
     // Eve's Slack transport retries HTTP 429 itself. Stop after our one retry, keeping the failure for the notice.

@@ -924,11 +924,27 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
   });
   const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
   await app.waitFor("text:Hi, I'm Waka.");
-  expect(app.layout("id:title-bar")!.height).toBe(buttons.height);
+  expect(app.layout("id:under-buttons")!.height).toBe(buttons.height);
   await app.press("id:nav-docs");
   await app.press("text:Q3 plan");
   await app.waitFor("role:button[Ask about this doc]");
   expect(top("Ask about this doc")).toBeGreaterThanOrEqual(buttons.height);
+});
+
+test("has no title bar in a wide window: the sidebar begins under the buttons of macOS, and the page at the top", async () => {
+  const buttons = { height: 40, left: 80, right: 0 };
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN },
+    network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(), [`GET ${SERVER}/api/orgs/org/docs*`]: { body: { items: [] } } },
+    modules: { "nsh/desktop": { titleBar: buttons } },
+  });
+  await app.waitFor("text:Hi, I'm Waka.");
+  expect(app.layout("id:sidebar")!.y).toBe(0);
+  expect(app.layout("id:team-pill")!.y).toBe(buttons.height);
+  expect(app.count("id:under-buttons")).toBe(0);
+  await app.press("id:nav-docs");
+  await app.waitFor("role:header[Docs]");
+  expect(app.layout("role:header[Docs]")!.y).toBeLessThan(60);
 });
 
 test("does not ask again about notifications after a no, and says where they can be turned on", async () => {

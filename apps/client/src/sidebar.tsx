@@ -1,5 +1,6 @@
 import { Image, keymap, platform, Scroll, signal, Text, View, windowSize, type ImageAsset, type JSX } from "nsh";
 import { Button as Press } from "nsh/base";
+import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
   Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
@@ -29,7 +30,7 @@ import { stateText, type Jobs, type OpenJob } from "./jobs";
 import type { Room } from "./room";
 import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
 import { SetupMeter, type Setup } from "./setup";
-import { Face, Mark, TextButton } from "./ui";
+import { Face, Mark, TextButton, updateReady } from "./ui";
 
 /** How wide the sidebar of a wide window is. */
 export const SIDEBAR = 248;
@@ -281,6 +282,8 @@ export function Sidebar(props: {
   const recent = () => <Recent jobs={jobs} at={props.at} onJob={props.onJob} onDelete={props.onDelete} />;
   return (
     <View testID="sidebar" class="flex-1 bg-sidebar px-3 pb-2.5">
+      {/* The buttons of macOS stand here, unless a newer version waits: its bar is over the sidebar then. */}
+      <View desktop={{ windowDrag: true }} style={{ height: titleBar().left && !updateReady() ? titleBar().height : 8 }} />
       <If
         when={props.settings}
         else={

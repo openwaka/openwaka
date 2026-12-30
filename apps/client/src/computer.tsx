@@ -6,7 +6,7 @@ import { Button, Dialog, DialogContent, Field, FieldContent, FieldDescription, F
 
 import trayIcon from "../assets/tray.svg";
 import { asksToNotify, loadNotifications, notifies, permission, setNotifies } from "./notify";
-import { Card, divided, Mark, Page, Trouble, updateReady, wide, type Back } from "./ui";
+import { Card, divided, Mark, Page, Trouble, updateReady, type Back } from "./ui";
 
 const STAYS = "stays";
 const UPDATE_MS = 6 * 60 * 60_000;
@@ -46,11 +46,11 @@ async function loadUpdate() {
   await downloadUpdate().then(() => updateReady.set(true)).catch(() => null);
 }
 
-/** Says that a newer version waits, at the top of the window, or under the title bar of a wide one. */
+/** Says that a newer version waits, at the top of the window and beside its own buttons. */
 export function UpdateBar() {
   const failed = signal(false);
   return (
-    <View testID="update-bar" desktop={{ windowDrag: true }} class="min-h-11 flex-row items-center gap-3 bg-pale/60 py-1.5" style={wide() ? { paddingLeft: 16, paddingRight: 8 } : { paddingLeft: titleBar().left + 16, paddingRight: Math.max(titleBar().right, 8) }}>
+    <View testID="update-bar" desktop={{ windowDrag: true }} class="min-h-11 flex-row items-center gap-3 bg-pale/60 py-1.5" style={{ paddingLeft: titleBar().left + 16, paddingRight: Math.max(titleBar().right, 8) }}>
       <Text accessibilityLiveRegion="polite" class="shrink flex-1 text-sm leading-5 text-foreground">{t(failed() ? "computer.update_failed" : "computer.update")}</Text>
       <Button size="sm" onPress={() => { failed.set(false); void installAndRestart().catch(() => failed.set(true)); }}>{t("computer.restart")}</Button>
     </View>

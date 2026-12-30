@@ -357,12 +357,15 @@ export function Waiting(props: { class?: string }) {
 /** A newer version waits for a restart. The bar that says so takes the top of the window. */
 export const updateReady = signal(false);
 
+/** The window's own buttons stand over the page beside the sidebar, as those of Windows do. macOS has them over the sidebar. */
+export const buttonsOverPage = () => wide() && titleBar().right > 0 && !updateReady();
+
 /**
  * How far a page's first line keeps from the top of the window. Pages measure from the window's own safe area: while iOS
- * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end. On Windows the
- * window's own buttons stand over the top right corner, also in a wide window.
+ * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end. A window has no title
+ * bar. In a narrow one its own buttons stand over the page.
  */
-export const topSpace = () => updateReady() ? wide() ? 24 : 8 : wide() && !titleBar().right ? 24 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
+export const topSpace = () => buttonsOverPage() ? 8 : wide() ? 24 : updateReady() ? 8 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
 
 /** Where a page came from, and the way there. */
 export type Back = { label: string; onPress: () => void };

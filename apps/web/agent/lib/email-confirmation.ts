@@ -1,13 +1,14 @@
-import { db, tables } from "@waka/db";
+import { db, tables, type Database } from "@waka/db";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { bestEffortNotice, sendNotice } from "../../lib/notification-emails";
 import { resolveEmailMember } from "./email-auth";
-import { normalizedMessageId, shouldSendHeldEmailNotice } from "./email-intake";
+import { normalizedMessageId } from "./email-intake";
 
 const cache = tables.chatStateCache;
+const noticePrefix = "openwaka:email-confirm-notice";
 const prefix = (userId: string) => "openwaka:email-confirm:" + userId;
 const live = (userId: string) => and(eq(cache.keyPrefix, prefix(userId)), gt(cache.expiresAt, sql`now()`));
 type Member = NonNullable<Awaited<ReturnType<typeof resolveEmailMember>>>;
@@ -15,6 +16,10 @@ type Owner = Pick<Member, "orgId" | "userId" | "memberId" | "email">;
 type Preview = { subject: string; preview: string; attachments: number };
 type Pending = Preview & Owner & { id: string; token: string; digest: string };
 type Mail = Preview & { id: string; mid: string; receivedAt: string; digest: string };
+
+function lockAccount(tx: Database, userId: string) {
+  return tx.select({ id: tables.user.id }).from(tables.user).where(eq(tables.user.id, userId)).for("update");
+}
 
 export async function holdEmail(owner: Member, mail: Mail) {
   const { orgId, userId, memberId, email } = owner;
@@ -27,24 +32,39 @@ export async function holdEmail(owner: Member, mail: Mail) {
   // A forged Message-ID must never consume a verified message's delivery key.
   const messageId = normalizedMessageId(mid);
   const cacheKey = createHash("sha256").update(messageId ? "mid:" + messageId : "id:" + mail.id).digest("hex");
-  const value: Pending = { ...message, orgId, userId, memberId, email, token: randomUUID() };
+  const value = JSON.stringify({ ...message, orgId, userId, memberId, email, token: randomUUID() } satisfies Pending);
   const stored = await db.transaction(async tx => {
     // Serialize only this account's short count-and-insert. Consumed rows still count against bursts.
-    await tx.select({ id: tables.user.id }).from(tables.user).where(eq(tables.user.id, userId)).for("update");
+    await lockAccount(tx, userId);
     const [count] = await tx.select({
       recent: sql<number>`count(*) filter (where ${cache.updatedAt} > now() - interval '10 minutes')`,
       waiting: sql<number>`count(*) filter (where ${cache.value} <> '')`,
     }).from(cache).where(live(userId));
     if (Number(count?.recent) >= 5 || Number(count?.waiting) >= 10) return false;
     const rows = await tx.insert(cache).values({
-      keyPrefix, cacheKey, value: JSON.stringify(value), expiresAt,
+      keyPrefix, cacheKey, value, expiresAt,
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
     return rows.length > 0;
   });
   if (!stored) return;
   captureProductEvent("waka_email_confirmation", { orgId, userId, source: "system" }, { outcome: "held" });
   await bestEffortNotice(async () => {
-    if (await shouldSendHeldEmailNotice(userId)) {
+    const claimed = await db.transaction(async tx => {
+      await lockAccount(tx, userId);
+      // A delayed webhook may only claim a notice for its own still-pending message.
+      const [held] = await tx.select({ key: cache.cacheKey }).from(cache).where(and(
+        live(userId), eq(cache.cacheKey, cacheKey), eq(cache.value, value),
+      ));
+      if (!held) return false;
+      const expiresAt = sql`now() + interval '24 hours'`;
+      const rows = await tx.insert(cache).values({ keyPrefix: noticePrefix, cacheKey: userId, value: "1", expiresAt })
+        .onConflictDoUpdate({
+          target: [cache.keyPrefix, cache.cacheKey], set: { expiresAt, updatedAt: sql`now()` },
+          setWhere: sql`${cache.expiresAt} <= now()`,
+        }).returning({ key: cache.cacheKey });
+      return rows.length === 1;
+    });
+    if (claimed) {
       await sendNotice({ email, locale: owner.locale }, { kind: "email_confirmation", organizationId: orgId });
     }
   });
@@ -74,6 +94,12 @@ export async function findHeldEmail(userId: string, orgId: string, token: string
   if (owner?.userId !== userId || owner.orgId !== orgId || owner.memberId !== mail.memberId) return;
   return {
     mail,
+    afterConfirmation() {
+      return bestEffortNotice(() => db.transaction(async tx => {
+        await lockAccount(tx, userId);
+        await tx.delete(cache).where(and(eq(cache.keyPrefix, noticePrefix), eq(cache.cacheKey, userId)));
+      }));
+    },
     async consume() {
       // Drop the preview and retain only the duplicate marker until the original expiry.
       const claimed = await db.update(cache).set({ value: "" }).where(and(

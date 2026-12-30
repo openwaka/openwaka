@@ -46,7 +46,8 @@ test("send an event to a joined Slack channel and change it to the creator's pri
       await page.keyboard.press("Escape");
       await page.getByRole("tab", { name: "List", selected: true }).waitFor();
     }
-    await openEvents(page);
+    // Without automations there is nothing to filter yet.
+    await page.goto(web.url + "/reminders");
     await page.getByRole("button", { name: "New automation" }).click();
     const form = page.getByRole("dialog");
     await form.getByRole("tab", { name: "Webhook" }).click();

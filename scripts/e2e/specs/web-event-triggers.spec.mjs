@@ -307,7 +307,7 @@ test("Slack DM delivery and a script preview before saving", async t => {
   const team = await t.team(owner, "Sales");
   const path = "/api/orgs/" + team.id + "/event-triggers";
   const page = await t.page(owner);
-  await openEvents(page, false, null);
+  await page.goto("/reminders"); // Without automations there is nothing to filter yet.
   const form = page.getByRole("dialog");
   const newEvent = async () => {
     await page.getByRole("button", { name: "New automation" }).click();
@@ -330,7 +330,7 @@ test("Slack DM delivery and a script preview before saving", async t => {
     // This preview test has a placeholder token. The channel spec exercises real identity checks against fake Slack.
     await route.fulfill({ response, json: { ...await response.json(), slackConnected: true } });
   });
-  await openEvents(page, false, null);
+  await page.goto("/reminders");
   await newEvent();
   await form.getByLabel("Title").fill("Large order alert");
   t.assert.equal(await form.getByRole("link", { name: "Connect Slack first" }).count(), 0, "unknown until the destinations arrive");

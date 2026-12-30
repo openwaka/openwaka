@@ -178,8 +178,8 @@ export type NextStepActionReply = { status: "dispatched"; messageId: string; tex
  */
 export type NewTask = { reminder: Task; firstResultSent?: boolean };
 
-/** `GET /api/orgs/{orgId}/docs`: the docs the member can open. */
-export type DocList = { items: (Doc & { creatorName: string | null })[] };
+/** `GET /api/orgs/{orgId}/docs`: the docs the member can open, whose title has `query`. More of them follow from `nextOffset`. */
+export type DocList = { items: (Doc & { creatorName: string | null })[]; nextOffset: number | null; total: number };
 /** `GET /api/docs/{docId}` */
 export type Doc = { id: string; title: string; kind: "doc" | "site"; version: { createdAt: string } | null };
 /**
@@ -190,6 +190,14 @@ export type DocRequest = DocRequestNames & { state: DocRequestState };
 /** What came of that answer. */
 export type DocRequestReply = { state: DocRequestAnswer };
 
+/**
+ * `GET /api/orgs/{orgId}/skills`: the team's own skills, and those that come with Waka. `shadowed` says that Waka uses a team skill of
+ * the same name instead.
+ */
+export type SkillList = {
+  skills: { name: string; description: string; enabled: boolean }[];
+  managed: { name: string; description: string; enabled: boolean; shadowed: boolean }[];
+};
 /** `GET /api/orgs/{orgId}/members` */
 export type MemberList = { members: { id: string; userId: string; role: string; createdAt: string; user: { name: string; email: string; image: string | null } }[] };
 
@@ -201,6 +209,7 @@ export type SlackStatus = {
   configured: boolean;
   connected: boolean;
   workspaceName: string | null;
+  connectedAt: string | null;
   canManage: boolean;
   /** Where an admin connects the workspace, a path on this server. */
   installUrl: string | null;

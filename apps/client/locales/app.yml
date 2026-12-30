@@ -1338,6 +1338,216 @@ people.member:
   pt-BR: "Membro"
   de: "Mitglied"
 
+people.members:
+  en: "Members"
+  zh: "成员"
+  pt-BR: "Membros"
+  de: "Mitglieder"
+
+people.invites:
+  en: "Invites"
+  zh: "邀请"
+  pt-BR: "Convites"
+  de: "Einladungen"
+
+people.invite_people:
+  en: "Invite people"
+  zh: "邀请成员"
+  pt-BR: "Convidar pessoas"
+  de: "Personen einladen"
+
+people.uses:
+  en: "Uses Waka in %{app}"
+  zh: "在 %{app} 里用 Waka"
+  pt-BR: "Usa a Waka no %{app}"
+  de: "Nutzt Waka in %{app}"
+
+people.how:
+  en: "How to invite"
+  zh: "邀请方式"
+  pt-BR: "Como convidar"
+  de: "So laden Sie ein"
+
+people.from_slack:
+  en: "From Slack"
+  zh: "从 Slack"
+  pt-BR: "Do Slack"
+  de: "Aus Slack"
+
+people.link:
+  en: "Invite link"
+  zh: "邀请链接"
+  pt-BR: "Link de convite"
+  de: "Einladungslink"
+
+people.clear:
+  en: "Clear"
+  zh: "清空"
+  pt-BR: "Limpar"
+  de: "Leeren"
+
+people.select_all:
+  en: "Select all"
+  zh: "全选"
+  pt-BR: "Selecionar todas"
+  de: "Alle auswählen"
+
+people.on_behalf:
+  en: "Each gets one Slack message from Waka, on your behalf."
+  zh: "每人会收到一条 Waka 以你的名义发的 Slack 消息。"
+  pt-BR: "Cada pessoa recebe uma mensagem da Waka no Slack, em seu nome."
+  de: "Alle bekommen eine Slack-Nachricht von Waka, in Ihrem Namen."
+
+people.emails:
+  en: "Emails"
+  zh: "邮箱"
+  pt-BR: "E-mails"
+  de: "E-Mail-Adressen"
+
+people.emails_about:
+  en: "Separate emails with commas or new lines. Each person accepts after signing in with that address."
+  zh: "多个邮箱用逗号或换行隔开。对方用这个邮箱登录后接受。"
+  pt-BR: "Separe os e-mails por vírgulas ou quebras de linha. Cada pessoa aceita após entrar com esse endereço."
+  de: "Trennen Sie Adressen durch Kommas oder Zeilenumbrüche. Jede Person nimmt nach der Anmeldung mit dieser Adresse an."
+
+people.send_emails:
+  en: "Send invitations"
+  zh: "发送邀请"
+  pt-BR: "Enviar convites"
+  de: "Einladungen senden"
+
+people.wrong_emails:
+  en: "Not emails: %{emails}"
+  zh: "这些不是邮箱：%{emails}"
+  pt-BR: "E-mails inválidos: %{emails}"
+  de: "Ungültige E-Mail-Adresse(n): %{emails}"
+
+people.too_many:
+  en: "Invite up to %{max} emails at a time"
+  zh: "一次最多邀请 %{max} 个邮箱"
+  pt-BR: "Convide até %{max} e-mails por vez"
+  de: "Laden Sie höchstens %{max} Adressen auf einmal ein"
+
+people.daily_limit:
+  en: "The team reached today's limit for invitations. Not invited: %{emails}"
+  zh: "团队今天的邀请数已到上限。没有邀请：%{emails}"
+  pt-BR: "A equipe atingiu o limite de convites de hoje. Não convidados: %{emails}"
+  de: "Das Team hat das heutige Limit für Einladungen erreicht. Nicht eingeladen: %{emails}"
+
+people.not_invited:
+  en: "Not invited: %{emails}. They may be on the team already."
+  zh: "没有邀请：%{emails}。对方可能已经在团队里。"
+  pt-BR: "Não convidados: %{emails}. Talvez já estejam na equipe."
+  de: "Nicht eingeladen: %{emails}. Vielleicht sind sie schon im Team."
+
+people.link_about:
+  en: "Anyone with a Waka account who opens this link joins as a member. Reset it if it leaks."
+  zh: "任何人用 Waka 账号打开这个链接都能以成员身份加入。链接泄露时请重置。"
+  pt-BR: "Qualquer pessoa com uma conta Waka que abrir este link entrará como membro. Redefina o link se ele for divulgado indevidamente."
+  de: "Jede Person mit einem Waka-Konto, die diesen Link öffnet, tritt als Mitglied bei. Setzen Sie ihn zurück, falls er in falsche Hände gerät."
+
+people.link_create:
+  en: "Create link"
+  zh: "生成链接"
+  pt-BR: "Criar link"
+  de: "Link erstellen"
+
+people.link_reset:
+  en: "Reset"
+  zh: "重置"
+  pt-BR: "Redefinir"
+  de: "Zurücksetzen"
+
+people.link_reset_title:
+  en: "Reset the invite link?"
+  zh: "重置邀请链接？"
+  pt-BR: "Redefinir o link de convite?"
+  de: "Einladungslink zurücksetzen?"
+
+people.link_reset_body:
+  en: "The old link stops working right away. People who already joined stay."
+  zh: "旧链接会立即失效，已经加入的成员不受影响。"
+  pt-BR: "O link antigo deixará de funcionar imediatamente. Quem já entrou permanece na equipe."
+  de: "Der alte Link funktioniert sofort nicht mehr. Wer bereits beigetreten ist, bleibt im Team."
+
+people.link_off:
+  en: "Turn off link"
+  zh: "关闭链接"
+  pt-BR: "Desativar link"
+  de: "Link deaktivieren"
+
+people.link_failed:
+  en: "Invite link not changed"
+  zh: "邀请链接没有改成"
+  pt-BR: "O link de convite não foi alterado"
+  de: "Einladungslink nicht geändert"
+
+people.expires:
+  en: "Expires %{date}"
+  zh: "%{date} 过期"
+  pt-BR: "Expira em %{date}"
+  de: "Läuft ab am %{date}"
+
+people.expired:
+  en: "Expired"
+  zh: "已过期"
+  pt-BR: "Expirado"
+  de: "Abgelaufen"
+
+people.revoke:
+  en: "Revoke"
+  zh: "撤销"
+  pt-BR: "Revogar"
+  de: "Zurückziehen"
+
+people.revoke_title:
+  en: "Revoke the invitation for %{email}?"
+  zh: "撤销给 %{email} 的邀请？"
+  pt-BR: "Revogar o convite para %{email}?"
+  de: "Einladung für %{email} zurückziehen?"
+
+people.revoke_body:
+  en: "The link in the email stops working."
+  zh: "邮件里的链接会失效。"
+  pt-BR: "O link do e-mail deixa de funcionar."
+  de: "Der Link in der E-Mail funktioniert dann nicht mehr."
+
+people.revoke_failed:
+  en: "Could not revoke the invitation"
+  zh: "没能撤销邀请"
+  pt-BR: "Não foi possível revogar o convite"
+  de: "Die Einladung konnte nicht zurückgezogen werden"
+
+people.no_invites:
+  en: "No pending invites"
+  zh: "没有待接受的邀请"
+  pt-BR: "Nenhum convite pendente"
+  de: "Keine offenen Einladungen"
+
+people.emails_failed:
+  en: "Couldn't load the invitations by email"
+  zh: "没能读取邮件邀请"
+  pt-BR: "Não foi possível carregar os convites por e-mail"
+  de: "Einladungen per E-Mail konnten nicht geladen werden"
+
+people.asked_slack:
+  en: "Invited in Slack"
+  zh: "已在 Slack 里邀请"
+  pt-BR: "Convite enviado no Slack"
+  de: "In Slack eingeladen"
+
+people.late:
+  en: "%{people} haven't come yet"
+  zh: "%{people}还没进来"
+  pt-BR: "%{people} ainda não entraram"
+  de: "%{people} noch nicht dabei"
+
+people.remind_all:
+  en: "Remind everyone"
+  zh: "提醒所有人"
+  pt-BR: "Lembrar todas"
+  de: "Alle erinnern"
+
 slack.connect:
   en: "Connect Slack"
   zh: "连接 Slack"
@@ -1818,6 +2028,18 @@ docs.about:
   pt-BR: "Sobre “%{title}”: "
   de: "Zu „%{title}“: "
 
+docs.search:
+  en: "Search docs"
+  zh: "搜索文档"
+  pt-BR: "Buscar docs"
+  de: "Docs suchen"
+
+docs.no_match:
+  en: "No matching docs"
+  zh: "没有匹配的文档"
+  pt-BR: "Nenhum doc encontrado"
+  de: "Keine passenden Docs"
+
 apps.title:
   en: "Chat apps"
   zh: "聊天应用"
@@ -2069,6 +2291,102 @@ apps.unlink_slack:
   zh: "断开后，整个团队都不能在 Slack 里用 Waka。"
   pt-BR: "A Waka deixa de funcionar no Slack para toda a equipe."
   de: "Waka funktioniert in Slack dann für das ganze Team nicht mehr."
+
+apps.team:
+  en: "Team"
+  zh: "团队"
+  pt-BR: "Equipe"
+  de: "Team"
+
+apps.team_about:
+  en: "Everyone in %{team} can use these."
+  zh: "%{team} 的每个人都能用。"
+  pt-BR: "Todos em %{team} podem usar."
+  de: "Alle in %{team} können diese nutzen."
+
+apps.personal:
+  en: "Personal"
+  zh: "个人"
+  pt-BR: "Pessoais"
+  de: "Persönlich"
+
+apps.personal_see:
+  en: "Only you see these chats."
+  zh: "只有你能看到这些聊天。"
+  pt-BR: "Só você vê essas conversas."
+  de: "Nur Sie sehen diese Chats."
+
+apps.waka:
+  en: "Waka app"
+  zh: "Waka 应用"
+  pt-BR: "App da Waka"
+  de: "Waka-App"
+
+apps.waka_about:
+  en: "Say yes from anywhere, and get updates as notifications."
+  zh: "随时随地点同意，新结果会以通知送达。"
+  pt-BR: "Aprove de qualquer lugar e receba as novidades como notificações."
+  de: "Stimmen Sie von überall zu, und erhalten Sie Updates als Mitteilungen."
+
+apps.waka_now:
+  en: "You're using it now"
+  zh: "你正在使用"
+  pt-BR: "Você está usando agora"
+  de: "Sie nutzen sie gerade"
+
+apps.this_computer:
+  en: "This computer"
+  zh: "这台电脑"
+  pt-BR: "Este computador"
+  de: "Dieser Computer"
+
+apps.this_phone:
+  en: "This phone"
+  zh: "这部手机"
+  pt-BR: "Este celular"
+  de: "Dieses Telefon"
+
+apps.not_connected:
+  en: "Not connected"
+  zh: "未连接"
+  pt-BR: "Não conectado"
+  de: "Nicht verbunden"
+
+apps.open_chat:
+  en: "Open chat"
+  zh: "打开聊天"
+  pt-BR: "Abrir conversa"
+  de: "Chat öffnen"
+
+apps.manage:
+  en: "Manage"
+  zh: "管理"
+  pt-BR: "Gerenciar"
+  de: "Verwalten"
+
+apps.since:
+  en: "%{workspace}, since %{day}"
+  zh: "%{workspace}，%{day}连接"
+  pt-BR: "%{workspace}, desde %{day}"
+  de: "%{workspace}, seit %{day}"
+
+apps.channels_about:
+  en: "Where people can mention Waka"
+  zh: "大家可以在这些频道里 @Waka"
+  pt-BR: "Onde as pessoas podem mencionar a Waka"
+  de: "Wo alle Waka erwähnen können"
+
+apps.connection:
+  en: "Connection"
+  zh: "连接"
+  pt-BR: "Conexão"
+  de: "Verbindung"
+
+apps.teams_admin:
+  en: "You need a Microsoft Global Administrator account."
+  zh: "需要 Microsoft 全局管理员账号。"
+  pt-BR: "É preciso uma conta de administrador global da Microsoft."
+  de: "Sie brauchen ein Konto als globaler Microsoft-Administrator."
 
 tools.tools:
   en: "Tools"
@@ -3227,3 +3545,51 @@ category.security:
   zh: "安全与身份"
   pt-BR: "Segurança e identidade"
   de: "Sicherheit & Identität"
+
+skills.title:
+  en: "Skills"
+  zh: "技能"
+  pt-BR: "Habilidades"
+  de: "Skills"
+
+skills.about:
+  en: "Press one to use it in a message to Waka."
+  zh: "点一个，就能在给 Waka 的消息里用它。"
+  pt-BR: "Escolha uma para usar em uma mensagem à Waka."
+  de: "Wählen Sie einen aus, um ihn in einer Nachricht an Waka zu nutzen."
+
+skills.search:
+  en: "Search skills"
+  zh: "搜索技能"
+  pt-BR: "Buscar habilidades"
+  de: "Skills suchen"
+
+skills.off:
+  en: "Off"
+  zh: "已停用"
+  pt-BR: "Desativada"
+  de: "Aus"
+
+skills.see:
+  en: "Details"
+  zh: "详情"
+  pt-BR: "Detalhes"
+  de: "Details"
+
+skills.provided:
+  en: "Provided by Waka"
+  zh: "Waka 提供"
+  pt-BR: "Fornecidas pela Waka"
+  de: "Von Waka bereitgestellt"
+
+skills.no_match:
+  en: "No matching skills"
+  zh: "没有匹配的技能"
+  pt-BR: "Nenhuma habilidade encontrada"
+  de: "Keine passenden Skills"
+
+skills.empty:
+  en: "No skills yet"
+  zh: "还没有技能"
+  pt-BR: "Nenhuma habilidade ainda"
+  de: "Noch keine Skills"

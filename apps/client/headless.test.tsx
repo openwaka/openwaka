@@ -629,7 +629,7 @@ test("asks a team only for what is missing and for what the member can do, and n
       [`GET ${org}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
       [`GET ${org}/setup`]: () => { reads++; return { body: { tools, teammates: false, rewards: null } satisfies SetupState }; },
       [`GET ${org}/members`]: { body: { members: [{ id: "ann", userId: "ann", role, createdAt: "2026-12-24T09:00:00Z", user: { name: "Ann Lee", email: "ann@green.test", image: null } }] } satisfies MemberList },
-      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
+      [`GET ${org}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", connectedAt: null, canManage: role === "admin", installUrl: null, openUrl: null } satisfies SlackStatus },
       [`GET ${org}/channels/slack/people`]: { body: { people: people.map((state, index) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state })), message: null } satisfies SlackPeople },
     },
   });

@@ -60,7 +60,7 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
   };
 }
 
-const slack = (changes: Partial<SlackStatus> = {}) => ({ configured: true, connected: false, workspaceName: null, canManage: true, installUrl: "/api/orgs/org/channels/slack/install", openUrl: null, ...changes }) satisfies SlackStatus;
+const slack = (changes: Partial<SlackStatus> = {}) => ({ configured: true, connected: false, workspaceName: null, connectedAt: null, canManage: true, installUrl: "/api/orgs/org/channels/slack/install", openUrl: null, ...changes }) satisfies SlackStatus;
 const none = { active: 0, reconnecting: 0, expired: 0 };
 /** The accounts are the member's own, unless `accounts` says otherwise. */
 const service = (id: string, displayName: string, accounts = {}, searchAliases: string[] = [], categoryIds: string[] = []) =>
@@ -1099,9 +1099,9 @@ test("connects Telegram once the server says so, and disconnects it after asking
   });
   await app.press("role:button[Connect Telegram]");
   await app.waitFor("role:button[Open Telegram]");
-  expect(app.texts()).not.toContain("Connected");
+  expect(app.count("id:telegram >> text:Connected")).toBe(0);
   linked = true;
-  await app.waitFor("text:Connected", { timeout: 6000 });
+  await app.waitFor("id:telegram >> text:Connected", { timeout: 6000 });
   expect(app.count("role:button[Connect Slack]")).toBe(0);
   answer(app, "Cancel");
   await app.press("role:button[Disconnect Telegram]");
@@ -1148,7 +1148,8 @@ test("an admin installs Slack in the browser and then adds channels", async () =
   expect(app.texts()).not.toContain("#partner");
   await app.press("role:checkbox[#sales]");
   await app.press("role:button[Add Waka (1)]");
-  await app.waitFor("text:Connected to Green Foods HQ");
+  await app.waitFor("id:slack >> text:Green Foods HQ");
+  expect(app.count("id:slack >> text:Connected")).toBe(1);
   expect(joined).toEqual([{ channelIds: ["C2"] }]);
 });
 
@@ -1181,7 +1182,7 @@ test("links iMessage and WhatsApp with their own codes", async () => {
   await app.press("role:button[Connect iMessage]");
   await app.waitFor("text:IMSG-0123-4567-89AB-CDEF");
   handle = "ann@example.test";
-  await app.waitFor("text:Connected to ann@example.test", { timeout: 6000 });
+  await app.waitFor("id:imessage >> text:ann@example.test", { timeout: 6000 });
   // A link to anywhere but WhatsApp is not one the server builds.
   await app.press("role:button[Connect WhatsApp]");
   await app.waitFor("text:Couldn't connect WhatsApp. Try again.");
@@ -1197,8 +1198,8 @@ test("an admin sees that Teams still needs the app after signing in to Microsoft
   step = 1;
   await app.waitFor("role:button[Continue setup Microsoft Teams]", { timeout: 6000 });
   step = 2;
-  await app.waitFor("role:button[Open Microsoft Teams]", { timeout: 6000 });
-  expect(app.texts()).toContain("Connected");
+  await app.waitFor("role:button[Open chat Microsoft Teams]", { timeout: 6000 });
+  expect(app.count("id:teams >> text:Connected")).toBe(1);
 });
 
 const CONNECTORS = `${ORG}/connectors`;

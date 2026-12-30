@@ -6,7 +6,7 @@ import type { MemberList } from "../../../packages/protocol/src/api";
 import { Act, Box, Modal, Nothing, Search, Skeleton } from "./places-ui";
 import { get, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { divided, Face, Icon } from "./ui";
+import { divided, Face, Icon, panelHeight, wide } from "./ui";
 
 type Member = MemberList["members"][number];
 
@@ -45,26 +45,26 @@ export function Colleagues(props: { chosen: string | null; onPick: (member: Memb
       <Search testID="colleague-search" label={t("people.search")} value={query()} onChange={query.set} />
       <If when={members()} else={<If when={failed()} else={<Skeleton rows={3} />}><Nothing text={t("common.load_failed")} onRetry={() => void load()} /></If>}>
         <If when={found().length} else={<Nothing text={t(members()?.length ? "people.no_match" : "ask.alone")} />}>
-          <Box>
-            <Scroll style={{ maxHeight: 340 }} keyboardShouldPersistTaps="handled">
+          <View class={wide() ? "overflow-hidden rounded-xl border border-border" : ""}>
+            <Scroll style={{ maxHeight: wide() ? 340 : panelHeight() * 0.8 }} keyboardShouldPersistTaps="handled">
               <Each of={found()} key={(member) => member.id}>
                 {(member, index) => (
                   <Button
                     accessibilityState={{ selected: props.chosen === member().id }}
                     onPress={() => props.onPick(member())}
-                    class={`min-h-[60px] flex-row items-center gap-3.5 px-4 py-2 active:bg-muted hover:bg-muted/60 ${divided(index())}`}
+                    class={`flex-row items-center active:bg-muted hover:bg-muted/60 ${wide() ? `min-h-[60px] gap-3.5 px-4 py-2 ${divided(index())}` : "min-h-[52px] gap-3 rounded-xl px-2"}`}
                   >
-                    <Face round name={member().user.name} image={member().user.image} size={28} />
+                    <Face round={wide()} name={member().user.name} image={member().user.image} size={wide() ? 28 : 32} />
                     <View class="min-w-0 shrink flex-1">
-                      <Text class="truncate text-sm font-medium leading-5 text-foreground">{member().user.name}</Text>
-                      <Text class="text-[13px] leading-5 text-muted-foreground">{t(member().role === "admin" ? "people.admin" : "people.member")}</Text>
+                      <Text class={`truncate font-medium text-foreground ${wide() ? "text-sm leading-5" : "text-base"}`}>{member().user.name}</Text>
+                      <If when={wide()}><Text class="text-[13px] leading-5 text-muted-foreground">{t(member().role === "admin" ? "people.admin" : "people.member")}</Text></If>
                     </View>
                     <If when={props.chosen === member().id}><Icon name="check" size={16} class="tint-link" /></If>
                   </Button>
                 )}
               </Each>
             </Scroll>
-          </Box>
+          </View>
         </If>
       </If>
     </View>

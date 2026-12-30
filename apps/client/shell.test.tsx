@@ -100,6 +100,29 @@ test("leads a new member who looks at the tools first back to the choice of thei
   expect(app.count("id:first-update-row")).toBe(0);
 });
 
+test("says under a report when the next one comes, and changes that from there", async () => {
+  const sales = job("sales", "Store sales", { task: { id: "t", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5, 6, 7] }, channel: "slack", room: null } });
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [sales], team: [] } satisfies JobList },
+    [`GET ${ORG}/jobs/sales`]: { body: { ...sales, results: [] } },
+    [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: "Yesterday\n\n# $4,120\n\nUp 6% on last week\n\n- **Orders** 31\n- **Returns** 2" }] }], pending: [], handled: ["hello"] } satisfies ChatHistory },
+  });
+  await app.press("id:job-sales");
+  await app.waitFor("text:$4,120");
+  // The card of the report says it, so nothing under the conversation does.
+  expect(app.count("id:schedule")).toBe(0);
+  await app.press("role:button[Change When it runs]");
+  await app.waitFor("role:dialog >> text:Save, 8:30 AM");
+});
+
+test("leads from the ideas for a new chat to all skills", async () => {
+  const app = await start();
+  await app.keyboard.press("mod+n");
+  await app.press("role:button[Browse all skills]");
+  await app.waitFor("id:skills");
+  expect(selected(app, "id:nav-skills")).toBe(true);
+});
+
 test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {
   const asked: string[] = [];
   const app = await start({ [`GET ${ORG}/activity`]: ({ url }) => { asked.push(url); return { status: 404 }; }, [`GET ${ORG}/goals`]: ({ url }) => { asked.push(url); return { status: 404 }; } });

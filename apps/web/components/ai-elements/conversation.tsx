@@ -27,13 +27,13 @@ export const ConversationContent = ({
   className,
   ...props
 }: ConversationContentProps) => {
-  const { scrollRef, state, stopScroll, escapedFromLock } = useStickToBottomContext();
+  const { scrollRef, state, stopScroll, isAtBottom } = useStickToBottomContext();
   /** Where someone reads further up, or null while the conversation follows its end. */
   const reading = useRef<number | null>(null);
   useEffect(() => {
     const el = scrollRef.current;
-    if (el?.clientHeight) reading.current = escapedFromLock ? el.scrollTop : null;
-  }, [scrollRef, escapedFromLock]);
+    if (el?.clientHeight) reading.current = isAtBottom ? null : el.scrollTop;
+  }, [scrollRef, isAtBottom]);
 
   // The library follows the content only. What grows below the conversation, such as a long draft, would cover its end.
   useEffect(() => {

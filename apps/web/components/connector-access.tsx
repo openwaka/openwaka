@@ -7,10 +7,12 @@ import { toast } from "sonner";
 
 import type { AccountRow, AccountTeammate } from "@/components/connector-shared";
 import { PageLoadError } from "@/components/page-header";
+import { SaveFailure, SaveStatus, settingsPanel } from "@/components/settings-panel";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { SettingSave } from "@/hooks/use-setting-saves";
 import { fetchOrgMembers, leaveConnectorAccount, saveConnectorAccountScope, shareConnectorAccount } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
@@ -26,6 +28,11 @@ type Member = { role: string; id: string; userId: string; user: { name: string; 
 const MAX_TEAMMATES = 50;
 
 const OPTIONS: AccessScope[] = ["personal", "shared", "team"];
+const OPTION_HINT: Record<AccessScope, TranslationKey> = {
+  personal: "connectorScopePersonalHint",
+  shared: "connectorAccessTeammatesHint",
+  team: "connectorScopeTeamHint",
+};
 const OPTION_LABEL: Record<AccessScope, TranslationKey> = {
   personal: "connectorAccessMe",
   shared: "connectorAccessTeammates",
@@ -43,34 +50,31 @@ function failureKey({ status, body }: { status: number; body: Record<string, unk
 /**
  * Who can use an account. Its managers pick one of three options: the owner, or for a team account its creator and the
  * admins. Taking a team account back makes it the picker's own. Other members see the options disabled. Nothing changes
- * until the choice is saved.
+ * until the choice is saved. `state` is how the last save went: saving starts this form again.
  */
-export function ConnectorAccessForm({ organizationId, service, account, onSaved }: {
+export function ConnectorAccessForm({ organizationId, service, account, state, onSave }: {
   organizationId: string | null;
   service: string;
   account: AccountRow;
-  onSaved: () => void;
+  state?: SettingSave;
+  onSave: (request: () => ReturnType<typeof saveConnectorAccountScope>) => void;
 }) {
   const { t } = useLocale();
+  const id = React.useId();
   const savedIds = account.sharedWith.map((person) => person.memberId);
   const [choice, setChoice] = React.useState<AccessScope>(account.accessScope);
   const [selected, setSelected] = React.useState<string[]>(savedIds);
-  const [saving, setSaving] = React.useState(false);
+  const saving = state?.status === "saving";
   const listChanged = selected.length !== savedIds.length || selected.some((id) => !savedIds.includes(id));
   const changed = choice === "shared" ? listChanged : choice !== account.accessScope;
   const sharesWithTeam = choice === "team" && account.isOwner;
   const seesAll = t(accountContentNotice(service));
 
-  const save = async () => {
+  const save = () => {
     if (!organizationId || !changed || saving) return;
-    setSaving(true);
-    const res = choice === "shared"
-      ? await shareConnectorAccount(organizationId, service, account.id, selected)
-      : await saveConnectorAccountScope(organizationId, service, account.id, choice, account.accessScope);
-    setSaving(false);
-    if (res.status === 200) toast.success(t("connectorToastSaved"));
-    else toast.error(t("connectorErrorSave"), { description: t(failureKey(res)) });
-    onSaved();
+    onSave(() => choice === "shared"
+      ? shareConnectorAccount(organizationId, service, account.id, selected)
+      : saveConnectorAccountScope(organizationId, service, account.id, choice, account.accessScope));
   };
   const cancel = () => {
     setChoice(account.accessScope);
@@ -78,12 +82,12 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
   };
 
   return (
-    <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); save(); }}>
       <fieldset disabled={!account.canManage || saving}>
-        <legend className="mb-3 text-sm font-medium">{t("connectorAccessWho")}</legend>
-        <div className="flex rounded-lg bg-accent p-[3px] sm:w-fit dark:bg-muted">
+        <legend className="mb-3 text-sm font-medium"><span className="flex items-center gap-2">{t("connectorAccessWho")}<SaveStatus state={state} /></span></legend>
+        <div className={settingsPanel}>
           {OPTIONS.map((option) => (
-            <label key={option} className="relative flex min-h-[30px] flex-auto items-center justify-center rounded-sm border border-transparent px-2 py-0.5 text-center text-[13px] font-medium text-foreground/70 has-checked:border-border has-checked:bg-card has-checked:text-foreground has-enabled:hover:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring sm:px-4 sm:text-sm">
+            <label key={option} className="flex items-start gap-3 px-5 py-3 transition-colors has-enabled:hover:bg-accent/50 has-disabled:not-has-checked:opacity-50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring has-focus-visible:outline-solid max-sm:px-4">
               <input
                 type="radio"
                 name="account-access"
@@ -92,9 +96,14 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
                 // Changing the owner during a sign-in would fail that sign-in.
                 disabled={option === "team" && account.isOwner && !account.canShareToTeam}
                 onChange={() => setChoice(option)}
-                className="absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+                aria-labelledby={`${id}-${option}`}
+                aria-describedby={`${id}-${option}-hint`}
+                className="mt-0.5 size-4 shrink-0 accent-primary outline-none"
               />
-              {t(OPTION_LABEL[option])}
+              <span className="min-w-0 space-y-0.5">
+                <span id={`${id}-${option}`} className="block text-sm font-medium text-foreground">{t(OPTION_LABEL[option])}</span>
+                <span id={`${id}-${option}-hint`} className="block text-2sm text-muted-foreground">{t(OPTION_HINT[option])}</span>
+              </span>
             </label>
           ))}
         </div>
@@ -110,15 +119,12 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
           <p>{t("connectorAccessTeamConfirm")}</p>
           <p>{seesAll}</p>
         </div>
-      ) : choice !== "shared" ? (
-        <p className="text-[13px] text-muted-foreground">
-          {t(choice === "team" ? "connectorScopeTeamHint" : changed ? "connectorScopeSavePersonal" : "connectorScopePersonalHint")}
-        </p>
-      ) : null}
+      ) : choice === "personal" && changed ? <p className="text-2sm text-muted-foreground">{t("connectorScopeSavePersonal")}</p> : null}
       {account.canManage ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={saving || !changed}>{t(sharesWithTeam ? "connectorAccessTeamConfirmBtn" : "connectorSaveCredential")}</Button>
           {changed || choice !== account.accessScope ? <Button type="button" variant="ghost" disabled={saving} onClick={cancel}>{t("cancel")}</Button> : null}
+          <SaveFailure state={state} />
         </div>
       ) : null}
     </form>
@@ -230,17 +236,16 @@ export function SharedWithYou({ organizationId, service, account, owner, onLeft 
   const { t } = useLocale();
   const [confirming, setConfirming] = React.useState(false);
   const [leaving, setLeaving] = React.useState(false);
+  const [failure, setFailure] = React.useState<string>();
   const name = teammateName(owner);
   const leave = async () => {
     if (!organizationId || leaving) return;
     setLeaving(true);
+    setFailure(undefined);
     const res = await leaveConnectorAccount(organizationId, service, account.id);
     setLeaving(false);
     // 404: the owner already stopped sharing it.
-    if (res.status !== 200 && res.status !== 404) {
-      toast.error(t("connectorErrorSave"), { description: t(failureKey(res)) });
-      return;
-    }
+    if (res.status !== 200 && res.status !== 404) return setFailure(t(failureKey(res)));
     toast.success(t("connectorToastLeft", { name: account.label }));
     onLeft();
   };
@@ -251,6 +256,7 @@ export function SharedWithYou({ organizationId, service, account, owner, onLeft 
         <div className="min-w-0 space-y-0.5">
           <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{t("connectorSharedWithYou", { name })}</p>
           {confirming ? <p role="status" className="text-[13px] text-muted-foreground">{t("connectorLeaveConfirm", { name })}</p> : null}
+          {confirming && failure ? <p role="alert" className="text-2sm text-destructive">{failure}</p> : null}
         </div>
       </div>
       {confirming ? (

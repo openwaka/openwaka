@@ -2,6 +2,7 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
+checked: 2026-12-31
 ---
 
 ## O que faz

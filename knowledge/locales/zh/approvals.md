@@ -10,7 +10,7 @@ summary: 有些操作要等你审批后 Waka 才会执行；你在聊天里批�
 
 - 发送 Slack 私信，包括多人私信和发给自己的消息，以及把你对同事私信提问的[回答](channel-slack.md)发给对方。请核对收件人和内容。
 - [创建、加入、退出或归档 Slack 频道，修改频道主题，邀请或移除成员](slack-channel-management.md)。
-- 管理员在聊天中修改团队的[沟通风格、工作区指令](personalization-and-brand-kit.md)或[其他设置](change-settings-in-chat.md)，或者邀请成员。
+- 管理员在聊天中修改团队的[沟通风格、团队指令](personalization-and-brand-kit.md)或[其他设置](change-settings-in-chat.md)，或者邀请成员。
 - 已连接应用的发送、转发、删除，在 [SharePoint](sharepoint.md) 中覆盖内容，以及修改有参会人或通知的日程。
 - 给账号改名，或共享给指定同事。
 - [自定义 API](custom-integrations.md) 的改动，以及会做改动的[自定义 MCP 工具](custom-mcp-servers.md)。

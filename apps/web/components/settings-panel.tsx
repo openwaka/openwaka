@@ -106,7 +106,7 @@ export function SaveFailure({ state, id }: { state: SettingSave | undefined; id?
 /** A setting that is on or off, with what it allows or costs under its label. */
 export function SwitchRow({ label, hint, checked, disabled, save, onChange }: {
   label: string;
-  hint: string;
+  hint?: string;
   checked: boolean;
   disabled: boolean;
   save?: SettingSave;
@@ -114,8 +114,8 @@ export function SwitchRow({ label, hint, checked, disabled, save, onChange }: {
 }) {
   const id = useId();
   return (
-    <SettingRow control="switch" label={label} labelFor={id} hint={hint} hintId={`${id}-hint`} save={{ state: save }}>
-      <Switch id={id} aria-describedby={`${id}-hint`} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    <SettingRow control="switch" label={label} labelFor={id} hint={hint} hintId={hint && `${id}-hint`} save={{ state: save }}>
+      <Switch id={id} aria-describedby={hint && `${id}-hint`} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </SettingRow>
   );
 }

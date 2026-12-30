@@ -5,14 +5,18 @@ import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-inter
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Code, Plus, Server, X } from "lucide-react";
+import { ChevronDown, Code, Plus, Server, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { CustomApiDialog } from "./custom-api-form";
 import { ToolPolicyTable } from "./tool-policy-table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import type { CustomApiView } from "@/lib/custom-api";
+import { FormFailure } from "@/components/connector-shared";
+import { EmptyState } from "@/components/empty-state";
 import { Breadcrumb, PageLoadError } from "@/components/page-header";
+import { SettingRow, SwitchRow } from "@/components/settings-panel";
+import { saveResult, useSettingSaves } from "@/hooks/use-setting-saves";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +24,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import type { McpAuthType, McpServerView, McpTestResult } from "@/lib/api/mcp-servers";
 import { sendJson, addMcpServerRequest, deleteMcpServerRequest, fetchMcpServers, mcpToolsUrl, startMcpOAuthRequest, testMcpServerRequest, updateMcpServerRequest } from "@/lib/api/real-client";
 import { dayText } from "@/lib/dates";
@@ -80,12 +83,21 @@ export function AddCustom({ reload }: { reload: () => void }) {
     reload();
     router.push(path);
   }
+  const item = (kind: "api" | "mcp", Icon: typeof Code, label: string, hint: string) => (
+    <DropdownMenuItem className="items-start gap-3 py-2" aria-label={label} aria-description={hint} onClick={() => setAdding(kind)}>
+      <Icon aria-hidden className="mt-0.5" />
+      <span className="min-w-0">
+        <span className="block font-medium">{label}</span>
+        <span className="block text-2sm text-muted-foreground">{hint}</span>
+      </span>
+    </DropdownMenuItem>
+  );
   return <>
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button />}><Plus aria-hidden />{t("customAdd")}</DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuItem onClick={() => setAdding("api")}><Code aria-hidden />API</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setAdding("mcp")}><Server aria-hidden />{t("customServer")}</DropdownMenuItem>
+      <DropdownMenuTrigger render={<Button />}><Plus aria-hidden />{t("customAdd")}<ChevronDown aria-hidden data-icon="inline-end" /></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72 max-w-(--available-width)">
+        {item("api", Code, "API", t("customApiHint"))}
+        {item("mcp", Server, t("customServer"), t("customServerHint"))}
       </DropdownMenuContent>
     </DropdownMenu>
     {adding === "api" && <CustomApiDialog onClose={() => setAdding(null)} onSaved={api => done("/connector/api/" + api.id)} />}
@@ -108,24 +120,31 @@ export function useCustomApis() {
   return { apis: result?.org === organizationId ? result.apis : undefined, reload: () => setRevision(n => n + 1) };
 }
 
-export function CustomList({ query, state, rest }: {
+/** The team's own servers and APIs whose name or address has the text. */
+export function matchCustom(query: string, servers: readonly McpServerView[], apis: readonly CustomApiView[]) {
+  const needle = query.trim().toLowerCase();
+  return {
+    servers: servers.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)),
+    apis: apis.filter((api) => `${api.name} ${api.baseUrl}`.toLowerCase().includes(needle)),
+  };
+}
+
+export function CustomList({ query, state, rest, onClear }: {
+  onClear?: () => void;
   query: string; state: ReturnType<typeof useMcpServers>; rest: ReturnType<typeof useCustomApis>;
 }) {
   const { t } = useLocale();
   const { body, error, reload } = state;
   const { organizationId } = useDemo();
-  const all = body?.servers ?? [];
   const needle = query.trim().toLowerCase();
-  const servers = needle ? all.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)) : all;
-  const apis = (rest.apis ?? []).filter(api => `${api.name} ${api.baseUrl}`.toLowerCase().includes(needle));
+  const { servers, apis } = matchCustom(query, body?.servers ?? [], rest.apis ?? []);
   useCatalogSearch("custom", organizationId, needle, null, body && rest.apis && !error ? servers.length + apis.length : null);
   if (error) return <PageLoadError error={error} onRetry={reload} />;
   if (rest.apis === null) return <PageLoadError message={t("connectorLoadError")} onRetry={rest.reload} />;
   if (!body || !rest.apis) return <ListSkeleton />;
   if (!servers.length && !apis.length) return (
-    <div className="rounded-xl border border-dashed border-input bg-card px-6 py-11 text-center text-[15px] font-medium text-foreground">
-      {t(needle ? "connectorNoResults" : "customEmpty")}
-    </div>
+    <EmptyState title={t(needle ? "connectorNoResults" : "customEmpty")}
+      action={needle && onClear ? <Button type="button" variant="outline" onClick={onClear}>{t("clear")}</Button> : undefined} />
   );
   return <div className={GRID_CLASS}>
     {apis.map((api, index) => (
@@ -187,10 +206,10 @@ export function McpServerDetailView({ id }: { id: string }) {
   const router = useRouter();
   const { body, error, reload } = useMcpServers();
   const [editing, setEditing] = React.useState(false);
-  const [toggling, setToggling] = React.useState(false);
-  const [togglingExternal, setTogglingExternal] = React.useState(false);
+  const { saves, save } = useSettingSaves();
   const [confirming, setConfirming] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string>();
   const [authorizing, setAuthorizing] = React.useState(false);
   const stopAuthorize = React.useRef<(() => void) | null>(null);
   React.useEffect(() => () => stopAuthorize.current?.(), []);
@@ -222,41 +241,17 @@ export function McpServerDetailView({ id }: { id: string }) {
   const fail = (title: TranslationKey, code: unknown, params?: Record<string, string>) =>
     toast.error(t(title, params), { description: t(errorCopyKey(code)) });
 
-  const toggle = async (enabled: boolean) => {
-    if (!organizationId || !canManage) return;
-    setToggling(true);
-    const res = await updateMcpServerRequest(organizationId, server.id, { enabled });
-    setToggling(false);
-    if (res.status !== 200) {
-      fail("connectorErrorSave", typeof res.body?.error === "string" ? res.body.error : { status: res.status });
-      return;
-    }
-    toast.success(t("connectorToastSaved"));
-    reload();
-  };
-
-  const toggleExternal = async (allowExternalChannels: boolean) => {
-    if (!organizationId || !canManage || togglingExternal) return;
-    setTogglingExternal(true);
-    const res = await updateMcpServerRequest(organizationId, server.id, { allowExternalChannels });
-    setTogglingExternal(false);
-    if (res.status !== 200) {
-      fail("connectorErrorSave", typeof res.body?.error === "string" ? res.body.error : { status: res.status });
-      return;
-    }
-    toast.success(t("connectorToastSaved"));
-    reload();
+  const change = (key: "enabled" | "allowExternalChannels", value: boolean) => {
+    if (organizationId && canManage) void save(key, async () => saveResult(await updateMcpServerRequest(organizationId, server.id, { [key]: value })), reload);
   };
 
   const remove = async () => {
     if (!organizationId || !canManage) return;
     setDeleting(true);
+    setDeleteError(undefined);
     const res = await deleteMcpServerRequest(organizationId, server.id);
     setDeleting(false);
-    if (res.status !== 200) {
-      fail("connectorErrorSave", typeof res.body?.error === "string" ? res.body.error : { status: res.status });
-      return;
-    }
+    if (res.status !== 200) return setDeleteError(t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })));
     toast.success(t("mcpToastDeleted", { name: server.name }));
     router.push("/connector?tab=mcp");
   };
@@ -396,20 +391,18 @@ export function McpServerDetailView({ id }: { id: string }) {
         </h2>
         {!canManage ? <p className="text-[13px] text-muted-foreground">{t("mcpMemberHint")}</p> : null}
         <div className={PANEL}>
-          <SettingLine label={t("mcpEnable")} labelFor="mcp-enabled">
-            <Switch id="mcp-enabled" checked={server.enabled} disabled={!canManage || toggling} onCheckedChange={(checked) => void toggle(checked)} />
-          </SettingLine>
+          <SwitchRow label={t("mcpEnable")} checked={server.enabled} disabled={!canManage || saves.enabled?.status === "saving"} save={saves.enabled}
+            onChange={(on) => change("enabled", on)} />
           {body.externalPermissionsEnabled ? (
-            <SettingLine label={t("mcpExternalChannelsLabel")} hint={t("mcpExternalChannelsHint")} labelFor="mcp-allow-external">
-              <Switch
-                id="mcp-allow-external"
-                checked={server.allowExternalChannels}
-                disabled={!canManage || togglingExternal}
-                onCheckedChange={(checked) => void toggleExternal(checked)}
-              />
-            </SettingLine>
+            <SwitchRow label={t("mcpExternalChannelsLabel")} hint={t("mcpExternalChannelsHint")} checked={server.allowExternalChannels}
+              disabled={!canManage || saves.allowExternalChannels?.status === "saving"} save={saves.allowExternalChannels} onChange={(on) => change("allowExternalChannels", on)} />
           ) : null}
-          <SettingLine label={t("mcpDelete")} hint={confirming ? t("mcpDeleteConfirm") : undefined}>
+          <SettingRow control="button" label={t("mcpDelete")} hint={!confirming ? undefined : (
+            <>
+              <p>{t("mcpDeleteConfirm")}</p>
+              {deleteError ? <div className="mt-1.5"><FormFailure title={t("apiDeleteFailed")} reason={deleteError} /></div> : null}
+            </>
+          )}>
             {confirming ? (
               <div role="status" className="flex gap-2">
                 <Button type="button" variant="outline" disabled={deleting} onClick={() => setConfirming(false)}>
@@ -424,7 +417,7 @@ export function McpServerDetailView({ id }: { id: string }) {
                 {t("mcpDelete")}
               </Button>
             )}
-          </SettingLine>
+          </SettingRow>
         </div>
       </section>
 
@@ -464,6 +457,8 @@ function McpServerDialog({
   const [token, setToken] = React.useState("");
   const [headers, setHeaders] = React.useState<HeaderDraft[]>([{ name: "", value: "" }]);
   const [saving, setSaving] = React.useState(false);
+  /** Why the last test or save did not go through. */
+  const [failure, setFailure] = React.useState<{ title: TranslationKey; reason: string } | null>(null);
   const [probe, setProbe] = React.useState<ProbeState | { state: "idle" }>({ state: "idle" });
 
   const authPayload = (): unknown => {
@@ -482,6 +477,7 @@ function McpServerDialog({
 
   const test = async () => {
     if (!organizationId) return;
+    setFailure(null);
     setProbe({ state: "testing" });
     const authBody = authPayload();
     const res = await testMcpServerRequest(organizationId, {
@@ -492,7 +488,7 @@ function McpServerDialog({
     });
     if (res.status !== 200) {
       setProbe({ state: "idle" });
-      toast.error(t("mcpTestFailed"), { description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
+      setFailure({ title: "mcpTestFailed", reason: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
       return;
     }
     setProbe({ state: "done", result: res.body as unknown as McpTestResult });
@@ -500,12 +496,13 @@ function McpServerDialog({
 
   const save = async () => {
     if (!organizationId || saving) return;
+    setFailure(null);
     setSaving(true);
     const res = server ? await updateMcpServerRequest(organizationId, server.id, payload()) : await addMcpServerRequest(organizationId, payload());
     setSaving(false);
     const saved = res.body?.server as McpServerView | undefined;
     if ((res.status !== 200 && res.status !== 201) || !saved) {
-      toast.error(t("connectorErrorSave"), { description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
+      setFailure({ title: "connectorErrorSave", reason: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
       return;
     }
     toast.success(server ? t("connectorToastSaved") : t("mcpToastAdded", { name: saved.name }));
@@ -624,11 +621,13 @@ function McpServerDialog({
             </fieldset>
           ) : null}
           <ProbeResult probe={probe} />
+          {failure ? <FormFailure title={t(failure.title)} reason={failure.reason} /> : null}
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={!canSubmit || !testable || probe.state === "testing"} onClick={() => void test()}>
+          <Button type="button" variant="outline" className="sm:mr-auto" disabled={!canSubmit || !testable || probe.state === "testing"} onClick={() => void test()}>
             {t("mcpTest")}
           </Button>
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{t("cancel")}</Button>
           <Button type="submit" form="mcp-server-form" disabled={!canSubmit || saving}>
             {t("connectorSaveCredential")}
           </Button>
@@ -743,24 +742,6 @@ function authText(server: McpServerView, t: (key: TranslationKey) => string): st
     return `${label} · ${t(server.auth.authorized ? "mcpOAuthAuthorized" : "mcpOAuthNotAuthorized")}`;
   }
   return server.auth.type === "headers" && server.auth.headerNames.length > 0 ? `${label} · ${server.auth.headerNames.join(", ")}` : label;
-}
-
-function SettingLine({ label, labelFor, hint, children }: { label: string; labelFor?: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2.5 px-5 py-3 sm:min-h-16 sm:flex-row sm:items-center sm:gap-6">
-      <div className="min-w-0 flex-1 space-y-[3px]">
-        {labelFor ? (
-          <label htmlFor={labelFor} className="block text-sm font-medium text-foreground">
-            {label}
-          </label>
-        ) : (
-          <span className="block text-sm font-medium text-foreground">{label}</span>
-        )}
-        {hint ? <p className="text-[13px] text-muted-foreground">{hint}</p> : null}
-      </div>
-      <div className="flex min-w-0 sm:justify-end">{children}</div>
-    </div>
-  );
 }
 
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {

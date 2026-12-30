@@ -2,6 +2,7 @@
 id: custom-integrations
 title: 自定义 REST API
 summary: 用公共 HTTPS 地址连接团队服务，私下填写凭据，并决定哪些请求可自动执行、哪些需要批准。
+checked: 2026-12-31
 ---
 
 ## 功能说明

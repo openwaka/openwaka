@@ -2,6 +2,7 @@
 id: custom-mcp-servers
 title: 自定义 MCP 服务
 summary: 团队管理员可以在「集成」页面添加远程 MCP 服务，它的工具会对团队里的每个人开放。
+checked: 2026-12-31
 ---
 
 ## 功能说明

@@ -14,6 +14,7 @@ import { SearchInput } from "@/components/page-header";
 import { useNavRows } from "@/components/sidebar-rail";
 import { useOpenSkillFile, useSkillsWorkspace } from "@/components/skills-workspace";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import type { SkillSubmissionSummary } from "@/lib/api/skill-submission-types";
@@ -113,6 +114,12 @@ export function SkillsSidebarContent() {
       </SidebarMenu>
 
       {submissions.length ? <SubmissionList submissions={submissions} current={openSubmission} onNavigate={() => setOpenMobile(false)} /> : null}
+      {query.trim() && skills.length + managedSkills.length > 0 && teamEntries.length + managedEntries.length === 0 ? (
+        <div className="mt-5 flex flex-col items-start gap-2 px-2">
+          <p role="status" className="text-2sm text-muted-foreground">{t("skillsTreeNoMatch")}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setQuery("")}>{t("clear")}</Button>
+        </div>
+      ) : null}
       <SkillTree
         status={state.status}
         error={state.status === "error" ? state.error : null}
@@ -247,14 +254,8 @@ function SkillTree({
       </div>
     );
   }
-  if (entries.length === 0) {
-    return (
-      <div className="mt-5 space-y-2">
-        {rootLabel}
-        <p className="px-2 text-xs text-muted-foreground">{t("skillsTreeNoMatch")}</p>
-      </div>
-    );
-  }
+  // Nothing here matches the search. The other list may.
+  if (entries.length === 0) return null;
 
   // The one item in the tab order: the open file, else the open skill, else the first skill.
   const tabStop = currentFile && currentName && entries.some((entry) => entry.name === currentName && isOpen(entry) && entry.paths.includes(currentFile))

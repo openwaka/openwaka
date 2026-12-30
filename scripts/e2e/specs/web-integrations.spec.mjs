@@ -69,7 +69,7 @@ test("integrations: scope selection requires Save and keeps existing authorizati
   const accountUrl = `**/api/orgs/${team.id}/connectors/e2e_shop/accounts/${original.id}`;
   await page.route(accountUrl, (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "request_failed" }) }));
   await save.click();
-  await page.getByText("Couldn't save").first().waitFor();
+  await page.getByRole("tabpanel", { name: "Access" }).getByRole("alert").filter({ hasText: "Not saved." }).waitFor();
   t.assert.equal((await t.api(member, `/api/orgs/${team.id}/connectors/e2e_shop/accounts`)).accounts.length, 1, "failed save leaves team access intact");
   await t.screenshot(page, "access-save-failed-en", { caption: "保存失败保留原团队权限和待保存的私有选项，用户可以重试。" });
   await page.unroute(accountUrl);

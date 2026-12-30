@@ -21,7 +21,7 @@ A team shares Waka’s skills, files, connections and memory. It has two roles:
 - Members can view team tool permissions. Admins and whoever last connected the account set them. Only you can set your own account’s.
 - Everyone can check the team balance and their own usage. Only admins see the [team breakdown](credits-and-billing.md).
 - Only admins let Waka [cover for others](proactive-updates.md) or [use websites](use-websites.md) (Members → Settings).
-- Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
+- Everyone can read the [communication style and team instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
 
 In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. No lookup in private, external or unverified chats or automations.
 
@@ -39,9 +39,9 @@ Waka emails invitations when email is set up. Otherwise, admins share links priv
 
 - Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses and pick Admin or Member. Or ask Waka [in chat](change-settings-in-chat.md) to invite members or manage invitations. Each address can have one pending invitation.
 - On the Invite link tab, admins can create a link that lets anyone with a Waka account join as a member. Reset or disable a leaked link, or ask Waka to turn it off. The old link stops at once and members stay. When someone leaves or is removed, the link turns off automatically.
-- The Invites tab shows roles, senders and expiration dates. Admins can copy links, revoke invitations or resend by email if configured. Pending invitations lapse when the sender loses admin rights or leaves, or when the recipient leaves or is removed.
+- The Invites tab shows roles, senders and expiration dates. In a row’s menu, admins can copy the link, revoke or resend. Pending invitations lapse when the sender loses admin rights or leaves, or when the recipient leaves or is removed.
 - Accepting: open the link. If you are signed out, sign in or create an account on that page and you are added on return. An email invitation works only for the invited address; signed in with another account, you are asked to switch. You can also decline. If it has expired, ask for a new one.
-- Change a role (admins): pick Admin or Member in the person's row on Members.
+- Change a role (admins): pick Admin or Member in the person's row. Making someone an admin asks first.
 - Remove someone (admins): use the row's menu and confirm. They lose access and their WhatsApp, Telegram and iMessage links for this team. Admins can read and [take over](slack-goals.md) their unfinished web goals. You can invite them again.
 - Step down as admin: on the Team page, use Transfer admin to make another member an admin; you become a member.
 - Leave a team: on Profile, choose Leave team. It works like removal; you need a new invitation to return.

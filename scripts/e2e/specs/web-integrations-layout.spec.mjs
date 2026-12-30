@@ -120,7 +120,7 @@ async function checkConnected(t, page, locale) {
   }
   const search = page.getByRole("searchbox");
   await search.fill("missing");
-  await panel.getByText(zh ? "没有匹配的集成" : "No integrations match").waitFor();
+  await panel.getByText(zh ? "没有匹配的集成" : "No matching integrations").waitFor();
   await search.fill("posthog");
   await panel.getByText(zh ? "正在重新连接" : "Reconnecting", { exact: true }).waitFor();
   t.assert.equal(await cards.count(), 1);
@@ -244,7 +244,11 @@ test("integrations layout: readable cards, with categories and sorting in reach 
   await cards.first().getByText("E2E Shop", { exact: true }).waitFor();
   await cards.nth(1).getByText("Gmail", { exact: true }).waitFor();
   await page.getByPlaceholder("Search integrations").fill("no matching integration");
-  await all.getByText("No integrations match").waitFor();
+  await all.getByText("No matching integrations").waitFor();
+  t.assert.equal(await category.getByText("130", { exact: true }).count(), 0, "a category counts what the search found");
+  await all.getByRole("button", { name: "Clear", exact: true }).click();
+  await category.getByText("130", { exact: true }).waitFor();
+  t.assert.equal(await page.getByPlaceholder("Search integrations").inputValue(), "");
   await page.getByPlaceholder("Search integrations").fill("");
   await checkConnected(t, page, "en");
   await page.goto("/connector?tab=connected");
@@ -369,12 +373,14 @@ test("integrations categories: all show on a tall screen and scroll inside a sho
   const overflow = () => list.evaluate((el) => el.scrollHeight - el.clientHeight);
   t.assert.equal(await overflow(), 0, "900px is tall enough for every category");
 
-  // Tab goes from the search to the categories and then to the results, which grow as focus nears their end.
+  // Tab goes from the search to the tabs, then to the categories and to the results, which grow as focus nears their end.
   await page.getByRole("searchbox").focus();
+  await page.keyboard.press("Tab");
+  t.assert.equal(await page.getByRole("tab", { selected: true }).evaluate((el) => el === document.activeElement), true, "the tabs come right after the search");
   await page.keyboard.press("Tab");
   // The tab panel takes focus itself first.
   await page.keyboard.press("Tab");
-  t.assert.equal(await list.getByRole("button").first().evaluate((el) => el === document.activeElement), true, "the categories come right after the search");
+  t.assert.equal(await list.getByRole("button").first().evaluate((el) => el === document.activeElement), true, "the categories come right after the tabs");
 
   // Far down the list the column is still beside the results, and a pick returns to their start.
   await page.evaluate(() => window.scrollTo(0, 1500));
@@ -450,7 +456,7 @@ test("integrations header: a slow custom list does not move the results", async 
     await page.getByRole("tab", { name: "Custom 0", exact: true }).waitFor();
     const after = await all.boundingBox();
     t.assert.equal(after.y, before.y, `the results stay in place at ${width}px (${before.y} to ${after.y})`);
-    t.assert.equal(await page.getByRole("button", { name: "Add Custom", exact: true }).count(), 1, "the add button is there");
+    t.assert.equal(await page.getByRole("button", { name: "Add custom", exact: true }).count(), 1, "the add button is there");
     await t.screenshot(page, `custom-list-loaded-${width}`, { caption: `${width}px：自定义集成较晚返回时，列表位置不变。` });
     await page.unroute(custom);
   }

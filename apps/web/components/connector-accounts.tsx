@@ -11,25 +11,17 @@ import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ConnectorAccessForm, SharedWithYou, teammateName } from "./connector-access";
 import { ToolPolicyTable } from "./tool-policy-table";
 import { ConnectorOAuthSettings } from "@/components/connector-oauth-settings";
+import { EmptyState } from "@/components/empty-state";
 import { Breadcrumb, PageLoadError } from "@/components/page-header";
+import { SettingRow, SwitchRow } from "@/components/settings-panel";
+import { saveResult, useSettingSaves } from "@/hooks/use-setting-saves";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  authMarks,
-  confirmOauthReturn,
-  ConnectDialog,
-  loadServiceAccounts,
-  SectionCount,
-  ServiceIcon,
-  takeOauthReturn,
-  type AccountRow,
-  type ServiceAccountsBody,
-} from "@/components/connector-shared";
+import { type AccountRow, authMarks, confirmOauthReturn, ConnectDialog, FormFailure, loadServiceAccounts, SectionCount, type ServiceAccountsBody, ServiceIcon, takeOauthReturn } from "@/components/connector-shared";
 import {
   connectorToolsUrl,
   disconnectConnectorAccount,
@@ -187,7 +179,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
         <div className="flex min-w-0 items-start gap-4">
           <ServiceIcon name={card.displayName} url={card.iconUrl} className="size-12" />
           <div className="min-w-0 space-y-1.5">
-            <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.01em] text-foreground">{card.displayName}</h1>
+            <h1 className="text-2.5xl leading-tight font-semibold tracking-[-0.01em] text-foreground">{card.displayName}</h1>
             {card.description ? <p className="max-w-2xl text-sm text-muted-foreground">{card.description}</p> : null}
             {marks.length > 0 ? (
               <div className="flex flex-wrap gap-1">
@@ -304,14 +296,7 @@ export function AccountSections({
   const unavailable = unavailableService(modes);
   if (accounts.length === 0) {
     return (
-      <section aria-labelledby="connector-accounts" className="space-y-3">
-        <h2 id="connector-accounts" className="text-sm text-muted-foreground">
-          {t("connectorAccountCount", { count: 0 })}
-        </h2>
-        <div className="rounded-xl border border-dashed border-border px-5 py-8">
-          <p className="text-sm text-muted-foreground">{t("connectorAccountsEmpty")}</p>
-        </div>
-      </section>
+      <EmptyState title={t("connectorAccountsEmpty")} />
     );
   }
 
@@ -372,7 +357,10 @@ export function AccountItem({ href, label, status, onReconnect, statusNote, chil
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-muted-foreground">{children}</div>
       </div>
       {status === "active" ? (
-        <span role="img" aria-label={t("connectorAccountActive")} className="size-2 shrink-0 rounded-full bg-success-dot" />
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-2sm text-muted-foreground">
+          <span aria-hidden className="size-2 rounded-full bg-success-dot" />
+          {t("connectorAccountActive")}
+        </span>
       ) : (
         <div className="flex flex-wrap items-center gap-3.5 max-lg:order-last max-lg:w-full max-lg:gap-2">
           <StatusBadge status={status} />
@@ -419,12 +407,11 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   const params = useSearchParams();
   const selectedTab = params.get("tab");
   const [labelDraft, setLabelDraft] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const { saves, save } = useSettingSaves();
   const [confirming, setConfirming] = React.useState(false);
+  const [disconnectError, setDisconnectError] = React.useState<string>();
   const [disconnecting, setDisconnecting] = React.useState(false);
   const [reconnecting, setReconnecting] = React.useState(false);
-  const [savingExternal, setSavingExternal] = React.useState(false);
-  const [savingComments, setSavingComments] = React.useState(false);
   useOauthReturn(service, body?.service.displayName ?? null, reload);
 
   const crumbs = [
@@ -455,58 +442,26 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   const unavailable = unavailableService(card.modes);
   const sharedBy = account.sharedBy;
   const tab = selectedTab === "tools" || (selectedTab === "settings" && canManage) ? selectedTab : "access";
-  const toggleExternalAccess = async (allowExternalChannels: boolean) => {
-    if (!organizationId || !body.canManage || account.scope !== "team" || savingExternal) return;
-    setSavingExternal(true);
-    const res = await saveConnectorAccountExternalAccess(organizationId, service, account.id, allowExternalChannels);
-    setSavingExternal(false);
-    if (res.status !== 200) {
-      toast.error(t("connectorErrorSave"), { description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
-      reload();
-      return;
-    }
-    toast.success(t("connectorToastSaved"));
-    reload();
-  };
-  const toggleComments = async (enabled: boolean) => {
-    if (!organizationId || savingComments) return;
-    setSavingComments(true);
-    const res = await saveConnectorCommentRequests(organizationId, service, account.id, enabled);
-    setSavingComments(false);
-    if (res.status === 200) toast.success(t("connectorToastSaved"));
-    else toast.error(t("connectorErrorSave"), { description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
-    reload();
-  };
+  // The account is read again after a failure too: someone else may have changed it.
+  const change = (key: string, request: () => ReturnType<typeof saveConnectorCommentRequests>, onSaved = reload) => void save(key, async () => {
+    const result = saveResult(await request());
+    if (result.error) reload();
+    return result;
+  }, onSaved);
   const labelValue = labelDraft ?? account.label;
   const labelChanged = labelValue.trim() !== account.label && labelValue.trim().length > 0;
-
-  const saveLabel = async () => {
+  const saveLabel = () => {
     if (!organizationId || !canManage || !labelChanged) return;
-    setSaving(true);
-    const res = await renameConnectorAccount(organizationId, service, account.id, labelValue.trim());
-    setSaving(false);
-    if (res.status !== 200) {
-      toast.error(t("connectorErrorSave"), {
-        description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })),
-      });
-      return;
-    }
-    toast.success(t("connectorToastSaved"));
-    setLabelDraft(null);
-    reload();
+    change("label", () => renameConnectorAccount(organizationId, service, account.id, labelValue.trim()), () => { setLabelDraft(null); reload(); });
   };
 
   const disconnect = async () => {
     if (!organizationId || !canManage) return;
     setDisconnecting(true);
+    setDisconnectError(undefined);
     const res = await disconnectConnectorAccount(organizationId, service, account.id);
     setDisconnecting(false);
-    if (res.status !== 200) {
-      toast.error(t("connectorErrorDisconnect", { name: account.label }), {
-        description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })),
-      });
-      return;
-    }
+    if (res.status !== 200) return setDisconnectError(t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })));
     toast.success(t("connectorToastDisconnected", { name: account.label }));
     router.push(`/connector/${encodeURIComponent(service)}`);
   };
@@ -525,7 +480,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
         <ServiceIcon name={card.displayName} url={card.iconUrl} className="size-12" />
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="truncate text-[26px] leading-tight font-semibold tracking-[-0.01em] text-foreground">{account.label}</h1>
+            <h1 className="truncate text-2.5xl leading-tight font-semibold tracking-[-0.01em] text-foreground">{account.label}</h1>
             <StatusBadge status={account.status} />
             {body.externalPermissionsEnabled && account.scope === "team" && account.allowExternalChannels ? (
               <Badge variant="outline">{t("externalChannelBadge")}</Badge>
@@ -556,25 +511,14 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
           ) : (
             // Start again from the saved access whenever it changes.
             <ConnectorAccessForm key={[account.id, account.accessScope, ...account.sharedWith.map((person) => person.memberId)].join()}
-              organizationId={organizationId} service={service} account={account} onSaved={reload} />
+              organizationId={organizationId} service={service} account={account} state={saves.access} onSave={(request) => change("access", request)} />
           )}
           {body.externalPermissionsEnabled && account.scope === "team" ? (
             <div className={PANEL}>
-              <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <label htmlFor="connector-allow-external" className="block text-sm font-medium text-foreground">
-                    {t("connectorExternalChannelsLabel")}
-                  </label>
-                  <p className="text-[13px] text-muted-foreground">{t("connectorExternalChannelsHint")}</p>
-                </div>
-                <Switch
-                  id="connector-allow-external"
-                  checked={Boolean(account.allowExternalChannels)}
-                  // An admin setting, also when the member who connected the account manages the rest.
-                  disabled={!body.canManage || savingExternal}
-                  onCheckedChange={(checked) => void toggleExternalAccess(checked)}
-                />
-              </div>
+              {/* An admin setting, also when the member who connected the account manages the rest. */}
+              <SwitchRow label={t("connectorExternalChannelsLabel")} hint={t("connectorExternalChannelsHint")} checked={Boolean(account.allowExternalChannels)}
+                disabled={!body.canManage || saves.external?.status === "saving"} save={saves.external}
+                onChange={(allow) => { if (organizationId) change("external", () => saveConnectorAccountExternalAccess(organizationId, service, account.id, allow)); }} />
             </div>
           ) : null}
           <dl className={PANEL}>
@@ -594,7 +538,6 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
               ),
             )}
             {row(t("connectorAccessAddedAt"), dayText(account.addedAt, locale))}
-            {row(t("connectorAccessStatus"), <StatusBadge status={account.status} />)}
           </dl>
         </TabsContent>
 
@@ -604,12 +547,12 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
         </TabsContent>
         {canManage ? <TabsContent value="settings">
           <div className={PANEL}>
-            <SettingRow label={t("connectorAccountName")} labelFor="connector-account-name" hint={t("connectorAccountNameHint")}>
+            <SettingRow label={t("connectorAccountName")} labelFor="connector-account-name" hint={t("connectorAccountNameHint")} save={{ state: saves.label, id: "connector-account-name-error" }}>
               <form
                 className="flex items-center gap-2"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void saveLabel();
+                  saveLabel();
                 }}
               >
                 <Input
@@ -617,35 +560,36 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                   value={labelValue}
                   maxLength={40}
                   autoComplete="off"
-                  disabled={saving}
+                  aria-invalid={saves.label?.status === "failed" || undefined}
+                  aria-describedby={saves.label?.status === "failed" ? "connector-account-name-error" : undefined}
                   onChange={(event) => setLabelDraft(event.target.value)}
                 />
-                <Button type="submit" variant="outline" disabled={saving || !labelChanged}>
+                <Button type="submit" variant="outline" disabled={saves.label?.status === "saving" || !labelChanged}>
                   {t("connectorSaveCredential")}
                 </Button>
               </form>
             </SettingRow>
             {typeof account.commentRequests === "boolean" ? (
-              <SettingRow label={t("connectorCommentsLabel")} labelFor="connector-comments" hint={t("connectorCommentsHint")}>
-                <Switch
-                  id="connector-comments"
-                  checked={account.commentRequests}
-                  disabled={savingComments || (account.status !== "active" && !account.commentRequests)}
-                  onCheckedChange={(checked) => void toggleComments(checked)}
-                />
-              </SettingRow>
+              <SwitchRow label={t("connectorCommentsLabel")} hint={t("connectorCommentsHint")} checked={account.commentRequests}
+                disabled={saves.comments?.status === "saving" || (account.status !== "active" && !account.commentRequests)} save={saves.comments}
+                onChange={(on) => { if (organizationId) change("comments", () => saveConnectorCommentRequests(organizationId, service, account.id, on)); }} />
             ) : null}
             {connectable ? (
-              <SettingRow label={t("connectorReconnectAction")} hint={t("connectorReconnectHint")}>
+              <SettingRow control="button" label={t("connectorReconnectAction")} hint={t("connectorReconnectHint")}>
                 <Button type="button" variant="outline" onClick={() => setReconnecting(true)}>
                   {t("connectorReconnectAction")}
                 </Button>
               </SettingRow>
             ) : null}
-            <SettingRow label={t("connectorDisconnectBtn")} hint={confirming ? <DisconnectConfirmHint modes={card.modes} /> : t("connectorDisconnectAccountHint")}>
+            <SettingRow control="button" label={t("connectorDisconnectBtn")} hint={!confirming ? t("connectorDisconnectAccountHint") : (
+              <>
+                <DisconnectConfirmHint modes={card.modes} />
+                {disconnectError ? <div className="mt-1.5"><FormFailure title={t("connectorErrorDisconnect", { name: account.label })} reason={disconnectError} /></div> : null}
+              </>
+            )}>
               {confirming ? (
                 <div role="status" className="flex gap-2">
-                  <Button type="button" variant="outline" disabled={disconnecting} onClick={() => setConfirming(false)}>
+                  <Button type="button" variant="outline" disabled={disconnecting} onClick={() => { setConfirming(false); setDisconnectError(undefined); }}>
                     {t("cancel")}
                   </Button>
                   <Button type="button" variant="destructive" disabled={disconnecting} autoFocus onClick={() => void disconnect()}>
@@ -674,35 +618,6 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
           reload();
         }}
       />
-    </div>
-  );
-}
-
-/** Settings row with a label and muted description on the left and a 300px control on the right. Stack on narrow screens. */
-function SettingRow({
-  label,
-  labelFor,
-  hint,
-  children,
-}: {
-  label: string;
-  labelFor?: string;
-  hint?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2.5 px-5 py-3 sm:min-h-16 sm:flex-row sm:items-center sm:gap-6">
-      <div className="min-w-0 flex-1 space-y-[3px]">
-        {labelFor ? (
-          <label htmlFor={labelFor} className="block text-sm font-medium text-foreground">
-            {label}
-          </label>
-        ) : (
-          <span className="block text-sm font-medium text-foreground">{label}</span>
-        )}
-        {hint ? <p className="text-[13px] text-muted-foreground">{hint}</p> : null}
-      </div>
-      <div className="w-full min-w-0 sm:w-[300px] sm:shrink-0">{children}</div>
     </div>
   );
 }

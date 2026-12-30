@@ -200,7 +200,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     t.assert.equal(await who(/^Members only/).isChecked(), true);
     await who(/^\+ External/).click();
     await ask.getByRole("button", { name: "Allow", exact: true }).click();
-    await page.locator('[data-sonner-toast][data-type="success"]').filter({ hasText: "Saved" }).waitFor();
+    await channel.getByRole("status").filter({ hasText: "Saved" }).waitFor();
     t.assert.equal(await who(/^\+ External/).isChecked(), true, "the dialog stays open on the new choice");
     await channel.locator("[data-slot=dialog-footer] button").click();
     await channel.waitFor({ state: "detached" });
@@ -278,7 +278,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
   });
 }, { timeout: 420_000 });
 
-test("Chat apps: apps that are not connected have one button, and a failed read offers Retry in its row", async (t) => {
+test("Chat apps: apps that are not connected have one button, and failed reads are said once, with one Retry", async (t) => {
   const admin = await t.user("Morgan Lee");
   const team = await t.team(admin, "Northwind");
   await withAllApps(t, team, async ({ url, signedIn }) => {
@@ -305,15 +305,18 @@ test("Chat apps: apps that are not connected have one button, and a failed read 
       const statuses = /\/api\/orgs\/[^/]+\/channels(\/(slack|teams|telegram|imessage))?$/;
       const offline = (route) => route.abort("internetdisconnected");
       await page.route(statuses, offline);
-      await openList(page, url);
-      const failed = await rows(page);
-      t.assert.deepEqual(failed.map((row) => [row.app, row.actions]), APPS.map((app) => [app, [retry]]));
-      t.assert.equal(new Set(failed.map((row) => row.status)).size, 1, JSON.stringify(failed));
+      // Not everyone has Microsoft Teams, so its row waits for an answer.
+      const listed = APPS.filter((app) => app !== "Microsoft Teams"), unread = locale === "en" ? "Couldn't load" : "没有加载出来";
+      await page.goto(url + "/channels");
+      await page.waitForFunction(({ count, unread }) => [...document.querySelectorAll("main section[aria-label] p")].filter((status) => status.textContent === unread).length === count, { count: listed.length, unread });
+      t.assert.deepEqual((await rows(page)).map((row) => [row.app, row.status, row.actions]), listed.map((app) => [app, unread, []]));
+      t.assert.equal(await page.getByRole("main").getByRole("alert").count(), 1, "one error for all of them");
       await shot("list-error", "No status could be read");
       await page.unroute(statuses, offline);
-      for (const app of APPS) await page.getByRole("region", { name: app, exact: true }).getByRole("button", { name: retry, exact: true }).click();
-      await page.waitForFunction((count) => document.querySelectorAll("main section[aria-label] :is(a, button, form)").length >= count, APPS.length);
+      await page.getByRole("main").getByRole("button", { name: retry, exact: true }).click();
+      for (const app of APPS) await page.getByRole("region", { name: app, exact: true }).getByText(status, { exact: true }).waitFor();
       await settled(page);
+      t.assert.equal(await page.getByRole("main").getByRole("alert").count(), 0);
       t.assert.deepEqual((await rows(page)).map((row) => row.status), APPS.map(() => status));
       t.assert.deepEqual(page.errors.filter((error) => !/channels/.test(error)), []);
     }

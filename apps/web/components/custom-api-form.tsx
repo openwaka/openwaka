@@ -35,16 +35,21 @@ export function CustomApiDialog({ api, onClose, onSaved }: {
   const [methods, setMethods] = useState(api?.allowedMethods ?? ["GET"]);
   const [base, setBase] = useState(api?.baseUrl ?? "");
   const [header, setHeader] = useState(api?.authMeta.headerName ?? "X-API-Key");
+  const [filled, setFilled] = useState<Record<string, string>>({ name: api?.name ?? "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TranslationKey>();
   const replacing = !!api?.connected && (auth !== api.authType || base !== api.baseUrl || (auth === "api_key_header" && header !== api.authMeta.headerName));
   const choices = new Set<Auth>(["bearer", "api_key_header", ...(api ? [api.authType] : [])]);
+  const credentials = !api?.connected || replacing;
+  const ready = [filled.name, base, ...(auth === "api_key_header" ? [header] : []), ...(credentials ? [filled.secret] : []), ...(credentials && auth === "basic" ? [filled.username] : [])]
+    .every((value) => value?.trim()) && methods.length > 0;
   const authLabel = (type: Auth) => type === "hmac" ? "HMAC" : t(authLabels[type]);
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!organizationId || !methods.length || saving) return;
+    if (!organizationId || !ready || saving) return;
     setSaving(true);
+    setError(undefined);
     const form = new FormData(event.currentTarget);
     const authMeta = auth === "api_key_header" ? { headerName: header } : auth === api?.authType ? api.authMeta : {};
     const { status, body } = await sendJson(`/api/orgs/${organizationId}/custom-apis${api ? "/" + api.id : ""}`, api ? "PATCH" : "POST", {
@@ -63,7 +68,8 @@ export function CustomApiDialog({ api, onClose, onSaved }: {
         <DialogTitle>{t(api ? "apiEdit" : "apiAdd")}</DialogTitle>
         <DialogDescription>{t("apiReview")}</DialogDescription>
       </DialogHeader>
-      <form onSubmit={save} className="grid min-w-0 gap-4">
+      <form onSubmit={save} className="grid min-w-0 gap-4"
+        onChange={({ target }) => { if (target instanceof HTMLInputElement && target.name) setFilled((all) => ({ ...all, [target.name]: target.value })); }}>
         <label className="grid gap-1.5 font-medium">{t("mcpName")}
           <Input name="name" defaultValue={api?.name} required maxLength={60} autoComplete="off" /></label>
         <div className="space-y-1.5">
@@ -82,7 +88,7 @@ export function CustomApiDialog({ api, onClose, onSaved }: {
         </fieldset>
         <div className="grid gap-1.5">
           <label className="font-medium" htmlFor="api-auth">{t("mcpAuth")}</label>
-          <Select value={auth} onValueChange={value => { if (value) setAuth(value as Auth); }}>
+          <Select value={auth} onValueChange={value => { if (value) { setAuth(value as Auth); setFilled(({ name }) => ({ name })); } }}>
             <SelectTrigger id="api-auth" className="w-full"><SelectValue>{authLabel(auth)}</SelectValue></SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>
               {[...choices].map(type => <SelectItem key={type} value={type}>{authLabel(type)}</SelectItem>)}
@@ -92,13 +98,13 @@ export function CustomApiDialog({ api, onClose, onSaved }: {
         {auth === "api_key_header" && <label className="grid gap-1.5 font-medium">{t("mcpHeaderName")}
           <Input required value={header} onChange={e => setHeader(e.target.value)} autoComplete="off" /></label>}
         {replacing && <p role="alert" className="text-[13px] text-destructive">{t("apiReplace")}</p>}
-        <CredentialFields key={auth} auth={auth} required={!api?.connected || replacing} />
+        <CredentialFields key={auth} auth={auth} required={credentials} />
         <label className="grid gap-1.5 font-medium">{t("apiDocs")}
           <Input name="docs" type="url" defaultValue={api?.docsUrl ?? ""} placeholder="https://" /></label>
         {error && <p role="alert" className="text-destructive">{t(error)}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>{t("cancel")}</Button>
-          <Button type="submit" disabled={saving || !methods.length}>{t("save")}</Button>
+          <Button type="submit" disabled={saving || !ready}>{t("save")}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

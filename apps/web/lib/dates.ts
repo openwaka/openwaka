@@ -3,7 +3,7 @@ import { localeTag, type Locale } from "./locale";
 type When = { /** The viewer's time zone. Without one, the browser's. */ timeZone?: string; now?: number };
 
 /** Chinese dates have a space on both sides of a number, as everywhere in the copy. */
-const spaced = (text: string, locale: Locale) => locale === "zh" ? text.replace(/(\d+)([年月日])/g, "$1 $2 ").replace(/ {2,}/g, " ").trim() : text;
+export const spaced = (text: string, locale: Locale) => locale === "zh" ? text.replace(/(\d+)([年月日])/g, "$1 $2 ").replace(/ {2,}/g, " ").trim() : text;
 
 function format(at: number | string | Date, locale: Locale, { timeZone, now = Date.now() }: When, options: Intl.DateTimeFormatOptions): string {
   const date = new Date(at);

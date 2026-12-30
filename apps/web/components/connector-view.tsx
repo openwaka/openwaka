@@ -26,7 +26,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,7 +38,7 @@ import { DICTIONARY, useLocale, type TranslationKey } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
 import { isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
-import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
+import { AddCustom, CustomList, matchCustom, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 import { Badge } from "@/components/ui/badge";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
@@ -152,19 +154,25 @@ export function ConnectorView() {
 
   const initialLoading = !error && catalog === null;
   const trimmedQuery = query.trim();
-  const categories = catalog?.categories ?? [];
-  const catalogTotal = catalog ? catalog.services.length : null;
+  // While someone searches, every count is of what matches, so an empty list never stands beside a full category.
+  const matching = React.useMemo(() => {
+    const needle = trimmedQuery.toLowerCase();
+    return (catalog?.services ?? []).filter((item) => !needle || searchText(item).includes(needle));
+  }, [catalog, trimmedQuery]);
+  const categories = React.useMemo(
+    () => (catalog?.categories ?? []).map((item) => ({ ...item, count: matching.filter(({ categoryIds }) => categoryIds.includes(item.id)).length })),
+    [catalog, matching],
+  );
+  const catalogTotal = catalog ? matching.length : null;
+  const custom = mcp.body && rest.apis ? matchCustom(query, mcp.body.servers, rest.apis) : null;
   // The catalog names the category. Until it arrives, the ID gives the label of a known one.
   const selectedLabel = category ? categoryLabel(categories.find((item) => item.id === category) ?? { id: category, displayName: category }, t) : t("connectorSectionAll");
 
   const results = React.useMemo(() => {
-    const needle = trimmedQuery.toLowerCase();
-    const filtered = (catalog?.services ?? []).filter(
-      (item) => (!category || item.categoryIds.includes(category)) && (!needle || searchText(item).includes(needle)),
-    );
+    const filtered = matching.filter((item) => !category || item.categoryIds.includes(category));
     // "Popular" is the order the server sends.
     return sort === "name" ? filtered.sort(byName) : filtered;
-  }, [catalog, category, sort, trimmedQuery]);
+  }, [category, matching, sort]);
   const connected = React.useMemo(() => (catalog?.services ?? []).filter(isConnected).sort(byName), [catalog]);
   const visibleConnected = trimmedQuery ? connected.filter((item) => matchesQuery(item, trimmedQuery)) : connected;
   useCatalogSearch("connectors", organizationId, trimmedQuery, tab === "all" ? category : null,
@@ -184,6 +192,11 @@ export function ConnectorView() {
     setCategory(next);
     showStart();
   };
+  const clearFilters = () => {
+    setQuery("");
+    setCategory(null);
+  };
+  const noResults = <EmptyState title={t("connectorNoResults")} action={<Button type="button" variant="outline" onClick={clearFilters}>{t("clear")}</Button>} />;
   const pickSort = (next: CatalogSort) => {
     setSort(next);
     showStart();
@@ -208,6 +221,12 @@ export function ConnectorView() {
         <PageHeader actions={addCustom} title={t("connectorTitle")} />
       </div>
       <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <SearchInput
+          wrapperClassName="sm:w-80"
+          value={query}
+          placeholder={t("connectorSearchPlaceholder")}
+          onChange={(event) => setQuery(event.target.value)}
+        />
         <TabsList className="max-w-full flex-wrap *:transition-colors group-data-[orientation=horizontal]/tabs:h-auto max-sm:w-full max-[24rem]:*:gap-1 max-[24rem]:*:px-1.5 max-[24rem]:*:text-[13px]">
           <TabsTrigger value="all">
             {t("connectorCategoryAll")}
@@ -215,19 +234,13 @@ export function ConnectorView() {
           </TabsTrigger>
           <TabsTrigger value="connected">
             {t("connectorSectionConnected")}
-            {initialLoading ? null : <TabCount value={connected.length} />}
+            {initialLoading ? null : <TabCount value={visibleConnected.length} />}
           </TabsTrigger>
           <TabsTrigger value="mcp">
             {t("customTab")}
-            {mcp.body && rest.apis ? <TabCount value={mcp.body.servers.length + rest.apis.length} /> : null}
+            {custom ? <TabCount value={custom.servers.length + custom.apis.length} /> : null}
           </TabsTrigger>
         </TabsList>
-        <SearchInput
-          wrapperClassName="sm:w-80"
-          value={query}
-          placeholder={t("connectorSearchPlaceholder")}
-          onChange={(event) => setQuery(event.target.value)}
-        />
       </div>
 
       <div className="space-y-10 pt-7">
@@ -257,7 +270,7 @@ export function ConnectorView() {
                 {!catalog ? (
                   <GridSkeleton />
                 ) : results.length === 0 ? (
-                  <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>
+                  noResults
                 ) : (
                   <>
                     <ServiceGrid services={results.slice(0, shown)} onOpen={(index) => openCatalogItem(catalogOf(results[index]), index, trimmedQuery || category ? "search" : "browse", organizationId)} />
@@ -273,14 +286,15 @@ export function ConnectorView() {
           {initialLoading ? (
             <GridSkeleton />
           ) : !catalog ? null : visibleConnected.length === 0 ? (
-            <EmptyGrid>{t(trimmedQuery ? "connectorNoResults" : "connectorConnectedEmpty")}</EmptyGrid>
+            trimmedQuery ? noResults
+              : <EmptyState title={t("connectorConnectedEmpty")} action={<Button type="button" variant="outline" onClick={() => setTab("all")}>{t("connectorBrowseAll")}</Button>} />
           ) : (
             <ServiceGrid services={visibleConnected} onOpen={(index) => openCatalogItem(catalogOf(visibleConnected[index]), index, trimmedQuery ? "search" : "connected", organizationId)} />
           )}
         </TabsContent>
 
         <TabsContent value="mcp">
-          <CustomList rest={rest} query={query} state={mcp} />
+          <CustomList rest={rest} query={query} state={mcp} onClear={clearFilters} />
         </TabsContent>
       </div>
     </Tabs>
@@ -289,9 +303,7 @@ export function ConnectorView() {
 
 function TabCount({ value }: { value: number }) {
   return (
-    <span className="rounded-full bg-count px-[7px] py-px text-xs font-medium text-count-foreground tabular-nums max-[24rem]:px-1 [[data-active]_&]:bg-divider-subtle">
-      {value}
-    </span>
+    <span className="font-normal text-muted-foreground tabular-nums">{value}</span>
   );
 }
 
@@ -482,14 +494,6 @@ function CategoryList({ categories, total, value, onChange }: CategoryFilterProp
         />
       </div>
     </aside>
-  );
-}
-
-function EmptyGrid({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border border-dashed border-input bg-card px-6 py-11 text-center text-[15px] font-medium text-foreground">
-      {children}
-    </div>
   );
 }
 

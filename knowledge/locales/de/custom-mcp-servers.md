@@ -2,6 +2,7 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
+checked: 2026-12-31
 ---
 
 ## Überblick

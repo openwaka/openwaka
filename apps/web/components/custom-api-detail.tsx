@@ -3,18 +3,20 @@
 import { Breadcrumb } from "@/components/page-header";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { saveResult, useSettingSaves } from "@/hooks/use-setting-saves";
+import { errorCopyKey } from "@/lib/error-copy";
 import { useDemo } from "@/lib/state";
 import { useLocale } from "@/lib/i18n";
 import type { CustomApiView } from "@/lib/custom-api";
 import { customApiToolsUrl, sendJson } from "@/lib/api/real-client";
 import { CustomApiDialog } from "./custom-api-form";
 import { PageHeader, PageLoadError } from "./page-header";
+import { FormFailure } from "./connector-shared";
+import { SwitchRow } from "./settings-panel";
 import { ToolPolicyTable } from "./tool-policy-table";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Skeleton } from "./ui/skeleton";
-import { Switch } from "./ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
 type Detail = { api: CustomApiView; canManage: boolean; externalPermissionsEnabled: boolean };
@@ -31,6 +33,8 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
   const [data, setData] = useState<Detail | null>();
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const { saves, save } = useSettingSaves();
   useEffect(() => {
     let cancelled = false;
     void sendJson(url, "GET").then(({ status, body }) => {
@@ -43,18 +47,18 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
   if (!data) return <PageLoadError message={t("connectorLoadError")} />;
   const { api, canManage } = data;
   const close = () => setDialog(null);
-  const save = (updated: CustomApiView) => {
-    setData({ ...data, api: updated });
-    close();
-    toast.success(t("connectorToastSaved"));
-  };
-  async function update(patch?: Partial<CustomApiView>) {
+  const show = (updated: CustomApiView) => setData((current) => current && { ...current, api: updated });
+  const change = (key: string, patch: Partial<CustomApiView>) => void save(key, async () => {
+    const answer = await sendJson(url, "PATCH", patch);
+    if (answer.status === 200) show(answer.body.api as CustomApiView);
+    return saveResult(answer);
+  });
+  async function remove() {
     setSaving(true);
-    const { status, body } = await sendJson(url, patch ? "PATCH" : "DELETE", patch);
+    const answer = await sendJson(url, "DELETE");
     setSaving(false);
-    if (status !== 200) return toast.error(t("connectorErrorSave"));
-    if (patch) save(body.api as CustomApiView);
-    else router.replace("/connector?tab=mcp");
+    if (answer.status === 200) router.replace("/connector?tab=mcp");
+    else setFailure(t(errorCopyKey(typeof answer.body?.error === "string" ? answer.body.error : { status: answer.status })));
   }
   return <div className="w-full space-y-6">
     <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }, { href: "/connector?tab=mcp", label: t("customTab") }]} current={api.name} />
@@ -74,26 +78,25 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
             <span>{api.allowedMethods.join(" · ")}</span>
             {canManage && <Button variant="outline" disabled={saving} onClick={() => setDialog("edit")}>{t("apiEdit")}</Button>}
           </div>
-          <label className="flex items-center justify-between gap-3 p-4">{t("mcpEnable")}
-            <Switch checked={api.enabled} disabled={!canManage || saving} onCheckedChange={enabled => void update({ enabled })} />
-          </label>
-          {data.externalPermissionsEnabled && <label className="flex items-center justify-between gap-3 p-4">{t("mcpExternalChannelsLabel")}
-            <Switch checked={api.allowExternalChannels} disabled={!canManage || saving} onCheckedChange={allowExternalChannels => void update({ allowExternalChannels })} />
-          </label>}
+          <SwitchRow label={t("mcpEnable")} checked={api.enabled} disabled={!canManage || saves.enabled?.status === "saving"} save={saves.enabled}
+            onChange={(enabled) => change("enabled", { enabled })} />
+          {data.externalPermissionsEnabled && <SwitchRow label={t("mcpExternalChannelsLabel")} checked={api.allowExternalChannels}
+            disabled={!canManage || saves.external?.status === "saving"} save={saves.external} onChange={(allowExternalChannels) => change("external", { allowExternalChannels })} />}
         </div>
-        {canManage && <Button variant="destructive" disabled={saving} onClick={() => setDialog("delete")}>{t("apiDelete")}</Button>}
+        {canManage && <Button variant="destructive" disabled={saving} onClick={() => { setFailure(null); setDialog("delete"); }}>{t("apiDelete")}</Button>}
       </TabsContent>
     </Tabs>
-    {dialog === "edit" && <CustomApiDialog api={api} onClose={close} onSaved={save} />}
+    {dialog === "edit" && <CustomApiDialog api={api} onClose={close} onSaved={(updated) => { show(updated); close(); }} />}
     {dialog === "delete" && <Dialog open onOpenChange={open => { if (!open) close(); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("apiDelete")}</DialogTitle>
           <DialogDescription>{t("apiConfirm", { name: api.name })}</DialogDescription>
         </DialogHeader>
+        {failure && <FormFailure title={t("apiDeleteFailed")} reason={failure} />}
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={close}>{t("cancel")}</Button>
-          <Button variant="destructive" disabled={saving} onClick={() => void update()}>{t("delete")}</Button>
+          <Button variant="destructive" disabled={saving} onClick={() => void remove()}>{t("delete")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>}

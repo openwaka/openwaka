@@ -21,7 +21,7 @@ Open **Integrations → Custom**. Only admins add, change or delete APIs. Ask th
 
 ## How to use it
 
-1. Choose **Add Custom → API**. Enter a unique name and base address without a query or fragment. Select at least one method. Enter a bearer token or an API key and its header name. You can add a documentation link.
+1. Choose **Add custom → API**. Enter a unique name and base address without a query or fragment. Select at least one method. Enter a bearer token or an API key and its header name. You can add a documentation link.
 2. Alternatively, ask Waka in an internal chat to add the API. This also supports a username and password, a key in a query parameter or a signing key (HMAC). Open the single-use link within 24 hours. Sign in, check the address and methods, then enter the credentials. Waka then goes on in the chat where you asked. Only the creator while still a member or a team admin can finish. An admin can also finish an expired setup in **Settings → Edit API**.
 3. Open **Tools**. DELETE starts on **Ask**, all others on **Auto**. A change you ask for runs directly. Unless you choose **Auto** yourself, Waka still [asks](approval-modes.md) before it moves money, reaches people outside the company, loses something for good or sends a request that does not show what it does. Choose **Ask** to be asked every time. **Off** blocks the method everywhere. **Reset to defaults** removes all overrides.
 4. In **Settings**, leave credentials blank to keep them. A change to the destination or authentication requires new credentials. Disabling keeps the settings. Admins can also rename an API, or turn it on or off [in chat](change-settings-in-chat.md). Deleting permanently removes the configuration, credentials and permissions.

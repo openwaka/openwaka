@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { between, headline, soon, timeAgo, waited } from "./goal-days";
+import { between, dateLabel, headline, soon, timeAgo, waited } from "./goal-days";
 import { endGoalDraft, goalDraft, isGoalConversation, newGoalConversation, startOver } from "./goal-draft";
 
 const zone = "Asia/Shanghai";
@@ -84,4 +84,9 @@ test("a new goal keeps its conversation until it starts or someone starts over",
 test("a browser without storage still starts a new goal", () => {
   Object.defineProperty(browser.window, "localStorage", { get() { throw new Error("denied"); } });
   assert.match(goalDraft("team"), /^goal-/);
+});
+
+test("a Chinese date has spaces around its numbers", () => {
+  assert.equal(dateLabel("2026-12-28T10:00:00Z", "UTC", "zh"), "12 月 28 日");
+  assert.equal(dateLabel("2026-12-28T10:00:00Z", "UTC", "en"), "Dec 28");
 });

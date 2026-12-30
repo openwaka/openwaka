@@ -9,7 +9,7 @@ import type { UIMessage } from "ai";
 
 import { authorOf, ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
 import { GoalHeader, GoalPageContext, GoalPane, type GoalPageValue } from "@/components/goal-pane";
-import { goalEnded, goalRests } from "@/components/goal-parts";
+import { goalEnded } from "@/components/goal-parts";
 import { PageLoadError } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -179,7 +179,7 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
     Layout: GoalConversation,
     loading: <GoalPaneSkeleton draft={!goalId} inline={inline} />,
     failed: (retry) => <GoalFrame title={goal?.title}><PageLoadError message={t("chatLoadError")} onRetry={retry} /></GoalFrame>,
-    placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
+    placeholder: (approval) => t(goal && goalEnded(goal) ? "goalsEndedPlaceholder" : approval && goal?.state !== "paused" ? "goalsChangePlaceholder" : "chatPlaceholder"),
     onHistory: heard,
     historyInterval: goal ? refreshInterval(goal) : undefined,
     onRefused: refused,

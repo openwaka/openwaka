@@ -1,3 +1,4 @@
+import { spaced } from "./dates";
 import { localeTag, type Locale } from "./locale";
 
 const DAY = 24 * 60 * 60_000;
@@ -17,7 +18,7 @@ export function clock(at: number | string, timeZone: string): string {
 }
 
 export function dateLabel(at: number | string, timeZone: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(localeTag(locale), { timeZone, month: locale === "zh" ? "long" : "short", day: "numeric" }).format(new Date(at));
+  return spaced(new Intl.DateTimeFormat(localeTag(locale), { timeZone, month: locale === "zh" ? "long" : "short", day: "numeric" }).format(new Date(at)), locale);
 }
 
 /** "today 16:00", "tomorrow 09:00", or the date with its time. */

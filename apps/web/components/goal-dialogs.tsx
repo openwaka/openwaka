@@ -173,7 +173,7 @@ function HandoverForm({ people, busy, onClose, onAdd, onOffer }: { people: Peopl
       {error ? <p role="alert" className="text-2sm text-destructive">{error}</p> : null}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
-        <Button type="submit" disabled={busy || !chosen} focusableWhenDisabled={busy}>{t("goalsHandoverOffer")}</Button>
+        <Button type="submit" disabled={busy || !chosen} focusableWhenDisabled={busy}>{t("goalsHandover")}</Button>
       </DialogFooter>
     </form>
   );

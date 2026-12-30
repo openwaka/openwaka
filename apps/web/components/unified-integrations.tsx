@@ -11,6 +11,7 @@ import {
   AccountGroup, AccountItem, ConnectorServiceView, PageSkeleton, PANEL, StatusBadge, useOauthReturn,
 } from "@/components/connector-accounts";
 import { ServiceIcon } from "@/components/connector-shared";
+import { EmptyState } from "@/components/empty-state";
 import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { ServiceConnectDialog } from "@/components/service-connect-dialog";
 import { SettingRow, SettingsSection } from "@/components/settings-panel";
@@ -139,7 +140,7 @@ function PlatformView({ orgId, service, platform, body, error, reload }: {
       )}
       <div className="space-y-6">
         {accounts.length || missing ? null : (
-          <p className="rounded-xl border border-dashed border-border px-5 py-8 text-sm text-muted-foreground">{t("connectorAccountsEmpty")}</p>
+          <EmptyState title={t("connectorAccountsEmpty")} />
         )}
         {groups.map(({ id, title, rows }) => (
           <AccountGroup key={id} id={id} title={title} count={rows.length}>
@@ -230,7 +231,6 @@ function ServiceAccountView({ orgId, account, platform, canManage, reload }: {
   const page = `/connector/${platform.id}`;
   const selected = params.get("tab");
   const tab = selected === "tools" || (selected === "settings" && canManage) ? selected : "access";
-  const status = <StatusBadge status={serviceStatus(account)} />;
 
   const disconnect = async () => {
     setDisconnecting(true);
@@ -251,7 +251,7 @@ function ServiceAccountView({ orgId, account, platform, canManage, reload }: {
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 items-center gap-3">
             <h1 className="truncate text-2.5xl leading-tight font-semibold tracking-[-0.01em] text-foreground">{label}</h1>
-            {status}
+            <StatusBadge status={serviceStatus(account)} />
           </div>
           <p className="text-sm text-muted-foreground">{platform.name} · {t(kindLabel[source])}</p>
         </div>
@@ -267,7 +267,6 @@ function ServiceAccountView({ orgId, account, platform, canManage, reload }: {
             <SettingRow control="button" label={t("connectorAccessWho")} hint={t("connectorScopeTeamHint")}>
               <span className="text-sm text-foreground">{t("connectorAccessTeam")}</span>
             </SettingRow>
-            <SettingRow control="button" label={t("connectorAccessStatus")}>{status}</SettingRow>
           </div>
         </TabsContent>
         <TabsContent value="tools">

@@ -7,6 +7,10 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 
 type Result = { error?: { code?: string; message?: string; status?: number } | null };
+/** What our own API answered to a save. */
+export const saveResult = ({ status, body }: { status: number; body?: Record<string, unknown> | null }): Result =>
+  ({ error: status === 200 || status === 204 ? null : { code: typeof body?.error === "string" ? body.error : undefined, status } });
+
 type Save = { action: () => Promise<Result>; onSaved?: () => void };
 type State = { status: "saving" } | { status: "saved" } | { status: "failed"; reason: string; again?: Save };
 export type SettingSave = { status: "saving" } | { status: "saved" } | { status: "failed"; reason: string; retry?: () => void };

@@ -9,7 +9,7 @@ import { cn } from "cn";
 import { ChannelSettingsPage, ConnectionSection, type ChannelSettingsProps } from "@/components/channel-settings";
 import { ModelPicker } from "@/components/model-picker";
 import { PageLoadError, SearchInput } from "@/components/page-header";
-import { SettingsSection, settingsPanel, SwitchRow } from "@/components/settings-panel";
+import { SaveFailure, SaveStatus, settingsPanel, SettingsSection, SwitchRow } from "@/components/settings-panel";
 import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import {
   AlertDialog,
@@ -35,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { SettingSave } from "@/hooks/use-setting-saves";
 import { rememberSlackStart } from "@/lib/analytics/slack-interactions";
 import { readSlackChannels, readSlackConnection, unbindOrgChannel, updateSlackChannels } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -67,7 +68,7 @@ export function SlackChannelsView() {
 
 function SlackSections({ orgId, connection, update }: ChannelSettingsProps<SlackConnection>) {
   const { t } = useLocale();
-  const { save, saving, shown } = useAutoSave();
+  const { save, saves, saving, shown } = useAutoSave();
   // Which switch is being turned on. It stays while the confirmation closes, so its text does not change on the way out.
   const [asked, setAsked] = React.useState<"allowExternalChannels" | "defaultAllowExternalPrompt">("allowExternalChannels");
   const [confirmOpen, setConfirmOpen] = React.useState(false);
@@ -99,10 +100,10 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
         <SettingsSection title={t("chatAppAccess")}>
           <div className={settingsPanel}>
             <SwitchRow label={t("slackChannelsKillSwitchTitle")} hint={t("slackChannelsKillSwitchDesc")}
-              checked={allowExternal} disabled={saving("allowExternalChannels")}
+              checked={allowExternal} disabled={saving("allowExternalChannels")} save={saves.allowExternalChannels}
               onChange={value => (value ? askFirst("allowExternalChannels") : saveSwitch({ allowExternalChannels: false }))} />
             <SwitchRow label={t("slackChannelsDefaultExternalPromptTitle")} hint={t("slackChannelsDefaultExternalPromptDesc")}
-              checked={defaultExternalPrompt} disabled={saving("defaultAllowExternalPrompt")}
+              checked={defaultExternalPrompt} disabled={saving("defaultAllowExternalPrompt")} save={saves.defaultAllowExternalPrompt}
               onChange={value => (value ? askFirst("defaultAllowExternalPrompt") : saveSwitch({ defaultAllowExternalPrompt: false }))} />
           </div>
         </SettingsSection>
@@ -153,7 +154,7 @@ function Channels({ orgId, workspace, showPosting, allowExternal, defaultExterna
 }) {
   const { t, locale } = useLocale();
   const reply = slackReplyCopy[locale];
-  const { save, saving, shown, busy } = useAutoSave();
+  const { save, saves, saving, shown, busy } = useAutoSave();
   const [data, setData] = React.useState<SlackChannelsResponse>();
   const [error, setError] = React.useState<TranslationKey>();
   const [attempt, setAttempt] = React.useState(0);
@@ -448,6 +449,7 @@ function Channels({ orgId, workspace, showPosting, allowExternal, defaultExterna
       {editingChannel ? (
         <ChannelDialog key={editingChannel.id} channel={{ ...editingChannel, policy: effectivePolicy(editingChannel) }} catalog={catalog} replyAll={replyAll}
           editPosting={showPosting && allowExternal}
+          saved={(field) => saves[control(editingChannel.id, field)]}
           saving={(field) => saving(control(editingChannel.id, field))}
           shown={(field, saved) => shown(control(editingChannel.id, field), saved)}
           onChange={(change) => saveChannel(editingChannel.id, change)} onClose={() => setEditing(undefined)} />
@@ -456,12 +458,18 @@ function Channels({ orgId, workspace, showPosting, allowExternal, defaultExterna
   );
 }
 
+/** A setting's name in the channel dialog, and that it was saved. */
+function Heading({ save, children }: { save: SettingSave | undefined; children: React.ReactNode }) {
+  return <div className="flex items-center gap-2 text-2sm font-medium text-foreground"><p>{children}</p><SaveStatus state={save} /></div>;
+}
+
 /** One channel's settings. Each saves when chosen, and asks first when outsiders or the channel get more than before. */
-function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown, onChange, onClose }: {
+function ChannelDialog({ channel, catalog, replyAll, editPosting, saved, saving, shown, onChange, onClose }: {
   channel: SlackManagedChannel;
   catalog: readonly ModelOption[];
   replyAll: boolean;
   editPosting: boolean;
+  saved(field: keyof SlackChannelPolicy): SettingSave | undefined;
   saving(field: keyof SlackChannelPolicy): boolean;
   shown<T>(field: keyof SlackChannelPolicy, saved: T): T;
   onChange(change: Partial<SlackChannelPolicy>): void;
@@ -507,15 +515,17 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
           </DialogHeader>
 
           {showModels && <div className="space-y-2">
-            <p className="text-2sm font-medium">{t("modelChannel")}</p>
+            <Heading save={saved("defaultModel")}>{t("modelChannel")}</Heading>
             <ModelPicker label={t("modelChannel")} catalog={catalog} inherit={t("modelInherit")}
               value={policy.defaultModel ?? null} disabled={saving("defaultModel")} onChange={defaultModel => choose({ defaultModel })} />
+            <SaveFailure state={saved("defaultModel")} />
           </div>}
           {!channel.isExternal && (
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 space-y-1">
-                <p className="text-2sm font-medium">{reply.title}</p>
+                <Heading save={saved("replyWithoutMention")}>{reply.title}</Heading>
                 <p id="slack-reply-cost" className="text-2sm leading-snug text-muted-foreground">{reply.cost}</p>
+                <SaveFailure state={saved("replyWithoutMention")} />
               </div>
               <Switch
                 aria-label={reply.title}
@@ -529,7 +539,7 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
           {channel.isExternal && editPosting && <div className="space-y-4">
             {/* Control 1: Who can prompt */}
             <div className="space-y-2">
-              <p className="text-2sm font-medium text-foreground">{t("slackChannelsColWho")}</p>
+              <Heading save={saved("allowExternalPrompt")}>{t("slackChannelsColWho")}</Heading>
               <PolicyRadioPair
                 label={t("slackChannelsColWho")}
                 value={policy.allowExternalPrompt ? "external" : "members"}
@@ -549,12 +559,13 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                   },
                 ]}
               />
+              <SaveFailure state={saved("allowExternalPrompt")} />
             </div>
 
             {/* Control 2: Unified posting mode when members-only; locked replies + new-posts control when external prompting is on */}
             {!policy.allowExternalPrompt ? (
               <div className="space-y-2">
-                <p className="text-2sm font-medium text-foreground">{t("slackChannelsColPosting")}</p>
+                <Heading save={saved("threadReplyMode")}>{t("slackChannelsColPosting")}</Heading>
                 <PolicyRadioPair
                   label={t("slackChannelsColPosting")}
                   value={policy.newPostsMode}
@@ -574,6 +585,7 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                     },
                   ]}
                 />
+                <SaveFailure state={saved("threadReplyMode")} />
               </div>
             ) : (
               <>
@@ -589,7 +601,7 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                 </div>
 
                 <div className="space-y-2">
-                  <p className="text-2sm font-medium text-foreground">{t("slackChannelsColNewPosts")}</p>
+                  <Heading save={saved("newPostsMode")}>{t("slackChannelsColNewPosts")}</Heading>
                   <PolicyRadioPair
                     label={t("slackChannelsColNewPosts")}
                     value={policy.newPostsMode}
@@ -609,6 +621,7 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
                       },
                     ]}
                   />
+                  <SaveFailure state={saved("newPostsMode")} />
                   {policy.newPostsMode === "preview" ? (
                     <p className="text-2sm leading-snug text-muted-foreground">
                       {t("slackChannelsPreviewPostsNote")}

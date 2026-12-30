@@ -81,11 +81,29 @@ function GoalPageBody({ children }: { children: React.ReactNode }) {
 
 const TITLE = "min-w-0 flex-1 text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-balance";
 
+/** The page's name, what stands out under it, and what can be begun here. */
+function GoalsHead({ note, webGoals, children }: { note: string; webGoals?: boolean; children?: React.ReactNode }) {
+  const { t } = useLocale();
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0 flex-1">
+        <h1 className={TITLE}>{t("navGoals")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{note}</p>
+      </div>
+      <div className="flex gap-2">
+        {children}
+        {webGoals ? <Link href="/goals/new" className={buttonVariants()}><Plus aria-hidden strokeWidth={1.7} />{t("goalsNew")}</Link> : null}
+      </div>
+    </div>
+  );
+}
+
 /** What the team works on, in the order the server gives. Of a private goal an admin gets only its place in a number. */
 function TeamGoalList() {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const { data, error, reload } = useTeamGoals();
+  const own = useGoals();
   const long = (data?.goals.filter((goal) => waitsLong(goal)).length ?? 0) + (data?.private.reduce((sum, person) => sum + person.waitingLong, 0) ?? 0);
   const loaded = data !== undefined;
   const visit = React.useEffectEvent(() => trackProductEvent("waka_team_goals_opened", {
@@ -97,7 +115,7 @@ function TeamGoalList() {
   const count = long || open.length + data.private.reduce((sum, person) => sum + person.open, 0);
   return (
     <GoalPageBody>
-      <h1 className={TITLE}>{count ? t(long ? count === 1 ? "goalsHeadLongOne" : "goalsHeadLong" : count === 1 ? "goalsHeadOpenOne" : "goalsHeadOpen", { count }) : t("goalsHeadNone")}</h1>
+      <GoalsHead webGoals={own.data?.webGoals} note={count ? t(long ? count === 1 ? "goalsHeadLongOne" : "goalsHeadLong" : count === 1 ? "goalsHeadOpenOne" : "goalsHeadOpen", { count }) : t("goalsHeadNone")} />
       <div className="mt-8 space-y-10 @max-[640px]/pane:space-y-8">
         <GoalGroup goals={open} team />
         {data.private.length ? <Panel title={t("goalsPrivate")}>{data.private.map((person, index) => <PrivateRow key={index} person={person} />)}</Panel> : null}
@@ -120,17 +138,13 @@ function Goals({ goals, slackUrl, webGoals }: { goals: GoalSummary[]; slackUrl: 
   const ended = goals.filter(goalEnded).sort((a, b) => b.endedAt!.localeCompare(a.endedAt!));
   // A shared goal that waits for its owner is still in progress for everyone else.
   const count = waiting.length || active.length + shared.filter((goal) => goal.state !== "paused").length;
-  const title = !count ? t("goalsHeadNone")
+  const note = !count ? t("goalsHeadNone")
     : t(waiting.length ? count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting" : count === 1 ? "goalsHeadActiveOne" : "goalsHeadActive", { count });
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <h1 className={TITLE}>{title}</h1>
-        <div className="flex gap-2">
-          {slackUrl && mine.some((goal) => goal.app === "slack") ? <SlackButton href={slackUrl} /> : null}
-          {webGoals ? <Link href="/goals/new" className={buttonVariants()}><Plus aria-hidden strokeWidth={1.7} />{t("goalsNew")}</Link> : null}
-        </div>
-      </div>
+      <GoalsHead note={note} webGoals={webGoals}>
+        {slackUrl && mine.some((goal) => goal.app === "slack") ? <SlackButton href={slackUrl} /> : null}
+      </GoalsHead>
       {waiting.length ? <ul className="mt-5 divide-y divide-border border-y border-border @max-[640px]/pane:mt-3">{waiting.map((goal) => <WaitingRow key={goal.id} goal={goal} />)}</ul> : null}
       <div className={cn("space-y-10 @max-[640px]/pane:space-y-8", waiting.length ? "mt-10 @max-[640px]/pane:mt-8" : "mt-8")}>
         {/* Without anything from teammates one panel holds it all. */}

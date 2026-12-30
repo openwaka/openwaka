@@ -428,7 +428,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           ) : ended ? null : (
             <GoalActions
               paused={goal.state === "paused"} busy={busy}
-              onPause={() => void act({ action: "pause" })} onStop={() => setDialog("stop")}
+              onPause={() => void act({ action: "pause" })} onResume={capped || goal.takeOver ? undefined : () => void act({ action: "resume" })} onStop={() => setDialog("stop")}
               onHandover={web && !goal.offer ? () => setDialog("handover") : undefined}
             />
           )}
@@ -469,7 +469,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                         <div>
                           <p>{note}</p>
                           {owner ? null : capped ? <div className="mt-3"><CapRow credits={goal!.credits!} busy={busy} onRaise={(capCredits) => { moveFocus.current = true; return raise(capCredits); }} /></div> : (
-                            <Button disabled={busy} focusableWhenDisabled className={cn("mt-3", ACT)} onClick={() => void act({ action: "resume" })}>
+                            // A wide page has it at the top, where Pause was.
+                            <Button disabled={busy} focusableWhenDisabled className={cn("mt-3 @min-[900px]/pane:hidden", ACT)} onClick={() => void act({ action: "resume" })}>
                               <Play fill="currentColor" strokeWidth={0} />{t("remindersActionResume")}
                             </Button>
                           )}
@@ -623,13 +624,15 @@ function TakeOverRow({ text, children }: { text: string; children: React.ReactNo
   );
 }
 
-/** Pause, hand over and stop. A paused goal is resumed from the line that says so. */
-function GoalActions({ paused, busy, onPause, onHandover, onStop }: {
-  paused: boolean; busy: boolean; onPause: () => void; onHandover?: () => void; onStop: () => void;
+/** Pause or resume, hand over and stop. */
+function GoalActions({ paused, busy, onPause, onResume, onHandover, onStop }: {
+  paused: boolean; busy: boolean; onPause: () => void; onResume?: () => void; onHandover?: () => void; onStop: () => void;
 }) {
   const { t } = useLocale();
   const actions = [
-    ...(paused ? [] : [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]),
+    // One key for both, so that the button keeps the focus as it turns into the other.
+    ...(!paused ? [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]
+      : onResume ? [{ key: "pause", name: t("remindersActionResume"), Icon: Play, size: "size-4", run: onResume }] : []),
     ...(onHandover ? [{ key: "handover", name: t("goalsHandover"), Icon: UserRound, size: "size-4", run: onHandover }] : []),
     { key: "stop", name: t("goalsStopConfirm"), Icon: Square, size: "size-3.5", run: onStop },
   ];

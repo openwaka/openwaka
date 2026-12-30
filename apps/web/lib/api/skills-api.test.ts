@@ -908,13 +908,13 @@ describe("previewing plugin packages", () => {
       ["hooks.json", "{}"],
       ["skills/count/SKILL.md", skillMd("count", "Count items.", "Look at the inventory.")],
     ]);
-    let heads = 0, tip = sha, branchLookups = 0, limit = false;
+    let heads = 0, tip = sha, branchLookups = 0, failure = 0;
     t.mock.method(globalThis, "fetch", async (url: string) => {
       if (url.endsWith("/commits/main")) { heads++; return new Response(sha); }
       if (url.endsWith("/git/ref/heads/missing")) return new Response(null, { status: 404 });
       if (url.endsWith("/git/ref/heads/main")) {
         branchLookups++;
-        if (limit) return new Response(null, { status: 429 });
+        if (failure) return new Response(null, { status: failure });
         return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: tip } });
       }
       if (url.includes("/git/trees/")) return Response.json({ tree: [...input].map(([path, bytes]) => ({
@@ -1000,9 +1000,13 @@ describe("previewing plugin packages", () => {
     assert.deepEqual(visible, { checkedAt: visible.checkedAt, changed: true });
     assert.ok(Date.parse(visible.checkedAt));
     asUser(carol);
-    limit = true;
+    failure = 403;
+    const blocked = await check();
+    assert.equal(blocked.status, 400);
+    assert.equal((await blocked.json()).error, "source");
+    failure = 429;
     assert.equal((await check()).status, 429);
-    limit = false;
+    failure = 0;
     const failed = await status();
     assert.ok(Date.parse(failed.failedAt));
     assert.deepEqual(failed, { ...visible, failedAt: failed.failedAt });

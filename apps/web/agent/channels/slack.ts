@@ -1046,8 +1046,11 @@ const slack = slackChannel({
     status(ctx, next) {
       const current = next(ctx);
       if (ctx.phase !== "working" || ctx.codeChannel || ctx.quiet) return current;
+      // Eve also refreshes after a silent follow-up loses its quiet flag. Do not start a status there.
+      if (!current.text) return { text: null, session: null };
       const model = turnModel.get();
       const turn = model?.turnId === ctx.turnId ? model : null;
+      if (!turn && current.text === "Thinking...") return current;
       const locale = turn?.locale ?? "en";
       const active = turn?.internal && calls(ctx.view, { turnId: ctx.turnId }).findLast(item =>
         !item.parentCallId && showsActivity(item) && (item.state === "running" || item.state === "requested"));

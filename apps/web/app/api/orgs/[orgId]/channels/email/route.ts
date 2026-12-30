@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 import { z } from "zod";
 
 import { listEmailMemberOrgs, readDefaultEmailOrg, saveDefaultEmailOrg } from "@/agent/lib/email-auth";
+import { listHeldEmails } from "@/agent/lib/email-confirmation";
 import { json, requireOrgMember, type OrgActor } from "@/lib/api/org-context";
 import { emailChannelConfigured, emailEnabledForOrg, readEmailChannelSettings } from "@/lib/email-channel-config";
 
@@ -18,6 +19,7 @@ async function status({ userId, organizationId }: OrgActor) {
   return json({
     configured: emailChannelConfigured(), enabled: eligibleOrgs.some(org => org.orgId === organizationId),
     address: readEmailChannelSettings()?.fromAddress ?? null, senderEmail: account.email.toLowerCase(),
+    pending: account.emailVerified ? await listHeldEmails(userId, organizationId, account.email) : [],
     emailVerified: account.emailVerified, defaultOrgId, eligibleOrgs,
   });
 }

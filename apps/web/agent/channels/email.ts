@@ -12,7 +12,7 @@ import { withWebhookEvent } from "../../lib/event-log";
 import { messageTime } from "../lib/approval-steer";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
-import { WakaEmailAdapter } from "../lib/email-adapter";
+import { confirmationPath, WakaEmailAdapter } from "../lib/email-adapter";
 import { answersEmailApproval } from "../lib/email-approval";
 import { currentEmailLink, emailAuth, hasVerifiedEmailMember, resolveEmailMember } from "../lib/email-auth";
 import { extractTopReplyForApproval, formatInboundEmailPrompt, shouldSendUnknownSenderNotice } from "../lib/email-intake";
@@ -65,8 +65,9 @@ const bridge = chatSdkChannel({
 
 async function receive(thread: Thread, message: Message) {
   if (message.author.isMe || !settings) return;
-  const raw = message.raw as ResendRawMessage;
+  const raw = message.raw as ResendRawMessage & { confirmedMemberId?: string };
   const member = await resolveEmailMember(raw.from);
+  if (raw.confirmedMemberId && member?.memberId !== raw.confirmedMemberId) return;
   if (!member) {
     const base = appBaseURL();
     if (base && await shouldSendUnknownSenderNotice(raw.from)) {
@@ -114,7 +115,7 @@ export async function deliverEmailFile(threadId: unknown, file: FileUpload, auth
 const webhook = bridge.channel.routes.find(route => route.method === "POST");
 export const channel: typeof bridge.channel = {
   ...bridge.channel,
-  routes: [POST(path, withWebhookEvent("email", async (request, args) => {
+  routes: [path, confirmationPath].map(route => POST(route, withWebhookEvent("email", async (request, args) => {
     if (!emailChannelConfigured() || !webhook || webhook.transport === "websocket") return new Response("Email is not configured", { status: 503 });
     const received = Date.now();
     return webhook.handler(request, {
@@ -136,7 +137,7 @@ export const channel: typeof bridge.channel = {
         };
       },
     });
-  }))],
+  }))),
 };
 
 export default channel;

@@ -17,6 +17,7 @@ import { noticeEmail, notifyConnectorExpired, notifyTeamAdmins, sendNotice, type
 const ORG = "org-1";
 const NOTICES: Notice[] = [
   { kind: "welcome" },
+  { kind: "email_confirmation", organizationId: ORG },
   { kind: "goal_shared", owner: "Bo <b>", title: "Stock <check>", path: goalLinkPath(ORG, "g1") },
   { kind: "goal_shared", offer: true, owner: "Bo <b>", title: "Stock <check>", path: goalLinkPath(ORG, "g1") },
   { kind: "account_deleted" },

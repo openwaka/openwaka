@@ -11,6 +11,7 @@ Wenn E-Mail auf der Installation eingerichtet ist, schickt Waka kurze E-Mails zu
 E-Mails an Sie:
 
 - Anmeldecodes und Codes für die zusätzliche Bestätigung.
+- Wenn eine [E-Mail an Waka](channel-email.md) Ihre Bestätigung erfordert, sendet Waka einen separaten Hinweis an Ihre verifizierte Anmeldeadresse. Auch wenn jemand Ihre Adresse missbraucht, erhalten Sie höchstens einen Hinweis pro 24 Stunden. Er enthält keine Inhalte der E-Mail und öffnet nur die Chat-Apps. Ignorieren Sie ihn, wenn die Nachricht nicht von Ihnen stammt.
 - Bei [Early Access](early-access.md) eine Zusage in der Antragssprache mit Ablaufdatum. Danach Konto aktivieren. Wird das erste berechtigte Team vor Ablauf erstellt, erhält es 200 $. Erneuter Versand ersetzt den Link, verlängert aber keine Frist. Ablehnung sendet nichts.
 - Eine Willkommens-E-Mail, wenn Sie ein Konto erstellen. Konten, die über „Weiter mit Slack“ oder „Zu Slack hinzufügen“ entstehen, erhalten keine.
 - Eine Bestätigung, nachdem Ihr Konto gelöscht wurde.

@@ -154,7 +154,7 @@ Members can email Waka from their login address and get the answer in the same t
 
 **An address on Google Workspace.** Keep the domain's MX records. Create a regular mailbox (not a Google Group, which adds `List-ID` and `Precedence: list` headers that Waka ignores as mailing-list mail), forward it to a Resend receiving address and set that one as `WAKA_EMAIL_INBOUND_ADDRESS`. Verify the domain in Resend for sending, so replies still come from `WAKA_EMAIL_ADDRESS`. Send a test email after setup: forwarding breaks SPF, so the original DKIM signature has to survive for DMARC to pass.
 
-**Members' domains need a DMARC record.** Waka ignores mail unless Resend reports DMARC `pass`. A domain without a usable DMARC record counts as not passed. The member gets no reply, and [`email.inbound_rejected`](../observability.md#event-logs) is logged.
+**When authentication fails.** Members can [confirm a message](../channels.md#confirming-a-sender) in Chat apps within 24 hours. For automatic handling without a DMARC pass, allow outbound HTTPS to Resend's raw mail downloads and DNS TXT lookups for DKIM verification.
 
 ## Microsoft Teams
 

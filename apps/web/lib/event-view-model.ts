@@ -19,6 +19,8 @@ export type EventItem = {
   status: "active" | "paused";
   createdAt: string;
   consecutiveFailures: number;
+  /** Set when reconnecting the account paused a running automation, rather than a person. */
+  pausedFor?: "reconnected" | null;
   lastRunAt: string | null;
   lastRunReceivedAt?: string | null;
   inboundUrl?: string;

@@ -913,6 +913,31 @@ test("reconnect keeps the source, pauses all handlers and uses the new grant onl
   assert.deepEqual(calls, ["create", "delete", "create"]);
 });
 
+test("only an automation the reconnect stopped says so, until someone completes or resumes it", async t => {
+  const { actor, connection, review, input } = await appWorkspace(t);
+  const { handlerId, sourceId } = await (await review())();
+  const completed = await (await review({ ...input, sourceId }))();
+  const sibling = await (await review({ ...input, sourceId }))();
+  await changeEventHandler(actor, completed.handlerId, { status: "paused" }, syncSubscription);
+  const { runs } = await enqueueEvent(actor.organizationId, sourceId, 10);
+  await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+  // A second reconnect and a run that finishes late do not change why it stopped.
+  await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+  for (const run of runs) await finishEventRun(run.id, "failed", "Failed");
+  const item = async (id: string) => {
+    const { status, pausedFor, consecutiveFailures } = (await eventTriggers(actor)).items.find(row => row.id === id)!;
+    return [status, pausedFor, consecutiveFailures];
+  };
+  assert.deepEqual(await item(handlerId), ["paused", "reconnected", 0]);
+  assert.deepEqual(await item(sibling.handlerId), ["paused", "reconnected", 0]);
+  assert.deepEqual(await item(completed.handlerId), ["paused", null, 0]);
+  await changeEventHandler(actor, handlerId, { status: "active" }, syncSubscription);
+  assert.deepEqual(await item(handlerId), ["active", null, 0]);
+  assert.deepEqual(await item(sibling.handlerId), ["paused", "reconnected", 0]);
+  await changeEventHandler(actor, sibling.handlerId, { status: "paused" }, syncSubscription);
+  assert.deepEqual(await item(sibling.handlerId), ["paused", null, 0]);
+});
+
 test("a failed replacement save compensates the subscription and leaves the handler paused", async t => {
   const { actor, connection, review } = await appWorkspace(t, true);
   const { handlerId } = await (await review())();

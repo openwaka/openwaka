@@ -858,6 +858,25 @@ describe("system-paused automations stay in Active / Running across list, modal,
     assert.equal(discRes.canComplete, false);
     assert.equal(discRes.canReopen, false);
 
+    // An app that lost access but is still attached needs reconnecting while active. Marking it complete sticks.
+    const accessLost = { ...makeEvent().source, connectionId: "conn_1", lastError: "expired" };
+    const accessActive = resolveTaskPauseState({ kind: "event", event: makeEvent({ status: "active", canManage: true, mine: true, source: accessLost }) });
+    assert.equal(accessActive.systemPause, "reconnect");
+    assert.equal(accessActive.canComplete, true);
+    const accessCompleted = resolveTaskPauseState({ kind: "event", event: makeEvent({ status: "paused", consecutiveFailures: 0, canManage: true, mine: true, source: accessLost }) });
+    assert.equal(accessCompleted.inProgress, false);
+    assert.equal(accessCompleted.waiting, null);
+    assert.equal(accessCompleted.canReopen, true);
+
+    // Reconnecting the account pauses a running automation. It stays in progress until someone resumes or completes it.
+    const reconnected = makeEvent({ status: "paused", pausedFor: "reconnected", canManage: true, mine: true, source: { ...accessLost, missingSubscription: true } });
+    const reconnectedRes = resolveTaskPauseState({ kind: "event", event: reconnected });
+    assert.equal(reconnectedRes.inProgress, true);
+    assert.equal(reconnectedRes.waiting?.kind, "reconnected");
+    assert.deepEqual([reconnectedRes.canResume, reconnectedRes.canComplete], [true, true]);
+    const pausedBefore = resolveTaskPauseState({ kind: "event", event: { ...reconnected, pausedFor: null } });
+    assert.deepEqual([pausedBefore.inProgress, pausedBefore.canReopen], [false, true]);
+
     // 2) Scheduled task paused with delivery_failed -> Active / Running, manager can Resume & Mark complete
     const deliveryFailed = makeReminder({
       id: "rem_deliv",

@@ -22,6 +22,7 @@ type WaitingReasonKind =
   | "creator_left"
   | "auto_paused"
   | "reconnect"
+  | "reconnected"
   | "takeover"
   | "takeover_returned";
 
@@ -105,6 +106,7 @@ export type WaitingHint = {
 
 type TaskSystemPauseKind =
   | "reconnect"
+  | "reconnected"
   | "event_failures"
   | "delivery_failed"
   | "creator_left"
@@ -195,8 +197,9 @@ export function resolveTaskPauseState(
 
   const { event } = input;
   const disconnected = isDisconnectedEventSource(event);
-  // Disconnected app takes priority over consecutive-failure auto-pause and keeps existing reconnect behavior.
-  if (disconnected && (event.status === "active" || event.status === "paused")) {
+  // Losing the account itself pauses the automation and takes priority over repeated failures. While the account is
+  // still attached, a pause came from a person or from repeated failures, even if the app has an access error.
+  if (disconnected && (event.status === "active" || !event.source.connectionId)) {
     return {
       inProgress: true,
       systemPause: "reconnect",
@@ -212,14 +215,16 @@ export function resolveTaskPauseState(
       canReopen: false,
     };
   }
-  if (event.status === "paused" && (event.consecutiveFailures ?? 0) >= 3) {
+  const stopped = event.status !== "paused" ? null
+    : event.pausedFor ?? ((event.consecutiveFailures ?? 0) >= 3 ? "event_failures" as const : null);
+  if (stopped) {
     return {
       inProgress: true,
-      systemPause: "event_failures",
+      systemPause: stopped,
       waiting: {
-        kind: "event_failures",
+        kind: stopped,
         tone: event.canManage ? "warning" : "muted",
-        detail: event.lastError ?? null,
+        detail: stopped === "event_failures" ? event.lastError ?? null : null,
         since: event.lastRunAt ?? event.createdAt ?? null,
       },
       canResume: event.canManage,

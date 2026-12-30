@@ -36,6 +36,9 @@ export type SubscriptionAction = {
   create(input: SubscriptionInput): SubscriptionCreation;
   undo(creation: SubscriptionCreation): Promise<void>;
 };
+/** Saved as the failure count when a reconnect pauses a running automation. Resuming or marking it complete resets the count, and
+ * late runs leave it alone, so an automation its owner paused never carries it. */
+export const RECONNECT_PAUSE = -1;
 const pauseFailed = "Could not pause the app subscription.";
 export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
   | { channelId: string; connectionId: string }
@@ -110,6 +113,8 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
+    consecutiveFailures: Math.max(item.consecutiveFailures, 0),
+    pausedFor: item.status === "paused" && item.consecutiveFailures === RECONNECT_PAUSE ? "reconnected" as const : null,
     // Only the creator can inspect script output in the console.
     lastRunReceivedAt,
     lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },

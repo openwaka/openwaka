@@ -142,7 +142,7 @@ function AutomationsOverviewContent() {
       const { problem } = sourceState(row.event.source);
       const time = row.event.lastRunAt ? formatAt(row.event.lastRunAt, viewerZone) : null;
       if (problem) return { text: t(problem), time, isError: true };
-      if (taskState.systemPause === "event_failures" && taskState.waiting) {
+      if (taskState.systemPause && taskState.waiting) {
         return { text: waitingText(taskState.waiting), time, isError: true };
       }
       if (row.event.lastError) return { text: row.event.lastError, time, isError: true };

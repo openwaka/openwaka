@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { OomolConnectorError, OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
-import { db, deleteJobConversations, GOOGLE_COMMENTS, PAGE_CHANGED, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
-import { and, eq, inArray, isNotNull, ne, or, type SQL } from "drizzle-orm";
+import { db, deleteJobConversations, GOOGLE_COMMENTS, PAGE_CHANGED, RECONNECT_PAUSE, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
+import { and, eq, inArray, isNotNull, isNull, ne, or, type SQL } from "drizzle-orm";
 
 export function appProject() {
   const config = oomolProjectConfigFromEnv();
@@ -71,6 +71,8 @@ export async function detachAppSources(where: SQL, tx?: Database, reconnect = fa
     lastError: reconnect ? "The account was reconnected. Resume to continue."
       : "The account was disconnected or the creator left the team. Create a new app trigger.",
   }).where(inArray(source.id, ids));
+  if (reconnect) await tx.update(eventHandler).set({ consecutiveFailures: RECONNECT_PAUSE })
+    .where(and(inArray(eventHandler.sourceId, ids), eq(eventHandler.status, "active"), isNull(eventHandler.reminderId)));
   await tx.update(eventHandler).set({ status: "paused" }).where(inArray(eventHandler.sourceId, ids));
 }
 

@@ -1455,7 +1455,7 @@ function EventTaskModal({
                 {t(problem)}
                 {watch ? source.lastError?.match(/ \(HTTP \d+\)/)?.[0] : null}
               </div>
-            ) : taskState.systemPause === "event_failures" && taskState.waiting ? (
+            ) : taskState.systemPause && taskState.waiting ? (
               taskState.canResume || taskState.canComplete ? (
                 <div role="status" className="space-y-3 rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">
                   <p className="font-medium break-words">{waitingText(taskState.waiting)}</p>
@@ -1489,7 +1489,7 @@ function EventTaskModal({
                 </div>
               )
             ) : null}
-            {notice ? (
+            {notice && taskState.systemPause !== "reconnected" ? (
               <div className="rounded-xl bg-muted px-4 py-3 text-sm text-foreground">{t(notice)}</div>
             ) : null}
 

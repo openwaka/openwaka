@@ -505,7 +505,7 @@ async function openWithRequests(items: WaitingRequests["items"], answer: (key: s
 test("answers a request from Telegram there, and keeps the card until the server drops it", async () => {
   const items = [invitation("first"), invitation("second", "Delete the old report?")];
   const { app, server, asked } = await openWithRequests(items, () => 202);
-  await app.waitFor("text:To: supplier@example.test");
+  await app.waitFor("text:supplier@example.test");
   await app.press("role:button[Deny]");
   expect(app.texts()).toContain("Send this invitation?");
   items.shift();
@@ -672,7 +672,7 @@ test("shows which job waits for the member's yes when they come back, and does n
   expect(server.sent).toEqual(["Remind Mia"]);
 
   await app.press(`id:job-${id}`);
-  await app.waitFor("text:To: mia@example.test");
+  await app.waitFor("text:mia@example.test");
   expect(server.sent).toEqual(["Remind Mia"]);
   await app.press("role:button[Approve]");
   await app.waitFor("text:Mia has the email.");

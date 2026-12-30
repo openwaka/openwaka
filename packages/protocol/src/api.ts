@@ -255,6 +255,8 @@ export type WhatsappLinkStatus = {
   regionRestricted: boolean;
   /** False for a linked number that cannot. */
   aiChatAvailable: boolean | null;
+  /** ISO codes of the countries WhatsApp delivers none of our messages to now. For a linked member, their own number's country at most. */
+  blockedCountries: string[];
   openUrl: string | null;
   /** When the open link expires. A link issued on another screen changes it. */
   pendingUntil: string | null;

@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-The console's Chat page is private between you and your team's Waka. It shares skills, files and connections with chat apps. Replies stream as Waka writes them; results of automations created here appear here too.
+Chat is private to you and your team's Waka. It shares skills, files and connections with chat apps. Automations created here report here. A temporary line shows the current step until Waka starts writing the reply.
 
 ## Availability and prerequisites
 
@@ -23,7 +23,7 @@ The console's Chat page is private between you and your team's Waka. It shares s
 
 ## How to use it
 
-Write above the toolbar. If an approval is waiting for you, a warning appears before you send a follow-up that would withdraw the current card. Use the buttons on the card to approve or decline.
+Write above the toolbar. Use the card buttons to approve or decline. A warning appears before you send a follow-up that would withdraw the card.
 
 If unlocked, pick **Balanced** or **Smart** in the message box for your next message, or type `!` for [commands](model-selection.md). Click one or use arrows and Enter or Tab. Escape closes the menu. Commands are highlighted.
 

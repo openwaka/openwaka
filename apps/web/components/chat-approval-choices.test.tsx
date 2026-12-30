@@ -370,6 +370,21 @@ describe("MessageResponse", () => {
       assert.match(html, /<a[^>]*data-streamdown="link"[^>]*href="\/billing"[^>]*>Billing<\/a>/);
       assert.match(html, /<button[^>]*data-streamdown="link"[^>]*type="button"[^>]*>Example<\/button>/);
 
+      const id = "b8d32511-dac1-4fd1-b8c9-1722f14c41f5";
+      const links = renderToStaticMarkup(
+        <DocsPublicOriginProvider origin={null} sitesDomain="sites.example.com">
+          <MessageResponse mode="static">{[
+            `[Site](https://waka-site-${id}.vercel.app/orders)`,
+            "[Portal](https://axwxfhqytesatr8ol74xdfd9x.sites.example.com/)",
+            `[Fake](https://waka-site-${id}.vercel.app.evil.com/)`,
+            "[Suffix](https://openwaka.ai.evil.com)",
+            "[Prefix](https://evil-openwaka.ai)",
+          ].join(" ")}</MessageResponse>
+        </DocsPublicOriginProvider>,
+      );
+      assert.equal(links.split(`href="/api/sites/${id}/open?`).length, 3);
+      for (const label of ["Fake", "Suffix", "Prefix"]) assert.ok(links.includes(`>${label}</button>`));
+
       const help = "[Help and feedback](/api/community)";
       assert.doesNotMatch(renderToStaticMarkup(<MessageResponse mode="static">{help}</MessageResponse>), /Help and feedback|href=/);
       const currentHelp = renderToStaticMarkup(<CommunityUrl value="https://join.slack.com/renewed"><MessageResponse mode="static">{help}</MessageResponse></CommunityUrl>);

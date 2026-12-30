@@ -14,7 +14,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const { job } = await searchParams, jobId = isJobId(job) ? job : undefined;
   const orgId = await resolveActiveOrganizationId(new Request("http://localhost", { headers: await headers() }));
   return (
-    <DocsPublicOriginProvider origin={docsPublicOrigin()}>
+    <DocsPublicOriginProvider origin={docsPublicOrigin()} sitesDomain={process.env.WAKA_SITES_DOMAIN}>
       <ChatView key={jobId} chatApps={await connectedChatApps(orgId)} jobId={jobId} />
     </DocsPublicOriginProvider>
   );

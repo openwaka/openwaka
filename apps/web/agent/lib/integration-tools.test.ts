@@ -507,11 +507,15 @@ test("connector calls see team and own accounts and only send server-selected se
   let failureResponse: { status: number; body: Record<string, unknown> } | undefined;
   let rejectTarget: string | undefined;
   let rejection = "invalid_input";
+  let unknownAction: { id: string; code: string } | undefined;
   let providerOutput: unknown = "provider result";
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     const payload = JSON.parse(String(options.body));
     if (String(url).endsWith("/mcp")) {
-      const { name } = payload.params;
+      const { name, arguments: args } = payload.params;
+      if (unknownAction && args.actionId === unknownAction.id) {
+        return Response.json({ jsonrpc: "2.0", id: payload.id, result: { isError: true, structuredContent: { errorCode: unknownAction.code, message: "unknown action" } } });
+      }
       const structuredContent = name === "connector_get_action" ? { action } : badCatalog ? {} : { actions: [action] };
       return Response.json({ jsonrpc: "2.0", id: payload.id, result: { structuredContent } });
     }
@@ -602,6 +606,30 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.equal(await request.request({ ...ctx, toolInput: { ...input, askFirst: true } } as never), "user-approval");
     assert.ok("result" in await unified.integration_execute.execute(input, context(me)));
     await assert.rejects(async () => unified.integration_execute.execute({ ...input, account: "Colleague" }, context(me)), /Select a connected account/);
+  });
+  await t.test("an action ID the catalog does not have is named, and an outage still fails the call", async () => {
+    const ctx = context(me);
+    const describe = (...actionIds: string[]) => unified.integration_describe.execute({ actionIds, scope: "personal" }, ctx);
+    unknownAction = { id: "github.get_me", code: "invalid_input" };
+    try {
+      const some = await describe(unknownAction.id, action.actionId);
+      assert.ok("actions" in some);
+      assert.deepEqual(some.actions.map(({ actionId }) => actionId), [action.actionId]);
+      assert.deepEqual(some.unknownActionIds, [unknownAction.id]);
+      const shown = JSON.stringify(await unified.integration_describe.toModelOutput!(some as never));
+      assert.match(shown, /unknownActionIds[^]*integration_search/);
+      assert.doesNotMatch(shown, /could not be checked/);
+      const none = await describe(unknownAction.id);
+      assert.ok("actions" in none);
+      assert.deepEqual([none.actions, none.unknownActionIds], [[], [unknownAction.id]]);
+      await assert.rejects(async () => execute.execute({ actionId: unknownAction!.id, scope: "personal" }, ctx), /No connector action has this ID[^]*github\.get_me/);
+      unknownAction.code = "provider_error";
+      await assert.rejects(async () => describe("github.get_me", action.actionId), /Connector call failed[^]*could not be checked/);
+    } finally {
+      unknownAction = undefined;
+    }
+    const found = await describe(action.actionId);
+    assert.ok("actions" in found && !("unknownActionIds" in found));
   });
   for (const surface of ["legacy", "unified"]) await t.test(surface + " batch approval pins all six entries and the actual account", async (t) => {
     const saved = { ...action };

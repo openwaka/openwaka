@@ -15,11 +15,13 @@ type AppAccount = {
 };
 export type ServiceAccount = { source: ServiceSource; targetId: string; platform: string; label: string; status: string | null };
 type CustomIntegration = { source: "mcp" | "custom_api"; targetId: string; label: string; status: string };
+/** The team's own Asaas account. `available` means that the team may connect one. */
+type Asaas = { source: "asaas"; targetId: "asaas"; status: "active" | "available" };
 type BuiltIn = { source: "aisa_data"; targetId: string; status: "active" | "disabled" };
 
 /** GET /api/orgs/:orgId/integrations: every account the member can use and what is built in. */
 export type Integrations = {
-  accounts: (AppAccount | ServiceAccount | CustomIntegration | BuiltIn)[];
+  accounts: (AppAccount | ServiceAccount | CustomIntegration | Asaas | BuiltIn)[];
   canManage: boolean;
   aisaTurnLimitMicros: number;
   aisaPricing: CreditPricing;
@@ -50,7 +52,7 @@ export function platformAccounts({ accounts }: Integrations, platform: Integrati
 }
 
 const SCOPES = ["team", "shared", "personal"] as const;
-const CATEGORY_NAMES: Record<string, string> = { data: "Data & analytics", social: "Social", marketing: "Marketing" };
+const CATEGORY_NAMES: Record<string, string> = { data: "Data & analytics", social: "Social", marketing: "Marketing", finance: "Finance" };
 const DESCRIPTIONS: Record<string, TranslationKey> = { social: "integrationSocialDesc", ads: "integrationAdsDesc", "social,ads": "integrationSocialAdsDesc" };
 const CUSTOM_NOTES: Record<string, TranslationKey> = { disabled: "mcpDisabled", sign_in_required: "mcpOAuthNotAuthorized", setup_required: "apiPending" };
 
@@ -112,6 +114,15 @@ export function unifyCatalog(list: CatalogList, integrations: Integrations, t: (
     cards.unshift({
       service: "aisa", displayName: "AIsa", iconUrl: AISA_ICON, description: t("integrationAisaDesc"), builtIn: true,
       searchAliases: ["web search", "finance", "image", "video"], categoryIds: ["data"], accounts: noAccounts(),
+    });
+  }
+  const asaas = integrations.accounts.find(({ source }) => source === "asaas");
+  if (asaas) {
+    const active = { ...noAccounts(), active: asaas.status === "active" ? 1 : 0 };
+    const same = cards.findIndex(({ service }) => service === "asaas");
+    cards.splice(same < 0 ? cards.length : same, same < 0 ? 0 : 1, {
+      service: "asaas", displayName: "Asaas", iconUrl: null, description: t("asaasDesc"), searchAliases: ["pix", "brasil", "brazil", "cobrança"],
+      categoryIds: ["finance"], accounts: { ...active, team: active, shared: noAccounts(), personal: noAccounts() },
     });
   }
   for (const item of integrations.accounts) {

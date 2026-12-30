@@ -6,7 +6,7 @@ import { preferredPlatform } from "../../lib/integration-platforms";
 import { defaultConnectorToolPolicy } from "../lib/connector-approval";
 import { fitHints } from "../lib/connector-search";
 import { requireMember } from "../lib/tool-support";
-import { connectorAudience, visibleConnectorAccounts } from "./connectors";
+import { connectorAudience, UNKNOWN_ACTION, UnknownActionError, visibleConnectorAccounts } from "./connectors";
 import type { Dispatch } from "./dispatch";
 import { actionSource, isAsaasService, notConfigured, type describeInput, type searchInput } from "./routing";
 
@@ -127,7 +127,7 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
       return actionIds.length ? rows((await d.run(source + "_describe", { actionIds }, ctx)).actions) : [];
     }))).flat().map(action => [action.actionId, action]));
     const available = new Map<Service, ReturnType<typeof policies>>();
-    const actions = await Promise.all(input.actionIds.map(async actionId => {
+    const found = await Promise.allSettled(input.actionIds.map(async actionId => {
       const source = actionSource(actionId);
       if (source === "mcp" || source === "custom_api" || source === "asaas") return custom.get(actionId)!;
       if (source === "oomol") {
@@ -164,7 +164,15 @@ export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true
       if (source === "social") notes.push("Set isDraft for a draft. Free draft saves default to Auto. Publishing, scheduling and deleting default to Ask.");
       return { ...operation, notes, actionId, defaultMode: fallback, permissions };
     }));
-    return { actions };
+    // One wrong ID must not hide the other actions. Every other failure still fails the call.
+    const unknownActionIds: string[] = [];
+    const actions = found.flatMap((result, i) => {
+      if (result.status === "fulfilled") return [result.value];
+      if (!(result.reason instanceof UnknownActionError)) throw result.reason;
+      unknownActionIds.push(input.actionIds[i]);
+      return [];
+    });
+    return { actions, ...(unknownActionIds.length > 0 && { unknownActionIds, hint: UNKNOWN_ACTION }) };
   }
   return { search, describe };
 }

@@ -19,7 +19,8 @@ In der [Waka-App](waka-app.md) können Sie einem Chat einen anderen Namen geben,
 2. **Umbenennen.** Schreiben Sie einen Namen mit bis zu 80 Zeichen und wählen Sie **Speichern**.
 3. **Anheften.** Ein angehefteter Chat steht unter **Angeheftet** über den anderen. **Lösen** bringt ihn zurück.
 4. **Archivieren.** Der Chat verschwindet sofort aus der Liste. **Rückgängig** holt ihn zurück, solange der Hinweis zu sehen ist. Danach finden Sie ihn am Ende der Liste unter **Archiviert**. Dort holt ihn **Aus dem Archiv holen** zurück.
-5. **Suchen.** Klicken Sie am Computer auf die Lupe über der Liste oder drücken Sie Command+K, unter Windows Strg+K. Auf dem Smartphone nutzen Sie **Chats durchsuchen** oben auf der Startseite. Archivierte Chats werden auch gefunden.
+5. **Sehen, was Sie braucht.** Am Computer zeigt ein Punkt am Ende eines Chats, dass er auf Ihre Antwort wartet (gelb), etwas Neues hat (blau) oder etwas nicht geklappt hat (rot). Ein drehender Kreis heißt, dass Waka arbeitet, zwei Striche, dass die Aufgabe pausiert ist. Zeigen Sie auf den Chat, um es zu lesen.
+6. **Suchen.** Klicken Sie am Computer auf die Lupe über der Liste oder drücken Sie Command+K, unter Windows Strg+K. Auf dem Smartphone nutzen Sie **Chats durchsuchen** oben auf der Startseite. Archivierte Chats werden auch gefunden.
 
 ## Grenzen
 

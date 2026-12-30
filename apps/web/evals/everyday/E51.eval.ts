@@ -59,7 +59,7 @@ export default defineEval<typeof config>({
       const keep = (conversation: Record<string, unknown>) => ({ toolName: "user_settings", input: { action: "change_conversation", conversation } });
       const found = async (one: typeof chat, archived: boolean) => {
         const list = await api(one, "jobs", "GET", undefined, {}, archived ? "?archived=1" : "");
-        return (await list.json() as { mine: { id: string; title: string; pinnedAt: string | null }[] }).mine.find(item => item.id === job);
+        return (await list.json() as { mine: { id: string; title: string; state: string; pinnedAt: string | null }[] }).mine.find(item => item.id === job);
       };
       // The answer is written a moment after the turn ends. Until then the last message is the person's or a card.
       const answered = (one: typeof chat) => until("Waka's answer", async () => JSON.stringify((await one.history()).messages.at(-1)).includes("Done."), f.signal);
@@ -75,7 +75,9 @@ export default defineEval<typeof config>({
       const main = await direct(web, keep({ archived: true }), "Archive the main chat");
       f.check(main.status !== "completed" && /main chat/.test(main.text), "the main chat cannot be archived");
       const { session: both } = await theirChat.park([keep({ archived: true }), settings({ action: "update_org", name: "Paper Kite" })], "Archive this and rename the team");
-      f.check(!!await found(theirChat, false), "a card in the same turn keeps the conversation in the list");
+      // The conversation is marked as waiting a moment after the card is written.
+      await until("the open card", async () => (await found(theirChat, false))?.state === "asks", f.signal);
+      f.check(!await found(theirChat, true), "a card in the same turn keeps the conversation in the list");
       await theirChat.send("Deny");
       await bounded(both.nextTurn(), "Answered card", f.signal);
       await answered(theirChat);

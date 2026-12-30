@@ -191,7 +191,7 @@ test("web chat: only the listed team has the browser once an admin turns it on, 
     await page.goto(web.url + "/chat");
     await page.getByText("Ready to help.").waitFor({ timeout: 60_000 });
     const say = async text => {
-      const input = page.getByRole("textbox", { name: "Message Waka" });
+      const input = page.getByRole("textbox", { name: "Message Setall" });
       await input.fill(text);
       await input.press("Enter");
     };
@@ -201,7 +201,7 @@ test("web chat: only the listed team has the browser once an admin turns it on, 
     // The website's own words: what it calls the button, and what is in its fields now.
     await page.getByText('The website calls this · button "Send"').waitFor();
     await page.getByText(`Message: ${QUESTION}`).waitFor();
-    await t.screenshot(page, "approval", { caption: "Before it sends the form, Waka shows the site, the step, what the website calls the button and what is filled in. Browsing up to here asked nothing." });
+    await t.screenshot(page, "approval", { caption: "Before it sends the form, Setall shows the site, the step, what the website calls the button and what is filled in. Browsing up to here asked nothing." });
     await page.getByRole("button", { name: "Approve" }).click();
     await page.getByText("Finished approve.").waitFor({ timeout: 60_000 });
 
@@ -261,7 +261,7 @@ test("web chat: only the listed team has the browser once an admin turns it on, 
     await watch.waitFor({ timeout: 60_000 });
     // Opened at once, so the page waits for the browser to start.
     const [live] = await Promise.all([page.context().waitForEvent("page"), watch.click()]);
-    await live.getByText("Waka is using the browser").waitFor({ timeout: 60_000 });
+    await live.getByText("Setall is using the browser").waitFor({ timeout: 60_000 });
     await fake.held;
     await t.screenshot(page, "watch", { caption: "While the browser works, the chat links to it." });
     await t.screenshot(live, "watching", { caption: "The link opens the browser's page. The person watches, and can take control.", fullPage: false });
@@ -312,7 +312,7 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await page.goto(web.url + "/chat");
     await page.getByText("Ready to help.").waitFor({ timeout: 90_000 });
     const say = async text => {
-      const input = page.getByRole("textbox", { name: "Message Waka" });
+      const input = page.getByRole("textbox", { name: "Message Setall" });
       await input.fill(text);
       await input.press("Enter");
     };
@@ -326,7 +326,7 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await say("#e2e signin");
     await page.getByText(REASON).waitFor({ timeout: 40_000 });
     const address = await page.getByRole("link", { name: "Open the browser" }).last().getAttribute("href");
-    await t.screenshot(page, "sign-in-message", { caption: "The website asks for a password. Waka says why, links to the browser, and waits." });
+    await t.screenshot(page, "sign-in-message", { caption: "The website asks for a password. Setall says why, links to the browser, and waits." });
 
     const theirs = await t.page(admin);
     await theirs.goto(address);
@@ -362,7 +362,7 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await phone.waitForTimeout(400);
     await stay(phone).tap();
     t.assert.equal(await stay(phone).isChecked(), true);
-    await t.screenshot(phone, "signed-in-phone", { caption: "Signed in. Nothing the person typed went to Waka. The person ticks the box to stay signed in to this website.", fullPage: false });
+    await t.screenshot(phone, "signed-in-phone", { caption: "Signed in. Nothing the person typed went to Setall. The person ticks the box to stay signed in to this website.", fullPage: false });
     await phone.getByRole("button", { name: "Done" }).click();
     await phone.getByRole("status").filter({ hasText: "The result goes to the chat where you started the task." }).waitFor();
     for (const name of ["Skip", "Done"]) t.assert.equal(await phone.getByRole("button", { name }).count(), 0, name);
@@ -374,7 +374,7 @@ test("web chat: the person signs in on the browser's page and stays signed in un
 
     // The chat was open all along. It shows what comes next by itself, well before its usual 30 seconds.
     await page.getByText(ORDERS).waitFor({ timeout: 20_000 });
-    await t.screenshot(page, "signed-in-approval", { caption: "Before its first step in the signed-in browser, Waka asks once for what it plans to do there." });
+    await t.screenshot(page, "signed-in-approval", { caption: "Before its first step in the signed-in browser, Setall asks once for what it plans to do there." });
     await page.getByRole("button", { name: "Approve" }).click();
     await page.getByText("Finished signin.").waitFor({ timeout: 40_000 });
     const steps = fake.of("signin", true).at(-1).results;
@@ -397,7 +397,7 @@ test("web chat: the person signs in on the browser's page and stays signed in un
 
     await say("#e2e again");
     await page.getByText(READ_ORDERS).waitFor({ timeout: 40_000 });
-    await t.screenshot(page, "next-task-approval", { caption: "The next task. The browser can use the sign-in the person kept, so Waka asks before its first step on the website." });
+    await t.screenshot(page, "next-task-approval", { caption: "The next task. The browser can use the sign-in the person kept, so Setall asks before its first step on the website." });
     await page.getByRole("button", { name: "Approve" }).last().click();
     await page.getByText("Finished again.").waitFor({ timeout: 40_000 });
     const next = fake.of("again", true).at(-1).results;
@@ -480,7 +480,7 @@ test("scheduled run: the browser reads, and a change is refused without a card",
     await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Shop check");
-    await dialog.getByLabel("What should Waka do?").fill("#e2e schedule");
+    await dialog.getByLabel("What should Setall do?").fill("#e2e schedule");
     await dialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open Shop check", exact: true }).waitFor({ timeout: 30_000 });
     const task = (await t.api(owner, tasks)).items.find(item => item.title === "Shop check");
@@ -631,7 +631,7 @@ test("Slack channel: only the requester can approve a website step or answer for
       event: { type: "app_mention", channel, user: "UFIRST1", text: "<@UBOT> #e2e skip", ts: signInRoot } }));
     const asked = await waitFor(() => sent.find(message => JSON.stringify(message.blocks ?? "").includes("|Open the browser>")), { timeout: 60_000, message: "the hand-over message" });
     const layout = typeof asked.blocks === "string" ? JSON.parse(asked.blocks) : asked.blocks;
-    t.assert.ok(JSON.stringify(layout).includes("<@UFIRST1> Waka needs you on shop.example") && JSON.stringify(layout).includes(REASON), JSON.stringify(layout));
+    t.assert.ok(JSON.stringify(layout).includes("<@UFIRST1> Setall needs you on shop.example") && JSON.stringify(layout).includes(REASON), JSON.stringify(layout));
     const skip = press(asked, findButton(layout, "skipped"), signInRoot);
     await skip("USECOND");
     await waitFor(() => notices() === 2, { message: "the second person's notice" });

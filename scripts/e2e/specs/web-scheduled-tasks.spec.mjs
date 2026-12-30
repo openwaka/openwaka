@@ -77,7 +77,7 @@ test("web: a member without WhatsApp creates a web-chat task from the console", 
   t.assert.equal(await dialog.getByText("How it runs", { exact: true }).count(), 0);
   t.assert.equal(await dialog.getByText("Link your WhatsApp", { exact: false }).count(), 0);
   await dialog.getByLabel("Title").fill("Weekly digest");
-  await dialog.getByLabel("What should Waka do?").fill("Summarize this week's team updates.");
+  await dialog.getByLabel("What should Setall do?").fill("Summarize this week's team updates.");
   await t.screenshot(page, "create-web-task", { caption: "With no WhatsApp linked, Send to is hidden and a new task goes to web chat." });
   await dialog.getByRole("button", { name: "Create automation" }).click();
   await page.getByRole("button", { name: "Open Weekly digest", exact: true }).waitFor({ timeout: 30_000 });
@@ -146,7 +146,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   await page.getByRole("button", { name: "New automation", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Fast pulse");
-  await dialog.getByLabel("What should Waka do?").fill("Check build status and alert on failures.");
+  await dialog.getByLabel("What should Setall do?").fill("Check build status and alert on failures.");
   await dialog.getByRole("combobox", { name: "Repeat" }).click();
   await page.getByRole("option", { name: "Every N minutes", exact: true }).click();
   const everyInput = dialog.getByLabel("Every N minutes (at least 10)");
@@ -189,7 +189,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   await zh.getByRole("button", { name: "新建任务", exact: true }).first().click();
   const zhDialog = zh.getByRole("dialog");
   await zhDialog.getByLabel("标题").fill("快速巡检");
-  await zhDialog.getByLabel("要 Waka 做什么").fill("检查服务健康状态");
+  await zhDialog.getByLabel("要 Setall 做什么").fill("检查服务健康状态");
   await zhDialog.getByRole("combobox", { name: "重复" }).click();
   await zh.getByRole("option", { name: "每隔一段时间", exact: true }).click();
   const zhEvery = zhDialog.getByLabel("每隔几分钟（至少 10）");
@@ -212,7 +212,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   await hobby.getByRole("button", { name: "新建任务", exact: true }).first().click();
   const hobbyDialog = hobby.getByRole("dialog");
   await hobbyDialog.getByLabel("标题").fill("Hobby 巡检");
-  await hobbyDialog.getByLabel("要 Waka 做什么").fill("检查数据");
+  await hobbyDialog.getByLabel("要 Setall 做什么").fill("检查数据");
   await hobbyDialog.getByRole("combobox", { name: "重复" }).click();
   await hobby.getByRole("option", { name: "每隔一段时间", exact: true }).click();
   const hobbyEvery = hobbyDialog.getByLabel("每隔几分钟（至少 30）");
@@ -250,7 +250,7 @@ test("web: the creator edits the instruction of a Slack channel task, an admin m
   t.assert.equal(await creatorPage.getByText("someone's private chat", { exact: false }).count(), 0);
   await creatorPage.getByRole("button", { name: "Edit", exact: true }).click();
   const creatorDialog = creatorPage.getByRole("dialog");
-  const creatorInstruction = creatorDialog.getByLabel("What should Waka do?");
+  const creatorInstruction = creatorDialog.getByLabel("What should Setall do?");
   await creatorInstruction.waitFor();
   t.assert.equal(await creatorInstruction.isDisabled(), false);
   t.assert.equal(await creatorDialog.getByText("someone's private chat", { exact: false }).count(), 0);
@@ -271,7 +271,7 @@ test("web: the creator edits the instruction of a Slack channel task, an admin m
   await adminPage.getByText("Its creator, and admins who can open that conversation, can edit the instruction.", { exact: false }).waitFor();
   await adminPage.getByRole("button", { name: "Edit", exact: true }).click();
   const adminDialog = adminPage.getByRole("dialog");
-  const adminInstruction = adminDialog.getByLabel("What should Waka do?");
+  const adminInstruction = adminDialog.getByLabel("What should Setall do?");
   await adminDialog.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false }).waitFor({ timeout: 15_000 });
   t.assert.equal(await adminInstruction.isDisabled(), true);
   t.assert.equal(await adminInstruction.inputValue(), "Remind me about Wednesday 10am viewing.");
@@ -338,7 +338,7 @@ test("web: Teams tasks name their destination and preserve shared chat restricti
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false }).waitFor();
-  t.assert.ok(await dialog.getByLabel("What should Waka do?").isDisabled());
+  t.assert.ok(await dialog.getByLabel("What should Setall do?").isDisabled());
   await t.screenshot(page, "teams-admin", { caption: "Teams does not confirm that this admin is in the conversation, so the instruction is locked." });
   t.assert.deepEqual(page.errors, []);
   for (const [locale, text, runNow] of [["zh", "任务会发回原来的 Slack 或 Teams 会话", "立即运行"], ["pt-BR", "A automação permanece na conversa original do Slack ou do Teams", "Executar agora"],
@@ -392,7 +392,7 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   await steps.waitFor({ timeout: 60_000 });
   t.assert.equal(await steps.getByRole("listitem").count(), 3);
   const [boss, finance, ops] = ["boss", "finance", "To: ops"].map((name) => steps.getByRole("listitem").filter({ hasText: `${name}@harbor.example` }));
-  t.assert.match(await boss.innerText(), /Gmail · Send an email · sales@harbor\.example \(team\)\s+To: boss@harbor\.example\s+Subject: Weekly sales summary\s+Waka fills in on each run: Message\s+Approved by Approvals Creator on /);
+  t.assert.match(await boss.innerText(), /Gmail · Send an email · sales@harbor\.example \(team\)\s+To: boss@harbor\.example\s+Subject: Weekly sales summary\s+Setall fills in on each run: Message\s+Approved by Approvals Creator on /);
   t.assert.ok(!(await boss.innerText()).includes("no longer counts"));
   t.assert.match(await finance.innerText(), /no longer counts/, "the account was connected again after this approval");
   t.assert.match(await ops.innerText(), /set to Auto, so runs take this step with or without the approval/);

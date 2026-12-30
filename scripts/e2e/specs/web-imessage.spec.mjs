@@ -18,7 +18,7 @@ test("Chat apps explains iMessage setup to admins and members when no provider i
   const team = await t.team(admin, "iMessage setup");
   const member = await t.member(admin, team, "iMessage setup member");
   for (const [person, guidance, caption] of [
-    [admin, "Not set up · Once it's on, your team can text Waka from iMessage.",
+    [admin, "Not set up · Once it's on, your team can text Setall from iMessage.",
       "An admin sees that iMessage is not set up, what it would give the team, and a link to the setup guide."],
     [member, "Not available yet — ask your admin", "A member only learns that iMessage is not available yet and to ask their admin."],
   ]) {
@@ -168,11 +168,11 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     const chat = await t.page(member);
     await chat.goto(web.url + "/chat");
     await chat.getByText("Hello from iMessage.").waitFor({ timeout: 60_000 });
-    await chat.getByRole("textbox", { name: "Message Waka" }).fill("Connect my iMessage");
-    await chat.getByRole("textbox", { name: "Message Waka" }).press("Enter");
+    await chat.getByRole("textbox", { name: "Message Setall" }).fill("Connect my iMessage");
+    await chat.getByRole("textbox", { name: "Message Setall" }).press("Enter");
     const connectCard = (state) => chat.locator(`[data-slot="chat-sign-in-card"][data-state="${state}"]`);
     await connectCard("open").waitFor({ timeout: 60_000 });
-    await t.screenshot(chat, "chat-link-card", { caption: "Asked to connect iMessage, Waka shows a button in the chat and waits." });
+    await t.screenshot(chat, "chat-link-card", { caption: "Asked to connect iMessage, Setall shows a button in the chat and waits." });
     const opened = chat.context().waitForEvent("page");
     await connectCard("open").getByRole("link").click();
     const page = await opened;
@@ -185,10 +185,10 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     const code = await dialog.locator("code").textContent();
     t.assert.match(code, /^IMSG(?:-[0-9A-Z]{4}){4}$/);
     t.assert.equal(await open.getAttribute("href"), `sms:${line}?&body=${code}`);
-    await dialog.getByRole("img", { name: "Scan to open Messages with your code for Waka" }).waitFor();
+    await dialog.getByRole("img", { name: "Scan to open Messages with your code for Setall" }).waitFor();
     await dialog.getByText(`Or text this code to ${line} yourself:`).waitFor();
     await dialog.getByText(/^Waiting for your text\s*·\s*Expires in \d+:\d\d$/).waitFor();
-    await t.screenshot(page, "link-dialog", { caption: "The member sees a one-time code to text to Waka's number, a button that opens Messages with it, and a QR code for their phone." });
+    await t.screenshot(page, "link-dialog", { caption: "The member sees a one-time code to text to Setall's number, a button that opens Messages with it, and a QR code for their phone." });
 
     t.assert.equal((await webhook(text(code), null)).status, 401);
     t.assert.equal((await webhook(text(code), `whsec_${Buffer.from("another secret").toString("base64")}`)).status, 401);
@@ -196,14 +196,14 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.equal((await webhook(text(code, { chat: groupChat, isGroup: true }))).status, 200);
     t.assert.equal((await webhook(text(code))).status, 200);
     // A code alone links nothing: Waka names the team and waits for YES.
-    await findReply(`Link this number to Waka for ${team.name}? Reply YES to link it, or NO to cancel.`);
+    await findReply(`Link this number to Setall for ${team.name}? Reply YES to link it, or NO to cancel.`);
     t.assert.deepEqual(await t.query('SELECT handle FROM imessage_binding WHERE "memberId" = $1', [memberId]), [{ handle: null }]);
     t.assert.equal((await webhook(text("YES"))).status, 200);
-    await findReply(`Linked to Waka for ${team.name}. I'm your team's AI assistant.`);
+    await findReply(`Linked to Setall for ${team.name}. I'm your team's AI assistant.`);
     t.assert.deepEqual(sent.filter((message) => message.chatId === groupChat), []);
     t.assert.deepEqual(await t.query('SELECT handle, "threadId" FROM imessage_binding WHERE "memberId" = $1', [memberId]),
       [{ handle: sender, threadId: `linq:${chatId}` }]);
-    await dialog.getByText("Text Waka from Messages to start chatting.").waitFor();
+    await dialog.getByText("Text Setall from Messages to start chatting.").waitFor();
     // The chat that asked goes on by itself.
     await chat.getByText("iMessage is linked. I'll text you there.").waitFor({ timeout: 60_000 });
     await connectCard("connected").waitFor();
@@ -274,17 +274,17 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     await manage.click();
     await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Disconnect iMessage?" });
-    await confirm.getByText("this chat's history with Waka is deleted too").waitFor();
-    await t.screenshot(page, "disconnect-confirm", { caption: "Disconnecting asks first, because it also deletes this chat's history with Waka." });
+    await confirm.getByText("this chat's history with Setall is deleted too").waitFor();
+    await t.screenshot(page, "disconnect-confirm", { caption: "Disconnecting asks first, because it also deletes this chat's history with Setall." });
     await confirm.getByRole("button", { name: "Disconnect", exact: true }).click();
     await card.getByRole("button", { name: "Connect", exact: true }).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
     t.assert.deepEqual(await t.query('SELECT handle FROM imessage_binding WHERE "memberId" = $1', [memberId]), []);
     const before = { model: modelCalls.length, sent: sent.length };
     t.assert.equal((await webhook(text("Are you still there?"))).status, 200);
-    const signIn = await findReply("To chat with Waka, sign in or create an account and link iMessage:");
+    const signIn = await findReply("To chat with Setall, sign in or create an account and link iMessage:");
     t.assert.equal(signIn.parts[0].value,
-      `To chat with Waka, sign in or create an account and link iMessage:\n${web.url}/login?next=%2Fchannels%3Fconnect%3Dimessage`);
+      `To chat with Setall, sign in or create an account and link iMessage:\n${web.url}/login?next=%2Fchannels%3Fconnect%3Dimessage`);
     t.assert.deepEqual(sent.slice(before.sent), [signIn]);
     t.assert.equal(modelCalls.length, before.model);
     t.assert.deepEqual(chat.errors, []);
@@ -419,18 +419,18 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     // The code is valid for ten minutes, and the dialog counts them down.
     await dialog.getByText(/^Waiting for your text\s*·\s*Expires in \d+:\d\d$/).waitFor();
     t.assert.equal(await dialog.getByRole("link", { name: "Open Messages" }).count(), 0);
-    t.assert.equal(await dialog.getByRole("img", { name: "Scan to open Messages with your code for Waka" }).count(), 0);
+    t.assert.equal(await dialog.getByRole("img", { name: "Scan to open Messages with your code for Setall" }).count(), 0);
     await t.screenshot(page, "photon-code", { caption: "When Photon hands out the numbers, the member gets the code alone, with no button or QR code, to text to the number their admin gave them." });
 
     t.assert.equal((await webhook(code, { signed: false })).status, 401);
     t.assert.equal((await webhook(code, { key: `whsec_${Buffer.from("forged").toString("base64")}` })).status, 401);
     t.assert.deepEqual(photonRequests, []);
     t.assert.equal((await webhook("What is on today?")).status, 200);
-    await findReply("To chat with Waka, sign in");
+    await findReply("To chat with Setall, sign in");
     t.assert.equal(modelCalls.length, 0);
     t.assert.equal((await webhook(code)).status, 200);
     // A code alone links nothing: Waka names the team and waits for YES.
-    await findReply(`Link this number to Waka for ${team.name}? Reply YES to link it, or NO to cancel.`);
+    await findReply(`Link this number to Setall for ${team.name}? Reply YES to link it, or NO to cancel.`);
     t.assert.deepEqual(await t.query('SELECT handle FROM imessage_binding WHERE "memberId" = $1', [memberId]), [{ handle: null }]);
     t.assert.equal((await webhook("YES")).status, 200);
     await findReply("Nothing is on the calendar today.");
@@ -438,12 +438,12 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     t.assert.match(JSON.stringify(modelCalls[0].prompt), /just linked their iMessage chat/);
     t.assert.deepEqual(await t.query('SELECT handle, "threadId", line FROM imessage_binding WHERE "memberId" = $1', [memberId]),
       [{ handle, threadId: `photon:${space}:${agent}:direct`, line: project }]);
-    await dialog.getByText("Text Waka from Messages to start chatting.").waitFor();
+    await dialog.getByText("Text Setall from Messages to start chatting.").waitFor();
     await page.keyboard.press("Escape");
     await card.getByText(handle).waitFor();
     await card.getByRole("button", { name: "Manage", exact: true }).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
-    await t.screenshot(page, "photon-linked", { caption: "Once connected, the row shows the member's number and Manage, but no Open chat: Waka has no number of its own to open." });
+    await t.screenshot(page, "photon-linked", { caption: "Once connected, the row shows the member's number and Manage, but no Open chat: Setall has no number of its own to open." });
 
     t.assert.ok(modelCalls.some((call) => JSON.stringify(call.prompt).includes("What is on today?")), "the member's text reaches the model");
     t.assert.deepEqual(page.errors, []);

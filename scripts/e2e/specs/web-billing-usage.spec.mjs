@@ -227,7 +227,7 @@ test("billing: a request that credits stopped leads back to its conversation, an
     await target.goto("/chat");
     const replies = target.locator(".is-assistant");
     await replies.filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
-    await target.getByRole("textbox", { name: "Message Waka" }).fill(request);
+    await target.getByRole("textbox", { name: "Message Setall" }).fill(request);
     await target.getByRole("button", { name: "Send", exact: true }).click();
     await replies.filter({ hasText: "I will start on my own if credits arrive within 24 hours." }).waitFor({ timeout: 60_000 });
   };

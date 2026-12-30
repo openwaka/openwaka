@@ -69,10 +69,10 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
     const post = (path, body, headers) => fetch(web.url + path, { method: "POST", headers: { "content-type": "application/json", origin: web.url, ...headers }, body: JSON.stringify(body) });
     const verifier = randomBytes(32).toString("base64url");
     const { code } = await (await post("/api/auth/native-app/code", { challenge: createHash("sha256").update(verifier).digest("base64url") }, { cookie: maya.cookie })).json();
-    const exchanged = await post("/api/auth/native-app/session", { code, verifier }, { "user-agent": "Waka (iPhone)" });
+    const exchanged = await post("/api/auth/native-app/session", { code, verifier }, { "user-agent": "Setall (iPhone)" });
     const app = () => fetch(web.url + "/api/me/context", { headers: { authorization: `Bearer ${exchanged.headers.get("set-auth-token")}` } }).then(response => response.status);
     const phones = () => t.query(`SELECT p.token FROM push_device p JOIN session s ON s.id = p."sessionId" WHERE s."userId" = $1`, [maya.userId]);
-    await t.query(`INSERT INTO push_device (token, platform, "sessionId") SELECT $2, 'ios', id FROM session WHERE "userId" = $1 AND "userAgent" = 'Waka (iPhone)'`, [maya.userId, randomUUID()]);
+    await t.query(`INSERT INTO push_device (token, platform, "sessionId") SELECT $2, 'ios', id FROM session WHERE "userId" = $1 AND "userAgent" = 'Setall (iPhone)'`, [maya.userId, randomUUID()]);
     t.assert.deepEqual([await app(), (await phones()).length], [200, 1]);
 
     const section = page => page.getByRole("region", { name: /^(Signed-in devices|已登录的设备|Dispositivos conectados|Angemeldete Geräte)$/ });
@@ -80,7 +80,7 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
     const names = async page => (await rows(page).allInnerTexts()).map(row => row.split("\n")[0]).sort();
     await mac.goto(web.url + "/account");
     await section(mac).getByText("Chrome on Mac").waitFor();
-    t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Safari on iPhone", "Unknown device", "Waka app on iPhone"]);
+    t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Safari on iPhone", "Unknown device", "Setall app on iPhone"]);
     t.assert.match(await rows(mac).first().innerText(), /^Chrome on Mac\nSigned in Today \d\d:\d\d\nThis device$/);
     t.assert.match(await rows(mac).last().innerText(), /^Unknown device\nSigned in \w+ \d+ · Last active around \w+ \d+\nSign out$/);
     t.assert.equal(await rows(mac).first().getByRole("button").count(), 0, "the device in use has no button here");
@@ -120,13 +120,13 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
 
     // The phone is in the middle of a reply when the other browser signs it out.
     await phone.goto(web.url + "/chat");
-    const box = page => page.getByRole("textbox", { name: "Message Waka" });
+    const box = page => page.getByRole("textbox", { name: "Message Setall" });
     await box(phone).fill("#e2e slow");
     await box(phone).press("Enter");
     await phone.getByText("The first half.").waitFor();
     await rows(mac).filter({ hasText: "Safari on iPhone" }).getByRole("button", { name: "Sign out Safari on iPhone" }).click();
     await t.waitFor(async () => (await names(mac)).length === 3);
-    t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Unknown device", "Waka app on iPhone"]);
+    t.assert.deepEqual(await names(mac), ["Chrome on Mac", "Unknown device", "Setall app on iPhone"]);
     t.assert.equal((await call(phone, "/api/me/context")).status, 401, "its next request is refused");
     gateway.goOn();
     await phone.getByText("The second half.").waitFor();

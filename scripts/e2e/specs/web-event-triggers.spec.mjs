@@ -199,7 +199,7 @@ if event["total"] >= 100:
   const form = page.getByRole("dialog");
   await form.getByRole("tab", { name: "Webhook" }).click();
   await form.getByLabel("Title").fill("Large order alert");
-  await form.getByLabel("What should Waka do?").fill("Tell me about orders of $100 or more.");
+  await form.getByLabel("What should Setall do?").fill("Tell me about orders of $100 or more.");
   t.assert.equal(await form.getByLabel("Python script").count(), 0);
   await form.getByRole("tab", { name: "Script" }).click();
   const save = form.getByRole("button", { name: "Create automation" });
@@ -390,7 +390,7 @@ test("app trigger approved in chat receives a signed event and shows its source 
     const chat = await t.page(owner);
     await chat.goto(origin + "/chat");
     await chat.locator(".is-assistant").first().waitFor({ timeout: 60_000 });
-    const box = chat.getByRole("textbox", { name: "Message Waka" });
+    const box = chat.getByRole("textbox", { name: "Message Setall" });
     await box.fill("#e2e app-trigger " + connectionId);
     await box.press("Enter");
     const approve = chat.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first();

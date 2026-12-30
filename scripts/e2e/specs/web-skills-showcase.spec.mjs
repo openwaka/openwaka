@@ -13,7 +13,7 @@ test("skills showcase: browse Playbook Gallery, filter categories, launch into c
   await page.getByRole("heading", { name: "Amazon Category First-Batch Report" }).waitFor();
   // Built-in file-format utilities (pdf/pptx/xlsx/docx) stay active in chat but are not shown as gallery cards or sidebar items.
   t.assert.equal(await page.getByRole("button", { name: /Documents/ }).count(), 0);
-  const managedTree = page.getByRole("tree", { name: "Provided by Waka" });
+  const managedTree = page.getByRole("tree", { name: "Provided by Setall" });
   for (const hidden of ["docx", "pdf", "pptx", "xlsx"]) {
     t.assert.equal(await managedTree.getByRole("treeitem", { name: hidden, exact: true }).count(), 0, `${hidden} should be hidden from sidebar`);
   }
@@ -78,7 +78,7 @@ test("skills showcase: browse Playbook Gallery, filter categories, launch into c
   // Click "Try in chat" -> navigates to /chat, pre-fills composer with /influencer-outreach ..., and cleans URL.
   await page.getByRole("link", { name: "Try in chat" }).first().click();
   await page.waitForURL((url) => url.pathname === "/chat");
-  const composer = page.getByRole("textbox", { name: "Message Waka" });
+  const composer = page.getByRole("textbox", { name: "Message Setall" });
   await composer.waitFor({ timeout: 30_000 });
   const prefilled = await composer.inputValue();
   t.assert.ok(prefilled.startsWith("/influencer-outreach "), `expected prefilled slash command, got: ${prefilled}`);

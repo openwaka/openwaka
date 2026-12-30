@@ -13,7 +13,7 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await offer.getByRole("link", { name: "Ver em português" }).waitFor({ timeout: 30_000 });
   await t.screenshot(page, "01-landing-suggestion-pt", { caption: "A Brazilian Portuguese browser on / sees English with a bar that offers the Portuguese page." });
   await offer.getByRole("link", { name: "Ver em português" }).click();
-  await page.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*a colega de IA da equipe\./ }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: /Conheça a Setall,\s*a colega de IA da equipe\./ }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(page.url()).pathname, "/pt-br");
   await page.waitForFunction(() => document.documentElement.lang === "pt-BR");
   t.assert.equal(await offer.count(), 0, "no bar once the page is in the preferred language");
@@ -22,11 +22,11 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.locator('header button[aria-haspopup="dialog"]').click();
   await page.getByRole("dialog").getByRole("combobox", { name: "Idioma" }).click();
   await page.getByRole("option", { name: "简体中文" }).click();
-  await page.getByRole("heading", { level: 1, name: /新同事 Waka/ }).waitFor();
+  await page.getByRole("heading", { level: 1, name: /新同事 Setall/ }).waitFor();
   await page.goto("/login");
   await page.getByRole("combobox", { name: "语言" }).click();
   await page.getByRole("option", { name: "Português (Brasil)" }).click();
-  await page.getByText("Continuar para a Waka", { exact: true }).waitFor();
+  await page.getByText("Continuar para a Setall", { exact: true }).waitFor();
   const picker = page.getByRole("combobox", { name: "Idioma", exact: true });
   await picker.click();
   const list = page.getByRole("listbox");
@@ -44,7 +44,7 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.getByLabel("E-mail de trabalho", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Continuar com e-mail", exact: true }).click();
   const mail = await t.mail.waitFor(m => m.to === email, { since });
-  const code = /^(\d{6}) é seu código de acesso à Waka$/.exec(mail.subject)?.[1];
+  const code = /^(\d{6}) é seu código de acesso à Setall$/.exec(mail.subject)?.[1];
   t.assert.ok(code, "the fake inbox receives a Portuguese sign-in email");
   await page.getByLabel("Código recebido por e-mail", { exact: true }).waitFor();
   await t.screenshot(page, "02-sign-in-pt", { caption: "The Portuguese sign-in form requests a code and the test inbox receives a matching email." });
@@ -54,7 +54,7 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.getByLabel("Nome da equipe", { exact: true }).fill("Padaria Boa");
   await page.getByRole("button", { name: "Criar e continuar", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
-  await page.getByRole("heading", { name: "Coloque a Waka para trabalhar" }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { name: "Coloque a Setall para trabalhar" }).waitFor({ timeout: 60_000 });
   t.assert.equal((await t.query('SELECT locale FROM "user" WHERE email=$1', [email]))[0].locale, "pt-BR");
   await page.goto("/does-not-exist");
   await page.getByRole("heading", { name: "Página não encontrada" }).waitFor();
@@ -69,12 +69,12 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await returning.getByLabel("Work email", { exact: true }).fill(email);
   await returning.getByRole("button", { name: "Continue with email", exact: true }).click();
   const returningMail = await t.mail.waitFor(m => m.to === email, { since: returningSince });
-  const returningCode = /^(\d{6}) is your Waka sign-in code$/.exec(returningMail.subject)?.[1];
+  const returningCode = /^(\d{6}) is your Setall sign-in code$/.exec(returningMail.subject)?.[1];
   t.assert.ok(returningCode);
   await returning.getByLabel("Code from your email", { exact: true }).fill(returningCode);
   await returning.waitForURL("**/chat", { timeout: 60_000 });
   // The console adopts the account's saved Portuguese.
-  await returning.getByRole("textbox", { name: "Mensagem para a Waka" }).waitFor();
+  await returning.getByRole("textbox", { name: "Mensagem para a Setall" }).waitFor();
   t.assert.equal((await t.query('SELECT locale FROM "user" WHERE email=$1', [email]))[0].locale, "pt-BR");
   t.assert.deepEqual([...page.errors, ...returning.errors].filter(e => !/\/api\/me\/context/.test(e)), []);
   // For the 404 page: see "root 404" in web-landing.spec.mjs.

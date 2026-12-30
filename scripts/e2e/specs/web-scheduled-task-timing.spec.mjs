@@ -65,14 +65,14 @@ test("web: preview follows the draft and the task zone across the spring clock c
   await page.getByRole("button", { name: "New automation", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Morning report");
-  await dialog.getByLabel("What should Waka do?").fill("Summarize yesterday's orders.");
+  await dialog.getByLabel("What should Setall do?").fill("Summarize yesterday's orders.");
   const repeat = async name => {
     await dialog.getByRole("combobox", { name: "Repeats" }).click();
     await page.getByRole("option", { name, exact: true }).click();
   };
   const line = dialog.locator('p[aria-live="polite"]');
   const check = async when => {
-    await line.getByText(when + " → Private Web chat with Waka", { exact: true }).waitFor();
+    await line.getByText(when + " → Private Web chat with Setall", { exact: true }).waitFor();
     t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
   };
   await repeat("Once");

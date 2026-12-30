@@ -33,7 +33,7 @@ export async function startFakeSlack({
       callback.search = new URLSearchParams({ state, error: "access_denied" }).toString();
       const cancel = callback.href.replaceAll("&", "&amp;");
       return res.writeHead(200, { "content-type": "text/html" }).end(
-        `<!doctype html><title>Slack</title><h1>Add Waka to Slack</h1><a href="${allow}">Allow</a> <a href="${cancel}">Cancel</a>`,
+        `<!doctype html><title>Slack</title><h1>Add Setall to Slack</h1><a href="${allow}">Allow</a> <a href="${cancel}">Cancel</a>`,
       );
     }
     // Sign in with Slack. Slack's own page is outside the stack, so a spec stands in for it with openSignIn().
@@ -101,7 +101,7 @@ export async function startFakeSlack({
       const request = new URL(route.request().url()).searchParams;
       const callback = `${request.get("redirect_uri")}?${new URLSearchParams({ code: userId, state: request.get("state") })}`;
       return route.fulfill({
-        contentType: "text/html", body: `<!doctype html><title>Slack</title><h1>Sign in to Waka with Slack</h1><a href="${callback.replaceAll("&", "&amp;")}">Allow</a>`,
+        contentType: "text/html", body: `<!doctype html><title>Slack</title><h1>Sign in to Setall with Slack</h1><a href="${callback.replaceAll("&", "&amp;")}">Allow</a>`,
       });
     }),
     close: () => new Promise((resolve) => server.close(resolve)),

@@ -46,7 +46,7 @@ test("skills: an admin turns a skill off and deletes one; a member only reads", 
   await page.getByRole("heading", { name: "Steps" }).waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Turn off" }).click();
-  await page.getByText("This skill is off. Waka won't use it.").waitFor();
+  await page.getByText("This skill is off. Setall won't use it.").waitFor();
   await page.getByRole("treeitem", { name: /customer-onboarding\s*Off/ }).waitFor();
   t.assert.deepEqual(await skillFiles(t, team.id, "customer-onboarding"), [
     "skills/customer-onboarding/.disabled", "skills/customer-onboarding/SKILL.md", "skills/customer-onboarding/scripts/run.py",
@@ -60,14 +60,14 @@ test("skills: an admin turns a skill off and deletes one; a member only reads", 
 
   // The member sees it as off, without a way to turn it on.
   await memberPage.reload();
-  await memberPage.getByText("This skill is off. Waka won't use it.").waitFor({ timeout: 30_000 });
+  await memberPage.getByText("This skill is off. Setall won't use it.").waitFor({ timeout: 30_000 });
   await memberPage.getByRole("treeitem", { name: /customer-onboarding\s*Off/ }).waitFor();
   t.assert.equal(await memberPage.getByRole("button", { name: "Turn on" }).count(), 0);
   await t.screenshot(memberPage, "member-off", { caption: "A member sees the skill is off, read-only." });
 
   // Turning it on again removes the marker.
   await page.getByRole("button", { name: "Turn on" }).click();
-  await page.getByText("This skill is off. Waka won't use it.").waitFor({ state: "detached" });
+  await page.getByText("This skill is off. Setall won't use it.").waitFor({ state: "detached" });
   t.assert.ok(!(await skillFiles(t, team.id, "customer-onboarding")).includes("skills/customer-onboarding/.disabled"));
 
   // Deleting asks first, then removes the whole folder.
@@ -86,7 +86,7 @@ test("skills: an admin turns a skill off and deletes one; a member only reads", 
   t.assert.deepEqual(memberPage.errors, []);
 }, { timeout: 180_000 });
 
-test("skills: Waka doesn't get a skill that is off, and a member's chat can't write team skills", async (t) => {
+test("skills: Setall doesn't get a skill that is off, and a member's chat can't write team skills", async (t) => {
   const admin = await t.user("Skills Agent Admin");
   const team = await t.team(admin, "Skills Agent Team");
   const member = await t.member(admin, team, "Skills Agent Member");
@@ -143,7 +143,7 @@ test("skills: Waka doesn't get a skill that is off, and a member's chat can't wr
   }, { cleanEnv: true });
   try {
     const send = async (page, message) => {
-      const input = page.getByRole("textbox", { name: "Message Waka" });
+      const input = page.getByRole("textbox", { name: "Message Setall" });
       await page.getByRole("button", { name: "Send" }).waitFor({ timeout: 60_000 });
       const count = modelRequests.length;
       await input.fill(message);
@@ -176,7 +176,7 @@ test("skills: Waka doesn't get a skill that is off, and a member's chat can't wr
     const attempt = await send(memberPage, "Update our sales report skill #e2e write-skill");
     t.assert.ok(attempt.some((request) => JSON.stringify(request.prompt).includes(REFUSAL)), "the model sees the refusal");
     await memberPage.locator(".is-assistant", { hasText: "I can't change team skills: ask an admin." }).waitFor();
-    await t.screenshot(memberPage, "member-refused", { caption: "A member's chat asks to change a team skill; Waka relays that only an admin can." });
+    await t.screenshot(memberPage, "member-refused", { caption: "A member's chat asks to change a team skill; Setall relays that only an admin can." });
     t.assert.deepEqual(await t.storedFiles(team.id), before);
 
     t.assert.deepEqual(page.errors, []);

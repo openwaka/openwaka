@@ -136,12 +136,12 @@ test("web: approving a tool permanently runs the pending action once, and the ne
     await page.goto(web.url + "/chat");
     await page.getByText("Ready to help.").waitFor({ timeout: 60_000 });
     const ask = async id => {
-      const input = page.getByRole("textbox", { name: "Message Waka" });
+      const input = page.getByRole("textbox", { name: "Message Setall" });
       await input.fill("#e2e " + id + " request");
       await input.press("Enter");
     };
     const executions = () => t.connector.executions.filter(e => e.actionId === actionId && e.userId === team.id);
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     await input.fill("Delete the store.");
     await input.press("Enter");
     const reason = page.getByText("This may not be possible to undo.", { exact: true });

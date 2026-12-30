@@ -64,7 +64,7 @@ test("a member shares an account with chosen teammates, then with the whole team
   await search.fill("");
   await people.getByRole("checkbox", { name: /Lee Wong/ }).waitFor();
   await page.getByText("1/50 selected").waitFor();
-  await page.getByText("Through Waka, teammates can see everything in this account.", { exact: true }).waitFor();
+  await page.getByText("Through Setall, teammates can see everything in this account.", { exact: true }).waitFor();
   t.assert.deepEqual(await seenBy(mate), []);
   await shot(t, page, "02-owner-picker", "The owner picks teammates by name or email. Nothing is shared until Save.");
   await save.click();
@@ -133,7 +133,7 @@ test("a member shares an account with chosen teammates, then with the whole team
   await shot(t, phone, "09-owner-picker-mobile-zh", "The three choices and the teammate list fit a 375 px screen.");
   await option("全团队", phone).check();
   await phone.getByText("团队所有成员都可以使用这个账号。你和团队管理员可以随时管理它，或调整谁能用。现有的工具权限（自动/询问/关闭）会沿用。").waitFor();
-  await phone.getByText("同事能通过 Waka 看到这个账号里的全部内容。", { exact: true }).waitFor();
+  await phone.getByText("同事能通过 Setall 看到这个账号里的全部内容。", { exact: true }).waitFor();
   t.assert.ok(await fits(phone));
   await shot(t, phone, "10-owner-confirm-mobile-zh", "Sharing with the whole team says who can use and manage the account.");
   await phone.getByRole("button", { name: "取消", exact: true }).click();
@@ -149,7 +149,7 @@ test("a member shares an account with chosen teammates, then with the whole team
   await page.goto(account);
   await option("Whole team").check();
   await page.getByText("Everyone on the team can use this account. You and team admins can manage it or change access anytime. Existing tool permissions (Auto, Ask or Off) carry over.").waitFor();
-  await page.getByText("Through Waka, teammates can see everything in this account.", { exact: true }).waitFor();
+  await page.getByText("Through Setall, teammates can see everything in this account.", { exact: true }).waitFor();
   await shot(t, page, "12-owner-confirm", "The owner sees who can use and manage the account before it goes to the whole team.");
   t.assert.deepEqual(await seenBy(peer), [], "choosing the option alone shares nothing");
   await page.getByRole("button", { name: "Share with whole team" }).click();
@@ -250,10 +250,10 @@ test("sharing a mailbox says that teammates can also see sign-in codes and passw
     [id, team.id, admin.userId, memberId],
   );
   const copy = {
-    en: ["Through Waka, teammates can see everything in this account, including emails with sign-in codes and password resets.", "Specific teammates", "Whole team"],
-    zh: ["同事能通过 Waka 看到这个账号里的全部内容，包括验证码和重置密码的邮件。", "指定同事", "全团队"],
-    "pt-BR": ["Pela Waka, colegas podem ver tudo o que há nesta conta, inclusive e-mails com códigos de acesso e de redefinição de senha."],
-    de: ["Über Waka können andere im Team alles in diesem Konto sehen, auch E-Mails mit Anmeldecodes und zum Zurücksetzen von Passwörtern."],
+    en: ["Through Setall, teammates can see everything in this account, including emails with sign-in codes and password resets.", "Specific teammates", "Whole team"],
+    zh: ["同事能通过 Setall 看到这个账号里的全部内容，包括验证码和重置密码的邮件。", "指定同事", "全团队"],
+    "pt-BR": ["Pela Setall, colegas podem ver tudo o que há nesta conta, inclusive e-mails com códigos de acesso e de redefinição de senha."],
+    de: ["Über Setall können andere im Team alles in diesem Konto sehen, auch E-Mails mit Anmeldecodes und zum Zurücksetzen von Passwörtern."],
   };
   for (const [locale, [notice, teammates, wholeTeam]] of Object.entries(copy)) {
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, admin.userId]);

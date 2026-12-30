@@ -29,8 +29,8 @@ function answer(prompt) {
   if (said.includes("Add another GitHub")) return result("connect-again") ? reply("That did not work.")
     : call("connect-again", "integration_connect", { action: "connect", source: "oomol", service: "e2e_github", language: "en", scope: "personal", another: true });
   if (said.includes("What time is it")) return reply("It is noon.");
-  const connected = /^Note from Waka, not written by the person: (.+?) is connected now\./.exec(said)?.[1];
-  if (!connected) return reply("Hi, I'm Waka.");
+  const connected = /^Note from Setall, not written by the person: (.+?) is connected now\./.exec(said)?.[1];
+  if (!connected) return reply("Hi, I'm Setall.");
   const chosen = result("go-on");
   if (chosen) return reply(chosen.includes("Continue") ? "Here are your open issues." : `Unexpected ${chosen}`);
   return call("go-on", "ask_question", { question: `${connected} is connected. Shall I go on with your earlier request?`, options: [
@@ -88,10 +88,10 @@ test("web: a chat link takes an API key, and a sign-in that finishes late or fai
     });
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
-    await replies.filter({ hasText: "Hi, I'm Waka." }).waitFor({ timeout: 90_000 });
+    await replies.filter({ hasText: "Hi, I'm Setall." }).waitFor({ timeout: 90_000 });
     const openCard = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
     const say = async (text) => {
-      const input = page.getByRole("textbox", { name: "Message Waka" });
+      const input = page.getByRole("textbox", { name: "Message Setall" });
       await input.fill(text);
       await input.press("Enter");
     };

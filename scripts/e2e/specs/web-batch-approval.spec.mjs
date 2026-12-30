@@ -7,7 +7,7 @@ import { startFakeConnector } from "../fake-connector.mjs";
 import { test } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const people = [
   ["Ana", "the reusable cup samples", "You mentioned that the lids leaked on the first set, so the new ones have a thicker seal and went through two days of testing."],
   ["Bruno", "the opening of your Porto store", "Your team was still choosing between oak and steel shelves, and the photos you shared made both look like a good fit for the space."],
@@ -68,7 +68,7 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     await input.fill("Write to the five customers I met last week");
     await input.press("Enter");
 

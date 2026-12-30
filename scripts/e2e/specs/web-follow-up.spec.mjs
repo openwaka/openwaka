@@ -34,13 +34,13 @@ function addMinutes(wall, minutes) {
   return at.toISOString().slice(0, 16).replace("T", " ");
 }
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const SAVED = "I'll check CI for PR 482 again in 30 minutes.";
 const MOVED = "【跟进】CI for PR 482 is still running. I'll look again in two hours.";
 const DONE = "【跟进】CI for PR 482 passed.";
 const INSTRUCTION = "Check whether CI for PR 482 finished and tell the person the result.";
 
-test("web: Waka saves its own follow-up without asking, and the follow-up's run moves or cancels only itself", async (t) => {
+test("web: Setall saves its own follow-up without asking, and the follow-up's run moves or cancels only itself", async (t) => {
   const owner = await t.user("Follow-up Owner");
   const team = await t.team(owner, "Follow-up Team");
   const runs = [];
@@ -99,7 +99,7 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
 
     const page = await t.page(owner);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
     await page.getByRole("button", { name: "Send" }).waitFor();
@@ -107,7 +107,7 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
     await input.press("Enter");
     await replies.filter({ hasText: SAVED }).waitFor({ timeout: 60_000 });
     t.assert.equal(await page.getByRole("button", { name: "Approve" }).count(), 0, "a follow-up saves without an approval card");
-    await t.screenshot(page, "follow-up-saved", { caption: "Waka 自己安排了 30 分钟后的跟进，聊天里没有出现审批卡片。" });
+    await t.screenshot(page, "follow-up-saved", { caption: "Setall 自己安排了 30 分钟后的跟进，聊天里没有出现审批卡片。" });
 
     const tasksPath = `/api/orgs/${team.id}/reminders`;
     const task = (await t.api(owner, tasksPath)).items.find((item) => item.title === "PR 482 CI");

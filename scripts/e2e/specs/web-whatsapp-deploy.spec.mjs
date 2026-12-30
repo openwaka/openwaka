@@ -14,7 +14,7 @@ const accessToken = "mock-access-token";
 const appSecret = "mock-app-secret";
 const verifyToken = "mock-verify-token";
 const sender = "5511955551234";
-const introduction = "Hi, I'm Waka, your team's AI coworker.";
+const introduction = "Hi, I'm Setall, your team's AI coworker.";
 const emailSetupNotice = "Email isn't ready: verify a sending domain in Resend (Vercel → your project → Integrations → Resend).";
 
 test("a fresh install accepts public sign-ups, uploads a skill and reports AI Gateway setup errors", async (t) => {
@@ -113,7 +113,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await page.getByRole("button", { name: "Finish setup" }).click();
     await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
     // Web chat is the home page; with no chat app set up it shows no chat-app hint.
-    await page.getByRole("textbox", { name: "Message Waka" }).waitFor({ timeout: 30_000 });
+    await page.getByRole("textbox", { name: "Message Setall" }).waitFor({ timeout: 30_000 });
     t.assert.equal(await page.getByRole("note").count(), 0);
 
     const { rows: [owner] } = await db.query(
@@ -141,7 +141,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal(memberships.length, 1);
     t.assert.notEqual(memberships[0].organizationId, orgId);
     t.assert.equal(memberships[0].role, "admin");
-    await t.screenshot(newcomer, "public-sign-up-chat", { caption: "An account created without an invitation names its own team, finishes setup and sees Waka's introduction in chat." });
+    await t.screenshot(newcomer, "public-sign-up-chat", { caption: "An account created without an invitation names its own team, finishes setup and sees Setall's introduction in chat." });
     const signedIn = await t.page(null);
     await signedIn.goto(web.url + "/login");
     await signedIn.getByLabel("Work email").fill(ownerEmail);
@@ -190,7 +190,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal((await fetch(web.url + webhookPath)).status, 503);
     const unconfigured = "WhatsApp isn't set up yet";
     for (const [page, role, status] of [
-      [signedIn, "owner", "Not set up · Once it's on, your team can message Waka on WhatsApp."],
+      [signedIn, "owner", "Not set up · Once it's on, your team can message Setall on WhatsApp."],
       [invitee, "member", "Not available yet — ask your admin"],
     ]) {
       await page.goto(web.url + "/channels");
@@ -211,7 +211,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     // With no chat app set up, web chat shows no chat-app hint.
     await invitee.goto(web.url + "/overview");
     await invitee.waitForURL((url) => url.pathname === "/chat");
-    await invitee.getByRole("textbox", { name: "Message Waka" }).waitFor();
+    await invitee.getByRole("textbox", { name: "Message Setall" }).waitFor();
     t.assert.equal(await invitee.getByRole("note").count(), 0);
 
     await web.stop();
@@ -288,7 +288,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal(wakes, 1);
 
     aiGatewayError = { type: "customer_verification_required", message: "AI Gateway requires a valid credit card on file" };
-    t.assert.equal((await post(appSecret, "Hello Waka")).status, 200);
+    t.assert.equal((await post(appSecret, "Hello Setall")).status, 200);
     await waitFor(() => sent.find((message) => /needs a payment method/.test(message.text?.body)), { message: "payment setup WhatsApp reply", timeout: 45_000 });
     await signedIn.reload();
     await signedIn.getByText("AI not ready", { exact: true }).waitFor();

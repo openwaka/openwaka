@@ -31,7 +31,7 @@ async function withAllApps(t, team, run) {
   const telegram = createServer((req, res) => {
     req.resume();
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ ok: true, result: req.url.endsWith("/getMe") ? { id: 1, is_bot: true, first_name: "Waka", username: "WakaE2eBot" } : true }));
+    res.end(JSON.stringify({ ok: true, result: req.url.endsWith("/getMe") ? { id: 1, is_bot: true, first_name: "Setall", username: "WakaE2eBot" } : true }));
   }).listen(0, "127.0.0.1");
   await once(telegram, "listening");
   // Teams needs an HTTPS deployment. This local server models one behind a TLS terminator.
@@ -166,7 +166,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
       }
       await disconnect.click();
       const confirm = page.getByRole("alertdialog", { name: `Disconnect ${app}?` });
-      await confirm.getByText(/^(Waka|This removes) /).waitFor();
+      await confirm.getByText(/^(Setall|This removes) /).waitFor();
       if (path) t.assert.match(await confirm.textContent(), /channel triggers.*(deleted|cleared|clears)|clears channel triggers/, "it names what the whole team loses");
       await t.screenshot(page, `disconnect-${app.toLowerCase().replaceAll(" ", "-")}`, { fullPage: false, caption: `${app}: Disconnect asks first and says what stops.` });
       await confirm.getByRole("button", { name: "Cancel" }).click();
@@ -220,13 +220,13 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     await channel.waitFor({ state: "detached" });
 
     // Pausing every external channel is immediate. Resuming opens access again, so it asks first.
-    const external = page.getByRole("switch", { name: "Use Waka in Slack Connect channels", exact: true });
-    const resume = page.getByRole("alertdialog", { name: "Use Waka in Slack Connect channels" });
+    const external = page.getByRole("switch", { name: "Use Setall in Slack Connect channels", exact: true });
+    const resume = page.getByRole("alertdialog", { name: "Use Setall in Slack Connect channels" });
     await external.click();
     await page.waitForFunction((element) => element.getAttribute("aria-checked") === "false" && !element.hasAttribute("data-disabled"), await external.elementHandle());
     await external.click();
-    await resume.getByText("This resumes Waka in every external channel with its saved permissions.", { exact: true }).waitFor();
-    await t.screenshot(page, "resume-external", { fullPage: false, caption: "Resuming Waka in external channels asks first" });
+    await resume.getByText("This resumes Setall in every external channel with its saved permissions.", { exact: true }).waitFor();
+    await t.screenshot(page, "resume-external", { fullPage: false, caption: "Resuming Setall in external channels asks first" });
     await resume.getByRole("button", { name: "Cancel", exact: true }).click();
     await resume.waitFor({ state: "detached" });
     t.assert.equal(await external.isChecked(), false, "cancelling keeps them paused");
@@ -271,7 +271,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
         await t.screenshot(view, `dialog-channel-${locale}-${width}`, { fullPage: false, caption: `One Slack channel: every choice saves at once (${locale}, ${width}px)` });
         await channelDialog.getByRole("radio", { name: outsiders }).click();
         await view.getByRole("alertdialog").waitFor();
-        await t.screenshot(view, `confirm-channel-${locale}-${width}`, { fullPage: false, caption: `Letting outsiders prompt Waka asks first (${locale}, ${width}px)` });
+        await t.screenshot(view, `confirm-channel-${locale}-${width}`, { fullPage: false, caption: `Letting outsiders prompt Setall asks first (${locale}, ${width}px)` });
       }
       t.assert.deepEqual(view.errors, []);
     }

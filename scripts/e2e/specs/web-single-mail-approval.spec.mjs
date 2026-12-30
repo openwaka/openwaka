@@ -6,7 +6,7 @@ import { startFakeConnector } from "../fake-connector.mjs";
 import { test } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 
 const fileName = "invoice.pdf";
 const attachment = (byte) => ({ filename: fileName, contentBase64: Buffer.alloc(16 * 1024, byte).toString("base64") });
@@ -67,7 +67,7 @@ test("single email attachments and recipient receive fresh review in web chat", 
     const replies = page.locator(".is-assistant");
     const send = async (message) => {
       await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 90_000 });
-      const box = page.getByRole("textbox", { name: "Message Waka" });
+      const box = page.getByRole("textbox", { name: "Message Setall" });
       await box.fill(message);
       await box.press("Enter");
     };

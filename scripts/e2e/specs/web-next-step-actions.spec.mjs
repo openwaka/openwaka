@@ -5,7 +5,7 @@ import { visitorPage } from "../analytics-page.mjs";
 import { test, waitFor } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.6";
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
 const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } };
@@ -198,7 +198,7 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
 
     const page = await visitorPage(t, owner, { locale: "zh", viewport: { width: 1280, height: 900 } });
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "给 Waka 发消息" });
+    const input = page.getByRole("textbox", { name: "给 Setall 发消息" });
     const replies = page.locator(".is-assistant");
     const actionsBox = page.locator("[data-slot=next-step-actions]");
     const scheduleStatus = page.locator("[data-slot=next-step-schedule-status]");
@@ -220,7 +220,7 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
 
     // 1. Morning brief trial -> schedule button + prompt button appear, survive reload!
     nextStepPayload = {
-      suggestion: "Waka，再加上三家同行",
+      suggestion: "Setall，再加上三家同行",
       actions: [
         {
           kind: "schedule",
@@ -230,12 +230,12 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
           timeZone: null,
           explicitSchedule: true,
           explicitClockTime: true,
-          message: "Waka，按每个工作日 11:00 设成定时",
+          message: "Setall，按每个工作日 11:00 设成定时",
         },
         {
           kind: "prompt",
           label: "再加上三家同行",
-          message: "Waka，再加上三家同行",
+          message: "Setall，再加上三家同行",
         },
       ],
     };
@@ -324,7 +324,7 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
           timeZone: null,
           explicitSchedule: true,
           explicitClockTime: true,
-          message: "Waka，按每个工作日 11:00 设成定时",
+          message: "Setall，按每个工作日 11:00 设成定时",
         },
       ],
     };
@@ -367,7 +367,7 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
           timeZone: null,
           explicitSchedule: true,
           explicitClockTime: true,
-          message: "Waka，按每周一 09:00 设成付费定时",
+          message: "Setall，按每周一 09:00 设成付费定时",
         },
       ],
     };
@@ -408,7 +408,7 @@ test("web chat next-step action buttons: prompt click, schedule click + reload, 
           timeZone: null,
           explicitSchedule: true,
           explicitClockTime: true,
-          message: "Waka，按每天 10:00 设成定时",
+          message: "Setall，按每天 10:00 设成定时",
         },
       ],
     };

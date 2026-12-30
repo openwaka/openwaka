@@ -69,7 +69,7 @@ test("model settings survive reload and commands route only the requested Web re
     await t.screenshot(page, "free-settings", { caption: "Free teams see their model and a link to Billing." });
     await page.goto(web.url + "/chat");
     await page.locator(".is-assistant").filter({ hasText: "Received intro" }).waitFor({ timeout: 60_000 });
-    const draft = page.getByRole("textbox", { name: "Message Waka" });
+    const draft = page.getByRole("textbox", { name: "Message Setall" });
     await draft.fill("!");
     t.assert.equal(await page.getByRole("listbox", { name: "Reply model" }).count(), 0);
     await draft.fill("");
@@ -99,7 +99,7 @@ test("model settings survive reload and commands route only the requested Web re
     await t.screenshot(memberPage, "member-settings", { caption: "Members see the workspace and command models and can edit only their own choice." });
     t.assert.deepEqual(memberPage.errors, []);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: "Received intro" }).waitFor({ timeout: 60_000 });
     await input.fill("!");
@@ -171,7 +171,7 @@ async function composer(t, run) {
       user, team, page, picker, segment, release, tooltip: page.locator("[role=tooltip][data-open]"),
       /** Waits until `name` is the choice. */
       chosen: name => picker.getByRole("button", { name, exact: true, pressed: true }).waitFor(),
-      input: page.getByRole("textbox", { name: "Message Waka" }), replies: page.locator(".is-assistant"),
+      input: page.getByRole("textbox", { name: "Message Setall" }), replies: page.locator(".is-assistant"),
       modelOf: marker => t.waitFor(() => calls.find(call => call.marker === marker)?.model, { timeout: 60_000, message: `a model call for ${marker}` }),
       upgrade: () => t.query(`INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros", "stripeInvoiceId")
         VALUES ($1, $1, 'top_up', 1000000, 1000000, $1)`, [team.id]),

@@ -60,7 +60,7 @@ test("Slack replies without an @mention in internal channels by default, and a c
     // Turning off one internal channel marks it as an exception while others stay on by default.
     await row(/finance/).getByRole("button", { name: "Edit" }).click();
     t.assert.equal(await inChannel.isChecked(), true, "the channel shows what applies by default");
-    await page.getByText(/Every new message uses credits, even when Waka decides not to reply/).waitFor();
+    await page.getByText(/Every new message uses credits, even when Setall decides not to reply/).waitFor();
     await saves(page, () => inChannel.click());
     t.assert.equal(await inChannel.isChecked(), false);
     await closeChannel(page);
@@ -109,7 +109,7 @@ test("Slack replies without an @mention in internal channels by default, and a c
     const external = async () => (await t.query(
       "SELECT allow_external_prompt AS prompt, thread_reply_mode AS replies, new_posts_mode AS posts FROM slack_channel_policy WHERE organization_id = $1 AND slack_channel_id = 'CPARTNERS'", [team.id]))[0];
     await row(/acme-partners/).getByRole("button", { name: "Edit" }).click();
-    const who = page.getByRole("radiogroup", { name: "Who can prompt" }), posts = page.getByRole("radiogroup", { name: "New posts by Waka" });
+    const who = page.getByRole("radiogroup", { name: "Who can prompt" }), posts = page.getByRole("radiogroup", { name: "New posts by Setall" });
     const allow = page.getByRole("alertdialog").getByRole("button", { name: "Allow", exact: true });
     await page.route("**/channels/slack/channels", route => route.request().method() === "PATCH" ? route.abort("failed") : route.continue(), { times: 1 });
     await who.getByRole("radio", { name: /^\+ External/ }).click();
@@ -292,7 +292,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     t.assert.ok(aside.includes('Task: "Stock check"'));
     t.assert.ok(!aside.includes(INSTRUCTION), "people in the channel cannot read the instruction");
     // Then she asks for it, without a mention. The run is attached once.
-    const asked = (await reply("UADA", "Waka, carry on with the task please")).join("\n");
+    const asked = (await reply("UADA", "Setall, carry on with the task please")).join("\n");
     t.assert.equal(asked.split(BACKGROUND).length, 2);
     const answer = await waitFor(() => posts.find(post => text(post).includes(CONTINUED)), { timeout: 60_000, message: "the continued run" });
     t.assert.equal(answer.thread_ts, notice.ts);
@@ -320,7 +320,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     // He can change its instruction only in a channel he can open: its runs read the channel for Ada.
     const instruction = RETURNS_INSTRUCTION + " Name the busiest hour.";
     const edit = admin.getByRole("button", { name: "Edit", exact: true });
-    const form = admin.getByRole("dialog"), field = form.getByLabel("What should Waka do?");
+    const form = admin.getByRole("dialog"), field = form.getByLabel("What should Setall do?");
     const save = form.getByRole("button", { name: "Save automation" });
     const why = form.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false });
     roomPeople = ["UADA"];

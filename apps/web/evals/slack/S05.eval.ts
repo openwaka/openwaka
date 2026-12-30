@@ -31,7 +31,7 @@ export default defineEval<typeof config>({
       }
       f.check(f.receipts.map(r => [r.actionId, r.connectedAccountId, r.status]), "only the allowed provider read", [["linear.list_issues", account, 200]]);
       const before = f.models.length, posts = f.accepted.length;
-      await f.message("Waka, check again.", { channel, actor: "priya", thread: first.root, follow: true });
+      await f.message("Setall, check again.", { channel, actor: "priya", thread: first.root, follow: true });
       f.check(f.accepted.length === posts && f.models.length === before, "no external unmentioned work");
       await f.sql('UPDATE slack_connection SET allow_external_channels=false WHERE id=$1', f.installation);
       await f.message("Check PK-74 again.", { channel, actor: "priya", thread: first.root });

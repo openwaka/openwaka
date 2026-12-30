@@ -43,7 +43,7 @@ test("web: the header's Product and Solutions menus open on hover, click and key
     await productMenu.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     ["/product", "/product#ask", "/product#tools", "/product#memory", "/product#scheduled", "/security", "/docs", "/support"],
   );
-  await t.screenshot(page, "menu-product", { caption: "顶栏 Product 菜单（悬停打开）：左边「Meet Waka」大卡片，右边产品页四个小节（如何交代任务、能用的工具、记忆和技能、自动任务）和安全", locator: productMenu });
+  await t.screenshot(page, "menu-product", { caption: "顶栏 Product 菜单（悬停打开）：左边「Meet Setall」大卡片，右边产品页四个小节（如何交代任务、能用的工具、记忆和技能、自动任务）和安全", locator: productMenu });
   // A click right after the hover keeps it open instead of toggling it shut.
   await product.click();
   t.assert.equal(await product.getAttribute("aria-expanded"), "true", "a click after a hover keeps the menu open");
@@ -71,11 +71,11 @@ test("web: the header's Product and Solutions menus open on hover, click and key
 
   // A section link opens the product page at that section; the "Meet Waka" card marks the page as current.
   await product.click();
-  await productMenu.getByRole("link", { name: /^Asking Waka/ }).click();
+  await productMenu.getByRole("link", { name: /^Asking Setall/ }).click();
   await page.waitForURL("**/product#ask");
   await page.getByRole("heading", { level: 1, name: "One AI coworker for the whole team." }).waitFor({ timeout: 60_000 });
   // On client navigation Next can stream the metadata after the page heading.
-  await t.waitFor(async () => (await page.title()) === "How Waka works with your team", { message: "product page title" });
+  await t.waitFor(async () => (await page.title()) === "How Setall works with your team", { message: "product page title" });
   await t.waitFor(() => inView(page.locator("#ask")), { message: "the menu link lands on the #ask section" });
   t.assert.equal(await page.locator('header a[href="/product"]').getAttribute("aria-current"), "page");
   t.assert.equal(await header.getByRole("button", { name: "Product" }).getAttribute("aria-expanded"), "false", "the menu closes on navigation");
@@ -91,11 +91,11 @@ test("web: the header's Product and Solutions menus open on hover, click and key
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
-test("web: the product page shows Waka as a team coworker in every language, with FAQ data and no WhatsApp", async (t) => {
+test("web: the product page shows Setall as a team coworker in every language, with FAQ data and no WhatsApp", async (t) => {
   const pages = [
-    ["en", "/product", "One AI coworker for the whole team.", "How Waka works with your team", /AI employee/, "en"],
-    ["zh", "/zh/product", "Waka，团队里的 AI 同事。", "Waka 产品介绍 · 团队的 AI 同事", /AI 员工/, "zh-Hans"],
-    ["pt-BR", "/pt-br/product", "Uma colega de IA para a equipe toda.", "Como a Waka trabalha com sua equipe", /funcionária de IA/, "pt-BR"],
+    ["en", "/product", "One AI coworker for the whole team.", "How Setall works with your team", /AI employee/, "en"],
+    ["zh", "/zh/product", "Setall，团队里的 AI 同事。", "Setall 产品介绍 · 团队的 AI 同事", /AI 员工/, "zh-Hans"],
+    ["pt-BR", "/pt-br/product", "Uma colega de IA para a equipe toda.", "Como a Setall trabalha com sua equipe", /funcionária de IA/, "pt-BR"],
   ];
   for (const [locale, path, h1, title, employee, lang] of pages) {
     const page = await t.page(null, { locale, viewport: { width: 1440, height: 900 } });
@@ -205,9 +205,9 @@ test("web: a solution page in Portuguese links its tasks to the playbooks and fi
   const drawer = page.getByRole("dialog");
   await drawer.getByRole("link", { name: "Como pedir" }).waitFor({ timeout: 60_000 });
   t.assert.equal(await drawer.getByRole("link", { name: "Como pedir" }).getAttribute("href"), "/pt-br/product#ask");
-  t.assert.equal(await drawer.getByRole("link", { name: "Conheça a Waka" }).getAttribute("href"), "/pt-br/product");
+  t.assert.equal(await drawer.getByRole("link", { name: "Conheça a Setall" }).getAttribute("href"), "/pt-br/product");
   t.assert.equal(await drawer.getByRole("link", { name: "Equipes de software e tecnologia" }).getAttribute("aria-current"), "page");
-  await t.screenshot(page, "drawer-pt", { caption: "手机抽屉菜单 · 巴西葡语：Produto 下是「Conheça a Waka」和产品页各小节，Soluções 下是角色页和实战方案，当前页高亮", locator: drawer });
+  await t.screenshot(page, "drawer-pt", { caption: "手机抽屉菜单 · 巴西葡语：Produto 下是「Conheça a Setall」和产品页各小节，Soluções 下是角色页和实战方案，当前页高亮", locator: drawer });
   await drawer.getByRole("link", { name: "Como pedir" }).click();
   await page.waitForURL("**/pt-br/product#ask");
   await page.getByRole("heading", { level: 1, name: "Uma colega de IA para a equipe toda." }).waitFor({ timeout: 60_000 });
@@ -333,7 +333,7 @@ test("web: Team prices, credits and entry labels change together on desktop and 
   // The free plan states this deployment's starter offer (the e2e stack's default price: US$0.0025 a credit).
   const free = page.locator(".plan-grid article").first();
   t.assert.match(await free.innerText(), /Up to 10,000 free credits worth \$25/);
-  t.assert.match(await free.innerText(), /1,000 credits to start, 4,000 more when you add Waka to Slack, 1,000 more when you link a chat app, and 4,000 more when two members verify their emails or you start Team\./);
+  t.assert.match(await free.innerText(), /1,000 credits to start, 4,000 more when you add Setall to Slack, 1,000 more when you link a chat app, and 4,000 more when two members verify their emails or you start Team\./);
   await free.scrollIntoViewIfNeeded();
   await t.screenshot(page, "free-plan", { fullPage: false, caption: "The free plan's starter figures come from the deployment's starter settings and credit price." });
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -353,7 +353,7 @@ test("web: Team prices, credits and entry labels change together on desktop and 
     await page.setViewportSize({ width, height: 960 });
     await trigger.click();
     await group.waitFor();
-    await t.screenshot(page, `pricing-${width}`, { caption: "Monthly Team allowance menu showing Waka's five tiers.", locator: team });
+    await t.screenshot(page, `pricing-${width}`, { caption: "Monthly Team allowance menu showing Setall's five tiers.", locator: team });
     await team.getByRole("heading").click();
     await group.waitFor({ state: "hidden" });
     for (const [i, price] of [25, 50, 100, 250, 500].entries()) {

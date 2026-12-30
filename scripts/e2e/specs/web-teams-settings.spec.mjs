@@ -73,7 +73,7 @@ test("Teams access lists and channel models: limits, blocks, saved models and me
     const block = page.getByLabel("Blocked people", { exact: true }).and(page.getByRole("textbox"));
     const allowed = page.getByRole("list", { name: "Only these people" }), blocked = page.getByRole("list", { name: "Blocked people" });
     await page.getByText("No limit", { exact: true }).waitFor();
-    await page.getByText("Admins can always use Waka in Teams, whatever these lists say.").waitFor();
+    await page.getByText("Admins can always use Setall in Teams, whatever these lists say.").waitFor();
     await page.getByRole("combobox").nth(3).waitFor();
     t.assert.equal(await page.getByRole("combobox").count(), 4);
     await t.screenshot(page, "start", { caption: "By default nobody is limited or blocked. Neither list affects admins. Each channel in both Teams teams inherits the default model." });

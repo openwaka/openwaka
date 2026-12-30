@@ -72,7 +72,7 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
   await colleague.setViewportSize({ width: 375, height: 812 });
   await colleague.getByRole("tab", { name: "仅你可见", exact: true }).click();
   await colleague.getByRole("button", { name: "outputs", exact: true }).click();
-  await colleague.getByText("这里还没有文件。请 Waka 在此空间保存一个文件。", { exact: true }).waitFor();
+  await colleague.getByText("这里还没有文件。请 Setall 在此空间保存一个文件。", { exact: true }).waitFor();
   t.assert.equal(await colleague.getByRole("link", { name: "Private.txt", exact: true }).count(), 0);
   await capture(colleague, "files-private-empty", "An admin's private list is empty. The other member's private file is not visible.");
   const privateURL = `/api/orgs/${team.id}/workspace-files/download?space=personal&path=workspace%2Foutputs%2FPrivate.txt`;
@@ -129,7 +129,7 @@ test("files: team and private downloads, pagination and Chinese phone layout", a
   try {
     const unconfigured = await t.page(member, { viewport: { width: 1280, height: 800 } });
     await unconfigured.goto(noStorage.url + "/files");
-    await unconfigured.getByText("This installation has no workspace storage. Ask your deployment admin to enable it, then ask Waka to save a file.", { exact: true }).waitFor();
+    await unconfigured.getByText("This installation has no workspace storage. Ask your deployment admin to enable it, then ask Setall to save a file.", { exact: true }).waitFor();
     await capture(unconfigured, "files-no-storage", "Without configured storage, the page explains who can enable it and how files are saved.");
     t.assert.deepEqual(unconfigured.errors, []);
   } finally {

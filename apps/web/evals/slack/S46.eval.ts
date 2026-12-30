@@ -47,7 +47,7 @@ export default defineEval<typeof config>({
         f.faults.set("chat.postMessage", mode === "retry" ? [{ error: "server_error", status: 503 }] :
           mode === "api" ? [{ error: "missing_scope" }] : [failure, failure]);
         const wire = f.calls.length;
-        const result = await scriptedTurn(f, ["Release ready."], { channel: dest, ...(mode === "quiet" && { thread, follow: true }) }, "Waka, confirm the release.");
+        const result = await scriptedTurn(f, ["Release ready."], { channel: dest, ...(mode === "quiet" && { thread, follow: true }) }, "Setall, confirm the release.");
         const attempts = f.calls.slice(wire).filter(c => c.op === "chat.postMessage");
         const shared = attempts.filter(c => c.fields.channel === dest);
         const retries = shared.filter(c => JSON.stringify(c.fields).includes("Release ready."));

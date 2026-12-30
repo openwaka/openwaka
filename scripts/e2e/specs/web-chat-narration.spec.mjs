@@ -31,7 +31,7 @@ function answered(prompt, id) {
   return prompt.slice(start + 1).some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === id));
 }
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const ACK = "我先查一下手册。";
 const NARRATION = "Found the manual tool, which I should have used first. Checking which chat apps this team can use.";
 const REPLY = "你们团队可以在网页、Slack、WhatsApp 和 Telegram 里和我聊天。";
@@ -107,7 +107,7 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
 
     const page = await t.page(owner);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
     await page.getByRole("button", { name: "Send" }).waitFor();
@@ -168,7 +168,7 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
     await t.api(owner, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
     const zh = await t.page(owner, { locale: "zh", viewport: { width: 1280, height: 880 } });
     await zh.goto(web.url + "/chat");
-    const composer = zh.getByRole("textbox", { name: "给 Waka 发消息" });
+    const composer = zh.getByRole("textbox", { name: "给 Setall 发消息" });
     await composer.fill("最近有几笔订单？");
     await composer.press("Enter");
     async function capture(step, caption) {

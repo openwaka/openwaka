@@ -49,7 +49,7 @@ test("send an event to a joined Slack channel and change it to the creator's pri
     const form = page.getByRole("dialog");
     await form.getByRole("tab", { name: "Webhook" }).click();
     await form.getByLabel("Title").fill("Deal won");
-    await form.getByLabel("What should Waka do?").fill("Summarize each new deal and its next steps.");
+    await form.getByLabel("What should Setall do?").fill("Summarize each new deal and its next steps.");
     await form.getByRole("button", { name: "Slack", exact: true }).click();
     await form.getByRole("tab", { name: "Slack channel" }).click();
     await form.getByRole("searchbox", { name: "Search Slack channels" }).fill("sale");

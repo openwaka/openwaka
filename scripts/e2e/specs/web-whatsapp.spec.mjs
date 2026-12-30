@@ -289,7 +289,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.equal((await inbound("wamid.BIND", code)).status, 200);
     // The Portuguese welcome includes the team's enabled order server.
     const confirmation = [
-      `Sua conta Waka está vinculada à equipe ${team.name}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
+      `Sua conta Setall está vinculada à equipe ${team.name}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
       "1. O que os concorrentes anunciaram esta semana?",
       "2. Resuma este contrato (me envie o arquivo)",
       "3. Toda segunda às 9h, me lembre de enviar o relatório semanal",

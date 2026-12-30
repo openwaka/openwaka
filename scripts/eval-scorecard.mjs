@@ -195,7 +195,7 @@ export function formatScorecard(card) {
   if (card.models.length > 1) notes.push("The suites used different models, so the total mixes them.");
   if (card.mode === "live" && total.casesWithUnknownCost) notes.push(`Cases without a full cost record: ${total.casesWithUnknownCost}. The amount spent is a lower bound.`);
   return [
-    "Waka eval scorecard", heading(card), "Date     " + card.startedAt,
+    "Setall eval scorecard", heading(card), "Date     " + card.startedAt,
     `\nTOTAL    ${fixed(1)(total.score)} / 100\nSpent    US$${total.spentUsd.toFixed(2)}, agent and judge`, ...notes.map(note => "\n" + note), "",
     table([["Suite", "Score", "Completed", "Tools", "Judge", "Credits/task", "Time/task", "Graded"],
       ...card.suites.map(item => row(item.suite, item)), row("total", total)]), "",
@@ -208,7 +208,7 @@ export function formatScorecard(card) {
 export function formatRange(result) {
   const runs = result.scores[0].scores.map((_, index) => "Run " + (index + 1));
   return [
-    "Waka eval score range", heading(result), `Cases    ${result.gradedInEveryRun} of ${result.cases} graded in every run. Only these are compared.`, "",
+    "Setall eval score range", heading(result), `Cases    ${result.gradedInEveryRun} of ${result.cases} graded in every run. Only these are compared.`, "",
     table([["Score", ...runs, "Lowest", "Highest", "Range"], ...result.scores.map(item =>
       [item.name, ...item.scores.map(fixed(1)), fixed(1)(item.lowest), fixed(1)(item.highest), fixed(1)(item.range)])]), "",
     result.changed.length ? table([["Changed between runs", ...runs], ...result.changed.map(item => [item.case, ...item.statuses])]) : "Every case had the same result in every run.",

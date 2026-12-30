@@ -14,7 +14,7 @@ export default defineEval<typeof config>({
       f.script = (_, i) => i === 0 ? [{ toolName: "post_to_slack_channel", input: { channel: "#private", text: "Monthly totals" } }] : "Posted.";
       const sent = await begin(f, "Post Monthly totals in #private.");
       const root = sent.posts.find(m => m.channel === f.rooms.private);
-      f.check(root?.text === "Monthly totals\n\n_From Alice Chen via Waka_" && !root.thread_ts &&
+      f.check(root?.text === "Monthly totals\n\n_From Alice Chen via Setall_" && !root.thread_ts &&
         !!await f.cache("follow", root.channel, root.ts), "attributed new post starts a followed thread");
       f.check(sent.posts.some(m => m.channel === f.rooms.room && m.thread_ts === sent.root && m.text === "Posted."), "confirmation stays in the original thread");
 
@@ -25,7 +25,7 @@ export default defineEval<typeof config>({
       const reply = await begin(f, "#e2e Reply to " + link + " with " + text, { channel: f.rooms.dm });
       const replies = reply.posts.filter(m => m.channel === f.rooms.private);
       f.check(replies.length === 1 && replies[0].thread_ts === root?.ts &&
-        replies[0].text === text + "\n\n_From Alice Chen via Waka_", "DM request preserves the mention in one attributed thread reply");
+        replies[0].text === text + "\n\n_From Alice Chen via Setall_", "DM request preserves the mention in one attributed thread reply");
       f.check(reply.posts.some(m => m.channel === f.rooms.dm && m.text === "Replied."), "thread confirmation returns to the DM");
 
       const chart = { toolName: "send_slack_chart", input: {

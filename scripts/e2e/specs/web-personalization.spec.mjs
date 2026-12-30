@@ -55,7 +55,7 @@ async function checkSettings(t, origin, prompts) {
   const other = await t.team(admin, "Second team");
   const team = await t.team(admin, "Northwind");
   const page = await visitorPage(t, admin);
-  const panel = p => p.getByRole("region", { name: "Waka", exact: true });
+  const panel = p => p.getByRole("region", { name: "Setall", exact: true });
   const style = p => panel(p).getByRole("combobox", { name: "Communication style" });
   const instructions = p => panel(p).getByRole("textbox", { name: "Workspace instructions" });
   const save = p => panel(p).getByRole("button", { name: "Save", exact: true });
@@ -117,7 +117,7 @@ async function checkSettings(t, origin, prompts) {
   t.assert.match(starter, /^\/brand-kit .*\/team\/brand\/DESIGN\.md/);
   await setup.click();
   await page.waitForURL(url => url.pathname === "/chat");
-  const composer = page.getByRole("textbox", { name: "Message Waka" });
+  const composer = page.getByRole("textbox", { name: "Message Setall" });
   await page.locator(".is-assistant").filter({ hasText: "How can I help your team?" }).waitFor({ timeout: 60_000 });
   t.assert.match(prompts[0], /partners/);
   t.assert.match(prompts[0], /warm, friendly/);

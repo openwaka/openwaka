@@ -575,7 +575,8 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
   it("accepts direct and matching Workspace signatures only for members without a DMARC pass", async t => {
     const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const key = publicKey.export({ type: "spki", format: "der" }).toString("base64");
-    const dns = t.mock.method(Resolver.prototype, "resolveTxt", async () => [["v=DKIM1; k=rsa; p=" + key]]);
+    const dns = t.mock.method(Resolver.prototype, "resolveTxt", async (name: string) =>
+      name === "_dmarc.example.com" ? [["v=DMARC1; p=none"]] : [["v=DKIM1; k=rsa; p=" + key]]);
     const google = "example-com.20260707.gappssmtp.com";
     async function signedRequest(sender: string, signingDomain: string) {
       const mail = incoming(sender, "signed request");
@@ -593,8 +594,11 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.equal(dns.mock.callCount(), 0);
     for (const domain of ["example.com", google]) {
       const start = sent.length;
+      const calls = dns.mock.callCount();
       await signedRequest(ben.email, domain);
-      assert.equal(dns.mock.calls.at(-1)?.arguments[0], "20260707._domainkey." + domain);
+      const expected = ["20260707._domainkey." + domain];
+      if (domain === google) expected.push("_dmarc.example.com");
+      assert.deepEqual(dns.mock.calls.slice(calls).map(call => call.arguments[0]), expected);
       assert.deepEqual(await listHeldEmails(ben.userId, orgId, ben.email), []);
       await waitFor(start + 1);
       assert.match(turns.at(-1)!, /signed request/);

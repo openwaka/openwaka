@@ -1121,7 +1121,7 @@
           },
           {
             "q": "Kann das ganze Team Waka nutzen?",
-            "a": "Ja. Erstellen Sie ein Team und laden Sie Ihre Kolleginnen und Kollegen ein. Sobald ein Admin Slack oder Microsoft Teams verbindet und Waka installiert, können berechtigte Mitglieder Waka privat schreiben oder in einem internen Kanal @Waka erwähnen."
+            "a": "Ja. Erstellen Sie ein Team und laden Sie Ihre Kolleginnen und Kollegen ein. Sobald ein Admin Slack oder Microsoft Teams verbindet und Waka installiert, können berechtigte Mitglieder Waka privat schreiben oder in einem internen Kanal @Waka erwähnen. Private Chats bleiben privat."
           }
         ]
       },

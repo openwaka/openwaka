@@ -1121,7 +1121,7 @@
           },
           {
             "q": "Can the whole team use Waka?",
-            "a": "Yes. Create a team and invite your colleagues. Once an admin connects Slack or Microsoft Teams and installs Waka, members with access can message Waka privately or mention @Waka in an internal channel."
+            "a": "Yes. Create a team and invite your colleagues. Once an admin connects Slack or Microsoft Teams and installs Waka, members with access can message Waka privately or mention @Waka in an internal channel. Private chats stay private."
           }
         ]
       },

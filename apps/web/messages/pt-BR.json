@@ -1121,7 +1121,7 @@
           },
           {
             "q": "A equipe toda pode usar a Waka?",
-            "a": "Pode. Crie uma equipe e convide seus colegas. Depois que um admin conecta o Slack ou o Microsoft Teams e instala a Waka, membros com acesso podem falar com a Waka em particular ou mencionar @Waka em um canal interno."
+            "a": "Pode. Crie uma equipe e convide seus colegas. Depois que um admin conecta o Slack ou o Microsoft Teams e instala a Waka, membros com acesso podem falar com a Waka em particular ou mencionar @Waka em um canal interno. As conversas privadas continuam privadas."
           }
         ]
       },

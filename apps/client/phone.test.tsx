@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, ConnectorCatalog, ConnectorService, CustomApiList, Goal, GoalList, Job, JobList, McpServerList, MemberContext, SignedInSites, SkillList } from "../../packages/protocol/src/api";
+import type { ChatHistory, ConnectorCatalog, ConnectorService, CustomApiList, Goal, GoalList, Job, JobList, McpServerList, MemberContext, SignedInSites, SkillList, SlackPeople, SlackPerson, SlackStatus } from "../../packages/protocol/src/api";
 
 // Headless only: what a phone's pages have that a computer's do not.
 const SERVER = "https://waka.test";
@@ -15,11 +15,11 @@ const talk = (id: string, title: string, changes: Partial<Job> = {}): Job =>
 const shared: Job["task"] = { id: "t", status: "active", visibility: "org", canManage: true, schedule: { kind: "weekly", time: "09:00", weekdays: [1] }, channel: "slack", room: null };
 const list = (...mine: Job[]) => ({ body: { mine, team: [] } satisfies JobList });
 
-/** A phone of a member of a team. A route of `network` answers before the usual one. */
-async function start(network: Routes = {}, options: Options = {}) {
+/** A phone of a member of a team. A route of `network` answers before the usual one. `shows` is what there is first, for a member who is new. */
+async function start(network: Routes = {}, options: Options = {}, shows = "id:ask") {
   const app = await open("./App.tsx", {
     platform: "ios", width: 402, height: 874, localeSettings: { languages: ["en"] }, ...options,
-    storage: { server: SERVER, token: "session.signature", "welcomed:org": "1" },
+    storage: { server: SERVER, token: "session.signature", ...(shows === "id:ask" && { "welcomed:org": "1" }) },
     network: {
       ...network,
       [`GET ${SERVER}/api/me/context*`]: network[`GET ${SERVER}/api/me/context*`] ?? { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null }, goals: true } satisfies MemberContext },
@@ -28,7 +28,7 @@ async function start(network: Routes = {}, options: Options = {}) {
       [`GET ${SERVER}/eve/v1/web*`]: network[`GET ${SERVER}/eve/v1/web*`] ?? { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: "Hello." }] }], pending: [], handled: ["hello"] } satisfies ChatHistory },
     },
   });
-  await app.waitFor("id:ask");
+  await app.waitFor(shows);
   return app;
 }
 const top = (app: App, selector: string) => app.layout(selector)!.y;
@@ -131,4 +131,63 @@ test("empties a search on a page at once", async () => {
   await app.press("role:button[Clear]");
   await app.waitFor("text:Weekly report");
   expect([app.value("id:skill-search"), app.count("role:button[Clear]")]).toEqual(["", 0]);
+});
+
+const slack = { body: { configured: true, connected: true, workspaceName: "Green Foods", connectedAt: "2026-12-20T08:00:00Z", canManage: true, installUrl: "/x", openUrl: null } as unknown as SlackStatus };
+const person = (index: number, state: SlackPerson["state"]) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state }) as SlackPerson;
+const people = (...states: SlackPerson["state"][]) => ({ body: { people: states.map((state, index) => person(index, state)), message: "Hi" } satisfies SlackPeople });
+
+/** A new member picks their first update, which reaches the server when `arrive` is called. */
+async function pickUpdate(options: Options = {}) {
+  let arrive = () => {};
+  const waiting = new Promise<void>((resolve) => { arrive = resolve; });
+  const jobs: Job[] = [];
+  const asked: { job: string; platform: string }[] = [];
+  const app = await start({
+    [`GET ${ORG}/jobs`]: () => list(...jobs),
+    [`GET ${ORG}/channels/slack`]: slack, [`GET ${ORG}/channels/slack/people`]: people("new"),
+    [`GET ${ORG}/connectors`]: { body: { runtime: "ready", canManage: true, categories: [], services: [] } },
+    [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [], pending: [], handled: [] } satisfies ChatHistory },
+    [`POST ${SERVER}/eve/v1/web`]: async ({ body }: { body?: string | null }) => {
+      await waiting;
+      jobs.push(talk((JSON.parse(body!) as { id: string }).id, "Competitor prices", { state: "working" }));
+      const progress = `data: ${JSON.stringify({ type: "data-task", id: "progress", data: { status: "in_progress", title: "Looking at 3 shops" } })}\n\n`;
+      return { headers: { "content-type": "text/event-stream" }, body: progress, parts: [{ body: "", delay: 60_000 }] };
+    },
+    [`POST ${ORG}/reminders`]: ({ body }: { body?: string | null }) => { asked.push(JSON.parse(body!)); return { status: 201, body: { reminder: {}, firstResultSent: false } }; },
+  } as Routes, options, "id:updates");
+  await app.waitFor("text:Competitor prices");
+  await app.press("text:Competitor prices");
+  await app.waitFor("text:Getting your first update");
+  return { app, jobs, asked, arrive };
+}
+
+test("says what Waka does for the first update, and lets the member go before the server has it", async () => {
+  const { app, jobs, asked, arrive } = await pickUpdate();
+  await app.press("role:button[Don't wait]");
+  await app.waitFor("id:ask");
+  expect([app.count("text:Competitor prices"), asked.length]).toEqual([0, 0]);
+  arrive();
+  await app.waitFor("text:Competitor prices");
+  await app.waitUntil(() => asked.length > 0);
+  expect(asked.map(({ job, platform }) => [job, platform])).toEqual([[jobs[0]!.id, "slack"]]);
+
+  const other = await pickUpdate();
+  await other.app.waitFor("id:working");
+  other.arrive();
+  await other.app.waitFor("id:working >> text:Looking at 3 shops");
+});
+
+test("tells a member who left when their first update never reached the server", async () => {
+  const { app, asked } = await pickUpdate({ clock: {} });
+  await app.press("role:button[Don't wait]");
+  await app.waitFor("id:ask");
+  await app.clock!.runFor(33_000);
+  await app.waitFor("text:“Competitor prices” didn't start. Choose it again.");
+  expect(asked).toEqual([]);
+});
+
+test("counts only those who were invited where it says how many of them came", async () => {
+  const app = await start({ [`GET ${ORG}/channels/slack`]: slack, [`GET ${ORG}/channels/slack/people`]: people("joined", "invited", "invited", "new") });
+  await app.waitFor("text:1 joined out of 3 invited");
 });

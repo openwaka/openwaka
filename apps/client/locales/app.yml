@@ -1446,6 +1446,12 @@ update.leave:
   pt-BR: "Não esperar"
   de: "Nicht warten"
 
+update.lost:
+  en: "“%{title}” didn't start. Choose it again."
+  zh: "“%{title}”没有开始，请重新选一次。"
+  pt-BR: "“%{title}” não começou. Escolha de novo."
+  de: "„%{title}“ ist nicht gestartet. Wählen Sie es noch einmal."
+
 update.another:
   en: "Choose another"
   zh: "换一个"
@@ -1607,6 +1613,12 @@ people.joined:
   zh: "%{all} 人里已加入 %{count} 人"
   pt-BR: "%{count} de %{all} já entraram"
   de: "%{count} von %{all} sind dabei"
+
+people.came:
+  en: "%{count} joined out of %{all} invited"
+  zh: "已邀请 %{all} 人，%{count} 人已加入"
+  pt-BR: "Já entraram %{count} de %{all} convidados"
+  de: "%{count} von %{all} Eingeladenen sind dabei"
 
 people.and_more:
   en: "%{names} and %{count} more"

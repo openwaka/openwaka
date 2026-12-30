@@ -2,11 +2,13 @@ import { batch, cleanup, computed, effect, Scroll, signal, Text, untracked, View
 import { TextView } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
+import { toast } from "nsh-ui";
 
 import type { ConnectorService, NewTask } from "../../../packages/protocol/src/api";
 import type { Locale } from "../../../packages/protocol/src/locale";
 import { firstUpdateMessage, MORNING, MORNING_UPDATES, readReport, updateRequest, type MorningUpdate } from "../../../packages/protocol/src/morning-updates";
 import { createChat, type Kept } from "./chat";
+import { Working } from "./chat-parts";
 import type { ConnectorsState } from "./connectors";
 import { newJob, refusalText, scheduleText, type Jobs, type OpenJob } from "./jobs";
 import { asSchedule, asWhen, EVERY_DAY, WhenPanel, type When } from "./schedule";
@@ -20,6 +22,9 @@ import { Headline, Parts, partsOf } from "./update";
  * gets wider or narrower makes the page again, and the member should not get the report twice.
  */
 export type FirstUpdate = { kind: MorningUpdate; job: OpenJob; service: string | null; begun?: boolean };
+
+/** How long the server may take to have the job of a member who has left the page. */
+const ARRIVES_MS = 30_000;
 
 const locale = () => t("common.language") as Locale;
 /** What Waka does for one update. This app draws a `report` (`update.tsx`), and a chat app gets a `message`. */
@@ -248,10 +253,25 @@ export function UpdatePage(props: {
     untracked(() => { if (!update.begun && !live() && !refused()) void repeat("slack"); });
   });
 
-  /** The report is not here yet. In Slack the next ones come all the same. */
-  function leave() {
-    if (props.inSlack) void repeat("slack");
+  /**
+   * The report is not here yet. The member need not stay for it: the home page has the job as soon as the server does, and in Slack the
+   * next ones come all the same. It says so when the job never got there, which this page would have shown.
+   */
+  async function leave() {
+    const team = me()?.orgId, { inSlack } = props;
+    if (jobs.find(job.id)) {
+      if (inSlack) void repeat("slack");
+      return props.onLeave();
+    }
     props.onLeave();
+    const until = Date.now() + ARRIVES_MS;
+    while (!jobs.find(job.id)) {
+      if (me()?.orgId !== team) return;
+      if (Date.now() > until) return void toast(t("update.lost", { title: job.title }), { kind: "error", duration: 8_000 });
+      await new Promise((resolve) => { setTimeout(resolve, 1_000); });
+      await jobs.load();
+    }
+    if (inSlack) await repeat("slack");
   }
 
   /** A new time also turns a paused one on again. */
@@ -278,7 +298,7 @@ export function UpdatePage(props: {
       testID="first-update"
       back={report() && !asks() ? null : props.back}
       foot={
-        <If when={report()} else={<Cta look="plain" label={t(chat.failed() ? "common.retry" : "update.leave")} disabled={!chat.failed() && !jobs.find(job.id)} onPress={() => chat.failed() ? chat.begin() : leave()} />}>
+        <If when={report()} else={<Cta look="plain" label={t(chat.failed() ? "common.retry" : "update.leave")} onPress={() => chat.failed() ? chat.begin() : void leave()} />}>
           <Trouble class="pb-1 text-center" text={refused() ?? (jobs.unsaved()?.id === job.id && jobs.unsaved()?.text)} />
           <If when={!asks()}>
             <View class="flex-row items-center justify-center gap-2">
@@ -316,6 +336,7 @@ export function UpdatePage(props: {
             </View>
             <Text role="header" accessibilityLiveRegion="polite" class="text-pretty text-[30px] font-bold leading-9 text-foreground">{t(chat.failed() ? "update.failed" : "update.working")}</Text>
             <Text class="text-pretty text-base leading-6 text-muted-foreground">{t(chat.failed() ? "chat.failed" : "update.working_about")}</Text>
+            <If when={!dense() && !chat.failed()}><Working text={chat.doing()} /></If>
           </View>
         }
       >

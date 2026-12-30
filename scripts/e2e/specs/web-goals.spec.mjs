@@ -321,6 +321,8 @@ test("goals: from the first sentence to the result", async (t) => {
     const plans = page.locator("[data-slot=goal-plan-card]"), card = page.locator("[data-slot=goal-plan-card][data-open]");
     await card.getByRole("heading", { name: PLAN.title }).waitFor({ timeout: 30_000 });
     t.assert.deepEqual(await card.getByRole("listitem").allInnerTexts(), [...PLAN.steps, PLAN.doneWhen]);
+    await card.getByText("Work begins", { exact: true }).waitFor();
+    await card.getByText("As soon as you approve", { exact: true }).waitFor();
     await card.getByText("Automatic checks can use your own accounts and team accounts.").waitFor();
     await page.getByRole("textbox", { name: "Message Waka" }).or(page.locator("textarea[name=message]")).first().fill("Leave out the last step");
     await page.keyboard.press("Enter");

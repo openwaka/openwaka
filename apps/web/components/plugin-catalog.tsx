@@ -101,21 +101,27 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
   catalog: Catalog; id: string; orgId: string; admin: boolean; back: () => void;
 }) {
   const { t } = useLocale();
-  const [confirm, setConfirm] = React.useState<"enable" | "disable" | "remove" | null>(null);
+  const [open, setOpen] = React.useState(false);
+  const [action, setAction] = React.useState<"enable" | "disable" | "remove">("remove");
   const [busy, setBusy] = React.useState(false);
   if (!catalog.items) return catalog.items === null ? <PageLoadError message={t("pluginLoadFailed")} onRetry={catalog.reload} /> : <PageSkeleton />;
   const item = catalog.items.find(p => p.id === id);
   const returnLink = <Button variant="ghost" size="sm" onClick={back}><ArrowLeft />{t("connectorTitle")}</Button>;
   if (!item) return <div className="space-y-6">{returnLink}<p>{t("pluginUnavailable")}</p></div>;
   const title = packageTitle(item);
-  const removing = confirm === "remove", enabling = confirm === "enable";
+  const removing = action === "remove", enabling = action === "enable";
+  function confirm(next: typeof action) {
+    // Keep the same title and action while the dialog animates out.
+    setAction(next);
+    setOpen(true);
+  }
   async function apply() {
-    if (!confirm || busy) return;
+    if (!open || busy) return;
     setBusy(true);
     const url = "/api/orgs/" + orgId + "/plugins";
     const { status } = removing ? await sendJson(url, "DELETE", { id }) : await sendJson(url, "PATCH", { id, enabled: enabling });
     setBusy(false);
-    setConfirm(null);
+    setOpen(false);
     catalog.reload();
     if (status !== 200) return toast.error(t("pluginFailed"));
     if (removing) back();
@@ -129,10 +135,10 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
         {!item.enabled && <Badge variant="secondary">{t("skillsOff")}</Badge>}
       </h1>
       {admin && <div className="flex flex-wrap gap-2">
-        {!item.removing && <Button variant={item.enabled ? "outline" : "default"} onClick={() => setConfirm(item.enabled ? "disable" : "enable")}>
+        {!item.removing && <Button variant={item.enabled ? "outline" : "default"} onClick={() => confirm(item.enabled ? "disable" : "enable")}>
           {t(item.enabled ? "pluginTurnOff" : "pluginTurnOn")}
         </Button>}
-        <Button variant="outline" onClick={() => setConfirm("remove")}>{t("pluginRemove")}</Button>
+        <Button variant="outline" onClick={() => confirm("remove")}>{t("pluginRemove")}</Button>
       </div>}
     </div>
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_15rem]">
@@ -143,13 +149,13 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
         {admin && item.github && <a className="text-primary underline" href={item.github} target="_blank" rel="noreferrer">GitHub · {item.commit?.slice(0, 8)}</a>}
       </aside>
     </div>
-    {admin && <Dialog open={confirm !== null} onOpenChange={open => { if (!busy && !open) setConfirm(null); }}>
+    {admin && <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!busy}>
         <DialogHeader><DialogTitle className="pr-8 [overflow-wrap:anywhere]">{t(removing ? "pluginRemoveTitle" : enabling ? "pluginTurnOnTitle" : "pluginTurnOffTitle", { name: title })}</DialogTitle>
           <DialogDescription>{t(removing ? "pluginRemoveNote" : enabling ? "pluginTurnOnNote" : "pluginTurnOffNote")}</DialogDescription></DialogHeader>
         <p className="max-h-48 overflow-y-auto rounded-lg bg-muted p-3 [overflow-wrap:anywhere]">{item.skills.map(s => s.name).join(", ") || title}</p>
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={() => setConfirm(null)}>{t("cancel")}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
           <Button variant={removing ? "destructive" : "default"} disabled={busy} onClick={apply}>
             {t(removing ? "pluginRemove" : enabling ? "pluginTurnOn" : "pluginTurnOff")}
           </Button>

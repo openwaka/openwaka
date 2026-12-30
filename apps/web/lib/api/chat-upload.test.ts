@@ -202,7 +202,7 @@ test("a 100 MB video keeps its bytes, is read only by range, and reaches Waka by
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
   const { ContextContainer } = requireEve("#context/container.js");
   const { AuthKey, SandboxKey, SessionIdKey } = requireEve("#context/keys.js");
-  const { ChannelKey } = requireEve("#runtime/sessions/runtime-context-keys.js");
+  const { ChannelKey } = requireEve("#execution/session/runtime-context-keys.js");
   const { stageAttachmentsToSandbox } = requireEve("#execution/attachments/staging.js");
   const { serializeFilePartsInMessage } = requireEve("#channel/send-input.js");
   const turn = new ContextContainer();

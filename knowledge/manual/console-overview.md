@@ -32,7 +32,7 @@ Settings pages:
 - Team: team name and avatar, Waka's name, reply language, time zone, [style, instructions and brand kit](personalization-and-brand-kit.md).
 - Members: everyone's role, join date and linked chat apps.
 - Billing: the team's credits, plan and [stopped requests](top-ups.md), if billing is on.
-- Profile: name, picture, email, department, language, time zone, appearance, teams, Microsoft linking (if shown), [website sign-ins](use-websites.md), team exit, account deletion and sign-out.
+- Profile: name, picture, email, department, language, time zone, appearance, teams, Microsoft linking (if shown), [website sign-ins](use-websites.md), [signed-in devices](signed-in-devices.md), team exit, account deletion and sign-out.
 
 New teams start on Setup; approved applicants start in Chat. When setup is required, admins must connect a chat app and tool to unlock work pages. Sidebar → Set up Waka shows progress and credits; × hides it if optional. See [Getting started](getting-started.md).
 
@@ -59,8 +59,6 @@ Switch or create teams from the top menu, subject to [early access](early-access
 - Members: everyone sees the list. Only admins manage members, invites, links, roles, [cover](proactive-updates.md) and [websites](use-websites.md).
 - Billing: everyone sees balance and plan and can ask admins for credits. Only admins change plans, buy credits, set automatic top-ups and see invoices. Usage shows yours, and for admins the team's.
 - Profile → Personal context: private notes for your requests in this team. Internal channels use their style, not private details; teammates and admins can’t view them. Also [change settings in chat](change-settings-in-chat.md).
-
-Long Billing Usage and Members tabs wrap on phones.
 
 ## Limits and boundaries
 

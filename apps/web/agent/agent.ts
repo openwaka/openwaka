@@ -1,5 +1,5 @@
 import { defineAgent } from "eve";
-import { defineHarness } from "eve/experimental/harness";
+import { defaultMaxStepsHarness, defineHarness } from "eve/experimental/harness";
 import { defineDynamic } from "eve/models";
 
 import { approvalFollowUp, followUpPolicy } from "./lib/approval-follow-up";
@@ -34,7 +34,8 @@ export default defineAgent({
   }),
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
   approval: followUpPolicy,
-  experimental: { harness: defineHarness([approvalNote, approvalFollowUp, scheduledWrapUp, researchGrounding, compactionCache]) },
+  // Eve no longer includes its 200-step guard in the default harness.
+  experimental: { harness: defineHarness([approvalNote, approvalFollowUp, scheduledWrapUp, researchGrounding, compactionCache, defaultMaxStepsHarness]) },
   limits: {
     sessionUsage: (usage) =>
       sessionUsageReached(sessionUsdLimit, usage) || turnMustStop(turnLimits, currentTurnMark(), usage, Date.now()),

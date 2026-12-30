@@ -38,6 +38,16 @@ async function betterAuthActiveOrganizationId(request: Request): Promise<string 
   }
 }
 
+/** The session of the request itself. Its id signs nobody in, unlike its token, which stays here. */
+export async function resolveSession(request: Request): Promise<{ id: string; userId: string } | null> {
+  try {
+    const signedIn = await (await getAuth()).api.getSession({ headers: request.headers });
+    return signedIn && { id: signedIn.session.id, userId: signedIn.user.id };
+  } catch {
+    return null;
+  }
+}
+
 let activeOrgResolver: ActiveOrganizationResolver = betterAuthActiveOrganizationId;
 
 /** Test hook: override Better Auth session.activeOrganizationId (pass undefined to restore). */

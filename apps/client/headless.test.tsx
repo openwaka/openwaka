@@ -57,6 +57,25 @@ test("signs in the way the person picks, with the link that answers its own requ
   expect(app.storage().token).toBe(TOKEN);
 });
 
+test("names the device it signs in on, for the person's list of signed-in devices", async () => {
+  for (const [platform, name] of [["ios", "iPhone"], ["android", "Android"], ["macos", "Mac"], ["windows", "Windows"]] as const) {
+    const agents: (string | undefined)[] = [];
+    const server = platform === "android" ? "http://127.0.0.1:3000" : SERVER;
+    const app = await open("./App.tsx", { platform, network: {
+      [`GET ${server}/api/auth/native-app/methods`]: { body: { methods: ["email"], legal: { terms: null, privacy: null } } satisfies SignInMethods },
+      [`POST ${server}/api/auth/native-app/session`]: ({ headers }) => {
+        agents.push(Object.entries(headers).find(([header]) => header.toLowerCase() === "user-agent")?.[1]);
+        return { headers: { "set-auth-token": TOKEN }, body: { ok: true } };
+      },
+      [`GET ${server}/eve/v1/web`]: hello(),
+    } });
+    await app.press("role:button[Continue with Email]");
+    await app.openWithUrl(`waka://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
+    await app.waitUntil(() => app.storage().token === TOKEN);
+    expect(agents).toEqual([`Waka (${name})`]);
+  }
+});
+
 const offers = (...methods: SignInMethods["methods"]) =>
   ({ [METHODS]: { body: { methods, legal: { terms: "https://waka.test/terms", privacy: "https://waka.test/privacy" } } satisfies SignInMethods } });
 const EVERY = ["slack", "google", "apple", "microsoft", "aisa", "email"] as const;

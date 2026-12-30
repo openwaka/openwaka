@@ -8,9 +8,9 @@ summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail an
 
 Bitten Sie Waka um ein Kundenportal, ein Antragsformular oder eine Bestellliste. Waka veröffentlicht die Website und schickt einen Link. Eingaben bleiben bei Änderungen erhalten.
 
-Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse. Bei neuen Websites und Änderungen verwendet Waka für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch.
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse, etwa eine Subdomain von openwaka.ai. Alte Links funktionieren weiterhin. Bei neuen Websites und Änderungen verwendet Waka für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch.
 
-Für eine reine Anzeige genügt eine [Website mit Live-Daten](sites.md).
+Zum reinen Anzeigen genügt eine [Website mit Live-Daten](sites.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -22,7 +22,7 @@ Für eine reine Anzeige genügt eine [Website mit Live-Daten](sites.md).
 
 **Website anfordern.** „Lass Kunden ihre Projekte sehen und Lieferungen freigeben. Ana gehört zu Studio A.“ Nennen Sie E-Mails und Rechte. Prüfen Sie Titel, Kunden und Zielchat auf der Karte. Erst nach Ihrer Freigabe geht die Website online.
 
-**Anmelden.** Wenn Sie mit bestätigter E-Mail-Adresse bei Waka angemeldet sind und Zugriff haben, gelangen Sie über den Standardlink im Webchat direkt auf die Website. Die Anmeldung gilt für jede Website einzeln. Ältere Websites müssen dafür einmal neu veröffentlicht werden. Falls ein Code nötig ist, verwenden Sie Ihre Waka-Adresse. Kunden erhalten den Code weiterhin an die eingeladene E-Mail-Adresse und brauchen kein Waka-Konto.
+**Anmelden.** Wenn Sie mit bestätigter E-Mail-Adresse bei Waka angemeldet sind und Zugriff haben, gelangen Sie über den Standardlink im Webchat direkt auf die Website. Sie melden sich je Website und Adresse einzeln an. Veröffentlichen Sie ältere Websites dafür einmal neu. Falls ein Code nötig ist, verwenden Sie Ihre Waka-Adresse. Wenn Waka den Code sendet, steht der Name der Website im Betreff. Kunden erhalten den Code weiterhin an die eingeladene E-Mail-Adresse und brauchen kein Waka-Konto.
 
 **Zugriff.** Teammitglieder mit Zugriff sehen und ändern alle Daten. Kunden sehen und ändern nur Daten ihres Kundenkontos, das mehrere Personen teilen können.
 
@@ -34,7 +34,7 @@ Für eine reine Anzeige genügt eine [Website mit Live-Daten](sites.md).
 
 **Live-Daten.** Nennen Sie Konto und Felder. Waka testet den Abruf und zeigt auf der Freigabekarte auch die Zuordnung zu Kunden. Kunden sehen nur eigene Zeilen, das Team alle. Bei Fehlern erscheint der letzte Stand, bei getrennter Verbindung ein Hinweis. Wählen Sie in Tabellen einen Bereich mit Daten in Zeilen und eindeutigen, nicht leeren Textüberschriften ohne Punkte in der ersten Zeile.
 
-**Eigene Domain.** Wählen Sie **Eigene Domain** unter **Teilen** oder fragen Sie Waka. Tragen Sie die DNS-Einträge beim Anbieter ein und wählen Sie binnen zwei Stunden **Erneut prüfen**. Zertifikat und Anmeldung sind automatisch eingerichtet. Die ursprüngliche Adresse bleibt bestehen. Pro Team gelten 20 Domains für Docs und Websites zusammen.
+**Eigene Domain.** Wählen Sie **Eigene Domain** unter **Teilen** oder fragen Sie Waka. Übertragen Sie die DNS-Einträge und wählen Sie binnen zwei Stunden **Erneut prüfen**. Zertifikat und Anmeldung folgen automatisch. Die ursprüngliche Adresse bleibt bestehen. Pro Team gelten 20 Domains für Docs und Websites.
 
 **Ändern.** Nur Ersteller und Team-Admins sehen die Vorschau mit eigener Adresse und Datenbank. Andere nutzen die Live-Version weiter. Veröffentlichen oder verwerfen Sie die Vorschau unter Docs oder im Chat. Auf Wunsch veröffentlicht Waka direkt. Prüfen Sie bei einer Umbenennung beide Namen auf der Karte. Erst die Veröffentlichung macht den neuen Namen sichtbar.
 

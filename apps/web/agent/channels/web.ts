@@ -53,6 +53,7 @@ import { sessionIdentity } from "../lib/identity";
 import { copyToConversation } from "../../lib/api/chat-file";
 import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
+import { resolveSession } from "../../lib/auth/session-user";
 import { isNativeClientEnabled } from "../../lib/feature-flags";
 import { chatFileLink } from "@waka/protocol/chat-media";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
@@ -249,8 +250,9 @@ state.appendToList = async (key, value, options) => {
   return appendToList(key, value, { maxLength: 500, ttlMs: await webHistoryTtl(threadId) });
 };
 
-// The adapter's threadIdFor is synchronous. Resolve once before it persists the inbound message.
-const incoming = new AsyncLocalStorage<{ member: WebMember; threadId: string }>();
+// The adapter's threadIdFor is synchronous. Resolve once before it persists the inbound message. `deviceId` is the ID of the
+// session that sends it, so that user_settings can tell the device in use from the others.
+const incoming = new AsyncLocalStorage<{ member: WebMember; threadId: string; deviceId?: string }>();
 const web = createWebAdapter({
   userName: "Waka",
   async getUser() {
@@ -707,9 +709,10 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
   }
   const held = click && await state.get<HeldAttributes>(heldKey(thread.id, click.interactionId));
+  const deviceId = incoming.getStore()?.deviceId;
   const options = {
     thread,
-    auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }),
+    auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(deviceId && { webDeviceId: deviceId }), ...(intro && { webIntroduction: "true" }),
       ...(smart && { webModelCommand: "deep" }),
       ...(room && { webAudience: room.audience }),
       ...(room?.participant ? { webParticipant: "true", ...(open && { webAnswers: open.request.interactionId }) } : { ...batch, ...budget, ...always, ...cap }) }),
@@ -999,7 +1002,9 @@ async function yieldToMessage(threadId: string) {
   await sessions.respond(sessionId, [{
     interactionId, ...(check && !check.question && { optionId: "deny" }),
     text: check ? MESSAGE_FIRST : COLLEAGUE_FIRST,
-  }], { auth: memberAuth("waka-web", owner, { webThreadId: threadId, ...(room && { webAudience: room.audience }) }) }).catch(async () => {
+  }], { auth: memberAuth("waka-web", owner, {
+    webThreadId: threadId, ...(room && { webAudience: room.audience }), ...(check && { goalWithdrawalId: interactionId }),
+  }) }).catch(async () => {
     // The message is with Eve and the card still works.
     await state.delete(answeredKey(threadId, interactionId));
     console.warn("Could not withdraw a goal request");
@@ -1619,7 +1624,7 @@ async function closeCheck(threadId: string, { id, check }: GoalPrompt, args: Rou
 async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const route = bridge.channel.routes.find((candidate) => candidate.method === "POST");
   if (!route || route.transport === "websocket") return new Response("Not found", { status: 404 });
-  const member = await webMemberOf(request);
+  const [member, session] = await Promise.all([webMemberOf(request), resolveSession(request)]);
   if (!member) return new Response(null, { status: 401 });
   const body = await request.clone().json().catch(() => null) as { id?: unknown; messages?: SentMessage[] } | null;
   const last = Array.isArray(body?.messages) ? body.messages.at(-1) : null;
@@ -1658,7 +1663,7 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   }
   // The adapter takes no address as an ID. It gets the thread from `incoming`.
   const inbound = room ? new Request(request.url, { method: "POST", signal: request.signal, body: JSON.stringify({ ...body, id: goal }) }) : request;
-  const response = await incoming.run({ member, threadId }, () => route.handler(inbound, held ? { ...args, from: address => args.from(scheduledSessionAddress("web", address, { principalType: "user", attributes: held! })) } : args));
+  const response = await incoming.run({ member, threadId, deviceId: session?.id }, () => route.handler(inbound, held ? { ...args, from: address => args.from(scheduledSessionAddress("web", address, { principalType: "user", attributes: held! })) } : args));
   if (!response.ok || !response.body) return response;
   const headers = new Headers(response.headers);
   headers.set("cache-control", "no-cache, no-transform");

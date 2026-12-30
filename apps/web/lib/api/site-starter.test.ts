@@ -58,3 +58,26 @@ test("the Site starter matches the console's tokens and components", async () =>
     assert.equal(await repo("site-starter/" + path), await repo("apps/web/" + path), `Copy apps/web/${path} to site-starter/${path}.`);
   }
 });
+
+test("the Site SDK sees only host-bound login cookies on shared domains, including refresh and sign-out", async () => {
+  const { hostCookies } = await import("../../../../site-starter/lib/auth-cookies");
+  const handle = hostCookies(async (request: Request) => {
+    const response = new Response(request.headers.get("cookie"));
+    response.headers.append("set-cookie", "__Secure-neon-auth.session_token=updated; Path=/; Secure; HttpOnly; SameSite=Lax");
+    response.headers.append("set-cookie", "__Secure-neon-auth.local.session_data=; Domain=example.org; Max-Age=0");
+    return response;
+  });
+  const sibling = "__Secure-neon-auth.session_token=other";
+  const cookie = sibling + "; __Host-neon-auth.session_token=here; __Secure-neon-auth.local.session_data=other";
+  const response = await handle(new Request("https://one.example.org", { headers: { cookie } }));
+  assert.equal(await response.text(), "__Secure-neon-auth.session_token=here");
+  assert.deepEqual(response.headers.getSetCookie(), [
+    "__Host-neon-auth.session_token=updated; SameSite=Lax; Path=/; Secure; HttpOnly",
+    "__Host-neon-auth.local.session_data=; Max-Age=0; Path=/; Secure; HttpOnly",
+  ]);
+  const other = await handle(new Request("https://two.example.org", { headers: { cookie: sibling } }));
+  assert.equal(await other.text(), "");
+  const legacy = await handle(new Request("https://waka-site-one.vercel.app", { headers: { cookie: sibling } }));
+  assert.equal(await legacy.text(), sibling);
+  assert.match(legacy.headers.getSetCookie()[0], /^__Secure-/);
+});

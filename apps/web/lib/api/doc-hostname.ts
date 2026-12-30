@@ -12,7 +12,7 @@ export function docHostname(input: string, env: Record<string, string | undefine
       name.split(".").some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
       /(?:^|\.)(?:localhost|vercel\.app)$/.test(name)) return null;
   // Names below the deployment's own hosts belong to its operator, not to a team.
-  const reserved = [authBaseURL(env), docsPublicOrigin(env), env.VERCEL_PROJECT_PRODUCTION_URL,
+  const reserved = [authBaseURL(env), docsPublicOrigin(env), env.WAKA_SITES_DOMAIN?.trim(), env.VERCEL_PROJECT_PRODUCTION_URL,
     env.VERCEL_BRANCH_URL, env.VERCEL_URL, env.WAKA_DOCS_PUBLIC_ORIGIN, env.NEXT_PUBLIC_WAKA_DOCS_PUBLIC_ORIGIN];
   return reserved.some(value => {
     if (!value) return false;

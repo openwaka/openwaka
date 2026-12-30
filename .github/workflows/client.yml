@@ -61,7 +61,8 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 75
+    # Without a cache it took 39 minutes on one machine and 62 on another.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: native-shell/setup-nsh@v1

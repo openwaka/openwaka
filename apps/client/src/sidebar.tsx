@@ -290,6 +290,8 @@ export function Sidebar(props: {
       </Each>
     </View>
   );
+  /** The list is scrolled, and a line keeps what goes under the pages apart from them. */
+  const under = signal(false);
   const recent = () => <Recent jobs={jobs} at={props.at} acts={props.acts} onJob={props.onJob} />;
   return (
     <View testID="sidebar" class="flex-1 bg-sidebar px-3 pb-2.5">
@@ -301,7 +303,13 @@ export function Sidebar(props: {
           <>
             <TeamMenu onMembers={() => props.onSettings("team")} />
             <View class="h-px bg-border" />
-            <If when={windowSize().height < LOW} else={<>{nav()}<Scroll class="-mx-3 flex-1" contentClass="px-3 pb-3">{recent()}</Scroll></>}>
+            <If when={windowSize().height < LOW} else={
+              <>
+                {nav()}
+                <View class="mt-2 h-px"><If when={under()}><View testID="recent-edge" class="h-px bg-border" /></If></View>
+                <Scroll testID="recent" class="-mx-3 flex-1" contentClass="px-3 pb-3" onScroll={({ offset }) => under.set(offset.y > 0)}>{recent()}</Scroll>
+              </>
+            }>
               <Scroll class="-mx-3 flex-1" contentClass="px-3 pb-3">{nav()}{recent()}</Scroll>
             </If>
             <View class="pt-2.5">{/* A low window keeps its room for the conversations. */}<If when={windowSize().height >= LOW}><SetupMeter setup={setup} onPress={props.onSetup} /></If></View>

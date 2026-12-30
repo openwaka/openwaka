@@ -92,6 +92,23 @@ test("Site sources protect the starter, reject unsafe paths and require membersh
   assert.ok(!files.some(f => f.bytes.toString() === "bad"));
 });
 
+test("publication checks both sign-in addresses and returns the shared-domain URL to readers", async t => {
+  const org = await makeTestOrg(), user = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
+  await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Member" });
+  await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "member" });
+  const { publish, calls, blobs } = await testSite(t, org, user);
+  process.env.WAKA_SITES_DOMAIN = "sites.example.org";
+  const { doc } = await publish();
+  const detail = await (await docDetailResponse(doc.id, user, undefined, blobs)).json();
+  assert.match(detail.siteUrl, /^https:\/\/[a-z0-9]{25}\.sites\.example\.org$/);
+  assert.deepEqual(calls.trustedOrigins, [detail.siteUrl]);
+  assert.deepEqual(calls.liveChecks, [`waka-site-${doc.id}.vercel.app`, new URL(detail.siteUrl).hostname]);
+  process.env.WAKA_SITES_DOMAIN = "";
+  const restored = await (await docDetailResponse(doc.id, user, undefined, blobs)).json();
+  assert.equal(restored.siteUrl, `https://waka-site-${doc.id}.vercel.app`);
+});
+
 test("a failed first publication can resume using the reserved Doc identity", async t => {
   const org = await makeTestOrg(), user = randomUUID();
   t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });

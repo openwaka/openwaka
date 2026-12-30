@@ -56,6 +56,8 @@ export async function siteOtpResponse(request: Request, docId: string) {
   const timestamp = request.headers.get("neon-better-auth-timestamp");
   if (!z.uuid().safeParse(docId).success || !timestamp || !/^\d{13}$/.test(timestamp) ||
       Math.abs(Date.now() - Number(timestamp)) > 300_000) return reply(401);
+  if (!request.headers.has("neon-better-auth-signature") || !request.headers.has("neon-better-auth-signature-kid")) return reply(401);
+  if (Number(request.headers.get("content-length")) > 16384) return reply(413);
   const raw = Buffer.from(await request.arrayBuffer());
   if (raw.length > 16384) return reply(413);
   const parsed = event.safeParse(parse(raw.toString()));

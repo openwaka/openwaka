@@ -279,10 +279,7 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
 
   async function configureMail(path: string, branch: string, docId: string, enabled: boolean) {
     const origin = appBaseURL(configEnv);
-    if (!origin?.startsWith("https://")) {
-      if (enabled) throw new SiteError("Site email requires a public HTTPS app URL.");
-      return;
-    }
+    if (!origin?.startsWith("https://")) throw new SiteError("Site email requires a public HTTPS app URL.");
     const webhook_url = new URL(`/api/sites/${docId}/otp`, origin).href;
     const auth = `${path}/branches/${branch}/auth`;
     const current = z.object({
@@ -313,12 +310,6 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     return [...new Set([legacySiteUrl(docId), siteUrl(docId, configEnv.WAKA_SITES_DOMAIN ?? "")])];
   }
 
-  async function bind(id: string, docId: string, urls: string[], backfill: boolean) {
-    for (const url of urls) await ensureAlias(id, url);
-    // Initial provisioning trusts the legacy URL. Only trust a new hostname after ownership is confirmed.
-    for (const url of backfill ? urls : urls.slice(1)) await neon.addDomain(docId, url);
-  }
-
   async function healthy(urls: string[], deadline: number) {
     const checks = await Promise.all(urls.map(url => request(url + "/sign-in", {
       redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
@@ -330,7 +321,9 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     const existing = await lookup(docId);
     if (!existing?.targets?.production) throw new SiteError("Site has no production deployment.");
     const urls = origins(docId);
-    await bind(checked(docId, existing).id, docId, urls, true);
+    const id = checked(docId, existing).id;
+    for (const url of urls) await ensureAlias(id, url);
+    for (const url of urls) await neon.addDomain(docId, url);
     if (!await healthy(urls, Date.now() + 15_000)) throw new SiteError("Check DNS and TLS for both Site addresses and retry.");
     if (hasResendKey(configEnv)) await mail(docId, true);
   }
@@ -344,7 +337,9 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       : await api("vercel", "/v11/projects", "POST", { name, ...config }));
     const id = resource.id;
     const urls = origins(docId);
-    await bind(id, docId, urls, false);
+    for (const url of urls) await ensureAlias(id, url);
+    // Provisioning already trusts the legacy URL. Confirm ownership before trusting the new hostname.
+    if (urls[1]) await neon.addDomain(docId, urls[1]);
     if (hasResendKey(configEnv)) await mail(docId, true);
     await api("vercel", `/v10/projects/${id}/env?upsert=true`, "POST",
       Object.entries(env).map(([key, value]) => ({ key, value, type: "sensitive", target: ["production"] })));

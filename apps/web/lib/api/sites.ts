@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { createEventTrigger, deleteDoc, docDataFingerprint, docDataSources, openChannelSecret, requireDocDataConfirmed, sha256Hex, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, sitePreviewUrl, siteUrl, tables, transaction, withSiteLock,
   type BlobStore, type Database, type DocActor, type DocAsset, type DocDataSource, type SitePerson } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like, lt } from "drizzle-orm";
 import { z } from "zod";
 import { appBaseURL } from "../auth/origin";
 import { inboundUrl } from "../event-links";
@@ -49,7 +49,7 @@ export async function syncSite(doc: Doc, tx: Database, excludeUser?: string) {
   if (previewUri) await siteDatabase(previewUri).sync(await managerReaders(doc, tx, excludeUser), [], [], undefined, { clearClients: true });
 }
 
-export async function sites(tx: Database, organizationId?: string) {
+export async function sitesForMaintenance(tx: Database, organizationId?: string) {
   // A first publication can go live and then fail to save its version. Its Doc has none, but people may already sign in.
   return tx.query.doc.findMany({ where: { ...(organizationId && { organizationId }), OR: [{ versions: { sourceFormat: "app" } }, { NOT: { versions: true } }] },
     with: { versions: { limit: 1, columns: { id: true } } }, orderBy: { id: "asc" } });
@@ -73,7 +73,7 @@ export async function assertTeamSiteLimit(organizationId: string, tx: Database =
 }
 
 export async function syncTeamSites(organizationId: string, tx: Database, excludeUser?: string) {
-  for (const { id, versions } of await sites(tx, organizationId)) {
+  for (const { id, versions } of await sitesForMaintenance(tx, organizationId)) {
     if (!versions.length && !await hosting().neon.find(id)) continue;
     const [doc] = await tx.select().from(tables.doc).where(and(eq(tables.doc.id, id), eq(tables.doc.organizationId, organizationId))).for("update");
     if (doc) await syncSite(doc, tx, excludeUser);
@@ -87,7 +87,9 @@ export async function refreshTeamSites(organizationId: string) {
 }
 
 export async function syncAllSites() {
-  for (const org of new Set((await sites(db)).map(doc => doc.organizationId))) {
+  const cache = tables.chatStateCache;
+  await db.delete(cache).where(and(like(cache.keyPrefix, "site-otp:%"), lt(cache.expiresAt, new Date())));
+  for (const org of new Set((await sitesForMaintenance(db)).map(doc => doc.organizationId))) {
     await refreshTeamSites(org);
   }
 }

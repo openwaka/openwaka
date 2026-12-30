@@ -1,6 +1,6 @@
 import { db, withSiteLock } from "@waka/db";
 import { SiteError, siteHosting, siteSettings } from "../lib/api/site-hosting";
-import { sites } from "../lib/api/sites";
+import { sitesForMaintenance } from "../lib/api/sites";
 
 // Run separately from access sync so an operator can verify every origin before changing returned URLs.
 async function main() {
@@ -11,7 +11,7 @@ async function main() {
     throw new SiteError("Use backfill with WAKA_SITES_DOMAIN or disable-mail. Both require Site hosting settings.");
   }
   const host = siteHosting(settings);
-  for (const { id, organizationId, versions } of await sites(db)) {
+  for (const { id, organizationId, versions } of await sitesForMaintenance(db)) {
     try {
       const result = await withSiteLock(organizationId, id, async () => {
         if (!versions.length && !await host.neon.find(id)) return;

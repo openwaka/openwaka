@@ -170,11 +170,15 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     return undefined;
   })) : undefined;
   // One snapshot for the grants, the credit period and the holds, so a grant or settlement committed between two reads is not misfiled.
-  const [[active, period, offer, trial, credits], subscription] = await Promise.all([
-    transaction((db) => Promise.all([
-      listActiveCreditGrants(organizationId, db), readCreditPeriod(organizationId, db),
-      readStarterOffer(organizationId, undefined, db), findTeamTrial(organizationId, db), readAvailableCredits(organizationId, db),
-    ]), { isolationLevel: "repeatable read" }),
+  // Its queries run one at a time: a transaction has a single connection.
+  const [{ active, period, offer, trial, credits }, subscription] = await Promise.all([
+    transaction(async (db) => ({
+      active: await listActiveCreditGrants(organizationId, db),
+      period: await readCreditPeriod(organizationId, db),
+      offer: await readStarterOffer(organizationId, undefined, db),
+      trial: await findTeamTrial(organizationId, db),
+      credits: await readAvailableCredits(organizationId, db),
+    }), { isolationLevel: "repeatable read" }),
     subscriptionPromise,
   ]);
 

@@ -11,7 +11,7 @@ import { admitContinued, settleContinued } from "../lib/continue-stopped-request
 import { memberScope, record, requireMember } from "../lib/tool-support";
 import { goalMayRun, pauseGoalWithNotice, settleGoalStart } from "../lib/goals";
 import { finishScheduledRun } from "../lib/scheduled-result";
-import { isGoalWake } from "../lib/goal-auth";
+import { goalReplyAuth, isGoalWake } from "../lib/goal-auth";
 import { creditBlocked } from "../lib/product-events";
 import { calledOff, forgetAnswered, rememberStoppedRequest, supersedeStopped } from "../lib/stopped-requests";
 import { turnDimensions } from "../lib/turn-events";
@@ -125,7 +125,8 @@ export default defineHook({
       }
     },
     async "model.requested"({ data }, ctx) {
-      if (!await goalMayRun(ctx.session.auth)) {
+      const auth = goalReplyAuth(ctx.session.auth, ctx.view, data.owner && "turnId" in data.owner ? data.owner.turnId : undefined);
+      if (!await goalMayRun(auth)) {
         ctx.cancel("The goal is no longer active.");
         return;
       }
@@ -133,7 +134,7 @@ export default defineHook({
       if (!scope) return;
       // Membership can end mid-turn (removal or account deletion); stop before the next paid model call.
       try {
-        await requireMember(ctx.session.auth);
+        await requireMember(auth);
       } catch (error) {
         logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "membership_revoked" }, "ERROR");
         ctx.cancel(error instanceof Error ? error.message : "A current workspace member is required.");

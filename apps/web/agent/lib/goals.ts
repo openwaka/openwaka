@@ -1,6 +1,5 @@
 import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, goalStartedBy, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
-import { callSlackApi } from "eve/channels/slack";
 import { interaction, openInteractions, type InteractionRequest, type SessionView } from "eve/events";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
@@ -13,6 +12,9 @@ import { chatAudience } from "./chat-audience";
 import { connectorFingerprint } from "./connector-batch";
 import { memberLocale } from "./connector-sign-in";
 import { adminsForCredits } from "./credit-notice";
+import { deliverFinalReply, RefusedDelivery, slackRefused } from "./final-reply";
+import { buildSlackReplyPayload, linkifySlackMarkdown } from "./slack-markdown";
+import { requestSlack } from "./slack-webhook";
 import { isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
@@ -272,9 +274,16 @@ export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "t
   const connection = await slackConnectionForTeam(actor.teamId, true);
   if (connection?.organizationId !== actor.organizationId) throw new Error("slack_not_configured");
   const { channelId, threadTs } = slackThreadTarget(actor.threadId);
-  const response = await callSlackApi({ botToken: connection.botToken, operation: "chat.postMessage",
-    body: { channel: channelId, thread_ts: threadTs, markdown_text: text } });
-  if (!response.ok) throw new Error("slack_send_failed");
+  const markdown = linkifySlackMarkdown(text);
+  const table = buildSlackReplyPayload(markdown);
+  await deliverFinalReply("slack", async () => {
+    const response = await requestSlack(connection, "chat.postMessage", {
+      channel: channelId, thread_ts: threadTs,
+      ...table ? { blocks: table.blocks, text: table.markdown } : { markdown_text: markdown },
+    });
+    if (slackRefused(response)) throw new RefusedDelivery("Slack refused the goal reply.");
+    if (!response.ok || !response.ts) throw new Error("Slack goal delivery unconfirmed.");
+  }, undefined, undefined, "rate-limit");
 }
 
 /** Say in the goal's thread why it is paused. */
@@ -329,7 +338,7 @@ export async function goalMayRun(auth: MemberAuth) {
   else {
     const row = await db.query.reminder.findFirst({
       where: { id: goalId, chatId: scheduledChatId, organizationId: orgId, createdByUserId: actor.userId,
-        capMicros: { isNotNull: true }, status: "active" },
+        capMicros: { isNotNull: true }, status: auth.refusedSlackGoal === goalId ? "completed" : "active" },
     });
     if (row?.capMicros) {
       if (!billingEnabled() || await goalSpend(orgId, goalId) < row.capMicros) return true;

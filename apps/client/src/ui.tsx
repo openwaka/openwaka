@@ -124,15 +124,26 @@ export function Tile(props: { size: number; class?: string; children: JSX.Elemen
   );
 }
 
-/** A person's picture or initials. The initials fill it, so they keep their size when the person reads larger text. */
+/** The colors that tell people without a picture apart on a computer. White is easy to read on each. */
+const PEOPLE = ["#1e6f41", "#c2410c", "#3d3d3d", "#0f7a53", "#1f6fa8", "#895300"];
+const colorOf = (name: string) => PEOPLE[Array.from(name).reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 9973, 7) % PEOPLE.length];
+
+/**
+ * A person's picture or initials. The initials fill it, so they keep their size when the person reads larger text. A computer shows
+ * everyone as a circle with one letter, in a color of their own.
+ */
 export function Face(props: { name: string; image?: string | null; size: number; round?: boolean; class?: string }) {
+  const round = () => props.round || dense();
+  const letters = () => `font-semibold text-[${(props.size >= 40 ? 15 : 12) / fontScale()}px]`;
   return (
     <Avatar
       src={props.image}
       name={props.name}
       class={props.class}
-      style={{ width: props.size, height: props.size, borderRadius: props.round ? props.size / 2 : props.size * 0.29, overflow: "hidden" }}
-      fallbackClass={`items-center justify-center font-semibold text-[${(props.size >= 40 ? 15 : 12) / fontScale()}px] ${props.round ? "bg-[#b9592a] text-white" : "bg-pale text-foreground"}`}
+      style={{ width: props.size, height: props.size, borderRadius: round() ? props.size / 2 : props.size * 0.29, overflow: "hidden" }}
+      fallback={dense() ? <Text class={`${letters()} text-white`}>{(Array.from(props.name.trim())[0] ?? "?").toLocaleUpperCase()}</Text> : undefined}
+      fallbackStyle={dense() ? { backgroundColor: colorOf(props.name) } : undefined}
+      fallbackClass={`items-center justify-center ${letters()} ${dense() ? "" : props.round ? "bg-[#b9592a] text-white" : "bg-pale text-foreground"}`}
     />
   );
 }
@@ -388,10 +399,10 @@ export const SectionTitle = (props: { text: string; children?: JSX.Element }) =>
 
 /**
  * A page: the way back, its name, what it holds, and at its foot the way on. In a wide window it has the width of the console's
- * pages, and `narrow` that of a form. `actions` stand at the right of the name.
+ * pages, and `narrow` that of a form, or of a page about one thing or one table. `actions` stand at the right of the name.
  */
-export function Page(props: { back?: Back | null; title?: string; note?: string; actions?: JSX.Element; foot?: JSX.Element; narrow?: boolean; testID?: string; children: JSX.Element }) {
-  const width = () => props.narrow ? "max-w-[440px]" : dense() ? "max-w-[1016px]" : "max-w-[760px]";
+export function Page(props: { back?: Back | null; title?: string; note?: string; actions?: JSX.Element; foot?: JSX.Element; narrow?: boolean | "table"; testID?: string; children: JSX.Element }) {
+  const width = () => props.narrow === true ? "max-w-[440px]" : !dense() ? "max-w-[760px]" : props.narrow ? "max-w-[936px]" : "max-w-[1016px]";
   return (
     <View testID={props.testID} class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }}>
       <If when={props.back}>
@@ -426,17 +437,17 @@ export function onOpening(open: () => boolean, act: () => void) {
  * One question over a page: a floating sheet on a phone, and a dialog in a wide window. On Android the sheet reaches the edges and
  * has a handle instead of a cross. nsh lifts a sheet with the keyboard, all but the safe area.
  */
-export function Panel(props: { open: boolean; title: string; note?: string; size?: "wide"; onBack?: () => void; onClose: () => void; children: JSX.Element }) {
+export function Panel(props: { open: boolean; title: string; note?: string; size?: "wide" | number; onBack?: () => void; onClose: () => void; children: JSX.Element }) {
   const insets = safeAreaInsets();
   const typing = () => keyboardFrame().height > 0;
   const foot = () => android() ? insets().bottom + FOOT : wide() || typing() ? FOOT : Math.max(FOOT, insets().bottom - FLOAT);
   const inside = () => (
     <View class={`w-full overflow-hidden bg-card ${dense() ? "rounded-2xl" : wide() ? "rounded-[28px]" : android() ? "rounded-t-[28px]" : "rounded-[36px]"}`} style={{ paddingBottom: foot() }}>
-      <View class={`flex-row items-start gap-2 pr-4 ${android() ? "pt-[26px]" : "pt-4"} ${props.onBack ? "pl-3" : "pl-6"}`}>
+      <View class={`flex-row items-start gap-2 pr-4 ${android() ? "pt-[26px]" : "pt-4"} ${props.onBack ? "pl-3" : dense() ? "pl-5" : "pl-6"}`}>
         <If when={props.onBack}>{(back) => <IconButton icon={android() ? "arrowLeft" : "chevronLeft"} label={t("common.back")} onPress={() => back()()} />}</If>
         <View class={`shrink flex-1 ${dense() ? "pt-1" : "pt-2"}`}>
           <Text role="header" class={`text-pretty text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[21px] font-bold leading-7"}`}>{props.title}</Text>
-          <If when={props.note}><Text class={`pt-1 text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-[15px] leading-[22px]"}`}>{props.note}</Text></If>
+          <If when={props.note}><Text class={`pt-1 text-pretty text-muted-foreground ${dense() ? "text-[13px] leading-[18px]" : "text-[15px] leading-[22px]"}`}>{props.note}</Text></If>
         </View>
         <If when={!android()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class={dense() ? "" : "bg-muted"} tint={dense() ? "tint-muted-foreground" : undefined} /></If>
       </View>
@@ -463,7 +474,7 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
       }
     >
       <Dialog open={props.open} onOpenChange={({ open }) => { if (!open) props.onClose(); }} accessibilityLabel={props.title}>
-        <DialogContent closeButton={false} class={`gap-0 border-0 p-0 ${props.size === "wide" ? "max-w-[640px]" : "max-w-[480px]"}`}>{inside()}</DialogContent>
+        <DialogContent closeButton={false} class="gap-0 border-0 p-0" style={{ maxWidth: props.size === "wide" ? 640 : props.size ?? 512 }}>{inside()}</DialogContent>
       </Dialog>
     </If>
   );
@@ -493,7 +504,7 @@ export function Option(props: { title: string; detail?: string; action?: string;
 }
 
 /** The options of a sheet, one under another. */
-export const Options = (props: { children: JSX.Element }) => <View class={dense() ? "gap-2 px-6 pt-4" : "gap-2.5 px-4 pt-4"}>{props.children}</View>;
+export const Options = (props: { children: JSX.Element }) => <View class={dense() ? "gap-2 px-5 pt-4" : "gap-2.5 px-4 pt-4"}>{props.children}</View>;
 
 /** What went wrong, where the person looks for the way on. */
 export const Trouble = (props: { text: string | null | undefined | false; class?: string }) => (

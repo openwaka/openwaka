@@ -110,8 +110,8 @@ function daysText(days: number[]) {
 }
 
 /**
- * Asks for the days and the time of what is called `name`. With `onOff` it can also pause it, and where a new time `resumes` it, a
- * phone says so. A computer has a field for the time, a phone wheels or a clock.
+ * Asks for the days and the time of what is called `name`. With `onOff` it can also pause it, and where a new time `resumes` it,
+ * the button says so. A computer has a field for the time, a phone wheels or a clock.
  */
 export function WhenPanel(props: { open: boolean; name?: string; when: When; resumes?: boolean; busy?: boolean; trouble?: string | null; onClose: () => void; onSave: (when: When) => void; onOff?: () => void }) {
   const days = signal(props.when.weekdays);
@@ -139,7 +139,7 @@ export function WhenPanel(props: { open: boolean; name?: string; when: When; res
   const fields = () => (
     <Panel open={props.open} title={props.name ?? t("tasks.when")} note={scheduleText(asSchedule({ time: time(), weekdays: days() }))} onClose={props.onClose}>
       <Form
-        action={t("tasks.save")} ready busy={props.busy} aside={props.onOff && { label: t("when.off"), onPress: props.onOff }}
+        action={t(props.resumes ? "when.resume" : "tasks.save")} ready busy={props.busy} aside={props.onOff && { label: t("when.off"), onPress: props.onOff }}
         onAction={save} onClose={props.onClose}
       >
         <Field>

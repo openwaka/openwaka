@@ -115,6 +115,22 @@ test("says under a report when the next one comes, and changes that from there",
   await app.waitFor("role:dialog >> text:Every day at 8:30 AM");
 });
 
+test("turns a paused job on again with a new time, as its button says", async () => {
+  const asked: unknown[] = [];
+  const stock = job("stock", "Stock check", { state: "paused", task: { id: "t", status: "paused", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "slack", room: null } });
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [stock], team: [] } satisfies JobList },
+    [`GET ${ORG}/jobs/stock`]: { body: { ...stock, results: [] } },
+    [`PATCH ${ORG}/reminders/t`]: ({ body }) => { asked.push(JSON.parse(body!)); return { body: {} }; },
+  });
+  await app.press("id:job-stock");
+  await app.press("id:schedule >> role:button[Change When it runs]");
+  await app.press("role:dialog >> role:button[Friday]");
+  await app.press("role:dialog >> role:button[Save and resume]");
+  await app.waitFor("role:dialog", { state: "gone" });
+  expect(asked).toEqual([{ schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4] }, status: "active" }]);
+});
+
 test("asks for another time right where Change stands, and says there when the server refuses it", async () => {
   let taken = false;
   const asked: unknown[] = [];
@@ -190,6 +206,16 @@ test("cuts names that have no room, and keeps them within the buttons that open 
   }
   const [bar, begin] = [app.layout("id:bar")!, app.layout("id:bar-new")!];
   expect(bar.x + bar.width).toBeLessThanOrEqual(begin.x);
+});
+
+test("gives a conversation beside the sidebar one column of 720 points, in the middle of what the sidebar leaves", async () => {
+  const words = "Words that need more than one line. ".repeat(12).trim();
+  const app = await start({ [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: words }] }], pending: [], handled: ["hello"] } satisfies ChatHistory } });
+  await app.waitFor(`text:${words}`);
+  const { x, width } = app.layout(`text:${words}`)!;
+  // The sidebar takes 248 of the 1280, and the same room is left on both sides. Waka's mark takes 42 of the column.
+  const left = 248 + (1280 - 248 - 720) / 2;
+  expect([x, x + width]).toEqual([left + 42, left + 720]);
 });
 
 test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {

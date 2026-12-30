@@ -7,7 +7,7 @@ import type { SkillList } from "../../../packages/protocol/src/api";
 import { PartIcon } from "./page-parts";
 import { named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
 import { createPull } from "./pull";
-import { get, openLink, teamPath } from "./session";
+import { get, openLink, teamPath, webPage } from "./session";
 import { Card, dense, divided, FOCUS_IN, Page, RIPPLE, ROW, SearchField, WITHIN, type Back } from "./ui";
 
 type Skill = { name: string; description: string; enabled: boolean; managed: boolean };
@@ -21,7 +21,7 @@ const nameText = (name: string) => {
 };
 
 function SkillRow(props: { skill: Skill; first: boolean; onAsk: (text: string) => void }) {
-  const see = () => openLink(`/skills/${encodeURIComponent(props.skill.name)}${props.skill.managed ? "?source=managed" : ""}`);
+  const see = () => openLink(webPage(`/skills/${encodeURIComponent(props.skill.name)}${props.skill.managed ? "?source=managed" : ""}`));
   const words = () => (
     <>
       <View class="flex-row items-center gap-2">

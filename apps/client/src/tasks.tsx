@@ -465,17 +465,18 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
   const move = (weeks: number) => tasks.show(dayStart(props.from, weeks * 7));
   /** Room for the seven days side by side. */
   const columns = () => wide() && pageWidth() >= 640;
-  const slot = (of: Slot) => {
-    const at = new Date(of.at);
+  /** Takes a function, and the rows keep their place, or each reading of the tasks would make every slot again, also one that is being pressed. */
+  const slot = (of: () => Slot) => {
+    const at = () => new Date(of().at);
     return (
       <Press
         testID="slot"
-        onPress={() => props.onOpenTask(of.task.id)}
-        tooltip={dense() ? <Tooltip>{of.task.title}</Tooltip> : undefined}
-        class={`gap-0.5 rounded-md px-2 py-1.5 ${dense() ? "" : "active:opacity-70"} focus-visible:ring-2 focus-visible:ring-link ${of.bad ? "bg-destructive/10 hover:bg-destructive/15" : of.past ? "bg-muted hover:bg-accent" : "bg-pale/70 hover:bg-pale"}`}
+        onPress={() => props.onOpenTask(of().task.id)}
+        tooltip={dense() ? <Tooltip>{of().task.title}</Tooltip> : undefined}
+        class={`gap-0.5 rounded-md px-2 py-1.5 ${dense() ? "" : "active:opacity-70"} focus-visible:ring-2 focus-visible:ring-link ${of().bad ? "bg-destructive/10 hover:bg-destructive/15" : of().past ? "bg-muted hover:bg-accent" : "bg-pale/70 hover:bg-pale"}`}
       >
-        <Text class={`text-xs leading-4 ${of.bad ? "text-destructive" : "text-muted-foreground"}`}>{of.count > 1 ? t("tasks.week_runs", { count: of.count }) : timeText(`${at.getHours()}:${at.getMinutes()}`)}</Text>
-        <Text class={`text-[13px] font-medium leading-[18px] ${dense() ? "line-clamp-2" : ""} ${of.past ? "text-muted-foreground" : "text-foreground"}`}>{of.task.title}</Text>
+        <Text class={`text-xs leading-4 ${of().bad ? "text-destructive" : "text-muted-foreground"}`}>{of().count > 1 ? t("tasks.week_runs", { count: of().count }) : timeText(`${at().getHours()}:${at().getMinutes()}`)}</Text>
+        <Text class={`text-[13px] font-medium leading-[18px] ${dense() ? "line-clamp-2" : ""} ${of().past ? "text-muted-foreground" : "text-foreground"}`}>{of().task.title}</Text>
       </Press>
     );
   };
@@ -497,7 +498,7 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
                   {(day, index) => (
                     <View class={`flex-row gap-3 px-4 py-3 ${divided(index())}`}>
                       <View class="w-12"><Text class={`text-[13px] font-medium leading-[18px] ${today(day()) ? "text-link" : "text-muted-foreground"}`}>{date(day(), { weekday: "short" })}</Text><Text class={`text-lg font-semibold ${today(day()) ? "text-link" : "text-foreground"}`}>{date(day(), { day: "numeric" })}</Text></View>
-                      <View class="shrink flex-1 gap-1.5"><Each of={days()[day()] ?? []}>{(of) => slot(of())}</Each></View>
+                      <View class="shrink flex-1 gap-1.5"><Each of={days()[day()] ?? []} key="index">{(of) => slot(of)}</Each></View>
                     </View>
                   )}
                 </Each>
@@ -513,7 +514,7 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
                     <Text class={`text-[13px] font-medium ${today(day()) ? "text-link" : "text-muted-foreground"}`}>{date(day(), { weekday: "short" })}</Text>
                     <Text class={`text-sm font-semibold ${today(day()) ? "text-link" : "text-foreground"}`}>{date(day(), { day: "numeric" })}</Text>
                   </View>
-                  <View class="gap-1.5 p-1.5"><Each of={days()[day()] ?? []}>{(of) => slot(of())}</Each></View>
+                  <View class="gap-1.5 p-1.5"><Each of={days()[day()] ?? []} key="index">{(of) => slot(of)}</Each></View>
                 </View>
               )}
             </Each>

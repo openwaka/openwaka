@@ -35,7 +35,7 @@ import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
 import { createRoom } from "./src/room";
 import { SearchPanel } from "./src/search";
-import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token, whileOpen } from "./src/session";
+import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token, webPage, whileOpen } from "./src/session";
 import { createSetup, FirstUpdateRow, SetupPage } from "./src/setup";
 import { Sidebar, type SettingsPlace } from "./src/sidebar";
 import { NoTeam, Offline, SignIn } from "./src/sign-in";
@@ -223,8 +223,7 @@ function Shell() {
       found = match() ?? await jobs.read(taskId);
     }
     if (found) return open({ name: "job", job: found });
-    const orgId = me()?.orgId;
-    openLink(orgId ? `/reminders/${taskId}?org=${encodeURIComponent(orgId)}` : `/reminders/${taskId}`);
+    openLink(webPage(`/reminders/${taskId}`));
   }
 
   /** Colleagues come after a first report, as long as none of them has heard from Waka. */

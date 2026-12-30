@@ -22,7 +22,7 @@ import shopify from "../assets/logos/shopify.svg";
 import mark from "../assets/eyes-done.svg";
 import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
-import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, whileOpen } from "./session";
+import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, webPage, whileOpen } from "./session";
 import { AskAdmin, createCopy, createSlackVisit, SlackTrouble } from "./slack";
 import { Card, Cta, dense, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
 
@@ -201,7 +201,7 @@ function Wide(props: { method?: SignInMethod; label: string; onPress: () => void
 }
 
 /** A page of a computer that has one thing to say: Waka's mark, a title and what to press, on blue. The window can be as narrow as a phone. */
-export function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
+function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
   return (
     <View testID={props.testID} desktop={{ windowDrag: true }} class="flex-1 items-center justify-center bg-[#1029d6] px-6">
       {/* The picture of the mark has a wide margin, which would push the title away. */}
@@ -431,7 +431,7 @@ export function NoTeam() {
     busy.set(true);
     failed.set(null);
     const then = naming();
-    await createTeam(name().trim()).then(() => { if (then === "teams") openLink("/setup?app=teams"); }).catch((error: Error) => { failed.set(error.message); Haptics.notification("error"); });
+    await createTeam(name().trim()).then(() => { if (then === "teams") openLink(webPage("/setup?app=teams")); }).catch((error: Error) => { failed.set(error.message); Haptics.notification("error"); });
     busy.set(false);
   }
 

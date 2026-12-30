@@ -17,7 +17,7 @@ import { PartIcon, type PartIconName } from "./page-parts";
 import { Nothing, WaitingRows } from "./places-ui";
 import { createPull } from "./pull";
 import { Logo } from "./services";
-import { api, get, language, me, openLink, teamPath, whileOpen } from "./session";
+import { api, get, language, me, openLink, teamPath, webPage, whileOpen } from "./session";
 import type { Tasks } from "./tasks";
 import { Blank, Card, Chip, dense, divided, FOCUS_IN, Mark, Page, pageWidth, RIPPLE, ROW, SectionTitle, Trouble, wide, type Back } from "./ui";
 
@@ -166,9 +166,7 @@ export function ActivityPage(props: {
     const [path, query] = item.href.split("?");
     const params = new URLSearchParams(query);
     if (path === "/chat") return props.onOpenChat(params.get("job"));
-    const team = me()?.orgId;
-    if (team) params.set("org", team);
-    openLink(`${path}?${params}`);
+    openLink(webPage(item.href));
   }
 
   const place = ({ source, room }: WaitingItem) => {
@@ -204,22 +202,23 @@ export function ActivityPage(props: {
     );
   };
 
-  const unfinished = (item: WaitingItem) => {
-    const service = () => serviceOf(item);
+  /** Takes a function, or each reading of the page would make the buttons again, also one that is being pressed. */
+  const unfinished = (item: () => WaitingItem) => {
+    const service = () => serviceOf(item());
     const expired = () => lost(service());
-    const appLost = () => APP_LOST.includes(item.run?.reason ?? "");
+    const appLost = () => APP_LOST.includes(item().run?.reason ?? "");
     return (
       <>
-        <Plain label={t("activity.dismiss")} about={item.title} onPress={() => void activity.dismiss(item)} />
+        <Plain label={t("activity.dismiss")} about={item().title} onPress={() => void activity.dismiss(item())} />
         <If
           when={expired()}
           else={
-            <If when={appLost()} else={<Chip label={t(item.run?.status === "awaiting_continuation" ? "activity.answer" : "activity.open_task")} about={item.title} onPress={() => open(item)} />}>
-              <Chip label={t("connectors.reconnect")} about={item.title} onPress={props.onChatApps} />
+            <If when={appLost()} else={<Chip label={t(item().run?.status === "awaiting_continuation" ? "activity.answer" : "activity.open_task")} about={item().title} onPress={() => open(item())} />}>
+              <Chip label={t("connectors.reconnect")} about={item().title} onPress={props.onChatApps} />
             </If>
           }
         >
-          {(gone) => <Chip label={t("connectors.reconnect")} about={item.title} busy={connectors.busy() && connectors.open()?.service === gone().service} onPress={() => void mend(gone(), item)} />}
+          {(gone) => <Chip label={t("connectors.reconnect")} about={item().title} busy={connectors.busy() && connectors.open()?.service === gone().service} onPress={() => void mend(gone(), item())} />}
         </If>
       </>
     );
@@ -284,7 +283,7 @@ export function ActivityPage(props: {
                       class={divided(index())} icon={<If when={serviceOf(item())} else={sourceIcon(item())}>{(service) => <Logo bare service={service().service} size={22} url={service().iconUrl} name={service().displayName} />}</If>}
                       title={item().title} about={whyText(item())} trouble={troubleOf(item().id)} onOpen={() => open(item())}
                     >
-                      {unfinished(item())}
+                      {unfinished(item)}
                     </Item>
                   )}
                 </Each>

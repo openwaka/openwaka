@@ -151,8 +151,8 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
 
   /** What a list offers too, besides deleting, which this page knows more about. */
   const keeping = () => live() ? jobChoices(live()!, props.acts).filter(({ danger }) => !danger) : [];
-  /** On a phone a new time also turns a paused task on again, and the button says so. */
-  const resumes = () => !dense() && task()?.status === "paused";
+  /** A new time also turns a paused task on again, and the button says so. */
+  const resumes = () => task()?.status === "paused";
 
   async function save(body: Record<string, unknown>) {
     const now = live();

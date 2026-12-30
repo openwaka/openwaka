@@ -238,7 +238,7 @@ export function MembersPage(props: { back?: Back | null; people: People; invitin
 type Way = "slack" | "email" | "link";
 
 /** Invites from Slack, by email or with a link. Everyone in Slack is chosen at first, and the admin can leave people out. */
-export function InviteDialog(props: { open: boolean; people: People; onClose: () => void; onSent: () => void }) {
+function InviteDialog(props: { open: boolean; people: People; onClose: () => void; onSent: () => void }) {
   const { people } = props;
   /** Null until the admin chooses: Slack, where the team has it. */
   const picked = signal<Way | null>(null);

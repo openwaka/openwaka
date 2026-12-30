@@ -175,12 +175,6 @@ test("leads from the ideas for a new chat to all skills", async () => {
   expect(selected(app, "id:nav-skills")).toBe(true);
 });
 
-test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {
-  const asked: string[] = [];
-  const app = await start({ [`GET ${ORG}/activity`]: ({ url }) => { asked.push(url); return { status: 404 }; }, [`GET ${ORG}/goals`]: ({ url }) => { asked.push(url); return { status: 404 }; } });
-  await app.waitFor("id:nav-apps");
-  await app.wait(300);
-  expect([app.count("id:nav-activity"), app.count("id:nav-goals"), asked]).toEqual([0, 0, []]);
 test("cuts names that have no room, and keeps them within the buttons that open their menus", async () => {
   const LONG = "Compare our blanket prices with Fernhill and Loomworks before the spring sale";
   const TEAM = "Green Foods and Household Goods International Holdings", ANN = "Ann-Katharina Wilhelmina Leeuwenhoek-Schmidt";
@@ -198,6 +192,12 @@ test("cuts names that have no room, and keeps them within the buttons that open 
   expect(bar.x + bar.width).toBeLessThanOrEqual(begin.x);
 });
 
+test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {
+  const asked: string[] = [];
+  const app = await start({ [`GET ${ORG}/activity`]: ({ url }) => { asked.push(url); return { status: 404 }; }, [`GET ${ORG}/goals`]: ({ url }) => { asked.push(url); return { status: 404 }; } });
+  await app.waitFor("id:nav-apps");
+  await app.wait(300);
+  expect([app.count("id:nav-activity"), app.count("id:nav-goals"), asked]).toEqual([0, 0, []]);
 });
 
 test("lists the member's conversations in the server's order, and what teammates share under them", async () => {
@@ -417,6 +417,26 @@ test("shows an admin how far the team has come, with the credits that the server
   await app.press("role:button[Hide setup guide]");
   await app.waitFor("id:setup-meter", { state: "gone" });
   expect(app.storage()["setup-meter:org"]).toBe("closed");
+});
+
+test("puts a note where the setup stands and nothing else moves, and cuts a long name so that all of it can be read", async () => {
+  const LONG = "Compare our blanket prices with Fernhill and Loomworks";
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [job("plan", LONG, { conversation: true }), job("stock", "Stock check")], team: [] } satisfies JobList },
+    [`GET ${ORG}/setup`]: { body: { tools: true, teammates: false, apps: ["slack"], linked: [], rewards: [] } satisfies SetupState },
+    [`PATCH ${ORG}/jobs/*`]: ({ body, url }) => ({ body: { ...job(url.split("/").at(-1)!, LONG, { conversation: true }), archivedAt: (JSON.parse(body!) as { archived: boolean }).archived ? "2026-12-20T08:00:00Z" : null } }),
+  });
+  await app.waitFor("id:setup-meter");
+  const stands = () => ({ setup: app.shows("id:setup-meter"), list: app.layout("id:recent")!.height });
+  const before = stands();
+  await app.hover("id:job-plan");
+  await app.press(`role:button[More for “${LONG}”]`);
+  await app.press("role:menuitem[Archive]");
+  await app.waitFor("text:/^Archived “Compare our .+…”$/");
+  expect([before.setup, stands()]).toEqual([true, { ...before, setup: false }]);
+  await app.press("role:button[Undo]");
+  await app.waitUntil(() => stands().setup);
+  expect(stands()).toEqual(before);
 });
 
 test("keeps the sidebar's setup away from members, who can do none of its steps", async () => {

@@ -29,6 +29,7 @@ import { report } from "./confirm";
 import { createPictures } from "./files";
 import { jobChoices, JobMenu, type JobActions } from "./job-menu";
 import { stateText, type Jobs, type OpenJob } from "./jobs";
+import { noted } from "./notes";
 import { Choices } from "./page-parts";
 import type { Room } from "./room";
 import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
@@ -380,7 +381,7 @@ export function Sidebar(props: {
                 {recent()}
               </Scroll>
             </If>
-            <View class="pt-2.5">{/* A low window keeps its room for the conversations. */}<If when={windowSize().height >= LOW}><SetupMeter setup={setup} onPress={props.onSetup} /></If></View>
+            <View class={`pt-2.5 ${noted() ? "invisible" : ""}`}>{/* A note takes the place of the card, which keeps its room. A low window keeps its own for the conversations. */}<If when={windowSize().height >= LOW}><SetupMeter setup={setup} onPress={props.onSetup} /></If></View>
           </>
         }
       >

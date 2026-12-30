@@ -2,7 +2,7 @@ import { cleanup, colorScheme, computed, effect, keymap, mount, Notifications, p
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { setTranslator, ThemeScope, Toaster } from "nsh-ui";
+import { setTranslator } from "nsh-ui";
 
 import "./assets/fonts/Inter-Bold.woff2";
 import "./assets/fonts/Inter-Medium.woff2";
@@ -27,6 +27,7 @@ import { AskPage, JobPage } from "./src/job";
 import { RenamePanel, type JobActions } from "./src/job-menu";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
 import { MembersPage } from "./src/members";
+import { Notes } from "./src/notes";
 import { tell } from "./src/notify";
 import { OfferSheet } from "./src/page-parts";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
@@ -383,17 +384,6 @@ const WORDS: Record<string, () => string> = {
 const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", updates: "tasks", update: "tasks", admin: "apps", invite: "team" };
 const sideOf = (route: Route) => route.name === "job" ? route.job.id : PARENT[route.name] ?? route.name;
 const inSettings = (route: Route) => route.name === "invite" ? !route.begins : ["team", "account", "computer"].includes(route.name);
-
-/** How far the notes of a computer are from the foot of its window: over the member's name and the settings, where they cover the setup's card. */
-const NOTES = 54;
-/** What the app says in passing. On a computer it stands at the foot of the sidebar, where it covers nothing that the member reads or writes. */
-const Notes = () => (
-  <If when={platform.desktop} else={<Toaster offset={wide() ? { bottom: 104 } : {}} />}>
-    <ThemeScope tokens={{ "toast-placement": 3, "toast-fit": 0, "toast-width": `${sidebarWidth() - 24}px`, "toast-max-width": `${sidebarWidth() - 24}px`, "toast-padding-x": "12px" }}>
-      <Toaster offset={{ left: 12, bottom: NOTES }} timer={false} toastClass="min-h-16" titleClass="line-clamp-3" actionClass="bg-transparent px-1.5 text-link hover:bg-row-hover hover:text-link active:bg-muted active:text-link" />
-    </ThemeScope>
-  </If>
-);
 
 function App() {
   void restoreSession();

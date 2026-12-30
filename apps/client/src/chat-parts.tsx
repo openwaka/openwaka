@@ -3,7 +3,7 @@ import { TextView, type TextViewProps } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, Kbd, Shimmer, Skeleton, toast, Tooltip } from "nsh-ui";
+import { Button, Kbd, Shimmer, Skeleton, Tooltip } from "nsh-ui";
 
 import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { webReplyPrefix } from "../../../packages/protocol/src/web-chat";
@@ -12,6 +12,7 @@ import arrowUpRight from "../assets/arrow-up-right.svg";
 import type { ChatMessage } from "./chat";
 import type { Copied } from "./copying";
 import { timeText } from "./jobs";
+import { note } from "./notes";
 import { HoldMenu } from "./page-parts";
 import { language } from "./session";
 import { dense, divided, Icon, Mark, type IconName } from "./ui";
@@ -178,7 +179,7 @@ export const Working = (props: { text: string }) => (
 async function copy(what: string | Copied) {
   Haptics.impact("light");
   const failed = await (typeof what === "string" ? Clipboard.writeText(what) : Clipboard.write(what)).catch(() => "failed") === "failed";
-  if (failed) void toast(t("chat.copy_failed"), { id: "copy", kind: "error" });
+  if (failed) void note(t("chat.copy_failed"), { id: "copy", kind: "error" });
   else Haptics.notification("success");
   return !failed;
 }

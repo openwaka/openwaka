@@ -35,7 +35,7 @@ Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten
 
 Waka fragt ggf. nach fehlenden Angaben wie der Projekt-ID. Fehlt eine Berechtigung, schickt Waka einen Link, um sich damit erneut anzumelden, oder nennt die zuständige Person. Fehlt sie danach noch, aktiviert ein Admin sie für die Anmelde-App des Teams beim Dienst unter Integrationen. Fügen Sie das Konto danach neu hinzu.
 
-Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben oder ein von dir verwaltetes Teamkonto übernehmen. Admins können auch die externe Nutzung im Chat erlauben. Prüfe vorher, wer Zugriff bekommt. Diese Personen sehen, was du siehst, zum Beispiel in [SharePoint](sharepoint.md).
+Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben oder ein von dir verwaltetes Teamkonto übernehmen. Admins können auch die externe Nutzung im Chat erlauben. Prüfe vorher, wer Zugriff bekommt. Über Waka sehen diese Personen alles in dem Konto: in einem Postfach auch Anmeldecodes und E-Mails zum Zurücksetzen von Passwörtern, in [SharePoint](sharepoint.md) alle Websites, die du öffnen kannst.
 
 ## Grenzen
 

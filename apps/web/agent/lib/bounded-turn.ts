@@ -65,6 +65,8 @@ export async function runBoundedTurn(input: BoundedTurn): Promise<BoundedTurnRes
     await generateText({
       model: typeof selection === "string" ? selection : selection.model,
       instructions: input.instructions, prompt: input.prompt, tools,
+      // Each step sends everything the turn has read so far. Without this, the team pays full price for it every time.
+      providerOptions: { gateway: { caching: "auto", sessionId: turnId } },
       maxOutputTokens: 4_000, maxRetries: 1, abortSignal: AbortSignal.timeout(input.timeoutMs),
       stopWhen: [isStepCount(maxSteps), hasToolCall(...input.finalTools), () => stopped !== null || spentUsd >= maxCostUsd],
       async onStepEnd({ stepNumber, usage, providerMetadata }) {

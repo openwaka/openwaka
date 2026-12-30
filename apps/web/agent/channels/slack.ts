@@ -163,6 +163,7 @@ import {
   recordSlackThreadInteraction,
   recordWakaSlackEcho,
   releaseExternalSlackFollow,
+  restartSlackSaving,
   slackFormCompleted,
   slackThreadActivity,
   unmuteSlackThread,
@@ -2262,8 +2263,11 @@ const routes = slack.routes.map((route) => {
             args.waitUntil(observeSlackMessage(connection, payload.event)
               .catch(() => console.warn("Slack message check unavailable")));
           }
-          await recordSlackInboundEvent(connection, payload)
-            .catch((err) => console.warn("Could not cache inbound Slack event", err));
+          await recordSlackInboundEvent(connection, payload).catch(async (err) => {
+            console.warn("Could not cache inbound Slack event", err);
+            const channel = payload.event?.channel;
+            if (typeof channel === "string") await restartSlackSaving(connection.id, channel).catch(() => {});
+          });
           await recordWakaSlackEcho(connection, payload)
             .catch((err) => console.warn("Could not record Waka's Slack post", err));
           timing.step("cache_ms");
@@ -2275,6 +2279,7 @@ const routes = slack.routes.map((route) => {
             const inviter = typeof payload.event.inviter === "string" && payload.event.inviter ? payload.event.inviter : undefined;
             args.waitUntil((async () => {
               await clearSlackChannelCache(connection.id, channel).catch(() => {});
+              await restartSlackSaving(connection.id, channel).catch(() => {});
               await rememberSlackInviter(connection.id, channel, inviter).catch(() => console.warn("Could not remember Slack inviter"));
               const policy = await resolveSlackChannelPolicy(connection.organizationId, connection.slackTeamId, channel);
               if (policy.enabled && !policy.workspaceAllowExternal &&

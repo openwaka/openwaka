@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { appEventExamples } from "@/lib/app-event-examples";
 import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
+import { accountContentNotice } from "@/lib/mailbox-services";
 import { ConnectorAccessForm, SharedWithYou } from "./connector-access";
 import { AccountSections, disconnectAccountConfirmKey, WatchSuggestions } from "./connector-accounts";
 import { authMarks, type AccountRow } from "./connector-shared";
@@ -174,6 +175,19 @@ describe("account access", () => {
       }
     }
     assert.match(DICTIONARY.en.connectorAccessTeamConfirm, /^Everyone on the team can use this account\. You and team admins can manage it or change access anytime\./);
+  });
+
+  it("says before sharing that teammates can see everything, and names codes and password resets only for a mailbox", () => {
+    const { connectorAccessSeesAll: all, connectorAccessSeesAllMail: mail } = DICTIONARY.en;
+    const render = (service: string, account: AccountRow) => renderToStaticMarkup(
+      <LocaleProvider initialLocale="en"><ConnectorAccessForm organizationId="org" service={service} account={account} onSaved={() => {}} /></LocaleProvider>,
+    );
+    const chosen: AccountRow = { ...mine, accessScope: "shared", sharedWith: [maya] };
+    assert.ok(render("linear", chosen).includes(all));
+    assert.ok(render("gmail", chosen).includes(mail));
+    for (const service of ["linear", "gmail"]) for (const text of [all, mail]) assert.ok(!render(service, mine).includes(text), "a private account shows neither");
+    for (const service of ["gmail", "outlook", "zoho_mail", "generic_imap", "agent_mail", "porteden"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAllMail", service);
+    for (const service of ["linear", "googledrive", "mailchimp", "outlook_calendar"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAll", service);
   });
 
   it("tells a teammate whose account it is and offers only to remove it", () => {

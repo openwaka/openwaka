@@ -19,10 +19,12 @@ export const modelEnv = { WAKA_BILLING: "0", WAKA_MODEL: "anthropic/claude-sonne
 /** The gateway's model endpoint, which plays back the steps and records what it was asked. */
 export function scriptedModel() {
   const steps: Step[] = [];
-  const prompts: { instructions: string; prompt: string; tools: string[] }[] = [];
+  const prompts: { instructions: string; prompt: string; tools: string[]; gateway?: { caching?: string; sessionId?: string } }[] = [];
   async function reply(input: string | URL | Request, init?: RequestInit) {
-    const body = await new Request(input, init).json() as { prompt: { role: string; content: unknown }[]; tools?: { name: string }[] };
-    prompts.push({ instructions: JSON.stringify(body.prompt.filter(item => item.role === "system")), prompt: JSON.stringify(body.prompt), tools: (body.tools ?? []).map(item => item.name) });
+    const body = await new Request(input, init).json() as {
+      prompt: { role: string; content: unknown }[]; tools?: { name: string }[]; providerOptions?: { gateway?: { caching?: string; sessionId?: string } };
+    };
+    prompts.push({ instructions: JSON.stringify(body.prompt.filter(item => item.role === "system")), prompt: JSON.stringify(body.prompt), tools: (body.tools ?? []).map(item => item.name), gateway: body.providerOptions?.gateway });
     const step = steps.shift();
     if (!step || step instanceof Error) return Response.json({ error: { message: "scripted failure", type: "invalid_request_error" } }, { status: 400 });
     return Response.json({

@@ -52,6 +52,9 @@ test("a run reads only what the whole team can see and offers no other tool", as
   const run = await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
   assert.deepEqual([run.outcome, run.delivered], ["silent", []]);
   assert.deepEqual(team.prompts[0]!.tools.sort(), ["check_domain", "list_channels", "list_team_docs", "list_team_tasks", "message_admin", "no_action", "post_to_channel", "read_channel", "read_team_doc", "web_fetch", "web_search"]);
+  // Every step reads the earlier ones from the prompt cache, at the provider that wrote it.
+  assert.ok(team.prompts.length > 1 && team.prompts[0]!.gateway?.sessionId);
+  assert.ok(team.prompts.every(({ gateway }) => gateway?.caching === "auto" && gateway.sessionId === team.prompts[0]!.gateway!.sessionId));
   const seen = team.prompts[1]!.prompt;
   for (const expected of ["Weekly numbers", "Launch plan", "The launch is on 4 March.", "TEXT-room"]) assert.ok(seen.includes(expected), expected);
   for (const hidden of ["SECRET-TASK", "SECRET-GOAL", "TEXT-private", "TEXT-guest", "TEXT-connect", "TEXT-group"]) assert.ok(!seen.includes(hidden), hidden);
@@ -358,6 +361,7 @@ test("a check with nothing to read ends before the model call, and only then", a
     return { outcome, lastRunAt: saved!.lastRunAt, planned: !!saved!.nextEligibleAt && saved!.nextEligibleAt > new Date() };
   };
   // Waka is still in the private, shared and guest channels, which no routine reads.
+  const joined = new Map(slack.channels);
   leaveOpenChannels(slack);
   for (const kind of ["heartbeat", "workflow_discovery"] as const) {
     assert.deepEqual(await run(kind), { outcome: "nothing_to_read", lastRunAt: null, planned: true });
@@ -365,6 +369,11 @@ test("a check with nothing to read ends before the model call, and only then", a
     assert.deepEqual([properties.routine, properties.outcome, properties.app, properties.cost_micros], [kind, "nothing_to_read", "slack", undefined]);
   }
   assert.equal(team.prompts.length, 0);
+
+  for (const [id, room] of joined) slack.channels.set(id, room);
+  team.steps.push(quiet);
+  assert.equal((await run("workflow_discovery")).outcome, "silent", "the check after Waka joins a channel runs as usual");
+  leaveOpenChannels(slack);
 
   const task = (visibility: string) => db.insert(tables.reminder).values({ organizationId: orgId, createdByUserId: team.adminId, title: "Weekly numbers",
     instruction: "Send them.", kind: "once", localStart: new Date("2027-01-01T10:00:00Z"), timeZone: "UTC", visibility });

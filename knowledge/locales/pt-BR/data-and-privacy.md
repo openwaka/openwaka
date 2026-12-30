@@ -39,7 +39,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - Sair pelo Perfil ou ser removido por admin em Membros desfaz esses três vínculos na equipe.
 - Para excluir a equipe, um admin escolhe Excluir equipe em Equipe, digita o nome e verifica. Isso desinstala o Slack e remove contas só do Slack exclusivas da equipe.
 - Em Perfil, escolha Excluir conta, confira e verifique. Equipes mantidas apagam seus chats privados, arquivos, memória, automações, conexões, revisões pendentes do Slack e rascunhos de Docs intactos. Docs compartilhados, habilidades e conversas em grupo ficam com autoria anônima. Equipes sem outro membro com console são excluídas.
-- Exclusão imediata e definitiva. Verificação por código de 6 dígitos por e-mail (exceto contas só do WhatsApp), senha cadastrada sem e-mail ou login nos últimos 15 minutos (para contas digite também DELETE).
+- A conta ou equipe é excluída imediatamente e de forma definitiva. Se arquivos ou memórias não puderem ser apagados na hora, a Waka tenta novamente em segundo plano. Verificação por código de 6 dígitos por e-mail (exceto contas só do WhatsApp), senha cadastrada sem e-mail ou login nos últimos 15 minutos (para contas digite também DELETE).
 
 ## Limites
 

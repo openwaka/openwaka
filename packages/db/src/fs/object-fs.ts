@@ -55,6 +55,11 @@ export function fileScopePrefix(scope: FileScope): string {
   return `${scope.organizationId}/${fileScopeKey(scope)}/`;
 }
 
+/** Immutable copies outside both sandbox mounts, addressed by the conversation's database ID. */
+export function conversationFilePrefix(orgId: string, chatId: string): string {
+  return `${orgId}/chat-files/${chatId}/`;
+}
+
 /**
  * The files of one scope, stored in an object store under their own paths.
  *

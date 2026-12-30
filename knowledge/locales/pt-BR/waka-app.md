@@ -32,7 +32,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 
 - A Waka só retoma as suas próprias conversas individuais usadas nos últimos 30 dias em apps vinculados, nunca grupos nem canais. Escreva lá uma vez depois que a equipe tiver acesso à prévia, para a Waka encontrar a conversa. Os outros apps não leem o chat na web nem uns aos outros. Aprovações dadas lá não valem aqui.
 - Pedidos de grupos e canais não aparecem no app. A pergunta de uma automação que chegou ao limite de tempo em outro app de chat também não. Responda onde eles chegaram. Se a sua última mensagem para a Waka no WhatsApp tem mais de 23 horas, responda por lá também.
-- Excluir uma tarefa sua faz com que ela pare e apaga a sua conversa sobre ela. Da tarefa de um colega, você só pode excluir a sua própria conversa. Um administrador sem essa conversa pode excluir a tarefa em si.
+- Excluir uma tarefa sua faz com que ela pare e apaga a sua conversa sobre ela. Da tarefa de um colega, você só pode excluir a sua própria conversa. Um administrador sem essa conversa pode excluir a tarefa em si. A Waka também apaga o que as tarefas lembram nessa conversa. Se não puder apagar na hora, tenta novamente em segundo plano.
 - Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
 - A Waka não guarda a sua gravação. Transformá-la em texto gasta uma pequena quantidade de [créditos](credits-and-billing.md).
 - Celulares Android não recebem notificações. O iPhone só recebe se a sua Waka estiver configurada para isso; caso contrário, o app não pergunta. O texto delas passa pela Apple e pode aparecer na tela bloqueada. A Waka continua escrevendo para você nos seus apps de mensagens.

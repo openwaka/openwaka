@@ -746,6 +746,59 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     await tools.aisa_run.execute(midAbortInput, imageCtx as never);
     assert.equal(saving, true);
     assert.equal(await readCreditBalance(orgId), BigInt(197_000));
+
+    // Only the conversation write may be retried. The upstream batch and team charge must each happen once.
+    for (const scenario of ["transient", "lost commit response", "persistent", "stopped"]) {
+      await t.test(`conversation budget write failure: ${scenario}`, async (child) => {
+        const callId = randomUUID();
+        const controller = new AbortController();
+        const before = await readConversation(convKey);
+        const balance = await readCreditBalance(orgId);
+        const persistent = scenario === "persistent" || scenario === "stopped";
+        const transaction = db.transaction.bind(db);
+        warns.length = fetchCalls = 0;
+        batchHandler = async () => {
+          if (scenario === "stopped") controller.abort();
+          child.mock.method(db, "transaction", async (...args: Parameters<typeof transaction>) => {
+            if (scenario === "lost commit response") await transaction(...args);
+            throw new Error("budget write failed");
+          }, { times: persistent ? 2 : 1 });
+          return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results: [
+            { call_id: "c1", successful: true, customer_cost_micros_usd: 8_000, data: { answer: 42 } },
+            { call_id: "c2", successful: false, customer_cost_micros_usd: 2_000, error: { type: "upstream" } },
+            { call_id: "c3", successful: true, customer_cost_micros_usd: 0, data: {} },
+          ] } } }, { headers: { "x-request-id": "paid-request" } });
+        };
+        const output = await runAisa(midAbortInput, callId, controller.signal);
+        assert.equal(fetchCalls, 1);
+        assert.equal(output.billedMicros, 10_000);
+        assert.partialDeepStrictEqual(output, { calls: [{ data: { answer: 42 } }] });
+        const after = await readConversation(convKey);
+        assert.equal(after.reserved, before.reserved + (persistent ? 37_000 : 0));
+        assert.equal(after.spent, before.spent + (persistent ? 0 : 10_000));
+        assert.equal(warns.length, persistent ? 1 : 0);
+        if (persistent) {
+          const log = JSON.parse(warns[0]!);
+          assert.equal(log.event, "waka.billing.aisa_unreconciled");
+          assert.equal(log.reason, "conversation_budget");
+          assert.equal(log.callId, callId);
+          assert.equal(log.reportedMicros, 10_000);
+          assert.equal(log.upstreamRequestId, "paid-request");
+          assert.ok(!warns[0]!.includes(sessionId));
+        }
+        const stopped = controller.signal.aborted;
+        assert.equal(await readCreditBalance(orgId), stopped ? balance - BigInt(10_000) : balance);
+        const event = { type: "call.settled", data: { callId, outcome: stopped ? "interrupted" : "completed", output } } as const;
+        const view = foldEvents(emptySessionView(), [
+          { type: "call.requested", data: { callId, capability: { kind: "tool", name: "aisa_run" }, owner: { turnId } } },
+          event,
+        ].map((item, line) => ({ ...item, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
+        const ctx = { session: { id: sessionId, auth }, view, cancel: () => {} } as unknown as HookContext;
+        await credits.events["call.settled"]!(event, ctx);
+        await credits.events["call.settled"]!(event, ctx);
+        assert.equal(await readCreditBalance(orgId), balance - BigInt(10_000));
+      });
+    }
   });
 });
 

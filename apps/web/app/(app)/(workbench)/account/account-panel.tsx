@@ -427,7 +427,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
             ) : null}
           </SettingRow>
           {summaryVisible ? (
-            <div id="task-summaries">
+            <div id="task-summaries" className="scroll-mt-16 md:scroll-mt-0">
               <SwitchRow
                 label={t("accountTaskSummary")}
                 hint={t("accountTaskSummaryHint", { limit: HIGH_SPEND_CREDITS.toLocaleString(locale) })}

@@ -1,7 +1,7 @@
 import { db, tables } from "@waka/db";
 import { applySetCookies } from "better-auth/cookies";
 import { isAPIError } from "better-auth/api";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
 import { isOrgAdminRole } from "../api/org-role";
 import type { Locale } from "../locale";
@@ -29,6 +29,15 @@ export async function findInstallerAccount(email: string): Promise<{ id: string 
 export async function isTeamAdmin(userId: string, organizationId: string): Promise<boolean> {
   const member = await db.query.member.findFirst({ where: { organizationId, userId }, columns: { role: true } });
   return isOrgAdminRole(member?.role);
+}
+
+/** Whether this account has no team while a different account, with the address Slack confirmed, has one. */
+export async function hasTeamElsewhere(userId: string, email: string): Promise<boolean> {
+  const { member, user } = tables;
+  if (await db.query.member.findFirst({ where: { userId }, columns: { id: true } })) return false;
+  const [other] = await db.select({ id: member.id }).from(member).innerJoin(user, eq(user.id, member.userId))
+    .where(and(sql`lower(${user.email}) = ${email}`, ne(user.id, userId))).limit(1);
+  return Boolean(other);
 }
 
 /** The one team this account administers that has no Slack workspace yet. With several, the installer did not say which, so none. */

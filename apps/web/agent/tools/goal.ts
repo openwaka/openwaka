@@ -8,7 +8,7 @@ import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { creditsToMicros } from "../../lib/billing-model";
 import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
-import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
+import { goalAccountsNotice, goalCap, goalCapNote, goalCardCopy, goalSharedNotice } from "@waka/protocol/goal-plan";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
@@ -16,10 +16,11 @@ import { askInTeams, channelNotice, goalAccounts, goalActor, goalCardLocale, goa
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
+import { chargeAnchorId } from "../lib/turn-credits";
 import { webGoalRoom } from "../lib/web-conversation";
 
 const text = z.string().trim().min(1);
-const capCredits = z.number().int().positive().describe("Total for all checks. One check often costs 300 credits or more, because it rereads this conversation. Suggest enough for the checks you plan, and say so when the person’s number covers only a few.");
+const capCredits = z.number().int().positive().describe("Total for the work right after approval, which always finishes, and for all checks. One check often costs 300 credits or more, because it rereads this conversation. Suggest enough for the checks you plan, and say so when the person’s number covers only a few.");
 const title = text.max(120);
 const doneWhen = text.max(1000).describe("Include any deadline.");
 const step = text.max(180);
@@ -125,6 +126,8 @@ async function review(actor: GoalActor, raw: unknown) {
   const lines = [input.action === "start" ? start : change, input.action === "start" ? input.title : existing!.title,
     billingEnabled() ? cap + " · " + input.capCredits : off];
   if (input.action === "start") {
+    // The web card works this out from the number in its field.
+    if (billingEnabled() && (actor.app === "slack" || actor.postTo)) lines.push(goalCapNote(locale, input.capCredits, !inMainChat(actor)));
     const [own, others] = goalAccountsNotice[locale];
     lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
       actor.app === "slack" ? notice : input.visibility === "org" || goalRoom(actor.postTo) ? others : own, ...await channelNotice(actor, locale));
@@ -226,6 +229,8 @@ export const goal = defineTool({
         const row = await startGoal(place, {
           title: input.title, instruction: input.doneWhen, plan: input.plan, capMicros, visibility: input.visibility,
           transferGrants: main ? grants : undefined,
+          // Started elsewhere, the first check does all the work.
+          turn: main ? undefined : chargeAnchorId(ctx.session.auth, ctx.session.id, ctx.session.turn.id) ?? undefined,
         });
         if (main) return { ...await goalView(row), path: goalPath(actor, row.id) };
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));

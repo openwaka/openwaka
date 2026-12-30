@@ -21,14 +21,20 @@ signin.signed_out_about:
 signin.title:
   en: "Give your whole team Waka"
   zh: "让整个团队用上 Waka"
-  pt-BR: "Leve a Waka para toda a equipe"
+  pt-BR: "Waka para toda a equipe"
   de: "Waka für Ihr ganzes Team"
 
-signin.sample:
-  en: "What Waka posts in #%{channel}"
-  zh: "Waka 在 #%{channel} 里发的内容"
-  pt-BR: "O que a Waka publica em #%{channel}"
-  de: "Was Waka in #%{channel} postet"
+signin.examples:
+  en: "What Waka does in other teams"
+  zh: "Waka 在其他团队里做的事"
+  pt-BR: "O que a Waka faz em outras equipes"
+  de: "Was Waka in anderen Teams macht"
+
+signin.apple:
+  en: "Continue with Apple"
+  zh: "通过 Apple 继续"
+  pt-BR: "Continuar com a Apple"
+  de: "Mit Apple fortfahren"
 
 signin.with:
   en: "Continue with %{name}"
@@ -120,6 +126,12 @@ offline.about:
   pt-BR: "A Waka se reconecta sozinha quando a internet voltar."
   de: "Waka verbindet sich von selbst, sobald Sie wieder online sind."
 
+sample.sales_kind:
+  en: "A web shop"
+  zh: "一家网店"
+  pt-BR: "Uma loja virtual"
+  de: "Ein Onlineshop"
+
 sample.sales_channel:
   en: "daily-numbers"
   zh: "每日数据"
@@ -150,6 +162,12 @@ sample.sales_says:
   pt-BR: "Já estou repondo"
   de: "Ich bestelle nach"
 
+sample.ads_kind:
+  en: "An agency"
+  zh: "一家代理公司"
+  pt-BR: "Uma agência"
+  de: "Eine Agentur"
+
 sample.ads_channel:
   en: "client-ads"
   zh: "客户广告"
@@ -160,13 +178,13 @@ sample.ads_title:
   en: "Harbor Dental is 18% over"
   zh: "Harbor Dental 超支 18%"
   pt-BR: "Harbor Dental está 18% acima"
-  de: "Harbor Dental liegt 18 % drüber"
+  de: "Harbor Dental: 18 % drüber"
 
 sample.ads_text:
   en: "The other 5 clients are on budget"
   zh: "另外 5 个客户都在预算内"
-  pt-BR: "Os outros 5 clientes estão no orçamento"
-  de: "Die anderen 5 Kunden sind im Budget"
+  pt-BR: "Os outros 5 estão no orçamento"
+  de: "Die anderen 5 sind im Budget"
 
 sample.ads_who:
   en: "Priya"
@@ -177,8 +195,14 @@ sample.ads_who:
 sample.ads_says:
   en: "Cutting Harbor's budget"
   zh: "我把 Harbor 的预算降下来"
-  pt-BR: "Vou reduzir a verba da Harbor"
+  pt-BR: "Reduzo a verba da Harbor"
   de: "Ich kürze das Budget"
+
+sample.signups_kind:
+  en: "A software company"
+  zh: "一家软件公司"
+  pt-BR: "Uma empresa de software"
+  de: "Eine Softwarefirma"
 
 sample.signups_channel:
   en: "growth"
@@ -195,7 +219,7 @@ sample.signups_title:
 sample.signups_text:
   en: "Payment errors doubled overnight"
   zh: "付款报错一夜翻倍"
-  pt-BR: "Erros de pagamento dobraram à noite"
+  pt-BR: "Erros de pagamento dobraram"
   de: "Doppelt so viele Zahlungsfehler"
 
 sample.signups_who:
@@ -207,7 +231,7 @@ sample.signups_who:
 sample.signups_says:
   en: "On it, fix ships at noon"
   zh: "在修了，中午上线"
-  pt-BR: "Já vi, a correção sai ao meio-dia"
+  pt-BR: "A correção sai ao meio-dia"
   de: "Bin dran, Fix kommt mittags"
 
 team.create:

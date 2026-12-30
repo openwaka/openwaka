@@ -18,9 +18,9 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 
 ## Como usar
 
-1. Abra o app e escolha como entrar. O navegador abre. Confirme ali que foi você que abriu o app, e você volta para ele. Se nada acontecer, digite no app os seis números que o navegador mostra.
+1. Abra o app e escolha como entrar. O navegador abre. Confirme ali que foi você que abriu o app, e você volta para ele. Para entrar de outro jeito, escolha ali **Voltar ao app Waka**. Se nada acontecer, digite no app os seis números que o navegador mostra.
 2. A página inicial mostra **Falar com a Waka**, que é o seu próprio chat, e depois **Minhas tarefas** e **Tarefas da equipe**. Um cadeado marca a tarefa que só você vê. Uma tarefa concluída mostra o começo da última resposta da Waka. Enquanto faltar uma ferramenta ou alguém para convidar, um cartão ali diz o que falta e quantos créditos grátis a primeira pessoa a entrar traz. Você pode fechá-lo.
-3. Escolha **Nova tarefa** e diga o que precisa. Abra uma tarefa para ler os resultados, mudar o horário, pausar ou excluir. Resultados enviados para o Slack, o Teams ou uma conversa privada em outro app são lidos lá. Se o último resultado não chegou, a página diz o motivo, e um resultado salvo pode ser enviado novamente por ela.
+3. Diga o que precisa no campo na parte de baixo da página inicial, ou toque em **+** para ver outras formas de começar. Abra uma tarefa para ler os resultados, inclusive os anteriores, mudar o horário, pausar ou excluir. Resultados enviados para o Slack, o Teams ou uma conversa privada em outro app são lidos lá. Se o último resultado não chegou, a página diz o motivo, e um resultado salvo pode ser enviado novamente por ela.
 4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Uma etapa sobre a qual [uma automação pergunta](automation-approvals.md) lá também aparece na página da tarefa. Depois da sua resposta, a Waka continua naquele app.
 5. Toque no microfone e fale por até dois minutos. O texto aparece na caixa de mensagem para você conferir antes de enviar. O clipe adiciona fotos e arquivos.
 6. Depois de uma resposta, a caixa de mensagem vazia pode sugerir, em cinza, a sua próxima mensagem. Pressione Tab no computador, ou toque na seta no celular ou tablet, para colocá-la na caixa. Você pode mudá-la antes de enviar. Esc, ou qualquer texto ou arquivo seu, remove a sugestão. Depois de concluir uma tarefa no seu chat ou em uma das suas tarefas, a Waka também pode mostrar até 3 botões de próximos passos abaixo da resposta para continuar ou salvar uma automação recorrente (o botão mostra o horário e o destino; dados pagos pedem confirmação de custo; os botões ficam 7 dias mesmo ao reabrir o app e somem quando você envia uma nova mensagem). Ambos gastam uma pequena quantidade de [créditos](credits-and-billing.md). Admins podem desativá-los no console web, na aba "Configurações" de "Membros".
@@ -36,9 +36,10 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 - Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
 - A Waka não guarda a sua gravação. Transformá-la em texto gasta uma pequena quantidade de [créditos](credits-and-billing.md).
 - Celulares Android não recebem notificações. O iPhone só recebe se a sua Waka estiver configurada para isso; caso contrário, o app não pergunta. O texto delas passa pela Apple e pode aparecer na tela bloqueada. A Waka continua escrevendo para você nos seus apps de mensagens.
+- O console web não tem uma lista de todas as suas tarefas. As que se repetem ficam na página **Automações**. Lá, a conversa de uma tarefa abre a partir de um e-mail de resultado, de um cartão em Atividade ou dos detalhes de uma execução.
 - Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web.
 
 ## Equívocos comuns
 
-- "O app é outra Waka." Não. Ele mostra o mesmo chat, as mesmas tarefas e a mesma equipe da web.
+- "O app é outra Waka." Não. O seu chat, as conversas das suas tarefas e a sua equipe são os mesmos da web.
 - "Meus colegas podem ler o meu chat no app." Não. Eles só veem as tarefas que toda a equipe compartilha.

@@ -114,8 +114,8 @@ The [native client](../apps/client) draws its own screens in [Native Shell](http
 | `TeamsConnection` | One Microsoft tenant per team and one team per tenant. The installation ID changes on reconnect. The installer reference clears on user deletion, and team deletion cascades. Bot ID and service URL remain empty until verified activity is available. `allowExternalConnections` (off by default) opens connections marked for external channels in [external rooms](channels.md#external-teams-text-preview). |
 | `TeamsAccessEntry` | A person [allowed or blocked](channels.md#internal-teams-message-adapter) in Teams for one installation, by lower-case email. Deleted with the installation. |
 | `TeamsRoom` | A Teams channel or group chat Waka was added to or used in. A channel has its team's ID and an optional default model, a group chat has neither. Names are read live. Deleted when Waka leaves the team or chat, the channel is deleted or the installation is removed. |
-| `SlackConnection` | The team's internal Slack app installation, with unique Slack workspace and app IDs, encrypted credentials and the switch for [replies without an @mention](channels.md#chats) in all internal channels. |
-| `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), model and exceptions to the switch for replies without an @mention, scoped to the connected team and workspace. |
+| `SlackConnection` | The team's internal Slack app installation, with unique Slack workspace and app IDs, encrypted credentials and workspace-level external-channel settings. |
+| `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), model and opt-outs from default [replies without an @mention](channels.md#chats) in internal channels, scoped to the connected team and workspace. |
 | `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`, `imessage`) and destination. [Scheduled Slack destinations](scheduled-tasks.md#delivery) can be threads, DMs or top-level channels and use a member ID or, for team-owned external tasks, the installation ID as their thread root. |
 | `chat_participant` | A member added to one [shared web goal](security.md#shared-web-goals), who added them and when. Deleted with the conversation, the membership or the team. |
 | `Message` | Rows for scheduled-run segments (trigger and result) and per-turn charge rows carrying `costMicrosUsd`. Used by run history and usage views. Chat transcripts themselves live in `chat_state_*`. |
@@ -174,7 +174,7 @@ Team skills live under `/team/skills/`. A sandbox never sees another member's sp
 
 ## Auth and teams
 
-Sign-in uses Better Auth: email and password without a Resend key, email codes when a key is configured; Google, Slack and AIsa sign-in when configured. The organization plugin provides teams, members and invitations. Teams have two roles, admin and member. Members join by email invitation, a shared invite link, or [signing in with Slack](auth-and-teams.md#joining-a-team-by-signing-in-with-slack) from the team's connected workspace. Chat channels recognise people through bindings (WhatsApp, Telegram, iMessage) or a verified email (Slack). Details are in [auth-and-teams.md](auth-and-teams.md).
+Sign-in uses Better Auth: email and password without a Resend key, email codes when a key is configured; Google, Slack, Apple, Microsoft Teams and AIsa sign-in when configured. The organization plugin provides teams, members and invitations. Teams have two roles, admin and member. Members join by email invitation, a shared invite link, or [signing in with Slack](auth-and-teams.md#joining-a-team-by-signing-in-with-slack) from the team's connected workspace. Chat channels recognise people through bindings (WhatsApp, Telegram, iMessage) or a verified email (Slack). Details are in [auth-and-teams.md](auth-and-teams.md).
 
 ## Billing and credits
 

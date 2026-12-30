@@ -6,8 +6,8 @@ import { appEventExamples } from "@/lib/app-event-examples";
 import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
 import { ConnectorAccessForm, SharedWithYou } from "./connector-access";
-import { AccountSections, WatchSuggestions } from "./connector-accounts";
-import type { AccountRow } from "./connector-shared";
+import { AccountSections, disconnectAccountConfirmKey, WatchSuggestions } from "./connector-accounts";
+import { authMarks, type AccountRow } from "./connector-shared";
 
 const shared: AccountRow = {
   id: "support", label: "Support", scope: "team", accessScope: "team", status: "active", canManage: true,
@@ -80,6 +80,29 @@ describe("service accounts", () => {
     assert.match(html, /border-dashed/);
     assert.match(html, />No accounts connected yet</);
     assert.doesNotMatch(html, /<ul|>Team<|>Private</);
+  });
+
+  it("shows permanent-expiry and unavailable-disconnect copy only for unavailable services, not setup_required", () => {
+    const renderMode = (modes: ("setup_required" | "unavailable")[], locale: "en" | "zh" = "zh") => {
+      const connectable = authMarks({ modes }).length > 0;
+      return renderToStaticMarkup(
+        <LocaleProvider initialLocale={locale}>
+          <AccountSections service="slack" accounts={[mine]} externalPermissionsEnabled connectable={connectable} modes={modes} onReconnect={() => {}} />
+        </LocaleProvider>,
+      );
+    };
+
+    const setupRequiredHtml = renderMode(["setup_required"], "zh");
+    assert.doesNotMatch(setupRequiredHtml, /此连接已失效，无法重新登录/);
+    assert.doesNotMatch(setupRequiredHtml, /重新连接/);
+    assert.equal(disconnectAccountConfirmKey(["setup_required"]), "connectorDisconnectAccountConfirm");
+    assert.doesNotMatch(DICTIONARY.zh[disconnectAccountConfirmKey(["setup_required"])], /无法在外部工具页重新添加/);
+
+    const unavailableHtml = renderMode(["unavailable"], "zh");
+    assert.match(unavailableHtml, /此连接已失效，无法重新登录/);
+    assert.doesNotMatch(unavailableHtml, /重新连接/);
+    assert.equal(disconnectAccountConfirmKey(["unavailable"]), "connectorDisconnectAccountConfirmUnavailable");
+    assert.match(DICTIONARY.zh[disconnectAccountConfirmKey(["unavailable"])], /无法在外部工具页重新添加/);
   });
 });
 

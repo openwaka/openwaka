@@ -285,14 +285,20 @@ export function sendSpendNotification(organizationId: string, notification: Char
   if (process.env.VERCEL) waitUntil(sent);
 }
 
+/** The ID of the anchor that a turn's charges join. Null without a member. */
+export function chargeAnchorId(auth: MemberAuth, sessionId: string, turnId: string) {
+  const scope = memberScope(auth);
+  // For a scheduled run, link it to the occurrence's trigger without changing the deduplication key.
+  const trigger = auth.current?.attributes.scheduledTurnId;
+  return scope && (typeof trigger === "string" ? CHARGE_ROW_ID_PREFIX + trigger : turnChargeKey(scope.orgId, sessionId, turnId));
+}
+
 /** The id of a turn's charge anchor and the chat its charges belong to. */
 export async function turnChargeAnchor(auth: MemberAuth, sessionId: string, turnId: string) {
   const scope = memberScope(auth);
   if (!scope) return null;
   // Keep a separate content-free anchor so account deletion can retain the charge.
-  // For a scheduled run, link it to the occurrence's trigger without changing the deduplication key.
-  const trigger = auth.current?.attributes.scheduledTurnId;
-  const anchorId = typeof trigger === "string" ? CHARGE_ROW_ID_PREFIX + trigger : turnChargeKey(scope.orgId, sessionId, turnId);
+  const anchorId = chargeAnchorId(auth, sessionId, turnId)!;
   const existing = await db.query.message.findFirst({ where: { id: anchorId }, columns: { chatId: true } }).then((row) => row ?? null);
   const chatId = existing?.chatId ?? await chargeChatId(auth, scope);
   return { scope, anchorId, chatId };

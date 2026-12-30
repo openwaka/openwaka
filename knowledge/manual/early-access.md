@@ -17,13 +17,13 @@ Some hosted installations require an application before new people can create a 
 
 ## Availability and prerequisites
 
-You need an email you can verify. Only the applicant can use an approval. Forwarding the email gives nobody else access or credits. Joining an existing team by invitation or eligible automatic joining needs no application. Google, email, Slack and Microsoft sign-in do not bypass the requirement for creating a team.
+You need an email you can verify. Only the applicant can use an approval. Forwarding the email gives nobody else access or credits. Joining an existing team by invitation or eligible automatic joining needs no application. Google, email, Slack, Apple and Microsoft sign-in do not bypass the requirement for creating a team.
 
 ## How to use it
 
 1. Choose Apply for early access and complete both steps. Personal email addresses are allowed. Tell us about your company, role, chat apps, tools and first task. If another service you are signed in to offers the application, such as the AIsa console, you can apply there. It asks for a chat contact so reviewers can write to you.
 2. There is no promised review time. If approved, you receive an email in the language of your application. Open its link to celebrate. It changes nothing and masks your address until you sign in with it. Click or press any key to skip; press the ticket to replay. Reduced motion and repeat visits skip automatically.
-3. Choose Continue to receive a code at your application email, then enter it on the same card. Google, Slack and Teams work only with that verified address. Another account cannot use the approval.
+3. Choose Continue to receive a code at your application email, then enter it on the same card. Google, Slack, Apple and Teams work only with that verified address, so do not hide your email at Apple. Another account cannot use the approval.
 4. Before expiry, activation creates your first eligible team using your company name, then adds US$200 in shared credits. If you already belong to a team, choose whether to create another within the usual limits. Existing teams stay unchanged. Failed creation leaves the approval available for retry.
 5. Chat opens with Waka's free, one-time greeting in your application's language, your first task and a next step. It confirms credits only after they were added. Setup remains available from the menu. Where offered, Help and feedback in the menu and greeting opens the official Slack community.
 

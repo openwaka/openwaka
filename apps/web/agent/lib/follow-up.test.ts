@@ -159,6 +159,20 @@ test("in a direct chat personal recurring tasks save without approval; team task
   assert.equal(typeof invalid === "object" && invalid.type, "denied");
 });
 
+test("creating and editing a task distinguish asking on a run from skipping a step", async () => {
+  const { tools } = await chatTools(await member());
+  for (const tool of [tools.schedule_task, tools.update_scheduled_task]) {
+    const schema = z.toJSONSchema(tool.inputSchema as z.ZodType) as { properties: Record<string, { description?: string }> };
+    const guidance = schema.properties.actions.description ?? "";
+    assert.doesNotMatch(guidance, /unlisted steps that need approval are skipped/i);
+    assert.match(guidance, /leave it out of actions.*keep .*in the instruction/i);
+    assert.match(guidance, /creator's private chat.*integration_execute.*askFirst.*approval card/i);
+    assert.match(guidance, /channels, groups and iMessage.*skip/i);
+    assert.match(guidance, /never list forwarding, deleting or paying/i);
+    assert.match(guidance, /batches.*custom APIs.*MCP.*ad.*social/i);
+  }
+});
+
 test("schedule_task states its length limits up front and names the field that is too long", async () => {
   const { tools, request } = await chatTools(await member());
   const schema = z.toJSONSchema(tools.schedule_task.inputSchema as z.ZodType) as { properties: Record<string, { description?: string }> };

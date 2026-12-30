@@ -16,6 +16,7 @@ export async function register() {
   validateBillingSettings();
   validateConnectorOAuthApps();
   validateModelEndpoint();
+  if (process.env.NEXT_RUNTIME === "nodejs") (await import("./lib/auth/apple")).validateAppleSignIn();
   if (!webTelemetryEnabled(process.env)) return;
   const { registerOTel } = await import("@vercel/otel");
   registerOTel({

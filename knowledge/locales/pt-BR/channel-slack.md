@@ -54,4 +54,4 @@ Admins desconectam em **Apps de mensagens → Slack → Gerenciar → Conexão**
 
 ## Equívocos comuns
 
-DM individual, usuários externos e salas só com contas privadas separam sessões por pessoa. Só quem pediu decide. Sem saudação, talvez o Slack não tenha avisado a Waka.
+DM individual e usuários externos separam sessões por pessoa. Só quem pediu decide. Sem saudação, talvez o Slack não tenha avisado a Waka.

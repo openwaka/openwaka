@@ -41,7 +41,7 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 - If the creator leaves or loses channel access, Waka pauses. Others in the channel can ask for the goal again in a new thread. Slack goals have no handover.
 - A goal you have not approved stays in your browser. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** can be undone. Web goals keep the last 500 messages. Once a goal ends, they expire after 90 days without a new one.
 - Reminders and other automations you ask for in a web goal report in your main web chat. Once others can read it, ask there for these, websites with sign-in, web browsing and new accounts.
-- The limit covers all automatic work, tools and work billed later. A step underway can exceed it. Then Waka pauses, and you can raise it. If the team runs out of credits, Waka also pauses and says so once. After an admin adds some, the creator resumes. With billing off, no limit applies. One check often uses 300 credits or more: Waka rereads the thread.
+- The limit covers the work right after approval and all checks, including tools and work billed later. The first work always finishes and a step underway can exceed the limit. Then Waka pauses, and you can raise it. Your own messages do not count: on the web, the goal’s page shows them on a separate line. If the team runs out of credits, Waka also pauses and says so once. After an admin adds some, the creator resumes. With billing off, no limit applies. One check often uses 300 credits or more: Waka rereads the thread.
 
 ## Common misconceptions
 

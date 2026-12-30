@@ -114,7 +114,7 @@ export const consentRules: Record<string, ConsentRule> = {
 
 /** What Waka reads when an action has no rule. */
 export const notAheadOfTime = (actionId: string) =>
-  `${actionId} cannot be approved ahead of time for a task. Remove it from actions and tell the person that this step needs them in chat each time.`;
+  `${actionId} cannot be approved ahead of time for a task. Remove it from actions and follow the actions guidance for the task’s delivery chat. Do not remove the requested step from a private run just because it needs approval.`;
 
 /** Null when the action cannot be approved ahead of time. */
 export function consentRule(actionId: string): ConsentRule | null {

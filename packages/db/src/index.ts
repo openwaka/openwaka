@@ -14,7 +14,7 @@ export {
 } from "./credits";
 export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, isPaidOrganization, listActiveCreditGrants, lockStarterHourlyCap, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, restartUsageAlerts, revokePlatformCredits, starterHourlyCapReached, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export * from "./aisa-async-jobs";
-export { isBlockedStarterEmailDomain, starterClaimHashes, starterSubjectHashes } from "./starter-claim";
+export { APPLE_RELAY_DOMAINS, isBlockedStarterEmailDomain, starterClaimHashes, starterSubjectHashes } from "./starter-claim";
 
 export {
   cancelReminder,
@@ -95,7 +95,7 @@ export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
+  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, asyncChargeId, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
   webThreadId,
 } from "./chat";
 export type { ChatType } from "./chat";
@@ -250,6 +250,8 @@ export {
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  GOAL_PLAN_PREFIX,
+  GOAL_START_PREFIX,
   SLACK_INVITATION_PREFIX,
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,

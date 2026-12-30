@@ -99,6 +99,14 @@ export function Breadcrumb({ items }: { items: { href: string; label: string }[]
   );
 }
 
+function unavailableService(modes: readonly string[]): boolean {
+  return modes.includes("unavailable");
+}
+
+export function disconnectAccountConfirmKey(modes: readonly string[]) {
+  return unavailableService(modes) ? "connectorDisconnectAccountConfirmUnavailable" : "connectorDisconnectAccountConfirm";
+}
+
 export function StatusBadge({ status }: { status: AccountRow["status"] }) {
   const { t } = useLocale();
   if (status === "active") return <Badge variant="success">{t("connectorAccountActive")}</Badge>;
@@ -229,6 +237,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
             accounts={body.accounts}
             externalPermissionsEnabled={body.externalPermissionsEnabled}
             connectable={connectable}
+            modes={card.modes}
             onReconnect={(account) => setDialog({ mode: "reconnect", account })}
           />
         </TabsContent>
@@ -290,15 +299,18 @@ export function AccountSections({
   accounts,
   externalPermissionsEnabled,
   connectable,
+  modes = [],
   onReconnect,
 }: {
   service: string;
   accounts: AccountRow[];
   externalPermissionsEnabled?: boolean;
   connectable: boolean;
+  modes?: readonly string[];
   onReconnect: (account: AccountRow) => void;
 }) {
   const { t, locale } = useLocale();
+  const unavailable = unavailableService(modes);
   if (accounts.length === 0) {
     return (
       <section aria-labelledby="connector-accounts" className="space-y-3">
@@ -323,7 +335,8 @@ export function AccountSections({
       {rows.map((account) => (
         <AccountItem key={account.id} href={`/connector/${encodeURIComponent(service)}/${encodeURIComponent(account.id)}`} label={account.label} status={account.status}
           // Restarting a reconnect would fail the sign-in in progress.
-          onReconnect={account.status === "expired" && account.canManage && connectable ? () => onReconnect(account) : undefined}>
+          onReconnect={account.status === "expired" && account.canManage && connectable ? () => onReconnect(account) : undefined}
+          statusNote={account.status === "expired" && unavailable ? t("connectorExpiredCannotReconnect") : undefined}>
           <AccountPerson account={account} />
           {externalPermissionsEnabled && account.scope === "team" && account.allowExternalChannels ? (
             <Badge variant="outline">{t("externalChannelBadge")}</Badge>
@@ -350,11 +363,12 @@ export function AccountGroup({ id, title, count, children }: { id: string; title
 }
 
 /** One account that opens its own page. The children are the grey line under its name. */
-export function AccountItem({ href, label, status, onReconnect, children }: {
+export function AccountItem({ href, label, status, onReconnect, statusNote, children }: {
   href: string;
   label: string;
   status: AccountRow["status"];
   onReconnect?: () => void;
+  statusNote?: string;
   children: React.ReactNode;
 }) {
   const { t } = useLocale();
@@ -375,6 +389,8 @@ export function AccountItem({ href, label, status, onReconnect, children }: {
             <Button type="button" variant="outline" size="sm" className="relative z-10 shrink-0" onClick={onReconnect}>
               {t("connectorReconnectAction")}
             </Button>
+          ) : statusNote ? (
+            <span className="text-[13px] text-muted-foreground">{statusNote}</span>
           ) : null}
         </div>
       )}
@@ -445,6 +461,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   const card = body.service;
   const canManage = account.canManage;
   const connectable = authMarks(card).length > 0;
+  const unavailable = unavailableService(card.modes);
   const sharedBy = account.sharedBy;
   const tab = selectedTab === "tools" || (selectedTab === "settings" && canManage) ? selectedTab : "access";
   const toggleExternalAccess = async (allowExternalChannels: boolean) => {
@@ -524,6 +541,9 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
             ) : null}
           </div>
           <p className="text-sm text-muted-foreground">{card.displayName}</p>
+          {account.status === "expired" && unavailable ? (
+            <p className="text-sm text-muted-foreground">{t("connectorExpiredCannotReconnect")}</p>
+          ) : null}
         </div>
       </div>
 
@@ -631,7 +651,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                 </Button>
               </SettingRow>
             ) : null}
-            <SettingRow label={t("connectorDisconnectBtn")} hint={confirming ? t("connectorDisconnectAccountConfirm") : t("connectorDisconnectAccountHint")}>
+            <SettingRow label={t("connectorDisconnectBtn")} hint={confirming ? t(disconnectAccountConfirmKey(card.modes)) : t("connectorDisconnectAccountHint")}>
               {confirming ? (
                 <div role="status" className="flex gap-2">
                   <Button type="button" variant="outline" disabled={disconnecting} onClick={() => setConfirming(false)}>

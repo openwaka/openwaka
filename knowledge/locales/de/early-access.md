@@ -10,13 +10,13 @@ Manche gehosteten Installationen verlangen einen Antrag, bevor neue Personen Tea
 
 ## Verfügbarkeit und Voraussetzungen
 
-Sie brauchen eine bestätigbare E-Mail-Adresse. Nur die antragstellende Person kann die Zusage nutzen. Weiterleiten gibt anderen weder Zugriff noch Guthaben. Einladungen und berechtigter automatischer Beitritt zu bestehenden Teams brauchen keinen Antrag. Google-, E-Mail-, Slack- oder Microsoft-Anmeldung umgehen die Voraussetzung für neue Teams nicht.
+Sie brauchen eine bestätigbare E-Mail-Adresse. Nur die antragstellende Person kann die Zusage nutzen. Weiterleiten gibt anderen weder Zugriff noch Guthaben. Einladungen und berechtigter automatischer Beitritt zu bestehenden Teams brauchen keinen Antrag. Google-, E-Mail-, Slack-, Apple- oder Microsoft-Anmeldung umgehen die Voraussetzung für neue Teams nicht.
 
 ## Verwendung
 
 1. Early Access beantragen wählen und beide Schritte ausfüllen: Unternehmen, Rolle, Chat-Apps, Tools und erste Aufgabe. Private E-Mail-Adressen sind erlaubt. Bietet ein anderer Dienst, bei dem Sie angemeldet sind, den Antrag an, etwa die AIsa-Konsole, können Sie ihn dort stellen. Er fragt nach einem Chat-Kontakt, damit Prüfende Ihnen schreiben können.
 2. Für die Prüfung gibt es keine zugesagte Bearbeitungszeit. Bei einer Zusage erhalten Sie eine E-Mail in der Sprache Ihres Antrags. Öffnen Sie den Link zur Begrüßungsseite. Das Öffnen ändert nichts. Ihre Adresse bleibt teilweise verborgen, bis Sie sich damit anmelden. Ein Klick oder Tastendruck überspringt die Animation; das Ticket spielt sie erneut ab. Bei reduzierter Bewegung und weiteren Besuchen entfällt sie.
-3. Wählen Sie Weiter, um einen Code an die Antragsadresse zu erhalten, und geben Sie ihn auf derselben Karte ein. Google, Slack und Teams erfordern dieselbe bestätigte Adresse. Ein anderes Konto kann die Zusage nicht nutzen.
+3. Wählen Sie Weiter, um einen Code an die Antragsadresse zu erhalten, und geben Sie ihn auf derselben Karte ein. Google, Slack, Apple und Teams erfordern dieselbe bestätigte Adresse. Verbergen Sie sie bei Apple also nicht. Ein anderes Konto kann die Zusage nicht nutzen.
 4. Vor Ablauf erstellt die Aktivierung Ihr erstes berechtigtes Team mit dem Unternehmensnamen. Danach erhält es 200 US-Dollar gemeinsames Guthaben. Gehören Sie bereits einem Team an, wählen Sie, ob innerhalb der geltenden Grenzen ein weiteres entstehen soll. Bestehende Teams bleiben unverändert. Bei fehlgeschlagener Erstellung können Sie es erneut versuchen.
 5. Der Chat öffnet sich mit Wakas kostenloser, einmaliger Begrüßung in Ihrer Antragssprache, Ihrer ersten Aufgabe und einem nächsten Schritt. Guthaben wird erst nach der Gutschrift bestätigt. Die Einrichtung bleibt im Menü verfügbar. Falls angeboten, öffnet Hilfe und Feedback im Menü und in der Begrüßung die offizielle Slack-Community.
 

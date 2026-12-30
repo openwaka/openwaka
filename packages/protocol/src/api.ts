@@ -111,7 +111,7 @@ export type Sent<Answer> = string extends Answer ? Answer | Date : Answer extend
 /** `GET /api/auth/native-app/methods`: the ways to sign in that this server offers, and the pages the person agrees to. Needs no session. */
 export type SignInMethods = { methods: SignInMethod[]; legal: { terms: string | null; privacy: string | null } };
 /** What `/native-sign-in?method=` starts at once. */
-export type SignInMethod = "slack" | "google" | "microsoft" | "aisa" | "email";
+export type SignInMethod = "slack" | "google" | "apple" | "microsoft" | "aisa" | "email";
 
 /** `GET /api/me/context?user`: the member, their teams, and the team this session works in. */
 export type MemberContext = {

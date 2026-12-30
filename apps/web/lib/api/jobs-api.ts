@@ -6,7 +6,7 @@ import type { Job, JobDetail, JobList } from "@waka/protocol/api";
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { reasonParts } from "../channel-view";
-import { conversationPath, conversationState, mayStillWork, readJob, readJobs, readNews, readReplies, type JobRecord } from "../jobs";
+import { conversationPath, conversationState, historyStart, mayStillWork, readJob, readJobs, readNews, readReplies, type JobRecord } from "../jobs";
 import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
 import { clearWaitingApprovals } from "../waiting-approvals";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -169,12 +169,16 @@ export async function getJob(actor: OrgActor, jobId: string): Promise<JobDetail 
   const job = await findJob(actor, jobId);
   if (!job) return null;
   const { memberId, task } = job;
-  const tasks = task ? [task] : [];
-  const [runs, names, words] = await Promise.all([loadReminderRuns(tasks, RUNS_READ, [], actor.userId), roomNames(actor, memberId, tasks), readWords(memberId, [job])]);
+  const tasks = task ? [task] : [], threadId = webThreadId(memberId, jobId);
+  const [runs, names, words, since] = await Promise.all([
+    loadReminderRuns(tasks, RUNS_READ, [], actor.userId), roomNames(actor, memberId, tasks), readWords(memberId, [job]), historyStart(threadId),
+  ]);
+  // A run ends after its reply is in the conversation, so one that ended before the oldest message there is not in it any more.
+  const inHistory = (run: ReminderRunView) => runs.threads.get(run.id) === threadId && since !== null && endOf(run) >= since;
   const last = runElsewhere(memberId, job, runs);
   const state = task && last && runState(actor, task, last);
   const shown = (runs.runs.get(task?.id ?? "") ?? []).filter((run) => run === last && (state === "failed" || state === "asks") ||
-    (run.messages.length || run.files.length) && runs.threads.get(run.id) !== webThreadId(memberId, jobId));
+    (run.messages.length || run.files.length) && !inHistory(run));
   return {
     ...toJob(actor, job, last, names, words),
     results: shown.slice(0, RESULTS_SHOWN).reverse().map((run) => ({

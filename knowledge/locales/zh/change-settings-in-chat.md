@@ -15,7 +15,7 @@ summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修�
 | 管理员，针对团队 | 修改团队名称、头像、回复语言、时区、默认模型，以及 Waka 使用的名字。启用或停用团队或内置技能、[代答不在岗同事的问题](proactive-updates.md)和[操作网站](use-websites.md)，开启、暂停或恢复系统例行检查 |
 | 管理员，针对成员 | 邀请普通成员，查看、重新发送或撤销待接受的邀请，关闭邀请链接 |
 | 管理员，针对工具 | 给[自定义 API](custom-integrations.md) 或 [MCP 服务](custom-mcp-servers.md)改名、启用或停用，测试 MCP 服务，允许或禁止在外部频道使用某个 API、MCP 服务或[团队账号](connected-accounts.md) |
-| 管理员，针对聊天应用 | 查看或修改 [Slack](channel-slack.md) 的模型、免 @ 回复、团队账号，以及可用的外部提问权限和发送方式。设置 Microsoft Teams 频道模型和使用权限 |
+| 管理员，针对聊天应用 | 查看或修改 [Slack](channel-slack.md) 的模型、免 @ 回复，以及可用的外部提问权限和发送方式。设置 Microsoft Teams 频道模型和使用权限 |
 
 聊天里还能做的其他事情，请看这些文章：[已连接的账号](connected-accounts.md)、[文档](online-docs.md)、[自动任务](scheduled-tasks.md)、[Slack 频道](channel-slack.md)，以及团队的[沟通风格和指令](personalization-and-brand-kit.md)。
 

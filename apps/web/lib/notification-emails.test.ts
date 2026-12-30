@@ -108,6 +108,20 @@ describe("notice emails", () => {
     assert.deepEqual(sent.map((m) => [m.to, m.subject]), [["second@example.org", "Willkommen bei Waka"]]);
     await sendNotice({ email: "a@example.org" }, { kind: "welcome" }, null);
   });
+
+  it("tells expired hidden chat-app connections that they cannot be signed in to again", () => {
+    const notice: Notice = { kind: "connector_expired", organizationId: ORG, team: "Tea Co", provider: "slack", service: "Slack", account: "Legacy Slack" };
+    const zh = noticeEmail("a@example.org", "zh", notice, "https://waka.example");
+    assert.match(zh.text, /此连接已失效，无法重新登录/);
+    assert.doesNotMatch(zh.subject + zh.text, /重新连接/);
+    const en = noticeEmail("a@example.org", "en", notice, "https://waka.example");
+    assert.match(en.text, /expired and cannot be signed in to again/);
+    assert.doesNotMatch(en.subject + en.text, /\bReconnect\b/);
+    for (const locale of ["pt-BR", "de"] as const) {
+      const msg = noticeEmail("a@example.org", locale, notice, "https://waka.example");
+      assert.ok(msg.subject.trim() && msg.text.trim());
+    }
+  });
 });
 
 describe("result summary", () => {

@@ -38,4 +38,4 @@ Na web, você não precisa conectar nenhum app de mensagens. No Teams, comece no
 
 ## Equívocos comuns
 
-Mensagens que você inicia têm cobrança normal e ficam fora do limite da meta. Mesmo sem resposta, a Waka pode verificar de novo na hora prevista.
+Defina um prazo único para acompanhar os convites enviados pelo Gmail. A Waka verifica se já houve respostas, espera sem gastar créditos e atualiza o progresso quando chegam respostas. Os avisos podem atrasar. Se a configuração falhar, a Waka avisa você. No prazo, verifica uma vez e segue o plano aprovado ou pergunta o que fazer. Ao retomar, verifica as respostas recebidas durante a pausa. Enquanto os avisos estiverem ativos, a Waka também acompanha respostas que chegarem depois do prazo. Uma resposta durante a verificação pode gerar uma execução extra e consumir mais créditos.

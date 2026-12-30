@@ -11,9 +11,10 @@ type Row = typeof reminder.$inferSelect;
 /**
  * `postTo`: the Teams place a goal was started in, as `teamsDestination` writes it. Every write of the board keeps it.
  * `takenOver`: the goal came from a teammate and its first check has not started yet.
+ * `gmailCheck`: this slot is the one follow-up for a Gmail wait, even if the subscription failed.
  * `takenFrom`: the ID of the goal it came from. Every write of the board keeps it.
  */
-type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string; takenOver?: true; takenFrom?: string };
+type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string; takenOver?: true; takenFrom?: string; gmailCheck?: true };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
 type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; postTo?: string };
@@ -21,7 +22,8 @@ export type GoalActor = Creator & Place & { wakeId?: string; personalAccountsOnl
 type CreatorChange = { action: "pause" | "stop" | "resume" } | { action: "cap"; capMicros: bigint }
   | { action: "visibility"; visibility: "personal" | "org" };
 type GoalChange = CreatorChange
-  | { action: "check"; at: Date }
+  | { action: "check"; at: Date; gmail?: boolean }
+  | { action: "mailProgress"; text: string }
   | { action: "update"; plan: Board["plan"]; progress: string; waitingFor?: string }
   | { action: "finish"; result: string; plan?: Board["plan"] };
 
@@ -481,6 +483,18 @@ function appendLog(board: Board, entry: string) {
   return [...board.log, { at: new Date().toISOString(), text }].slice(-50);
 }
 
+/** Reserve minute boundaries for scheduled checks. Events already have a turn, a resume queues one. */
+export async function manualGoalOccurrence(tx: Database, reminderId: string, messageId?: string) {
+  let at = Date.now();
+  for (;;) {
+    if (at % 60_000 === 0) at++;
+    const [saved] = await tx.insert(reminderOccurrence).values({ reminderId, trigger: "manual", scheduledAt: new Date(at++),
+      ...(messageId && { status: "executed", executedAt: new Date(), messageId }) })
+      .onConflictDoNothing({ target: [reminderOccurrence.reminderId, reminderOccurrence.scheduledAt] }).returning();
+    if (saved) return saved;
+  }
+}
+
 const version = sql`${reminder.scheduleVersion} + 1`;
 async function applyChange(actor: Creator, id: string, change: GoalChange, thread?: GoalActor) {
   return transaction(async tx => {
@@ -491,7 +505,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
     const row = result?.reminder;
     const owner = row?.createdByUserId === actor.userId && result.memberId === actor.memberId;
     if (!row || (!owner && !(role === "admin" && change.action === "cap")) ||
-        (thread?.wakeId && (row.status !== "active" || !["update", "check", "finish", "pause"].includes(change.action)))) {
+        (thread?.wakeId && (row.status !== "active" || !["update", "check", "mailProgress", "finish", "pause"].includes(change.action)))) {
       throw new Error("This goal change is unavailable.");
     }
     const save = async (patch: Partial<typeof reminder.$inferInsert>) => {
@@ -522,14 +536,29 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       const capMicros = change.action === "cap" ? change.capMicros : row.capMicros!;
       if (capMicros <= spent) throw new Error("Choose a cap above the credits already spent.");
       const resume = owner && row.status === "paused" && (change.action === "resume" || spent >= row.capMicros!);
+      // A normal resume replaces localStart. Keep a future mail deadline and queue just one catch-up instead.
+      if (resume && (row.board as Board).gmailCheck && row.localStart && row.localStart > new Date()) {
+        const pending = await tx.query.reminderOccurrence.findFirst({
+          where: { reminderId: id, trigger: "manual", status: "pending" }, columns: { id: true },
+        });
+        if (!pending) await manualGoalOccurrence(tx, id);
+        return save({ capMicros, status: "active", nextRunAt: row.localStart });
+      }
       return save({ capMicros, ...(resume && { status: "active", ...slot() }) });
     }
     if (row.status !== "active") throw new Error("Resume the goal first.");
-    if (change.action === "check") return save(slot(change.at));
+    if (change.action === "check") {
+      const board: Board = { ...row.board!, gmailCheck: change.gmail ? true : undefined };
+      return save({ ...slot(change.at), board });
+    }
+    if (change.action === "mailProgress") {
+      const previous = row.board!;
+      return save({ board: { ...previous, progress: change.text, log: appendLog(previous, change.text) } });
+    }
     if (change.action === "update") {
       const previous: Board = row.board!;
       const board: Board = {
-        plan: change.plan, progress: change.progress, waitingFor: change.waitingFor, approval: previous.approval,
+        plan: change.plan, progress: change.progress, gmailCheck: previous.gmailCheck, waitingFor: change.waitingFor, approval: previous.approval,
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
         log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver, takenFrom: previous.takenFrom,
       };
@@ -588,7 +617,7 @@ const checkQueued = sql`(${reminder.nextRunAt} IS NULL AND EXISTS (SELECT 1 FROM
 /** Give an active goal without a next check one. `sooner` also brings a later check forward. No check moves back. */
 export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true, fallback = false) {
   const next = slot(at);
-  const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
+  const [changed] = await db.update(reminder).set({ ...next, board: sql`${reminder.board} - 'gmailCheck'`, scheduleVersion: version })
     .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
       eq(reminder.status, "active"), sooner ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt),
       fallback ? not(checkQueued) : undefined))

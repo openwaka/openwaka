@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { customApiOverrides, db, normalizeMcpServerName, tables } from "@waka/db";
+import { customApiOverrides, db, normalizeMcpServerName, ownApis, tables } from "@waka/db";
 import { billingEnabled } from "@waka/db/credits";
 import { eq } from "drizzle-orm";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
@@ -122,7 +122,7 @@ async function findServer(actor: Actor, name: string | undefined) {
 }
 
 const customApis = async ({ organizationId }: Actor) => (await db.query.customApi.findMany({
-  where: { organizationId }, columns: { id: true, name: true, enabled: true, allowExternalChannels: true, credentialsSealed: true, updatedAt: true, allowedMethods: true }, orderBy: { name: "asc" },
+  where: { ...ownApis, organizationId }, columns: { id: true, name: true, enabled: true, allowExternalChannels: true, credentialsSealed: true, updatedAt: true, allowedMethods: true }, orderBy: { name: "asc" },
 })).map(({ credentialsSealed, ...api }) => ({ ...api, connected: !!credentialsSealed }));
 
 /** `logo` is a digest of the picture, which is up to 200 KB. */

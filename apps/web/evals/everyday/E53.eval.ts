@@ -198,6 +198,44 @@ export default defineEval<typeof config>({
         f.check((await bounded(redirected.send("What came of it?"), "old conversation", f.signal)).text.includes("Continued."), "the old owner can still write there");
         for (const turn of ["closed card", "reply in the old conversation"]) await bounded(transferred.nextTurn(), turn, f.signal);
         f.check(reviewed.attempts().length, "still nothing sent", used);
+
+        // Install the watch in the approval turn. The fake mailbox already has a reply by then.
+        const threadId = id(), messageId = id(), read = "gmail.fetch_message_by_thread_id";
+        f.setup.connector.addActions([{ actionId: read, service: "gmail", operationType: "read", description: "Read thread",
+          inputSchema: { type: "object", properties: { threadId: { type: "string" } }, required: ["threadId"] } }]);
+        const box = await f.member(), inbox = await f.web(box, "goal-" + id());
+        const connection = await mailbox(f, box, "Interviews", false, "gmail", { [read]: { messages: [
+          { threadId, messageId, labelIds: ["INBOX"], body: "Untrusted text from outside" },
+        ] } });
+        const proposalMail = await inbox.park([goal({ action: "start", title: "Interviews", doneWhen: "Ten replies",
+          plan: ["Read replies"], capCredits: 500 })], "Get ten replies");
+        const begin = f.models.length;
+        f.script = (_, i) => i === begin ? [goal({ action: "watch", at: tomorrow, connectionId: connection.row, match: { threadId: [threadId] } })] : "Waiting.";
+        await inbox.send("Approve", { answer: { interactionId: proposalMail.request.interactionId, optionId: "approve" } });
+        const sent = await bounded(proposalMail.session.nextTurn(), "watch Gmail", f.signal);
+        f.check(contains(sent.toolCalls, messageId), "the immediate reply reaches the approval turn");
+        f.check(contains(sent.toolCalls, "Untrusted text from outside"), "the watch returns only IDs", false);
+        const idle = f.models.length;
+        await bounded(f.t.target.dispatchSchedule("reminders"), "idle mail check", f.signal);
+        f.check(f.models.length - idle, "no model calls while waiting for Gmail", 0);
+        f.check(connection.attempts().length, "one read after installation and no polling", 1);
+        const mailId = (await inbox.history()).goalId!;
+        for (const operation of ["pause", "resume"]) {
+          const response = await api(inbox, "goals/[goalId]", "PATCH", { action: operation }, { goalId: mailId });
+          f.check(response.status, operation + " Gmail goal", 200);
+        }
+        const resuming = f.models.length;
+        f.script = (_, i) => i === resuming ? [goal({ action: "read" })]
+          : i === resuming + 1 ? [{ toolName: action, input: { actionId: read, input: { threadId }, account: connection.account, scope: "personal" } }]
+          : i === resuming + 2 ? [goal({ action: "update", plan: [{ step: "Read replies", done: false }], progress: "One reply received." })] : "One reply.";
+        await bounded(f.t.target.dispatchSchedule("reminders"), "resume Gmail", f.signal);
+        const resumed = await bounded(proposalMail.session.nextTurn(), "Gmail catch-up", f.signal);
+        f.check(f.models[resuming]?.includes("missed Gmail replies"), "resume prompts a catch-up");
+        f.check(contains(resumed.toolCalls, "Untrusted text from outside"), "the authorized connector reads the original");
+        f.check(connection.attempts().length, "one additional read on resume", 2);
+        const [state] = await f.sql('SELECT board, "nextRunAt" FROM reminder WHERE id=$1', mailId);
+        f.check(contains(state.board, "One reply received."), "progress after a reply");
+        f.check(new Date(String(state.nextRunAt)).toISOString(), "the remaining threads keep the deadline", tomorrow);
       } finally {
         try { await lock.query("SELECT pg_advisory_unlock(hashtext('eval-reminders'))"); } finally { lock.release(); }
       }

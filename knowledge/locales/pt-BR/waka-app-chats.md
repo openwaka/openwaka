@@ -31,5 +31,5 @@ No [app da Waka](waka-app.md) você pode dar outro nome a uma conversa, mantê-l
 
 ## Equívocos comuns
 
-- “Arquivar exclui a conversa.” Não. Só **Excluir tarefa** e **Excluir conversa** fazem isso, e perguntam antes.
+- “Arquivar exclui a conversa.” Não. Só **Excluir** e **Excluir conversa** fazem isso, e perguntam antes.
 - “Renomear a conversa renomeia a tarefa do meu colega.” Não. O nome é só seu.

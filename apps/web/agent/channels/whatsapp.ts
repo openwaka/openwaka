@@ -1,3 +1,4 @@
+import { installReminderHistory } from "../lib/recent-reminders";
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { startLinkedTurn } from "../lib/first-question";
 import { postLinkReply } from "../lib/channel-welcome";
@@ -209,6 +210,7 @@ function createBridge(settings: WhatsappSettings) {
     } : localized.fallbackText,
   });
 
+  installReminderHistory(compiledAdapter(bridge.channel));
   return { ...bridge, whatsapp, state, phoneNumberId: settings.phoneNumberId, scheduledDelivery, brazil };
 }
 

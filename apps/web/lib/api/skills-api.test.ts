@@ -24,6 +24,7 @@ import { fileMemory } from "eve/memory/file";
 import type { ToolContext } from "eve/tools";
 import { conversationNamespace } from "../../agent/lib/memory-slot";
 import { memoryBackend } from "../../agent/lib/memory-store";
+import { GET as installedPlugins, POST as installPlugin, PATCH as togglePlugin, DELETE as removePlugin } from "../../app/api/orgs/[orgId]/plugins/route";
 import { POST as previewPlugins } from "../../app/api/orgs/[orgId]/plugins/preview/route";
 import { GET as preferences } from "../../app/api/orgs/[orgId]/my-preferences/route";
 import { availableSkillNames } from "../../agent/lib/skill-command";
@@ -674,6 +675,112 @@ describe("previewing plugin packages", () => {
     assert.equal((await preview(bad)).status, 400);
     assert.equal((await events.next()).properties.outcome, "invalid");
     await events.none();
+  });
+
+  it("installs only a confirmed directory, tracks the admin, preserves shared files, and scopes every change", async t => {
+    const zip = (value = "one") => zipForm([
+      { path: "a/.claude-plugin/plugin.json", data: JSON.stringify({ name: "warehouse" }) },
+      { path: "a/skills/stock/SKILL.md", data: skillMd("stock", "Look up stock", "Read ../shared/table.md.") },
+      { path: "a/skills/shared/table.md", data: value },
+      { path: "a/skills/broken/SKILL.md", data: "not a skill" },
+      { path: "b/.claude-plugin/plugin.json", data: JSON.stringify({ name: "orders" }) },
+      { path: "b/skills/list/SKILL.md", data: skillMd("list", "List sales", "List.") },
+    ]);
+    const ctx = { params: Promise.resolve({ orgId }) };
+    const get = () => installedPlugins(new Request("http://localhost/api"), ctx);
+    const viewed = await (await preview(zip())).json();
+    const fingerprint = viewed.plugins[0].fingerprint;
+    assert.match(fingerprint, /^[a-f0-9]{64}$/);
+    assert.notEqual(fingerprint, viewed.plugins[1].fingerprint);
+    const install = (dir = "a", revision = fingerprint, data = zip()) => {
+      data.set("directory", dir);
+      data.set("fingerprint", revision);
+      return installPlugin(new Request("http://localhost/api", { method: "POST", body: data }), ctx);
+    };
+    const change = (id: string, enabled: boolean) => togglePlugin(patchRequest({ id, enabled }), ctx);
+    const remove = (id: string) => removePlugin(new Request("http://localhost/api", {
+      method: "DELETE", body: JSON.stringify({ id }),
+    }), ctx);
+    asUser(alice);
+    assert.equal((await install()).status, 403);
+    assert.equal((await get()).status, 403);
+    asUser(carol);
+    assert.equal((await install("b")).status, 409);
+    assert.equal((await install("a", fingerprint, zip("two"))).status, 409);
+    assert.deepEqual((await (await get()).json()).plugins, []);
+    const events = captureProductEvents(t);
+    const result = await install();
+    assert.equal(result.status, 201);
+    const { plugin } = await result.json();
+    assert.equal(plugin.enabled, true);
+    assert.equal(plugin.name, "warehouse");
+    assert.deepEqual(plugin.skills.map((s: { name: string }) => s.name), ["stock"]);
+    assert.equal((await events.next()).properties.action, "install");
+    const stored = await blobs.objects().get(orgId + "/meta/plugins/warehouse/" + fingerprint + "/" + plugin.id + ".zip");
+    assert.ok(stored);
+    const entries = listZipEntries(stored.bytes);
+    assert.equal(entries.length, 4);
+    assert.equal(dec(readZipEntry(stored.bytes, entries.find(entry => entry.path === "skills/shared/table.md")!)), "one");
+    assert.equal(await has("skills/stock"), false);
+    assert.equal((await install()).status, 409);
+    asUser(alice);
+    assert.equal((await change(plugin.id, false)).status, 403);
+    assert.equal((await remove(plugin.id)).status, 403);
+    asUser(carol);
+    assert.equal((await change(plugin.id, false)).status, 200);
+    assert.equal((await events.next()).properties.action, "disable");
+    assert.equal((await (await get()).json()).plugins[0].enabled, false);
+    assert.equal((await change(plugin.id, true)).status, 200);
+    assert.equal((await events.next()).properties.action, "enable");
+    assert.equal((await remove(plugin.id)).status, 200);
+    assert.equal((await events.next()).properties.action, "uninstall");
+    assert.equal(await blobs.objects().get(stored.meta.key), null);
+    assert.deepEqual((await (await get()).json()).plugins, []);
+    assert.equal((await install()).status, 201);
+    assert.equal((await remove(plugin.id)).status, 404, "the old id cannot remove the new installation");
+    const [again] = (await (await get()).json()).plugins;
+    assert.equal((await remove(again.id)).status, 200);
+  });
+
+  it("pins GitHub confirmation to the same repository, directory and commit", async t => {
+    const sha = "a".repeat(40), other = "b".repeat(40);
+    const repo = "https://github.com/example/inventory";
+    const input = new Map([
+      ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "inventory" })],
+      ["skills/count/SKILL.md", skillMd("count", "Count items.", "Look at the inventory.")],
+    ]);
+    let heads = 0;
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+      if (url.endsWith("/commits/main")) { heads++; return new Response(sha); }
+      if (url.includes("/git/trees/")) return Response.json({ tree: [...input].map(([path, bytes]) => ({
+        path, size: bytes.length, type: "blob", mode: "100644",
+        sha: createHash("sha1").update("blob " + bytes.length + "\0" + bytes).digest("hex"),
+      })) });
+      const prefix = "https://raw.githubusercontent.com/example/inventory/" + sha + "/box/";
+      assert.ok(url.startsWith(prefix));
+      return new Response(input.get(url.slice(prefix.length)));
+    });
+    const form = new FormData();
+    form.set("github", repo + "/tree/main/box");
+    const result = await (await preview(form)).json();
+    const ctx = { params: Promise.resolve({ orgId }) };
+    const install = () => installPlugin(new Request("http://localhost/api", { method: "POST", body: form }), ctx);
+    form.set("directory", "");
+    form.set("fingerprint", result.plugins[0].fingerprint);
+    form.set("github", result.github.replace(sha, other));
+    form.set("commit", other);
+    assert.equal((await install()).status, 409);
+    form.set("github", result.github.replace("/box", "/other"));
+    form.set("commit", sha);
+    assert.equal((await install()).status, 409);
+    form.set("github", result.github);
+    const saved = await (await install()).json();
+    assert.equal(saved.plugin.github, result.github);
+    assert.equal(saved.plugin.commit, sha);
+    assert.equal(heads, 1);
+    assert.equal((await removePlugin(new Request("http://localhost/api", {
+      method: "DELETE", body: JSON.stringify({ id: saved.plugin.id }),
+    }), ctx)).status, 200);
   });
 
   it("distinguishes a skill from no plugin and rejects duplicate or oversized ZIPs", async () => {

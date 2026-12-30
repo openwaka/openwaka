@@ -1,8 +1,26 @@
-import { billingEnabled, isPaidOrganization, siteName, sitePreviewName, sitePreviewUrl, siteUrl, type DocAsset } from "@waka/db";
+import { billingEnabled, isPaidOrganization, legacySiteUrl, siteName, sitePreviewName, sitePreviewUrl, siteUrl, type DocAsset } from "@waka/db";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
+import { appBaseURL } from "../auth/origin";
+import { emailSenderFromEnv, hasResendKey } from "../email";
 
 export class SiteError extends Error {}
+
+const authConfig = z.object({ auth_provider: z.literal("better_auth"), base_url: z.url({ protocol: /^https$/ }) });
+const aliasConfig = z.object({
+  name: z.string(), projectId: z.string(), verified: z.boolean(),
+  redirect: z.string().nullish(), gitBranch: z.string().nullish(), customEnvironmentId: z.string().nullish(),
+});
+
+export async function siteAuthKeys(baseUrl: string, request = fetch) {
+  const response = await request(baseUrl.replace(/\/$/, "") + "/.well-known/jwks.json", {
+    redirect: "error", cache: "no-store", signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) throw new SiteError("Site sign-in keys unavailable.");
+  return z.object({ keys: z.array(z.object({
+    kid: z.string(), kty: z.string(), crv: z.string().optional(), x: z.string().optional(),
+  })) }).parse(await response.json()).keys;
+}
 
 type Env = Record<string, string | undefined>;
 /** Provider access. Existing Sites need it for access changes and removal even after a team is no longer enabled. */
@@ -58,7 +76,7 @@ function exact<T extends { name: string }>(docId: string, resource: T) {
   return resource;
 }
 
-export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings>>, request = fetch) {
+export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings>>, request = fetch, configEnv: Env = process.env) {
   async function api(service: "neon" | "vercel", path: string, method = "GET", body?: unknown, missingOK = false) {
     const neon = service === "neon";
     const url = new URL((neon ? "https://console.neon.tech/api/v2" : "https://api.vercel.com") + path);
@@ -72,7 +90,8 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     if (response.status === 423 && neon) return { _locked: true } as unknown;
     // The deployment went live between the check and the request.
     if (response.status === 409 && path.includes("/promote/")) return null;
-    if (response.status === 409 && (path.endsWith("/domains") || path.endsWith("/aliases")) && !neon)
+    if (response.status === 409 && path.endsWith("/domains") && !neon) return null;
+    if (response.status === 409 && path.endsWith("/aliases") && !neon)
       throw new SiteError("The Site address belongs to another project. Deployment stopped.");
     if (!response.ok) throw new SiteError(`Site hosting (${service}) returned ${response.status}. Retry the operation.`);
     const text = await response.text();
@@ -128,7 +147,7 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     const auth = `${path}/branches/${branch}/auth`;
     const config = await neonApi(auth, "GET", undefined, true)
       ?? await neonApi(auth, "POST", { auth_provider: "better_auth" });
-    const { base_url } = z.object({ auth_provider: z.literal("better_auth"), base_url: z.url() }).parse(config);
+    const { base_url } = authConfig.parse(config);
     const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
     if (!domains.some(d => d.domain === domain)) await neonApi(auth + "/domains", "POST", { domain, auth_provider: "better_auth" });
     // Neon sends email codes only while email sign-in is enabled. Without sign-up, nobody can set a password for an invited address first.
@@ -155,7 +174,12 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
         exact(docId, z.object({ project }).parse(created).project);
       }
       const { path, branch } = await branchPath(docId);
-      return configureAuth(path, branch, siteUrl(docId));
+      return configureAuth(path, branch, legacySiteUrl(docId));
+    },
+    async signIn(docId: string) {
+      const { path, branch } = await branchPath(docId);
+      const { base_url } = authConfig.parse(await neonApi(`${path}/branches/${branch}/auth`));
+      return { baseUrl: base_url, connection: () => connectionFor(path, branch) };
     },
     async connection(docId: string) {
       const { path, branch } = await branchPath(docId);
@@ -173,6 +197,8 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
         endpoints: [{ type: "read_write" }],
       })).branch;
       const auth = await configureAuth(path, created.id, sitePreviewUrl(docId));
+      // A fork must never deliver its codes to the live Site's receiver.
+      if (hasResendKey(configEnv)) await configureMail(path, created.id, docId, false);
       const uri = await connectionFor(path, created.id);
       return { auth, uri };
     },
@@ -233,6 +259,76 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       throw new SiteError("Site deployment refused. Production requires Vercel login or protection is unknown.");
     return resource;
   }
+  async function ensureAlias(id: string, origin: string) {
+    const hostname = new URL(origin).hostname;
+    const path = `/v9/projects/${id}/domains/${hostname}`;
+    const read = () => api("vercel", path, "GET", undefined, true);
+    // A concurrent add can also return 409. Only accept a confirmed production alias of this project.
+    const domain = await read() ?? await api("vercel", `/v10/projects/${id}/domains`, "POST", { name: hostname }) ?? await read();
+    if (!domain) throw new SiteError("The Site address belongs to another project. Deployment stopped.");
+    function check(value: unknown) {
+      const alias = aliasConfig.parse(value);
+      if (alias.name !== hostname || alias.projectId !== id || alias.redirect || alias.gitBranch || alias.customEnvironmentId)
+        throw new SiteError("Unable to verify the Site address for this project.");
+      return alias.verified;
+    }
+    if (!check(domain)) {
+      const verified = await api("vercel", path + "/verify", "POST").catch(() => null);
+      if (!verified || !check(verified)) throw new SiteError(`Verify ${hostname} in the Sites Vercel team and check wildcard DNS before retrying.`);
+    }
+  }
+
+  async function configureMail(path: string, branch: string, docId: string, enabled: boolean) {
+    const origin = appBaseURL(configEnv);
+    if (!origin?.startsWith("https://")) throw new SiteError("Site email requires a public HTTPS app URL.");
+    const webhook_url = new URL(`/api/sites/${docId}/otp`, origin).href;
+    const auth = `${path}/branches/${branch}/auth`;
+    const current = z.object({
+      enabled: z.boolean(), webhook_url: z.string().nullish(), enabled_events: z.array(z.string()).nullish(),
+    }).parse(await neonApi(auth + "/webhooks", "GET", undefined, true) ?? { enabled: false });
+    if (current.enabled) {
+      if (current.webhook_url !== webhook_url || current.enabled_events?.join() !== "send.otp")
+        throw new SiteError("This Site has a different Auth webhook. Check its configuration before retrying.");
+      if (enabled) return;
+    } else if (!enabled) return;
+    if (enabled) {
+      // Initialize the branch's signing key before Neon sends the first code.
+      const { base_url } = authConfig.parse(await neonApi(auth));
+      await siteAuthKeys(base_url, request);
+    }
+    await neonApi(auth + "/webhooks", "PUT", enabled
+      ? { enabled: true, webhook_url, enabled_events: ["send.otp"], timeout_seconds: 10 }
+      : { enabled: false });
+  }
+
+  async function mail(docId: string, enabled: boolean) {
+    if (enabled && !await emailSenderFromEnv(configEnv, request)) throw new SiteError("Verify the Site email sending domain before retrying.");
+    const { path, branch } = await branchPath(docId);
+    await configureMail(path, branch, docId, enabled);
+  }
+
+  function origins(docId: string) {
+    return [...new Set([legacySiteUrl(docId), siteUrl(docId, configEnv.WAKA_SITES_DOMAIN ?? "")])];
+  }
+
+  async function healthy(urls: string[], deadline: number) {
+    const checks = await Promise.all(urls.map(url => request(url + "/sign-in", {
+      redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+    }).catch(() => null)));
+    return checks.every(response => response?.status === 200);
+  }
+
+  async function backfill(docId: string) {
+    const existing = await lookup(docId);
+    if (!existing?.targets?.production) throw new SiteError("Site has no production deployment.");
+    const urls = origins(docId);
+    const id = checked(docId, existing).id;
+    for (const url of urls) await ensureAlias(id, url);
+    for (const url of urls) await neon.addDomain(docId, url);
+    if (!await healthy(urls, Date.now() + 15_000)) throw new SiteError("Check DNS and TLS for both Site addresses and retry.");
+    if (hasResendKey(configEnv)) await mail(docId, true);
+  }
+
   async function deploy(docId: string, files: DocAsset[], env: Record<string, string>) {
     const name = siteName(docId);
     const config = { framework: "nextjs", serverlessFunctionRegion: "iad1", oidcTokenConfig: { enabled: false }, ssoProtection: null };
@@ -241,13 +337,11 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       ? await api("vercel", "/v9/projects/" + existing.id, "PATCH", config)
       : await api("vercel", "/v11/projects", "POST", { name, ...config }));
     const id = resource.id;
-    // Vercel shortens generated aliases. Register the complete derived hostname explicitly.
-    const hostname = new URL(siteUrl(docId)).hostname;
-    const domain = await api("vercel", `/v9/projects/${id}/domains/${hostname}`, "GET", undefined, true)
-      ?? await api("vercel", `/v10/projects/${id}/domains`, "POST", { name: hostname });
-    const alias = z.object({ name: z.string(), projectId: z.string(), verified: z.boolean() }).parse(domain);
-    if (alias.name !== hostname || alias.projectId !== id || !alias.verified)
-      throw new SiteError("Unable to verify the Site address for this project.");
+    const urls = origins(docId);
+    for (const url of urls) await ensureAlias(id, url);
+    // Provisioning already trusts the legacy URL. Confirm ownership before trusting the new hostname.
+    if (urls[1]) await neon.addDomain(docId, urls[1]);
+    if (hasResendKey(configEnv)) await mail(docId, true);
     await api("vercel", `/v10/projects/${id}/env?upsert=true`, "POST",
       Object.entries(env).map(([key, value]) => ({ key, value, type: "sensitive", target: ["production"] })));
     if (checked(docId, await lookup(docId)).id !== id) throw new SiteError("Site project changed.");
@@ -276,10 +370,7 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
             await wait(1000);
             continue;
           }
-          const response = await request(siteUrl(docId) + "/sign-in", {
-            redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
-          }).catch(() => null);
-          if (response?.status === 200) {
+          if (await healthy(urls, deadline)) {
             return { projectId: id, deploymentId: build, previousDeploymentId: existing?.targets?.production?.id ?? null };
           }
           await wait(1000);
@@ -365,5 +456,5 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     if (resource) await api("vercel", "/v9/projects/" + resource.id, "DELETE");
     await neon.remove(docId);
   }
-  return { neon, projectId, deploy, rollback, deployPreview, removePreview, remove };
+  return { neon, projectId, backfill, mail, deploy, rollback, deployPreview, removePreview, remove };
 }

@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Waka builds a **Site** with sign-in, such as a client portal or order form, and sends you the link. You can also find it on the Docs page. Updates keep your data.
+Waka builds a **Site** with sign-in, such as a client portal or order form, and sends you the link. It’s also on the Docs page. Each site has its own address, such as a subdomain of openwaka.ai. Older links still work. Updates keep your data.
 
 Waka uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
 
@@ -29,19 +29,19 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 **Ask for a site.** “Build a site where clients see their projects, approve each delivery and leave comments. Studio A is ana@studio-a.example.” Say who will use it and what they should see and enter. Waka shows a card with the title, the clients and the chat that gets messages. Nothing is published until you approve.
 
-**Sign in.** If you're signed in to Waka with a verified email and have access, open the site's standard link in web chat to go straight in. Each site keeps its own sign-in. Publish older sites again first. If asked for a code, use your Waka email. Clients enter the code sent to their invited email and need no Waka account.
+**Sign in.** If you're signed in to Waka with a verified email and have access, open the site's standard link in web chat to go straight in. Each site and address keeps its own sign-in. Publish older sites again first. If asked for a code, use your Waka email. When Waka sends the code, the subject names the site. Clients enter the code sent to their invited email and need no Waka account.
 
-**Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can belong to one account.
+**Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can share one account.
 
-**Upload files.** Ask Waka for an upload button. The limit is 20 MB, on the live site only. Clients can download files from their account, teammates with access all files. Ask Waka to let teammates delete files. One site can use a fifth of team storage.
+**Upload files.** Ask Waka for an upload button. The limit is 20 MB, on the live site only. Clients can download files from their account, teammates with access all files. Teammates can delete files if you ask. One site can use a fifth of team storage.
 
-**Add or remove a client.** “Give leo@studio-b.example access for Studio B.” “Remove Ana from the client portal.” Waka asks for your approval. A removed person loses access at once, even while signed in. If an email is not on the client list, Waka tells you.
+**Add or remove a client.** “Give leo@studio-b.example access for Studio B.” “Remove Ana.” Waka asks for your approval. A removed person loses access at once, even while signed in. If an email is not on the client list, Waka tells you.
 
-**Choose teammates.** Use **Share** on the Docs page to open the site to the whole team or to specific people. Someone who leaves the team loses access.
+**Choose teammates.** Use **Share** on the Docs page to open the site to the whole team or specific people. People who leave the team lose access.
 
-**Show live data from a connected account.** Name the account and fields, e.g. “Show each client last week’s ad spend beside the approval form.” Waka checks the read once and lists the account, fields and client scoping on the approval card. Clients see only rows matching their own account; team members see all rows. If a refresh fails, the page shows when the data was last updated. If the account is disconnected, it says updates have stopped. For spreadsheets, use one range with data in rows. In the first row, give each column you display or use to identify clients a unique, nonempty text heading without periods.
+**Show live data from a connected account.** Name the account and fields, e.g. “Show each client last week’s ad spend.” Waka checks the read once and lists the account, fields and client scoping on the approval card. Clients see only rows matching their own account; team members see all rows. If a refresh fails, the page shows when the data was last updated. If the account is disconnected, it says updates have stopped. For spreadsheets, use one range with data in rows. In the first row, give each column you display or use to identify clients a unique, nonempty text heading without periods.
 
-**Connect your own domain.** Use **Custom domain** in **Share** on the web, or ask Waka in chat (“Connect portal.example.com to the client portal”). Copy the DNS records to your domain provider and select **Check again** within two hours. The certificate and sign-in support are automatic. Removing a domain keeps the site’s own address. Each team shares a limit of 20 custom domains across Docs and sites.
+**Connect your own domain.** Use **Custom domain** in **Share** on the web, or ask Waka in chat. Copy the DNS records to your provider and select **Check again** within two hours. Certificate and sign-in are automatic. Removing a domain keeps the site’s own address. Each team has up to 20 custom domains across Docs and sites.
 
 **Change it (with preview).** “Add a due date to each delivery.” Waka previews changes at a separate address with a separate database. Only the site's creator and team admins can open the preview; clients and other teammates keep seeing the live version and real data is untouched. When ready, publish the preview live or discard it from the Docs page or in chat. You can also ask Waka to publish an update straight to live. Ask to rename the site with an update. Check both names on the approval card. A preview name goes live only when published.
 

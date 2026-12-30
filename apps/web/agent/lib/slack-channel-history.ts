@@ -283,7 +283,7 @@ function cachedChannelFallback(
     newerMessagesUnread: false,
     cacheNote,
     cacheHasMore,
-  }).then(result => (result.count > 0 || (!toolRead && cached.hydrated) ? result : null));
+  }).then(result => result.count > 0 || (!toolRead && cached.hydrated && options.oldest) ? result : null);
 }
 
 /** The newest messages that fit the budget: the escaped text for the model, and the messages in it. */
@@ -306,8 +306,12 @@ export async function readHistory(source: Source, options: HistoryOptions) {
   if (canUseChannelCache && historyLimits.unlisted && useHydratedCache && !options.reactions) {
     const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => null);
     if (cached?.hydrated) {
-      logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cache", started });
-      return formatHistoryResult(source, cached.messages, options, { hasMoreUpstream: false, newerMessagesUnread: false });
+      // The day cache may contain only the triggering mention. Older posts still exist outside that window.
+      const result = await cachedChannelFallback(source, cached, options);
+      if (result) {
+        logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cache", started });
+        return result;
+      }
     }
   }
 
@@ -364,7 +368,9 @@ export async function readHistory(source: Source, options: HistoryOptions) {
         return fallback;
       }
     }
-    return { error };
+    const retryAfterSeconds = typeof response?.retryAfterSeconds === "number" && Number.isSafeInteger(response.retryAfterSeconds) &&
+      response.retryAfterSeconds > 0 ? response.retryAfterSeconds : undefined;
+    return { error, retryAfterSeconds };
   }
 
   const fetched: unknown[] = [...response.messages];
@@ -392,7 +398,13 @@ export async function readHistory(source: Source, options: HistoryOptions) {
 
 async function loadHistory(source: Source, options: HistoryOptions) {
   const history = await readHistory(source, options);
-  if ("error" in history) return { error: history.error };
+  if ("error" in history) {
+    const seconds = history.retryAfterSeconds ?? 60;
+    return { error: history.error, ...(history.error === "ratelimited" && {
+      message: `Slack temporarily limited this read. Retry in about ${seconds} seconds or tell the user. ` +
+        "The message may still be in Slack. Do not search personal accounts for it.",
+    }) };
+  }
   const { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note } = history;
   return { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note };
 }
@@ -401,15 +413,15 @@ export async function loadTopLevelSlackChannelContext(source: Source & { trigger
   const { triggerTs } = source;
   if (!SLACK_TS.test(triggerTs)) return null;
   const [seconds, fraction] = triggerTs.split(".");
-  const oldest = Number(seconds) >= 86_400 ? `${Number(seconds) - 86_400}.${fraction}` : "0.0";
+  const oldest = source.internal ? undefined : Number(seconds) >= 86_400 ? `${Number(seconds) - 86_400}.${fraction}` : "0.0";
   const result = await loadHistory(source, {
     triggerTs, beforeTs: triggerTs, oldest, limit: historyLimits.defaultLimit, budget: CHANNEL_BUDGET, useHydratedCache: true,
   });
   if ("error" in result) {
     console.warn(`Slack channel history unavailable (${result.error})`);
-    // Only fixed values reach the XML. Never echo Slack response bodies or exception text.
+    // Only fixed text and validated retry delays reach the XML.
     const reason = result.error === "ratelimited" ? "rate_limited" : result.error === "missing_scope" ? "missing_scope" : "read_failed";
-    const detail = reason === "rate_limited" ? "Slack rate limited the request."
+    const detail = reason === "rate_limited" ? result.message
       : reason === "missing_scope" ? "Slack permission is missing." : "The Slack request failed.";
     return `<channel-context-unavailable reason="${reason}">Recent channel messages could not be read. ${detail} ` +
       "Tell the user when this matters. Do not guess or assume the channel is empty.</channel-context-unavailable>";

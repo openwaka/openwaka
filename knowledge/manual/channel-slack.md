@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 DM or mention Waka, or reply in a followed thread. Threads default to shared. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
 
-A top-level @mention includes up to 20 messages from the last 24h (sometimes 15/min). See [saved posts](data-and-privacy.md). Ask about older messages, threads or files (up to 100 MB).
+Top-level @mentions can include up to 20 posts (sometimes 15/min). Verified internal channels can go back days, others 24h. Ask about older [posts](data-and-privacy.md), threads or files up to 100 MB.
 
 Waka greets channels, listing internal team tools, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 

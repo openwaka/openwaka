@@ -8,7 +8,7 @@ summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung verwalten, Kanäl
 
 Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads sind standardmäßig gemeinsam. Sammeln Sie Antworten mit [Formularen](slack-forms.md). Bearbeiten Sie Texte gemeinsam in einem [Slack-Canvas](slack-canvas.md) und verfolgen Sie Aufgaben mit [Slack-Listen](slack-lists.md). [Öffentliche Kanäle durchsuchen](slack-search.md).
 
-Bei neuer @Erwähnung bis zu 20 Beiträge aus 24 Stunden (teils 15/Minute). Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB. Mehr zu [gespeicherten Kanalnachrichten](data-and-privacy.md).
+Bei einer @Erwähnung in einem neuen Beitrag kann Waka bis zu 20 frühere Beiträge sehen (teils 15 pro Minute). In bestätigten internen Kanälen dürfen diese auch mehrere Tage zurückliegen, sonst höchstens 24 Stunden. Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB. Mehr zu [gespeicherten Kanalnachrichten](data-and-privacy.md).
 
 Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
 

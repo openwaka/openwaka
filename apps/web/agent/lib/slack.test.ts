@@ -2583,7 +2583,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
     if (operation === "conversations.history") {
       reads.push(fields);
       return Response.json(reads.length === 1
-        ? { ok: true, messages: [{ ts: slackTs(Date.now() - 10_000), text: "Earlier discussion" }] }
+        ? { ok: true, messages: [{ ts: slackTs(Date.now() - 27 * 3_600_000), text: "Earlier discussion" }] }
         : { ok: false, error: "missing_scope" });
     }
     return Response.json({ ok: true, messages: [], channel, ts: root });
@@ -2611,6 +2611,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.match(sends[0].context?.join("") ?? "", /<slack_channel_context>[\s\S]*Earlier discussion/);
   assert.equal(reads[0].channel, channel);
   assert.equal(reads[0].latest, root);
+  assert.equal(reads[0].oldest, undefined);
   const sender = "<sender>\ntype: user\nid: UASK\ndisplay_name: Amber\nreal_name: Amber Reviewer\n</sender>";
   assert.ok(sends[0].message.includes(sender));
   await deliver({ type: "message", channel, channel_type: "channel", user: "ULIMITED", text: "Check the notes",
@@ -2697,6 +2698,10 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.equal(sends.length, messages + 2);
   assert.equal(sends.at(-1)!.turnPolicy, undefined, "the message waits for its own turn instead of joining the handover");
   assert.equal(profileReads, before + 3, "cached thread and DM profiles are reused; each channel mention re-verifies sender");
+  for (room of ["guest", "external", "unknown"]) {
+    await deliver({ ...mention, ts: slackTs(Date.now(), sends.length + 40) });
+    assert.ok(reads.at(-1)?.oldest, room + " must keep the 24-hour bound even for a member");
+  }
   // Slack returned an email address for every sender. No room, internal channel or DM, passes it to the model.
   for (const send of sends) {
     const prompt = send.message + (send.context?.join("") ?? "");
@@ -2828,7 +2833,10 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
     if (operation === "conversations.info") return Response.json({ ok: true, channel: { id: channel, is_ext_shared: shared } });
     if (operation === "conversations.history") {
       historyReads++;
-      return Response.json({ ok: true, messages: [{ ts: slackTs(Date.now() - 60_000), text: "Shared discussion" }] });
+      return Response.json({ ok: true, messages: [
+        { ts: slackTs(Date.now() - 60_000), text: "Shared discussion" },
+        ...(fields.latest ? [{ ts: slackTs(Date.now() - 27 * 3_600_000), text: "Older discussion" }] : []),
+      ] });
     }
     if (operation === "chat.postEphemeral") notices.push(fields.text);
     if (operation === "chat.postMessage" && fields.text?.includes("/docs/channel-slack")) helpPosts.push(fields.text);
@@ -2900,6 +2908,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   await deliver("UVISITOR", true, true);
   assert.equal(sends[3].auth.attributes.slackExternalSender, "true");
   assert.match(contexts.at(-1) ?? "", /<slack_channel_context>[\s\S]*Shared discussion/);
+  assert.doesNotMatch(contexts.at(-1) ?? "", /Older discussion/);
   assert.equal(historyReads, 1);
   assert.equal((await readCurrentSlackChannelHistory(sends[3].auth, {})).count, 1);
   assert.equal(historyReads, 2);
@@ -2931,7 +2940,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
     .where(eq(tables.slackChannelPolicy.organizationId, orgId));
   await answer("UVISITOR");
   assert.equal(answers.length, 2);
-  assert.ok((await readCurrentSlackChannelHistory(sends[3].auth, {})).error);
+  assert.ok("error" in await readCurrentSlackChannelHistory(sends[3].auth, {}));
   assert.equal(historyReads, 2, "an external session loses history access when the policy is disabled");
   assert.ok(profileReads > beforeClick, "approval clicks must recheck the sender");
   assert.equal(sends.length, 4);

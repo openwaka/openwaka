@@ -535,7 +535,7 @@ function DepartmentSetting({ orgId }: { orgId: string }) {
     }
   }
   return (
-    <SettingRow label={t("accountDepartment")}>
+    <SettingRow label={t("accountDepartment")} hint={t("accountDepartmentHint")}>
       <Select value={data?.department ?? ""} disabled={!data || saving || !!error} onValueChange={(value) => void save(value)}>
         <SelectTrigger className="w-full" aria-label={t("accountDepartment")} aria-busy={!data || saving}>
           <SelectValue>{(value) => !data ? "—" : isDepartment(value) ? t(DEPARTMENT_NAME[value]) : t("accountDepartmentNotSet")}</SelectValue>

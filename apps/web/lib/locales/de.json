@@ -1331,6 +1331,7 @@
   "departmentOperations": "Betrieb",
   "departmentOther": "Sonstiges",
   "accountDepartment": "Abteilung",
+  "accountDepartmentHint": "Sie können mit Konten lesen, die andere im Team für diese Abteilung freigeben.",
   "accountDepartmentNotSet": "Nicht festgelegt",
   "accountDepartmentSaved": "Abteilung gespeichert",
   "connectorAccessMe": "Nur ich",

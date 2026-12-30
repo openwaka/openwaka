@@ -1,14 +1,25 @@
 import { listConnectionAccounts } from "@waka/db";
 import { automatedTurn, type ChatAudience } from "./chat-audience";
 import type { MemberAuth } from "./tool-support";
+import { MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
+
+/**
+ * Whether a one-to-one chat in this channel may use accounts shared with the member's department. A new channel does not
+ * compile until someone decides. Email is out: a reply is kept and forwarded outside Waka.
+ */
+const DEPARTMENT_CHANNEL: Record<(typeof MEMBER_AUTHENTICATORS)[number], boolean> = {
+  "waka-web": true, "waka-whatsapp": true, "waka-telegram": true, "waka-imessage": true, "waka-slack": true, "waka-teams": true,
+  "waka-email": false,
+};
 
 /**
  * Whether accounts shared with the member's department may be used here: only where the member asks and alone reads the
- * answer. No room, shared conversation, scheduled task, goal check, event or request from a file comment qualifies.
+ * answer. No email, room, shared conversation, scheduled task, goal check, event or request from a file comment qualifies.
  */
 export function departmentAccountsAllowed(auth: MemberAuth, audience: ChatAudience["audience"]) {
   const attrs = auth.current?.attributes;
-  return audience === "direct" && auth.current?.principalType === "user" && !automatedTurn(auth)
+  const channel = MEMBER_AUTHENTICATORS.find((name) => name === auth.current?.authenticator);
+  return audience === "direct" && Boolean(channel && DEPARTMENT_CHANNEL[channel]) && auth.current?.principalType === "user" && !automatedTurn(auth)
     && !attrs?.eventRunId && !attrs?.goalId && !attrs?.webAudience;
 }
 

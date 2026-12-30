@@ -36,7 +36,7 @@ Por um anúncio:
 - Para não receber mais mensagens, escolha **Não receber mais mensagens da Waka** no fim da página que **Começar** abre. Isso encerra convites, lembretes e DMs das [Rotinas do sistema](proactive-updates.md) e pausa o seu resumo. A Waka continua respondendo quando você escreve. **Desfazer** traz tudo de volta. Se a equipe desconectar o Slack, a Waka esquece essa escolha.
 - Se a Waka não puder escrever para você no Slack, a página do relatório diz por quê e oferece o chat web.
 - O Google não permite entrar dentro de apps como o Instagram. Nesse caso, escolha **Abrir no Safari** ou copie o link para o navegador. O link funciona uma vez, por até uma hora, e entra na sua conta. Por isso, não o compartilhe.
-- A sua área só decide quais ferramentas aparecem primeiro. Ela fica salva como seu departamento, ou como Outra se você pular, e você pode mudar isso em Perfil ou na conversa individual. A equipe não a vê, e ela não dá nenhuma permissão.
+- A sua área só decide quais ferramentas aparecem primeiro. Ela fica salva como seu departamento, ou como Outra se você pular, e você pode mudar isso em Perfil ou na conversa individual. Ela permite ler com [contas compartilhadas com esse departamento](department-accounts.md), e nada mais. A equipe só a vê se você compartilhar uma conta com ele.
 
 ## Equívocos comuns
 

@@ -208,6 +208,9 @@ describe("account access", () => {
     const chosen: AccountRow = { ...mine, accessScope: "shared", sharedWith: [maya] };
     assert.ok(render("linear", chosen).includes(all));
     assert.ok(render("gmail", chosen).includes(mail));
+    const withDepartment: AccountRow = { ...mine, accessScope: "department", department: "finance" };
+    assert.ok(render("linear", withDepartment).includes(all));
+    assert.ok(render("gmail", withDepartment).includes(mail));
     for (const service of ["linear", "gmail"]) for (const text of [all, mail]) assert.ok(!render(service, mine).includes(text), "a private account shows neither");
     for (const service of ["gmail", "outlook", "zoho_mail", "generic_imap", "agent_mail", "porteden"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAllMail", service);
     for (const service of ["linear", "googledrive", "mailchimp", "outlook_calendar"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAll", service);

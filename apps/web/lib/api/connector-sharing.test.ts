@@ -13,11 +13,12 @@ import { organizationOAuthConfigSlug } from "@waka/connector-client";
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../agent/lib/connected-summary";
 import { approvalCard } from "../../agent/lib/approval-fixture";
 import { scriptedDecisions } from "../../agent/lib/decision-fixture";
-import { chatConnectionAccounts } from "../../agent/lib/connector-accounts";
+import { chatConnectionAccounts, departmentAccountsAllowed } from "../../agent/lib/connector-accounts";
+import { emailAuth } from "../../agent/lib/email-auth";
 import { approverMayUse } from "../../agent/lib/scheduled-consent-run";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
-import { memberAuth } from "../../agent/lib/whatsapp-auth";
+import { MEMBER_AUTHENTICATORS, memberAuth } from "../../agent/lib/whatsapp-auth";
 import { connectorTools, taskActionReview } from "../../agent/integrations/connectors";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { DEPARTMENTS } from "../departments";
@@ -1200,6 +1201,40 @@ test("a department's account stays out of rooms, shared chats, tasks, goals and 
   assert.deepEqual((await summary(false)).accounts, []);
   assert.match(formatConnectedSummaryForPrompt(await summary(true)) ?? "", /shared by Olivia with the department, read only/);
   assert.equal((await run(chat(owner)))?.userId, owner.memberId);
+});
+
+test("a department's account is not used by email, where the owner's own account still is", async (t) => {
+  const { orgId, owner, mate, toDepartment, run, tools, calls } = await departmentSetup(t);
+  await toDepartment();
+  const settings = { WAKA_EMAIL_ADDRESS: "waka@example.test", WAKA_EMAIL_ORGS: orgId, RESEND_API_KEY: "fixture",
+    RESEND_EMAIL_DOMAIN: "example.test", RESEND_WEBHOOK_SECRET: "whsec_fixture" };
+  const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, settings);
+  t.after(() => { for (const [name, value] of Object.entries(before)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
+  const mail = async (who: Person) => {
+    const email = `${who.userId}@example.test`.toLowerCase();
+    await db.update(tables.user).set({ email, emailVerified: true }).where(eq(tables.user.id, who.userId));
+    const current = emailAuth({ orgId, email, ...who }, { emailThreadId: randomUUID() });
+    return { session: { id: randomUUID(), auth: { current, initiator: current } }, callId: randomUUID(),
+      abortSignal: AbortSignal.timeout(30_000), getToken } as unknown as ToolContext;
+  };
+  const found = async (context: ToolContext) => {
+    const { actions } = await tools.connector_search_actions.execute({ q: "issues" }, context) as { actions?: { accounts: unknown[] }[] };
+    return (actions ?? []).flatMap((action) => action.accounts).length;
+  };
+  // The owner's own mail works, so the refusal below is about the department and not about email.
+  const own = await mail(owner);
+  assert.notEqual(await found(own), 0);
+  assert.equal((await run(own))?.userId, owner.memberId);
+
+  const theirs = await mail(mate), count = calls.length;
+  assert.equal(await found(theirs), 0);
+  for (const input of [{ actionId: read }, { actionId: read, account: label, scope: "personal" }]) await assert.rejects(run(theirs, input), /Connecting an account is not available in this chat/);
+  assert.equal(calls.length, count);
+
+  const identity = { orgId, memberId: mate.memberId, userId: mate.userId };
+  const allowed = MEMBER_AUTHENTICATORS.filter((name) => departmentAccountsAllowed({ current: memberAuth(name, identity) } as Parameters<typeof departmentAccountsAllowed>[0], "direct"));
+  assert.deepEqual(allowed, MEMBER_AUTHENTICATORS.filter((name) => name !== "waka-email"));
 });
 
 test("an approval that waits is checked against the department again", async (t) => {

@@ -1331,6 +1331,7 @@
   "departmentOperations": "Operações",
   "departmentOther": "Outra",
   "accountDepartment": "Departamento",
+  "accountDepartmentHint": "Você pode ler dados com as contas que colegas compartilham com este departamento.",
   "accountDepartmentNotSet": "Não definido",
   "accountDepartmentSaved": "Departamento salvo",
   "connectorAccessMe": "Somente eu",

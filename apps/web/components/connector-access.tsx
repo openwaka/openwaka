@@ -120,6 +120,7 @@ export function ConnectorAccessForm({ organizationId, service, account, departme
       ) : choice !== "shared" ? (
         <div className="space-y-1 text-[13px] text-muted-foreground">
           <p>{choice === "department" ? t("connectorAccessDepartmentHint", { department: departmentName }) : t(choice === "team" ? "connectorScopeTeamHint" : changed ? "connectorScopeSavePersonal" : "connectorScopePersonalHint")}</p>
+          {choice === "department" ? <p>{seesAll}</p> : null}
           {choice === "department" && changed && !admin ? <p>{t("connectorAccessDepartmentEmail")}</p> : null}
         </div>
       ) : null}

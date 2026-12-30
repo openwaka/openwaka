@@ -6,6 +6,18 @@ import { isSkillName, renderSkillFile, splitAllowedTools, validateSkillFile } fr
 describe("SKILL.md format (Agent Skills spec)", () => {
   const md = (front: string, body = "Do it.") => `---\n${front}\n---\n${body}\n`;
 
+  it("keeps each tool declaration together when an array has spaces inside arguments", () => {
+    const header = "name: daily-report\ndescription: Summarize the day.\nallowed-tools: ";
+    const tools = ["Read", "Bash(curl *)", 'Bash("${CLAUDE_PLUGIN_ROOT}/scripts/api-request.sh" *)', "AskUserQuestion", "Read"];
+    const checked = validateSkillFile(md(header + JSON.stringify(tools)), "daily-report");
+    assert.ok(checked.ok);
+    assert.deepEqual(checked.allowedTools, ["Read", "Bash", "AskUserQuestion"]);
+    for (const bad of [[1], ["Read", null], ["Read", {}], false]) {
+      const invalid = validateSkillFile(md(header + JSON.stringify(bad)), "daily-report");
+      assert.ok(!invalid.ok && invalid.reason.includes("array of strings"));
+    }
+  });
+
   it("accepts the required and optional fields and returns the body", () => {
     const checked = validateSkillFile(
       md(

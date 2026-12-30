@@ -544,7 +544,7 @@ test("encrypted Slack channel cache stores recent top-level messages, tracks rep
     type: "event_callback",
     event: { type: "message", channel: expiryChan, channel_type: "channel", ts: oldRootTs, user: "U1", text: "23h old root" },
   });
-  // A fresh reply on a 23h-old root must NOT extend the row's expiry past rootPostedMs + 24h.
+  // A fresh reply on a 23h-old root is kept for 24h of its own. It must not keep the root any longer.
   await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: { type: "message", channel: expiryChan, channel_type: "channel", ts: `${Math.floor(nowMs / 1000)}.000200`, thread_ts: oldRootTs, user: "U2", text: "Late reply" },
@@ -552,15 +552,17 @@ test("encrypted Slack channel cache stores recent top-level messages, tracks rep
   const [expRow] = await db.execute<{ expires_at: string }>(sql`
     SELECT expires_at::text FROM chat_state_cache WHERE key_prefix = 'openwaka:slack-channel' AND cache_key = ${`${connection.id}:${expiryChan}`}
   `, "objects");
-  assert.ok(expRow && new Date(expRow.expires_at).getTime() <= rootPostedMs + 24 * 3_600_000 + 2_000, "reply must not extend expiry past 24h from root post");
-  // Reading 2 hours later (25h after post) returns nothing, and a 5-day-old root getting a reply today is never kept.
-  assert.equal(await readSlackChannelCache(connection.id, expiryChan, nowMs + 2 * 3_600_000), null);
+  assert.ok(expRow && new Date(expRow.expires_at).getTime() <= nowMs + 24 * 3_600_000 + 2_000, "the row ends 24h after its newest message");
+  // Reading 2 hours later (25h after post) returns only the reply, and a 5-day-old root getting a reply today is never kept.
+  const later = await readSlackChannelCache(connection.id, expiryChan, nowMs + 2 * 3_600_000);
+  assert.deepEqual([later?.messages, later?.threadReplies?.map(message => message.text)], [[], ["Late reply"]]);
   await hydrateSlackChannelCache(connection.id, "C_FIVE_DAY", [{ ts: fiveDaysAgo, user: "U1", text: "5d old" }], false);
   await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: { type: "message", channel: "C_FIVE_DAY", channel_type: "channel", ts: `${Math.floor(nowMs / 1000)}.000300`, thread_ts: fiveDaysAgo, user: "U2", text: "Reply today" },
   });
-  assert.equal(await readSlackChannelCache(connection.id, "C_FIVE_DAY"), null);
+  const fiveDays = await readSlackChannelCache(connection.id, "C_FIVE_DAY");
+  assert.deepEqual([fiveDays?.messages, fiveDays?.threadReplies?.map(message => message.text)], [[], ["Reply today"]]);
 
   await clearSlackChannelCache(connection.id, channel);
   assert.equal(await readSlackChannelCache(connection.id, channel), null);

@@ -51,6 +51,76 @@ test("before Slack lists the app, a check-in sees every channel with saved messa
   assert.doesNotMatch(JSON.stringify(properties), /PRIVATE-WORDS|SAVED-|COLD-|CSAVED/);
 });
 
+test("a check-in sees new replies in a thread whose first message is a day old or was never saved, until they are deleted", async t => {
+  const { runDueRoutine } = await import("./proactive-runner");
+  const { recordSlackInboundEvent, readSlackChannelCache } = await import("./slack-thread-cache");
+  const { recordHumanActivity } = await import("../../lib/proactive-updates");
+  const team = await proactiveTeam(t), { slack, orgId, connection } = team, channel = slack.rooms.room, hour = 3_600_000;
+  const receive = (event: Record<string, unknown>, envelope = {}) =>
+    recordSlackInboundEvent(connection, { type: "event_callback", event: { channel_type: "channel", ...event }, ...envelope });
+  const reply = async (thread: string, text: string, ageMs: number, edit = {}, envelope = {}) => {
+    const event = team.say("alice", text, { channel, ageMs, thread });
+    await receive({ ...event, ...edit }, envelope);
+    return event;
+  };
+  const neverSaved = team.say("alice", "ROOT-NEVER-SAVED", { ageMs: 43 * hour });
+  const expired = team.say("alice", "ROOT-EXPIRED", { ageMs: 25 * hour });
+  await receive(expired);
+  const fresh = team.say("alice", "ROOT-FRESH", { ageMs: 5 * hour });
+  await receive(fresh);
+
+  await reply(neverSaved.ts, "BLOCKED-ON-TAX-ID", 20 * hour);
+  await reply(expired.ts, "REPLY-TO-EXPIRED", 3 * hour);
+  await reply(fresh.ts, "REPLY-TO-FRESH", 2 * hour);
+  await reply(neverSaved.ts, "REPLY-TOO-OLD", 25 * hour);
+  await reply(neverSaved.ts, "REPLY-IN-PRIVATE", hour, { channel_type: "group" });
+  await reply(neverSaved.ts, "REPLY-WITH-GUESTS", hour, {}, { is_ext_shared_channel: true });
+  const edited = await reply(expired.ts, "BEFORE-EDIT", hour);
+  await receive({ type: "message", subtype: "message_changed", channel, message: { ...edited, text: "AFTER-EDIT", edited: { ts: slack.ts() } } });
+  const deleted = await reply(neverSaved.ts, "REPLY-DELETED", hour);
+  await receive({ type: "message", subtype: "message_deleted", channel, deleted_ts: deleted.ts, previous_message: deleted });
+  await receive(deleted);
+
+  await recordHumanActivity(orgId);
+  const [row] = await db.insert(tables.proactiveRoutineState)
+    .values({ organizationId: orgId, kind: "heartbeat", nextEligibleAt: new Date(Date.now() - 1_000) }).returning();
+  team.steps.push([{ tool: "read_channel", input: { channel } }], [{ tool: "no_action", input: { reason: "Checked.", category: "not_sure" } }]);
+  assert.equal(await runDueRoutine(row!), "silent");
+  const seen = team.prompts.at(-1)!.prompt;
+  assert.match(seen, new RegExp(`\\[reply in thread_ts=${neverSaved.ts}\\]: BLOCKED-ON-TAX-ID`));
+  assert.match(seen, new RegExp(`\\[reply in thread_ts=${expired.ts}\\]: REPLY-TO-EXPIRED`));
+  assert.match(seen, new RegExp(`\\[thread: 1 replies, thread_ts=${fresh.ts}\\]: ROOT-FRESH`), "the first message already names its replies");
+  assert.ok(seen.includes("AFTER-EDIT"));
+  for (const hidden of ["REPLY-TO-FRESH", "REPLY-TOO-OLD", "REPLY-IN-PRIVATE", "REPLY-WITH-GUESTS", "BEFORE-EDIT", "REPLY-DELETED"]) assert.ok(!seen.includes(hidden), hidden);
+  assert.equal(slack.calls.filter(call => call.op === "conversations.history").length, 0);
+
+  // A busy thread keeps three replies, so it cannot push out the others.
+  for (let index = 0; index < 25; index++) await reply(expired.ts, `BUSY-${index}`, 60_000 - index * 1_000);
+  const cached = await readSlackChannelCache(connection.id, channel);
+  assert.deepEqual(cached?.threadReplies?.map(message => message.text), ["BLOCKED-ON-TAX-ID", "REPLY-TO-FRESH", "BUSY-22", "BUSY-23", "BUSY-24"]);
+});
+
+test("nothing saved means that nobody wrote only after a whole day of saving", async t => {
+  const { slackReader } = await import("./slack-routine");
+  const { claimSlackHistoryRead, clearSlackThreadCache, restartSlackSaving, savedSlackChannelForADay } = await import("./slack-thread-cache");
+  const { slack, connection } = await proactiveTeam(t), channel = slack.rooms.room, hour = 3_600_000;
+  const read = () => slackReader({ connection, savedFirst: true }).read({ id: channel, name: "room" }, {});
+  // Another channel used this minute's read.
+  await claimSlackHistoryRead(connection.slackTeamId);
+
+  assert.ok("error" in await read(), "the first check only starts the count");
+  await restartSlackSaving(connection.id, channel, Date.now() - 23 * hour);
+  assert.ok("error" in await read(), "Waka joined, or lost a message, less than a day ago");
+  await restartSlackSaving(connection.id, channel, Date.now() - 24 * hour + 60_000);
+  const quiet = await read();
+  assert.ok(!("error" in quiet));
+  assert.deepEqual([quiet.saved, quiet.hasMore, quiet.messages], [true, true, []]);
+  assert.match(String(quiet.context), /Nobody wrote in this channel or its threads in the last 24 hours/);
+
+  await clearSlackThreadCache(connection.id);
+  assert.equal(await savedSlackChannelForADay(connection.id, channel), false, "a new connection starts again");
+});
+
 test("on a Monday, saved messages say what they leave out and the time before them comes from Slack", async t => {
   const { runDueRoutine } = await import("./proactive-runner");
   const { hydrateSlackChannelCache } = await import("./slack-thread-cache");

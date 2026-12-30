@@ -39,7 +39,7 @@ Behavior shared by every channel:
 
 ## Chat SDK controls in the pinned adapters
 
-OpenWaka pins `chat` and these four adapters to 4.45.0. N means native, F means a fallback with the behavior shown, and U means the adapter provides no working control. These are SDK capabilities. The channel table above describes the paths enabled in OpenWaka. iMessage uses its provider's own adapter, which is not in this table ([Providers](#providers)). With Linq's, cards arrive as plain text with their button labels and buttons cannot be pressed. With either, the channel posts approvals as numbered text and each reply once instead of streaming.
+OpenWaka pins `chat` and these four adapters to 4.49.0. N means native, F means a fallback with the behavior shown, and U means the adapter provides no working control. These are SDK capabilities. The channel table above describes the paths enabled in OpenWaka. iMessage uses its provider's own adapter, which is not in this table ([Providers](#providers)). With Linq's, cards arrive as plain text with their button labels and buttons cannot be pressed. With either, the channel posts approvals as numbered text and each reply once instead of streaming.
 
 | Component or operation | Web | Slack | WhatsApp | Telegram |
 | --- | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ For a [usage-limit pause](agent.md#entry-point), all five channels show **Approv
 
 For [paid data lookups](agent.md#tools), one decision covers the entire batch. All four channels show the estimated total and a [brief description](../apps/web/agent/lib/aisa-approval-copy.ts) of up to five lookups, including their individual estimates for multi-call batches. The member can approve only the batch, approve a total [conversation budget](agent.md#tools), or deny. The [channel controls](../apps/web/agent/lib/batch-channel-controls.ts) and [web chat](../apps/web/agent/channels/web.ts) carry the budget choice on the existing approval. The server checks the responder, interaction and amount against the original offer pinned for two hours. Slack preserves the original thread route on approval buttons sent by DM.
 
-Versioned sources: [Chat SDK cards](https://unpkg.com/chat@4.45.0/docs/cards.mdx), [modals](https://unpkg.com/chat@4.45.0/docs/modals.mdx), [ephemeral messages](https://unpkg.com/chat@4.45.0/docs/ephemeral-messages.mdx), [Web](https://unpkg.com/@chat-adapter/web@4.45.0/dist/index.js), [Slack](https://unpkg.com/@chat-adapter/slack@4.45.0/dist/index.js), [WhatsApp](https://unpkg.com/@chat-adapter/whatsapp@4.45.0/dist/index.js), [local WhatsApp patch](../patches/@chat-adapter__whatsapp@4.45.0.patch), [Telegram](https://unpkg.com/@chat-adapter/telegram@4.45.0/dist/index.js).
+Versioned sources: [Chat SDK cards](https://unpkg.com/chat@4.49.0/docs/cards.mdx), [modals](https://unpkg.com/chat@4.49.0/docs/modals.mdx), [ephemeral messages](https://unpkg.com/chat@4.49.0/docs/ephemeral-messages.mdx), [Web](https://unpkg.com/@chat-adapter/web@4.49.0/dist/index.js), [Slack](https://unpkg.com/@chat-adapter/slack@4.49.0/dist/index.js), [WhatsApp](https://unpkg.com/@chat-adapter/whatsapp@4.49.0/dist/index.js), [local WhatsApp patch](../patches/@chat-adapter__whatsapp@4.49.0.patch), [Telegram](https://unpkg.com/@chat-adapter/telegram@4.49.0/dist/index.js).
 
 ### Long reviews in private chats
 

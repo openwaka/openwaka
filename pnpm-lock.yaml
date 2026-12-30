@@ -193,7 +193,7 @@ overrides:
 pnpmfileChecksum: sha256-ykIzg+7/vXeIf9cZLs82CokFplb5X4Gjqie5WddUjjs=
 
 patchedDependencies:
-  '@chat-adapter/whatsapp@4.45.0': 859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12
+  '@chat-adapter/whatsapp@4.49.0': c7d7feb5c7442da7c537a8402a9625c184ac5a00fc12755120aa9c94858300fc
   eve@1.31.0: d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828
 
 importers:
@@ -233,20 +233,20 @@ importers:
         specifier: 1.7.29
         version: 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.2.12)(kysely@0.29.6)(nanostores@1.5.5))(better-auth@1.7.29(@opentelemetry/api@1.9.1)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(better-call@1.4.6(zod@4.6.7))(stripe@23.2.0(@types/node@26.6.5))
       '@chat-adapter/slack':
-        specifier: 4.45.0
-        version: 4.45.0(ai@7.1.20(zod@4.6.7))(debug@4.4.3)(zod@4.6.7)
+        specifier: 4.49.0
+        version: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(debug@4.4.3)(zod@4.6.7)
       '@chat-adapter/state-pg':
-        specifier: 4.45.0
-        version: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+        specifier: 4.49.0
+        version: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       '@chat-adapter/telegram':
-        specifier: 4.45.0
-        version: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+        specifier: 4.49.0
+        version: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       '@chat-adapter/web':
-        specifier: 4.45.0
-        version: 4.45.0(@ai-sdk/react@4.0.203(react@19.3.0)(zod@4.6.7))(ai@7.1.20(zod@4.6.7))(react@19.3.0)(zod@4.6.7)
+        specifier: 4.49.0
+        version: 4.49.0(@ai-sdk/react@4.0.203(react@19.3.0)(zod@4.6.7))(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(react@19.3.0)(zod@4.6.7)
       '@chat-adapter/whatsapp':
-        specifier: 4.45.0
-        version: 4.45.0(patch_hash=859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+        specifier: 4.49.0
+        version: 4.49.0(patch_hash=c7d7feb5c7442da7c537a8402a9625c184ac5a00fc12755120aa9c94858300fc)(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       '@dub/analytics':
         specifier: 0.0.33
         version: 0.0.33
@@ -255,7 +255,7 @@ importers:
         version: 0.0.6
       '@eve/agent-browser':
         specifier: 0.4.1
-        version: 0.4.1(eve@1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+        version: 0.4.1(eve@1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -264,7 +264,7 @@ importers:
         version: 0.1.1
       '@linqapp/chat-sdk-adapter':
         specifier: 0.6.0
-        version: 0.6.0(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))
+        version: 0.6.0(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))
       '@opentelemetry/api':
         specifier: 1.9.1
         version: 1.9.1
@@ -300,10 +300,10 @@ importers:
         version: 2.12.0(@opentelemetry/api@1.9.1)
       '@photon-ai/chat-adapter':
         specifier: 0.5.1
-        version: 0.5.1(ai@7.1.20(zod@4.6.7))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(zod@4.6.7)
+        version: 0.5.1(ai@7.1.20(zod@4.6.7))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(zod@4.6.7)
       '@resend/chat-sdk-adapter':
         specifier: 0.6.1
-        version: 0.6.1(@chat-adapter/shared@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(@react-email/render@2.3.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 0.6.1(@chat-adapter/shared@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(@react-email/render@2.3.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@shikijs/core':
         specifier: ^4.6.0
         version: 4.6.0
@@ -371,8 +371,8 @@ importers:
         specifier: 1.5.12
         version: 1.5.12(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       chat:
-        specifier: 4.45.0
-        version: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+        specifier: 4.49.0
+        version: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -387,7 +387,7 @@ importers:
         version: 0.75.0
       eve:
         specifier: 1.31.0
-        version: 1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        version: 1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       free-email-domains:
         specifier: 1.16.46
         version: 1.16.46
@@ -617,8 +617,8 @@ importers:
         specifier: 26.6.5
         version: 26.6.5
       chat:
-        specifier: 4.45.0
-        version: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
+        specifier: 4.49.0
+        version: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       tsx:
         specifier: 4.23.15
         version: 4.23.15
@@ -966,28 +966,28 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@chat-adapter/catalog@4.45.0':
-    resolution: {integrity: sha512-oP8ySvXTYRVRIusTehLTvpwynMLkEcaFZBASZRDDfNFZzSO02xQX1kVgMAz4VbtiMTMU6k01tjZE4KEDbrmonA==}
+  '@chat-adapter/catalog@4.49.0':
+    resolution: {integrity: sha512-YGKiOb9MQRq4sT6IUm9faAsjTO2Aj8SYJb76eXbLUDWvHzOD4R8XA5n3Ve70gaBAA+tLksMuB7qRGNXMl4vB4g==}
     engines: {node: '>=20'}
 
-  '@chat-adapter/shared@4.45.0':
-    resolution: {integrity: sha512-q2V7uNMqIcT1OE6E0ckz9QLtHj2rCyn/XA9apNz0u0XP5Iex7KQBqnXytUyCLEncHD4R9tNTES6AWfjpRESrKQ==}
+  '@chat-adapter/shared@4.49.0':
+    resolution: {integrity: sha512-Y4gkgNyup9elR4vu4ALzOgKmUR9G3l7FfF4lnF+xiTdW8+z78lS/UhtOcoAFsl5lT1wHVnyPwBoAlK153ON6Hg==}
     engines: {node: '>=20'}
 
-  '@chat-adapter/slack@4.45.0':
-    resolution: {integrity: sha512-SJZ/XOclZjXFd4iUXL9uvkLZdb8IfQ4E4WmR52j5B2hdFrBV8j3DzkdorvupKgNTYUhD73vBIFVaSZKwqkuexA==}
+  '@chat-adapter/slack@4.49.0':
+    resolution: {integrity: sha512-/Fe2RK4GpjaUdZ1d1eA/BBRPAKOQulcXYnfW+AOYH+FJQ7fQjJcf+nfbqrTmowp3u7vFEcz3sXStlUGIXWi+/g==}
     engines: {node: '>=20'}
 
-  '@chat-adapter/state-pg@4.45.0':
-    resolution: {integrity: sha512-lTmRHtMKql1xp5qZqv8gdvEXqhezaU5XyRP18GFnQ1zu7qGoUSGR950W9JYe4UkGyXggrpCWzEfqPluF3B1W3g==}
+  '@chat-adapter/state-pg@4.49.0':
+    resolution: {integrity: sha512-oVlte1heLBQZaFwCN5XJfPvbOSxEsWV8XaVE4g4FRSRxrdFF+h1jkOlO5+vsT7qXCrd65J/HC77pff5/hAt6IQ==}
     engines: {node: '>=20'}
 
-  '@chat-adapter/telegram@4.45.0':
-    resolution: {integrity: sha512-4tRBVxwG6xdoDtC+rdDfU5e+ZXs0MHVk/URu2lP49JLk3rtGgSMFfhWQH9HcTNwIdCmuDy2R64kHzoigDa1MDA==}
+  '@chat-adapter/telegram@4.49.0':
+    resolution: {integrity: sha512-SmtVZpJj0/CLfpzXX7DR9V+YZyLPsXYZ2QkXMgIjADHc07TKeIeP3z8MD3e84G75ZtTPaMA06T7p0DLmbe6p+A==}
     engines: {node: '>=20'}
 
-  '@chat-adapter/web@4.45.0':
-    resolution: {integrity: sha512-5CXAyCiVadt3vBGL1notBQJyEPLxis56vyx0L3rXnuo09YuM4Y4r2p+9zj5C/GLjX9tyCofzIDVx5LmKsFCLBA==}
+  '@chat-adapter/web@4.49.0':
+    resolution: {integrity: sha512-Se4P9rDNoh/a7pAV8pWv9c6UvNTZkR84YEzr4RDjWA4v8x1zL8r9M2cJf0eSrQHDadsrUOXtuoNdV38CvwSNjQ==}
     engines: {node: '>=20'}
     peerDependencies:
       '@ai-sdk/react': ^3 || ^4
@@ -1013,8 +1013,8 @@ packages:
       vue:
         optional: true
 
-  '@chat-adapter/whatsapp@4.45.0':
-    resolution: {integrity: sha512-LUO31Rjgssf0pE03GUx4zmk9keeRlV6AcXzEwvIoUmDlpqnwjvJiKfhVXaQRi1ma4CxD/o5lIJCBIcPOXB2DAw==}
+  '@chat-adapter/whatsapp@4.49.0':
+    resolution: {integrity: sha512-tBho6enku0wGDilpjPKiH3i5TNjsUdeHmBOj49Ahe7qaTRpPthqh1FkJSbsu7nT1kGhEVH2nSrr6VPkQ4lVMBg==}
     engines: {node: '>=20'}
 
   '@chevrotain/cst-dts-gen@13.2.0':
@@ -3853,14 +3853,17 @@ packages:
   character-reference-invalid@2.0.1:
     resolution: {integrity: sha512-iBZ4F4wRbyORVsu0jPV7gXkOsGYjGHPmAyv+HiHG8gi5PtC9KI2j1+v8/tlibRvjoWX027ypmG/n0HtO5t7unw==}
 
-  chat@4.45.0:
-    resolution: {integrity: sha512-7p1fkEupHEqYhXmSxLnHcK4hWEg93182/F2YxHSwqc7xtF4mekmG9EuJjRYX3aNEJJa2Rvu48A1f3ulOxxHIrA==}
+  chat@4.49.0:
+    resolution: {integrity: sha512-fclfeDwKFdfEtm/z8ODjrvfcUI4iKbdm3xLPf5b9bYAE8lrN2Zm0e1x9Yp5Tm5ygAa0M1qPRL/5hthrsYPg/bw==}
     engines: {node: '>=20'}
     peerDependencies:
+      '@opentelemetry/api': ^1.9.0
       ai: ^6.0.182 || ^7.0.0
       workflow: ^5.0.0-beta.35
       zod: ^3.0.0 || ^4.0.0
     peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
       ai:
         optional: true
       workflow:
@@ -7840,24 +7843,26 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@chat-adapter/catalog@4.45.0': {}
+  '@chat-adapter/catalog@4.49.0': {}
 
-  '@chat-adapter/shared@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)':
+  '@chat-adapter/shared@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
     transitivePeerDependencies:
+      - '@opentelemetry/api'
       - ai
       - supports-color
       - workflow
       - zod
 
-  '@chat-adapter/slack@4.45.0(ai@7.1.20(zod@4.6.7))(debug@4.4.3)(zod@4.6.7)':
+  '@chat-adapter/slack@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(debug@4.4.3)(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       '@slack/socket-mode': 2.0.7(debug@4.4.3)
       '@slack/web-api': 7.19.0(debug@4.4.3)
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
     transitivePeerDependencies:
+      - '@opentelemetry/api'
       - ai
       - bufferutil
       - debug
@@ -7866,45 +7871,49 @@ snapshots:
       - workflow
       - zod
 
-  '@chat-adapter/state-pg@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)':
+  '@chat-adapter/state-pg@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       pg: 8.23.1
     transitivePeerDependencies:
+      - '@opentelemetry/api'
       - ai
       - pg-native
       - supports-color
       - workflow
       - zod
 
-  '@chat-adapter/telegram@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)':
+  '@chat-adapter/telegram@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
     transitivePeerDependencies:
+      - '@opentelemetry/api'
       - ai
       - supports-color
       - workflow
       - zod
 
-  '@chat-adapter/web@4.45.0(@ai-sdk/react@4.0.203(react@19.3.0)(zod@4.6.7))(ai@7.1.20(zod@4.6.7))(react@19.3.0)(zod@4.6.7)':
+  '@chat-adapter/web@4.49.0(@ai-sdk/react@4.0.203(react@19.3.0)(zod@4.6.7))(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(react@19.3.0)(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
     optionalDependencies:
       '@ai-sdk/react': 4.0.203(react@19.3.0)(zod@4.6.7)
       ai: 7.1.20(zod@4.6.7)
       react: 19.3.0
     transitivePeerDependencies:
+      - '@opentelemetry/api'
       - supports-color
       - workflow
       - zod
 
-  '@chat-adapter/whatsapp@4.45.0(patch_hash=859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)':
+  '@chat-adapter/whatsapp@4.49.0(patch_hash=c7d7feb5c7442da7c537a8402a9625c184ac5a00fc12755120aa9c94858300fc)(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
     transitivePeerDependencies:
+      - '@opentelemetry/api'
       - ai
       - supports-color
       - workflow
@@ -8110,9 +8119,9 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@eve/agent-browser@0.4.1(eve@1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+  '@eve/agent-browser@0.4.1(eve@1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
     dependencies:
-      eve: 1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      eve: 1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
   '@floating-ui/core@1.8.0':
@@ -8338,10 +8347,10 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@linqapp/chat-sdk-adapter@0.6.0(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))':
+  '@linqapp/chat-sdk-adapter@0.6.0(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))':
     dependencies:
       '@linqapp/sdk': 0.47.1
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       standardwebhooks: 1.4.2
 
   '@linqapp/sdk@0.47.1':
@@ -8749,12 +8758,12 @@ snapshots:
       standardwebhooks: 1.4.2
       zod: 4.6.7
 
-  '@photon-ai/chat-adapter@0.5.1(ai@7.1.20(zod@4.6.7))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(zod@4.6.7)':
+  '@photon-ai/chat-adapter@0.5.1(ai@7.1.20(zod@4.6.7))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       '@opentelemetry/api': 1.9.1
       '@photon-ai/api': 0.12.0
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       mime-types: 3.0.2
       socket.io-client: 4.8.4
     transitivePeerDependencies:
@@ -9167,10 +9176,10 @@ snapshots:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
 
-  '@resend/chat-sdk-adapter@0.6.1(@chat-adapter/shared@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(@react-email/render@2.3.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@resend/chat-sdk-adapter@0.6.1(@chat-adapter/shared@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(@react-email/render@2.3.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       hast-util-to-html: 9.0.7
       mdast-util-to-hast: 13.2.2
       react-email: 6.11.23(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -10441,34 +10450,19 @@ snapshots:
 
   character-reference-invalid@2.0.1: {}
 
-  chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7):
+  chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7):
     dependencies:
-      '@chat-adapter/catalog': 4.45.0
+      '@chat-adapter/catalog': 4.49.0
       '@workflow/serde': 4.1.0-beta.2
       mdast-util-to-string: 4.0.0
       remark-gfm: 4.0.1
       remark-parse: 11.0.0
       remark-stringify: 11.0.0
-      remend: 1.4.0
+      remend: 1.5.1
       unified: 11.0.5
     optionalDependencies:
+      '@opentelemetry/api': 1.9.1
       ai: 7.1.20(zod@4.6.7)
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - supports-color
-
-  chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7):
-    dependencies:
-      '@chat-adapter/catalog': 4.45.0
-      '@workflow/serde': 4.1.0-beta.2
-      mdast-util-to-string: 4.0.0
-      remark-gfm: 4.0.1
-      remark-parse: 11.0.0
-      remark-stringify: 11.0.0
-      remend: 1.4.0
-      unified: 11.0.5
-    optionalDependencies:
-      ai: 7.1.7(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
@@ -11355,7 +11349,7 @@ snapshots:
 
   etag@1.8.1: {}
 
-  eve@1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
+  eve@1.31.0(patch_hash=d22904a84a4c31d8f19432dd8dae03d8f66c3a6dc4846efdde07d037930a7828)(@linqapp/sdk@0.47.1)(ai@7.1.20(zod@4.6.7))(chat@4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
     dependencies:
       '@opentelemetry/api': 1.9.1
       ai: 7.1.20(zod@4.6.7)
@@ -11364,7 +11358,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       '@linqapp/sdk': 0.47.1
-      chat: 4.45.0(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
+      chat: 4.49.0(@opentelemetry/api@1.9.1)(ai@7.1.20(zod@4.6.7))(zod@4.6.7)
       next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
 

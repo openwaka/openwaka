@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Mail } from "lucide-react";
+import { toast } from "sonner";
 
 import { BillingSelect } from "@/components/billing-select";
 import { ChannelLogo } from "@/components/brand-icons";
@@ -9,7 +10,8 @@ import { ChannelConnectButton, ChannelConnected, ChannelRow } from "@/components
 import { CopyField } from "@/components/chat-link-parts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { readEmailChannel, updateDefaultEmailOrg, type EmailChannel } from "@/lib/api/real-client";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { readEmailChannel, sendJson, updateDefaultEmailOrg, type EmailChannel } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { useAutoSave } from "@/lib/use-auto-save";
@@ -19,6 +21,7 @@ import { useAutoSave } from "@/lib/use-auto-save";
  * hidden until it is known that this team has email.
  */
 export function EmailLinkRow({ orgId }: { orgId: string }) {
+  const { t } = useLocale();
   const [channel, setChannel] = React.useState<EmailChannel>();
   const [loadError, setLoadError] = React.useState<unknown>(null);
   const [open, setOpen] = React.useState(false);
@@ -32,10 +35,11 @@ export function EmailLinkRow({ orgId }: { orgId: string }) {
   if (loadError) return <ChannelRow id="email" state={{ is: "error", error: errorCopyKey(loadError), onRetry: () => void load() }} />;
   if (!channel?.configured || !channel.enabled || !channel.address) return null;
   const { address } = channel;
+  const label = channel.pending?.length ? t("emailWaiting", { count: channel.pending.length }) : undefined;
   return (
     <>
       <ChannelRow id="email" state={channel.emailVerified
-        ? { is: "connected", detail: address, openUrl: `mailto:${address}`, manage: () => setOpen(true) }
+        ? { is: "connected", label, detail: address, openUrl: `mailto:${address}`, manage: () => setOpen(true) }
         : { is: "disconnected", connect: <ChannelConnectButton onClick={() => setOpen(true)} /> }} />
       {open ? <EmailDialog orgId={orgId} channel={channel} address={address} onChange={setChannel} onClose={() => setOpen(false)} /> : null}
     </>
@@ -45,9 +49,22 @@ export function EmailLinkRow({ orgId }: { orgId: string }) {
 function EmailDialog({ orgId, channel, address, onChange, onClose }: {
   orgId: string; channel: EmailChannel; address: string; onChange(channel: EmailChannel): void; onClose(): void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const [busy, setBusy] = React.useState(false);
   const { save, saving, shown } = useAutoSave();
   const { emailVerified, senderEmail, defaultOrgId, eligibleOrgs } = channel;
+  async function decide(token: string, action: "confirm" | "dismiss") {
+    setBusy(true);
+    trackProductEvent("waka_email_confirmation_clicked", { action, org_id: orgId });
+    const { status } = await sendJson("/eve/v1/email/confirm", "POST", { token, action, orgId });
+    setBusy(false);
+    if (status === 200 || status === 410) {
+      onChange({ ...channel, pending: channel.pending.filter(mail => mail.token !== token) });
+      if (status === 410) toast.error(t("emailNoLongerPending"));
+      else toast.success(t(action === "confirm" ? "emailConfirmed" : "emailDismissed"));
+    } else toast.error(t("emailDecisionFailed"));
+  }
+  const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   // A saved team can have lost email since, and then no longer decides anything.
   const team = eligibleOrgs.some((org) => org.orgId === defaultOrgId) ? defaultOrgId! : orgId;
   return (
@@ -64,6 +81,28 @@ function EmailDialog({ orgId, channel, address, onChange, onClose }: {
 
         {emailVerified ? (
           <>
+            {channel.pending?.length ? (
+              <section className="space-y-3 border-b pb-4 text-sm">
+                <div className="space-y-1">
+                  <h3 className="font-medium">{t("emailWaiting", { count: channel.pending.length })}</h3>
+                  <p className="text-muted-foreground">{t("emailCheckSent")}</p>
+                </div>
+                {channel.pending.map(mail => (
+                  <article key={mail.token} className="space-y-2 rounded-md border p-3">
+                    <h4 dir="auto" className="font-medium [overflow-wrap:anywhere]">{mail.subject || t("emailUntitled")}</h4>
+                    <p className="text-2sm text-muted-foreground">
+                      {date.format(new Date(mail.receivedAt))} · {t("emailFiles", { count: mail.attachments })}
+                    </p>
+                    {mail.preview && <p dir="auto" className="max-h-32 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{mail.preview}</p>}
+                    <p className="text-2sm text-muted-foreground">{t("emailExpires", { time: date.format(new Date(mail.expiresAt)) })}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" disabled={busy || saving("team")} onClick={() => void decide(mail.token, "confirm")}>{t("emailMine")}</Button>
+                      <Button size="sm" variant="outline" disabled={busy || saving("team")} onClick={() => void decide(mail.token, "dismiss")}>{t("emailNotMine")}</Button>
+                    </div>
+                  </article>
+                ))}
+              </section>
+            ) : null}
             <div className="space-y-2">
               <ChannelConnected detail={t("emailSendingFrom", { email: senderEmail })} />
               <p className="text-sm text-muted-foreground">{t("emailHowTo")}</p>
@@ -73,7 +112,7 @@ function EmailDialog({ orgId, channel, address, onChange, onClose }: {
             {eligibleOrgs.length > 1 ? (
               <div className="space-y-2">
                 <p className="text-2sm text-muted-foreground">{t("emailTeamHint")}</p>
-                <BillingSelect label={t("emailTeam")} value={shown("team", team)} disabled={saving("team")}
+                <BillingSelect label={t("emailTeam")} value={shown("team", team)} disabled={busy || saving("team")}
                   options={eligibleOrgs.map((org) => ({ value: org.orgId, label: org.orgName }))}
                   onCommit={(next) => void save("team", next, () => updateDefaultEmailOrg(orgId, next), (body) => onChange(body as EmailChannel))} />
               </div>

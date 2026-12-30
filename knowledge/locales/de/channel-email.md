@@ -15,7 +15,7 @@ Sie müssen nichts verknüpfen. Waka erkennt Sie an der E-Mail-Adresse, mit der 
 - E-Mail muss für Ihre Installation eingerichtet und für Ihr Team eingeschaltet sein. Steht „E-Mail“ nicht unter Chat-Apps, ist es für Sie noch nicht verfügbar. Fragen Sie Ihren Admin.
 - Schreiben Sie von der Adresse, mit der Sie sich bei Waka anmelden. Chat-Apps zeigt sie unter „Absender“. Aliasse und andere Adressen zählen nicht.
 - Diese Adresse muss bestätigt sein. Falls nicht, melden Sie sich ab und mit dem Code, der an sie gesendet wird, wieder an.
-- Ihre E-Mail-Domain benötigt einen DMARC-Eintrag, der die Prüfung gegen gefälschte Absender besteht. Große Anbieter und die meisten Unternehmen haben das. Bleiben Ihre E-Mails ganz ohne Antwort, lassen Sie es von der Person prüfen, die die E-Mail Ihrer Firma verwaltet.
+- Kann Waka eine E-Mail nicht verifizieren, melden Sie sich innerhalb von 24 Stunden im zuständigen Team an. Öffnen Sie **Chat-Apps → E-Mail → Verwalten** und vergleichen Sie die Vorschau mit Ihrem Gesendet-Ordner. Wählen Sie **Von mir gesendet** nur, wenn Sie die ganze Nachricht samt Anhängen gesendet haben, sonst **Nicht von mir**. Bis zur Bestätigung bearbeitet Waka nichts und antwortet nicht.
 
 ## Verwendung
 
@@ -39,8 +39,7 @@ Die erste Antwort zählt. Offene Anfragen stehen auch unter [Aktivität](activit
 
 - Waka antwortet nur Ihnen, auch wenn andere in An oder Cc stehen. Sie sehen die Antwort nur, wenn Sie sie weiterleiten. Soll Waka jemand anderem schreiben, verbinden Sie Ihr E-Mail-Konto und bitten Sie darum. Siehe [Ihre Tools verbinden](connect-your-tools.md).
 - Teammitglieder im Verlauf können Waka selbst schreiben, jeweils von der eigenen Anmeldeadresse. Jede Person hat eine eigene Unterhaltung.
-- Eine unbekannte Adresse erhält höchstens einmal am Tag einen kurzen Hinweis mit Anmeldelink. Es läuft keine Anfrage.
-- Automatische Antworten, Newsletter, Mailinglisten und Absender, die Waka nicht bestätigen kann, werden ignoriert und erhalten keine Antwort.
+- Waka ignoriert automatische Antworten, Newsletter und Mailinglisten. Nur verifizierte Nachrichten unbekannter Absender erhalten höchstens einmal täglich einen Anmeldelink. Waka führt keine Anfrage aus.
 - Freigabelinks gelten 24 Stunden und nur für Sie, wenn Sie bei Waka angemeldet sind. Allen anderen meldet die Seite, dass der Link abgelaufen ist oder zu einem anderen Konto gehört.
 - Automatisierungen lassen sich nicht per E-Mail erstellen, und ihre Ergebnisse kommen dort nicht an. Nutzen Sie den Web-Chat oder eine andere Chat-App. Siehe [Automatisierungen](scheduled-tasks.md).
 - Konten lassen sich nicht per E-Mail verbinden. Waka verweist auf Integrationen. Fragen Sie nach dem Verbinden noch einmal.

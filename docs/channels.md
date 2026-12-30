@@ -7,7 +7,7 @@ People can reach Waka in the console, WhatsApp, Telegram, iMessage, [email](#ema
 | Endpoint | `/eve/v1/web` | `/eve/v1/whatsapp` | `/eve/v1/telegram` | `/eve/v1/imessage` | `/eve/v1/email` | `/eve/v1/slack` | `/eve/v1/teams` |
 | Needs setup | No | Yes (Meta Cloud API) | Yes (bot token) | Yes (Linq or Photon) | Yes (Resend receiving, enabled per team) | Yes (Slack app) | Yes (linked tenant and installed bot) |
 | Chats | Own conversation | Private only | Private only | 1:1 only | Email threads, one conversation per thread and member | DMs, @mentions, followed threads and opt-in channel replies | Private chats, internal @mentions and follow-ups, opt-in [external text mentions](#external-teams-text-preview) |
-| Identity | Console sign-in | One-time link code | `/start` link code | One-time link code, then YES | Verified login email match, DMARC `pass` | Verified email match | Verified directory sender |
+| Identity | Console sign-in | One-time link code | `/start` link code | One-time link code, then YES | Verified login email and [sender check](#which-mail-is-accepted) | Verified email match | Verified directory sender |
 | Team | Active console team | The linked member's team | The linked member's team | The linked member's team | The member's chosen team, else the [default](#which-team-an-email-runs-in) | Oldest membership of the matched account | Linked organization |
 | Reply | Streamed | Posted when complete | Live draft, then final message | Posted when complete | Posted when complete, to the sender only | Posted when complete | Original thread |
 | Files in | Yes (uploaded to the member's inbox, then sent as file parts) | Yes | Attachment-only messages accepted | To the model only, not saved to `inbox/` | Up to 10 files and 25 MiB, to the model only | Yes (Eve's Slack channel) | [Private chat attachments](#files-in-private-teams-chats) or [shared attachments and sender uploads for internal rooms](#file-requests-in-internal-teams-rooms) |
@@ -383,15 +383,22 @@ One global address serves the whole deployment. Members write to `WAKA_EMAIL_ADD
 
 ### Which mail is accepted
 
-[`email-adapter.ts`](../apps/web/agent/lib/email-adapter.ts) checks each message in this order. A message that fails is dropped without a reply.
+[`email-adapter.ts`](../apps/web/agent/lib/email-adapter.ts) checks each message in this order. No reply goes to an unverified sender.
 
 1. The webhook has a valid Svix signature, checked by the Resend adapter.
 2. One of the two addresses above is in To, Cc or Bcc.
 3. A person wrote it. Mail from Waka's own addresses, from senders such as `no-reply` and `mailer-daemon`, with an `Auto-Submitted` header other than `no`, with a `Precedence` of `bulk`, `list` or `junk`, or with a `List-Id` is ignored, so auto-replies and mailing lists cannot start a loop ([`email-intake.ts`](../apps/web/agent/lib/email-intake.ts)).
-4. DMARC is `pass` in the [result Resend computes](https://resend.com/docs/api-reference/emails/retrieve-received-email). Resend reports `gray` for a domain with no usable DMARC record, so members on such a domain get no answer. Header-only `Authentication-Results` are ignored. A rejection logs [`email.inbound_rejected`](observability.md#event-logs).
+4. A DMARC pass in the [result Resend computes](https://resend.com/docs/api-reference/emails/retrieve-received-email) is sufficient. For an eligible member, Waka can also [verify DKIM](../apps/web/agent/lib/email-dkim.ts) on the original MIME message (up to 25 MiB). It requires one valid From mailbox matching the member, a valid full-body signature from that exact domain and signed message and thread headers. Waka must be in To or Cc for this fallback. Resend does not identify the authenticated SPF domain. Bare SPF and DKIM results, Return-Path and Authentication-Results headers never grant access.
+   If neither check succeeds, including when DNS or the download fails, only the member can release the message under **Chat apps → Email → Manage**. Other senders get no reply and a rejection logs [`email.inbound_rejected`](observability.md#event-logs).
 5. It is new. Resend's email ID and a hash of the `Message-ID` are inserted together and kept for 7 days, so a redelivered webhook or a second copy of the same email runs nothing.
 
-The sender then has to be exactly one account whose verified login email matches the From address, ignoring case, with a membership in an enabled team ([`email-auth.ts`](../apps/web/agent/lib/email-auth.ts)). Anyone else gets a short note with a sign-in link, at most once every 24 hours, and no turn runs.
+To run a turn the sender must match exactly one account whose verified login email matches the From address, ignoring case, with a membership in an enabled team ([`email-auth.ts`](../apps/web/agent/lib/email-auth.ts)). Other senders with a DMARC pass get a short note with a sign-in link, at most once every 24 hours, and no turn runs.
+
+### Confirming a sender
+
+[`email-confirmation.ts`](../apps/web/agent/lib/email-confirmation.ts) holds an ID, content digest, subject and text preview in `chat_state_cache` for 24 hours. Per account, up to five requests enter in ten minutes and ten can wait at once. Duplicate messages share a slot. Excess requests are dropped. No reply, model turn, tool call or attachment download starts while a request waits.
+
+Only the signed-in owner in the original email team can confirm or dismiss through `POST /eve/v1/email/confirm`. The current verified address, membership and team selection must still match. Confirmation re-fetches the original from Resend and compares the digest. One atomic update removes the preview and consumes the request before normal dispatch. Concurrent clicks, expired requests and attempts from other accounts return 410. A failure after consumption is never retried automatically.
 
 ### Which team an email runs in
 

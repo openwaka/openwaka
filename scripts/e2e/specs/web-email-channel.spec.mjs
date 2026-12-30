@@ -36,10 +36,39 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
   const open = async (person, path, options) => {
     const page = await t.page(person, options);
     pages.push(page);
-    await page.goto(web.url + path);
+    await page.goto(web.url + path, { waitUntil: "domcontentloaded" });
     return page;
   };
   try {
+    await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", ana.userId]);
+    const [membership] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [second.id, ana.userId]);
+    const held = {
+      token: crypto.randomUUID(), userId: ana.userId, email: ana.email, orgId: second.id, memberId: membership.id,
+      subject: "本周销售汇总", preview: "请整理各门店本周的销售额，列出增长最快的三家门店。", attachments: 1,
+    };
+    await t.query("INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')",
+      ["openwaka:email-confirm:" + ana.userId, held.token, JSON.stringify(held)]);
+    for (const width of [1280, 390]) {
+      const zh = await open(ana, "/channels", { locale: "zh", viewport: { width, height: 844 } });
+      const email = zh.getByRole("region", { name: "邮件", exact: true });
+      await email.getByText("1 封邮件待确认").waitFor();
+      await email.getByRole("button", { name: "管理" }).click();
+      const review = zh.getByRole("dialog");
+      await review.getByText(held.preview).waitFor();
+      await t.screenshot(zh, "email-confirm-" + width, { caption: "Only the sender can review the held message before Waka acts." });
+      // The original lives in the fake Resend inbox in email-channel.test.ts.
+      const action = width === 1280 ? "confirm" : "dismiss";
+      await zh.route("**/eve/v1/email/confirm", route => {
+        t.assert.deepEqual(route.request().postDataJSON(), { token: held.token, action, orgId: second.id });
+        return route.fulfill({ json: { ok: true } });
+      });
+      await review.getByRole("button", { name: action === "confirm" ? "确认是我发的" : "不是我发的" }).click();
+      await review.getByText(held.preview).waitFor({ state: "detached" });
+      t.assert.deepEqual(zh.errors, []);
+      await zh.close();
+    }
+    await t.query("DELETE FROM chat_state_cache WHERE key_prefix=$1", ["openwaka:email-confirm:" + ana.userId]);
+    await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["en", ana.userId]);
     const page = await open(ana, "/channels");
     const row = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "Email", exact: true });
     await row.getByRole("button", { name: "Manage", exact: true }).waitFor({ timeout: 60_000 });
@@ -82,4 +111,4 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
     for (const page of pages) await page.close().catch(() => {});
     await web.stop();
   }
-});
+}, { timeout: 240_000 });

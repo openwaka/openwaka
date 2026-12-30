@@ -29,7 +29,7 @@ export function isAutomatedEmail(input: { from: string; headers?: EmailHeaders; 
     Boolean(h["x-autoreply"] || h["x-autorespond"] || h["list-id"]);
 }
 
-export function verifyInboundAuthentication(email: { authentication?: { dmarc?: unknown } | null }) {
+export function hasProviderDmarcPass(email: { authentication?: { dmarc?: unknown } | null }) {
   const result = email.authentication?.dmarc;
   return typeof result === "string" && result.toLowerCase() === "pass";
 }
@@ -46,8 +46,12 @@ async function claim(keyPrefix: string, keys: string[], days: number) {
   return rows.length === keys.length;
 }
 
+export function normalizedMessageId(messageId?: string | null) {
+  return messageId?.trim().replace(/^<([^<>]+)>$/, "$1").trim().toLowerCase();
+}
+
 export function claimInboundEmailDedup(emailId: string, messageId?: string | null) {
-  const mid = messageId?.trim().replace(/^<([^<>]+)>$/, "$1").trim().toLowerCase();
+  const mid = normalizedMessageId(messageId);
   return claim("openwaka:email-dedup", ["id:" + emailId, ...(mid ? ["mid:" + hash(mid)] : [])], 7);
 }
 

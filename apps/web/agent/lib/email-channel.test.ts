@@ -4,13 +4,17 @@ import { mockModel } from "eve/evals";
 import { createAgent, createChannelHandler, type Agent } from "eve/experimental/agent";
 import { sessions } from "eve/server";
 import { defineTool } from "eve/tools";
+import { dkimSign } from "mailauth/lib/dkim/sign";
 import assert from "node:assert/strict";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { Resolver } from "node:dns/promises";
+import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it, mock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { emailChannelConfigured, emailEnabledForOrg, readEmailChannelSettings } from "../../lib/email-channel-config";
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { listHeldEmails } from "./email-confirmation";
 import { getAuth } from "../../lib/auth/auth";
 import { mintSignInCode } from "../../lib/auth/sign-in-code";
 import waitingApprovals from "../hooks/waiting-approvals";
@@ -18,7 +22,7 @@ import { changeActivityItem, getActivityHistory } from "../../lib/api/activity-a
 import { answersEmailApproval, createEmailApproval, readEmailApproval } from "./email-approval";
 import { listWaitingApprovals } from "../../lib/waiting-approvals";
 import { currentEmailLink, deleteDefaultEmailOrg, emailAuth, resolveEmailMember, saveDefaultEmailOrg } from "./email-auth";
-import { claimInboundEmailDedup, extractTopReplyForApproval, formatInboundEmailPrompt, isAutomatedEmail, shouldSendUnknownSenderNotice, verifyInboundAuthentication } from "./email-intake";
+import { claimInboundEmailDedup, extractTopReplyForApproval, formatInboundEmailPrompt, isAutomatedEmail, shouldSendUnknownSenderNotice, hasProviderDmarcPass } from "./email-intake";
 import { loadEmailChannel } from "./web-channel-fixture";
 
 const key = randomBytes(32);
@@ -63,15 +67,16 @@ it("drops loops, automated senders and list headers", () => {
   assert.equal(automated("Person <person@example.com>", { "Auto-Submitted": "no" }), false);
 });
 
-it("requires provider-computed DMARC pass and ignores forged authentication headers", () => {
+it("only takes DMARC pass from provider verdicts and ignores forged authentication headers", () => {
   const headers = { "ARC-Authentication-Results": "mx; dmarc=pass", "Authentication-Results": "mx; dmarc=pass" };
-  assert.ok(verifyInboundAuthentication({ authentication: { dmarc: "PASS" } }));
-  assert.equal(verifyInboundAuthentication({ ...{ headers } } as Parameters<typeof verifyInboundAuthentication>[0]), false);
+  assert.ok(hasProviderDmarcPass({ authentication: { dmarc: "PASS" } }));
+  assert.equal(hasProviderDmarcPass({ ...{ headers } } as Parameters<typeof hasProviderDmarcPass>[0]), false);
   for (const dmarc of ["fail", "gray", "none", undefined]) {
-    assert.equal(verifyInboundAuthentication({ authentication: { dmarc } }), false);
+    const authentication = { dmarc, dkim: "pass", spf: "pass" };
+    assert.equal(hasProviderDmarcPass({ authentication }), false);
   }
-  assert.equal(verifyInboundAuthentication({ authentication: null }), false);
-  assert.equal(verifyInboundAuthentication({}), false);
+  assert.equal(hasProviderDmarcPass({ authentication: null }), false);
+  assert.equal(hasProviderDmarcPass({}), false);
 });
 
 it("isolates approval replies while leaving normal forwarded bodies intact", () => {
@@ -104,6 +109,7 @@ const orgId = randomUUID(), secondOrg = randomUUID();
 const person = () => ({ userId: randomUUID(), memberId: randomUUID(), email: randomUUID() + "@example.com" });
 const ana = person(), ben = person();
 const saved = { ...process.env };
+const originals = new Map<string, string>();
 const inbox = new Map<string, ReturnType<typeof incoming>>();
 type Outbound = { to: string[]; from: string; reply_to: string; subject: string; text: string; html: string;
   cc?: string[]; bcc?: string[]; headers: Record<string, string>; attachments?: { filename: string; content: string }[] };
@@ -125,6 +131,12 @@ function incoming(from: string, text: string, headers: Record<string, string> = 
 async function resend(input: RequestInfo | URL, init?: RequestInit) {
   const req = new Request(input, init);
   const url = new URL(req.url);
+  if (url.origin === "https://raw.example.test") {
+    assert.equal(req.headers.has("authorization"), false);
+    assert.equal(req.redirect, "error");
+    const raw = originals.get(url.pathname);
+    return raw ? new Response(raw) : new Response(null, { status: 503 });
+  }
   assert.equal(url.origin, origin);
   if (url.pathname.startsWith("/files/")) {
     assert.equal(req.headers.has("authorization"), false);
@@ -270,9 +282,9 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     await deleteDefaultEmailOrg(userId);
   });
 
-  it("rejects bad signatures, failed DMARC, auto replies and misdirected mail without invoking Eve", async () => {
+  it("ignores bad signatures, unverified strangers, auto replies and misdirected mail without invoking Eve", async () => {
     await deliver(incoming(ana.email, "forged"), false);
-    const failed = incoming(ana.email, "spoofed");
+    const failed = incoming(person().email, "spoofed");
     failed.authentication.dmarc = "fail";
     await deliver(failed);
     await deliver(incoming(ana.email, "away", { "Auto-Submitted": "auto-replied" }));
@@ -551,4 +563,99 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       await db.delete(tables.user).where(eq(tables.user.id, member.userId));
     }
   });
+  it("admits an aligned DKIM signature from the raw download without a DMARC pass", async t => {
+    const start = sent.length;
+    const mail = incoming(ben.email, "signed request");
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const key = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+    t.mock.method(Resolver.prototype, "resolveTxt", async (name: string) => {
+      assert.equal(name, "test._domainkey.example.com");
+      return [["v=DKIM1; k=rsa; p=" + key]];
+    });
+    const body = [`From: ${mail.from}`, `To: ${address}`, `Subject: ${mail.subject}`, `Message-ID: ${mail.message_id}`, "", mail.text, ""].join("\r\n");
+    const { signatures } = await dkimSign(body, { signatureData: [{
+      signingDomain: "example.com", selector: "test", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
+    }] });
+    originals.set("/" + mail.id, signatures + body);
+    Object.assign(mail, { authentication: { dmarc: "gray" }, raw: { download_url: "https://raw.example.test/" + mail.id } });
+    await deliver(mail);
+    await waitFor(start + 1);
+    assert.match(turns.at(-1)!, /signed request/);
+    assert.deepEqual(await listHeldEmails(ben.userId, orgId, ben.email), []);
+  });
+
+  const decide = (cookie: string, token: string, action = "confirm", team = orgId) => handler(new Request("https://example.com/eve/v1/email/confirm", {
+    method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ token, action, orgId: team }),
+  }));
+
+  it("holds failed member mail privately and runs the original only on the first signed-in confirmation", async t => {
+    const cookie = await signIn(ben.email), other = await signIn(ana.email);
+    const start = sent.length, prior = executed.length, before = turns.length, files = downloads.length;
+    const mail = incoming(ben.email, "run tool once", {
+      "Authentication-Results": "mx.resend.com; dkim=pass header.d=example.com; spf=pass smtp.mailfrom=example.com",
+      "Return-Path": ben.email,
+    });
+    Object.assign(mail, {
+      authentication: { dmarc: "fail", spf: "pass", dkim: "pass" },
+      raw: { download_url: "https://raw.example.test/unavailable" },
+    });
+    mail.attachments.push({ filename: "held.txt", content_type: "text/plain", download_url: origin + "/files/held.txt" });
+    const events = captureProductEvents(t);
+    await Promise.all([deliver(mail), deliver(mail), deliver({ ...mail, id: randomUUID() })]);
+    const held = await events.next();
+    assert.equal(held.event, "waka_email_confirmation");
+    assert.equal(held.properties.outcome, "held");
+    assert.ok(!JSON.stringify(held).includes(mail.text) && !JSON.stringify(held).includes(ben.email));
+    await events.none();
+    const list = () => listHeldEmails(ben.userId, orgId, ben.email);
+    const rows = await list();
+    assert.equal(rows.length, 1);
+    const { token } = rows[0]!;
+    assert.equal(rows[0]?.preview, mail.text);
+    assert.deepEqual(await listHeldEmails(ana.userId, orgId, ana.email), []);
+    assert.equal((await decide("", token)).status, 401);
+    assert.equal((await decide(other, token)).status, 410);
+    assert.equal((await decide(cookie, token, "confirm", secondOrg)).status, 410);
+    inbox.set(mail.id, { ...mail, text: "changed" });
+    assert.equal((await decide(cookie, token)).status, 410);
+    inbox.set(mail.id, mail);
+    assert.deepEqual([sent.length, executed.length, turns.length, downloads.length], [start, prior, before, files]);
+    const results = await Promise.all([decide(cookie, token), decide(cookie, token)]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 410]);
+    while (pending.length) await Promise.all(pending.splice(0));
+    await waitFor(start + 1);
+    assert.equal(executed.length, prior + 1);
+    assert.equal(downloads.length, files + 1);
+    assert.match(turns.at(-1)!, /run tool once/);
+    assert.deepEqual(sent.at(-1)?.to, [ben.email]);
+    assert.equal((await events.next()).properties.outcome, "confirmed");
+    await deliver(mail);
+    assert.deepEqual(await list(), []);
+    assert.equal((await decide(cookie, token)).status, 410);
+    assert.equal(executed.length, prior + 1);
+  });
+
+  it("limits bursts per member, allows dismissal and expires without a turn or reply", async () => {
+    const start = sent.length, before = turns.length;
+    await saveDefaultEmailOrg(ana.userId, orgId);
+    const cookie = await signIn(ana.email);
+    const list = () => listHeldEmails(ana.userId, orgId, ana.email);
+    await deliver({ ...incoming(ana.email, "expired"), created_at: new Date(Date.now() - 90_000_000).toISOString(),
+      authentication: { dmarc: "fail" } });
+    assert.deepEqual(await list(), []);
+    await Promise.all(Array.from({ length: 8 }, () => deliver({ ...incoming(ana.email, "review"), authentication: { dmarc: "gray" } })));
+    const rows = await list();
+    assert.equal(rows.length, 5);
+    await saveDefaultEmailOrg(ana.userId, secondOrg);
+    assert.deepEqual(await list(), []);
+    assert.equal((await decide(cookie, rows[0]!.token)).status, 410);
+    await saveDefaultEmailOrg(ana.userId, orgId);
+    assert.equal((await decide(cookie, rows[0]!.token, "dismiss")).status, 200);
+    assert.equal((await decide(cookie, rows[0]!.token)).status, 410);
+    await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = ${"openwaka:email-confirm:" + ana.userId}`);
+    assert.equal((await decide(cookie, rows[1]!.token)).status, 410);
+    assert.deepEqual(await list(), []);
+    assert.deepEqual([sent.length, turns.length], [start, before]);
+  });
+
 });

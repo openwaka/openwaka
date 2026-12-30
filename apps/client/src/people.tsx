@@ -287,8 +287,7 @@ function Group(props: { color: string; title: string; people: Person[]; first?: 
           <View class="shrink flex-1">
             {/* What opens belongs to the title. At the end of the row it would stand against the button. */}
             <View class="flex-row items-center gap-1.5">
-              <Text class="shrink text-base font-semibold leading-[22px] text-foreground">{props.title}</Text>
-              <Text class="text-base leading-[22px] text-muted-foreground">{String(props.people.length)}</Text>
+              <Text class="shrink text-base font-semibold leading-[22px] text-foreground">{props.title}<Text class="font-normal text-muted-foreground">{`\u00a0\u00a0${props.people.length}`}</Text></Text>
               <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
             </View>
             <Text class="text-sm leading-5 text-muted-foreground">{namesText(props.people)}</Text>

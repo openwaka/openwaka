@@ -260,9 +260,9 @@ export function RoundBack(props: { onPress: () => void }) {
   return <IconButton icon={android() ? "arrowLeft" : "chevronLeft"} label={t("common.back")} onPress={props.onPress} size={24} class={android() ? "-ml-1.5" : dense() ? "" : `h-[46px] w-[46px] ${FLOATS}`} />;
 }
 
-/** The box of a menu that opens at its button, and one of its rows. */
-export const menuBox = () => dense() ? "min-w-48 rounded-lg border border-border bg-popover p-1 shadow-lg shadow-black/10" : android() ? "min-w-[230px] rounded-lg bg-popover py-2.5 shadow-lg shadow-black/25" : "min-w-60 rounded-[24px] border border-border bg-popover p-2 shadow-xl shadow-black/15";
-export const menuRow = () => `flex-row items-center focus:bg-muted active:bg-muted ${dense() ? "min-h-8 gap-2 rounded-sm px-2" : `min-h-12 gap-3 px-3 ${android() ? "" : "rounded-2xl"}`}`;
+/** The box of a menu that opens at its button, and one of its rows. In the dark a phone's is lighter than a page and than a chat, because its shadow does not show there. */
+export const menuBox = () => dense() ? "min-w-48 rounded-lg border border-border bg-popover p-1 shadow-lg shadow-black/10" : android() ? "min-w-[230px] rounded-lg bg-popover py-2.5 shadow-lg shadow-black/25 dark:bg-accent" : "min-w-60 rounded-[24px] border border-border bg-popover p-2 shadow-xl shadow-black/15 dark:border-input dark:bg-accent";
+export const menuRow = () => `flex-row items-center focus:bg-muted active:bg-muted ${dense() ? "min-h-8 gap-2 rounded-sm px-2" : `min-h-12 gap-3 px-3 dark:focus:bg-input dark:active:bg-input ${android() ? "" : "rounded-2xl"}`}`;
 
 /** A row that opens something: a title, what it is about, and the way in. */
 export function Row(props: { title: string; detail?: string; onPress: () => void; lead?: JSX.Element; testID?: string; class?: string }) {

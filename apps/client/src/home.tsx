@@ -55,7 +55,7 @@ function TeamPill(props: { onOpen: () => void }) {
             </MenuItem>
           )}
         </Each>
-        <View class="mx-3 my-1 h-px bg-border" />
+        <View class="mx-3 my-1 h-px bg-border dark:bg-input" />
         <MenuItem onSelect={props.onOpen} class={menuRow()}>
           <Icon name="userPlus" size={20} class="tint-foreground" />
           <Text class="text-[17px] text-foreground">{t("team.people")}</Text>

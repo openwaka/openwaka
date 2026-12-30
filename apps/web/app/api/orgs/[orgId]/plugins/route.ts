@@ -5,13 +5,18 @@ import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { json } from "@/lib/api/org-context";
 import { selectPlugin } from "@/lib/api/plugin-preview";
 import { pluginAdmin, pluginSource, type PluginParams } from "@/lib/api/plugin-source";
-import { changePlugin, installedPlugins, installPlugin } from "@/lib/api/plugin-store";
+import { changePlugin, installedPlugins, installPlugin, pluginSkillName } from "@/lib/api/plugin-store";
+import { recentlyReadSkills } from "@/lib/api/skills-api";
 
 export async function GET(request: Request, params: PluginParams) {
   const actor = await pluginAdmin(request, params);
   if (actor instanceof Response) return actor;
-  const plugins = await installedPlugins(workspaceBlobStore().objects(), actor.organizationId);
-  const response = json({ plugins });
+  const blobs = workspaceBlobStore();
+  const plugins = (await installedPlugins(blobs.objects(), actor.organizationId)).map(plugin => ({
+    ...plugin, skills: plugin.skills.map(skill => ({ ...skill, command: pluginSkillName(plugin.name, skill.name) })),
+  }));
+  const recent = await recentlyReadSkills(actor, blobs, plugins.flatMap(p => p.skills.map(s => ({ name: s.command }))));
+  const response = json({ plugins, recent });
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }

@@ -16,6 +16,7 @@ import jobTask from "../instructions/job-task";
 import proactive from "../instructions/proactive";
 import relayNote from "../instructions/slack-relay";
 import noReply from "../tools/no_reply";
+import { installSample } from "./plugin-skills-fixture";
 import { placeholderEmail } from "./slack-member";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { rememberProactivePost, rememberSlackRelay } from "./slack-proactive-cache";
@@ -86,6 +87,8 @@ test("a shared room keeps the same system prompt and tools when another member s
   const userId = randomUUID();
   const email = userId + "@example.test";
   const f = await workspace(t, { UOTHER: email });
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  await installSample(workspaceBlobStore().objects(), f.orgId, "store");
   await db.insert(tables.user).values({ id: userId, name: "Peer", email, emailVerified: true, locale: "zh", timeZone: "Asia/Shanghai" });
   await makeTestMember(f.orgId, userId);
   t.after(() => dropTestUsers([userId]));
@@ -101,6 +104,7 @@ test("a shared room keeps the same system prompt and tools when another member s
       second.session.auth.current = memberAuth("waka-slack", { orgId: f.orgId, userId, memberId },
         { ...first.session.auth.current.attributes, slackUserId: "UOTHER" });
       const before = await promptPrefix(first);
+      assert.ok(before["team.ts:store--count"]);
       assert.ok(before["slack_search.ts:search_slack"]);
       for (const action of ["create", "read", "edit"]) assert.ok(before[`slack_canvas.ts:${action}_slack_canvas`]);
       assert.ok(before["slack_form.ts:send_slack_form"]);
@@ -123,8 +127,11 @@ test("a shared room keeps the same system prompt and tools when another member s
 
 test("a conversation keeps the same system prompt and tools with or without a mention, and after a settings edit", async t => {
   const f = await workspace(t);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  await installSample(workspaceBlobStore().objects(), f.orgId, "store");
   const first = f.makeContext("CROOM");
   const before = await promptPrefix(first);
+  assert.ok(before["team.ts:store--ship"]);
   const { current } = first.session.auth;
   const actor = { app: "slack" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId,
     teamId: first.channel.metadata.teamId, threadId: "CROOM:123.456" };

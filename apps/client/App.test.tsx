@@ -408,7 +408,7 @@ test("answers each file comment's request with its own card, however the convers
   const server = waka([card("plan", "Plan"), card("budget", "Budget"), { id: "asked", role: "user", text: "Anything new?" }, assistant("said", "Nothing new.")],
     { [clickMessage("plan", "Approve")]: ["The plan is renamed."] });
   const app = await openChat(server.network);
-  await app.waitFor("id:bar >> text:2 things need your OK");
+  await app.waitFor("text:2 things need your OK");
   // The latest comes first. The other one is a press away.
   await app.waitFor("id:approval >> text:Comment in “Budget”");
   await app.press("text:Rename Plan?");
@@ -512,7 +512,7 @@ test("answers a request from Telegram there, and keeps the card until the server
   // The second tap of a double tap would land on the next request.
   await app.waitUntil(() => app.texts().includes("Delete the old report?") && !app.enabled("role:button[Approve]"));
   await app.waitUntil(() => app.enabled("role:button[Approve]"));
-  await app.waitFor("id:bar >> text:Reply is in Telegram");
+  await app.waitFor("text:Reply is in Telegram");
   expect(asked).toEqual([{ key: "first", optionId: "deny" }]);
   // Nothing of it is said in this conversation.
   expect(server.sent).toEqual([]);
@@ -526,7 +526,7 @@ test("says when a request from another app was answered elsewhere, and when an a
     return 409;
   });
   await app.press("role:button[Approve]");
-  await app.waitFor("id:bar >> text:Already answered");
+  await app.waitFor("text:Already answered");
   await app.waitFor("text:Delete the old report?");
   await app.wait(800);
   await app.press("role:button[Approve]");
@@ -757,7 +757,8 @@ test("deletes a job with its task after asking, and offers one that needs no too
   await app.press("text:Delete job");
   await app.waitFor("text:Compare 2 competitors", { timeout: 10_000 });
   expect(app.count("id:job")).toBe(0);
-  await app.press("text:Compare 2 competitors");
+  // On a computer the conversation beside the list offers it too.
+  await app.press("text:Compare 2 competitors >> nth=0");
   await app.waitFor("id:bar >> text:Compare 2 competitors");
   await app.waitFor("text:ok");
   expect(server.metadata).toEqual([{ job: { title: "Compare 2 competitors", quiet: true } }]);

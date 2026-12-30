@@ -152,7 +152,7 @@ function FileChip(props: { item: Upload; uploads: Uploads }) {
         <If when={src} else={<If when={!uploading()}><Icon name="fileText" class="tint-link" /></If>}>
           {(shown) => <Image src={shown()} class={`object-cover ${thumb()} ${uploading() ? "opacity-40" : ""}`} />}
         </If>
-        <If when={uploading()}><Spinner class="absolute text-foreground" /></If>
+        <If when={uploading()}><View class="absolute inset-0 items-center justify-center"><Spinner class="text-foreground" /></View></If>
       </View>
       <View class="max-w-48 pl-2.5">
         <Text class={`truncate font-medium leading-5 text-foreground ${dense() ? "text-[13px]" : "text-[15px]"}`}>{name}</Text>

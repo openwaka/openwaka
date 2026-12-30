@@ -264,8 +264,8 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
 
 export type Room = ReturnType<typeof createRoom>;
 
-/** The bar's height, as tall as a finger is wide and a little more. */
-const BAR = 47;
+/** The bar's height. On a phone it is as tall as a finger is wide and a little more. */
+const BAR = dense() ? 40 : 47;
 
 /** How far the messages keep from the top of the window, under a bar or without one. */
 const barSpace = () => topSpace() + BAR + 14;
@@ -324,14 +324,14 @@ export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element;
           accessibilityLabel={props.opens ? `${props.title}, ${news() || props.about}, ${props.opens.label}` : undefined}
           onPress={() => props.opens ? props.opens.onPress() : props.room.follow()}
           android={RIPPLE}
-          class={`h-full flex-1 flex-row items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-link ${android() ? "rounded-xl px-0.5" : "rounded-full pl-1.5 pr-4"} ${wide() ? "max-w-[360px]" : ""} ${barItem()}`}
+          class={`h-full flex-1 flex-row items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-link ${dense() ? "rounded-lg pl-1 pr-3 hover:bg-row-hover" : android() ? "rounded-xl px-0.5" : "rounded-full pl-1.5 pr-4"} ${wide() ? "max-w-[360px]" : ""} ${barItem()}`}
         >
           <View style={motion.style}>{props.tile}</View>
           <View class="shrink flex-1">
-            <Text maxFontSizeMultiplier={1.2} class="truncate text-base font-semibold leading-5 text-foreground">{props.title}</Text>
-            <Text testID="news" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} class={`truncate text-[13px] leading-4 ${news() && props.room.mood() !== "working" ? "font-medium text-link" : "text-muted-foreground"}`}>{news() || props.about}</Text>
+            <Text maxFontSizeMultiplier={1.2} class={`truncate text-foreground ${dense() ? "text-sm font-medium leading-[18px]" : "text-base font-semibold leading-5"}`}>{props.title}</Text>
+            <Text testID="news" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} class={`truncate ${dense() ? "text-xs leading-[15px]" : "text-[13px] leading-4"} ${news() && props.room.mood() !== "working" ? "font-medium text-link" : "text-muted-foreground"}`}>{news() || props.about}</Text>
           </View>
-          <If when={props.opens}><Icon name="chevronDown" size={18} class="tint-muted-foreground" /></If>
+          <If when={props.opens}><Icon name="chevronDown" size={dense() ? 16 : 18} class="tint-muted-foreground" /></If>
         </Button>
         {props.children}
       </View>

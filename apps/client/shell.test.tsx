@@ -10,7 +10,7 @@ type Network = Exclude<NonNullable<NonNullable<Parameters<typeof open>[1]>["netw
 type Routes = { [route: string]: Network[keyof Network] };
 
 const job = (id: string, title: string, changes: Partial<Job> = {}): Job =>
-  ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, ...changes });
+  ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null, ...changes });
 const context = (changes: object = {}, role: "admin" | "member" = "admin") =>
   ({ body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role }], user: { name: "Ann Lee", image: null }, ...changes } satisfies MemberContext });
 const goal = (id: string, mine: boolean, state: Goal["state"]): Goal => ({ id, title: id, state, mine, owner: { name: "Ann Lee" }, steps: { done: 0, total: 0 }, nextCheckAt: null, endedAt: null });

@@ -9,7 +9,7 @@ const ORG = `${SERVER}/api/orgs/org`;
 const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
 
 type Post = { id: string; text: string; files: string[]; job: unknown };
-const row = (id: string, title: string, at = "2026-12-20T08:00:00Z"): Job => ({ id, title, service: null, state: "idle", at, from: null, task: null, reply: null, news: null, problem: null });
+const row = (id: string, title: string, at = "2026-12-20T08:00:00Z"): Job => ({ id, title, service: null, state: "idle", at, from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null });
 
 /** A server with conversations that are made by their first message, as the real one makes them. `down` refuses every message. */
 async function start(options: { platform?: "macos" | "ios"; width?: number; height?: number } = COMPUTER) {

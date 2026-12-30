@@ -87,7 +87,8 @@ async function checkSettings(t, origin, prompts) {
   t.assert.deepEqual(await row(), [{ personality: "warm", workspaceInstructions: null }]);
   // Leaving the field saves it, as with the names above it.
   await update(() => instructions(page).blur());
-  await panel(page).getByText("Saved", { exact: true }).waitFor();
+  // The tone above may still say Saved as well.
+  await panel(page).getByText("Saved", { exact: true }).last().waitFor();
   await page.reload();
   await style(page).filter({ hasText: "Warm" }).waitFor();
   t.assert.equal(await instructions(page).inputValue(), text);

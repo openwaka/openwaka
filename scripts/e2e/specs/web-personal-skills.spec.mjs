@@ -141,7 +141,7 @@ test("Profile edits private context and only admins see skill usage and the cred
     await owner.goto(web.url + "/skills");
     await checkSkills(owner);
     await owner.getByRole("button", { name: "Upload a skill" }).waitFor();
-    await owner.getByRole("region", { name: "Skill usage" }).getByRole("link", { name: /weekly-brief.*1/ }).waitFor();
+    await owner.getByRole("region", { name: "Skill usage" }).getByRole("link", { name: /Weekly brief.*1/ }).waitFor();
     await owner.locator('img[src*="influencer-outreach"]').first().evaluate(image => image.decode());
     await capture(owner, "skills-clean", "Admins can see team skill usage alongside the playbooks.");
     await owner.goto(web.url + "/chat");

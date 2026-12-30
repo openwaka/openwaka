@@ -315,7 +315,7 @@ export function ReminderView() {
                       {STATUS_FILTERS.map((value) => (
                         <TabsTrigger key={value} value={value} className="flex-none px-2.5 text-2sm" onFocus={(event) => event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })}>
                           {t(STATUS_FILTER_LABELS[value])}
-                          {loading ? null : <span className="font-normal text-muted-foreground tabular-nums">{narrowed.filter((item) => matchesStatus(item, value)).length}</span>}
+                          {schedulesMissing || eventsMissing ? null : <span className="font-normal text-muted-foreground tabular-nums">{narrowed.filter((item) => matchesStatus(item, value)).length}</span>}
                         </TabsTrigger>
                       ))}
                     </TabsList>

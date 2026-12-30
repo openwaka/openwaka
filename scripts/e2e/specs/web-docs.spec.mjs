@@ -408,7 +408,7 @@ test("a site with sign-in opens at its own address, keeps its data on restore an
   t.assert.equal(await address.inputValue(), siteUrl);
   await dialog.getByRole("radio", { name: "Specific people" }).check();
   await dialog.getByRole("checkbox", { name: /Alex Chen/ }).check();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.getByText("Sharing saved.").waitFor();
   t.assert.equal((await t.query("SELECT visibility FROM doc WHERE id = $1", [id]))[0].visibility, "specific");
   await t.screenshot(page, "site-share", { caption: "Share offers specific people and the team, never a public link, and says how clients are added." });

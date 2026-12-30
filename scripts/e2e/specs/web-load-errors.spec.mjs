@@ -21,7 +21,9 @@ test("workbench: a failed first load shows Retry instead of skeletons", async (t
 
   await page.route(list, proxyError);
   await page.goto("/reminders");
-  await page.getByRole("alert").filter({ hasText: "Couldn't load this page. Something went wrong on our side." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("alert").filter({ hasText: "Couldn't load this page. Try again in a moment." }).waitFor({ timeout: 60_000 });
+  // Nothing was read, so no tab says that there are 0.
+  await page.getByRole("tab", { name: "Active", exact: true }).waitFor();
   await t.screenshot(page, "reminders-proxy-error", { caption: "定时任务页：代理返回 HTML 的 502（不是 JSON）时同样显示错误和「Retry」。" });
   await page.unroute(list, proxyError);
   await page.getByRole("button", { name: "Retry" }).click();

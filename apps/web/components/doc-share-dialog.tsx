@@ -52,20 +52,24 @@ export function DocShareDialog({
   const [error, setError] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
 
+  // What the dialog said belongs to one visit. Saving changes the doc, which must not take "Copied" away again.
   useEffect(() => {
-    if (!open) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- A confirmation belongs to the current dialog session.
-      setNotice("");
-      return;
-    }
-    setLoadFailed(false);
-    setVisibility(doc.visibility);
-    setChoice(doc.visibility);
-    setPrimaryOrigin(location.origin);
+    if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A new visit starts without the last one's answers.
+    setNotice("");
     setCopied(false);
     setConfirmRevoke(false);
     setReview(null);
     setError("");
+  }, [open, doc.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- The choice starts from what is saved, and again after a save.
+    setLoadFailed(false);
+    setVisibility(doc.visibility);
+    setChoice(doc.visibility);
+    setPrimaryOrigin(location.origin);
     let cancelled = false;
     function load(found: { sharedMembers?: Grant[]; siteUrl?: string | null }) {
       if (cancelled) return;

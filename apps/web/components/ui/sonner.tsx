@@ -31,6 +31,8 @@ function Toaster(props: ToasterProps) {
           toast: "font-sans !shadow-overlay",
           title: "!font-medium",
           description: "!text-muted-foreground",
+          // Like a small secondary button. Sonner's own is a solid block, and its focus ring is black on the dark theme.
+          actionButton: "!h-7 !min-h-0 !rounded-sm !bg-muted !px-3 !text-2sm !text-foreground hover:!bg-accent focus-visible:!shadow-none focus-visible:!outline-2 focus-visible:!outline-solid focus-visible:!outline-offset-2 focus-visible:!outline-ring max-md:!relative max-md:!h-9 max-md:!px-4 max-md:after:absolute max-md:after:-inset-1",
         },
       }}
       style={

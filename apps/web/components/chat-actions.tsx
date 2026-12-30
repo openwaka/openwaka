@@ -85,7 +85,7 @@ export function useChatActions({ onDeleted, focus }: { onDeleted: (row: ChatRow)
     };
     const tell = () => {
       toast(t("chatArchivedNote", { title: row.title }), {
-        id: note, duration: UNDO_MS, classNames: { title: "line-clamp-2 [overflow-wrap:anywhere]", actionButton: "max-sm:!h-11 max-sm:!min-w-11 max-sm:!justify-center" },
+        id: note, duration: UNDO_MS, classNames: { title: "line-clamp-2 [overflow-wrap:anywhere]" },
         action: { label: t("skillsUndo"), onClick: undo },
       });
     };

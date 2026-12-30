@@ -37,6 +37,7 @@ import {
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
 import { useWorkbenchOrg } from "@/components/workbench-state";
+import { useComposerRoom } from "@/hooks/use-composer-room";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useNow } from "@/hooks/use-now";
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -969,15 +970,16 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       }}
       onRemove={attachments.remove} onRetry={attachments.retry} />
   );
+  const room = useComposerRoom(active);
   const composer = closed ? (
-    <>
+    <div ref={room}>
       {/* Words that were not sent stay readable. An unfinished draft is back in the box once it opens again. */}
       <RejectedDrafts drafts={draft.trim() ? [...rejected, { id: "draft", role: "user", parts: [{ type: "text", text: draft }] }] : rejected}
         discard={id => id === "draft" ? setDraft("") : discard(id)} />
       <p className="border-t border-border pt-4 text-sm text-muted-foreground">{closed}</p>
-    </>
+    </div>
   ) : (
-    <>
+    <div ref={room}>
       {stopFailed && (busy || pending) ? <p role="alert" className="mb-2 text-sm text-destructive">{t("chatStopError")}</p> : null}
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
@@ -1184,7 +1186,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
           )}
         </div>
       </form>
-    </>
+    </div>
   );
 
   // The text is back in the box, unless the member had begun another one there.
@@ -1514,7 +1516,7 @@ function AssistantText({
         </p>
       ) : null}
       {prose ? (
-        <MessageResponse animated caret="block" isAnimating={isAnimating} className={surface === "chat" ? "[&>*:last-child]:mb-0!" : undefined}>{prose}</MessageResponse>
+        <MessageResponse animated isAnimating={isAnimating} className={surface === "chat" ? "[&>*:last-child]:mb-0!" : undefined}>{prose}</MessageResponse>
       ) : null}
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
       {access?.request ? <DocAccessCard request={access.request} /> : null}

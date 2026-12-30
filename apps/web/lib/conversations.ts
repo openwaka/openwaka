@@ -51,6 +51,10 @@ export function placeJob(list: JobList | undefined, id: string, job: Job | null,
   return { mine: known ? put(list.mine) : [...here, ...list.mine], team: put(list.team) };
 }
 
+const latestFirst = (a: ChatRow, b: ChatRow) => b.at.localeCompare(a.at), lastPinnedFirst = (a: ChatRow, b: ChatRow) => b.pinnedAt!.localeCompare(a.pinnedAt!);
+/** The rows of one group as it shows them. */
+export const inOrder = (rows: readonly ChatRow[]) => [...rows].sort(rows.every(({ pinnedAt }) => pinnedAt) ? lastPinnedFirst : latestFirst);
+
 /** The conversations with the member's changes, the latest first and the last pinned on top. The one that is open is being read, so it has nothing unread. */
 export function chatGroups(jobs: readonly Job[], live: ReadonlyMap<string, LiveChat>, kept: readonly Kept[], open?: string): ChatGroups {
   const listed = jobs.map((job): ChatRow => {
@@ -61,10 +65,10 @@ export function chatGroups(jobs: readonly Job[], live: ReadonlyMap<string, LiveC
   const known = new Set(listed.map(({ id }) => id));
   const started = [...live].flatMap(([id, { title, at, running }]): ChatRow[] =>
     title && at && !known.has(id) ? [{ id, title, at, mark: running ? "working" : null, pinnedAt: null, archivedAt: null, job: null }] : []);
-  const rows = [...listed, ...started].map((row) => kept.reduce((now, one) => one.id === row.id ? keptAs(now, one) : now, row)).sort((a, b) => b.at.localeCompare(a.at));
+  const rows = [...listed, ...started].map((row) => kept.reduce((now, one) => one.id === row.id ? keptAs(now, one) : now, row)).sort(latestFirst);
   const here = rows.filter(({ archivedAt }) => !archivedAt);
   return {
-    pinned: here.filter(({ pinnedAt }) => pinnedAt).sort((a, b) => b.pinnedAt!.localeCompare(a.pinnedAt!)),
+    pinned: inOrder(here.filter(({ pinnedAt }) => pinnedAt)),
     recent: here.filter(({ pinnedAt }) => !pinnedAt), archived: rows.filter(({ archivedAt }) => archivedAt),
   };
 }

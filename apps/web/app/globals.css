@@ -219,7 +219,8 @@ html[data-font="system"] {
   --sidebar-foreground: #e5e5e5;
   --sidebar-primary: #f4f4f4;
   --sidebar-primary-foreground: #111111;
-  --sidebar-accent: #262626;
+  /* Lighter than --accent, so the open page stands out from one under the pointer. */
+  --sidebar-accent: #303030;
   --sidebar-accent-foreground: #f4f4f4;
   --sidebar-border: #2e2e2e;
   --sidebar-ring: #6375f3;
@@ -325,6 +326,11 @@ html[data-font="system"] {
 
 @media (prefers-reduced-motion: no-preference) {
   .landing-word-in { animation: landing-word-in 400ms ease both; }
+}
+
+/* Toasts stand in line with the message box of the page, not with the middle of the window (hooks/use-composer-room.ts). */
+@media (min-width: 601px) {
+  .toaster[data-sonner-toaster][data-x-position="center"] { left: var(--composer-center, 50%); }
 }
 
 /* Landing page: dual-row opposing marquee for the integrations wall; pauses on hover and stays still under reduced motion. */

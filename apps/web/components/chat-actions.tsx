@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { sendJson } from "@/lib/api/real-client";
@@ -22,18 +22,27 @@ import type { JobChange } from "@waka/protocol/api";
 /** The server cuts a longer title. */
 const TITLE_CHARS = 80;
 /** How long the way back from the archive is offered. */
-const UNDO_MS = 8_000;
+export const UNDO_MS = 8_000;
 
 type Focus = (id: string) => HTMLElement | null | undefined;
 type Asking = { about: "rename" | "delete"; row: ChatRow };
 
+/** Whether the member sees this conversation's row now, in the sidebar or in a drawer. */
+function rowShows(id: string) {
+  const row = document.querySelector(`a[data-chat="${id}"]`), list = row?.closest("[data-chat-list]");
+  if (!row || !list) return false;
+  const { top, bottom, height } = row.getBoundingClientRect(), room = list.getBoundingClientRect();
+  return height > 0 && top >= room.top && bottom <= room.bottom;
+}
+
 /**
- * What the member can do with a conversation, the same everywhere. `menu` stands beside each, and `dialogs` once for all of
- * them. `focus` finds what gets the focus once a row has moved or gone.
+ * What the member can do with a conversation, the same everywhere. `menu` stands beside each, `context` opens the same choices
+ * with the other mouse button, and `dialogs` stand once for all of them. `focus` finds what gets the focus once a row has moved
+ * or gone.
  */
 export function useChatActions({ onDeleted, focus }: { onDeleted: (row: ChatRow) => void; focus: Focus }) {
   const { t } = useLocale();
-  const { keep, show } = useChatWorkspace();
+  const { keep, show, putAway } = useChatWorkspace();
   const { open, reload } = useChats();
   const [asking, setAsking] = React.useState<Asking | null>(null);
 
@@ -45,12 +54,18 @@ export function useChatActions({ onDeleted, focus }: { onDeleted: (row: ChatRow)
   async function change(row: ChatRow, to: JobChange) {
     if (!await keep(row.id, to)) refuse();
   }
+  /** False when the server did not take the title. The dialog says so while it is still open. */
+  async function rename(row: ChatRow, title: string) {
+    const taken = !!await keep(row.id, { title });
+    if (!taken) void reload();
+    return taken;
+  }
   /** The row stands elsewhere now, and its menu with it. */
   const refocus = (id: string) => window.setTimeout(() => {
     if (document.activeElement === document.body) focus(id)?.focus();
   });
 
-  /** Puts it away at once and offers the way back for a moment. */
+  /** Puts it away at once and offers the way back for a moment: where its row stood, or in a note when that does not show. */
   async function archive(row: ChatRow) {
     const note = `archived:${row.id}`, wasOpen = open?.id === row.id;
     let undone = false;
@@ -59,51 +74,63 @@ export function useChatActions({ onDeleted, focus }: { onDeleted: (row: ChatRow)
       // Not when the member has gone on to something else.
       if (wasOpen && here && !here.id && !here.fresh) show({ id: row.id, fresh: false });
     };
-    const kept = keep(row.id, { archived: true });
+    const undo = () => {
+      undone = true;
+      putAway(row.id, null);
+      back();
+      void change(row, { archived: false });
+      refocus(row.id);
+    };
+    const tell = () => {
+      toast(t("chatArchivedNote", { title: row.title }), {
+        id: note, duration: UNDO_MS, classNames: { title: "line-clamp-2 [overflow-wrap:anywhere]", actionButton: "max-sm:!h-11 max-sm:!min-w-11 max-sm:!justify-center" },
+        action: { label: t("skillsUndo"), onClick: undo },
+      });
+    };
+    const inPlace = rowShows(row.id), kept = keep(row.id, { archived: true });
+    if (inPlace) putAway(row.id, { row, undo, tell });
+    else tell();
     if (wasOpen) show({ fresh: false });
     refocus(row.id);
-    toast(t("chatArchivedNote", { title: row.title }), {
-      id: note, duration: UNDO_MS, classNames: { title: "line-clamp-2 [overflow-wrap:anywhere]", actionButton: "max-sm:!h-11 max-sm:!min-w-11 max-sm:!justify-center" },
-      action: { label: t("skillsUndo"), onClick: () => {
-        undone = true;
-        back();
-        void change(row, { archived: false });
-      } },
-    });
     const job = await kept;
     if (undone || job?.archivedAt) return;
     // Refused, or something in it waits for the member's answer by now, so it stays.
+    putAway(row.id, null);
     if (job) toast.dismiss(note);
     else refuse(note);
     back();
   }
 
+  const choices = (row: ChatRow, align?: "start") => (
+    <DropdownMenuContent align={align} className="max-md:*:min-h-11">
+      <DropdownMenuItem onClick={() => setAsking({ about: "rename", row })}><Pencil />{t("chatRename")}</DropdownMenuItem>
+      {row.archivedAt ? (
+        <DropdownMenuItem onClick={() => { void change(row, { archived: false }); refocus(row.id); }}><ArchiveRestore />{t("chatUnarchive")}</DropdownMenuItem>
+      ) : (
+        <>
+          <DropdownMenuItem onClick={() => { void change(row, { pinned: !row.pinnedAt }); refocus(row.id); }}>{row.pinnedAt ? <PinOff /> : <Pin />}{t(row.pinnedAt ? "chatUnpin" : "chatPin")}</DropdownMenuItem>
+          {/* What waits for an answer has to be found, so the server would keep it in the list. */}
+          {row.mark === "asks" ? null : <DropdownMenuItem onClick={() => void archive(row)}><Archive />{t("chatArchive")}</DropdownMenuItem>}
+        </>
+      )}
+      <DropdownMenuItem variant="destructive" onClick={() => setAsking({ about: "delete", row })}><Trash2 className="text-destructive" />{t("delete")}</DropdownMenuItem>
+    </DropdownMenuContent>
+  );
   const menu = (row: ChatRow, trigger: Pick<React.ComponentProps<typeof DropdownMenuTrigger>, "className" | "tabIndex">) => (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger aria-label={t("chatRowActions", { title: row.title })} {...trigger}><Ellipsis aria-hidden className="size-4" /></DropdownMenuTrigger>
-      <DropdownMenuContent className="max-md:*:min-h-11">
-        <DropdownMenuItem onClick={() => setAsking({ about: "rename", row })}><Pencil />{t("chatRename")}</DropdownMenuItem>
-        {row.archivedAt ? (
-          <DropdownMenuItem onClick={() => { void change(row, { archived: false }); refocus(row.id); }}><ArchiveRestore />{t("chatUnarchive")}</DropdownMenuItem>
-        ) : (
-          <>
-            <DropdownMenuItem onClick={() => { void change(row, { pinned: !row.pinnedAt }); refocus(row.id); }}>{row.pinnedAt ? <PinOff /> : <Pin />}{t(row.pinnedAt ? "chatUnpin" : "chatPin")}</DropdownMenuItem>
-            {/* What waits for an answer has to be found, so the server would keep it in the list. */}
-            {row.mark === "asks" ? null : <DropdownMenuItem onClick={() => void archive(row)}><Archive />{t("chatArchive")}</DropdownMenuItem>}
-          </>
-        )}
-        <DropdownMenuItem variant="destructive" onClick={() => setAsking({ about: "delete", row })}><Trash2 className="text-destructive" />{t("delete")}</DropdownMenuItem>
-      </DropdownMenuContent>
+      {choices(row)}
     </DropdownMenu>
   );
+  const context = (row: ChatRow, link: React.ReactElement) => <ContextMenu><ContextMenuTrigger render={link} />{choices(row, "start")}</ContextMenu>;
   const close = () => setAsking(null);
   const dialogs = (
     <>
-      <RenameChat row={asking?.about === "rename" ? asking.row : null} onClose={close} onSave={(row, title) => void change(row, { title })} focus={focus} />
+      <RenameChat row={asking?.about === "rename" ? asking.row : null} onClose={close} onSave={rename} onLost={() => refuse()} focus={focus} />
       <DeleteChat row={asking?.about === "delete" ? asking.row : null} onClose={close} onDeleted={onDeleted} focus={focus} />
     </>
   );
-  return { menu, dialogs };
+  return { menu, context, dialogs };
 }
 
 /** The last row a dialog was about. Its words stay while the dialog closes. */
@@ -113,8 +140,13 @@ function useShown(row: ChatRow | null) {
   return row ?? shown;
 }
 
-/** Asks for another title. Only the member sees it. */
-function RenameChat({ row, onClose, onSave, focus }: { row: ChatRow | null; onClose: () => void; onSave: (row: ChatRow, title: string) => void; focus: Focus }) {
+/** Asks for another title. Only the member sees it. It closes once the server has the title, so a name that was not saved stays in the box. */
+function RenameChat({ row, onClose, onSave, onLost, focus }: {
+  row: ChatRow | null; onClose: () => void; onSave: (row: ChatRow, title: string) => Promise<boolean>;
+  /** It was not saved, and the dialog is closed already. */
+  onLost: () => void;
+  focus: Focus;
+}) {
   const { t } = useLocale();
   const shown = useShown(row);
   const field = React.useRef<HTMLInputElement>(null);
@@ -125,30 +157,45 @@ function RenameChat({ row, onClose, onSave, focus }: { row: ChatRow | null; onCl
           <DialogTitle>{t("chatRenameTitle")}</DialogTitle>
           {shown?.job?.task ? <DialogDescription>{t("chatRenameTask")}</DialogDescription> : null}
         </DialogHeader>
-        {shown ? <RenameForm key={shown.id} title={shown.title} field={field} onClose={onClose} onSave={(title) => onSave(shown, title)} /> : null}
+        {shown ? <RenameForm key={shown.id} title={shown.title} field={field} onClose={onClose} onSave={(title) => onSave(shown, title)} onLost={onLost} /> : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function RenameForm({ title: before, field, onClose, onSave }: { title: string; field: React.RefObject<HTMLInputElement | null>; onClose: () => void; onSave: (title: string) => void }) {
+function RenameForm({ title: before, field, onClose, onSave, onLost }: {
+  title: string; field: React.RefObject<HTMLInputElement | null>; onClose: () => void; onSave: (title: string) => Promise<boolean>; onLost: () => void;
+}) {
   const { t } = useLocale();
   const [title, setTitle] = React.useState(before);
+  const [state, setState] = React.useState<"saving" | "failed" | null>(null);
+  const open = React.useRef(true);
+  React.useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
   const words = title.replace(/\s+/g, " ").trim(), id = React.useId();
   return (
-    <form className="grid gap-4" onSubmit={(event) => {
+    <form className="grid gap-4" onSubmit={async (event) => {
       event.preventDefault();
-      if (!words) return;
-      onClose();
-      if (words !== before) onSave(words);
+      if (!words || state === "saving") return;
+      if (words === before) return onClose();
+      setState("saving");
+      const saved = await onSave(words);
+      if (!open.current) return saved ? undefined : onLost();
+      if (saved) return onClose();
+      setState("failed");
+      field.current?.focus();
     }}>
       <div className="grid gap-2">
         <label htmlFor={id} className="text-sm font-medium">{t("chatRenameName")}</label>
-        <Input ref={field} id={id} value={title} maxLength={TITLE_CHARS} autoComplete="off" onChange={(event) => setTitle(event.target.value)} />
+        <Input ref={field} id={id} value={title} maxLength={TITLE_CHARS} autoComplete="off" readOnly={state === "saving"} aria-invalid={state === "failed" || undefined}
+          aria-describedby={state === "failed" ? `${id}-error` : undefined} onChange={(event) => { setTitle(event.target.value); setState(null); }} />
+        {state === "failed" ? <p id={`${id}-error`} role="alert" className="text-2sm text-destructive">{t("chatChangeError")}</p> : null}
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
-        <Button type="submit" disabled={!words}>{t("save")}</Button>
+        <Button type="submit" disabled={!words || state === "saving"}>{t("save")}</Button>
       </DialogFooter>
     </form>
   );
@@ -162,6 +209,7 @@ function DeleteChat({ row, onClose, onDeleted, focus }: { row: ChatRow | null; o
   const { forget } = useChatWorkspace();
   const place = usePlaceJob();
   const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState<string | null>(null);
   const shown = useShown(row);
   const tasks = shown?.job?.cancels ?? 0;
   const removed = React.useRef(false);
@@ -170,13 +218,11 @@ function DeleteChat({ row, onClose, onDeleted, focus }: { row: ChatRow | null; o
     if (!row || !orgId || busy) return;
     removed.current = false;
     setBusy(true);
+    setFailed(null);
     const { status } = await sendJson(`/api/orgs/${orgId}/jobs/${row.id}`, "DELETE");
     setBusy(false);
     // Another tab may have deleted it before.
-    if (status !== 200 && status !== 404) {
-      toast.error(t("chatDeleteError"));
-      return;
-    }
+    if (status !== 200 && status !== 404) return setFailed(row.id);
     if (status === 200) onDeleted(row);
     removed.current = true;
     onClose();
@@ -188,11 +234,12 @@ function DeleteChat({ row, onClose, onDeleted, focus }: { row: ChatRow | null; o
   }
 
   return (
-    <AlertDialog open={row !== null} onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
+    <AlertDialog open={row !== null} onOpenChange={(next) => { if (next || busy) return; setFailed(null); onClose(); }}>
       <AlertDialogContent finalFocus={() => removed.current && shown && focus(shown.id) || true}>
         <AlertDialogHeader>
           <AlertDialogTitle className="[overflow-wrap:anywhere]">{t("chatDeleteTitle", { title: shown?.title ?? "" })}</AlertDialogTitle>
           <AlertDialogDescription>{t(tasks > 1 ? "chatDeleteTasks" : tasks ? "chatDeleteTask" : "chatDeleteBody", { count: tasks })}</AlertDialogDescription>
+          {shown && failed === shown.id ? <p role="alert" className="text-2sm text-destructive">{t("chatDeleteError")}</p> : null}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{t("cancel")}</AlertDialogCancel>

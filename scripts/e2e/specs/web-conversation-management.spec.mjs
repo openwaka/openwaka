@@ -44,7 +44,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
       const row = (title) => nav.locator("a[data-chat]").filter({ hasText: title });
       return {
         nav, group, row, menu: page.getByRole("menu"), item: (name) => page.getByRole("menuitem", { name, exact: true }), dialog: page.getByRole("dialog"), aside: nav.getByRole("button", { name: "Archived", exact: true }),
-        note: page.locator("[data-sonner-toast]"), box: page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Waka" }), field: page.getByRole("combobox", { name: "Search chats and pages" }), option: page.getByRole("option"),
+        note: page.locator("[data-sonner-toast]"), undo: nav.getByRole("button", { name: "Undo", exact: true }), box: page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Waka" }), field: page.getByRole("combobox", { name: "Search chats and pages" }), option: page.getByRole("option"),
         names: async () => Object.fromEntries(await Promise.all(["Pinned", "Recent", "Archived"].map(async (name) => [name, await group(name).allInnerTexts()]))),
         choices: async () => { await page.getByRole("menuitem").first().waitFor(); return page.getByRole("menuitem").allInnerTexts(); },
         options: async (title) => { await page.getByRole("menu").waitFor({ state: "detached" }); await row(title).hover(); await page.getByRole("button", { name: `Options for ${title}`, exact: true }).click(); },
@@ -52,7 +52,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     };
     const query = (page) => new URL(page.url()).search;
     const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 } });
-    const { nav, group, row, menu, item, dialog, aside, note, box, field, option, names, options, choices } = parts(page);
+    const { nav, group, row, menu, item, dialog, aside, note, undo, box, field, option, names, options, choices } = parts(page);
     const listed = (expected, message) => t.waitFor(async () => { const now = await names(); return Object.entries(expected).every(([name, titles]) => now[name].join() === titles.join()); }, { message });
     await page.goto(`${web.url}/chat?job=${ids[BLANKET]}`);
     await page.getByText("Our wool blanket is $129").waitFor({ timeout: 90_000 });
@@ -90,6 +90,17 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await listed({ Pinned: [SALES, LAUNCH], Recent: [EMAIL, BLANKET, ASKS, VISA, DECK] }, "the refused one to come back");
     await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "what was open to be open again" });
     await t.screenshot(page, "refused", { caption: "The server refused a change: the list is as it was, and a note says that it was not saved." });
+    // The other mouse button opens the same menu. A name that was not saved stays in the box, with the reason under it.
+    await row(VISA).click({ button: "right" });
+    t.assert.deepEqual(await choices(), ["Rename", "Pin", "Archive", "Delete"]);
+    await item("Rename").click();
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Visa for Mia");
+    await page.keyboard.press("Enter");
+    await dialog.getByRole("alert").filter({ hasText: "Couldn't save the change. Try again." }).waitFor();
+    t.assert.equal(await dialog.getByRole("textbox", { name: "Name" }).inputValue(), "Visa for Mia");
+    await t.screenshot(page, "rename-refused", { caption: "The server refused a new name: the dialog stays open, with the name in it and the reason under it." });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
     await page.unroute("**/api/orgs/*/jobs/*", refuse);
 
     // Renaming with the keyboard alone. Only the title changes, and the focus is back in the list.
@@ -110,21 +121,24 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     t.assert.ok(await row("Visa for Mia").evaluate((element) => element === document.activeElement), "the focus is on the renamed conversation");
     await t.waitFor(async () => (await api()).mine.find(({ id }) => id === ids[VISA]).title === "Visa for Mia", { message: "the server to have the title" });
 
-    // Archiving puts it away at once, with a way back.
+    // Archiving puts it away at once, with a way back where it stood and nothing over the chat.
     await options(DECK);
     await item("Archive").click();
-    await note.filter({ hasText: `Archived “${DECK}”` }).waitFor();
+    await undo.waitFor();
+    t.assert.equal(await undo.evaluate((button) => button.closest("ul").querySelectorAll("li").length - 1 === [...button.closest("ul").children].indexOf(button.closest("li"))), true, "it offers Undo in the place of the row, here the last");
+    t.assert.equal(await page.getByText(`Archived “${DECK}”`).count(), 1, "said once, for a screen reader");
+    t.assert.equal(await note.filter({ hasText: "Archived" }).count(), 0);
     await listed({ Recent: [EMAIL, BLANKET, ASKS, "Visa for Mia"], Archived: [] }, "the archived one to leave the list");
     await page.mouse.move(720, 500);
-    await t.screenshot(page, "archived", { caption: "Archived: the conversation leaves the list at once, a note offers Undo, and Archived stands closed at the end." });
-    await note.getByRole("button", { name: "Undo" }).click();
+    await t.screenshot(page, "archived", { caption: "Archived: the row turns into Undo where it stood, and Archived stands closed at the end." });
+    await undo.click();
     await listed({ Recent: [EMAIL, BLANKET, ASKS, "Visa for Mia", DECK] }, "the conversation to be back");
     await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "the server to have it back" });
     // Of the open one, the main chat takes the place, and Undo opens it again.
     await options(BLANKET);
     await item("Archive").click();
     await t.waitFor(() => query(page) === "", { message: "the main chat instead of the archived conversation" });
-    await note.filter({ hasText: "Archived “Compare our blanket" }).getByRole("button", { name: "Undo" }).click();
+    await undo.click();
     await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "the conversation to be open again" });
     await listed({ Recent: [EMAIL, BLANKET, ASKS, "Visa for Mia", DECK] }, "the conversation to be back");
 
@@ -321,7 +335,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await german.getByRole("menuitem", { name: "Anheften", exact: true }).click();
     await pick(theirs[2], "Archivieren");
     await german.getByRole("menuitem", { name: "Archivieren", exact: true }).click();
-    await german.locator("[data-sonner-toast]").filter({ hasText: `„${theirs[2]}“ archiviert` }).waitFor();
+    await german.getByRole("navigation").getByRole("button", { name: "Rückgängig", exact: true }).waitFor();
     await german.getByRole("button", { name: "Archiviert", exact: true }).click();
     await pick(theirs[2], "Aus dem Archiv holen");
     await t.screenshot(german, "de-dark", { caption: "The same in German and in the dark." });

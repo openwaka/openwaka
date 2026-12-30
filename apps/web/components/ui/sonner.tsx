@@ -1,24 +1,23 @@
 "use client"
 
 import type * as React from "react"
-import { usePathname } from "next/navigation"
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
 import { useHtmlTheme } from "@/hooks/use-html-theme"
 
 /**
- * The single site-wide toast outlet sits at the bottom center to keep the header clear. In chat the message box is there,
- * so toasts go to the top, below the phone header. The popover and border tokens follow dark mode.
+ * The single site-wide toast outlet sits at the bottom center to keep the header clear. Where the page has a message box,
+ * toasts stand above it and in line with it (see use-composer-room). The popover and border tokens follow dark mode.
  */
 function Toaster(props: ToasterProps) {
   const theme = useHtmlTheme()
-  const inChat = usePathname() === "/chat"
   return (
     <Sonner
       theme={theme}
-      position={inChat ? "top-center" : "bottom-center"}
-      mobileOffset={inChat ? { top: 64 } : undefined}
+      position="bottom-center"
+      offset={{ bottom: "calc(var(--composer-room, 12px) + 12px)" }}
+      mobileOffset={{ bottom: "calc(var(--composer-room, 4px) + 12px)" }}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4 text-success-dot" />,

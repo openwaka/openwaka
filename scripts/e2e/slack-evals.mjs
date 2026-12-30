@@ -38,10 +38,11 @@ case "$1" in
     for arg do
       case "$arg" in eve.sandbox.tag.sessionId=*) session=\${arg#*=} ;; esac
     done
-    dir="$(dirname "$0")/seed/$session"
+    seed="$(dirname "$0")/seed"
+    dir="$seed/$session"
     # Eve starts the sandbox with the session. The case stages its files a moment later, on the first model call.
     tries=0
-    while [ -n "$session" ] && [ -e "$(dirname "$0")/seed/expected" ] && [ ! -e "$dir.staged" ] && [ $tries -lt 100 ]; do
+    while [ -n "$session" ] && [ ! -e "$dir.staged" ] && [ -n "$(ls -A "$seed/expected" 2>/dev/null)" ] && [ $tries -lt 100 ]; do
       sleep 0.1
       tries=$((tries + 1))
     done

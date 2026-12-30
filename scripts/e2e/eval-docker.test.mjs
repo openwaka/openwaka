@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { expectTeamFiles, forgetTeamFiles, stageTeamFiles } from "./eval-seeds.mjs";
 import { shareWorkflowFiles } from "./fake-everyday.mjs";
 import { dockerWrapper } from "./slack-evals.mjs";
 
@@ -30,26 +31,48 @@ const start = async (wrapper, session) => {
   return (await output).join("").trim();
 };
 
+const pause = () => new Promise(resolve => setTimeout(resolve, 300));
+const files = [["/team/workspace/plan.md", "Plan"]];
+const commands = async calls => (await calls()).map(call => call.split(" ")[0]);
+
 test("a sandbox that starts before its case staged the team files still gets them", async t => {
   const { dir, calls } = await fakeDocker(t);
-  const wrapper = await dockerWrapper(dir), seed = join(dir, "seed");
-  await mkdir(seed);
-  await writeFile(join(seed, "expected"), "");
-  const container = start(wrapper, "s1");
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await expectTeamFiles(dir, "case-a");
+  const container = start(await dockerWrapper(dir), "s1");
+  await pause();
   assert.deepEqual(await calls(), [""], "the sandbox waits");
-  await mkdir(join(seed, "s1/team/workspace"), { recursive: true });
-  await writeFile(join(seed, "s1.staged"), "");
+  await stageTeamFiles(dir, "s1", files);
   assert.equal(await container, "container-1");
-  assert.deepEqual((await calls()).map(call => call.split(" ")[0]), ["run", "cp", "exec"]);
+  assert.deepEqual(await commands(calls), ["run", "cp", "exec"]);
+  assert.equal(await readFile(join(dir, "seed/s1/team/workspace/plan.md"), "utf8"), "Plan");
 });
 
-test("a case without team files starts its sandbox at once", async t => {
+test("a case that ends does not take the team files of another running case away", async t => {
   const { dir, calls } = await fakeDocker(t);
-  const began = Date.now();
-  assert.equal(await start(await dockerWrapper(dir), "s1"), "container-1");
+  const wrapper = await dockerWrapper(dir);
+  await expectTeamFiles(dir, "case-a");
+  await expectTeamFiles(dir, "case-b");
+  await forgetTeamFiles(dir, "case-a");
+  const container = start(wrapper, "s2");
+  await pause();
+  assert.deepEqual(await calls(), [""], "case B's sandbox still waits");
+  await stageTeamFiles(dir, "s2", files);
+  await container;
+  assert.deepEqual(await commands(calls), ["run", "cp", "exec"]);
+  await forgetTeamFiles(dir, "case-b");
+  assert.deepEqual(await readdir(join(dir, "seed/expected")), []);
+});
+
+test("a case without team files does not wait for one that has them", async t => {
+  const { dir, calls } = await fakeDocker(t);
+  const wrapper = await dockerWrapper(dir), began = Date.now();
+  await start(wrapper, "s1");
+  await expectTeamFiles(dir, "case-b");
+  const container = start(wrapper, "s2");
+  await stageTeamFiles(dir, "s2", []);
+  await container;
   assert.ok(Date.now() - began < 5_000);
-  assert.deepEqual((await calls()).map(call => call.split(" ")[0]), ["run"]);
+  assert.deepEqual(await commands(calls), ["run", "run"]);
 });
 
 test("the sandbox's user and this machine's can both change staged workflow files", async t => {

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { defaultNamespace } from "eve/memory";
 import type { EveEvalSession, EveEvalContext, EveEvalConfigContext } from "eve/evals";
 import { equals } from "eve/evals/expect";
 import { sealChannelSecret } from "../../../../packages/db/src/channel-secret";
+import { expectTeamFiles, forgetTeamFiles, stageTeamFiles } from "../../../../scripts/e2e/eval-seeds.mjs";
 import type config from "../evals.config";
 import { bareIds, nodes, visibleText, type Fields } from "./assertions";
 import { action, dispatch, envelope, signed } from "./events";
@@ -86,9 +86,8 @@ export class Fixture extends SlackApi {
     // Never copy member data into a development sandbox's shared filesystem.
     if (path.startsWith("/team/")) {
       this.seeds.set(path, content);
-      // The docker wrapper holds a new sandbox until this session's files are staged.
-      await mkdir(join(this.setup.blobs, "seed"), { recursive: true });
-      await writeFile(join(this.setup.blobs, "seed", "expected"), "");
+      // The docker wrapper holds a new sandbox until its session's files are staged.
+      await expectTeamFiles(this.setup.blobs, this.token);
     }
     const { LocalDirBlobStore } = await import("../../../../packages/db/src/blob-store");
     const key = this.org + path.replace(/^\/member\//, "/member/" + this.alice.user + "/");
@@ -130,7 +129,7 @@ export class Fixture extends SlackApi {
 
   async clearSeeds() {
     this.seeds.clear();
-    await rm(join(this.setup.blobs, "seed", "expected"), { force: true });
+    await forgetTeamFiles(this.setup.blobs, this.token);
   }
 
   hold() {
@@ -150,13 +149,8 @@ export class Fixture extends SlackApi {
     }, this.signal, 5000);
     // Local Slack sandboxes have no S3 mounts. Copy the same fixture bytes into
     // the matching Docker session only.
-    if (this.seeds.size && !this.models.some(m => m.active.sessionId === active.sessionId)) {
-      for (const [path, content] of this.seeds) {
-        const file = join(this.setup.blobs, "seed", active.sessionId, path);
-        await mkdir(dirname(file), { recursive: true });
-        await writeFile(file, content);
-      }
-      await writeFile(join(this.setup.blobs, "seed", active.sessionId + ".staged"), "");
+    if (!this.models.some(m => m.active.sessionId === active.sessionId)) {
+      await stageTeamFiles(this.setup.blobs, active.sessionId, this.seeds);
     }
     const call: Model = { modelId: data.modelId, active, latest, input: JSON.stringify(data.prompt), tools: (data.tools ?? []).map(item => String(item.name)),
       live: !!forward, ms: 0, output: [] };

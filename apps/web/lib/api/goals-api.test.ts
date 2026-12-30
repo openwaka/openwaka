@@ -571,6 +571,23 @@ test("only the owner can mark an active goal complete and it reads as an owner p
   assert.deepEqual(await w.change(id, complete), [409, "conflict"], "cannot relax a pause");
 });
 
+test("only the owner can reopen a completed goal over its cap with a new limit above spending", async t => {
+  const w = await shared(t);
+  const { actor, row } = await w.begin();
+  await changeGoal(actor, row.id, { action: "finish", result: "All booked" });
+  await w.spend(row, 120);
+  const before = await w.stored(row.id);
+  const reopen = (capCredits?: number) => ({ action: "reopen", capCredits });
+  for (const cap of [undefined, 110, 120]) assert.deepEqual(await w.change(row.id, reopen(cap)), [400, "goal_cap_too_low"]);
+  for (const cap of [0, 1.5, 1_000_000_001]) assert.deepEqual(await w.change(row.id, reopen(cap)), [400, "invalid_input"]);
+  assert.deepEqual(await w.by(w.bob, row.id, reopen(150)), [404, "not_found"], "even a team admin cannot reopen it");
+  assert.deepEqual(await w.stored(row.id), before);
+  assert.deepEqual(await w.by(w.ada, row.id, reopen(150)), [200, undefined]);
+  const { goal } = await w.read(row.id);
+  assert.deepEqual([goal.state, goal.credits?.cap, goal.credits?.used], ["active", 150, 120]);
+  assert.ok(goal.nextCheckAt);
+});
+
 test("only the owner can reopen, with the original approval, spend and next check", async t => {
   const w = await shared(t);
   const { actor, row } = await w.begin("Book calls", "personal", [w.ids.bob]);

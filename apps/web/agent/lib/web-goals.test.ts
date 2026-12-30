@@ -35,7 +35,7 @@ import { browserRoom, chatAudience } from "./chat-audience";
 import { requireMember } from "./tool-support";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import localTime from "../instructions/local-time";
-import { goalMayRun, notifyWebGoal } from "./goals";
+import { goalMayRun, notifyWebGoal, pauseGoalWithNotice } from "./goals";
 import { COLLEAGUE_FIRST } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
@@ -297,6 +297,33 @@ test("a file from the check that finishes its goal still reaches the conversatio
     await db.update(tables.reminder).set({ status: "active", localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, row.id));
   }
 });
+
+for (const reason of ["cap", "credits", "question"] as const) {
+  test("a check finishing after owner completion sends no notice for " + reason, async t => {
+    const { actor, start, orgId, threadId, emails } = await fixture(t);
+    const row = await start();
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
+    const auth = { current: jobs[0].auth };
+    assert.equal(await goalMayRun(auth), true);
+    await changeGoal(actor, row.id, { action: "complete" });
+    if (reason === "question") {
+      await goal.execute({ action: "update", progress: "Counting", plan: [{ step: "Count", done: false }], waitingFor: "Which store?" },
+        { session: { auth } } as unknown as ToolContext);
+      assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.board?.waitingFor, "Which store?");
+    } else {
+      if (reason === "cap") {
+        await grantManualCredits(orgId, BigInt(100000));
+        await recordTurnCharge({ auth, sessionId: "session", turnId: "wake", chargeId: "check", costMicrosUsd: 800 });
+      } else await pauseGoalWithNotice(orgId, row.id, "credits");
+      assert.equal(await goalMayRun(auth, true), false);
+      await assert.rejects(changeGoal({ ...actor, wakeId: row.id }, row.id, { action: "update", progress: "Late", plan: [] }));
+    }
+    const page = await getGoalForMember({ ...actor, role: "member" }, row.id);
+    const replies = await db.query.chatStateLists.findMany({ where: { keyPrefix: "web", listKey: "msg-history:" + threadId } });
+    assert.deepEqual([page?.state, page?.pausedFor, replies.length, emails.length], ["paused", "owner", 0, 0]);
+  });
+}
 
 for (const [reason, text] of [["access", /no longer use/], ["credits", /out of credits/], ["cap", /credit cap/]] as const) {
   test("one pause in the goal conversation for " + reason, async t => {

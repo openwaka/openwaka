@@ -18,19 +18,21 @@ import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import type { OrgActor } from "./org-context";
 
+const capCredits = z.number().int().positive().max(1_000_000_000);
 const handoverSchema = z.union([
   // Without a person, the owner takes the offer back or the offered person declines.
   z.strictObject({ action: z.literal("offer"), memberId: z.string().min(1).nullable() }),
   // A new cap counts only when the old goal has no credits left to pass on.
-  z.strictObject({ action: z.literal("accept"), capCredits: z.number().int().positive().max(1_000_000_000).optional() }),
+  z.strictObject({ action: z.literal("accept"), capCredits: capCredits.optional() }),
 ]);
 
 const changeSchema = z.union([
   handoverSchema,
   z.strictObject({ action: z.literal("people"), memberIds: z.array(z.string().min(1)).max(20) }),
   z.strictObject({ action: z.literal("visibility"), visibility: z.enum(["personal", "org"]) }),
-  z.strictObject({ action: z.enum(["pause", "complete", "resume", "reopen", "stop"]) }),
-  z.strictObject({ action: z.literal("cap"), capCredits: z.number().int().positive().max(1_000_000_000) }),
+  z.strictObject({ action: z.enum(["pause", "complete", "resume", "stop"]) }),
+  z.strictObject({ action: z.literal("reopen"), capCredits: capCredits.optional() }),
+  z.strictObject({ action: z.literal("cap"), capCredits }),
 ]);
 
 /** Goals belong to one member, so every read and change takes the caller's current membership. */
@@ -341,9 +343,11 @@ export async function changeGoalForMember(actor: OrgActor, id: string, body: unk
     }));
     return { ok: true };
   }
-  const capMicros = change.action === "cap" ? BigInt(creditsToMicros(change.capCredits, readCreditUsd())) : null;
+  const capMicros = "capCredits" in change && change.capCredits !== undefined ? BigInt(creditsToMicros(change.capCredits, readCreditUsd())) : undefined;
   try {
-    const row = await changeVisibleGoal(creator, id, change.action === "cap" ? { action: "cap", capMicros: capMicros! } : change, syncSubscription);
+    const command = change.action === "cap" ? { action: change.action, capMicros: capMicros! }
+      : change.action === "reopen" ? { action: change.action, capMicros } : change;
+    const row = await changeVisibleGoal(creator, id, command, syncSubscription);
     captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: change.action === "visibility" ? new Date() : row.updatedAt }, { action: change.action });
     return { ok: true };
   } catch (error) {

@@ -119,7 +119,8 @@ export function changeActivity(orgId: string, id: string, change: ActivityChange
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { id, change });
 }
 
-export type OrgGoalChange = { action: "pause" | "complete" | "resume" | "reopen" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+export type OrgGoalChange = { action: "pause" | "complete" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+  | { action: "reopen"; capCredits?: number }
   /** Everyone who may open the conversation, besides the owner. */
   | { action: "people"; memberIds: string[] }
   /** Offer the goal to one of them. Null ends the offer. */

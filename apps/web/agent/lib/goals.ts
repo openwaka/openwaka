@@ -238,7 +238,7 @@ export type WebGoal = NonNullable<Awaited<ReturnType<typeof webGoalWithOwner>>>;
 export async function notifyWebGoal(id: string, state: "waiting" | "paused" | "finished", reason?: keyof typeof pauseNotice) {
   try {
     const goal = await webGoalWithOwner(id);
-    if (!goal) return;
+    if (!goal || (state === "waiting" && goal.status !== "active")) return;
     const { board, owner, present } = goal;
     if (!present) await sendNotice(goal.user, { kind: "goal", title: goal.title, state, path: goalLinkPath(owner.organizationId, id) });
     if (board?.postTo && (!present || state === "finished")) {

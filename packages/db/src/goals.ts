@@ -22,7 +22,8 @@ export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
 type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; postTo?: string };
 export type GoalActor = Creator & Place & { wakeId?: string; personalAccountsOnly?: boolean };
-type CreatorChange = { action: "pause" | "complete" | "stop" | "resume" | "reopen" } | { action: "cap"; capMicros: bigint }
+type CreatorChange = { action: "pause" | "complete" | "stop" | "resume" } | { action: "cap"; capMicros: bigint }
+  | { action: "reopen"; capMicros?: bigint }
   | { action: "visibility"; visibility: "personal" | "org" };
 type GoalChange = CreatorChange
   | { action: "check"; at: Date; gmail?: boolean }
@@ -577,7 +578,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
     }
     if (change.action === "cap" || change.action === "resume" || change.action === "reopen") {
       const spent = billingEnabled() ? await goalSpend(actor.organizationId, id, tx) : BigInt(0);
-      const capMicros = change.action === "cap" ? change.capMicros : row.capMicros!;
+      const capMicros = ("capMicros" in change ? change.capMicros : undefined) ?? row.capMicros!;
       if (capMicros <= spent) throw new Error("Choose a cap above the credits already spent.");
       const board: Board = { ...row.board!, pausedFor: undefined, finishCurrentCheck: undefined, result: undefined };
       if (change.action === "reopen") {
@@ -590,7 +591,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
         if (result.platform === "web") await retainHistory(tx, result.threadId, true);
         // Goals have one explicit deadline. After it passes use the normal hourly fallback, without a catch-up.
         const next = row.localStart && row.localStart > new Date() ? { nextRunAt: row.localStart } : slot(new Date(Date.now() + 3600_000));
-        return save({ status: "active", board, ...next });
+        return save({ status: "active", capMicros, board, ...next });
       }
       const resume = owner && row.status === "paused" && (change.action === "resume" || spent >= row.capMicros!);
       // A normal resume replaces localStart. Keep a future mail deadline and queue just one catch-up instead.
@@ -653,12 +654,16 @@ export async function setGoalApproval(actor: GoalActor, prompt: string | null, k
 
 export async function pauseGoal(organizationId: string, id: string,
   { cap, reason = "access" }: { cap?: bigint; reason?: "access" | "credits" } = {}, tx: Database = db) {
-  const [changed] = await tx.update(reminder).set({ status: "paused", nextRunAt: null, scheduleVersion: version,
-    board: sql`jsonb_set(${reminder.board} - 'finishCurrentCheck', '{pausedFor}', to_jsonb(${reason}::text))` })
+  // A late charge stops the last check without replacing the owner's completion or sending a second notice.
+  const keepCompletion = reason === "credits" ? eq(reminder.status, "paused") : sql`false`;
+  const stopped = sql`${reminder.board} - 'finishCurrentCheck'`;
+  const [changed] = await tx.update(reminder).set({ status: "paused", nextRunAt: null,
+    scheduleVersion: sql`case when ${keepCompletion} then ${reminder.scheduleVersion} else ${version} end`,
+    board: sql`case when ${keepCompletion} then ${stopped} else jsonb_set(${stopped}, '{pausedFor}', to_jsonb(${reason}::text)) end` })
     .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id),
       or(eq(reminder.status, "active"), and(eq(reminder.status, "paused"), sql`${reminder.board} ->> 'finishCurrentCheck' = 'true'`)),
-      cap === undefined ? isNotNull(reminder.capMicros) : eq(reminder.capMicros, cap))).returning({ id: reminder.id });
-  return !!changed;
+      cap === undefined ? isNotNull(reminder.capMicros) : eq(reminder.capMicros, cap))).returning({ pausedFor: sql<string>`${reminder.board} ->> 'pausedFor'` });
+  return changed?.pausedFor === reason;
 }
 
 const MAX_FAILED_WAKES = 6;

@@ -1,9 +1,10 @@
+import { createHmac } from "node:crypto";
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { bounded, until } from "../slack/observe";
-import { contains, id } from "../user-cases/fixture";
+import { contains, id, type Case } from "../user-cases/fixture";
 import { action, mailbox, message } from "../user-cases/mail";
-import { api, everyday } from "./fixture";
+import { api, everyday, turn as webTurn } from "./fixture";
 
 export default defineEval<typeof config>({
   description: "A web goal gets approval, wakes in its own conversation, waits for the owner, finishes once and can change hands.",
@@ -236,9 +237,51 @@ export default defineEval<typeof config>({
         const [state] = await f.sql('SELECT board, "nextRunAt" FROM reminder WHERE id=$1', mailId);
         f.check(contains(state.board, "One reply received."), "progress after a reply");
         f.check(new Date(String(state.nextRunAt)).toISOString(), "the remaining threads keep the deadline", tomorrow);
+        await checkFollowUp(f, read);
       } finally {
         try { await lock.query("SELECT pg_advisory_unlock(hashtext('eval-reminders'))"); } finally { lock.release(); }
       }
     });
   },
 });
+
+async function checkFollowUp(f: Case, read: string) {
+  const threadId = id(), messageId = id();
+  // A personal follow-up uses the same Gmail event without a goal or approval.
+  const creator = await f.member(), chat = await f.web(creator);
+  const messages = [{ threadId, messageId: id(), labelIds: ["SENT"], body: "Invoice attached." }];
+  const sender = await mailbox(f, creator, "Work", false, "gmail", { [read]: { messages } });
+  const at = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16).replace("T", " ");
+  const follow = await webTurn(chat, [[{ toolName: "schedule_task", input: { kind: "once", at, title: "Invoice",
+    instruction: "Remind me if nobody answered the invoice in Work thread " + threadId,
+    gmailReply: { account: sender.account, threadId } } }]], "Remind me in three days if the customer has not replied");
+  f.check(follow.open.length, "no goal card for a simple reminder", 0);
+  const [bound] = await f.sql<{ task: string; subscription: string }>(`SELECT h."reminderId" AS task, s."appSubscriptionId" AS subscription
+    FROM event_handler h JOIN event_source s ON h."sourceId"=s.id WHERE s."connectionId"=$1`, sender.row);
+  const waiting = f.models.length;
+  await bounded(f.t.target.dispatchSchedule("reminders"), "waiting for an invoice reply", f.signal);
+  f.check(f.models.length, "no model calls while the reminder waits", waiting);
+  f.check(sender.attempts().length, "one catch-up read", 1);
+  const summary = "The customer replied and promised to pay next week. I stopped the reminder.";
+  messages.push({ threadId, messageId, labelIds: ["INBOX"], body: "I will pay next week." });
+  f.script = (_, i) => i === waiting ? [{ toolName: action, input: { actionId: read, input: { threadId }, account: sender.account, scope: "personal" } }]
+    : i === waiting + 1 ? [{ toolName: "cancel_scheduled_task", input: { id: bound.task } }] : summary;
+  const deliver = () => {
+    const body = JSON.stringify({ id: id(), type: "trigger.message", createdAt: Date.now(), data: { subscriptionId: bound.subscription,
+      triggerId: "gmail.on_message_received", externalUserId: creator.memberId, connectedAccountId: sender.connectedAccountId,
+      service: "gmail", payload: { threadId, messageId, labelIds: ["INBOX"] } } });
+    const time = Math.floor(Date.now() / 1000);
+    const mac = createHmac("sha256", f.setup.connector.env.OOMOL_WEBHOOK_SECRET).update(time + "." + body).digest("hex");
+    return f.webhook("app-events", body, { "x-oo-signature": "t=" + time + ",v1=" + mac });
+  };
+  f.check(await deliver(), "reply accepted", 202);
+  f.check(await deliver(), "duplicate ignored", 204);
+  const checked = await bounded(follow.session.nextTurn(), "early reply check", f.signal);
+  f.check(contains(checked.toolCalls, "I will pay next week."), "the check reads the original");
+  f.check(await f.sql('SELECT status, "nextRunAt" FROM reminder WHERE id=$1', bound.task),
+    "no future slot after the reply", [{ status: "cancelled", nextRunAt: null }]);
+  const received = async () => (await chat.history()).messages.filter(m => contains(m, summary)).length;
+  await until("result reaches the creator", async () => await received() > 0, f.signal);
+  await bounded(f.t.target.dispatchSchedule("reminders"), "after cancellation", f.signal);
+  f.check(await received(), "one result in the original chat", 1);
+}

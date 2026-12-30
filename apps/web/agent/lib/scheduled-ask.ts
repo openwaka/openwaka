@@ -51,7 +51,7 @@ const holderOf = (session: Session, callId: string) => ({ sessionId: session.id,
 
 /** A run in its creator's private chat, on an app where they can answer it, and none of a goal, an event or a comment. */
 export const mayAsk = ({ auth: { current }, parent }: Pick<Session, "auth" | "parent">) =>
-  !parent && !!current?.attributes.scheduledOccurrenceId && !current.attributes.eventRunId && canAskToContinue(current.authenticator, current.attributes);
+  !parent && !!current?.attributes.scheduledOccurrenceId && !current.attributes.eventRunId && !current.attributes.gmailReplyConnection && canAskToContinue(current.authenticator, current.attributes);
 
 /**
  * The approval of one call that covers the same step of later runs. Everything a run may not fill in stays exactly as it

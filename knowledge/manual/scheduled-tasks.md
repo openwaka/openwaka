@@ -13,27 +13,23 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An automation is work Waka starts on its own, on schedule or when something happens. [Event ones](event-triggers.md) work differently. Results go to the original chat by default.
+Schedule once, daily, weekly, monthly (last day in short months) or every N minutes. Waka uses your time zone at creation, then the team zone or UTC. Results go to the original chat by default.
 
-Schedule once, daily, weekly, monthly (short months use the last day) or every N minutes. Times use your account zone at creation, then the team zone or UTC.
+DMs default to personal automations. Only you see them and they can use your accounts, files and chat history. Shared rooms default to team automations, visible to all members and limited to team resources. In verified internal chats they can [update team Docs](online-docs.md) and, outside Teams, find colleagues.
 
-Personal ones can use your accounts and files, and only you see them. Team ones use team resources, and all members see them. In verified internal chats they can [update team Docs](online-docs.md) and, outside Teams, find colleagues.
+Separate runs (all team ones) use the instruction, task memory and last three outcomes. Custom creates separate personal ones for web, WhatsApp, Telegram or iMessage. Try [templates](automation-templates.md), [events](event-triggers.md) or [system routines](proactive-updates.md).
 
-DMs default to personal ones, shared rooms to team ones. Personal ones can continue the chat. Separate runs (all team ones) use the instruction, task memory and last three outcomes. Custom creates separate personal ones for web, WhatsApp, Telegram or iMessage; [templates](automation-templates.md) guide you.
-
-Internal Slack ones can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups while waiting for results.
-
-Also: [System routines](proactive-updates.md).
+Internal Slack automations can [summarize channels](channel-slack.md). For another private or shared channel, start in a DM.
 
 ## Availability and prerequisites
 
-Slack tasks send team results to internal channels or personal results to their creator's DM. The console has no picker yet. A first report can arrive immediately; uncertain sends are not retried.
+Slack sends team results to internal channels and personal results to your DM. Choose in chat. A first report can arrive immediately. Uncertain sends aren’t retried.
 
-Use web chat, linked chat apps, [Teams](channel-teams.md) or Automations. Each run costs one request. WhatsApp results after 24 hours wait for a reply.
+Use web chat, linked apps, [Teams](channel-teams.md) or Automations. Each run costs one request. WhatsApp results after 24 hours wait for a reply.
 
 ## How to use it
 
-- In Slack, try “Post our report in #sales every Monday at 9.”
+- DM “Remind me in 3 days if nobody answers my Gmail invoice.” A reply in that thread stops the reminder and alerts you. Auto-replies and bounces don’t count. “I’ll pay next week” isn’t payment. Changing only the time keeps alerts. If alerts fail or instructions change, Waka checks only at the scheduled time.
 - Ask Waka for a sample in a direct chat in the app where it runs.
 - Check the next run, time zone and destination in the reply, card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.”

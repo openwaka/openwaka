@@ -1,4 +1,5 @@
 import { db, isJobId, jobOfThread, jobPrefix, tables, webThreadId } from "@waka/db";
+import type { JobChange } from "@waka/protocol/api";
 import { newsOf, type News } from "@waka/protocol/news";
 import { isVerbatim, readPromptAnswers } from "@waka/protocol/web-chat";
 import type { Message } from "chat";
@@ -13,6 +14,11 @@ const TITLE_CHARS = 80;
  */
 export type JobRecord = {
   title: string;
+  /** The member chose the title, so nothing else may change it. */
+  renamed?: true;
+  pinnedAt?: string | null;
+  /** When the member archived it. `archivedSince` tells whether it still is. */
+  archivedAt?: string | null;
   service: string | null;
   /** The scheduled task that runs the job. */
   taskId: string | null;
@@ -34,6 +40,9 @@ const match = (memberId: string, jobId: string) => and(eq(cache.keyPrefix, jobPr
 const current = sql`${cache.value}::jsonb`;
 const fields = (patch: Partial<JobRecord>) => sql`${JSON.stringify(patch)}::jsonb`;
 
+/** What a person typed into a field, as one line that PostgreSQL can store. */
+export const oneLine = (text: string) => text.toWellFormed().replace(/[\s\p{Cc}]+/gu, " ").trim();
+
 /** The first line that says something, at most 80 characters. */
 export function jobTitle(...texts: (string | null | undefined)[]) {
   const line = texts.flatMap((text) => text?.split("\n") ?? []).map((text) => text.replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
@@ -50,6 +59,13 @@ export function conversationState({ state, at, repliedAt = "", openedAt = "" }: 
   if (state === "working") return mayStillWork(at) ? state : "failed" as const;
   return state === "idle" && repliedAt > openedAt ? "ready" as const : state;
 }
+
+/** What the member reads as the job's name. A conversation with the ID of its task goes by the task's title until they rename it. */
+export const shownTitle = (id: string, record: JobRecord | null, task: { id: string; title: string } | null) =>
+  record && (record.renamed || task?.id !== id) ? record.title : task!.title;
+
+/** Since when the conversation is archived. It comes back by itself once Waka writes there. */
+export const archivedSince = ({ archivedAt, repliedAt = "" }: JobRecord) => archivedAt && archivedAt >= repliedAt ? archivedAt : null;
 
 export async function readJob(memberId: string, jobId: string): Promise<JobRecord | null> {
   const [row] = await db.select({ value: cache.value }).from(cache).where(match(memberId, jobId));
@@ -129,6 +145,16 @@ export async function startJob(memberId: string, jobId: string, job: Pick<JobRec
     await change(memberId, jobId, sql`jsonb_build_object('quiet', COALESCE(${current} -> 'quiet', '[]'::jsonb) || ${JSON.stringify([quiet])}::jsonb)`);
   }
   return created.length > 0;
+}
+
+/** The member renames, pins or archives the conversation, or takes that back. False when there is none. */
+export async function keepJob(memberId: string, jobId: string, { title, pinned, archived }: JobChange) {
+  const now = new Date().toISOString();
+  return change(memberId, jobId, fields({
+    ...(title !== undefined && { title, renamed: true }),
+    ...(pinned !== undefined && { pinnedAt: pinned ? now : null }),
+    ...(archived !== undefined && { archivedAt: archived ? now : null }),
+  }));
 }
 
 /** The member has read what Waka wrote up to this time. */

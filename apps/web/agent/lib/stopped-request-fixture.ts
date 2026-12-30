@@ -19,7 +19,7 @@ import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 type Turn = { turnId: string; cancelled: boolean };
 type Said = { auth?: SessionAuthContext; reply?: true; hook?: string; from?: string };
-type Fact = [type: string, data: Record<string, unknown>];
+type Fact = [type: string, data: Record<string, unknown>, scope?: { turnId: string }];
 
 /** Conversations as Eve runs them, against the real credits hook and database. Slack, Teams and Eve itself are fakes. */
 export async function stoppedRequestFixture(t: TestContext) {
@@ -76,8 +76,8 @@ export async function stoppedRequestFixture(t: TestContext) {
     open.set(id, facts);
     const view = () => foldEvents(emptySessionView(), facts);
     const record = (...added: Fact[]) => {
-      const events = added.map(([type, data], index) =>
-        ({ type, data, meta: { position: { line, index }, at: new Date().toISOString(), endOfLine: index === added.length - 1 } }));
+      const events = added.map(([type, data, scope], index) =>
+        ({ type, data, ...(scope && { scope }), meta: { position: { line, index }, at: new Date().toISOString(), endOfLine: index === added.length - 1 } }));
       line++;
       facts.push(...events);
       return events;

@@ -12,7 +12,7 @@ export const watchInput = z.object({
   action: z.literal("watch"), sourceId: id.optional(), slackChannel: id.optional(), webhook: id.optional(),
   connectionId: id.optional(), triggerId: id.optional(), config: z.record(z.string(), z.unknown()).optional(),
   match: z.record(id, z.array(z.union([id, z.number(), z.boolean()])).min(1))
-    .describe("Exact fields, all must match one of their values. For Gmail use threadId only: connectionId and match are then enough to watch for replies. For Slack use threadId or channel. For Teams use replyTo or channel."),
+    .describe("Exact fields, all must match one of their values. For Gmail use threadId only: connectionId and match are then enough to watch for replies. For Slack use threadId or channel. Checks never see what a Slack message says, so if the person wants only some messages by content, tell them this is not possible before starting or watching. For Teams use replyTo or channel."),
 });
 
 const copy = {

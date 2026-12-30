@@ -190,6 +190,18 @@ test("deletes a conversation from its row's menu once the member has said yes, a
   expect([app.count("role:menuitem[Delete job]"), app.count("role:button[More for “Ad spend”]")]).toEqual([0, 0]);
 });
 
+test("keeps the menu of a conversation open while the list is read again", async () => {
+  let state: Job["state"] = "working";
+  const app = await start({ [`GET ${ORG}/jobs`]: () => ({ body: { mine: [job("plan", "Weekly plan"), job("stock", "Stock check", { state }), ...(state === "ready" ? [job("new", "Another")] : [])], team: [] } satisfies JobList }) });
+  await app.press("role:button[More for “Stock check”]");
+  await app.waitFor("role:menuitem[Delete job]");
+  state = "ready";
+  await app.wake();
+  await app.waitFor("id:job-new");
+  expect(app.accessibility("id:job-stock")?.name).toBe("Stock check, Ready for you to check");
+  expect(app.count("role:menuitem[Delete job]")).toBe(1);
+});
+
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
   const app = await start();
   const search = async (words: string) => {

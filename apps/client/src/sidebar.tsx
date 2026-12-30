@@ -207,8 +207,9 @@ const Label = (props: { text: string }) => <Text role="header" maxFontSizeMultip
 /** The conversations, the latest first, and under them what teammates share. */
 function Recent(props: { jobs: Jobs; at: string; onJob: (job: OpenJob) => void; onDelete: (job: Job) => void }) {
   const { jobs } = props;
-  const rows = (of: Job[]) => (
-    <Each of={of} key={(job) => job.id}>
+  /** Takes a function, or each reading of the list would make every row again and close a menu that is open on one. */
+  const rows = (of: () => Job[]) => (
+    <Each of={of()} key={(job) => job.id}>
       {(job) => <JobRow job={job()} selected={props.at === job().id} onPress={() => props.onJob(job())} onDelete={() => props.onDelete(job())} />}
     </Each>
   );
@@ -228,8 +229,8 @@ function Recent(props: { jobs: Jobs; at: string; onJob: (job: OpenJob) => void; 
       >
         {(list) => (
           <>
-            <If when={list().mine.length} else={<Text class="px-2.5 py-1 text-[13px] leading-5 text-muted-foreground">{t("nav.recent_none")}</Text>}>{rows(list().mine)}</If>
-            <If when={list().team.length}><Label text={t("nav.shared")} />{rows(list().team)}</If>
+            <If when={list().mine.length} else={<Text class="px-2.5 py-1 text-[13px] leading-5 text-muted-foreground">{t("nav.recent_none")}</Text>}>{rows(() => list().mine)}</If>
+            <If when={list().team.length}><Label text={t("nav.shared")} />{rows(() => list().team)}</If>
           </>
         )}
       </If>

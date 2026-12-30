@@ -22,6 +22,24 @@ export function connectorInput(action: Record<string, unknown>, input: Record<st
   return accepted;
 }
 
+/** Sets of fields that a schema, or an object inside it such as `body`, declares as not allowed together. */
+function conflictingFields(schema: Record<string, unknown>, input: Record<string, unknown>): string[][] {
+  const rules = [schema, ...(Array.isArray(schema.allOf) ? schema.allOf : [])];
+  const conflicts = rules.flatMap(rule => {
+    const not = record(record(rule)?.not);
+    // With any other keyword the rule depends on more than which fields are there. The service decides on those.
+    if (!not || Object.keys(not).length !== 1 || !Array.isArray(not.required) || not.required.length < 2) return [];
+    const names = not.required.filter((name): name is string => typeof name === "string");
+    return names.length === not.required.length && names.every(name => Object.hasOwn(input, name)) ? [names] : [];
+  });
+  const nested = Object.entries(record(schema.properties) ?? {}).flatMap(([name, field]) => {
+    const value = Object.hasOwn(input, name) ? record(input[name]) : null;
+    const child = record(field);
+    return value && child ? conflictingFields(child, value) : [];
+  });
+  return [...conflicts, ...nested];
+}
+
 export function connectorInputProblem(action: Record<string, unknown>, input: Record<string, unknown> = {}) {
   const schema = record(action.inputSchema);
   if (!schema) return null;
@@ -31,10 +49,14 @@ export function connectorInputProblem(action: Record<string, unknown>, input: Re
   // Open objects and pattern-defined keys remain the provider's responsibility.
   const extra = schema.additionalProperties === false && !schema.patternProperties &&
     Object.keys(input).some(name => !fields || !Object.hasOwn(fields, name));
-  if (!missing.length && !extra) return null;
+  const conflicts = conflictingFields(schema, input);
+  if (!missing.length && !extra && !conflicts.length) return null;
   const hints = [];
   if (missing.length) hints.push(`Missing required input: ${fieldNames(missing) || "check the action schema"}.`);
   if (extra) hints.push(`Unexpected input field. Accepted fields: ${fieldNames(Object.keys(fields ?? {})) || "check the action schema"}.`);
+  for (const names of conflicts) {
+    hints.push(`These input fields cannot be used together: ${fieldNames(names) || "check the action schema"}. Leave one out.`);
+  }
   return hints.join(" ");
 }
 

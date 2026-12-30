@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 [体验 Setall](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [用 Docker 运行](#用-docker-compose-运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
 
-[![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#许可证)
+[![License](https://img.shields.io/badge/license-Setall_License-blue)](#许可证)
 [![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
 [![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
 [![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 | 对比项 | Setall | Viktor |
 | --- | --- | --- |
-| **费用** | **开源 · 单团队自托管授权费 $0**，适用 [OpenWaka 许可证](#许可证)。 | 提供免费版。付费 Team 套餐每月 50 美元起（含 20,000 点团队共享额度），另提供每月 100 美元（40,000 点）等更高档位。 |
+| **费用** | **开源 · 单团队自托管授权费 $0**，适用 [Setall 许可证](#许可证)。 | 提供免费版。付费 Team 套餐每月 50 美元起（含 20,000 点团队共享额度），另提供每月 100 美元（40,000 点）等更高档位。 |
 | **源码与部署** | 直接 Fork 仓库，修改智能体和控制台，自行部署。 | 在 Viktor 的托管服务中创建工作区。 |
 | **市场调研** | 结合自家销售数据和 [6,000+ 个外部数据 API](#6000-个外部数据-api)，分析竞品价格、广告素材和搜索需求。 | 搜索网页，并使用已连接的业务应用开展调研。 |
 | **应用集成** | 通过 [OpenConnector](https://github.com/oomol-lab/open-connector) 接入 [1,700+ 个应用](#1700-个应用集成)，以及团队添加的任意远程 MCP 服务。 | 9,800+ 个集成。 |
@@ -271,14 +271,14 @@ Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compo
 
 ## 许可证
 
-Setall 采用 [OpenWaka 许可证](LICENSE)：在 Apache License 2.0 基础上加了附加条件。简单说：
+Setall 采用 [Setall 许可证](LICENSE)：在 Apache License 2.0 基础上加了附加条件。简单说：
 
 | 你想 | 是否允许 |
 | --- | --- |
 | 给自己的公司或团队使用，包括商业用途 | 允许 |
 | 给每个客户单独部署一套，每套一个团队 | 允许 |
 | 在一个部署里托管多个团队，比如做成多团队服务 | 需要 AIsa 的商业授权 |
-| 去掉或修改控制台和网页聊天里的 Setall logo 或版权信息 | 需要 AIsa 的商业授权（使用网页前端时适用） |
+| 去掉或修改控制台和网页聊天里的 Setall 或 Waka logo 或版权信息 | 需要 AIsa 的商业授权（使用网页前端时适用） |
 
 如需商业授权，请联系 [developer@aisa.one](mailto:developer@aisa.one)。
 

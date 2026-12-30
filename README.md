@@ -13,7 +13,7 @@ If you find me useful, please [**give me a star ⭐**](https://github.com/setall
 
 [Try Setall](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run with Docker](#run-with-docker-compose) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
 
-[![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#license)
+[![License](https://img.shields.io/badge/license-Setall_License-blue)](#license)
 [![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
 [![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
 [![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
@@ -31,7 +31,7 @@ From the agent to the team console, you can inspect the code, change how Setall 
 
 | Comparison | Setall | Viktor |
 | --- | --- | --- |
-| **Cost** | **Open source · $0 license fee** for one self-hosted team under the [OpenWaka License](#license). | Free tier available. Paid Team plans start at $50/month (20,000 shared credits), with higher tiers such as $100/month (40,000 shared credits). |
+| **Cost** | **Open source · $0 license fee** for one self-hosted team under the [Setall License](#license). | Free tier available. Paid Team plans start at $50/month (20,000 shared credits), with higher tiers such as $100/month (40,000 shared credits). |
 | **Source code** | Fork the repo and customize the agent and console. | Set up a workspace in Viktor’s hosted service. |
 | **Market research** | Combine your sales data with [6,000+ external data APIs](#6000-external-data-apis) covering prices, ads, search demand and more. | Research the web and use connected business apps. |
 | **Integrations** | [1,700+ apps](#1700-app-integrations) through [OpenConnector](https://github.com/oomol-lab/open-connector), plus any remote MCP server your team adds. | 9,800+ integrations. |
@@ -269,14 +269,14 @@ Report vulnerabilities privately through GitHub's private vulnerability reportin
 
 ## License
 
-Setall uses the [OpenWaka License](LICENSE): the Apache License 2.0 with additional conditions. In short:
+Setall uses the [Setall License](LICENSE): the Apache License 2.0 with additional conditions. In short:
 
 | You want to | Allowed? |
 | --- | --- |
 | Run Setall for your own business or team, including commercially | Yes |
 | Run a separate deployment for each client, with one team in each | Yes |
 | Host more than one team in one deployment, for example as a multi-team service | Needs a commercial license from AIsa |
-| Remove or change the Setall logo or copyright information in the console or web chat | Needs a commercial license from AIsa (applies when you use the web frontend) |
+| Remove or change the Setall or Waka logo or copyright information in the console or web chat | Needs a commercial license from AIsa (applies when you use the web frontend) |
 
 For commercial licensing inquiries, email [developer@aisa.one](mailto:developer@aisa.one).
 

@@ -428,7 +428,7 @@ test("app trigger approved in chat receives a signed event and shows its source 
     await openEvents(page, false, "Support requests");
     await page.getByText("When something new happens in Linear", { exact: true }).waitFor();
     await page.getByText("Event source · Linear · Customer care", { exact: true }).waitFor();
-    await page.getByText(/Last event · \d/).waitFor();
+    await page.getByText(/^Last event · .*\d/).waitFor();
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await shot(t, page, mobile ? "app-mobile" : "app-desktop", "App account and last event on " + (mobile ? "a 375 px screen." : "desktop."));
   }

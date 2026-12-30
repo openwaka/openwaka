@@ -125,10 +125,10 @@ export function Mark(props: { size: number; mood?: Mood; color?: string; paper?:
   );
 }
 
-/** A tile for a logo or an icon, as on a phone's home screen: white, and on a computer grey in the dark. */
+/** A tile for a logo or an icon, as on a phone's home screen: white, a little less so in the dark, and on a computer grey there. */
 export function Tile(props: { size: number; class?: string; children: JSX.Element }) {
   return (
-    <View accessibilityElementsHidden class={`items-center justify-center overflow-hidden ${props.class ?? `border border-border bg-white ${dense() ? "dark:bg-muted" : ""}`}`} style={{ width: props.size, height: props.size, borderRadius: props.size * 0.27 }}>
+    <View accessibilityElementsHidden class={`items-center justify-center overflow-hidden ${props.class ?? `border border-border bg-white ${dense() ? "dark:bg-muted" : "dark:border-transparent dark:bg-[#e8e8ea]"}`}`} style={{ width: props.size, height: props.size, borderRadius: props.size * 0.27 }}>
       {props.children}
     </View>
   );
@@ -228,13 +228,14 @@ export function Chip(props: { label: string; about?: string; onPress: () => void
 }
 
 /** An action in blue words, beside what it changes. */
-export function TextButton(props: { label: string; about?: string; onPress: () => void; disabled?: boolean }) {
+export function TextButton(props: { label: string; about?: string; onPress: () => void; disabled?: boolean; busy?: boolean }) {
   return (
     <Button
       variant="link"
       size="sm"
       accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined}
       disabled={props.disabled}
+      loading={props.busy}
       onPress={() => props.onPress()}
       hitSlop={dense() ? undefined : android() ? 14 : 12}
       class="h-auto px-0"
@@ -520,9 +521,10 @@ export function onOpening(open: () => boolean, act: () => void) {
 
 /**
  * One question over a page: a floating sheet on a phone, and a dialog in a wide window. On Android the sheet reaches the edges and
- * has a handle instead of a cross. nsh lifts a sheet with the keyboard, all but the safe area.
+ * has a handle instead of a cross. nsh lifts a sheet with the keyboard, all but the safe area. A sheet that is still on its way in
+ * gives no field the keyboard, so `onShown` says when it stands.
  */
-export function Panel(props: { open: boolean; title: string; note?: string; size?: "wide" | number; onBack?: () => void; onClose: () => void; children: JSX.Element }) {
+export function Panel(props: { open: boolean; title: string; note?: string; size?: "wide" | number; onBack?: () => void; onClose: () => void; onShown?: () => void; children: JSX.Element }) {
   const insets = safeAreaInsets();
   const typing = () => keyboardFrame().height > 0;
   const foot = () => android() ? insets().bottom + FOOT : wide() || typing() ? FOOT : Math.max(FOOT, insets().bottom - FLOAT);
@@ -552,6 +554,7 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
         <Sheet
           open={props.open}
           onOpenChange={({ open }) => { if (!open) props.onClose(); }}
+          onOpen={() => props.onShown?.()}
           closeOnSwipe
           accessibilityLabel={props.title}
           popupStyle={android() ? undefined : { paddingHorizontal: FLOAT, paddingBottom: FLOAT + (typing() ? insets().bottom : 0) }}
@@ -571,12 +574,15 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
 /** How tall the list of a sheet may get, so that its head and foot stay on the screen. */
 export const panelHeight = () => Math.max(160, (windowSize().height - keyboardFrame().height) * (wide() ? 0.5 : 0.56));
 
-/** What a dialog holds, up to `tall`. On a computer its end fades while there is more under it. */
+/** The same for a sheet of nothing but options. Larger letters need more room for the title over them. */
+export const optionsHeight = () => windowSize().height - 120 - 80 * fontScale();
+
+/** What a dialog holds, up to `tall`. Its end fades while there is more under it. */
 export function DialogScroll(props: { tall: number; class?: string; children: JSX.Element }) {
   const [at, height, content] = [signal(0), signal(0), signal(0)];
   return (
     <View>
-      <Scroll style={{ maxHeight: props.tall }} keyboardShouldPersistTaps="handled" onScroll={({ offset }) => at.set(offset.y)} onLayout={({ bounds }) => height.set(bounds.size.height)}>
+      <Scroll style={{ maxHeight: props.tall }} fadingEdgeLength={dense() ? 0 : 28} keyboardShouldPersistTaps="handled" onScroll={({ offset }) => at.set(offset.y)} onLayout={({ bounds }) => height.set(bounds.size.height)}>
         <View class={props.class} onLayout={({ bounds }) => content.set(bounds.size.height)}>{props.children}</View>
       </Scroll>
       <If when={dense() && content() - height() - at() > 1}><View testID="more-under" class="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-t from-card to-card/0" /></If>
@@ -584,17 +590,15 @@ export function DialogScroll(props: { tall: number; class?: string; children: JS
   );
 }
 
-/** One way on from a sheet. `solid` marks the likely one, and `danger` one that takes something away. `action` says what a press does when the title does not. */
-export function Option(props: { title: string; detail?: string; action?: string; look?: "solid" | "danger"; lead?: JSX.Element; end?: JSX.Element; selected?: boolean; disabled?: boolean; onPress: () => void }) {
+/**
+ * One way on from a sheet. `solid` marks the likely one, and `danger` one that takes something away. `action` says what a press does
+ * when the title does not, and `at` is its place in an `OptionGroup`. Without `onPress` it only says how something is.
+ */
+export function Option(props: { title: string; detail?: string; action?: string; look?: "solid" | "danger"; lead?: JSX.Element; end?: JSX.Element; selected?: boolean; disabled?: boolean; at?: number; onPress?: () => void }) {
   const solid = () => props.look === "solid";
-  return (
-    <Press
-      onPress={props.onPress}
-      disabled={props.disabled}
-      selected={props.selected}
-      android={solid() ? RIPPLE_ON_BLUE : RIPPLE}
-      class={`flex-row items-center px-4 py-2.5 disabled:opacity-50 ${dense() ? "min-h-[52px] gap-3 rounded-lg" : "min-h-16 gap-3.5 rounded-[18px]"} ${FOCUS} ${solid() ? "bg-primary active:bg-primary-deep" : dense() ? "bg-muted hover:bg-count active:bg-input" : "bg-muted active:bg-accent hover:bg-accent/70"}`}
-    >
+  const size = () => dense() ? "min-h-[52px] gap-3 rounded-lg" : props.at === undefined ? "min-h-16 gap-3.5 rounded-[18px]" : `min-h-[52px] gap-3.5 ${props.at ? "border-t border-input/70" : ""}`;
+  const inside = () => (
+    <>
       {props.lead}
       <View class="shrink flex-1">
         <Text class={`${dense() ? "text-sm font-medium" : "text-base font-semibold leading-[22px]"} ${solid() ? "text-primary-foreground" : props.look === "danger" ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
@@ -602,12 +606,27 @@ export function Option(props: { title: string; detail?: string; action?: string;
       </View>
       <If when={props.action}><Text class={dense() ? "text-[13px] font-medium text-link" : "text-[15px] font-semibold text-link"}>{props.action}</Text></If>
       {props.end}
-    </Press>
+    </>
+  );
+  return (
+    <If when={props.onPress || dense()} else={<View class={`flex-row items-center bg-muted px-4 py-2.5 ${size()}`}>{inside()}</View>}>
+      <Press
+        onPress={() => props.onPress?.()}
+        disabled={props.disabled || !props.onPress}
+        selected={props.selected}
+        android={solid() ? RIPPLE_ON_BLUE : RIPPLE}
+        class={`flex-row items-center px-4 py-2.5 disabled:opacity-50 ${size()} ${props.at === undefined || dense() ? FOCUS : FOCUS_IN} ${solid() ? "bg-primary active:bg-primary-deep" : dense() ? "bg-muted hover:bg-count active:bg-input" : "bg-muted active:bg-accent hover:bg-accent/70"}`}
+      >
+        {inside()}
+      </Press>
+    </If>
   );
 }
 
 /** The options of a sheet, one under another. */
 export const Options = (props: { children: JSX.Element }) => <View class={dense() ? "gap-2 px-5 pt-4" : "gap-2.5 px-4 pt-4"}>{props.children}</View>;
+/** Options of one kind, which a phone has in one box. */
+export const OptionGroup = (props: { children: JSX.Element }) => <View class={dense() ? "gap-2" : "overflow-hidden rounded-[18px]"}>{props.children}</View>;
 
 /** What went wrong, where the person looks for the way on. */
 export const Trouble = (props: { text: string | null | undefined | false; class?: string }) => (

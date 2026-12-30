@@ -1296,6 +1296,18 @@ when.save:
   pt-BR: "Salvar, %{time}"
   de: "Speichern, %{time}"
 
+when.save_resume:
+  en: "Save and resume, %{time}"
+  zh: "保存并恢复，%{time}"
+  pt-BR: "Salvar e reativar, %{time}"
+  de: "Speichern und fortsetzen, %{time}"
+
+when.resume:
+  en: "Save and resume"
+  zh: "保存并恢复"
+  pt-BR: "Salvar e reativar"
+  de: "Speichern und fortsetzen"
+
 when.off:
   en: "Pause"
   zh: "暂停"
@@ -1331,6 +1343,12 @@ where.failed:
   zh: "没读到你们的 Slack 频道"
   pt-BR: "Não foi possível ler os canais do Slack"
   de: "Ihre Slack-Kanäle konnten nicht gelesen werden"
+
+where.one_way:
+  en: "Once results go to Slack, they can't come back to this app. For that, create a new task."
+  zh: "结果改发到 Slack 后，就不能再改回应用里。想发回来，要新建一个任务。"
+  pt-BR: "Depois que os resultados vão para o Slack, não podem voltar para o app. Para isso, crie uma nova tarefa."
+  de: "Gehen die Ergebnisse einmal an Slack, können sie nicht zurück in die App. Dafür brauchen Sie eine neue Aufgabe."
 
 where.refused:
   en: "Waka can't post in that channel. Choose another one."
@@ -2507,6 +2525,12 @@ chat.edit:
   zh: "编辑"
   pt-BR: "Editar"
   de: "Bearbeiten"
+
+chat.reuse:
+  en: "Edit as new message"
+  zh: "重新编辑"
+  pt-BR: "Editar como nova mensagem"
+  de: "Als neue Nachricht bearbeiten"
 
 chat.edit_waits:
   en: "Send or clear what you're writing first"
@@ -4463,6 +4487,12 @@ tasks.ask_hint:
   zh: "例如：告诉我哪些价格变了"
   pt-BR: "Ex.: Me diga quais preços mudaram"
   de: "z. B. Sag mir, welche Preise sich geändert haben"
+
+tasks.schedule:
+  en: "When it runs"
+  zh: "什么时候做"
+  pt-BR: "Quando é feita"
+  de: "Wann sie läuft"
 
 tasks.repeats:
   en: "Repeats"

@@ -119,7 +119,7 @@ export function CodeBlock(props: { of: TextViewCodeBlock; whole?: () => string |
   const [at, room, wide] = [signal(0), signal(0), signal(0)];
   return (
     <View testID="code" class="overflow-hidden rounded-xl border border-border bg-card">
-      <View class="h-9 flex-row items-center justify-between border-b border-border bg-muted/60 pl-4 pr-2">
+      <View class={`flex-row items-center justify-between border-b border-border bg-muted/60 pl-4 ${dense() ? "h-9 pr-2" : "min-h-11"}`}>
         <Text class="text-xs text-muted-foreground">{props.of.language ?? ""}</Text>
         <CopyButton text={() => props.of.code} />
       </View>

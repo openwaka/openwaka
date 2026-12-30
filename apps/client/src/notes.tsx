@@ -1,4 +1,4 @@
-import { OffscreenCanvas, platform, signal } from "nsh";
+import { OffscreenCanvas, platform, signal, windowSize } from "nsh";
 import { ThemeScope, toast, Toaster, type ToastOptions } from "nsh-ui";
 
 import { sidebarWidth } from "./chat-parts";
@@ -13,9 +13,22 @@ const BUTTON = 6;
 const LINES = 2;
 const noteWidth = () => sidebarWidth() - 2 * SIDE;
 
+/** How far a note keeps from the sides of a phone, and how wide it gets on a tablet. */
+const [MARGIN, WIDEST] = [16, 480];
+
+/** The same for a finger, over the foot of the page. */
+function TouchNotes() {
+  const width = () => `${Math.min(windowSize().width - 2 * MARGIN, WIDEST)}px`;
+  return (
+    <ThemeScope tokens={{ "toast-fit": 0, "toast-width": width(), "toast-max-width": width() }}>
+      <Toaster offset={wide() ? { bottom: 104 } : { left: MARGIN, right: MARGIN }} timer={false} titleClass="text-[15px] leading-5" actionClass="min-h-11 bg-transparent px-2 text-[15px] text-link active:bg-muted active:text-link" />
+    </ThemeScope>
+  );
+}
+
 /** What the app says in passing. On a computer it stands at the foot of the sidebar, where it covers nothing that the member reads or writes. The newest one covers those before it, which come out under the pointer. */
 export const Notes = () => (
-  <If when={platform.desktop} else={<Toaster offset={wide() ? { bottom: 104 } : {}} />}>
+  <If when={platform.desktop} else={<TouchNotes />}>
     <ThemeScope tokens={{ "toast-placement": 3, "toast-fit": 0, "toast-width": `${noteWidth()}px`, "toast-max-width": `${noteWidth()}px`, "toast-padding-x": `${PAD}px`, "toast-gap": `${GAP}px`, "toast-stack-peek": "0px" }}>
       <Toaster offset={{ left: SIDE, bottom: FOOT }} timer={false} toastClass="min-h-[66px]" titleClass="line-clamp-2" actionClass="bg-transparent px-1.5 text-link hover:bg-row-hover hover:text-link active:bg-muted active:text-link" />
     </ThemeScope>

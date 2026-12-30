@@ -1,7 +1,8 @@
-import { batch, computed, Image, inputModality, keyboardFrame, Scroll, signal, View, windowSize, type JSX } from "nsh";
+import { batch, computed, Image, inputModality, keyboardFrame, signal, Text, View, windowSize, type JSX } from "nsh";
+import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import {
-  Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, Tabs, TabsList, TabsTrigger, Tooltip,
+  Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, Select, Tabs, TabsList, TabsTrigger, Tooltip,
 } from "nsh-ui";
 
 import arrowUpRight from "../assets/arrow-up-right.svg";
@@ -9,7 +10,7 @@ import calendarDays from "../assets/calendar-days.svg";
 import ellipsis from "../assets/ellipsis.svg";
 import play from "../assets/play.svg";
 import target from "../assets/target.svg";
-import { Cta, dense, DialogScroll, Icon, Option, Options, Panel, wide, WITHIN, type IconName } from "./ui";
+import { android, Cta, dense, DialogScroll, Icon, Option, OptionGroup, Options, optionsHeight, Panel, wide, WITHIN, type IconName } from "./ui";
 
 /** What the pages with scheduled tasks, activity and goals put together from the component library. */
 
@@ -27,7 +28,7 @@ export function PartIcon(props: { name: PartIconName; size?: number; class: stri
 }
 
 /** The look of a button with only an icon at the end of a row. */
-const iconBox = () => dense() ? `h-8 w-8 ${WITHIN}` : "h-11 w-11 rounded-full";
+const iconBox = () => dense() ? `h-8 w-8 ${WITHIN}` : `rounded-full ${android() ? "h-12 w-12" : "h-11 w-11"}`;
 
 /** An action of a row that is only an icon. A pointer that rests on it reads its name, and `about` names the row to a screen reader. */
 export function IconAct(props: { icon: PartIconName; label: string; about: string; disabled?: boolean; onPress: () => void }) {
@@ -65,17 +66,28 @@ const offered = signal<Offer | null>(null);
 const inSheet = () => !dense() && !wide();
 const offer = (next: Offer) => batch(() => { offered.set(next); offering.set(true); });
 
+/** Choices in a sheet, which goes away before it does one: those that take something away apart from the others. */
+export const OfferedChoices = (props: { of: Choice[]; onClose: () => void }) => (
+  <Each of={[false, true]}>
+    {(danger) => {
+      const own = () => props.of.filter((choice) => Boolean(choice.danger) === danger());
+      return (
+        <If when={own().length}>
+          <OptionGroup>
+            <Each of={own()} key={(choice) => choice.id}>
+              {(choice, index) => <Option at={index()} look={danger() ? "danger" : undefined} title={choice().label} onPress={() => { props.onClose(); choice().onPress(); }} />}
+            </Each>
+          </OptionGroup>
+        </If>
+      );
+    }}
+  </Each>
+);
+
 /** Holds what `HoldMenu` and `MoreMenu` offer on a phone. The app has one, over every page. */
 export const OfferSheet = () => (
   <Panel open={offering()} title={offered()?.title ?? ""} note={offered()?.note} onClose={() => offering.set(false)}>
-    {/* A small phone, or large letters, may have no room for all of them. */}
-    <Scroll style={{ maxHeight: windowSize().height - 200 }}>
-      <Options>
-        <Each of={offered()?.choices ?? []} key={(choice) => choice.id}>
-          {(choice) => <Option look={choice().danger ? "danger" : undefined} title={choice().label} onPress={() => { offering.set(false); choice().onPress(); }} />}
-        </Each>
-      </Options>
-    </Scroll>
+    <DialogScroll tall={optionsHeight()}><Options><OfferedChoices of={offered()?.choices ?? []} onClose={() => offering.set(false)} /></Options></DialogScroll>
   </Panel>
 );
 
@@ -111,14 +123,59 @@ export function MoreMenu(props: { about: string; choices: Choice[]; disabled?: b
   );
 }
 
+/** The size of a field on a phone, which has them all as tall. */
+export const box = () => dense() ? "" : "h-[50px] rounded-[14px] px-4";
+
+/** What a phone shows in place of a field that opens something: its value, and the sign of what a press brings. */
+export const FieldButton = (props: { testID: string; label: string; text: string; icon: IconName; onPress: () => void }) => (
+  <Press
+    testID={props.testID} accessibilityLabel={props.label} accessibilityValue={{ text: props.text }} onPress={props.onPress}
+    class={`flex-row items-center justify-between gap-3 border border-input bg-card active:bg-muted ${box()}`}
+  >
+    <Text class="shrink truncate text-base text-foreground">{props.text}</Text>
+    <Icon name={props.icon} size={18} class="tint-muted-foreground" />
+  </Press>
+);
+
+/** One of a few values: in the library's list on a computer, and on a phone in a sheet like all others, which marks the one it has. */
+export function Pick(props: { testID: string; label: string; items: { value: string; title: string }[]; value: string; onChange: (value: string) => void }) {
+  const open = signal(false);
+  return (
+    <If
+      when={dense()}
+      else={
+        <>
+          <FieldButton testID={props.testID} label={props.label} text={props.items.find(({ value }) => value === props.value)?.title ?? ""} icon="chevronDown" onPress={() => open.set(true)} />
+          <Panel open={open()} title={props.label} onClose={() => open.set(false)}>
+            <DialogScroll tall={optionsHeight()}>
+              <Options>
+                <OptionGroup>
+                  <Each of={props.items} key={(item) => item.value}>
+                    {(item, index) => {
+                      const chosen = () => item().value === props.value;
+                      return <Option at={index()} title={item().title} selected={chosen()} end={<If when={chosen()}><Icon name="check" size={20} class="tint-link" /></If>} onPress={() => { open.set(false); props.onChange(item().value); }} />;
+                    }}
+                  </Each>
+                </OptionGroup>
+              </Options>
+            </DialogScroll>
+          </Panel>
+        </>
+      }
+    >
+      <Select triggerTestID={props.testID} class="w-full" accessibilityLabel={props.label} cover={false} items={props.items} value={props.value} onChange={({ value }) => { if (value) props.onChange(value); }} />
+    </If>
+  );
+}
+
 /** One of a few views or filters. `count` says how much each holds. */
 export function Segments<Value extends string>(props: { label: string; items: { value: Value; text: string; count?: number }[]; value: Value; onChange: (value: Value) => void }) {
   return (
-    <Tabs value={props.value} onChange={({ value }) => props.onChange(value as Value)}>
-      <TabsList role="radiogroup" accessibilityLabel={props.label}>
+    <Tabs value={props.value} onChange={({ value }) => props.onChange(value as Value)} class={dense() ? "" : "max-w-full"}>
+      <TabsList role="radiogroup" accessibilityLabel={props.label} overflow={dense() ? null : "scroll"} class={dense() ? "" : `max-w-full ${android() ? "h-12" : "h-11"}`}>
         <Each of={props.items} key={(item) => item.value}>
           {(item) => (
-            <TabsTrigger value={item().value} count={item().count === undefined ? null : String(item().count)} countClass="text-xs">
+            <TabsTrigger value={item().value} count={item().count === undefined ? null : String(item().count)} countClass="text-xs" class={dense() ? "" : "h-full"} labelClass={dense() ? "" : "text-[15px]"}>
               {item().text}
             </TabsTrigger>
           )}

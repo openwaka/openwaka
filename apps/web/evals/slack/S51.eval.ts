@@ -36,11 +36,11 @@ export default defineEval<typeof config>({
       const mention = `<@${f.users.bob}> June led.`;
       f.script = (_, i) => i < startChart + 2 ? [chart] : mention;
       const report = await begin(f, `#e2e Chart online orders for May and June and mention <@${f.users.bob}> in the conclusion.`);
-      // The wire log includes the temporary card. Only a deleted progress card can precede the chart.
+      // The background card can arrive on either side of the chart. Exclude at most one deleted card.
       const chartPosts = ({ posts, root }: Flow) => {
-        const [first, ...rest] = posts;
-        return first?.thread_ts === root && nodes(first.blocks).some(block => block.type === "task_card") &&
-          !f.messages.includes(first) ? rest : posts;
+        const card = posts.findIndex(m => m.channel === f.rooms.room && m.thread_ts === root &&
+          nodes(m.blocks).some(block => block.type === "task_card") && !f.messages.includes(m));
+        return card < 0 ? posts : posts.toSpliced(card, 1);
       };
       const delivered = chartPosts(report);
       const charts = report.posts.filter(m => Array.isArray(m.blocks) && m.blocks[0]?.type === "data_visualization");

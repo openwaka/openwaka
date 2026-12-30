@@ -1,10 +1,10 @@
 import { signal, type JSX } from "nsh";
 import { t } from "nsh/i18n";
-import { ContextMenu, Field, FieldLabel, Input } from "nsh-ui";
+import { Field, FieldLabel, Input } from "nsh-ui";
 
 import type { Job } from "../../../packages/protocol/src/api";
-import type { Jobs } from "./jobs";
-import { Choices, Form, lasting, type Choice } from "./page-parts";
+import { seenText, type Jobs } from "./jobs";
+import { Form, HoldMenu, lasting, type Choice } from "./page-parts";
 import { dense, onOpening, Panel } from "./ui";
 
 /** The server cuts a longer title. */
@@ -28,11 +28,10 @@ export function jobChoices(job: Job, acts: JobActions): Choice[] {
   ];
 }
 
-/** Has the choices under a right click on a computer, and under a held finger elsewhere. */
-export const JobMenu = (props: { job: Job; acts: JobActions; children: JSX.Element }) => {
-  const choices = () => jobChoices(props.job, props.acts);
-  return <ContextMenu disabled={!choices().length} contentClass="min-w-44" trigger={props.children}><Choices of={choices()} /></ContextMenu>;
-};
+/** Has them for a conversation in a list. */
+export const JobMenu = (props: { job: Job; acts: JobActions; children: JSX.Element }) => (
+  <HoldMenu title={props.job.title} note={seenText(props.job)} choices={jobChoices(props.job, props.acts)}>{props.children}</HoldMenu>
+);
 
 /** Asks for another name of a conversation. Only the member sees it. */
 export function RenamePanel(props: { job: Job | null; onSave: (job: Job, title: string) => void; onClose: () => void }) {

@@ -2,7 +2,7 @@ import { batch, cleanup, signal, Text, untracked, View } from "nsh";
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, ContextMenu, Field, FieldContent, FieldDescription, FieldLabel, FieldTitle, Input, RadioGroup, RadioGroupItem, Select, Textarea } from "nsh-ui";
+import { Button, Field, FieldContent, FieldDescription, FieldLabel, FieldTitle, Input, RadioGroup, RadioGroupItem, Select, Textarea } from "nsh-ui";
 
 import type { NewTask, ScheduledTask, TaskList, TaskRunStarted } from "../../../packages/protocol/src/api";
 import type { Locale } from "../../../packages/protocol/src/locale";
@@ -12,7 +12,7 @@ import { dayStart, momentText } from "./clock";
 import { confirm } from "./confirm";
 import type { ConnectorsState } from "./connectors";
 import { dayName, refusalText, scheduleText, timeText, type Jobs } from "./jobs";
-import { Choices, Form, IconAct, lasting, MoreMenu, Nothing, PartIcon, Segments, State, WaitingRows, type Choice, type Tone } from "./page-parts";
+import { Form, HoldMenu, IconAct, lasting, MoreMenu, Nothing, PartIcon, Segments, State, WaitingRows, type Choice, type Tone } from "./page-parts";
 import { asSchedule, asWhen, EVERY_DAY, TimeInput, TouchTime, WhenPanel, WherePanel } from "./schedule";
 import { Logo } from "./services";
 import { api, get, language, myTeam, teamPath, whileOpen } from "./session";
@@ -355,7 +355,7 @@ function TaskRow(props: { task: ScheduledTask; room: string | null; class: strin
       </View>
     </View>
   );
-  return <ContextMenu contentClass="min-w-52" trigger={row()}><Choices of={props.choices} /></ContextMenu>;
+  return <HoldMenu title={props.task.title} choices={props.choices}>{row()}</HoldMenu>;
 }
 
 /** What the calendar shows at one time: one run of a task, or `count` of them on that day. */

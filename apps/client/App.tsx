@@ -27,6 +27,7 @@ import { RenamePanel, type JobActions } from "./src/job-menu";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
 import { MembersPage } from "./src/members";
 import { tell } from "./src/notify";
+import { OfferSheet } from "./src/page-parts";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
@@ -387,6 +388,7 @@ function App() {
       </If>
       <If when={inside()}><Each of={[moves()]}>{() => <Shell />}</Each></If>
       <ConfirmDialog />
+      <OfferSheet />
       {/* Over the place to write, which a note with an Undo would cover for some seconds. */}
       <Toaster offset={wide() ? { bottom: 104 } : {}} />
       {/* The window has no title bar. What is above the first line of every page moves it. */}

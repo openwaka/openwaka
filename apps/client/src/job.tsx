@@ -10,13 +10,12 @@ import type { Doc } from "./docs";
 import { keepDraft, type Drafts } from "./drafts";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { jobChoices, type JobActions } from "./job-menu";
-import { isPrivate, placeText, runText, scheduleText, taskText, type Jobs, type OpenJob } from "./jobs";
+import { placeText, runText, scheduleText, seenText, taskText, type Jobs, type OpenJob } from "./jobs";
 import { createNextStep } from "./next-step";
 import { Bar, Conversation, createRoom, Dock, isReport, Stream, type Room } from "./room";
 import type { Requests } from "./requests";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
-import { myTeam } from "./session";
 import { SetupNote, type Setup } from "./setup";
 import { barItem, Card, Cta, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble, wide } from "./ui";
 
@@ -109,7 +108,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
   const mine = () => live() !== null && !live()!.from;
   /** What the member and Waka said about a teammate's job. The server deletes that alone, and the job itself only once nothing of it is left. */
   const talk = () => !mine() && chat.items().length > 0;
-  const seen = () => live() && !isPrivate(live()!) ? t("job.team_sees", { team: myTeam()?.name ?? "" }) : t("job.only_you");
+  const seen = () => seenText(live());
   const place = () => task() ? placeText(task()!) : "";
   /** Its results can still move to the member's own Slack chat. Those that a channel reads stay with the team. */
   const canMoveToMe = () => props.inSlack && task()?.channel !== "slack" && task()?.visibility !== "org";

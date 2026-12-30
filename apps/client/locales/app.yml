@@ -2370,6 +2370,12 @@ chat.idea:
   pt-BR: "O que você sabe fazer?"
   de: "Was kannst du alles?"
 
+chat.yours:
+  en: "Your message"
+  zh: "你的消息"
+  pt-BR: "Sua mensagem"
+  de: "Ihre Nachricht"
+
 chat.copy:
   en: "Copy"
   zh: "复制"

@@ -9,7 +9,7 @@ import type { News } from "../../../packages/protocol/src/news";
 import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-problem";
 import { confirm } from "./confirm";
 import { notifies } from "./notify";
-import { api, get, language, randomId, teamPath, whileOpen } from "./session";
+import { api, get, language, myTeam, randomId, teamPath, whileOpen } from "./session";
 
 const REFRESH_MS = 20_000;
 
@@ -287,6 +287,7 @@ export const taskText = (task: JobTask) => [scheduleText(task.schedule), placeTe
 
 /** Only the member sees a job, unless its task belongs to the team. */
 export const isPrivate = (job: Job) => !job.from && job.task?.visibility !== "org";
+export const seenText = (job: Job | null | undefined) => job && !isPrivate(job) ? t("job.team_sees", { team: myTeam()?.name ?? "" }) : t("job.only_you");
 
 /** What a row of the home page says under the job's name, and whether it waits for the member. */
 export function stateText(job: Job): { text: string; calls: boolean } {

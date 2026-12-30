@@ -264,11 +264,22 @@ test("keeps the sidebar's setup away from members, who can do none of its steps"
   expect(app.count("id:setup-meter")).toBe(0);
 });
 
+test("draws a line over the conversations only while some of them are under the pages", async () => {
+  const many = Array.from({ length: 40 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } });
+  await app.waitFor("id:job-j0");
+  expect(app.count("id:recent-edge")).toBe(0);
+  await app.scroll("id:recent", 300);
+  await app.waitFor("id:recent-edge");
+  await app.scroll("id:recent", -300);
+  await app.waitFor("id:recent-edge", { state: "gone" });
+});
+
 test("has one page over the other on a phone, whose home page takes a new job only in the panel for it", async () => {
   const app = await start({}, { platform: "ios", width: 390, height: 844 });
   await app.waitFor("id:job-stock >> text:Needs your answer");
   expect([app.count("id:sidebar"), app.count("role:textbox"), app.count("role:button[New job]")]).toEqual([0, 0, 1]);
   expect(app.layout("id:job-stock")!.height).toBeGreaterThanOrEqual(44);
   await app.longPress("id:job-stock");
-  await app.waitFor("role:menuitem[Delete job]");
+  await app.waitFor("role:button[Delete job]");
 });

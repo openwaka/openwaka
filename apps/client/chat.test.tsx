@@ -95,6 +95,15 @@ test("copies a message with its button and from the menu of a right click, and s
   }
 });
 
+test("copies the member's own message on a phone from the sheet of a held finger", async () => {
+  const app = await openChat(waka([HELLO, say("q", "user", "How are sales?")], () => ({ status: 503 })).network, { platform: "ios", width: 390, height: 844 });
+  await app.longPress("text:How are sales?");
+  await app.waitFor("text:Your message");
+  await app.press("role:button[Copy]");
+  await app.waitUntil(() => app.clipboard() === "How are sales?");
+  await app.waitFor("text:Your message", { state: "gone" });
+});
+
 test("offers the way back to the end only to a person who reads further up, and marks it when something new comes", async () => {
   const long = Array.from({ length: 30 }, (_, index) => say(`m${index}`, "assistant", `Line ${index}`));
   const server = waka(long, () => ({ status: 503 }));

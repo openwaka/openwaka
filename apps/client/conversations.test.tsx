@@ -282,8 +282,19 @@ test("does the same on a phone: under a held finger, in the conversation's optio
   const server = keeper([talk("plan", "Weekly plan"), talk("stock", "Stock check"), talk("ads", "Ad spend", { from: BEN })], (words) => words === "herbs" ? [{ id: "plan", title: "Weekly plan", excerpt: "Buy herbs on Monday", at: AT }] : []);
   const app = await start(server.network, PHONE);
   await app.waitFor("id:job-plan");
+  // A held finger gets the same sheet as the conversation's own options, under its name.
   await app.longPress("id:job-stock");
-  await app.press("role:menuitem[Pin]");
+  await app.waitFor("role:button[Pin]");
+  expect([app.count("text:Stock check"), app.count("text:Only you"), app.count("role:menuitem"), app.count("id:job")]).toEqual([2, 1, 0, 0]);
+  expect(["Rename", "Archive", "Delete job"].map((name) => app.count(`role:button[${name}]`))).toEqual([1, 1, 1]);
+  await app.press("role:button[Close]");
+  await app.waitFor("role:button[Pin]", { state: "gone" });
+  await app.longPress("id:job-ads");
+  await app.waitFor("text:Everyone in Green Foods");
+  await app.press("role:button[Close]");
+  await app.waitFor("text:Everyone in Green Foods", { state: "gone" });
+  await app.longPress("id:job-stock");
+  await app.press("role:button[Pin]");
   await app.waitFor("text:Pinned");
   expect(order(app, "plan", "stock")).toEqual(["stock", "plan"]);
 

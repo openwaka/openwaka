@@ -1,14 +1,14 @@
-import { computed, Image, keyboardFrame, Scroll, View, windowSize, type JSX } from "nsh";
+import { batch, computed, Image, keyboardFrame, Scroll, signal, View, windowSize, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import {
-  Badge, Button, DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle, Tabs, TabsList, TabsTrigger, Tooltip,
+  Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle, Tabs, TabsList, TabsTrigger, Tooltip,
 } from "nsh-ui";
 
 import calendarDays from "../assets/calendar-days.svg";
 import ellipsis from "../assets/ellipsis.svg";
 import play from "../assets/play.svg";
 import target from "../assets/target.svg";
-import { Card, Cta, dense, Icon, Waiting, wide, type IconName } from "./ui";
+import { Card, Cta, dense, Icon, Option, Options, Panel, Waiting, wide, type IconName } from "./ui";
 
 /** What the pages with scheduled tasks, activity and goals put together from the component library. */
 
@@ -41,34 +41,64 @@ export function IconAct(props: { icon: PartIconName; label: string; about: strin
 }
 
 /** What else a row offers. */
-export type Choice = { id: string; label: string; danger?: boolean; onPress: () => void };
+export type Choice = { id: string; label: string; icon?: "copy"; danger?: boolean; onPress: () => void };
 
-/** The items of a row's menu, the same behind its "More" and under a right click or a held finger. */
+/** The items of a menu, the same behind a row's "More" and under a right click. */
 export const Choices = (props: { of: Choice[] }) => (
   <Each of={props.of} key={(choice) => choice.id}>
     {(choice) => (
       <>
         <If when={choice().danger}><DropdownMenuSeparator /></If>
-        <DropdownMenuItem variant={choice().danger ? "destructive" : "default"} onSelect={() => choice().onPress()}>{choice().label}</DropdownMenuItem>
+        <DropdownMenuItem icon={choice().icon} variant={choice().danger ? "destructive" : "default"} onSelect={() => choice().onPress()}>{choice().label}</DropdownMenuItem>
       </>
     )}
   </Each>
 );
 
+/** What a phone offers to do with one thing, whose name is the title. */
+type Offer = { title: string; note?: string; choices: Choice[] };
+const offering = signal(false);
+/** Stays while the sheet goes away, so its words do too. */
+const offered = signal<Offer | null>(null);
+/** A phone has these choices in a sheet, like those of an open conversation, and not in a menu. */
+const inSheet = () => !dense() && !wide();
+const offer = (next: Offer) => batch(() => { offered.set(next); offering.set(true); });
+
+/** Holds what `HoldMenu` and `MoreMenu` offer on a phone. The app has one, over every page. */
+export const OfferSheet = () => (
+  <Panel open={offering()} title={offered()?.title ?? ""} note={offered()?.note} onClose={() => offering.set(false)}>
+    <Options>
+      <Each of={offered()?.choices ?? []} key={(choice) => choice.id}>
+        {(choice) => <Option look={choice().danger ? "danger" : undefined} title={choice().label} onPress={() => { offering.set(false); choice().onPress(); }} />}
+      </Each>
+    </Options>
+  </Panel>
+);
+
+/** Has the choices under a right click on a computer, and on a phone for a held finger, in its sheet. `label` heads the menu. */
+export const HoldMenu = (props: Offer & { label?: string; small?: boolean; children: JSX.Element }) => (
+  <ContextMenu
+    disabled={!props.choices.length} contentClass="min-w-44" size={props.small ? "sm" : "md"} trigger={props.children}
+    // The library still says when a finger was held. Its own sheet stays away.
+    open={inSheet() ? false : undefined}
+    onOpenChange={({ open }) => { if (open && inSheet()) offer({ title: props.title, note: props.note, choices: props.choices }); }}
+  >
+    <If when={props.label}><DropdownMenuLabel>{props.label}</DropdownMenuLabel></If>
+    <Choices of={props.choices} />
+  </ContextMenu>
+);
+
 /** "More" at the end of a row. */
 export function MoreMenu(props: { about: string; choices: Choice[] }) {
+  const more = (onPress?: () => void) => (
+    <Button variant="ghost" iconOnly size="sm" accessibilityLabel={`${t("tasks.more")} ${props.about}`} tooltip={<Tooltip>{t("tasks.more")}</Tooltip>} class={iconBox()} onPress={onPress}>
+      <PartIcon name="ellipsis" size={16} class="tint-foreground" />
+    </Button>
+  );
   return (
-    <DropdownMenu
-      align="end"
-      contentClass="min-w-52"
-      trigger={
-        <Button variant="ghost" iconOnly size="sm" accessibilityLabel={`${t("tasks.more")} ${props.about}`} tooltip={<Tooltip>{t("tasks.more")}</Tooltip>} class={iconBox()}>
-          <PartIcon name="ellipsis" size={16} class="tint-foreground" />
-        </Button>
-      }
-    >
-      <Choices of={props.choices} />
-    </DropdownMenu>
+    <If when={inSheet()} else={<DropdownMenu align="end" contentClass="min-w-52" trigger={more()}><Choices of={props.choices} /></DropdownMenu>}>
+      {more(() => offer({ title: props.about, choices: props.choices }))}
+    </If>
   );
 }
 

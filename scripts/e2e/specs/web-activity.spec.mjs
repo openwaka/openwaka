@@ -339,12 +339,12 @@ test("activity: what waits links to where it is handled and stays in the history
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     const older = (url) => url.pathname.endsWith("/activity/history") && url.searchParams.has("before");
-    await page.route(older, async (route) => { await held; await route.continue(); });
+    let asked = false;
+    await page.route(older, async (route) => { asked = true; await held; await route.continue(); });
     await page.reload();
     await handled(page, "Backup check").first().waitFor({ timeout: 60_000 });
-    const asked = page.waitForRequest((request) => older(new URL(request.url())), { timeout: 30_000 });
-    await page.mouse.wheel(0, 5000);
-    await asked;
+    // Firefox goes back to where the page was, which can ask at once or take more than one turn of the wheel.
+    await waitFor(async () => { if (!asked) await page.mouse.wheel(0, 5000); return asked; }, { message: "the request for older rows" });
     await handled(page, "Backup check").first().hover();
     await handled(page, "Backup check").first().getByRole("button", { name: /^Remove/ }).click();
     await page.mouse.move(2, 2);

@@ -16,7 +16,7 @@ import { createPull } from "./pull";
 import { ServicePage } from "./service-page";
 import { Logo, ServiceTile } from "./services";
 import { api, get, teamPath } from "./session";
-import { android, BackLink, Blank, Chip, Cta, dense, Field, Filters, Icon, IconButton, menuBox, menuRow, onOpening, Page, pageWidth, Panel, RIPPLE, RoundBack, SearchField, SectionTitle, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
+import { android, Blank, Chip, Cta, dense, Field, Filters, Icon, IconButton, menuBox, menuRow, onOpening, Page, pageWidth, Panel, RIPPLE, RoundBack, SearchField, SectionTitle, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
 
 /** Tools come from the catalog. The other kinds are what a team or a member adds by hand. */
 const KINDS = ["tools", "sites", "apis", "mcp"] as const;
@@ -58,12 +58,12 @@ function KindMenu(props: { kind: Kind; onChange: (kind: Kind) => void }) {
   return (
     <Menu
       presentation="popover"
-      align="start"
+      align={android() ? "start" : "center"}
       popupClass={menuBox()}
       trigger={
-        <View role="button" class="min-h-12 flex-row items-center gap-2 self-start rounded-xl active:opacity-60">
-          <Text role="header" class="shrink text-[30px] font-bold leading-9 text-foreground">{t(`tools.${props.kind}`)}</Text>
-          <Icon name="chevronDown" size={22} class="tint-muted-foreground" />
+        <View role="button" class={`${android() ? "min-h-12" : "min-h-11"} flex-row items-center gap-1.5 rounded-xl px-3 active:opacity-60`}>
+          <Text role="header" class={`shrink font-semibold text-foreground ${android() ? "text-xl" : "text-lg"}`}>{t(`tools.${props.kind}`)}</Text>
+          <Icon name="chevronDown" size={18} class="tint-muted-foreground" />
         </View>
       }
     >
@@ -541,8 +541,8 @@ function PhoneTools(props: { state: ConnectorsState; asked: string[]; onBack?: (
   return (
     <View testID="tools" class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }}>
       <View class="w-full max-w-[760px] self-center px-4">
-        <If when={props.onBack}>{(back) => <BackLink back={{ label: t("common.back"), onPress: back() }} />}</If>
-        <View class="px-1 pt-1"><KindMenu kind={kind()} onChange={show} /></View>
+        <View class={`min-h-[47px] justify-center px-[50px] ${android() ? "items-start pl-[37px]" : "items-center"}`}><KindMenu kind={kind()} onChange={show} /></View>
+        <If when={props.onBack}>{(back) => <View class="absolute left-4 top-0"><RoundBack onPress={() => back()()} /></View>}</If>
         <If when={android()}><View class="pt-2">{search("h-[52px] border-0 bg-bubble")}</View></If>
       </View>
       <View class="w-full max-w-[760px] flex-1 self-center">

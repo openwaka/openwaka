@@ -289,17 +289,15 @@ function Group(props: { color: string; title: string; people: Person[]; first?: 
   const shown = () => props.people.length > FIRST ? props.people.slice(0, FIRST - 1) : props.people;
   return (
     <View class={divided(props.first ? 0 : 1)}>
-      <View class="flex-row items-center pr-4">
-        <Button expanded={open()} onPress={() => open.update((now) => !now)} class="min-h-[60px] flex-1 flex-row items-center gap-3 px-4 py-2 active:bg-muted hover:bg-muted/60">
+      {/* What opens stands at the end of the row, before the button if there is one, and ends where that ends. */}
+      <View class={`flex-row items-center ${props.action ? "pr-4" : ""}`}>
+        <Button expanded={open()} onPress={() => open.update((now) => !now)} class={`min-h-[60px] flex-1 flex-row items-center gap-3 py-2 pl-4 active:bg-muted hover:bg-muted/60 ${props.action ? "pr-3" : "pr-4"}`}>
           <View class={`h-3.5 w-3.5 rounded-[5px] ${props.color}`} />
           <View class="shrink flex-1">
-            {/* What opens belongs to the title. At the end of the row it would stand against the button. */}
-            <View class="flex-row items-center gap-1.5">
-              <Text class="shrink text-base font-semibold leading-[22px] text-foreground">{props.title}<Text class="font-normal text-muted-foreground">{`\u00a0\u00a0${props.people.length}`}</Text></Text>
-              <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
-            </View>
+            <Text class="text-base font-semibold leading-[22px] text-foreground">{props.title}<Text class="font-normal text-muted-foreground">{`\u00a0\u00a0${props.people.length}`}</Text></Text>
             <Text class="text-sm leading-5 text-muted-foreground">{namesText(props.people)}</Text>
           </View>
+          <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
         </Button>
         {props.action}
       </View>

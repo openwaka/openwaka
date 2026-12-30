@@ -4,6 +4,7 @@ import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-
 import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
+import { conversationFilePrefix } from "./fs/object-fs";
 import {
   deleteNextStepActionsForMember,
   deleteNextStepActionsForOrg,
@@ -12,6 +13,7 @@ import {
 import { purgeImessageChatState } from "./imessage-binding";
 import { db as database, transaction, withAdvisoryLocks, type Database } from "./client";
 import type { ObjectStore } from "./object-store";
+import { queuePrivateStorageCleanup, type PrivateStorageCleanup } from "./private-storage-cleanup";
 import * as tables from "./schema";
 import { starterClaimHashes } from "./starter-claim";
 
@@ -22,7 +24,7 @@ const TASK_AUDIENCES = ["direct", "public", "private", "group", "external"] as c
 const MEMORY_APP_ROOT = "openwaka";
 const MEMORY_NODE_ID = "__root__";
 
-export type EveMemorySlot = "organization" | "personal" | "channel" | "task";
+type EveMemorySlot = "organization" | "personal" | "channel" | "task";
 
 /**
  * Acquire a sorted set of PostgreSQL advisory locks on a single connection so concurrent
@@ -564,8 +566,9 @@ export async function deleteOrganizationDatabaseRecords(
     memberIds: readonly string[];
     waUserIds: readonly string[];
     slackPlaceholderUserIds: readonly string[];
+    storageCleanup?: PrivateStorageCleanup;
   },
-): Promise<{ deleted: boolean }> {
+): Promise<{ deleted: boolean; storageCleanupIds: string[] }> {
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-org-tx:${orgId}`}, 0))`);
     await deleteChatStateForMembers(tx, { memberIds: input.memberIds, waUserIds: input.waUserIds });
@@ -592,7 +595,7 @@ export async function deleteOrganizationDatabaseRecords(
       .delete(tables.organization)
       .where(eq(tables.organization.id, orgId))
       .returning({ id: tables.organization.id });
-    if (removed.length === 0) return { deleted: false };
+    if (removed.length === 0) return { deleted: false, storageCleanupIds: [] };
     await tx.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [
       "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId, "openwaka:teams-upload:" + orgId,
       "openwaka:teams-draft:" + orgId,
@@ -611,7 +614,8 @@ export async function deleteOrganizationDatabaseRecords(
           AND NOT EXISTS (SELECT 1 FROM "member" m WHERE m."userId" = u.id)
       `);
     }
-    return { deleted: true };
+    const storageCleanupIds = input.storageCleanup ? await queuePrivateStorageCleanup(tx, input.storageCleanup) : [];
+    return { deleted: true, storageCleanupIds };
   }, { timeout: 15_000 });
 }
 
@@ -680,7 +684,7 @@ export async function deleteJobConversations(tx: Database, organizationId: strin
 async function deleteMemberOrgDatabaseRecords(
   tx: Database,
   input: { organizationId: string; memberId: string; userId: string; waUserId: string | null },
-): Promise<void> {
+): Promise<string[]> {
   // Before the goals go, by themselves or with their chat.
   await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${GOAL_PLAN_PREFIX}, ${GOAL_START_PREFIX})
     AND cache_key IN (SELECT id FROM reminder WHERE "organizationId" = ${input.organizationId} AND "createdByUserId" = ${input.userId})`);
@@ -694,7 +698,8 @@ async function deleteMemberOrgDatabaseRecords(
     ),
   );
   await keepChargeRows(tx, input.organizationId, privateChats);
-  await tx.delete(tables.chat).where(privateChats);
+  const removedChats = await tx.delete(tables.chat).where(privateChats)
+    .returning({ id: tables.chat.id, platform: tables.chat.platform });
   // Team chats survive the creator. A refused result was never shared with that chat.
   await tx.execute(sql`
     UPDATE message AS reply SET parts = '[]'::jsonb FROM message AS trigger
@@ -731,10 +736,12 @@ async function deleteMemberOrgDatabaseRecords(
     DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:slack-relay'
       AND CASE WHEN key_prefix = 'openwaka:slack-relay' THEN value::jsonb -> 'asker' ->> 'memberId' END = ${input.memberId}
   `);
+  return removedChats.filter(({ platform }) => platform === "web")
+    .map(({ id }) => conversationFilePrefix(input.organizationId, id));
 }
 
 /** Chats of the web goals this user started in teams they have since left, each with the member ID it still carries. */
-export async function formerTeamGoalChats(userId: string, db: Database = database) {
+async function formerTeamGoalChats(userId: string, db: Database = database) {
   return db.select({ organizationId: tables.chat.organizationId, memberId: tables.chat.threadRootId, chatId: tables.chat.id })
     .from(tables.reminder)
     .innerJoin(tables.chat, eq(tables.chat.id, tables.reminder.chatId))
@@ -753,7 +760,8 @@ export async function deleteUserDatabaseRecords(input: {
   email: string;
   keptMemberships: readonly { organizationId: string; memberId: string; waUserId: string | null }[];
   waUserIds: readonly string[];
-}): Promise<{ deleted: boolean }> {
+  storageCleanup?: PrivateStorageCleanup;
+}): Promise<{ deleted: boolean; storageCleanupIds: string[] }> {
   const emailLower = input.email.trim().toLowerCase();
   const userCodePrefix = `openwaka-delete-code:${input.userId}:`;
   const passwordAttemptKey = `openwaka-delete-password-attempts:${input.userId}`;
@@ -771,17 +779,15 @@ export async function deleteUserDatabaseRecords(input: {
         OR (key_prefix = 'openwaka:email-approval' AND
           CASE WHEN key_prefix = 'openwaka:email-approval' THEN value::jsonb ->> 'userId' END = ${input.userId})
     `);
+    const conversationPrefixes: string[] = [];
     for (const membership of input.keptMemberships) {
-      await deleteMemberOrgDatabaseRecords(tx, {
-        organizationId: membership.organizationId,
-        memberId: membership.memberId,
-        userId: input.userId,
-        waUserId: membership.waUserId,
-      });
+      const prefixes = await deleteMemberOrgDatabaseRecords(tx, { ...membership, userId: input.userId });
+      conversationPrefixes.push(...prefixes);
     }
     const former = new Map((await formerTeamGoalChats(input.userId, tx)).map((goal) => [goal.memberId, goal]));
     for (const { organizationId, memberId } of former.values()) {
-      await deleteMemberOrgDatabaseRecords(tx, { organizationId, memberId, userId: input.userId, waUserId: null });
+      const prefixes = await deleteMemberOrgDatabaseRecords(tx, { organizationId, memberId, userId: input.userId, waUserId: null });
+      conversationPrefixes.push(...prefixes);
     }
     const keptOrgIds = [...new Set(input.keptMemberships.map((m) => m.organizationId))];
     if (keptOrgIds.length > 0) {
@@ -853,7 +859,12 @@ export async function deleteUserDatabaseRecords(input: {
       .delete(tables.user)
       .where(eq(tables.user.id, input.userId))
       .returning({ id: tables.user.id });
-    return { deleted: removed.length > 0 };
+    const deleted = removed.length > 0;
+    const storageCleanupIds = deleted && input.storageCleanup ? await queuePrivateStorageCleanup(tx, {
+      prefixes: [...(input.storageCleanup.prefixes ?? []), ...conversationPrefixes],
+      memoryKeys: input.storageCleanup.memoryKeys,
+    }) : [];
+    return { deleted, storageCleanupIds };
   }, { timeout: 15_000 });
 }
 
@@ -863,7 +874,7 @@ type KeptMemberCleanupSnapshot = {
   waUserId: string | null;
   webhooks?: WebhookTarget[];
   personalReminders: Array<{ id: string; chatId: string | null }>;
-  chats: Array<{ id: string; platform: string; threadRootId: string }>;
+  chats: Array<{ id: string; platform: string }>;
 };
 
 /** Pre-read one member's private reminders, chats, and WhatsApp link before deleting their personal data in a kept org. */
@@ -883,7 +894,7 @@ export async function loadKeptMemberCleanupSnapshot(
     }),
     db.query.chat.findMany({
       where: { organizationId },
-      columns: { id: true, platform: true, threadRootId: true },
+      columns: { id: true, platform: true },
     }),
   ]);
   return {

@@ -818,7 +818,7 @@
   "accountDelete": "Excluir conta",
   "accountDeleteHint": "Exclua permanentemente sua conta e dados pessoais (conversas privadas, arquivos pessoais, memória pessoal, automações pessoais e integrações pessoais). Esta ação não pode ser desfeita.",
   "accountDeleteTitle": "Excluir sua conta?",
-  "accountDeleteBody": "Sua conta, sessões, conversas privadas, arquivos pessoais, memória pessoal, automações pessoais e integrações pessoais serão excluídos permanentemente de imediato.",
+  "accountDeleteBody": "A Waka excluirá permanentemente sua conta, sessões, conversas privadas, arquivos pessoais, memórias, automações e integrações pessoais. A limpeza de arquivos e memórias pode continuar em segundo plano.",
   "accountDeleteExternalNote": "Observação: mensagens já enviadas aos servidores do Slack, WhatsApp ou Telegram, bem como dados de telemetria enviados a serviços externos configurados pelo operador, não podem ser apagados retroativamente pelo OpenWaka.",
   "accountDeleteLoading": "Verificando o impacto na conta…",
   "accountDeleteLoadError": "Não foi possível carregar a prévia da exclusão. Tente novamente.",

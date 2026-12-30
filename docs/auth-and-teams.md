@@ -361,7 +361,7 @@ The workbench supplies one member-picture directory to `PersonAvatar`; public Do
 
 ## Self-service account and team deletion
 
-Users can delete their own account from `/account`, and team admins can permanently delete an entire team from `/team`. Deletion is **immediate and permanent** (there is no soft-delete grace period). Better Auth's direct `/organization/delete` endpoint is disabled so every deletion passes billing, confirmation, and storage cleanup checks.
+Users can delete their own account from `/account`, and team admins can permanently delete an entire team from `/team`. The account or team is removed immediately and permanently once deletion is confirmed. Better Auth's direct `/organization/delete` endpoint is disabled so every deletion goes through the billing, confirmation and storage cleanup pipeline.
 
 ### Endpoints
 
@@ -388,6 +388,8 @@ Users can delete their own account from `/account`, and team admins can permanen
 When a team is deleted directly or as part of account deletion, Waka first removes hosting for its [Sites with sign-in](architecture.md#sites-with-sign-in). This permanently deletes the data stored in each Site. If hosting cleanup fails, the Doc remains and deletion can be retried. For teams that stay, account deletion removes the departing person's team access to Sites.
 
 Deleting a team stops active/paused reminders, calls `uninstallSlack` and clears Slack thread cache, deletes `{orgId}/` workspace/Doc files and all 4-layer Eve memory objects (`_eve-memory/v1/`) for that org, deletes `chat_state_*` rows (including any low-balance `credit-turn-hold` lock), cascades all org-scoped DB tables (enqueuing OOMOL connections into `connector_revocation` via the database delete trigger and draining best-effort), and removes org-exclusive `@slack.invalid` placeholder users. Deleting an account additionally clears `verification` rows for that email/user and matching `whatsapp_login` rows. If the deleted account previously received starter credits, OpenWaka retains keyed HMAC-SHA256 digests of its verified email and OAuth provider identities in `starter_credit_claim` solely to detect repeat starter-credit claims (no plaintext email or third-party account ID is stored in that table). The digests of the workspaces and chat accounts that [unlocked a starter stage](billing.md#balance-and-zero-balance) stay for the same reason, also after the team is deleted.
+
+Confirmed deletions [record the authorized storage prefixes and exact Eve memory keys](../packages/db/src/private-storage-cleanup.ts) in the same database transaction that removes their records. Waka tries to erase the objects after commit. The [reminder schedule](scheduled-tasks.md#how-runs-are-triggered) resumes incomplete batches, including after a storage outage or an interrupted request. The queue keeps each target until its cleanup succeeds.
 
 Messages already delivered to external Slack, WhatsApp, Telegram, Linq or Photon (iMessage) servers and any telemetry forwarded to external services configured by the deployment operator (PostHog, OTLP) cannot be deleted retroactively by OpenWaka.
 

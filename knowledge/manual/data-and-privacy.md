@@ -47,9 +47,9 @@ With consent, Waka links sign-up, new subscriptions and manual top-ups to Google
 - “Forget my report format” removes that memory everywhere.
 - Cancel or delete automations, your Docs and site data (admins can delete any). Disconnect accounts in Integrations or chat, and WhatsApp, Telegram or iMessage in Chat apps or private chat.
 - Leave in Profile; admins remove members in Members. Both delete that team's WhatsApp, Telegram and iMessage links.
-- Admins delete a team in Team → Delete team, type its name and verify. This uninstalls Slack and removes its exclusive Slack-only accounts.
-- Profile → Delete account. Kept teams erase your private chats, files, memory, automations, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain anonymized. Teams without another console member are deleted.
-- Deletion is immediate and permanent. Verify by email code (except WhatsApp-only accounts), password if set without email, or sign-in within 15 minutes (plus DELETE for accounts).
+- Admins enter the name under Team → Delete team and verify. Waka uninstalls Slack and removes exclusive Slack-only accounts.
+- Profile → Delete account. Kept teams erase private chats, files, memory, automations, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats stay anonymized. Teams without another console member go too.
+- Deletion is immediate and permanent. Waka retries file and memory cleanup. Verify by email code (except WhatsApp-only accounts), password without email, or sign-in within 15 minutes (plus DELETE for accounts).
 
 ## Limits and boundaries
 

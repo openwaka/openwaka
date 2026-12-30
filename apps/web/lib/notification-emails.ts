@@ -70,6 +70,7 @@ const servicePath = (provider: string) => `/connector/${encodeURIComponent(provi
 function en(notice: Notice): Content {
   const admin = (team: string) => `You received this because you are an admin of ${team}.`;
   const account = "You received this because of a change to your Waka account.";
+  const deletionCleanup = "Waka continues any unfinished file and memory cleanup in the background.";
   switch (notice.kind) {
     case "welcome": return {
       subject: "Welcome to Waka", title: ["Welcome to ", { accent: "Waka" }],
@@ -81,14 +82,14 @@ function en(notice: Notice): Content {
     };
     case "account_deleted": return {
       subject: "Your Waka account was deleted", title: ["Your account ", { accent: "was deleted" }],
-      paragraphs: ["Your Waka account and its data were permanently deleted, as you confirmed. This cannot be undone."],
+      paragraphs: ["Your Waka account was permanently deleted, as you confirmed.", deletionCleanup],
       reason: account,
     };
     case "team_deleted": return {
       subject: `The team ${notice.team} was deleted`, title: [{ accent: notice.team }, " was deleted"],
       paragraphs: [notice.byYou
-        ? `You permanently deleted the team ${notice.team} and its data on Waka. This cannot be undone.`
-        : `An admin permanently deleted the team ${notice.team} on Waka. Its chats, files, automations and connections are gone.`],
+        ? `You permanently deleted the team ${notice.team} on Waka.`
+        : `An admin permanently deleted the team ${notice.team} on Waka. Its chats, automations and connections are gone.`, deletionCleanup],
       reason: `You received this because you were a member of ${notice.team}.`,
     };
     case "removed_from_team": return {
@@ -199,6 +200,7 @@ function en(notice: Notice): Content {
 function zh(notice: Notice): Content {
   const admin = (team: string) => `你收到这封邮件，是因为你是 ${team} 的管理员。`;
   const account = "你收到这封邮件，是因为你的 Waka 账号发生了变更。";
+  const deletionCleanup = "尚未完成的文件和记忆清理会在后台继续。";
   switch (notice.kind) {
     case "welcome": return {
       subject: "欢迎使用 Waka", title: ["欢迎使用 ", { accent: "Waka" }],
@@ -210,14 +212,14 @@ function zh(notice: Notice): Content {
     };
     case "account_deleted": return {
       subject: "你的 Waka 账号已删除", title: ["你的账号", { accent: "已删除" }],
-      paragraphs: ["按你的确认，你的 Waka 账号及其数据已永久删除，无法恢复。"],
+      paragraphs: ["你的 Waka 账号已按你的确认永久删除。", deletionCleanup],
       reason: account,
     };
     case "team_deleted": return {
       subject: `团队「${notice.team}」已删除`, title: [{ accent: `「${notice.team}」` }, "已删除"],
       paragraphs: [notice.byYou
-        ? `你已永久删除 Waka 上的团队「${notice.team}」及其数据，无法恢复。`
-        : `管理员已永久删除 Waka 上的团队「${notice.team}」，其中的聊天、文件、自动任务和连接都已删除。`],
+        ? `你已永久删除 Waka 上的团队「${notice.team}」。`
+        : `管理员已永久删除 Waka 上的团队「${notice.team}」，其中的聊天、自动任务和连接都已删除。`, deletionCleanup],
       reason: `你收到这封邮件，是因为你曾是「${notice.team}」的成员。`,
     };
     case "removed_from_team": return {
@@ -328,6 +330,7 @@ function zh(notice: Notice): Content {
 function pt(notice: Notice): Content {
   const admin = (team: string) => `Você recebeu este e-mail porque é administrador de ${team}.`;
   const account = "Você recebeu este e-mail por causa de uma alteração na sua conta Waka.";
+  const deletionCleanup = "A Waka continua em segundo plano a limpeza de arquivos e memórias que ainda estiver pendente.";
   switch (notice.kind) {
     case "welcome": return {
       subject: "Boas-vindas à Waka", title: ["Boas-vindas à ", { accent: "Waka" }],
@@ -339,14 +342,14 @@ function pt(notice: Notice): Content {
     };
     case "account_deleted": return {
       subject: "Sua conta Waka foi excluída", title: ["Sua conta ", { accent: "foi excluída" }],
-      paragraphs: ["Sua conta Waka e os dados dela foram excluídos permanentemente, como você confirmou. Isso não pode ser desfeito."],
+      paragraphs: ["Sua conta Waka foi excluída permanentemente, como você confirmou.", deletionCleanup],
       reason: account,
     };
     case "team_deleted": return {
       subject: `A equipe ${notice.team} foi excluída`, title: ["A equipe ", { accent: notice.team }, " foi excluída"],
       paragraphs: [notice.byYou
-        ? `Você excluiu permanentemente a equipe ${notice.team} e os dados dela na Waka. Isso não pode ser desfeito.`
-        : `Um administrador excluiu permanentemente a equipe ${notice.team} na Waka. Os chats, arquivos, automações e conexões dela foram apagados.`],
+        ? `Você excluiu permanentemente a equipe ${notice.team} na Waka.`
+        : `Um administrador excluiu permanentemente a equipe ${notice.team} na Waka. Os chats, automações e conexões dela foram apagados.`, deletionCleanup],
       reason: `Você recebeu este e-mail porque era membro de ${notice.team}.`,
     };
     case "removed_from_team": return {
@@ -457,6 +460,7 @@ function pt(notice: Notice): Content {
 function de(notice: Notice): Content {
   const admin = (team: string) => `Sie erhalten diese E-Mail, weil Sie Admin von ${team} sind.`;
   const account = "Sie erhalten diese E-Mail wegen einer Änderung an Ihrem Waka-Konto.";
+  const deletionCleanup = "Waka setzt die ausstehende Löschung von Dateien und Erinnerungen im Hintergrund fort.";
   switch (notice.kind) {
     case "welcome": return {
       subject: "Willkommen bei Waka", title: ["Willkommen bei ", { accent: "Waka" }],
@@ -468,14 +472,14 @@ function de(notice: Notice): Content {
     };
     case "account_deleted": return {
       subject: "Ihr Waka-Konto wurde gelöscht", title: ["Ihr Konto ", { accent: "wurde gelöscht" }],
-      paragraphs: ["Ihr Waka-Konto und seine Daten wurden wie bestätigt endgültig gelöscht. Dies kann nicht rückgängig gemacht werden."],
+      paragraphs: ["Ihr Waka-Konto wurde wie bestätigt endgültig gelöscht.", deletionCleanup],
       reason: account,
     };
     case "team_deleted": return {
       subject: `Das Team ${notice.team} wurde gelöscht`, title: ["Das Team ", { accent: notice.team }, " wurde gelöscht"],
       paragraphs: [notice.byYou
-        ? `Sie haben das Team ${notice.team} und seine Daten bei Waka endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.`
-        : `Ein Admin hat das Team ${notice.team} bei Waka endgültig gelöscht. Seine Chats, Dateien, Automatisierungen und Verbindungen sind entfernt.`],
+        ? `Sie haben das Team ${notice.team} bei Waka endgültig gelöscht.`
+        : `Ein Admin hat das Team ${notice.team} bei Waka endgültig gelöscht. Seine Chats, Automatisierungen und Verbindungen sind entfernt.`, deletionCleanup],
       reason: `Sie erhalten diese E-Mail, weil Sie Mitglied von ${notice.team} waren.`,
     };
     case "removed_from_team": return {

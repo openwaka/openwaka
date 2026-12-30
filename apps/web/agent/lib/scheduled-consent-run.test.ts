@@ -485,6 +485,14 @@ test("a run does only what was approved, and ordinary chat still asks", async t 
   await s.refused(ctx, "taken away while it runs");
 });
 
+test("a weekly run keeps its approved actions through a pause", async t => {
+  const s = await setup(t);
+  await s.account("work@example.test", "personal");
+  const { id, ctx } = await s.fromCard([report]);
+  await (await s.update({ id, status: "paused" })).unapproved();
+  await s.covered(ctx, "the running report can still send to its approved recipient");
+});
+
 test("approvals hold only while the task, account, policy and person are the same", async t => {
   const s = await setup(t);
   const id = await s.account("work@example.test", "personal");

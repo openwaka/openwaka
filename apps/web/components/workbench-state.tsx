@@ -37,6 +37,7 @@ type WorkbenchOrgValue = {
   goals: boolean;
   /** Whether the menu shows Activity, remembered the same way. */
   activity: boolean;
+  unifiedGoals: boolean;
   refresh: () => void;
   phase: "loading" | "ready" | "unavailable";
   unavailableReason: string | null;
@@ -50,6 +51,7 @@ export const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   setupRequired: false,
   goals: false,
   activity: false,
+  unifiedGoals: false,
   refresh: () => {},
   phase: "loading",
   unavailableReason: null,
@@ -109,6 +111,7 @@ export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, 
     setupRequired: ready && me.setupRequired,
     goals,
     activity,
+    unifiedGoals: ready && me.unifiedGoals,
     refresh,
     phase: me.state,
     unavailableReason: me.state === "unavailable" ? me.reason : null,

@@ -15,7 +15,7 @@ import { adminsForCredits } from "./credit-notice";
 import { deliverFinalReply, RefusedDelivery, slackRefused } from "./final-reply";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "./slack-markdown";
 import { requestSlack } from "./slack-webhook";
-import { isGoalWake } from "./goal-auth";
+import { goalWakeStatus, isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
 import { finishScheduledRun } from "./scheduled-result";
@@ -312,8 +312,8 @@ export async function postGoalPaused(id: string, reason: keyof typeof pauseNotic
 }
 
 /** Pause a goal the system cannot continue. Only the pause that takes effect posts the notice. */
-export async function pauseGoalWithNotice(organizationId: string, id: string, reason: keyof typeof pauseNotice, cap?: bigint) {
-  if (await pauseGoal(organizationId, id, cap)) await postGoalPaused(id, reason);
+export async function pauseGoalWithNotice(organizationId: string, id: string, reason: "access" | "cap" | "credits", cap?: bigint) {
+  if (await pauseGoal(organizationId, id, { cap, reason: reason === "cap" ? "credits" : reason })) await postGoalPaused(id, reason);
 }
 
 /** Schedule the next check after a wake that chose none, later after each failure in a row. */
@@ -322,7 +322,7 @@ export async function retryGoal(organizationId: string, id: string, segmentId: s
 }
 
 // Re-check after Eve dequeues the turn, including after an approval. Never cancel an interactive turn.
-export async function goalMayRun(auth: MemberAuth) {
+export async function goalMayRun(auth: MemberAuth, continuing = false) {
   const current = auth.current;
   if (!current || !isGoalWake(current)) return true;
   const { orgId, goalId, scheduledChatId, scheduledSegmentId } = current.attributes as Record<string, string>;
@@ -338,7 +338,7 @@ export async function goalMayRun(auth: MemberAuth) {
   else {
     const row = await db.query.reminder.findFirst({
       where: { id: goalId, chatId: scheduledChatId, organizationId: orgId, createdByUserId: actor.userId,
-        capMicros: { isNotNull: true }, status: auth.refusedSlackGoal === goalId ? "completed" : "active" },
+        capMicros: { isNotNull: true }, ...goalWakeStatus(auth, continuing) },
     });
     if (row?.capMicros) {
       if (!billingEnabled() || await goalSpend(orgId, goalId) < row.capMicros) return true;

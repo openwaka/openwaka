@@ -192,7 +192,7 @@ test("the board keeps step flags and 50 timestamped entries, while a wake sees o
   assert.deepEqual(posts.filter(([kind]) => kind === "post").map(post => post[2]), ["Ten confirmed"]);
   assert.equal(goal.endsTurn(finishedGoal), true);
   assert.equal(goal.endsTurn(await goal.execute({ action: "read" }, ctx)), false);
-  assert.equal(await approvedPlan(), 0);
+  assert.equal(await approvedPlan(), 1, "the original approval survives completion");
   const finished = await readOwnGoal(actor, row.id);
   assert.equal(finished?.status, "completed");
   assert.equal(finished?.board?.result, "Ten confirmed");
@@ -373,6 +373,41 @@ test("a check that ends while the next one is due leaves that one in place", asy
   await settleGoal({ current: running.auth });
   assert.equal((await tick(next.nextRunAt!)).length, 1);
   assert.equal((await read()).nextRunAt, null);
+});
+
+test("reopening after a missed deadline schedules one future check and never replays the old one", async t => {
+  const { actor, row, tick } = await fixture(t);
+  await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+  t.mock.timers.enable({ apis: ["Date"], now: +row.nextRunAt! + 60_000 });
+  const next = await changeVisibleGoal(actor, row.id, { action: "reopen" });
+  assert.ok(+next.nextRunAt! > Date.now());
+  await assert.rejects(changeVisibleGoal(actor, row.id, { action: "reopen" }));
+  assert.deepEqual(await tick(new Date()), []);
+  assert.equal((await tick(next.nextRunAt!)).length, 1);
+  assert.deepEqual(await tick(next.nextRunAt!), []);
+});
+
+test("an owner pause lets a running check save progress and a deadline without restarting the goal", async t => {
+  const { actor, row, tick, read } = await fixture(t);
+  const [job] = await tick();
+  const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
+  const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
+  const view = emptySessionView(), turnId = "working";
+  foldLine(view, { facts: [
+    { type: "turn.started", data: { turnId, cause: { deliveryId: "d" } } },
+    { type: "model.requested", data: { runId: "r", owner: { turnId } } },
+    { type: "model.settled", data: { runId: "r", outcome: "completed" } },
+  ] }, view.position, { retention: "operational" });
+  await changeVisibleGoal(actor, row.id, { action: "pause" });
+  const auth = { current: job.auth }, cancel = t.mock.fn();
+  await credits.events["model.requested"]!({ data: { owner: { turnId } } } as never, { session: { auth }, view: snapshotOf(view), cancel } as never);
+  assert.equal(cancel.mock.callCount(), 0);
+  const wake = { ...actor, wakeId: row.id };
+  await changeGoal(wake, row.id, { action: "update", progress: "Found two", plan: [] });
+  await changeGoal(wake, row.id, { action: "check", at: new Date(Date.now() + 86400_000) });
+  await settleGoal(auth);
+  assert.partialDeepStrictEqual(await read(), { status: "paused", nextRunAt: null, board: { progress: "Found two", pausedFor: "owner" } });
+  assert.deepEqual(await tick(new Date(Date.now() + 2 * 86400_000)), []);
 });
 
 test("a goal whose check never starts gets another one", async t => {

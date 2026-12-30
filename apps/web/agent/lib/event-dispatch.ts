@@ -1,5 +1,5 @@
 import { syncSubscription } from "../../lib/app-subscriptions";
-import { claimTeamsEvent, db, enqueueEvent, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
+import { claimTeamsEvent, db, runningEventHandler, enqueueEvent, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { calls } from "eve/events";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -92,12 +92,12 @@ export async function eventRunLive(id: string, segmentId?: string) {
   });
   if (!segment) return false;
   const handler = await db.query.eventHandler.findFirst({
-    where: { id: run.handlerId }, columns: { deliveryChannel: true, targetChatId: true, status: true },
+    where: { id: run.handlerId, ...runningEventHandler }, columns: { deliveryChannel: true, targetChatId: true },
   });
   if (handler?.deliveryChannel === "slack_dm" && (await db.query.chat.findFirst({
     where: { id: segment.chatId, platform: "slack", chatType: "p2p" }, columns: { id: true },
   }))) return true;
-  if (handler?.deliveryChannel === "chat" && handler.targetChatId === segment.chatId && handler.status === "active") return true;
+  if (handler?.deliveryChannel === "chat" && handler.targetChatId === segment.chatId) return true;
   await finishScheduledRun(segmentId, "destination_changed");
   return false;
 }

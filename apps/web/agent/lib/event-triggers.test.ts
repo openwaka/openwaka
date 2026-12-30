@@ -11,7 +11,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
   eveMemoryObjectKey, loadOrgDeletionSnapshot, loadKeptMemberCleanupSnapshot, webhookMemoryKeys,
-  cancelReminder, editReminder, changeGoal, pollDueReminders, setGoalApproval, startScheduledTurn, setConnectionToolPolicy, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
+  cancelReminder, editReminder, changeGoal, changeVisibleGoal, pollDueReminders, setGoalApproval, startScheduledTurn, setConnectionToolPolicy, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
   grantManualCredits, issueWebhookSetup, listGoals, openChannelSecret, readCreditBalance, recordAisaAsyncJob, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, makeTestOrg, dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
@@ -1140,10 +1140,14 @@ test("a same-channel listener ignores Waka and redelivery, and a changed or dele
   await fire("UBOT", "1.3");
   assert.equal(send.mock.callCount(), 1);
   const { complete, settle, posts } = await slackReply(send.mock.calls[0].arguments[1].auth, "CPUBLIC");
+  await changeEventHandler(w.actor, handlerId, { status: "paused" });
+  await fire("ULISTENER", "1.4");
+  assert.equal(send.mock.callCount(), 1, "the next message must not start a run");
   await complete();
   await complete();
   await settle();
   assert.deepEqual(posts, ["One new order."]);
+  await changeEventHandler(w.actor, handlerId, { status: "active" });
   const chat = await changeEventHandler(w.actor, handlerId, { deliveryChannel: "chat", destination: await eventDestination(w.actor, { deliverySlackChannel: "CPRIVATE" }) });
   assert.equal(chat?.deliverySlackChannel, "CPRIVATE");
   await db.delete(tables.chat).where(eq(tables.chat.id, chat!.targetChatId!));
@@ -1852,7 +1856,7 @@ test("Gmail goal rechecks access at each read and does not confuse blocked reads
   assert.equal(reads.length, 0);
 }));
 
-for (const ending of ["stop", "finish"] as const) test("Gmail goal catches up once on resume and removes watches on " + ending, t => contextStorage.run(new ContextContainer(), async () => {
+for (const ending of ["stop", "finish", "pause"] as const) test("Gmail goal catches up once on resume and handles watches on " + ending, t => contextStorage.run(new ContextContainer(), async () => {
   const { goal, ctx, actor, watch, row, fire, tick, deliveries, current } = await gmailGoal(t);
   await goal.execute(watch, ctx);
   const at = new Date(Date.parse(watch.at) + 3600_000).toISOString();
@@ -1868,11 +1872,23 @@ for (const ending of ["stop", "finish"] as const) test("Gmail goal catches up on
   await tick(new Date(watch.at));
   assert.equal(deliveries.length, 1);
   assert.equal((await current()).nextRunAt?.toISOString(), at);
-  await changeGoal(actor, row.id, ending === "stop" ? { action: ending } : { action: ending, result: "All booked" });
-  assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), 0);
+  await changeGoal(actor, row.id, ending === "finish" ? { action: ending, result: "All booked" } : { action: ending });
+  assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), ending === "stop" ? 0 : 1);
   await fire(randomUUID());
   await tick(new Date(at));
   assert.equal(deliveries.length, 1);
+  if (ending !== "stop") {
+    await changeVisibleGoal(actor, row.id, { action: "reopen" });
+    assert.equal((await current()).board?.gmailCheck, true);
+    assert.equal((await current()).nextRunAt?.toISOString(), at);
+    await tick(new Date());
+    assert.equal(deliveries.length, 1, "no catch-up on reopen");
+    assert.equal(await fire(randomUUID()), 202);
+    assert.equal(deliveries.length, 2, "new mail wakes the reopened goal");
+    await tick(new Date(at));
+    await tick(new Date(at));
+    assert.equal(deliveries.length, 3, "the original deadline fires once");
+  }
 }));
 
 test("Gmail filters before admission, reuses a sibling subscription, and wakes the original goal for each distinct reply", async t => {

@@ -1,4 +1,5 @@
-import { parseWebThreadId } from "@waka/db";
+import { parseWebThreadId, type Where } from "@waka/db";
+import { sql } from "drizzle-orm";
 import { calls, type SessionView } from "eve/events";
 import type { MemberAuth } from "./tool-support";
 
@@ -22,6 +23,13 @@ export function isGoalWake(auth: MemberAuth["current"]) {
   return !!prefix && !!attrs.goalId && auth.principalId === attrs.userId && !!thread && attrs.threadId === thread &&
     attrs.scheduledContextMode === "conversation" && !!attrs.scheduledSegmentId && !!attrs.scheduledOccurrenceId &&
     auth.issuer === prefix + attrs.scheduledOccurrenceId;
+}
+
+/** Only a check already doing work can finish through an owner pause. Access and credit pauses still stop it. */
+export function goalWakeStatus(auth: MemberAuth, continuing: boolean): Where<"reminder"> {
+  if (auth.refusedSlackGoal && auth.refusedSlackGoal === auth.current?.attributes.goalId) return { status: "completed" };
+  if (!continuing) return { status: "active" };
+  return { OR: [{ status: "active" }, { status: "paused", RAW: row => sql`${row.board} ->> 'pausedFor' = 'owner'` }] };
 }
 
 /** Only the model reply and its delivery can finish a refused post. Never change the session or tool authorization. */

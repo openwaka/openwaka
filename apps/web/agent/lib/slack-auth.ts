@@ -1,4 +1,4 @@
-import { db } from "@waka/db";
+import { db, runningEventHandler } from "@waka/db";
 
 import { SLACK_EMAIL_DOMAIN, slackPlaceholderPrefix } from "../../lib/auth/placeholder-email";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
@@ -96,7 +96,7 @@ export async function verifySlackScheduledRun(identity: SessionIdentity, segment
     const run = await db.query.eventHandlerRun.findFirst({
       where: { organizationId, id: eventRunId, status: "running", turnMessageId: segment.turnId }, columns: { handlerId: true },
     });
-    if (!run || !await db.query.eventHandler.findFirst({ where: { organizationId, id: run.handlerId, status: "active",
+    if (!run || !await db.query.eventHandler.findFirst({ where: { organizationId, id: run.handlerId, ...runningEventHandler,
       createdByUserId: userId, deliveryChannel: "chat", targetChatId: segment.chatId }, columns: { id: true } })) throw new Error("slack_channel_unavailable");
     if (!await db.query.slackConnection.findFirst({ where: { id: segment.chat.threadRootId, organizationId, slackTeamId: workspaceId },
       columns: { id: true } })) throw new Error("slack_installation_changed");

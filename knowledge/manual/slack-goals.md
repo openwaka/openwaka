@@ -17,15 +17,15 @@ Web and Teams goals start in private web chats. Waka can act on replies or order
 
 ## Availability and prerequisites
 
-The web needs no chat app. Teams requires a web login. Use a private chat or a room without guests. In Slack, use a linked account in a DM or internal channel with Waka. Group DMs, guests and external channels are excluded.
+Web works alone. Teams needs a web login. Use a private chat or a room without guests. In Slack, use a linked account in a DM or internal channel with Waka. Group DMs, guests and external channels are excluded.
 
 ## How to use it
 
 1. Open **Goals** and choose **New goal**, or ask in the main web chat. Say “Book ten customer interviews by June 30, up to 3,000 credits.”
-2. Review the result, steps, accounts and credit limit. On the web, edit the limit and choose **Approve and start**. In Slack or Teams, state the limit before approval. Everyone in a Teams room sees the card. Only you can approve and start. Request other changes by message. On the goal page, work starts immediately. Here and in Slack, Waka checks again about an hour after approval, unless it sets another time. From main chat or Teams, Waka starts in the new goal chat. The page updates steps, credits and messages.
+2. Review the result, steps, accounts and credit limit. On the web, edit the limit and choose **Approve and start**. In Slack or Teams, state the limit before approval. The Teams room sees the card. Only you can approve it. Request edits in chat. On the goal page, work starts immediately. Here and in Slack, Waka checks again about an hour after approval, unless it sets another time. From main chat or Teams, Waka starts in the new goal chat. The page updates steps, credits and messages.
 3. **New goal** opens the goal page. Otherwise follow Waka’s link. Waiting goals come first and count toward the menu badge. Slack links open the thread.
 4. Ask “Which steps are done?” or “Check again Monday.” Answer and approve in chat, even days later. Teams also sends a private card. Rooms see only that you’re needed. Ask Teams for progress (in rooms, only for goals you started there). On the web, other words under a waiting card decline it and give the reason.
-5. Change the limit, pause, resume or stop on the goal page. Pending web questions wait through a pause unless you write. Waka posts the full result once in chat. Web and Teams goals can email you when waiting, paused or done. Teams sends a private pause notice too. Recent visitors skip alerts and cards. Teams posts results where you started, privately if a guest joined.
+5. Change the limit, pause, resume or stop on the goal page. Pausing keeps the plan and watches. Checks underway can finish. Web questions wait unless you write. Waka posts the result once in chat. Web and Teams goals can email you when waiting, paused or done. Teams sends a private pause notice too. Recent visitors skip alerts and cards. Teams posts results where you started, privately if a guest joined.
 6. Choose **Hand over** to offer a web or Teams goal to a participant by email for 14 days. Work continues; you can withdraw the offer. Acceptance ends your goal and starts theirs privately with the plan, progress and remaining credits.
 
 ## Limits and boundaries

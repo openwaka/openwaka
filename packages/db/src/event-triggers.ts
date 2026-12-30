@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
-import { db, transaction, type Database } from "./client";
+import { db, transaction, type Database, type Where } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { webhookTargets, webhookMemoryKeys } from "./deletion";
 import { manualGoalOccurrence, pauseGoal } from "./goals";
@@ -18,6 +18,15 @@ export const PAGE_CHANGED = "web.page_changed";
 export function isBuiltInSource(item: { appTriggerId?: string | null }) {
   return item.appTriggerId === PAGE_CHANGED;
 }
+
+/** Only for a run already marked running. A manual pause stops admission, but the current result can still arrive.
+ * A disconnected app or a handler suspended for failures must not gain delivery rights. */
+export const runningEventHandler = {
+  OR: [{ status: "active" }, { status: "paused", consecutiveFailures: { lt: 3 },
+    RAW: item => sql`NOT EXISTS (SELECT 1 FROM ${source} WHERE ${source.id} = ${item.sourceId}
+      AND ${source.kind} = 'app' AND ${source.appTriggerId} <> ${PAGE_CHANGED} AND ${source.appSubscriptionId} IS NULL)`,
+  }],
+} satisfies Where<"eventHandler">;
 
 type PageBaseline = { value: string; updatedAt: Date };
 type SourceInput = { kind: "webhook"; id?: string; name: string; authMode: NonNullable<Source["webhookAuthMode"]>; webhookSecret?: string }
@@ -670,7 +679,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     const recipient = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
     if (!recipient || !userId || (parent.ownerMemberId && parent.ownerMemberId !== recipient.id)) {
       if (item.reminderId) {
-        const paused = await pauseGoal(organizationId, item.reminderId, undefined, tx);
+        const paused = await pauseGoal(organizationId, item.reminderId, { reason: "access" }, tx);
         await settleRun(tx, id, "skipped");
         return paused ? { pausedGoalId: item.reminderId } : undefined;
       }

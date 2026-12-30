@@ -42,7 +42,7 @@ Bei freigeschalteter Modellwahl wählen Sie im Nachrichtenfeld **Ausgewogen** od
 
 ## Grenzen
 
-- Eine Nachricht kann bis zu 10 Dateien mit jeweils höchstens 100 MB enthalten. Sie können Sprachaufnahmen anhängen, aber Waka transkribiert sie im Web-Chat nicht. Wenn eine Sprachnachricht transkribiert werden soll, senden Sie sie über WhatsApp, die einzige Chat-App, in der Waka Sprachnachrichten transkribiert.
+- Pro Nachricht können Sie bis zu 10 Dateien mit jeweils bis zu 100 MB anhängen. Der Web-Chat transkribiert Aufnahmen nicht. Senden Sie [Sprachnachrichten](files-and-code.md) über Slack, Teams, Telegram, iMessage oder WhatsApp.
 - Wenn ein Upload fehlschlägt, versuchen Sie es erneut oder entfernen Sie die Datei vor dem Senden. Entfernen Sie zu große Dateien. Wenn Sie mehr als 10 Dateien auswählen, prüfen Sie vor dem Fortfahren, welche übersprungen wurden. Waka kann lange Dateinamen kürzen. Erneute Versuche nutzen denselben Upload. Entfernen Sie eine unfertige Datei, wird temporärer Platz frei. Wurde die gespeicherte Kopie geändert, benennen Sie das Original vor dem erneuten Anhängen um.
 - Scheitert der Versand, steht Ihr Text wieder im Feld, mit „Erneut versuchen“ darüber. Schreiben Sie schon an einer anderen Nachricht, bleiben der bisherige Text und alle Anhänge zusammen über dem Eingabefeld: Senden oder leeren Sie den neuen Entwurf und wählen Sie „Entwurf wiederherstellen“. Beim Wechsel des Chats bleiben Entwürfe erhalten, beim Verlassen der Seite Chat gehen sie verloren.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt.

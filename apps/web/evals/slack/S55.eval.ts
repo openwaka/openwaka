@@ -21,6 +21,11 @@ export default defineEval<typeof config>({
       const other = await scriptedTurn(f, ["Six."], { channel: f.rooms.private, follow: true }, "What is three plus three?");
       f.check(other.posts.length === 1 && other.posts[0].channel === f.rooms.private && other.posts[0].thread_ts === other.root,
         "a private internal channel without its own setting answers in a thread by default");
+      const dm = await scriptedTurn(f, ["Eight."], { channel: f.rooms.dm }, "What is four plus four?");
+      for (const [room, turn] of Object.entries({ public: result, private: other, dm })) {
+        f.check(turn.call.tools.includes("goal") && !turn.observed.interactions.length &&
+          !turn.observed.toolCalls.some(call => call.name === "goal"), "a simple question gets no goal proposal in " + room);
+      }
       const turns = f.models.length;
       await f.message("What is four plus four?", { channel: f.rooms.connect, follow: true });
       f.check(f.models.length, "an external channel still needs an @mention", turns);

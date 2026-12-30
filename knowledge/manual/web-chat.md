@@ -46,7 +46,7 @@ If unlocked, pick **Balanced** or **Smart** in the message box for your next mes
 
 ## Limits and boundaries
 
-- A message can carry up to 10 files, up to 100 MB each. You can attach voice recordings, but Waka does not transcribe them in web chat. To have a voice note transcribed, send it on WhatsApp, the only chat app where Waka transcribes them.
+- Attach up to 10 files per message, 100 MB each. Web chat accepts recordings without transcribing them. Send [voice notes](files-and-code.md) in Slack, Teams, Telegram, iMessage or WhatsApp.
 - If an upload fails, retry it or remove the file before sending. Remove oversized files. If you select more than 10, check which were skipped. Waka may shorten long names to fit storage limits. If a saved copy changed, rename the original before attaching it again.
 - If a send fails, your text is back in the box with **Retry**. If you are writing another message, the earlier text and files stay together above the box. Send or clear the new draft, then choose Restore draft. Leaving the Chat page clears unsent drafts.
 - Files Waka sends are limited to 25 MB each.

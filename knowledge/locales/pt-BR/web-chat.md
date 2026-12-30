@@ -42,7 +42,7 @@ Com a escolha de modelos liberada, selecione **Equilibrado** ou **Inteligente** 
 
 ## Limites
 
-- Uma mensagem pode levar até 10 arquivos de até 100 MB cada. Você pode anexar áudios, mas a Waka não os transcreve no chat na web. Para ter um áudio transcrito, envie pelo WhatsApp, o único app de mensagens em que a Waka transcreve áudios.
+- Anexe até 10 arquivos por mensagem, com até 100 MB cada. O chat na web aceita gravações sem transcrevê-las. Envie [mensagens de voz](files-and-code.md) pelo Slack, Teams, Telegram, iMessage ou WhatsApp.
 - Se o envio de um arquivo falhar, tente de novo ou remova o arquivo antes de enviar a mensagem. Remova arquivos grandes demais. Se escolher mais de 10 arquivos, confira quais ficaram de fora antes de continuar. A Waka pode encurtar nomes longos para respeitar os limites de armazenamento. Ao tentar de novo, a Waka reutiliza o envio. Remover um arquivo incompleto libera o espaço temporário. Se a cópia salva mudou, renomeie o original antes de anexar de novo.
 - Se o envio falhar, o texto volta para a caixa com "Tentar novamente" acima dela. Se você já escreve outra mensagem, o texto e os arquivos anteriores ficam juntos acima da caixa: envie ou limpe o novo rascunho e escolha Restaurar rascunho. Trocar de chat mantém os rascunhos; sair da página "Chat" os limpa.
 - Cada arquivo que a Waka envia tem limite de 25 MB.

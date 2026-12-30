@@ -63,7 +63,7 @@ Switch or create teams from the top menu, subject to [early access](early-access
 ## Limits and boundaries
 
 - **Help and feedback**, if shown, opens the official Slack community.
-- Web chat takes text and files up to 100 MB each. Voice recordings are transcribed only in WhatsApp.
+- Web chat takes text and files up to 100 MB each. Use [chat apps](files-and-code.md) for voice notes.
 - You see this team only.
 - Your operator sets up WhatsApp, Telegram, iMessage and the Slack app outside the console. Unconfigured apps say "Not available yet — ask your admin".
 - Deleting a team (in Team) or your account (in Profile) is immediate, permanent and needs verification; see [Data and privacy](data-and-privacy.md).

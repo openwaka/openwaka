@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import type { TeamsAttachment, TeamsMessageActivity } from "eve/channels/teams";
 import { TEAMS_FILES_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
-import { teamsPrivateContent } from "./teams-files";
+import { teamsMessageContent } from "./teams-files";
 
 const tenantId = randomUUID();
 const document = {
@@ -37,20 +37,20 @@ test("private intake accepts file-only messages, ignores the HTML copy and never
     return new Response("stock: 37");
   });
   const html = { contentType: "text/html", content: { content: '<img src="https://example.test/foo">' } };
-  const parts = await teamsPrivateContent(message([document, image, html]), credentials);
+  const parts = await teamsMessageContent(message([document, image, html]), credentials);
   assert.deepEqual(parts, [
     { type: "file", filename: "stock.txt", mediaType: "text/plain", data: Buffer.from("stock: 37") },
     { type: "file", filename: "attachment-2.png", mediaType: "image/png", data: png },
   ]);
   for (const scope of ["groupChat", "channel", "unknown"] as const) {
-    assert.equal(await teamsPrivateContent(message([document, image], scope, "hi"), credentials), "hi");
+    assert.equal(await teamsMessageContent(message([document, image], scope, "hi"), credentials), "hi");
   }
   assert.deepEqual(calls, [document.content.downloadUrl, image.contentUrl]);
 });
 
 test("Teams rejects unsafe image origins and invalid tenant IDs without using a credential", async t => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected request"); });
-  const parts = await teamsPrivateContent(message([
+  const parts = await teamsMessageContent(message([
     { ...image, contentUrl: "https://example.test/v3/attachments/picture/views/original" },
     { ...image, contentUrl: "https://smba.trafficmanager.net/v3/conversations/room" },
     { ...document, content: { ...document.content, tenantId: "invalid" } },
@@ -75,7 +75,7 @@ test("Teams bounds the number of files and combined bytes even without Content-L
     }));
     return new Response("wrong length", { headers: { "content-length": String(TEAMS_FILES_MAX_BYTES) } });
   });
-  const parts = await teamsPrivateContent(message(Array(11).fill(document)), credentials);
+  const parts = await teamsMessageContent(message(Array(11).fill(document)), credentials);
   assert.equal(TEAMS_FILES_MAX_BYTES, 25 * 1024 * 1024);
   assert.ok(cancelled);
   assert.equal(count, 10);
@@ -86,7 +86,7 @@ test("Teams bounds the number of files and combined bytes even without Content-L
 test("Teams normalizes pasted MIME labels and checks the actual format", async t => {
   const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64");
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(gif));
-  const parts = await teamsPrivateContent(message([
+  const parts = await teamsMessageContent(message([
     { ...image, contentType: " Image/GIF ; charset=binary " },
     { ...image, contentType: "IMAGE/*; name=pasted" },
     { ...image, contentType: "image/svg+xml" },
@@ -98,7 +98,7 @@ test("Teams normalizes pasted MIME labels and checks the actual format", async t
   })));
   assert.match(JSON.stringify(parts.at(-1)), /2 of 3/);
   fetch.mock.mockImplementation(async () => new Response("<svg/>", { headers: { "content-type": "image/png" } }));
-  const fake = await teamsPrivateContent(message([image]), credentials);
+  const fake = await teamsMessageContent(message([image]), credentials);
   assert.ok(Array.isArray(fake));
   assert.equal(fake.length, 1);
   assert.equal(fake[0].type, "text");

@@ -74,7 +74,7 @@ async function workspace(t, env = {}) {
     await t.query('INSERT INTO reminder_occurrence (id,"reminderId","scheduledAt","messageId") VALUES ($1,$2,now(),$3)', [randomUUID(), id, turn]);
   }
   const board = (id, patch) => t.query("UPDATE reminder SET board = jsonb_strip_nulls(board || $2::jsonb) WHERE id=$1", [id, JSON.stringify(patch)]);
-  const web = env === null ? { url: t.base, stop: async () => {} } : await t.stack.startWeb("slack-configured", { ...fake.env, WAKA_FLAG_SLACK_GOALS: "1", ...env });
+  const web = env === null ? { url: t.base, stop: async () => {} } : await t.stack.startWeb("slack-configured", { ...fake.env, ...env });
   return { ada, bob, team, members, channels, seed, spend, board, web, async close() { await web.stop(); await fake.close(); } };
 }
 

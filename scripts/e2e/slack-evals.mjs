@@ -193,6 +193,10 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
           throw new Error(errors.at(-1));
         }
       }
+      if (!live && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/transcription-model")) {
+        return Response.json({ text: "What changed in the stock report?", segments: [], warnings: [],
+          providerMetadata: { gateway: { cost: "0.00125" } } });
+      }
       if (!live && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/decision-model")) {
         // The channel filter lets every scripted post through, so cases check the turn itself.
         // An ordinary change is asked about outside effects alone and has none. Any other checked action shows its card, which cases answer.

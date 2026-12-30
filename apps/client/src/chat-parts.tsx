@@ -1,9 +1,9 @@
 import { Clipboard, cleanup, createAnimatedValue, effect, Image, keymap, platform, signal, Text, View, windowSize, type ContextMenuEvent, type ImageAsset, type JSX } from "nsh";
-import { TextView, type TextViewProps } from "nsh/base";
+import { ContextMenu, MenuItem, TextView, type TextViewProps } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, Kbd, Shimmer, Skeleton, Tooltip } from "nsh-ui";
+import { Button, Icon as LibraryIcon, Kbd, Shimmer, Skeleton, Tooltip } from "nsh-ui";
 
 import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { webReplyPrefix } from "../../../packages/protocol/src/web-chat";
@@ -15,7 +15,7 @@ import { timeText } from "./jobs";
 import { note } from "./notes";
 import { HoldMenu } from "./page-parts";
 import { language } from "./session";
-import { dense, divided, Icon, Mark, type IconName } from "./ui";
+import { android, dense, divided, Icon, Mark, menuBox, menuRow, type IconName } from "./ui";
 
 const GLYPHS: Record<"arrowDown" | "arrowUpRight", ImageAsset> = { arrowDown, arrowUpRight };
 
@@ -186,8 +186,11 @@ async function copy(what: string | Copied) {
 
 const COPIED_MS = 1600;
 
-/** Copies, and says so itself for a moment. Nothing comes over what the person reads. */
-export function CopyButton(props: { text: () => string | Copied }) {
+/** How tall and wide a button is that has only an icon among what a phone reads. */
+export const tap = () => android() ? 48 : 44;
+
+/** Copies, and says so itself for a moment. Nothing comes over what the person reads. On a phone it is as large as a finger. */
+export function CopyButton(props: { text: () => string | Copied; name?: string }) {
   const done = signal(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const press = async () => {
@@ -197,24 +200,58 @@ export function CopyButton(props: { text: () => string | Copied }) {
     timer = setTimeout(() => done.set(false), COPIED_MS);
   };
   cleanup(() => clearTimeout(timer));
-  const label = () => t(done() ? "common.copied" : "chat.copy");
+  const label = () => done() ? t("common.copied") : props.name ?? t("chat.copy");
   return (
     <Button
-      testID="copy" variant="ghost" size="xs" iconOnly icon={done() ? "check" : "copy"} iconClass={done() ? "text-foreground" : "text-muted-foreground"}
+      testID="copy" variant="ghost" size={dense() ? "xs" : "sm"} iconOnly icon={done() ? "check" : "copy"} iconClass={`${dense() ? "" : "h-[18px] w-[18px]"} ${done() ? "text-foreground" : "text-muted-foreground"}`}
       accessibilityLabel={label()} tooltip={platform.desktop ? <Tooltip>{label()}</Tooltip> : undefined} onPress={() => void press()}
+      class={dense() ? "" : "rounded-full"} style={dense() ? undefined : { width: tap(), height: tap() }}
     />
   );
 }
 
-/** What a held finger or the right mouse button does with a message, `none` of which there may be to copy. It says when the message was written. A phone has this only for the member's own. */
+/** What the right mouse button does with a message, `none` of which there may be to copy. It says when the message was written. */
 export const MessageMenu = (props: { text: () => string | Copied; none?: boolean; at: string | undefined; children: JSX.Element }) => (
   <HoldMenu
     title={t("chat.yours")} note={clockText(props.at) ?? undefined} label={clockText(props.at) ?? undefined} small={dense()}
-    choices={props.none ? [] : [{ id: "copy", label: t(dense() ? "chat.copy_all" : "chat.copy"), icon: "copy", onPress: () => void copy(props.text()) }]}
+    choices={props.none ? [] : [{ id: "copy", label: t("chat.copy_all"), icon: "copy", onPress: () => void copy(props.text()) }]}
   >
     {props.children}
   </HoldMenu>
 );
+
+/** How long the menu of a message says that it was copied before it goes. */
+const SAID_MS = 600;
+
+/**
+ * What a held finger does with the member's own message: a small menu beside it says when it was written, copies it, and says so
+ * there. `onEdit` writes the same words once more. Without it there is no room for them.
+ */
+export function OwnMenu(props: { text: string; at: string | undefined; onEdit?: () => void; children: JSX.Element }) {
+  const [open, done] = [signal(false), signal(false)];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const press = async () => {
+    if (done()) return;
+    if (!await copy(props.text)) return open.set(false);
+    done.set(true);
+    timer = setTimeout(() => open.set(false), SAID_MS);
+  };
+  effect(() => { if (open()) done.set(false); else clearTimeout(timer); });
+  cleanup(() => clearTimeout(timer));
+  const word = "text-[17px] text-foreground";
+  return (
+    <ContextMenu presentation="popover" margin={12} popupClass={menuBox()} open={open()} onOpenChange={({ open: next }) => open.set(next)} trigger={props.children}>
+      <If when={clockText(props.at)}>{(time) => <Text testID="written" class="px-3 pb-1 pt-1.5 text-[13px] leading-[18px] text-muted-foreground">{time()}</Text>}</If>
+      <MenuItem closeOnSelect={false} onSelect={() => void press()} accessibilityLabel={t(done() ? "common.copied" : "chat.copy")} class={menuRow()}>
+        <If when={done()} else={<LibraryIcon name="copy" class="h-5 w-5 text-foreground" />}><Icon name="check" size={20} class="tint-foreground" /></If>
+        <Text accessibilityLiveRegion="polite" class={word}>{t(done() ? "common.copied" : "chat.copy")}</Text>
+      </MenuItem>
+      <If when={props.onEdit}>
+        {(edit) => <MenuItem onSelect={() => edit()()} class={menuRow()}><Icon name="squarePen" size={20} class="tint-foreground" /><Text class={word}>{t("chat.reuse")}</Text></MenuItem>}
+      </If>
+    </ContextMenu>
+  );
+}
 
 /**
  * Words of a message that can be selected. They take the right mouse button for themselves, so on a computer they have a menu too:
@@ -252,7 +289,7 @@ export function ToLatest(props: { shown: boolean; fresh: boolean; onPress: () =>
         <View style={{ opacity: rise }}>
           <Button
             testID="latest" variant="outline" shape="round" iconOnly accessibilityLabel={t(props.fresh ? "chat.latest_new" : "chat.latest")} onPress={() => props.onPress()}
-            class={`border-border hover:bg-row-hover active:bg-muted shadow-md shadow-black/10 ${dense() ? "h-9 w-9" : "h-11 w-11"}`}
+            class={`border-border hover:bg-row-hover active:bg-muted shadow-md shadow-black/10 ${dense() ? "h-9 w-9" : android() ? "h-12 w-12" : "h-11 w-11"}`}
           >
             <Glyph name="arrowDown" size={dense() ? 18 : 20} class="tint-foreground" />
           </Button>

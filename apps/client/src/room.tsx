@@ -19,7 +19,7 @@ import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Decision, Question, questionOf, Settled, Waits } from "./chat-cards";
 import { Composer } from "./chat-composer";
 import { Ideas } from "./chat-ideas";
-import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, rowsOf, sidebarWidth, ToLatest, Words, wordsOf, Working, type ChatRow } from "./chat-parts";
+import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, OwnMenu, rowsOf, sidebarWidth, tap, ToLatest, Words, wordsOf, Working, type ChatRow } from "./chat-parts";
 import { copiedOf, type Copied } from "./copying";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { NextStepController } from "./next-step";
@@ -128,7 +128,8 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
   /** What the person should know now. Empty when Waka just waits for them. */
   const news = () => {
     if (voice.phase() === "recording") return t("face.listening");
-    if (chat.failed()) return t(chat.loaded() ? "face.failed" : "face.offline");
+    // Words that did not go out say so themselves.
+    if (chat.failed() && !(chat.loaded() && chat.unsent().length)) return t(chat.loaded() ? "face.failed" : "face.offline");
     if (requests?.note()) return requests.note();
     if (chat.open()?.prompt.kind === "choice") return t("face.question");
     const asks = chat.waiting().length || away();
@@ -376,7 +377,9 @@ function Own(props: { message: ChatMessage; room: Room }) {
       <View class="max-w-[80%] shrink items-end gap-2">
         <Attachments of={props.message.files ?? []} pictures={room.pictures} onOpen={(url) => void room.visit(url)} />
         <If when={props.message.text}>
-          <MessageMenu text={() => props.message.text} at={props.message.at}>{bubble()}</MessageMenu>
+          <If when={dense()} else={<OwnMenu text={props.message.text} at={props.message.at} onEdit={!unsent() && room.empty() ? () => room.write(props.message.text) : undefined}>{bubble()}</OwnMenu>}>
+            <MessageMenu text={() => props.message.text} at={props.message.at}>{bubble()}</MessageMenu>
+          </If>
         </If>
         <If when={unsent()}>
           <View testID="unsent" class="flex-row flex-wrap items-center justify-end gap-x-3 gap-y-1">
@@ -496,8 +499,10 @@ function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string
         </View>
       </View>
       {/* The space to the next message holds what can be done with this one, so nothing moves when it shows. */}
-      <View style={{ height: asks() || !props.row.ends ? 12 : BETWEEN, paddingLeft: gutter() }}>
-        <If when={platform.desktop && props.row.ends && copies()}><Actions text={copied} at={message().at} last={props.last} class="-ml-1.5" /></If>
+      <View style={{ height: asks() || !props.row.ends ? 12 : dense() || !copies() ? BETWEEN : tap(), paddingLeft: gutter() }}>
+        <If when={props.row.ends && copies()}>
+          <If when={dense()} else={<View style={{ marginLeft: (COPY - tap()) / 2 }}><CopyButton name={t("chat.copy_all")} text={copied} /></View>}><Actions text={copied} at={message().at} last={props.last} class="-ml-1.5" /></If>
+        </If>
       </View>
       {/* A message that goes on in the next one has no such space. */}
       <If when={platform.desktop && !props.row.ends && copies()}><Actions text={copied} at={message().at} class="absolute bottom-3 right-0 rounded-sm bg-background pr-1.5" /></If>
@@ -505,6 +510,8 @@ function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string
   );
 }
 
+/** How wide the icon under a reply of a phone is, which begins where the words do. */
+const COPY = 18;
 /** The space between two speakers. */
 const BETWEEN = dense() ? 28 : 24;
 /** On a computer that space holds the button that copies the last message. What comes after it is not a part of that. */
@@ -587,7 +594,7 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
                             loading={busy()}
                             disabled={submittingAction() !== null}
                             onPress={() => void clickAction(index())}
-                            class={`h-auto max-w-full ${dense() ? "min-h-8 py-1" : "min-h-11 rounded-[18px] px-3.5 py-2"}`}
+                            class={`h-auto max-w-full ${dense() ? "min-h-8 py-1" : `rounded-[18px] px-3.5 py-2 ${android() ? "min-h-12" : "min-h-11"}`}`}
                             labelClass={`shrink whitespace-normal ${dense() ? "" : "text-[15px] font-medium leading-5"}`}
                           >
                             <If when={!busy()}><Icon name={action().kind === "schedule" ? "clock" : "messageCircle"} size={16} class={action().kind === "schedule" ? "tint-link" : "tint-muted-foreground"} /></If>

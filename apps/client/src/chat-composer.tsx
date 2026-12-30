@@ -60,11 +60,11 @@ export function Composer(props: { room: Room; next?: NextStepController }) {
               onPaste={props.room.paste}
               class={`${words()} text-foreground caret-link placeholder:text-muted-foreground ${step.text() ? "absolute inset-0" : dense() ? "max-h-52" : "max-h-36"}`}
             />
-            {/* It gives the field its height, so all of it can be read, and lets a press through to the field. */}
+            {/* It gives the field its height, so a computer shows all of it, and lets a press through to the field. */}
             <If when={step.text()}>
               {(text) => (
                 <View testID="next-step" class="pointer-events-none flex-row items-end">
-                  <Text accessibilityElementsHidden class={`shrink ${words()} text-muted-foreground`}>{text()}</Text>
+                  <Text accessibilityElementsHidden class={`shrink ${words()} text-muted-foreground ${dense() ? "" : "flex-1 truncate"}`}>{text()}</Text>
                   <If when={platform.desktop} else={<IconButton icon="arrowUpLeft" label={t("chat.use_suggestion")} onPress={() => step.accept("touch")} tint="tint-muted-foreground" size={18} class="pointer-events-auto -ml-2 h-[46px]" />}>
                     <View accessibilityElementsHidden class={`mb-2 ml-2 ${step.typing() ? "" : "opacity-0"}`}><Kbd>Tab</Kbd></View>
                   </If>

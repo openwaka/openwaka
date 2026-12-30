@@ -419,6 +419,15 @@ test("counts a suggestion as sent once the server has it, and not when the perso
   expect(server.used.slice(3).map(({ action }) => action)).toEqual(["shown", "accepted"]);
 });
 
+test("offers a phone one thing at a time: buttons under the reply, or words in the field", async () => {
+  const { app, server, write, suggest } = await start(PHONE);
+  await write("List the invoices");
+  const [id] = server.sent.keys();
+  await suggest(WORDS, { token: "tok-buttons-1234", replyId: `reply:${id}:s:t`, status: "open", actions: [{ kind: "prompt", label: "Compare 3 peers" }] });
+  await app.waitFor("text:Compare 3 peers");
+  expect([app.count("id:next-step"), server.heard, server.used]).toEqual([0, [], []]);
+});
+
 test("renders 1–3 follow-up buttons, keeps them when typing drops ghost text, and counts shown once in foreground", async () => {
   const shownPosts: NextStepShownRequest[] = [];
   const actionSet = (replyId: string, token = "tok-buttons-1234"): NextStepActionSetView => ({

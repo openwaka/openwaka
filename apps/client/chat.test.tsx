@@ -121,13 +121,21 @@ test("copies a reply as people read it, with its looks for mail and documents, a
   expect(app.clipboardItem()?.html ?? null).toBe(null);
 });
 
-test("copies the member's own message on a phone from the sheet of a held finger", async () => {
+test("copies the member's own message on a phone from the menu of a held finger, which says so, and writes it once more", async () => {
   const app = await openChat(waka([HELLO, say("q", "user", "How are sales?")], () => ({ status: 503 })).network, { platform: "ios", width: 390, height: 844 });
   await app.longPress("text:How are sales?");
-  await app.waitFor("text:Your message");
-  await app.press("role:button[Copy]");
-  await app.waitUntil(() => app.clipboard() === "How are sales?");
-  await app.waitFor("text:Your message", { state: "gone" });
+  await app.press("role:menuitem[Copy]");
+  await app.waitFor("role:menuitem[Copied]");
+  expect(app.clipboard()).toBe("How are sales?");
+  await app.waitFor("role:menuitem[Copied]", { state: "gone" });
+  await app.longPress("text:How are sales?");
+  await app.waitFor("role:menuitem[Copy]");
+  await app.press("role:menuitem[Edit as new message]");
+  await app.waitUntil(() => app.value("id:composer") === "How are sales?");
+  // What stands in the composer is not lost to another message.
+  await app.longPress("id:own");
+  await app.waitFor("role:menuitem[Copy]");
+  expect(app.count("role:menuitem[Edit as new message]")).toBe(0);
 });
 
 test("offers the way back to the end only to a person who reads further up, and marks it when something new comes", async () => {

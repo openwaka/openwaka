@@ -328,7 +328,7 @@ export function automatedTurn(auth: MemberAuth) {
   return Boolean(auth.current?.attributes.webIntroduction) || scheduledTurn(auth);
 }
 
-function scheduledTurn(auth: MemberAuth) {
+export function scheduledTurn(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
   return Boolean(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
 }
@@ -454,6 +454,13 @@ export function isWebSlackCaller(current: MemberAuth["current"]) {
   const attrs = current.attributes;
   if (!attrs.scheduledOccurrenceId && !attrs.eventRunId) return true;
   return isGoalWake(current);
+}
+
+/** The member a Slack tool called from the web acts for. The introduction is offered these tools for its prompt cache but may not use them. */
+export async function webSlackMember(auth: MemberAuth, room: ChatAudience) {
+  if (auth.current?.attributes.webIntroduction || !room.teamAllowed) return null;
+  const { orgId, userId, memberId } = await requireMember(auth);
+  return userId && memberId ? { orgId, userId, memberId } : null;
 }
 
 /** Fast turn-assembly check for built-in Slack tools in web chat and web goals (no Slack API call). */

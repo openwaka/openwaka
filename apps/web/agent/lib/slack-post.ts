@@ -5,7 +5,7 @@ import { shownPartLine } from "@waka/protocol/shown-part";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
-import { chatAudience, isWebSlackCaller, slackReadAccess, teamAudience, webSlackAudience } from "./chat-audience";
+import { chatAudience, isWebSlackCaller, slackReadAccess, teamAudience, webSlackAudience, webSlackMember } from "./chat-audience";
 import { isGoalWake } from "./goal-auth";
 import { memberLocale } from "./connector-sign-in";
 import { slackAttribution, slackSenderDetails } from "./slack-attribution";
@@ -18,7 +18,7 @@ import { slackPermalink } from "./slack-webhook";
 import { slackChannelMentionLookup, slackMentionLookup } from "./team-directory";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
-import { isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
+import { isExternalSlackSender, memberScope, type MemberAuth } from "./tool-support";
 
 type Room = Awaited<ReturnType<typeof chatAudience>>;
 
@@ -71,13 +71,13 @@ export async function resolveSlackChannelTarget(auth: MemberAuth, action: "read"
   const scope = memberScope(auth);
   const source = await chatAudience(auth);
   if (isWebSlackCaller(auth.current)) {
-    const verified = await requireMember(auth).catch(() => null);
-    if (!verified?.userId || !verified.memberId || !source.teamAllowed) {
+    const verified = await webSlackMember(auth, source).catch(() => null);
+    if (!verified) {
       return denied("not_allowed", action === "read" ? "Reading Slack channels is unavailable in this chat." : "Posting is unavailable in this chat.");
     }
     const requested = channel?.trim();
     if (!requested) return action === "read" ? readChannelsOnly : channelsOnly;
-    const audience = await webSlackAudience(auth, { orgId: verified.orgId, userId: verified.userId, memberId: verified.memberId });
+    const audience = await webSlackAudience(auth, verified);
     let resolved: Awaited<ReturnType<typeof slackActor>>;
     try {
       resolved = await slackActor({ organizationId: verified.orgId, userId: verified.userId }, signal);

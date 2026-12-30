@@ -3,10 +3,9 @@ import { z } from "zod";
 
 import { joinedSlackChannels, memberSlackChannelIds } from "../../lib/slack-joined-channels";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { chatAudience, hasWebSlackTools, isWebSlackCaller, slackReadAccess, turnChatAudience, webSlackAudience } from "../lib/chat-audience";
+import { chatAudience, hasWebSlackTools, isWebSlackCaller, slackReadAccess, turnChatAudience, webSlackAudience, webSlackMember } from "../lib/chat-audience";
 import { slackChannelHasMember, SLACK_VERIFICATION_MS } from "../lib/slack-channel-meta";
 import { slackActor } from "../lib/slack-post";
-import { requireMember } from "../lib/tool-support";
 
 const listChannels = defineTool({
   availableInSubagents: false,
@@ -25,11 +24,9 @@ const listChannels = defineTool({
     let isDirect = room.audience === "direct";
     const web = isWebSlackCaller(auth.current);
     if (web) {
-      const verified = await requireMember(auth);
-      if (!verified.userId || !verified.memberId || !room.teamAllowed) {
-        throw new Error("Channel discovery requires a verified internal chat with Slack connected.");
-      }
-      isDirect = (await webSlackAudience(auth, { orgId: verified.orgId, userId: verified.userId, memberId: verified.memberId })) === "direct";
+      const verified = await webSlackMember(auth, room);
+      if (!verified) throw new Error("Channel discovery requires a verified internal chat with Slack connected.");
+      isDirect = (await webSlackAudience(auth, verified)) === "direct";
       try {
         const resolved = await slackActor({ organizationId: verified.orgId, userId: verified.userId }, deadline);
         botToken = resolved.connection.botToken;

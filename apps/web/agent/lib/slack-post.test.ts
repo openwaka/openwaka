@@ -867,6 +867,17 @@ test("web chat and web goal wakes expose built-in Slack list, history and post t
     assert.match(webTools.post_to_slack_channel.approval!.prompt({ callId: webCtx.callId }), /#partners|<#CSHARED>/);
   });
 
+  // The introduction has the same tools as the first message but none of them run.
+  const introCtx = makeWebCtx({ webIntroduction: "true" });
+  const introTools = await evalTools(introCtx);
+  assert.deepEqual(Object.keys(introTools).sort(), Object.keys(webTools).sort());
+  const sent = f.all("chat.postMessage").length;
+  await assert.rejects(introTools.list_slack_channels.execute({}, introCtx), /verified internal chat/);
+  assert.equal((await introTools.read_slack_channel_history.execute({ channel: "#sales" }, introCtx)).error, "not_allowed");
+  assert.equal((await introTools.read_slack_channel_file.execute({ channel: "#sales", fileId: "F0123ABC" }, introCtx)).error, "not_allowed");
+  assert.equal((await introTools.post_to_slack_channel.execute({ channel: "#sales", text: "Hi" }, introCtx)).error, "not_allowed");
+  assert.equal(f.all("chat.postMessage").length, sent);
+
   // 2. Shared web goal (webAudience set): hides private/shared Slack channels from discovery and isolates reads.
   const sharedWebCtx = makeWebCtx({ webAudience: "team" });
   const sharedTools = await evalTools(sharedWebCtx);

@@ -8,7 +8,7 @@ import {
 } from "@waka/db";
 import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import credits from "../hooks/credits";
 import scheduled from "../hooks/scheduled";
@@ -47,7 +47,7 @@ async function fixture(t: TestContext, billing = false) {
   assert.deepEqual(await listGoals(actor), []);
   const prompt = await card.approve();
   assert.doesNotMatch(prompt, /Everyone in the channel/);
-  for (const part of [proposal.doneWhen, ...proposal.plan, "own accounts", billing ? "Credit cap" : "Billing is off"]) {
+  for (const part of [proposal.doneWhen, ...proposal.plan, "own accounts", ...billing ? ["Credit cap", "This may not cover one check. The work right after approval counts too."] : ["Billing is off"]]) {
     assert.ok(prompt.includes(part), prompt);
   }
   await card.execute();
@@ -168,7 +168,7 @@ test("the board keeps step flags and 50 timestamped entries, while a wake sees o
   assert.match(job.text, /A reply/);
   assert.doesNotMatch(job.text, /"log"|Update 50/);
   assert.match(job.text, /Ask before the first email outside the company/, "also when the send tool is set to Auto");
-  const approvedPlan = () => db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, row.id));
+  const approvedPlan = () => db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.cacheKey, row.id), eq(tables.chatStateCache.keyPrefix, "openwaka:approved-goal-plan")));
   assert.equal(await approvedPlan(), 1);
   await goal.execute({ action: "finish", result: "Ten confirmed" }, ctx);
   assert.equal(await approvedPlan(), 0);

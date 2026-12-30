@@ -12,7 +12,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { cn } from "cn";
 import { AccountMenu, AccountMenuItem, AccountMenuLink, AccountMenuSeparator } from "@/components/account-menu";
 import { OrgAvatar } from "@/components/org-avatar";
-import { RAIL_BLOCK } from "@/components/sidebar-rail";
+import { RAIL_BLOCK, useRail } from "@/components/sidebar-rail";
 import { useSidebar } from "@/components/ui/sidebar";
 import { WakaMark } from "@/components/waka-mark";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -34,6 +34,7 @@ export function OrgSwitcher() {
   const router = useRouter();
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
+  const { iconsOnly } = useRail();
   const workbench = useWorkbenchOrg();
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export function OrgSwitcher() {
               <span className="text-md leading-5 font-semibold text-foreground">{t("appName")}</span>
               {current ? <span className="truncate text-xs text-muted-foreground">{current.name}</span> : null}
             </span>
-          ) : (
+          ) : iconsOnly ? null : (
             <span className="flex max-w-full items-center gap-0.5 px-0.5">
               <span className="truncate font-medium text-foreground">{current?.name ?? t("appName")}</span>
               <ChevronsUpDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />

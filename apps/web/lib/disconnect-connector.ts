@@ -84,6 +84,18 @@ export async function disconnectConnectorAccount(
     });
     const [current] = await tx.select({ id: tables.connection.id }).from(tables.connection).where(match).for("update");
     if (!current) return false;
+    const [slack, teams] = await Promise.all([
+      tx.query.slackConnection.findFirst({ where: { organizationId: actor.organizationId }, columns: { id: true } }),
+      tx.query.teamsConnection.findFirst({ where: { organizationId: actor.organizationId }, columns: { id: true } }),
+    ]);
+    if (slack || teams) {
+      await tx.insert(tables.chatStateCache).values({
+        keyPrefix: "openwaka:setup-completed",
+        cacheKey: actor.organizationId,
+        value: "1",
+        expiresAt: new Date("2100-01-01T00:00:00.000Z"),
+      }).onConflictDoNothing({ target: [tables.chatStateCache.keyPrefix, tables.chatStateCache.cacheKey] });
+    }
     await detachAppSources(eq(tables.eventSource.connectionId, id), tx);
     await deleteConnections(match, tx);
     return true;

@@ -34,7 +34,7 @@ export default defineEval<typeof config>({
       f.check(f.accepted.length === 1 && /Linear/i.test(connected) && !/gmail/i.test(connected) &&
         !!await f.cache("follow", channel, greeting.ts), "one greeting, team inventory and follow");
       await f.sql('UPDATE organization SET "replyLanguage"=NULL WHERE id=$1', f.org);
-      await f.sql("UPDATE slack_connection SET allow_team_accounts_in_channels=false WHERE id=$1", f.installation);
+      await f.sql('DELETE FROM connection WHERE "organizationId"=$1', f.org);
       await f.sql('UPDATE "user" SET locale=CASE WHEN id=$1 THEN \'zh\' ELSE \'de\' END WHERE id IN ($1,$2)', f.alice.user, f.bob.user);
       for (const locale of ["zh", "de", "en"] as const) {
         if (locale === "en") await f.sql('UPDATE "user" SET locale=NULL WHERE id=$1', f.bob.user);

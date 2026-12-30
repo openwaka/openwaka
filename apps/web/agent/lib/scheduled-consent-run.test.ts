@@ -57,6 +57,23 @@ test("edits and resumes check the requested change and explain when a card is ne
   assert.equal(logs.length, 7, "execution reuses each decision");
 });
 
+test("a decision still holds when the minute changes before the change runs", async t => {
+  const s = await setup(t);
+  const { model, say, states, logs } = scriptedDecisions(t, s.f.userId);
+  const { id } = (await (await s.create(undefined)).unapproved()).task as { id: string };
+  say("Move the report to 10 every Tuesday");
+  model.asked = 1;
+  const minute = Math.ceil(Date.now() / 60_000) * 60_000;
+  t.mock.timers.enable({ apis: ["Date"], now: minute + 59_000 });
+  const edit = await s.update({ id, schedule: { kind: "weekly", time: "10:00", weekdays: [2] } });
+  assert.equal(await edit.request(), "approved");
+  t.mock.timers.setTime(minute + 61_000);
+  model.asked = 0;
+  assert.equal((await edit.unapproved()).ok, true);
+  assert.equal(logs.length, 1, "the next minute does not ask again");
+  assert.match(states[0], /"currentTime":/);
+});
+
 test("visibility, paid budgets, approved actions, a second speaker and cancellation never reach the check", async t => {
   const s = await setup(t);
   const { say, logs } = scriptedDecisions(t, s.f.userId);
@@ -151,7 +168,7 @@ test("the server refuses what cannot be approved ahead of time and says why", as
   const s = await setup(t);
   const id = await s.account("work@example.test", "personal");
   const denial = async (...actions: unknown[]) => (await s.create(actions)).denial();
-  assert.match(await denial({ actionId: trash, fixed: { id: "1" }, variable: [] }), /trash_message cannot be approved ahead of time/);
+  assert.match(await denial({ actionId: trash, fixed: { id: "1" }, variable: [] }), /trash_message cannot be approved ahead of time.*Remove it from actions.*follow the actions guidance/);
   assert.match(await denial({ actionId: draft, fixed: { id: "1" }, variable: [] }), /send_draft cannot be approved ahead of time/);
   assert.match(await denial({ ...report, fixed: { subject: "Weekly report" }, variable: ["to", "body"] }), /A run may fill in only.*Put to in fixed/);
   assert.match(await denial({ ...report, variable: ["body", "cc"] }), /Put cc in fixed/);
@@ -273,6 +290,7 @@ test("an edit keeps, shows or drops the approvals", async t => {
   assert.doesNotMatch(await reworded.approve(), heading);
   const result = await reworded.execute();
   assert.match(String(result.note), /ended approvals.*gmail\.send_email/);
+  assert.match(String(result.note), /private chat.*approval card.*channels.*skip/i);
   assert.deepEqual(await s.held(id), []);
 
   const again = await s.update({ id, actions: [report] });
@@ -706,6 +724,7 @@ test("a card too long for the chat tells Waka what to offer", async t => {
   const long = { ...report, fixed: { ...report.fixed, cc: Array.from({ length: 40 }, (_, i) => `colleague-${i}@example.test`) } };
   const reason = await (await s.create([long], {}, whatsapp)).denial();
   assert.match(reason, /at most 1024.*nothing was saved.*web chat.*without actions/);
+  assert.match(reason, /private chat.*approval card.*channels.*skip/i);
   assert.match(await (await s.create([long])).approve(), /colleague-39@example\.test/, "the web chat shows it in full");
 });
 

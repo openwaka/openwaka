@@ -320,11 +320,10 @@ function slackChannelGreeting(locale: Locale, connected?: ConnectedSummary): str
 }
 
 async function internalChannelTeamConnections(app: SlackApp, channel: string): Promise<ConnectedSummary> {
-  // Read allowTeamAccountsInChannels directly from DB rather than trusting the 60s cached webhook connection,
-  // so turning off team accounts in Slack channels takes effect immediately across instances.
+  // Confirm the installation is still connected before listing active team tools in verified internal channels.
   const [freshConnection, teamConnected] = await Promise.all([
     db.query.slackConnection
-      .findFirst({ where: { id: app.id }, columns: { allowTeamAccountsInChannels: true } })
+      .findFirst({ where: { id: app.id }, columns: { id: true } })
       .then((row) => row ?? null)
       .catch(() => null),
     activeConnectedSummary({
@@ -333,7 +332,7 @@ async function internalChannelTeamConnections(app: SlackApp, channel: string): P
       includeMcp: true,
     }).catch(() => emptyConnectedSummary()),
   ]);
-  if (!freshConnection?.allowTeamAccountsInChannels) return emptyConnectedSummary();
+  if (!freshConnection) return emptyConnectedSummary();
   if (!hasConnectedItems(teamConnected)) return emptyConnectedSummary();
   // Only expose connected team tool names in verified internal channels; never leak them in external/guest/unverified rooms.
   try {

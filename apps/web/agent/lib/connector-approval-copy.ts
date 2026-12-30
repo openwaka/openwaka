@@ -707,7 +707,7 @@ const sharingCopy = {
 } satisfies Record<Locale, Record<string, string>>;
 
 export function sharePrompt(
-  serviceName: string, account: string, recipients: { name: string; email: string }[], existing: { name: string }[], locale: Locale, channel: string,
+  notice: string, serviceName: string, account: string, recipients: { name: string; email: string }[], existing: { name: string }[], locale: Locale, channel: string,
 ) {
   const render = (value: string) => cardText(value, channel);
   const copy = sharingCopy[locale];
@@ -715,7 +715,7 @@ export function sharePrompt(
     SETTINGS_APPROVAL_HEADINGS[locale].share, `${render(serviceName)} · ${render(account)}`,
     ...recipients.map(({ name, email }) => `• ${render(name)} (${render(email)})`),
     ...(existing.length ? [`${copy.access} ${existing.map(({ name }) => render(name)).join(", ")}`] : []),
-    copy.note,
+    copy.note, notice,
   ].join("\n"), channel);
 }
 

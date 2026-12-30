@@ -1,3 +1,7 @@
+import type { ToolContext } from "eve/tools";
+import { removeWebhookMemory } from "../../lib/event-links";
+import { memoryBackend } from "./memory-store";
+import taskMemory from "../memory/task";
 import { localPage } from "../../evals/everyday/page-fixture";
 import { checkPages } from "./page-check";
 import { keepEventRunLive } from "./scheduled-budget";
@@ -6,6 +10,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
+  eveMemoryObjectKey, loadOrgDeletionSnapshot, loadKeptMemberCleanupSnapshot, webhookMemoryKeys,
   changeGoal, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
   grantManualCredits, issueWebhookSetup, listGoals, openChannelSecret, readCreditBalance, recordAisaAsyncJob, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
@@ -90,6 +95,8 @@ test("setup is manager-only, read-only on GET, expires in 30 minutes, and concur
   assert.deepEqual(await webhookSetup(token, actor.userId, false), { state: "ready" });
   const attempts = await Promise.all([1, 2].map(() => webhookSetup(token, actor.userId, true)));
   assert.deepEqual(attempts.map(r => r.state).sort(), ["expired", "ready"]);
+  assert.equal((await webhookSetup(token, actor.userId, false)).state, "used");
+  assert.equal((await webhookSetup(token, peer.userId, false)).state, "missing");
   const result = attempts.find(r => r.state === "ready");
   assert.equal(result?.secret, openChannelSecret(row.webhookSecretSealed!));
   assert.match(result!.secret!, /^[a-f0-9]{64}$/);
@@ -108,6 +115,7 @@ test("setup is manager-only, read-only on GET, expires in 30 minutes, and concur
   const afterTz = await issueWebhookSetup(actor, sourceId);
   assert.ok(afterTz);
   await db.update(tables.eventSource).set({ setupTokenExpiresAt: new Date(0) }).where(eq(tables.eventSource.id, sourceId));
+  assert.equal((await webhookSetup(afterTz, actor.userId, false)).state, "expired");
   assert.equal((await webhookSetup(afterTz, actor.userId, true)).state, "expired");
 });
 
@@ -209,6 +217,62 @@ test("rolling admission counts events once and bounds concurrent workspace backl
   for (const table of [tables.eventHandlerRun, tables.eventHandler, tables.eventSource]) {
     assert.equal(await db.$count(table, eq(table.organizationId, orgId)), 0);
   }
+});
+
+test("webhook runs share only their own field conventions and deletion clears the actual memory object", async t => {
+  const { actor, orgId } = await workspace(t);
+  const { sourceId, handlerId } = await createEventTrigger(actor, webhook, instruction);
+  const captures: Principal[] = [];
+  const to = (() => ({ send: async (text: string, { auth }: { auth: Principal }) => {
+    assert.match(text, /Never save customer information/);
+    captures.push(auth);
+  } })) as unknown as RouteHandlerArgs["to"];
+  const fire = async () => dispatchEvents(to, (await enqueueEvent(orgId, sourceId, 2)).runs, "{}");
+  await Promise.all([fire(), fire()]);
+  const abortSignal = new AbortController().signal;
+  const [first, second] = captures;
+  const scope = [orgId, handlerId, "org", "web", "direct", String(first.attributes.scheduledChatId)];
+  const grant = (auth: Principal) => memoryGrant("task", { current: auth } as never, abortSignal, true);
+  assert.deepEqual(await grant(first), { scope, writable: true });
+  assert.deepEqual(await grant(second), { scope, writable: true });
+  assert.equal(first.attributes.scheduledReminderId, undefined);
+  for (const field of ["scheduledTurnId", "scheduledOccurrenceId", "eventRunId", "scheduledRecipientMemberId", "scheduledChatId"]) {
+    assert.equal(await grant({ ...first, attributes: { ...first.attributes, [field]: "wrong" } }), undefined, field);
+  }
+  const path = eveMemoryObjectKey("task", scope);
+  const key = Buffer.from(path.split("/").at(-1)!.slice(0, -3), "base64url").toString();
+  const save = async (current: Principal, text: string) => {
+    const tools = await taskMemory.provider.tools!({
+      session: { id: randomUUID(), auth: { current, initiator: current } },
+      channel: { kind: "channel:web", metadata: {} }, abortSignal,
+      memory: { slot: "task", scope: { key, namespace: "test", value: scope } },
+    } as never);
+    assert.ok(tools);
+    await tools.save_memory.execute({ text }, { abortSignal } as ToolContext);
+  };
+  await Promise.all([save(first, "The amount field uses cents."), save(second, "The weight field uses grams.")]);
+  const read = () => memoryBackend().read({ key, signal: abortSignal });
+  const memory = await read();
+  assert.match(memory!.content, /cents/);
+  assert.match(memory!.content, /grams/);
+  const org = await loadOrgDeletionSnapshot(orgId);
+  const owner = await loadKeptMemberCleanupSnapshot(orgId, String(first.attributes.scheduledRecipientMemberId), actor.userId);
+  for (const snapshot of [org, owner]) assert.ok(webhookMemoryKeys(orgId, snapshot!.webhooks!).includes(path));
+  await changeEventHandler(actor, handlerId, { instruction: "Read the new order" }, undefined, removeWebhookMemory);
+  assert.ok(await read(), "an instruction-only edit preserves the destination");
+  await changeEventHandler(actor, handlerId, "delete", undefined, removeWebhookMemory);
+  assert.equal(await grant(first), undefined);
+  assert.ok(!await read());
+
+  const extra = await createEventTrigger(actor, webhook, instruction);
+  let attempted = false;
+  const removed = await changeEventHandler(actor, extra.handlerId, "delete", undefined, async () => {
+    attempted = true;
+    throw new Error("storage unavailable");
+  });
+  assert.ok(attempted);
+  assert.equal(removed?.id, extra.handlerId);
+  assert.equal(await db.query.eventHandler.findFirst({ where: { id: extra.handlerId } }), undefined);
 });
 
 test("webhook receiver dispatches signed bytes with a billing anchor and rejects plain or paused requests", async t => {
@@ -374,6 +438,17 @@ async function dmWorkspace(t: TestContext, canOpen = true) {
   const fire = async () => dispatchEvents(to, (await enqueueEvent(w.orgId, sourceId, 2)).runs, "{}");
   return { ...w, calls, sent, handlerId, fire };
 }
+
+test("moving a webhook from an implicit Slack DM drops only its former task keys", async t => {
+  const w = await dmWorkspace(t);
+  await w.fire();
+  const chatId = w.sent[0]!.auth.attributes.scheduledChatId!;
+  const path = eveMemoryObjectKey("task", [w.orgId, w.handlerId, "org", "slack", "direct", chatId]);
+  const removed: string[] = [];
+  await changeEventHandler(w.actor, w.handlerId, { deliveryChannel: "web" }, undefined, async keys => { removed.push(...keys); });
+  assert.ok(removed.includes(path));
+  assert.ok(!removed.includes(eveMemoryObjectKey("organization", [w.orgId])));
+});
 
 test("an agent replies in the verified creator's DM without gaining personal access", async t => {
   const w = await dmWorkspace(t);

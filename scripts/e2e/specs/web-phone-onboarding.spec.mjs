@@ -349,6 +349,45 @@ test("phone: while new teams need an approved application, an ad leads to the fo
   }
 }, { earlyAccess: true, billing: true, timeout: 240_000 });
 
+for (const earlyAccess of [false, true]) test(`web: someone signed in with another address reads which account has their team, and gets no second one${earlyAccess ? ", while new teams need an approved application" : ""}`, async (t) => {
+  const own = await t.user("Daniel Reed");
+  // This account is older than early access.
+  if (earlyAccess) await t.query(`UPDATE "user" SET "createdAt" = '2019-01-01' WHERE email = $1`, [own.email]);
+  const team = await t.team(own, "Northshore");
+  const hidden = await t.user("Daniel");
+  const site = await startSite(t, { email: own.email, reply: () => "Hello from Waka." });
+  const teams = async () => (await t.query(`SELECT u.email, m."organizationId" FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = ANY($1)`, [[own.email, hidden.email]]))
+    .map((row) => [row.email, row.organizationId]);
+  try {
+    // From the public Slack page, and from an ad.
+    for (const [query, viewport] of [["", undefined], ["?from=start", PHONE]]) {
+      const page = await t.page(hidden, { viewport });
+      await page.goto(site.url + "/api/slack/install" + query);
+      await page.getByRole("link", { name: "Allow", exact: true }).click();
+      const notice = page.getByText("Your Slack email already has a Waka account. Sign in with that email first, then add Waka to Slack.");
+      await notice.waitFor({ timeout: 60_000 });
+      // The page stays, and nothing made a team on the way to it.
+      await page.getByRole("heading", { name: earlyAccess ? "Your team isn’t on Waka yet." : "Create your team" }).waitFor();
+      await shot(t, page, query ? "refused-ad" : "refused", "Slack was not added: the page says which account to use.");
+      t.assert.equal(new URL(page.url()).pathname, "/onboarding/org");
+      t.assert.deepEqual(await teams(), [[own.email, team.id]]);
+      t.assert.equal(site.operations.at(-1), "/api/apps.uninstall", "Waka leaves the workspace");
+
+      if (!query) continue;
+      // Signing out leads to sign-in, and the right account opens its own team.
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByLabel("Work email").fill(own.email, { timeout: 60_000 });
+      const after = t.mailCursor();
+      await page.getByRole("button", { name: "Continue with email" }).click();
+      await page.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(own.email, { after }));
+      await page.waitForURL((url) => ["/start", "/chat", "/setup"].includes(url.pathname), { timeout: 60_000 });
+      t.assert.deepEqual(await teams(), [[own.email, team.id]]);
+    }
+  } finally {
+    await site.stop();
+  }
+}, { earlyAccess, billing: earlyAccess, timeout: 300_000 });
+
 test("phone: without the flag an ad's page is not found, and the steps after it lead a member to chat", async (t) => {
   for (const path of ["/for/shops", "/zh/for/shops"]) t.assert.equal((await t.request(path)).status, 404, path);
   const daniel = await t.user("Daniel Reed");

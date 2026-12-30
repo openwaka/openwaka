@@ -3,15 +3,14 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { mcpFetch } from "@waka/connector-client/mcp";
-import { DOC_DATA_CSP, DOC_DATA_HEAD, readDocPdf, type DocSourceFormat } from "@waka/db";
+import { DOC_DATA_CSP, DOC_DATA_HEAD, DOC_RUNTIME_PATHS, readDocPdf, type DocSourceFormat } from "@waka/db";
 import type { Browser, Route } from "playwright-core";
 
 import { authBaseURL } from "../auth/origin";
 import { docLiveData } from "./doc-data";
 
 const PDF_ORIGIN = "https://doc-pdf.invalid";
-const RUNTIME = "/docs-runtime/v1";
-const RUNTIME_FILES = new Set(["ui.js", "mermaid.min.js"]);
+const RUNTIME_FILES = new Set<string>(DOC_RUNTIME_PATHS);
 const require = createRequire(import.meta.url);
 const MAX_IMAGE_REQUESTS = 64;
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
@@ -147,11 +146,11 @@ export function interactivePdfRoute(snapshot: Uint8Array) {
 function pdfAssets(snapshot: Uint8Array, readerOrigin: string, signal: AbortSignal) {
   const html = new TextDecoder().decode(snapshot)
     .replace('<meta charset="utf-8">', '<meta charset="utf-8"><link rel="stylesheet" href="/font.css">')
-    .replace(/<script defer src="[^"]*\/docs-runtime\/v1\/(ui\.js|mermaid\.min\.js)"><\/script>/g, '<script defer src="/docs-runtime/v1/$1"></script>');
+    .replace(/<script defer src="[^"]*(\/docs-runtime\/v\d+\/[\w.]+\.js)"><\/script>/g, '<script defer src="$1"></script>');
   const csp = [
     "sandbox allow-scripts",
     "default-src 'none'",
-    `script-src ${PDF_ORIGIN}${RUNTIME}/ui.js ${PDF_ORIGIN}${RUNTIME}/mermaid.min.js`,
+    `script-src ${DOC_RUNTIME_PATHS.map(path => PDF_ORIGIN + path).join(" ")}`,
     `style-src 'unsafe-inline' ${PDF_ORIGIN}`,
     "img-src data: https:",
     `font-src data: ${PDF_ORIGIN}`,
@@ -177,12 +176,11 @@ function pdfAssets(snapshot: Uint8Array, readerOrigin: string, signal: AbortSign
         if (request.resourceType() === "document" && url.pathname === "/") {
           return await route.fulfill({ contentType: "text/html; charset=utf-8", headers: { "content-security-policy": csp }, body: html });
         }
-        const script = url.pathname.slice(RUNTIME.length + 1);
-        if (request.resourceType() === "script" && url.pathname.startsWith(RUNTIME + "/") && RUNTIME_FILES.has(script)) {
-          const local = join(process.cwd(), "public", RUNTIME, script);
+        if (request.resourceType() === "script" && RUNTIME_FILES.has(url.pathname)) {
+          const local = join(process.cwd(), "public", url.pathname);
           if (existsSync(local)) return await route.fulfill({ contentType: "text/javascript", body: await readFile(local) });
           // The hosted Eve service has its own bundle. The web service owns these pinned assets.
-          const response = await fetch(new URL(`${RUNTIME}/${script}`, readerOrigin), { redirect: "error", signal });
+          const response = await fetch(new URL(url.pathname, readerOrigin), { redirect: "error", signal });
           if (!response.ok) return await route.abort();
           return await route.fulfill({ contentType: "text/javascript", body: Buffer.from(await response.arrayBuffer()) });
         }

@@ -10,7 +10,7 @@ import { SocialSignIn, anySocialProvider, useSocialCallbackError } from "@/compo
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useSignInSession } from "@/hooks/use-sign-in-session";
 import { continueAfterSignIn } from "@/lib/auth/after-sign-in";
-import { chosenMethod } from "@/lib/auth/native-sign-in";
+import { chosenMethod, leadsToNativeSignIn, NATIVE_START_LINK } from "@/lib/auth/native-sign-in";
 import { CONSOLE_HOME, sanitizeNextPath } from "@/lib/auth/post-auth-destination";
 import type { LegalLinks } from "@/lib/auth/legal-links";
 import type { SocialProviders } from "@/lib/auth/social-providers";
@@ -172,6 +172,9 @@ export function LoginForm({
         )}
         onSignedIn={onSignedIn}
       />
+      {leadsToNativeSignIn(searchParams) ? (
+        <a href={NATIVE_START_LINK} className={buttonVariants({ variant: "ghost", className: `mt-4 ${authButtonClass}` })}>{t("nativeSignInBack")}</a>
+      ) : null}
     </AuthShell>
   );
 }

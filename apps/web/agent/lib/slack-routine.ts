@@ -1,5 +1,5 @@
 import { slackMessagesStopped } from "../../lib/api/slack-invitations";
-import { joinedSlackChannels } from "../../lib/slack-joined-channels";
+import { joinedSlackChannels, openSlackChannels } from "../../lib/slack-joined-channels";
 import type { RoutineTeam } from "../../lib/proactive-updates";
 import { historyLimits, readHistory } from "./slack-channel-history";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
@@ -17,15 +17,17 @@ type ReaderOptions = {
   currentChannelId?: string;
   /** The message that started the turn. It is not evidence for its own answer. */
   triggerTs?: string;
+  /** Look at the messages Waka has saved before asking Slack. */
+  savedFirst?: boolean;
 };
 
 /** The public channels Waka has joined, without guests or people from other companies. */
-export function slackReader({ connection, currentChannelId, triggerTs }: ReaderOptions): ChatReader {
+export function slackReader({ connection, currentChannelId, triggerTs, savedFirst }: ReaderOptions): ChatReader {
   const { appId, botToken, botUserId, slackTeamId } = connection;
   return {
     async list() {
-      const joined = await joinedSlackChannels(botToken, AbortSignal.timeout(SLACK_VERIFICATION_MS), true);
-      return joined.filter(channel => !channel.isPrivate && !channel.isExternal).map(({ id, name }) => ({ id, name }));
+      const channels = await openSlackChannels(botToken, AbortSignal.timeout(SLACK_VERIFICATION_MS));
+      return channels.map(({ id, name }) => ({ id, name }));
     },
     async find(requested) {
       const channel = requested.replace(/^<#([CG][A-Z0-9]+)(?:\|[^>]*)?>$/, "$1");
@@ -41,13 +43,14 @@ export function slackReader({ connection, currentChannelId, triggerTs }: ReaderO
       return { id, name: room.channelName ?? id };
     },
     async read(room, { threadTs, beforeTs }) {
-      const history = await readHistory({ channelId: room.id, slackTeamId, botToken, label: "#" + room.name }, {
-        limit: historyLimits.defaultLimit, budget: HISTORY_CHARS, threadTs, beforeTs: threadTs ? undefined : beforeTs, triggerTs,
+      const history = await readHistory({ channelId: room.id, slackTeamId, botToken, label: "#" + room.name,
+        ...(savedFirst && { connectionId: connection.id, orgId: connection.organizationId }) }, {
+        limit: historyLimits.defaultLimit, budget: HISTORY_CHARS, threadTs, beforeTs: threadTs ? undefined : beforeTs, triggerTs, savedFirst,
       });
       if ("error" in history) return { error: "Slack did not return the messages (" + history.error + ")." };
       const root = threadTs && history.messages.find(message => message.ts === threadTs);
       return {
-        context: history.context, hasMore: history.hasMore,
+        context: history.context, hasMore: history.hasMore, saved: history.saved,
         wholeThread: !!root && !history.hasMore && (root.thread_ts ?? threadTs) === threadTs,
         messages: history.messages.map(({ ts, user, bot_id: bot, app_id: app, text }) => ({
           ts, text: text ?? "", own: user === botUserId || app === appId, ...(user && !bot && user !== botUserId && { person: user }),
@@ -69,7 +72,7 @@ export function slackRoutineChat(team: RoutineTeam, connection: SlackWebhookConn
   const { id: connectionId, botToken, slackTeamId } = connection;
   const stopped = (slackUserId: string) => slackMessagesStopped({ organizationId: team.id, slackTeamId }, slackUserId);
   return {
-    ...slackReader({ connection }),
+    ...slackReader({ connection, savedFirst: true }),
     app: "slack",
     installerId: team.slackConnection?.createdById,
     about: "Channels are Slack channels. To address someone in a channel, write <@ID>.",

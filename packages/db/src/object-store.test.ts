@@ -319,6 +319,17 @@ describe("S3ObjectStore streaming range and bounded reads", () => {
   });
 });
 
+it("reports an individual S3 delete error from an otherwise successful batch response", async () => {
+  const keys = ["team/member/person/first.txt", "team/member/person/second.txt"];
+  const store = new S3ObjectStore("test", {
+    async send(command: { input: { Delete: { Objects: { Key: string }[] } } }) {
+      assert.deepEqual(command.input.Delete.Objects, keys.map((Key) => ({ Key })));
+      return { Errors: [{ Key: keys[1], Code: "InternalError" }] };
+    },
+  } as never);
+  await assert.rejects(store.deleteMany(keys), /s3_delete_failed InternalError/);
+});
+
 const realConfig = process.env.WAKA_REAL_S3 === "1" ? readS3BlobConfig(process.env) : null;
 contract(
   "S3ObjectStore on a real bucket",

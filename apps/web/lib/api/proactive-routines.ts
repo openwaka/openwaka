@@ -1,5 +1,7 @@
 import type { Locale } from "../locale";
 import { teamsEnabled } from "../teams-config";
+import { slackConnectionForTeam } from "../slack-connection";
+import { openSlackChannels } from "../slack-joined-channels";
 import { plannedAt, ROUTINE_KINDS, routineStatus, routineTeam, type RoutineKind, type RoutineState } from "../proactive-updates";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -24,6 +26,9 @@ const COPY: Record<Locale, Record<RoutineKind, { title: string; description: str
 };
 
 export const routineTitle = (kind: RoutineKind, locale: Locale) => COPY[locale][kind].title;
+
+/** The page waits this long for Slack at most. */
+const PAGE_WAIT_MS = 3_000;
 
 export type RoutineView = {
   kind: RoutineKind;
@@ -55,4 +60,28 @@ export async function routinesView({ organizationId, role }: OrgActor, locale: L
       };
     }),
   };
+}
+
+export type RoutinesPage = RoutinesView & {
+  /** Waka is in no Slack channel these routines can read. False also when Slack did not answer. */
+  noSlackChannels: boolean;
+};
+
+/** The console page, which also says when the checks have no Slack channel to read. */
+export async function routinesPage(actor: OrgActor, locale: Locale): Promise<RoutinesPage | null> {
+  const view = await routinesView(actor, locale);
+  return view && { ...view, noSlackChannels: view.items.some(item => item.nextEligibleAt) && await lacksSlackChannels(actor.organizationId) };
+}
+
+async function lacksSlackChannels(organizationId: string) {
+  const team = await routineTeam(organizationId);
+  // A team with Teams has other channels to read.
+  if (!team?.slackConnection || (team.teamsConnection && await teamsEnabled(organizationId))) return false;
+  try {
+    const connection = await slackConnectionForTeam(team.slackConnection.slackTeamId, true);
+    if (connection?.organizationId !== organizationId) return false;
+    return !(await openSlackChannels(connection.botToken, AbortSignal.timeout(PAGE_WAIT_MS))).length;
+  } catch {
+    return false;
+  }
 }

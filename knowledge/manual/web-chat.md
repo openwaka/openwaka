@@ -23,6 +23,8 @@ The console's Chat page is private between you and your team's Waka. It shares s
 
 ## How to use it
 
+Write above the toolbar. If an approval is waiting for you, a warning appears before you send a follow-up that would withdraw the current card. Use the buttons on the card to approve or decline.
+
 If unlocked, pick **Balanced** or **Smart** in the message box for your next message, or type `!` for [commands](model-selection.md). Click one or use arrows and Enter or Tab. Escape closes the menu. Commands are highlighted.
 
 - Open Chat and type your request. On a new, empty chat, Waka introduces itself in your language with a few examples from your team's skills and connections, plus available chat apps (counted as a normal request).

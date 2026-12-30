@@ -33,6 +33,7 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
   const calls = {
     projects: true, builds: 0, previewBuilds: 0, fail: false, previewFail: false, removalError: false, authConfigFail: false,
     liveDeployment: "" as string, rollbacks: [] as string[], authAppNames: [] as { branch: "production" | "preview"; name: string }[],
+    lastDeployTitle: "" as string, lastPreviewTitle: "" as string,
     removed: [] as string[], previewBranch: false, previewAlias: "" as string, removedPreviewBranches: 0, removedAliases: [] as string[],
   };
   const fallback = globalThis.fetch;
@@ -92,10 +93,13 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
       const env = JSON.parse(String(init?.body)) as { key: string; type: string; value: string; target?: string[] }[];
       assert.ok(env.every(v => v.type === "sensitive"));
       const isPreview = env.every(v => v.target?.includes("preview"));
+      const siteTitleEnv = env.find(v => v.key === "WAKA_SITE_TITLE")?.value ?? "";
       if (isPreview) {
+        calls.lastPreviewTitle = siteTitleEnv;
         assert.ok(env.some(v => v.key === "WAKA_SITE_PREVIEW" && v.value === "1"));
         assert.ok(!env.some(v => v.key === "WAKA_EVENT_URL" || v.key === "WAKA_EVENT_SECRET"));
       } else {
+        calls.lastDeployTitle = siteTitleEnv;
         assert.ok(env.some(v => v.key === "WAKA_EVENT_URL" && v.value.endsWith("/site_" + name.slice("waka-site-".length))));
         assert.ok(env.some(v => v.key === "WAKA_EVENT_SECRET" && v.value.length > 32));
       }

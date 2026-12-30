@@ -19,6 +19,8 @@ export type EventItem = {
   status: "active" | "paused";
   createdAt: string;
   lastRunAt: string | null;
+  lastRunReceivedAt?: string | null;
+  inboundUrl?: string;
   lastRun: { status: "completed" | "failed" | "skipped"; output: string | null } | null;
   lastError: string | null;
   canManage: boolean;
@@ -36,6 +38,7 @@ export type EventSource = {
   connectionId: string | null;
   missingSubscription: boolean;
   lastEventAt: string | null;
+  webhookAuthMode?: string | null;
   lastError: string | null;
   slackChannelId: string | null;
   canManage: boolean;

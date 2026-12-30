@@ -28,7 +28,7 @@ Waka can [skip cards](approval-modes.md) for clearly requested, reversible inter
 It always asks about:
 
 - App posts, broadcasts, sharing, payments, refunds, purchases and tax documents (NF-e, NFS-e), unless the tool is set to Auto.
-- Tool permissions, Slack outside access, team accounts in Slack channels, replies without mentions in all channels, disconnecting or leaving accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
+- Tool permissions, Slack outside access, disconnecting or leaving accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
 - Custom API methods set to Ask, writes in external Slack channels and MCP tools set to Ask or, if unset, marked destructive.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
 - Cancelling a scheduled automation, changing visibility, granting steps, raising spend or creating one with a custom budget.

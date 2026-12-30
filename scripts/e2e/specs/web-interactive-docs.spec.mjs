@@ -64,6 +64,13 @@ test("specific Docs isolate interactive filters, sharing and Markdown downloads"
   await page.getByText("Specific people", { exact: true }).waitFor({ timeout: 60000 });
   const frame = page.frameLocator("iframe");
   await frame.getByRole("combobox").waitFor();
+  // The console look must survive the frame's policy: the inline Inter loads and the canvas and accent match.
+  const look = () => document.fonts.ready.then(() => ({
+    font: [...document.fonts].map((face) => `${face.family} ${face.status}`).join(),
+    canvas: [document.body, document.documentElement].map((node) => getComputedStyle(node).backgroundColor).find((color) => color !== "rgba(0, 0, 0, 0)"),
+  }));
+  const consoleLook = { font: "Inter loaded", canvas: "rgb(251, 251, 251)" };
+  t.assert.deepEqual(await frame.locator("body").evaluate(look), consoleLook);
   t.assert.equal(await frame.locator("body").evaluate(() => window.origin), "null");
   t.assert.equal(await frame.locator("body").evaluate(() => {
     try { return !!window.parent.document; } catch { return false; }
@@ -141,6 +148,7 @@ test("specific Docs isolate interactive filters, sharing and Markdown downloads"
   await page.goto("/p/" + notes);
   const report = page.frameLocator("iframe");
   await report.locator('.doc-diagram[data-rendered="true"] svg').first().waitFor();
+  t.assert.deepEqual(await report.locator("body").evaluate(look), consoleLook);
   await report.locator(".doc-code-copy").click();
   await report.locator('.doc-code-copy[data-copied="true"]').waitFor({ timeout: 1500 });
   const download = page.waitForEvent("download");

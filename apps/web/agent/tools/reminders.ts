@@ -336,11 +336,19 @@ const TITLE_LIMIT = `Up to ${TITLE_MAX} characters.`;
 const INSTRUCTION_GUIDE = `Up to ${INSTRUCTION_MAX} characters. Put longer reference material in a workspace file or Doc and name it here. ` +
   "Name an output language only if the person asked for one. Each run already knows which language to write in.";
 
+const WITHOUT_ADVANCE_APPROVAL =
+  "For a single connector step that needs approval, a run in the creator's private chat can show an approval card. " +
+  "Runs in channels, groups and iMessage skip that step.";
+
 const taskActions = (more = "") => z.array(taskAction).max(MAX_TASK_ACTIONS).optional().describe(
-  "Connector actions each run needs that would ask for approval. The person approves them once here, for this task only. " +
+  "List only connector actions to approve in advance for this task. Never list forwarding, deleting or paying. " +
   "Take names from the action's schema. fixed: exact inputs that stay the same, always including who receives or can open something. " +
-  "variable: names of inputs each run writes, such as body. Unlisted steps that need approval are skipped in runs. " +
-  "Never list forwarding, deleting or paying: they need the person in chat each time, so tell them." + more,
+  "variable: names of inputs each run writes, such as body. " +
+  "If a step cannot be approved in advance or the person wants to decide at run time, leave it out of actions. " +
+  "For delivery to the creator's private chat (web, Slack DM, Teams one-to-one, Telegram or WhatsApp), keep the single app action in the instruction. " +
+  "Instruct the run to call integration_execute (askFirst: true for requested review) so the creator gets an approval card at that step. Do not substitute a reminder or a request for a chat reply. " +
+  "In channels, groups and iMessage, runs skip steps that still need approval. In any chat this also applies to batches, custom APIs, custom MCP tools, ads and social media tools. " +
+  "Tell the person up front which steps will ask and which will be skipped." + more,
 );
 
 type Posts = "slack" | "teams" | undefined;
@@ -444,7 +452,7 @@ function actionsPin(task: unknown[], reviewed: ReviewedTaskAction[]) {
 function requireWholeCard(prompt: string, channel: string) {
   const limit = reviewLimit(channel);
   if (prompt.length > limit) {
-    throw new Error(`This card has ${prompt.length} characters and this chat shows at most ${limit}, so nothing was saved. Offer the person a choice: ask for this task in the web chat, where the whole card fits, or save it here without actions, and then its runs skip the steps that need approval.`);
+    throw new Error(`This card has ${prompt.length} characters and this chat shows at most ${limit}, so nothing was saved. Offer the person a choice: ask for this task in the web chat, where the whole card fits, or save it here without actions. ${WITHOUT_ADVANCE_APPROVAL}`);
   }
 }
 
@@ -1488,8 +1496,8 @@ export async function reminderTools(ctx: DynamicContext) {
           ? movedNote(scheduleFromColumns(saved), saved.timeZone, reviewedAt, saved.nextRunAt) : undefined;
         const switched = update.patch.visibility === "org" && row.visibility !== "org" && effectiveContextMode(row) !== "task";
         const note = [moved, switched && "A team task runs separately each time, so its contextMode is now task.",
-          next?.ended && !next.shown && "This change ended approvals its runs had, so those steps are skipped now. Tell the person that they can approve them again in an internal chat. Do not name the steps here.",
-          next?.ended && next.shown && `This change ended approvals its runs had, so those steps are skipped now: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. Tell the person. To approve them again, call update_scheduled_task with actions.`,
+          next?.ended && !next.shown && `This change ended approvals its runs had. ${WITHOUT_ADVANCE_APPROVAL} Tell the person that they can approve them again in an internal chat. Do not name the steps here.`,
+          next?.ended && next.shown && `This change ended approvals for these steps: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. ${WITHOUT_ADVANCE_APPROVAL} Tell the person. To approve them again, call update_scheduled_task with actions.`,
         ].filter(Boolean).join(" ");
         return { ok: true, task, ...(note && { note }) };
       },

@@ -1,4 +1,5 @@
-import { db, openChannelSecret, sealChannelSecret, SLACK_INVITATION_PREFIX } from "@waka/db";
+import { db, openChannelSecret, sealChannelSecret, SLACK_INVITATION_PREFIX, transaction } from "@waka/db";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 
 import { SLACK_PROACTIVE_PREFIXES } from "./slack-proactive-cache";
@@ -7,6 +8,7 @@ import { isSlackRefusal } from "./slack-refusal";
 const MUTE_PREFIX = "openwaka:slack-mute";
 const CACHE_PREFIX = "openwaka:slack-thread";
 const CHANNEL_PREFIX = "openwaka:slack-channel";
+const SAVING_PREFIX = "openwaka:slack-saving";
 export const SLACK_SEARCH_PREFIX = "openwaka:slack-search";
 const HISTORY_PREFIX = "openwaka:slack-history";
 export const SLACK_ACTIVE_PREFIX = "openwaka:slack-active";
@@ -15,11 +17,21 @@ export const SLACK_ACCESS_PREFIX = "openwaka:slack-access";
 export const SLACK_REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
 const FORM_PREFIX = "openwaka:slack-form";
 const HOME_WELCOME_PREFIX = "openwaka:slack-home-welcome";
+const INTERNAL_THREAD_PREFIX = "openwaka:slack-internal-thread";
+const THREAD_INTERACTION_PREFIX = "openwaka:slack-thread-interaction";
+const EXTERNAL_FOLLOW_LOCK_PREFIX = "openwaka:slack-ext-follow-lock";
+const THREAD_INTERACTION_TTL_MS = 24 * 60 * 60 * 1000;
+const EXTERNAL_FOLLOW_LOCK_MS = 5 * 60_000;
+const EXTERNAL_FOLLOW_SETTLED_GRACE_MS = 15_000;
 const MAX_THREAD_MESSAGES = 50;
-const MAX_CHANNEL_MESSAGES = 20;
+export const MAX_CHANNEL_MESSAGES = 20;
 const MAX_CHANNEL_REPLY_TS = 50;
+/** One busy thread must not push the others out. */
+const MAX_REPLIES_PER_THREAD = 3;
 const MAX_DELETED_TS = 100;
 const CHANNEL_TTL_MS = 24 * 60 * 60 * 1000;
+/** Two daily runs are not exactly a day apart. */
+const SAVING_TOLERANCE_MS = 10 * 60 * 1000;
 const ROOT_ONLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const THREAD_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CACHEABLE_SUBTYPES = new Set(["file_share", "bot_message", "thread_broadcast", "me_message", "canvas_sharing_message"]);
@@ -48,6 +60,8 @@ export type CachedSlackChannelMessage = CachedSlackMessage & {
 export type CachedSlackChannel = {
   hydrated: boolean;
   messages: CachedSlackChannelMessage[];
+  /** Newest replies in public internal channels. They outlast their thread's first message, which can be days old. */
+  threadReplies?: CachedSlackMessage[];
   deleted?: string[];
 };
 
@@ -315,11 +329,28 @@ function parseCachedChannel(raw: string | undefined): CachedSlackChannel | null 
     return {
       hydrated: parsed.hydrated === true,
       messages: parsed.messages.map(compactChannelMessage).filter((m): m is CachedSlackChannelMessage => m !== null),
+      ...(Array.isArray(parsed.threadReplies) && {
+        threadReplies: parsed.threadReplies.map(compactSlackMessage).filter((m): m is CachedSlackMessage => m !== null),
+      }),
       ...(deleted && deleted.length > 0 ? { deleted } : {}),
     };
   } catch {
     return null;
   }
+}
+
+function withinADay<T extends CachedSlackChannel>(channel: T, nowMs: number): T {
+  const recent = (msg: CachedSlackMessage) => slackTsMs(msg.ts) > nowMs - CHANNEL_TTL_MS;
+  return { ...channel, messages: channel.messages.filter(recent), ...(channel.threadReplies && { threadReplies: channel.threadReplies.filter(recent) }) };
+}
+
+function newestReplies(replies: CachedSlackMessage[]) {
+  const perThread = new Map<string, number>();
+  return [...replies].reverse().filter(({ thread_ts: root = "" }) => {
+    const count = (perThread.get(root) ?? 0) + 1;
+    perThread.set(root, count);
+    return count <= MAX_REPLIES_PER_THREAD;
+  }).slice(0, MAX_CHANNEL_MESSAGES).reverse();
 }
 
 async function mutateChannel(
@@ -329,7 +360,6 @@ async function mutateChannel(
   nowMs = Date.now(),
 ) {
   const key = channelCacheKey(connectionId, channelId);
-  const cutoff = nowMs - CHANNEL_TTL_MS;
   await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${CHANNEL_PREFIX}:${key}`}))`);
     const [row] = await tx.execute<{ value: string }>(sql`
@@ -338,23 +368,22 @@ async function mutateChannel(
         AND (expires_at IS NULL OR expires_at > ${new Date(nowMs)})
     `, "objects");
     const parsed = parseCachedChannel(row?.value);
-    const current = parsed
-      ? { ...parsed, messages: parsed.messages.filter((msg) => slackTsMs(msg.ts) > cutoff) }
-      : null;
-    const next = update(current);
-    if (!next) return;
-    next.messages = next.messages.filter((msg) => slackTsMs(msg.ts) > cutoff);
+    const current = parsed ? withinADay(parsed, nowMs) : null;
+    const updated = update(current);
+    if (!updated) return;
+    const next = withinADay(updated, nowMs);
     if (next.messages.length > MAX_CHANNEL_MESSAGES) {
       next.messages = next.messages.slice(-MAX_CHANNEL_MESSAGES);
     }
-    if (next.messages.length === 0 && !next.hydrated) {
+    if (next.threadReplies) next.threadReplies = newestReplies(next.threadReplies);
+    if (next.messages.length === 0 && !next.threadReplies?.length && !next.hydrated) {
       await tx.execute(sql`
         DELETE FROM chat_state_cache WHERE key_prefix = ${CHANNEL_PREFIX} AND cache_key = ${key}
       `);
       return;
     }
     let latestMs = 0;
-    for (const msg of next.messages) {
+    for (const msg of [...next.messages, ...next.threadReplies ?? []]) {
       const ms = slackTsMs(msg.ts);
       if (ms > latestMs) latestMs = ms;
     }
@@ -384,9 +413,33 @@ export async function readSlackChannelCache(
       AND (expires_at IS NULL OR expires_at > ${new Date(nowMs)})
   `, "objects");
   const parsed = parseCachedChannel(row?.value);
-  if (!parsed) return null;
-  const cutoff = nowMs - CHANNEL_TTL_MS;
-  return { ...parsed, messages: parsed.messages.filter((msg) => slackTsMs(msg.ts) > cutoff) };
+  return parsed && withinADay(parsed, nowMs);
+}
+
+/** What was written here before now, or got lost, is not in the saved messages. */
+export async function restartSlackSaving(connectionId: string, channelId: string, nowMs = Date.now()): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${SAVING_PREFIX}, ${channelCacheKey(connectionId, channelId)}, ${String(nowMs)}, ${new Date(nowMs + THREAD_TTL_MS)}
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+  `);
+}
+
+/**
+ * Whether Waka has saved this channel for a whole day without a known gap. Only then does nothing saved mean that
+ * nobody wrote. The first call starts the count.
+ */
+export async function savedSlackChannelForADay(connectionId: string, channelId: string, nowMs = Date.now()): Promise<boolean> {
+  const [row] = await db.execute<{ value: string }>(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${SAVING_PREFIX}, ${channelCacheKey(connectionId, channelId)}, ${String(nowMs)}, ${new Date(nowMs + THREAD_TTL_MS)}
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET expires_at = EXCLUDED.expires_at, updated_at = now(),
+      value = CASE WHEN chat_state_cache.expires_at > ${new Date(nowMs)} THEN chat_state_cache.value ELSE EXCLUDED.value END
+    RETURNING value
+  `, "objects");
+  return !!row && Number(row.value) <= nowMs - CHANNEL_TTL_MS + SAVING_TOLERANCE_MS;
 }
 
 export async function clearSlackChannelCache(connectionId: string, channelId: string): Promise<void> {
@@ -407,6 +460,7 @@ export async function hydrateSlackChannelCache(
     .map(compactChannelMessage)
     .filter((m): m is CachedSlackChannelMessage => m !== null && (!m.subtype || CHANNEL_SUBTYPES.has(m.subtype)));
   await mutateChannel(connectionId, channelId, (current) => ({
+    ...current,
     hydrated: (current?.hydrated ?? false) || complete,
     messages: mergeChannelMessages(current?.messages ?? [], compacted, current?.deleted),
     ...(current?.deleted?.length ? { deleted: current.deleted } : {}),
@@ -474,7 +528,7 @@ export async function slackThreadActivity(app: SlackApp, channelId: string, thre
   if (marker) return marker.key_prefix === MUTE_PREFIX ? "muted" : "posted";
   const thread = await readSlackThreadCache(app.id, channelId, threadTs);
   if (thread?.messages.some(message => postedByWaka(message, app) && slackTsMs(message.ts) >= now - SLACK_FOLLOW_MS)) return "posted";
-  if (thread?.messages.some(message => (sender ? app.allowTeamAccountsInChannels || message.user === sender : message.ts === threadTs) &&
+  if (thread?.messages.some(message => (sender ? true : message.ts === threadTs) &&
       mentionsWaka(app, message.text))) return "mentioned";
   return null;
 }
@@ -504,7 +558,7 @@ export async function unmuteSlackThread(connectionId: string, channelId: string,
 export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): Promise<void> {
   const connectionId = app.id;
   if (!payload || typeof payload !== "object") return;
-  const envelope = payload as { type?: unknown; event?: Record<string, unknown> };
+  const envelope = payload as { type?: unknown; event?: Record<string, unknown>; is_ext_shared_channel?: unknown };
   if (envelope.type !== "event_callback" || !envelope.event || typeof envelope.event !== "object") return;
   const event = envelope.event;
   if (event.type !== "message" && event.type !== "app_mention") return;
@@ -531,6 +585,9 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
     });
     if (isChannel) {
       await mutateChannel(connectionId, channel, (current) => {
+        if (current?.threadReplies?.some(message => message.ts === edited.ts)) {
+          return { ...current, threadReplies: mergeMessages(current.threadReplies, [{ ...edited, edited: true, ...(editedTs ? { editedTs } : {}) }], current.deleted, true) };
+        }
         if (!current?.messages.some(message => message.ts === edited.ts)) return null;
         if (edited.subtype === "tombstone") {
           const deleted = [...new Set([...(current.deleted ?? []), edited.ts])].slice(-MAX_DELETED_TS);
@@ -571,7 +628,8 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
         if (!current) return null;
         const hadMessage = current.messages.some((m) => m.ts === deletedTs);
         let messages = hadMessage ? current.messages.filter((m) => m.ts !== deletedTs) : current.messages;
-        let changed = hadMessage;
+        const threadReplies = current.threadReplies?.filter((m) => m.ts !== deletedTs);
+        let changed = hadMessage || threadReplies?.length !== current.threadReplies?.length;
         if (threadTs !== deletedTs) {
           const root = messages.find((m) => m.ts === threadTs);
           if (root) {
@@ -588,7 +646,7 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
         }
         if (!changed && threadTs !== deletedTs) return null;
         const deleted = [...new Set([...(current.deleted ?? []), deletedTs])].slice(-MAX_DELETED_TS);
-        return { ...current, messages, deleted };
+        return { ...current, messages, ...(threadReplies && { threadReplies }), deleted };
       });
     }
     return;
@@ -602,17 +660,23 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
   if (isChannel && (!msg.subtype || CHANNEL_SUBTYPES.has(msg.subtype))) {
     if (isRoot || msg.subtype === "thread_broadcast") {
       await mutateChannel(connectionId, channel, (current) => ({
+        ...current,
         hydrated: current?.hydrated ?? false,
         messages: mergeChannelMessages(current?.messages ?? [], [msg], current?.deleted),
         ...(current?.deleted?.length ? { deleted: current.deleted } : {}),
       }));
     } else {
+      const keepReply = event.channel_type === "channel" && envelope.is_ext_shared_channel !== true;
       await mutateChannel(connectionId, channel, (current) => {
         const root = current?.messages.find((m) => m.ts === threadTs);
-        if (!current || !root || root.replyTs?.includes(msg.ts)) return null;
-        const nextReplyTs = [...(root.replyTs ?? []), msg.ts].sort(compareSlackTs).slice(-MAX_CHANNEL_REPLY_TS);
-        const updated: CachedSlackChannelMessage = { ...root, replyTs: nextReplyTs };
-        return { ...current, messages: current.messages.map((m) => (m.ts === threadTs ? updated : m)) };
+        if (!keepReply && !root) return null;
+        const replyTs = [...new Set([...(root?.replyTs ?? []), msg.ts])].sort(compareSlackTs).slice(-MAX_CHANNEL_REPLY_TS);
+        return {
+          ...current,
+          hydrated: current?.hydrated ?? false,
+          messages: current?.messages.map((m) => (m.ts === threadTs ? { ...m, replyTs } : m)) ?? [],
+          ...(keepReply && { threadReplies: mergeMessages(current?.threadReplies ?? [], [msg], current?.deleted) }),
+        };
       });
     }
   }
@@ -676,6 +740,7 @@ export async function recordSlackOutboundMessage(
   if (!channel.startsWith("D")) {
     if (isRoot) {
       await mutateChannel(connectionId, channel, (current) => ({
+        ...current,
         hydrated: current?.hydrated ?? false,
         messages: mergeChannelMessages(current?.messages ?? [], [msg], current?.deleted),
         ...(current?.deleted?.length ? { deleted: current.deleted } : {}),
@@ -795,7 +860,7 @@ export async function releaseSlackHomeWelcome(connectionId: string, slackUserId:
 export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<string[]> {
   const rows = await database.execute<{ channel: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${SLACK_INVITER_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${FORM_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    WHERE key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${SAVING_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${INTERNAL_THREAD_PREFIX}, ${THREAD_INTERACTION_PREFIX}, ${EXTERNAL_FOLLOW_LOCK_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${SLACK_INVITER_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${FORM_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
     RETURNING split_part(cache_key, ':', 2) AS channel
   `, "objects");
   return [...new Set(rows.map(row => row.channel).filter(channel => /^[CG]/.test(channel)))];
@@ -804,7 +869,7 @@ export async function clearSlackThreadCache(connectionId: string, database: Pick
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${SLACK_INVITATION_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${CHANNEL_PREFIX}, ${SAVING_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${INTERNAL_THREAD_PREFIX}, ${THREAD_INTERACTION_PREFIX}, ${EXTERNAL_FOLLOW_LOCK_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${SLACK_INVITATION_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");
@@ -872,4 +937,212 @@ export async function recordWakaSlackEcho(app: { id: string; botUserId: string; 
   const { channel, ts, thread_ts: threadTs } = event;
   if (typeof channel !== "string" || typeof ts !== "string") return;
   await recordWakaSlackPost(app.id, channel, typeof threadTs === "string" && threadTs ? threadTs : ts, ts, event.text);
+}
+
+/**
+ * Records that a verified full internal member explicitly mentioned @Waka in a channel thread.
+ * Stored separately from `openwaka:slack-follow` (whose numeric ts is moved by any Waka post) so
+ * external unmentioned follow-ups expire strictly 7 days after the internal member's last @Waka mention.
+ */
+export async function recordInternalSlackMention(
+  connectionId: string, channelId: string, threadTs: string, ts = (Date.now() / 1_000).toFixed(6),
+): Promise<void> {
+  const mentionedAt = slackTsMs(ts);
+  if (!channelId || !SLACK_TS.test(threadTs) || !mentionedAt) return;
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${INTERNAL_THREAD_PREFIX}, ${cacheKey(connectionId, channelId, threadTs)}, ${ts}, ${new Date(mentionedAt + SLACK_FOLLOW_MS)}
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+    WHERE chat_state_cache.value::numeric < EXCLUDED.value::numeric
+  `);
+}
+
+export async function hasInternalSlackMention(
+  connectionId: string, channelId: string, threadTs: string, now = Date.now(),
+): Promise<boolean> {
+  if (!channelId || !SLACK_TS.test(threadTs)) return false;
+  const rows = await db.execute(sql`
+    SELECT 1 FROM chat_state_cache
+    WHERE key_prefix = ${INTERNAL_THREAD_PREFIX} AND cache_key = ${cacheKey(connectionId, channelId, threadTs)}
+      AND expires_at > ${new Date(now)}
+    LIMIT 1
+  `, "objects");
+  return rows.length > 0;
+}
+
+/** Thread-wide tracking of open interactions across internal and per-sender external sessions. */
+export async function recordSlackThreadInteraction(
+  connectionId: string, channelId: string, threadTs: string, interactionId: string, sessionId: string, turnId?: string, now = Date.now(),
+): Promise<void> {
+  if (!connectionId || !channelId || !SLACK_TS.test(threadTs) || !interactionId) return;
+  const key = `${cacheKey(connectionId, channelId, threadTs)}:${interactionId}`;
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${THREAD_INTERACTION_PREFIX}, ${key}, ${JSON.stringify({ sessionId, ...(turnId && { turnId }) })}, ${new Date(now + THREAD_INTERACTION_TTL_MS)}
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+  `);
+}
+
+export async function clearSlackThreadInteraction(
+  connectionId: string, channelId: string, threadTs: string, interactionId: string,
+): Promise<void> {
+  if (!connectionId || !channelId || !threadTs || !interactionId) return;
+  await db.execute(sql`
+    DELETE FROM chat_state_cache
+    WHERE key_prefix = ${THREAD_INTERACTION_PREFIX} AND cache_key = ${`${cacheKey(connectionId, channelId, threadTs)}:${interactionId}`}
+  `);
+}
+
+export async function clearSlackSessionInteractions(
+  connectionId: string, channelId: string, threadTs: string, sessionId: string,
+): Promise<void> {
+  if (!connectionId || !channelId || !threadTs || !sessionId) return;
+  const prefix = `${cacheKey(connectionId, channelId, threadTs)}:`;
+  await db.execute(sql`
+    DELETE FROM chat_state_cache
+    WHERE key_prefix = ${THREAD_INTERACTION_PREFIX} AND starts_with(cache_key, ${prefix})
+      AND value::jsonb ->> 'sessionId' = ${sessionId}
+  `);
+}
+
+export async function hasSlackThreadInteraction(
+  connectionId: string, channelId: string, threadTs: string, now = Date.now(),
+): Promise<boolean> {
+  if (!connectionId || !channelId || !SLACK_TS.test(threadTs)) return false;
+  const prefix = `${cacheKey(connectionId, channelId, threadTs)}:`;
+  const rows = await db.execute(sql`
+    SELECT 1 FROM chat_state_cache
+    WHERE key_prefix = ${THREAD_INTERACTION_PREFIX} AND starts_with(cache_key, ${prefix})
+      AND expires_at > ${new Date(now)}
+    LIMIT 1
+  `, "objects");
+  return rows.length > 0;
+}
+
+export type PendingExternalFollow = {
+  userId: string;
+  ts: string;
+  text: string;
+  teamId: string;
+  userTeamId?: string;
+  subtype?: string;
+  files?: Record<string, unknown>[];
+};
+
+type ExternalFollowLock = {
+  holderUserId: string;
+  runId: string;
+  settled?: boolean;
+  pending?: PendingExternalFollow;
+};
+
+function parseExternalFollowLock(raw: string): ExternalFollowLock | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<ExternalFollowLock>;
+    if (typeof parsed?.holderUserId !== "string" || typeof parsed?.runId !== "string") return null;
+    return parsed as ExternalFollowLock;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Serializes external unmentioned follow-up turns per Slack thread across independent per-sender sessions:
+ * - No active holder: atomically claims the lock for this sender.
+ * - Same holder: lets consecutive messages steer directly into their running session.
+ * - Different sender: records/updates the latest pending message so one unified re-check runs once the holder settles.
+ */
+export async function claimExternalSlackFollow(
+  connectionId: string, channelId: string, threadTs: string, incoming: PendingExternalFollow, now = Date.now(),
+): Promise<{ kind: "claimed" | "same_holder" | "queued"; runId: string }> {
+  const key = cacheKey(connectionId, channelId, threadTs);
+  const expiresAt = new Date(now + EXTERNAL_FOLLOW_LOCK_MS);
+  return transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${EXTERNAL_FOLLOW_LOCK_PREFIX}:${key}`}, 0))`);
+    const [existing] = await tx.execute<{ value: string; expires_at: Date | string }>(sql`
+      SELECT value, expires_at FROM chat_state_cache
+      WHERE key_prefix = ${EXTERNAL_FOLLOW_LOCK_PREFIX} AND cache_key = ${key}
+    `, "objects");
+    const parsed = existing ? parseExternalFollowLock(existing.value) : null;
+    const live = Boolean(existing && parsed && !parsed.settled && new Date(existing.expires_at).getTime() > now);
+    if (!live || !parsed) {
+      const runId = randomUUID();
+      const value: ExternalFollowLock = { holderUserId: incoming.userId, runId };
+      await tx.execute(sql`
+        INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+        SELECT ${EXTERNAL_FOLLOW_LOCK_PREFIX}, ${key}, ${JSON.stringify(value)}, ${expiresAt}
+        FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+        ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+      `);
+      return { kind: "claimed", runId };
+    }
+    if (parsed.holderUserId === incoming.userId) {
+      await tx.execute(sql`
+        UPDATE chat_state_cache SET expires_at = ${expiresAt}, updated_at = now()
+        WHERE key_prefix = ${EXTERNAL_FOLLOW_LOCK_PREFIX} AND cache_key = ${key}
+      `);
+      return { kind: "same_holder", runId: parsed.runId };
+    }
+    const nextPending = !parsed.pending || compareSlackTs(incoming.ts, parsed.pending.ts) > 0 ? incoming : parsed.pending;
+    const updated: ExternalFollowLock = { ...parsed, pending: nextPending };
+    await tx.execute(sql`
+      UPDATE chat_state_cache SET value = ${JSON.stringify(updated)}, updated_at = now()
+      WHERE key_prefix = ${EXTERNAL_FOLLOW_LOCK_PREFIX} AND cache_key = ${key}
+    `);
+    return { kind: "queued", runId: parsed.runId };
+  });
+}
+
+/**
+ * Called from turn.settled / session.ended: drops the lock immediately when nothing is queued, or shortens its TTL
+ * briefly so the webhook waiter can pop and dispatch the pending message without risking a stuck lock if that worker died.
+ */
+export async function markExternalSlackFollowSettled(
+  connectionId: string, channelId: string, threadTs: string, runId: string, now = Date.now(),
+): Promise<void> {
+  if (!connectionId || !channelId || !threadTs || !runId) return;
+  const key = cacheKey(connectionId, channelId, threadTs);
+  await transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${EXTERNAL_FOLLOW_LOCK_PREFIX}:${key}`}, 0))`);
+    const [existing] = await tx.execute<{ value: string }>(sql`
+      SELECT value FROM chat_state_cache
+      WHERE key_prefix = ${EXTERNAL_FOLLOW_LOCK_PREFIX} AND cache_key = ${key}
+    `, "objects");
+    const parsed = existing ? parseExternalFollowLock(existing.value) : null;
+    if (!parsed || parsed.runId !== runId) return;
+    if (!parsed.pending) {
+      await tx.execute(sql`
+        DELETE FROM chat_state_cache WHERE key_prefix = ${EXTERNAL_FOLLOW_LOCK_PREFIX} AND cache_key = ${key}
+      `);
+      return;
+    }
+    const updated: ExternalFollowLock = { ...parsed, settled: true };
+    await tx.execute(sql`
+      UPDATE chat_state_cache SET value = ${JSON.stringify(updated)}, expires_at = ${new Date(now + EXTERNAL_FOLLOW_SETTLED_GRACE_MS)}, updated_at = now()
+      WHERE key_prefix = ${EXTERNAL_FOLLOW_LOCK_PREFIX} AND cache_key = ${key}
+    `);
+  });
+}
+
+/** Atomically releases the lock for `runId` and returns the latest coalesced pending external message, if any. */
+export async function releaseExternalSlackFollow(
+  connectionId: string, channelId: string, threadTs: string, runId: string,
+): Promise<PendingExternalFollow | null> {
+  if (!connectionId || !channelId || !threadTs || !runId) return null;
+  const key = cacheKey(connectionId, channelId, threadTs);
+  return transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${EXTERNAL_FOLLOW_LOCK_PREFIX}:${key}`}, 0))`);
+    const [existing] = await tx.execute<{ value: string }>(sql`
+      SELECT value FROM chat_state_cache
+      WHERE key_prefix = ${EXTERNAL_FOLLOW_LOCK_PREFIX} AND cache_key = ${key}
+    `, "objects");
+    const parsed = existing ? parseExternalFollowLock(existing.value) : null;
+    if (!parsed || parsed.runId !== runId) return null;
+    await tx.execute(sql`
+      DELETE FROM chat_state_cache WHERE key_prefix = ${EXTERNAL_FOLLOW_LOCK_PREFIX} AND cache_key = ${key}
+    `);
+    return parsed.pending ?? null;
+  });
 }

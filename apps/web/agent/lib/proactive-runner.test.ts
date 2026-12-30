@@ -7,7 +7,7 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import workspaceActivity from "../hooks/workspace-activity";
 import { stopSlackMessages } from "../../lib/api/slack-invitations";
 import { nextDiscoveryAt, recordHumanActivity, routineTeam, setRoutinePaused, type RoutineKind } from "../../lib/proactive-updates";
-import { proactiveTeam } from "./proactive-fixture";
+import { leaveOpenChannels, proactiveTeam } from "./proactive-fixture";
 import { webNetwork } from "./proactive-web";
 import { runDueRoutine, runRoutineTurn, withoutBroadcast } from "./proactive-runner";
 import { clearSlackThreadCache, muteSlackThread } from "./slack-thread-cache";
@@ -17,7 +17,7 @@ import type { SlackWebhookConnection } from "./slack-webhook";
 
 after(() => db.$client.end());
 
-const quiet = [{ tool: "no_action", input: { reason: "Nothing is stuck." } }];
+const quiet = [{ tool: "no_action", input: { reason: "Nothing is stuck.", category: "nothing_new" } }];
 
 async function slackRun(orgId: string, connection: SlackWebhookConnection) {
   const team = (await routineTeam(orgId))!;
@@ -50,8 +50,11 @@ test("a run reads only what the whole team can see and offers no other tool", as
     quiet,
   );
   const run = await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
-  assert.deepEqual(run, { outcome: "silent", delivered: [] });
+  assert.deepEqual([run.outcome, run.delivered], ["silent", []]);
   assert.deepEqual(team.prompts[0]!.tools.sort(), ["check_domain", "list_channels", "list_team_docs", "list_team_tasks", "message_admin", "no_action", "post_to_channel", "read_channel", "read_team_doc", "web_fetch", "web_search"]);
+  // Every step reads the earlier ones from the prompt cache, at the provider that wrote it.
+  assert.ok(team.prompts.length > 1 && team.prompts[0]!.gateway?.sessionId);
+  assert.ok(team.prompts.every(({ gateway }) => gateway?.caching === "auto" && gateway.sessionId === team.prompts[0]!.gateway!.sessionId));
   const seen = team.prompts[1]!.prompt;
   for (const expected of ["Weekly numbers", "Launch plan", "The launch is on 4 March.", "TEXT-room"]) assert.ok(seen.includes(expected), expected);
   for (const hidden of ["SECRET-TASK", "SECRET-GOAL", "TEXT-private", "TEXT-guest", "TEXT-connect", "TEXT-group"]) assert.ok(!seen.includes(hidden), hidden);
@@ -64,7 +67,7 @@ test("a check-in sends one message, without a channel-wide mention, and can be a
   team.steps.push([post("Hidden", slack.rooms.private), post("Outside", slack.rooms.connect), post("<!channel> The import is stuck. Shall I draft a fix? @here")],
     [post("Again"), { tool: "message_admin", input: { text: "Again" } }], quiet);
   const run = await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)));
-  assert.deepEqual(run, { outcome: "delivered", delivered: [{ to: "channel" }] });
+  assert.deepEqual([run.outcome, run.delivered], ["delivered", [{ to: "channel" }]]);
   assert.equal(team.posts().length, 1);
   const [sent] = slack.accepted;
   assert.equal(sent!.channel, slack.rooms.room);
@@ -227,10 +230,10 @@ test("whoever asked Waka to stop gets no idea and no check-in in a DM", async t 
   for (const person of [slack.users.alice, slack.users.bob]) await stopSlackMessages(team.connection, person, true);
   team.steps.push([{ tool: "read_channel", input: { channel: slack.rooms.room } }],
     [{ tool: "message_teammate", input: { userId: slack.users.alice, text: "Shall I prepare your weekly update?" } }], quiet);
-  assert.deepEqual(await runRoutineTurn("workflow_discovery", ...(await slackRun(orgId, team.connection))), { outcome: "silent", delivered: [] });
+  assert.equal((await runRoutineTurn("workflow_discovery", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
   assert.match(team.prompts.at(-1)!.prompt, /asked Waka not to write to them/);
   team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed." } }], quiet);
-  assert.deepEqual(await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection))), { outcome: "silent", delivered: [] });
+  assert.equal((await runRoutineTurn("heartbeat", ...(await slackRun(orgId, team.connection)))).outcome, "silent");
   assert.equal(team.posts().length, 0);
 });
 
@@ -345,4 +348,45 @@ test("only a turn a member started counts as activity", async t => {
   assert.equal(await lastActivity(), null);
   await start({ principalType: "user", principalId: adminId, authenticator: "waka-web", attributes: { orgId, userId: adminId } });
   assert.ok(await lastActivity());
+});
+
+test("a check with nothing to read ends before the model call, and only then", async t => {
+  const team = await proactiveTeam(t), { orgId, slack } = team;
+  const events = captureProductEvents(t);
+  await recordHumanActivity(orgId);
+  const run = async (kind: "heartbeat" | "workflow_discovery") => {
+    await db.delete(tables.proactiveRoutineState).where(eq(tables.proactiveRoutineState.organizationId, orgId));
+    const row = await due(orgId, kind), outcome = await runDueRoutine(row);
+    const saved = await db.query.proactiveRoutineState.findFirst({ where: { id: row.id } });
+    return { outcome, lastRunAt: saved!.lastRunAt, planned: !!saved!.nextEligibleAt && saved!.nextEligibleAt > new Date() };
+  };
+  // Waka is still in the private, shared and guest channels, which no routine reads.
+  const joined = new Map(slack.channels);
+  leaveOpenChannels(slack);
+  for (const kind of ["heartbeat", "workflow_discovery"] as const) {
+    assert.deepEqual(await run(kind), { outcome: "nothing_to_read", lastRunAt: null, planned: true });
+    const { properties } = await events.next();
+    assert.deepEqual([properties.routine, properties.outcome, properties.app, properties.cost_micros], [kind, "nothing_to_read", "slack", undefined]);
+  }
+  assert.equal(team.prompts.length, 0);
+
+  for (const [id, room] of joined) slack.channels.set(id, room);
+  team.steps.push(quiet);
+  assert.equal((await run("workflow_discovery")).outcome, "silent", "the check after Waka joins a channel runs as usual");
+  leaveOpenChannels(slack);
+
+  const task = (visibility: string) => db.insert(tables.reminder).values({ organizationId: orgId, createdByUserId: team.adminId, title: "Weekly numbers",
+    instruction: "Send them.", kind: "once", localStart: new Date("2027-01-01T10:00:00Z"), timeZone: "UTC", visibility });
+  await task("personal");
+  assert.equal((await run("heartbeat")).outcome, "nothing_to_read", "personal tasks are not read");
+  await task("org");
+  team.steps.push(quiet);
+  assert.equal((await run("heartbeat")).outcome, "silent", "a team task can still fail without any channel");
+  assert.equal((await run("workflow_discovery")).outcome, "nothing_to_read", "repeated work shows only in channels");
+
+  const handle = slack.handle.bind(slack);
+  t.mock.method(slack, "handle", async (...args: Parameters<typeof slack.handle>) =>
+    args[2].pathname.endsWith("/conversations.list") ? void args[1].writeHead(200, { "content-type": "application/json" }).end('{"ok":false,"error":"internal_error"}') : handle(...args));
+  team.steps.push(quiet);
+  assert.equal((await run("workflow_discovery")).outcome, "silent", "an unanswered list is not an empty one");
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { json, requireOrgAdmin } from "@/lib/api/org-context";
-import { routinesView } from "@/lib/api/proactive-routines";
+import { routinesPage } from "@/lib/api/proactive-routines";
 import { requestLocale } from "@/lib/locale";
 import { isRoutineKind, setRoutinePaused } from "@/lib/proactive-updates";
 
@@ -17,6 +17,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ or
   const { organizationId, userId } = ctx.actor;
   // Pausing a paused routine changes nothing and still answers with the current state.
   await setRoutinePaused({ organizationId, userId, kind, paused: parsed.data.action === "pause" });
-  const view = await routinesView(ctx.actor, requestLocale(request.headers) ?? "en");
+  const view = await routinesPage(ctx.actor, requestLocale(request.headers) ?? "en");
   return view ? json(view) : json({ error: "not_found" }, 404);
 }

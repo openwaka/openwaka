@@ -28,6 +28,8 @@ export const slackWebhookContext = new AsyncLocalStorage<{
   isDirectMessage?: boolean;
   /** An outside person's question, answered once an admin turned on outside access. */
   waitingQuestion?: boolean;
+  /** Thread-level lock claimed by this external unmentioned follow-up message. */
+  externalFollowClaim?: { connectionId: string; channelId: string; threadTs: string; runId: string };
 }>();
 
 type Payload = {

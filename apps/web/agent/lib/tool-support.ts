@@ -64,7 +64,7 @@ export async function verifiedExternalSlackRoom(auth: MemberAuth, signal?: Abort
   if (!policy.enabled || !policy.workspaceAllowExternal || !policy.allowExternalPrompt) return;
   const room = await readSlackRoom(connection.botToken, channelId, signal);
   if (room.audience !== "external") return;
-  return { room: [slackTeamId, channelId] as [string, string], channelName: room.channelName, policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
+  return { room: [slackTeamId, channelId] as [string, string], channelName: room.channelName, policy, personalAccountsOnly: false };
 }
 
 export async function requireMember(auth: MemberAuth) {

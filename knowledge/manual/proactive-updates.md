@@ -23,26 +23,26 @@ Most checks end in silence. Waka writes only when it finds something concrete.
 
 ## Availability and prerequisites
 
-Heartbeat and Workflow Discovery work in [Slack](channel-slack.md) and [Teams](channel-teams.md), cover only in Slack. All use the team's credits, even when a check ends in silence. When credits run out, they stop until there are credits again.
+Heartbeat and Workflow Discovery work in [Slack](channel-slack.md) and [Teams](channel-teams.md), cover only in Slack. All use the team's credits, even when a check ends in silence. They stop while the team has no credits.
 
-Heartbeat and Workflow Discovery, together called System routines, start differently. Heartbeat is on for every team with Slack or Teams until an admin pauses it. Workflow Discovery is off until an admin turns it on. Everyone on the team can see them. Only admins can turn them on, pause or resume them, or turn cover on.
+System routines include Heartbeat (on for teams with Slack or Teams) and Workflow Discovery (off by default). Everyone sees them. Only admins can start, pause or resume routines or enable cover.
 
-Waka reads scheduled team automations, team Docs and the public Slack channels it has joined. In Teams, each check stays in one Teams team: it reads the standard channels there and writes only there or to its members. The next check goes to another team where people wrote. Out-of-office cover can also read the private channel where the question was asked.
+Waka reads scheduled team automations, team Docs and joined public internal Slack channels. When Slack limits reads, checks may use [saved messages](data-and-privacy.md), including new replies in old threads. Older activity may be missing. Each Teams check reads standard channels in one team and writes only there or to its members. Checks rotate among active teams. Cover can also read the private channel it answers in.
 
 ## How to use it
 
 1. See the routines: open **Automations** and filter by **System routines**. Each row shows the next check, or why the routine is not running.
 2. Admins can turn on, pause or resume a routine on its row. Pausing stops further messages even during a check. Only an admin can lift a manual pause.
-3. Accept an offer: reply in the same thread or DM, for example “Yes, please set that up.” Waka asks about anything unclear, such as the time or the channel, and then sets it up. Nothing is set up before you say yes. If it posts outside the team or adds paid lookups or pre-approved steps, Waka also asks for [your approval](approvals.md). See [Automations](scheduled-tasks.md).
+3. Accept an offer: reply in that thread or DM, for example “Yes, please set that up.” Waka asks about anything unclear, such as the time or the channel, and then sets it up. Nothing is set up before you say yes. If it posts outside the team or adds paid lookups or pre-approved steps, Waka also asks for [your approval](approvals.md). See [Automations](scheduled-tasks.md).
 4. Turn on cover (admins): in **Settings → Members**, open the **Settings** tab and switch on **Cover for out-of-office teammates**. Admins can also change both settings [in chat](change-settings-in-chat.md).
 5. Be covered: set a Slack status that shows you are away, such as “Vacation”, “Out of office” or 🌴. When a colleague mentions you in a channel, Waka can answer in the thread. The reply names you, links its source and says that Waka cannot approve or decide anything for you.
 6. Come back: clear the status. After your next message in a channel Waka has joined, Waka sends you one DM with links to up to five threads it answered in the last 30 days.
 
-When the checks run, in the team's time zone or, if none is set, that of the person who connected Slack or Teams:
+When the checks run, in the time zone of the team or else of the person who connected Slack or Teams:
 
-- Heartbeat checks Monday through Friday at about 9:00 and 15:00. It skips a check when nobody has written since the last one.
+- Heartbeat checks Monday through Friday at about 9:00 and 15:00, unless nobody has written since the last check.
 - Workflow Discovery first runs within about two business days of being turned on. After each offer it waits longer: 5, 10, then 20 business days.
-- Waka skips either check if it is more than an hour late.
+- Waka skips a check that is over an hour late. It also skips one, at no cost, when it is in no public channel, except Heartbeat when there are team automations.
 
 When a team goes quiet:
 
@@ -57,11 +57,11 @@ When a team goes quiet:
 - Waka does not create automations, edit Docs or change other apps during a check or a cover answer. For work that ends in something sensitive, such as customer emails or payments, it offers a draft for a person to review.
 - Cover answers only facts found in team Docs or channel messages. It stays silent on approvals, decisions, opinions, promises and confidential topics, and when it finds no source.
 - Cover answers once per thread, and only if the message mentions one absent teammate and nobody else. It does not work in DMs, group DMs, or channels with guests or other companies. It stays out if the absent teammate has already replied.
-- If a check is interrupted, Waka does not repeat it. It continues at the next check.
+- Waka does not repeat an interrupted check. It continues at the next one.
 
 ## Common misconceptions
 
-- “Waka is quiet, so it must be broken.” Silence is the normal result. **System routines** shows the next check.
+- “Waka is quiet, so it must be broken.” Silence is normal. **System routines** shows the next check, or that Waka is in no public Slack channel.
 - “System routines are my automations.” No. You cannot edit their time or instructions. For a fixed report, create an [automation](scheduled-tasks.md).
 - “Waka can approve something while a manager is away.” No. It only repeats what the team has written down.
 - “Pausing the routines also stops cover.” No. Cover has its own switch in Members.

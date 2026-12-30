@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
 
+import { useAppearance } from "@/components/appearance";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/i18n";
 
@@ -24,8 +25,9 @@ export function WorkbenchLoading() {
 
 /** Web chat before its history arrives: one assistant turn and the composer. */
 export function ChatSkeleton() {
+  const { appearance } = useAppearance();
   return (
-    <div aria-hidden className="mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col md:h-[calc(100svh-6rem)]">
+    <div aria-hidden className={cn("mx-auto flex h-[calc(100svh-7.5rem)] w-full flex-col md:h-[calc(100svh-6rem)]", appearance.chatWidth === "standard" && "max-w-3xl")}>
       <div className="flex flex-1 gap-3.5 pt-4 md:px-2">
         <Skeleton className="size-7 shrink-0 rounded-full" />
         <div className="flex-1 space-y-2.5 pt-1.5">

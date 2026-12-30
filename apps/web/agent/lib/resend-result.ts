@@ -87,7 +87,8 @@ async function prepare({ task, audience, segmentId, turnId, text, runId, failure
       // External auto-posts require the same recorded audience. Never publish internal work to a newly shared room.
       const internal = teamAudience(room.audience);
       if (!internal && (audience?.audience !== "external" || audience.chatId !== target.chatRowId)) return;
-      return () => slackWebhookContext.run({ connection }, () => postScheduledSlackResult({ channel, session }, segmentId, text, internal, key));
+      const externalRoom = !internal && room.audience === "external" && room.teamAllowed;
+      return () => slackWebhookContext.run({ connection }, () => postScheduledSlackResult({ channel, session }, segmentId, text, internal, key, externalRoom));
     }
     case "teams": {
       const { replyParts } = await import("./teams-messaging");

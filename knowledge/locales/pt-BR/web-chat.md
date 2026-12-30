@@ -16,6 +16,8 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 
 ## Como usar
 
+Escreva acima da barra de ferramentas. Se uma nova pergunta retirar o cartão de aprovação pendente, um aviso aparecerá antes do envio. Use os botões do cartão para aprovar ou recusar.
+
 Com a escolha de modelos liberada, selecione **Equilibrado** ou **Inteligente** na caixa de mensagem para a próxima mensagem, ou digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos. Clique em um comando ou use as setas e pressione Enter ou Tab. Esc fecha o menu. O comando reconhecido fica em destaque na digitação e na mensagem enviada.
 
 - Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.

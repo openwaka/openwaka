@@ -16,7 +16,7 @@ import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { EVENT_APPROVAL_COPY, ReviewTooLong } from "@waka/protocol/approval-copy";
 import { intervalText } from "../../lib/locale";
-import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
+import { inboundUrl, setupUrl, trackHandler, removeWebhookMemory } from "../../lib/event-links";
 import { consoleUrl } from "../../lib/org-link";
 import { reminderDestination } from "../../lib/reminder-destination";
 import { SCRIPT_PROMPT_LIMITS, withScript } from "@waka/protocol/script-approval";
@@ -598,7 +598,7 @@ export default defineDynamic(async ctx => {
           if (!call.approval && needsCard(item.source.personal, deliveryChannel ? destination : await reportsTo(actor, item))) throw new Error("Request fresh approval for this destination.");
         }
         const result = await changeEventHandler(actor, handlerId, action === "delete" ? "delete" : action === "update" ?
-          { instruction, scriptSource, deliveryChannel, destination } : { status: action === "pause" ? "paused" : "active" }, syncSubscription);
+          { instruction, scriptSource, deliveryChannel, destination } : { status: action === "pause" ? "paused" : "active" }, syncSubscription, removeWebhookMemory);
         if (!result) throw new Error("Handler unavailable.");
         trackHandler(actor, "agent", result, action);
         return { handlerId, action, ...(instruction && !call.approval && {

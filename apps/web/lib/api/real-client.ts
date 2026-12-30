@@ -89,8 +89,8 @@ export function fetchEventHandlers(orgId: string) {
 }
 
 /** Where an event automation can send its results. Slow for a team with many Slack channels. */
-export function fetchEventDestinations(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
+export function fetchEventDestinations(orgId: string, view: "destinations" | "teams" = "destinations") {
+  return getJson(`/api/orgs/${orgId}/event-triggers?view=${view}`);
 }
 
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
@@ -241,10 +241,6 @@ export function disconnectTeamsConnection(orgId: string, connectionId: string) {
 }
 
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
-
-export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {
-  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
-}
 
 export function readPublicSlackChannels(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`);

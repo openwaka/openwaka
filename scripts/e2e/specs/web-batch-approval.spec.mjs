@@ -74,6 +74,14 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
 
     const card = page.locator('[data-slot="chat-batch-approval"]');
     await card.waitFor({ timeout: 60_000 });
+    const warning = page.getByText("Sending a follow-up will withdraw the approval card above.");
+    for (const text of ["all", "none", "1,2", "3"]) {
+      await input.fill(text);
+      await warning.waitFor();
+    }
+    await t.screenshot(page, "batch-typed", { caption: "Use the checkboxes to answer a batch. Typed numbers start a follow-up." });
+    await input.fill("");
+    await warning.waitFor({ state: "hidden" });
     const rows = card.locator("label");
     t.assert.equal(await rows.count(), 5);
     for (const [i, { input: { to, subject, body } }] of emails.entries()) {

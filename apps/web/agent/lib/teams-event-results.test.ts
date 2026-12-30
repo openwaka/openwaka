@@ -356,7 +356,7 @@ test("an existing automation keeps its destination until someone moves it from T
   const { targetChatId, deliveryPlatform } = await saved();
   assert.equal(deliveryPlatform, "teams");
 
-  // The console shows this destination and keeps it, but only the Teams chat itself can choose it.
+  // An edit cannot replace an existing target with an unverified Teams address.
   const patch = (body: object) => triggerRequest(new Request("https://example.test/", { method: "PATCH", body: JSON.stringify(body) }),
     { params: Promise.resolve({ orgId: w.orgId, handlerId }) });
   assert.equal((await patch({ instruction: "Summarize the order." })).status, 200);
@@ -365,4 +365,33 @@ test("an existing automation keeps its destination until someone moves it from T
   const slack = w.makeContext("DCREATOR");
   assert.match(await approvalCard((await evaluate(slack)).manage_event_trigger,
     { handlerId, action: "update", deliveryChannel: "chat", deliveryPlatform: "teams" }, slack).denial(), /from that Teams chat/);
+});
+
+test("the web form can select only a verified existing Teams DM and binds that chat", async t => {
+  const w = await world(t);
+  setSessionResolverForTests(async () => w.userId);
+  t.after(() => setSessionResolverForTests());
+  const context = { params: Promise.resolve({ orgId: w.orgId }) };
+  const choices = async () => {
+    const result = await triggerRequest(new Request("https://example.test/?view=teams"), context);
+    assert.equal(result.status, 200);
+    return (await result.json() as { options: { personal: boolean; id: string }[] }).options.filter(item => item.personal);
+  };
+  const create = (target: string) => triggerRequest(new Request("https://example.test/", {
+    method: "POST", body: JSON.stringify({ name: "Webhook", title: "Status update", instruction: "Summarize the order.",
+      deliveryChannel: "chat", deliveryPlatform: "teams", deliveryTeamsTarget: target }),
+  }), context);
+  assert.deepEqual(await choices(), []);
+  const { item } = await w.create("personal");
+  const [dm] = await choices();
+  assert.ok(dm);
+  assert.equal((await create("a".repeat(64))).status, 400);
+  const result = await create(dm.id);
+  assert.ok(result.ok);
+  const { handlerId } = await result.json() as { handlerId: string };
+  const saved = (await eventTriggers(w.actor)).items.find(row => row.id === handlerId);
+  assert.equal(saved?.targetChatId, item.targetChatId);
+  assert.equal(saved?.deliveryPlatform, "teams");
+  w.state.mode = "down";
+  assert.equal((await create(dm.id)).status, 400);
 });

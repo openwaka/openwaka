@@ -3,6 +3,7 @@ import {
   S3BlobStore,
   readS3BlobConfig,
   readS3IntegrationEnv,
+  retryPrivateStorageCleanup,
   type BlobStore,
   type ObjectStore,
 } from "@waka/db";
@@ -84,4 +85,12 @@ export function workspaceBlobStore(env: NodeJS.ProcessEnv = process.env, orgId?:
 
 export function hasMemoryStorage() {
   return !!(readS3IntegrationEnv(process.env).WAKA_S3_BUCKET_NAME || (!process.env.VERCEL && process.env.WAKA_LOCAL_BLOB_DIR?.trim()));
+}
+
+/** Try the committed cleanup now or, from the maintenance tick, retry any pending cleanup. */
+export async function flushPrivateStorageCleanup(ids?: readonly string[], blobs?: BlobStore | null) {
+  if (blobs === null) return;
+  await retryPrivateStorageCleanup(() => (blobs ?? workspaceBlobStore()).objects(), { ids }).catch(() => {
+    console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "private_storage_queue" }));
+  });
 }

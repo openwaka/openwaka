@@ -7,10 +7,12 @@ import { eq } from "drizzle-orm";
 import { PATCH as toggle } from "../../app/api/orgs/[orgId]/proactive-routines/[kind]/route";
 import { GET as list } from "../../app/api/orgs/[orgId]/proactive-routines/route";
 import { GET as readTeam, PATCH as writeTeam } from "../../app/api/orgs/[orgId]/team/route";
+import { leaveOpenChannels, proactiveTeam } from "../../agent/lib/proactive-fixture";
 import { PROACTIVE_PROMPTS } from "../../agent/lib/proactive-prompts";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import type { RoutinesView } from "./proactive-routines";
+import type { OrgActor } from "./org-context";
+import { routinesPage, type RoutinesView } from "./proactive-routines";
 
 after(() => db.$client.end());
 
@@ -104,4 +106,19 @@ test("members read routines and team settings; only admins change them", async t
     assert.equal((await (await settings(member)).json()).nextStepSuggestions, true, String(value));
     assert.equal((await (await settings(admin, { nextStepSuggestions: false })).json()).nextStepSuggestions, false, String(value));
   }
+});
+
+test("the page says when the checks have no Slack channel to read, and not when Slack does not answer", async t => {
+  const { orgId, adminId, slack } = await proactiveTeam(t);
+  await db.update(tables.organization).set({ timeZone: "Europe/Berlin" }).where(eq(tables.organization.id, orgId));
+  const page = async () => (await routinesPage({ organizationId: orgId, userId: adminId, role: "admin" } as OrgActor, "en"))!.noSlackChannels;
+  assert.equal(await page(), false);
+  leaveOpenChannels(slack);
+  assert.equal(await page(), true, "private and shared channels do not count");
+  const [row] = await db.insert(tables.proactiveRoutineState).values({ organizationId: orgId, kind: "heartbeat", status: "paused", pauseReason: "manual" }).returning();
+  assert.equal(await page(), false, "nothing runs, so nothing is missing");
+  await db.delete(tables.proactiveRoutineState).where(eq(tables.proactiveRoutineState.id, row!.id));
+  slack.channels.clear();
+  t.mock.method(slack, "handle", async (...args: Parameters<typeof slack.handle>) => void args[1].writeHead(500).end());
+  assert.equal(await page(), false);
 });

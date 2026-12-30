@@ -10,6 +10,8 @@ A Waka pode trabalhar com as contas de anúncios da sua equipe pelo AIsa Ads: Me
 
 Por padrão, a Waka pede aprovação antes de mudanças que podem gerar gastos. Novas campanhas, conjuntos de anúncios e anúncios são criados pausados, então nada é veiculado nem cobrado até alguém ativá-los.
 
+Duas [habilidades](skills.md) nativas também trabalham, somente leitura, com contas conectadas da Meta ou do Google (ou planilhas enviadas): relatórios semanais ou mensais para clientes e briefings da próxima leva de criativos para o designer. Elas só recomendam ajustes; alterações reais continuam exigindo sua aprovação.
+
 Para ver as configurações das ferramentas de uma conta, abra-a em Integrações e escolha **Ferramentas**, ou peça à Waka. Um admin pode alterá-las ou restaurar os padrões ali, ou no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação de um admin no cartão. Automações só podem ler.
 
 ## Disponibilidade e pré-requisitos

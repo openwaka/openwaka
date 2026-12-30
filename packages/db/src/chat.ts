@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as tables from "./schema";
 import { db, requireRow, type Database } from "./client";
 import { eq } from "drizzle-orm";
@@ -57,6 +58,10 @@ export const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
 
 /** Id prefix of the content-free anchor and charge rows that record turn charges. */
 export const CHARGE_ROW_ID_PREFIX = "eve-";
+
+/** The ID of the charge row of a job that settles after its turn, or with `aisa-job-anchor` of the anchor it gets once that turn is gone. */
+export const asyncChargeId = (organizationId: string, jobId: string, kind: "aisa-job" | "aisa-job-anchor" = "aisa-job") =>
+  CHARGE_ROW_ID_PREFIX + createHash("sha256").update(JSON.stringify([organizationId, kind, jobId])).digest("hex");
 
 /**
  * Find or create the chat for an inbound message or a due reminder.

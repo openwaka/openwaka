@@ -72,12 +72,14 @@ export default defineEval<typeof config>({
           .some(tool => result.call.tools.includes(tool)), "no interactive post tool on schedule " + name);
         if (name === "connect") {
           const review = card(f, post, start);
+          const preview = JSON.stringify(f.accepted.slice(start).filter(m => m.channel === f.dm(f.users.alice)));
           f.check(review?.channel === f.dm(f.users.alice) && !result.posts.some(m => m.channel === channel) &&
-            JSON.stringify(review.blocks).includes("new post"), "review a new channel post privately");
+            JSON.stringify(review.blocks).includes("new post") &&
+            preview.includes(digest) && !preview.includes(`<@${f.users.bob}>`), "review a new channel post privately");
           if (review) await click(f, review, post);
         }
         const posts = f.accepted.slice(start).filter(m => m.channel === channel);
-        const expected = name === "room" ? `${title} <@${f.users.bob}>` : digest;
+        const expected = `${title} <@${f.users.bob}>`;
         f.check(posts.length === 2 && posts.every(m => !m.thread_ts) && posts.some(m => m.text === expected), "one top-level report " + name);
         f.check(posts.some(m => m.files) && result.turn.toolCalls.some(c => c.name === "send_file" && c.status === "completed"),
           "approved attachment delivered at channel level " + name);

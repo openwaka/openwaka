@@ -8,6 +8,8 @@ summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und pers
 
 In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Lassen Sie Waka aus einem Kanal-Thread jemanden per DM etwas fragen, speichert Waka die Frage, beide Namen und den Ort des Threads bis zu 30 Tage oder bis zur Antwort. Über das Senden der Antwort entscheidet die gefragte Person.
 
+Auch ohne Erwähnung kann Waka pro Slack-Kanal, dem sie beigetreten ist, bis zu 20 Hauptbeiträge speichern. In öffentlichen internen Kanälen kommen bis zu 20 Antworten pro Kanal hinzu, höchstens 3 pro Thread, auch in älteren Threads. Diese Kopien sind verschlüsselt und werden nach 24 Stunden gelöscht.
+
 Privat, auch gegenüber Admins:
 
 - Ihre optionale Abteilung pro Team, lesbar im Profil oder im Einzelchat. Nicht festgelegt leert das Feld. Austritt, Entfernung sowie Konto- oder Teamlöschung löschen die Angabe ebenfalls. Die Nutzungsanalyse zählt Speichern und Leeren, nie die gewählte Abteilung.
@@ -39,7 +41,7 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 - Austritt im Profil oder Entfernung durch Admins unter Mitglieder löst diese drei Verknüpfungen fürs Team.
 - Als Admin unter Team Team löschen wählen, Namen eingeben und bestätigen. Slack wird deinstalliert. Ausschließlich diesem Team zugehörige reine Slack-Konten entfallen.
 - Im Profil Konto löschen wählen, Folgen prüfen und bestätigen. Verbleibende Teams löschen private Chats, Dateien, Erinnerungen, Automatisierungen, Verbindungen, offene Slack-Prüfungen und unveränderte Doc-Entwürfe. Geteilte Docs, Skills und Gruppenchats bleiben anonym. Teams ohne weiteres Konsolenmitglied werden gelöscht.
-- Löschung sofort und endgültig. Prüfung mit sechsstelligem E-Mail-Code (außer reinen WhatsApp-Konten), ohne Mail per hinterlegtem Passwort oder Anmeldung in den letzten 15 Minuten (bei Konten zusätzlich DELETE eingeben).
+- Das Konto oder Team wird sofort und endgültig gelöscht. Wenn sich Dateien oder Erinnerungen nicht sofort löschen lassen, versucht Waka es im Hintergrund erneut. Prüfung mit sechsstelligem E-Mail-Code (außer reinen WhatsApp-Konten), ohne Mail per hinterlegtem Passwort oder Anmeldung in den letzten 15 Minuten (bei Konten zusätzlich DELETE eingeben).
 
 ## Grenzen
 

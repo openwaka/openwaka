@@ -207,11 +207,9 @@ test("scheduledSessionAddress maps personal tasks to the conversation address an
     JSON.stringify([telegramUserId, "occ-tg-o"]),
   );
 
-  const connection = { id: installationId, allowTeamAccountsInChannels: true };
+  const connection = { id: installationId };
   const personal = memberAuth("waka-slack", { orgId, userId, memberId }, { scheduledOccurrenceId: "occ-sl-p" });
   assert.equal(scheduledSessionAddress("slack", slackThread, personal, connection), JSON.stringify([slackThread, "team", installationId]));
-  assert.equal(scheduledSessionAddress("slack", slackThread, personal, { ...connection, allowTeamAccountsInChannels: false }),
-    JSON.stringify([slackThread, memberId]));
   const dm = "D123:" + slackThreadTs;
   assert.equal(scheduledSessionAddress("slack", dm, personal, connection), JSON.stringify([dm, memberId]));
   assert.equal(scheduledSessionAddress("slack", slackThread, { ...personal, attributes: {
@@ -971,7 +969,7 @@ test("a legacy personal task in an internal Slack channel is refused before disp
 });
 
 test("a Slack room's recent run outcomes follow the audience recorded by each run; a room that became shared starts empty", async t => {
-  t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: "/tmp/scheduled-test-memory" });
+  t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: "/tmp/scheduled-test-memory", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "off" });
   let shared = false;
   let audienceLookups = 0;
   const email = `${userId}@example.test`;

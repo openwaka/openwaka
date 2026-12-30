@@ -1,4 +1,4 @@
-import { collectScopedMemoryKeys, db, deleteJobConversations, deleteObjectKeys, isJobId, jobOfThread, memberPhotoUrl, transaction, webThreadId } from "@waka/db";
+import { collectScopedMemoryKeys, db, deleteJobConversations, isJobId, jobOfThread, memberPhotoUrl, queuePrivateStorageCleanup, transaction, webThreadId, type Database } from "@waka/db";
 import { canManageReminder, isOwnedBy, visibleReminderWhere } from "@waka/db/reminder-management";
 import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
 import type { Job, JobDetail, JobList } from "@waka/protocol/api";
@@ -6,10 +6,10 @@ import type { Job, JobDetail, JobList } from "@waka/protocol/api";
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { reasonParts } from "../channel-view";
-import { conversationPath, conversationState, mayStillWork, readJob, readJobs, readNews, readReplies, type JobRecord } from "../jobs";
+import { conversationPath, conversationState, historyStart, mayStillWork, readJob, readJobs, readNews, readReplies, type JobRecord } from "../jobs";
 import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
 import { clearWaitingApprovals } from "../waiting-approvals";
-import { workspaceBlobStore } from "./blob-runtime";
+import { flushPrivateStorageCleanup } from "./blob-runtime";
 import type { OrgActor } from "./org-context";
 import { cancelReminderForOrg, loadReminderRuns, toReminderView, withRelations, type ReminderRunView } from "./reminders-api";
 
@@ -169,12 +169,16 @@ export async function getJob(actor: OrgActor, jobId: string): Promise<JobDetail 
   const job = await findJob(actor, jobId);
   if (!job) return null;
   const { memberId, task } = job;
-  const tasks = task ? [task] : [];
-  const [runs, names, words] = await Promise.all([loadReminderRuns(tasks, RUNS_READ, [], actor.userId), roomNames(actor, memberId, tasks), readWords(memberId, [job])]);
+  const tasks = task ? [task] : [], threadId = webThreadId(memberId, jobId);
+  const [runs, names, words, since] = await Promise.all([
+    loadReminderRuns(tasks, RUNS_READ, [], actor.userId), roomNames(actor, memberId, tasks), readWords(memberId, [job]), historyStart(threadId),
+  ]);
+  // A run ends after its reply is in the conversation, so one that ended before the oldest message there is not in it any more.
+  const inHistory = (run: ReminderRunView) => runs.threads.get(run.id) === threadId && since !== null && endOf(run) >= since;
   const last = runElsewhere(memberId, job, runs);
   const state = task && last && runState(actor, task, last);
   const shown = (runs.runs.get(task?.id ?? "") ?? []).filter((run) => run === last && (state === "failed" || state === "asks") ||
-    (run.messages.length || run.files.length) && runs.threads.get(run.id) !== webThreadId(memberId, jobId));
+    (run.messages.length || run.files.length) && !inHistory(run));
   return {
     ...toJob(actor, job, last, names, words),
     results: shown.slice(0, RESULTS_SHOWN).reverse().map((run) => ({
@@ -196,16 +200,15 @@ export async function jobTask(actor: OrgActor, jobId: string) {
   return { task, here: task.chat?.channelId === webThreadId(memberId, jobId), result: runs.get(task.id)?.find(({ messages }) => messages.length) ?? null };
 }
 
-/** What tasks remember is stored under the chat they deliver to, so nothing could find it once that conversation is gone. */
-async function forgetTasksOf(organizationId: string, threadId: string) {
-  const tasks = await db.query.reminder.findMany({
-    where: { organizationId, chat: { platform: "web", channelId: threadId } }, columns: { id: true, chatId: true },
+/** Task memory belongs to the old chat, so read its keys before moving the tasks to the main chat. */
+async function jobTaskMemoryKeys(tx: Database, organizationId: string, memberId: string, threadId: string) {
+  const tasks = await tx.query.reminder.findMany({
+    where: { organizationId, chat: { organizationId, platform: "web", threadRootId: memberId, channelId: threadId } },
+    columns: { id: true, chatId: true },
     with: { chat: { columns: { id: true, platform: true, channelId: true } } },
   });
-  if (!tasks.length) return;
   const chats = tasks.flatMap(({ chat }) => chat ?? []);
-  await deleteObjectKeys(workspaceBlobStore().objects(),
-    collectScopedMemoryKeys({ orgId: organizationId, memberIds: [], slackTeamIds: [], slackChannelIds: [], reminders: tasks, chats }));
+  return collectScopedMemoryKeys({ orgId: organizationId, memberIds: [], slackTeamIds: [], slackChannelIds: [], reminders: tasks, chats });
 }
 
 /**
@@ -221,8 +224,12 @@ export async function deleteJob(actor: OrgActor, jobId: string): Promise<{ ok: t
   // First, so that no run starts in the conversation while it is deleted.
   for (const task of managed) if (UNFINISHED.includes(task.status)) await cancelReminderForOrg(actor, task.id);
   const threadId = webThreadId(memberId, jobId);
-  await forgetTasksOf(actor.organizationId, threadId).catch(() => console.warn("Could not delete the memory of a job's tasks"));
-  await transaction((tx) => deleteJobConversations(tx, actor.organizationId, memberId, jobId));
+  const cleanupIds = await transaction(async (tx) => {
+    const memoryKeys = await jobTaskMemoryKeys(tx, actor.organizationId, memberId, threadId);
+    await deleteJobConversations(tx, actor.organizationId, memberId, jobId);
+    return queuePrivateStorageCleanup(tx, { memoryKeys });
+  });
+  await flushPrivateStorageCleanup(cleanupIds);
   const owner = { orgId: actor.organizationId, userId: actor.userId }, url = conversationPath(threadId);
   await clearWaitingApprovals({ ...owner, url });
   for (const request of (await listStoppedRequests(owner)).own) if (request.url === url) await removeStoppedRequest(request.key);

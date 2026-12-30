@@ -5,10 +5,17 @@ import Link from "next/link";
 import { Lock } from "lucide-react";
 import { cn } from "cn";
 
+import { useAppearance } from "@/components/appearance";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLocale } from "@/lib/i18n";
 
-/** What every block of the narrow sidebar shares: 76px wide, with the focus ring outside it. */
+/** The width of the sidebar on a wide screen: 88px with names under the icons, 64px with icons only. */
+export function useRail() {
+  const iconsOnly = useAppearance().appearance.sidebar === "icons";
+  return { iconsOnly, width: iconsOnly ? "4rem" : "5.5rem" };
+}
+
+/** What every block of the narrow sidebar shares: as wide as the sidebar allows, with the focus ring outside it. */
 export const RAIL_BLOCK =
   "flex w-full flex-col items-center rounded-md text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
@@ -17,7 +24,8 @@ export const RAIL_INSET = "-mr-px px-1.5";
 
 /**
  * One item of the narrow sidebar: an icon over its name. `short` is a shorter name for a word that does not fit; the full
- * one is then in the tooltip and read aloud. `children` is the count at the corner of the icon.
+ * one is then in the tooltip and read aloud, as it is for every item when the member chose icons only. `children` is the
+ * count at the corner of the icon.
  */
 export function RailLink({ icon: Icon, name, short = name, strong = false, locked = false, isActive, children, ...props }: Omit<React.ComponentProps<typeof Link>, "className"> & {
   icon: React.ComponentType<{ className?: string }>;
@@ -29,6 +37,7 @@ export function RailLink({ icon: Icon, name, short = name, strong = false, locke
   isActive: boolean;
 }) {
   const { t } = useLocale();
+  const { iconsOnly } = useRail();
   const prominent = strong && !locked;
   const ref = React.useRef<HTMLAnchorElement>(null);
   // On a short screen the navigation scrolls, and the open page may be further down.
@@ -42,18 +51,19 @@ export function RailLink({ icon: Icon, name, short = name, strong = false, locke
       aria-current={isActive ? "page" : undefined}
       className={cn(
         RAIL_BLOCK,
-        "relative min-h-12.5 gap-1 pt-2 pb-1 text-center hover:bg-accent hover:text-foreground",
+        "relative gap-1 text-center hover:bg-accent hover:text-foreground",
+        iconsOnly ? "h-10 justify-center" : "min-h-12.5 pt-2 pb-1",
         prominent ? "font-medium text-sidebar-strong" : "text-muted-foreground",
         isActive && "bg-sidebar-selected font-semibold text-sidebar-selected-foreground hover:bg-sidebar-selected-hover hover:text-sidebar-selected-foreground",
       )}
     >
       <Icon className={cn("size-[18px] shrink-0", isActive ? "stroke-[2.1]" : prominent ? "stroke-[1.9]" : "stroke-[1.7]", locked && !isActive && "text-subtle-foreground")} />
-      {short === name ? <span>{name}</span> : <><span aria-hidden>{short}</span><span className="sr-only">{name}</span></>}
+      {iconsOnly ? <span className="sr-only">{name}</span> : short === name ? <span>{name}</span> : <><span aria-hidden>{short}</span><span className="sr-only">{name}</span></>}
       {children}
       {locked ? <Lock role="img" aria-label={t("navLocked")} className="absolute top-0 left-[calc(50%+7px)] size-3 text-muted-foreground" /> : null}
     </Link>
   );
-  if (short === name) return link;
+  if (short === name && !iconsOnly) return link;
   return (
     <Tooltip>
       <TooltipTrigger render={link} />

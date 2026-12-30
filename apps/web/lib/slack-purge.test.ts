@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test, type TestContext } from "node:test";
-import { CHARGE_ROW_ID_PREFIX, db, ensureChat, eveMemoryObjectKey, requireRow, sealChannelSecret, setConnectionToolPolicy, SLACK_PURGE_PREFIX, tables, UNATTRIBUTED_CHARGE_CHANNEL } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, db, ensureChat, eveMemoryObjectKey, GOAL_PLAN_PREFIX, GOAL_START_PREFIX, requireRow, sealChannelSecret, setConnectionToolPolicy, SLACK_PURGE_PREFIX, tables, UNATTRIBUTED_CHARGE_CHANNEL } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
@@ -220,6 +220,15 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
     organizationId: orgId, chatId: seeded.consoleChat.id, createdByUserId: admin, title: "Goal", instruction: "Done when booked", status,
     kind: "once" as const, localStart: new Date("2030-01-01T10:00:00Z"), timeZone: "UTC", visibility: "org" as const, contextMode: "conversation" as const, capMicros: BigInt(1000),
   }))).returning();
+  // A goal in web chat keeps its records.
+  const webGoal = requireRow((await db.insert(tables.reminder).values({
+    organizationId: orgId, chatId: web.id, createdByUserId: admin, title: "Web goal", instruction: "Done when booked", kind: "once", localStart: new Date("2030-01-01T10:00:00Z"),
+    timeZone: "UTC", visibility: "org", contextMode: "conversation", capMicros: BigInt(1000),
+  }).returning())[0]).id;
+  await db.insert(tables.chatStateCache).values([...goals.map(goal => goal.id), webGoal].flatMap(cacheKey => [
+    { keyPrefix: GOAL_PLAN_PREFIX, cacheKey, value: '["Call the customer"]' }, { keyPrefix: GOAL_START_PREFIX, cacheKey, value: '{"turns":[],"earlier":[]}' },
+  ]));
+  const goalRecords = (id: string) => db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, id));
   const { id: account } = requireRow((await db.insert(tables.connection).values({ organizationId: orgId, provider: "gmail", status: "active", connectedAccountId: "grant", remoteUserId: orgId }).returning())[0]);
   const consents = (reminderId: string) => db.$count(tables.reminderToolConsent, eq(tables.reminderToolConsent.reminderId, reminderId));
   const webTask = requireRow((await db.insert(tables.reminder).values({
@@ -256,6 +265,7 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   const [revocation] = await db.delete(tables.connectorRevocation).where(eq(tables.connectorRevocation.connectedAccountId, "account-" + seeded.userId)).returning();
   assert.ok(revocation, "the provider is told to revoke the member's personal connection");
   for (const { id } of [seeded.personal, requireRow(memoryTask), ...goals]) assert.equal(await row("reminder", id), undefined);
+  assert.deepEqual(await Promise.all([...goals.map(goal => goal.id), webGoal].map(goalRecords)), [0, 0, 2], "the approved plan and the start of each goal in Slack");
   const shared = await row("reminder", seeded.shared.id);
   assert.deepEqual([shared?.status, shared?.chatId, shared?.nextRunAt], ["cancelled", null, null]);
   assert.deepEqual([await consents(seeded.shared.id), await consents(webTask)], [0, 1], "a cancelled task keeps no approved actions");

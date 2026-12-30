@@ -81,6 +81,13 @@ describe("resolvePostAuthDestination", () => {
     });
   });
 
+  it("creates no team on the way back to the Waka app", () => {
+    const next = "/native-sign-in?challenge=c&state=s";
+    for (const allowCreateTeam of [true, false]) {
+      assert.deepEqual(resolvePostAuthDestination({ next, organizations: [], allowCreateTeam }), { path: next, activateOrganizationId: null, createTeam: false });
+    }
+  });
+
   it("keeps the team that sign-in already opened", () => {
     const resolve = (activeOrganizationId: string | null, next: string | null = null) =>
       resolvePostAuthDestination({ next, organizations: two, activeOrganizationId }).path;

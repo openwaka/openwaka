@@ -159,7 +159,7 @@ test("skills gallery: the category tabs are the same four playbook categories", 
   await page.getByRole("heading", { name: "技能与实战场景" }).waitFor({ timeout: 60_000 });
   await page.getByRole("heading", { name: "达人发现与建联" }).waitFor();
   const tabs = page.getByRole("navigation", { name: "技能" }).getByRole("button");
-  t.assert.deepEqual(await tabs.allTextContents(), ["全部12", "找客户3", "SEO 与 AI 搜索3", "广告与社媒5", "电商1"]);
+  t.assert.deepEqual(await tabs.allTextContents(), ["全部14", "找客户3", "SEO 与 AI 搜索3", "广告与社媒7", "电商1"]);
   await t.screenshot(page, "skills-tabs-all-zh", { caption: "/skills · 中文：分类标签改成和官网一样的四类（找客户、SEO 与 AI 搜索、广告与社媒、电商）", fullPage: false });
   await tabs.filter({ hasText: "广告与社媒" }).click();
   await page.getByRole("heading", { name: "竞品广告库拆解" }).waitFor();

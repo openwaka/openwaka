@@ -80,15 +80,37 @@ test("a typed yes runs the action on the card, a change asks again and a questio
       await input.press("Enter");
     };
 
+    const warning = page.getByText("Sending a follow-up will withdraw the approval card above.");
+    await input.fill("A regular question");
+    t.assert.equal(await warning.count(), 0);
     await send("每30分钟提醒我休息");
     const deny = cards("休息提醒").getByRole("button", { name: "拒绝", exact: true });
     await deny.waitFor({ timeout: 60_000 });
     t.assert.match(await cards("休息提醒").innerText(), /发送位置：Waka 网页私聊/);
+    for (const choice of ["批准", "deny", "1.", "01", ""]) {
+      await input.fill(choice);
+      t.assert.equal(await warning.count(), 0);
+    }
+    await page.locator("input[type=file]").setInputFiles({
+      name: "details.txt", mimeType: "text/plain", buffer: Buffer.from("details"),
+    });
+    await warning.waitFor();
+    await input.fill("批准");
+    t.assert.equal(await warning.count(), 1);
+    await t.screenshot(page, "approval-file", { caption: "An attachment makes this a follow-up even with an exact answer." });
+    await page.getByRole("button", { name: "Remove details.txt" }).click();
+    await warning.waitFor({ state: "hidden" });
+    await input.fill("这个提醒发给谁？");
+    await warning.waitFor();
+    await t.screenshot(page, "approval-warning", { caption: "A follow-up would withdraw the open card. Typing alone leaves it active." });
+    await input.fill("");
     await deny.click();
     await replies.filter({ hasText: "没有安排休息提醒。" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await saved(), []);
     t.assert.deepEqual(await t.query('SELECT o.id FROM reminder_occurrence o JOIN reminder r ON r.id = o."reminderId" WHERE r."organizationId" = $1', [team.id]), []);
 
+    await input.fill("A new request");
+    t.assert.equal(await warning.count(), 0);
     await send("每30分钟提醒我喝水");
     await cards("喝水提醒").getByRole("button", { name: "批准", exact: true }).waitFor({ timeout: 60_000 });
     await t.screenshot(page, "card", { caption: "Waka 要新建定时任务，先出一张确认卡。" });
@@ -121,6 +143,16 @@ test("a typed yes runs the action on the card, a change asks again and a questio
       return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
     }), { timeout: 2_000, message: "replacement approval is reachable without reloading" });
     await t.screenshot(page, "live-renewal", { caption: "查阅手册并回答后，无需刷新，旧卡显示未执行，新卡可批准或拒绝。" });
+    const transcript = page.getByRole("log").locator(":scope > div").first();
+    await transcript.hover();
+    await page.mouse.wheel(0, -3000);
+    await waitFor(() => transcript.evaluate(el => el.scrollTop === 0), { message: "scrolled back to first message" });
+    await page.getByRole("button", { name: "Scroll to latest message" }).waitFor();
+    await input.fill("One more question");
+    await warning.waitFor();
+    await input.fill("");
+    await warning.waitFor({ state: "hidden" });
+    t.assert.equal(await transcript.evaluate(el => el.scrollTop), 0, "reading older messages keeps the scroll position");
     await page.reload();
     await changed.waitFor({ timeout: 60_000 });
     const history = await replies.allInnerTexts();

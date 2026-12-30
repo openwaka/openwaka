@@ -20,7 +20,7 @@ Heartbeat und „Wiederkehrende Arbeit erkennen“ gibt es in [Slack](channel-sl
 
 Heartbeat und „Wiederkehrende Arbeit erkennen“ heißen zusammen Systemroutinen. Heartbeat ist in jedem Team mit Slack oder Teams an, bis ein Admin die Routine pausiert. „Wiederkehrende Arbeit erkennen“ ist aus, bis ein Admin sie einschaltet. Alle im Team können sie sehen. Nur Admins können sie einschalten, pausieren, fortsetzen oder die Vertretung einschalten.
 
-Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Slack-Kanäle, denen Waka beigetreten ist. In Teams bleibt jede Prüfung in einem einzigen Teams-Team: Sie liest dessen Standardkanäle und schreibt nur dort oder an dessen Mitglieder. Die nächste geht in ein anderes Team, in dem jemand geschrieben hat. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde.
+Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen internen Slack-Kanäle, denen Waka beigetreten ist. In Teams bleibt jede Prüfung in einem einzigen Teams-Team: Sie liest dessen Standardkanäle und schreibt nur dort oder an dessen Mitglieder. Die nächste geht in ein anderes Team, in dem jemand geschrieben hat. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde. Wenn Slack den Abruf begrenzt, können Prüfungen [gespeicherte Nachrichten](data-and-privacy.md) nutzen, auch neue Antworten in älteren Threads. Frühere Nachrichten können fehlen.
 
 ## Verwendung
 
@@ -35,7 +35,7 @@ Wann geprüft wird, in der Zeitzone des Teams oder, wenn keine festgelegt ist, i
 
 - Heartbeat prüft montags bis freitags gegen 9:00 und 15:00 Uhr. Hat seit der letzten Prüfung niemand geschrieben, fällt die nächste aus.
 - „Wiederkehrende Arbeit erkennen“ läuft zum ersten Mal innerhalb von etwa zwei Werktagen nach dem Einschalten. Nach jedem Angebot wartet Waka länger: 5, 10, dann 20 Werktage.
-- Bei beiden Routinen entfällt die Prüfung, wenn sie mehr als eine Stunde zu spät kommt.
+- Prüfungen mit über einer Stunde Verspätung entfallen. Ohne öffentlichen Kanal entfallen sie ebenfalls, außer bei Heartbeat mit einer Team-Automatisierung. Entfallene Prüfungen verbrauchen kein Guthaben.
 
 Wenn es im Team ruhig wird:
 
@@ -54,7 +54,7 @@ Wenn es im Team ruhig wird:
 
 ## Häufige Irrtümer
 
-- „Waka ist still, also ist etwas kaputt.“ Stille ist das normale Ergebnis. Unter „Systemroutinen“ sehen Sie die nächste Prüfung.
+- „Waka ist still, also ist etwas kaputt.“ Stille ist das normale Ergebnis. Unter „Systemroutinen“ sehen Sie die nächste Prüfung. Steht dort, dass Waka in keinem öffentlichen Slack-Kanal ist, kann ein Admin „Zu Channels hinzufügen“ wählen.
 - „Systemroutinen sind meine Automatisierungen.“ Nein. Uhrzeit und Anweisungen lassen sich nicht ändern. Für einen festen Bericht erstellen Sie eine [Automatisierung](scheduled-tasks.md).
 - „Waka kann etwas freigeben, während eine Führungskraft fehlt.“ Nein. Waka gibt nur wieder, was das Team festgehalten hat.
 - „Pausierte Routinen schalten auch die Vertretung aus.“ Nein. Die Vertretung hat einen eigenen Schalter unter „Mitglieder“.

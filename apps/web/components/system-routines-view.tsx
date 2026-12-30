@@ -9,7 +9,7 @@ import { PageLoadError } from "@/components/page-header";
 import { MetaDot, useReminderCopy } from "@/components/reminder-parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { RoutinesView, RoutineView } from "@/lib/api/proactive-routines";
+import type { RoutinesPage, RoutineView } from "@/lib/api/proactive-routines";
 import type { TranslationKey } from "@/lib/i18n";
 
 const PAUSE_REASONS: Record<NonNullable<RoutineView["pauseReason"]>, TranslationKey> = {
@@ -22,7 +22,7 @@ const PAUSE_REASONS: Record<NonNullable<RoutineView["pauseReason"]>, Translation
 /** The two checks Waka runs on its own. Admins pause and resume them. There is nothing to edit or delete. */
 export function SystemRoutinesView({ orgId }: { orgId: string }) {
   const { t, locale, formatAt } = useReminderCopy();
-  const [view, setView] = useState<RoutinesView | "error" | null>(null);
+  const [view, setView] = useState<RoutinesPage | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const root = `/api/orgs/${encodeURIComponent(orgId)}/proactive-routines`;
@@ -32,7 +32,7 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
     const controller = new AbortController();
     fetch(root, { signal: controller.signal, cache: "no-store" }).then(async response => {
       if (!response.ok) throw new Error();
-      const next = await response.json() as RoutinesView;
+      const next = await response.json() as RoutinesPage;
       if (!controller.signal.aborted) setView(next);
     }).catch(() => { if (!controller.signal.aborted) setView("error"); });
     return () => controller.abort();
@@ -46,7 +46,7 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }),
       });
       if (!response.ok) throw new Error();
-      setView(await response.json() as RoutinesView);
+      setView(await response.json() as RoutinesPage);
       toast.success(t(action === "pause" ? "routinePaused" : pauseReason === "not_enabled" ? "routineTurnedOn" : "routineResumed"));
     } catch {
       toast.error(t("errorGeneric"));
@@ -81,6 +81,12 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
                   ) : null}
                 {last ? <><MetaDot />{last}</> : null}
               </p>
+              {view.noSlackChannels && item.nextEligibleAt ? (
+                <p className="text-[13px] text-muted-foreground">
+                  {t("routineNoChannels")}
+                  {view.canManage ? <>{" "}<Link href="/channels/slack" className="font-medium text-foreground hover:underline">{t("slackJoinOpen")}</Link></> : null}
+                </p>
+              ) : null}
             </div>
             {view.canManage ? (
               <Button variant="outline" size="sm" className="self-start sm:self-center" disabled={busy} onClick={() => void toggle(item)}

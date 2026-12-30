@@ -29,7 +29,7 @@ You can publish sites wherever you can publish Docs. The data must come from a c
 
 ## How to use it
 
-- “Make a site with the latest orders from our shop.” “Build a dashboard with live data from our CRM.” Waka reads the account once and shows a card with the account, what it reads, the fields and who can open the page. Nothing is published until you approve.
+- “Make a site with the latest orders from our shop.” “Build a dashboard with live data from our CRM.” Waka reads the account once and shows a card with the account, what it reads, the fields and who can open the page. Nothing is published until you approve. For spreadsheets, use one range with data in rows. In the first row, give each column you display or use to identify clients a unique, nonempty text heading without periods.
 - “Update the data every 30 minutes.” The default is every hour. You can choose from 5 minutes to a day.
 - “Make the chart bigger” changes only the page. “Add the customer's city” changes what people see, so Waka asks again.
 - Find your site on the Docs page, where it is marked **Site**. The line under its title says when the data was last updated.

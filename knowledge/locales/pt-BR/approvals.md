@@ -69,7 +69,7 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 - Sem aprovação, a automação pessoal por horário pode se cancelar ou, se avulsa, se adiar até 3 vezes em 7 dias sem orçamento AIsa próprio.
 - Sem mensagens brutas codificadas, cabeçalhos ou credenciais. Informe destinatários e texto. Se faltar texto, use **Ver tudo** no Slack ou peça a íntegra.
 - Em chats privados do WhatsApp, iMessage, Telegram e Teams, detalhes de apps conectados que não cabem no cartão, como muitos destinatários, chegam antes dele em até seis mensagens numeradas. Responda depois do cartão. Listas maiores vão para o chat na web. Um texto de mensagem longo só aparece encurtado.
-- Para 2–20 itens por conta, selecione na web, Slack ou Teams, toque nos números no Telegram ou envie números, ALL ou NONE no WhatsApp, iMessage ou e-mail. A Waka relata falhas e itens pulados. Acesso vencido interrompe a execução. Mudanças exigem nova aprovação.
+- Para 2–20 itens por conta, selecione na web, no Slack ou no piloto do Teams, toque nos números no Telegram ou envie números, ALL ou NONE no WhatsApp, iMessage ou e-mail. A Waka relata falhas e itens pulados. Acesso vencido interrompe a execução. Mudanças exigem nova aprovação.
 - Por repositório GitHub, confira caminhos, branch, mensagem, substituições e exclusões. Conteúdo oculto. Um commit por arquivo escolhido.
 - Aprovar não dá novos acessos.
 - [Verificações e respostas de cobertura](proactive-updates.md) dispensam aprovação.

@@ -989,6 +989,7 @@
   "systemRoutines": "Systemroutinen",
   "routineNextCheck": "Nächste Prüfung {time}",
   "routineNeedsChat": "Zum Starten Slack oder Teams verbinden",
+  "routineNoChannels": "Waka ist noch in keinem öffentlichen Slack-Kanal Ihres Teams und sieht nicht, was dort geschrieben wird.",
   "routinePausedManual": "Von einem Admin pausiert",
   "routineNotEnabled": "Ein Admin kann sie einschalten.",
   "routineOff": "Aus",

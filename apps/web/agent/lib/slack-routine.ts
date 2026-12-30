@@ -1,5 +1,5 @@
 import { slackMessagesStopped } from "../../lib/api/slack-invitations";
-import { joinedSlackChannels } from "../../lib/slack-joined-channels";
+import { joinedSlackChannels, openSlackChannels } from "../../lib/slack-joined-channels";
 import type { RoutineTeam } from "../../lib/proactive-updates";
 import { historyLimits, readHistory } from "./slack-channel-history";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
@@ -26,8 +26,8 @@ export function slackReader({ connection, currentChannelId, triggerTs, savedFirs
   const { appId, botToken, botUserId, slackTeamId } = connection;
   return {
     async list() {
-      const joined = await joinedSlackChannels(botToken, AbortSignal.timeout(SLACK_VERIFICATION_MS), true);
-      return joined.filter(channel => !channel.isPrivate && !channel.isExternal).map(({ id, name }) => ({ id, name }));
+      const channels = await openSlackChannels(botToken, AbortSignal.timeout(SLACK_VERIFICATION_MS));
+      return channels.map(({ id, name }) => ({ id, name }));
     },
     async find(requested) {
       const channel = requested.replace(/^<#([CG][A-Z0-9]+)(?:\|[^>]*)?>$/, "$1");

@@ -41,6 +41,11 @@ export function scriptedModel() {
   return { steps, prompts, reply };
 }
 
+/** Takes Waka out of every channel the routines may read. It stays in the private and external ones. */
+export function leaveOpenChannels(slack: SlackApi) {
+  for (const [id, room] of slack.channels) if (!room.is_private && !room.is_ext_shared) slack.channels.set(id, { ...room, is_member: false });
+}
+
 /** A team with Slack behind a local fake, and a model that plays back scripted steps. */
 export async function proactiveTeam(t: TestContext) {
   const orgId = await makeTestOrg(), adminId = await makeTestUser();

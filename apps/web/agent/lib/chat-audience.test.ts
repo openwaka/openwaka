@@ -1128,3 +1128,29 @@ test("a second teammate in a shared Slack channel thread gets the org workspace 
   };
   await assert.rejects(workspaceDirectory({ ...ctx, session: { ...base.session, auth: dmAuth } }), /identity changed/);
 });
+
+for (const source of ["managed", "team"] as const) {
+  test(`${source} skills still load without account hints when the account lookup fails`, async t => {
+    const { orgId, directory, makeContext } = await slackWorkspace(t);
+    const objects = new LocalDirBlobStore(directory).objects();
+    await objects.put(orgId + "/team/skills/report/SKILL.md", Buffer.from(
+      "---\nname: report\ndescription: Team report\nmetadata:\n  waka-connectors: gmail\n---\nPrepare the report."));
+    const manifest = Buffer.from(managedBundle.docx.files["SKILL.md"], "base64").toString();
+    const dependent = manifest.replace(/^---\n/, "---\nmetadata:\n  waka-connectors: gmail\n");
+    t.mock.property(managedBundle.docx.files, "SKILL.md", Buffer.from(dependent).toString("base64"));
+    const load = async () => {
+      const ctx = makeContext("CPUBLIC") as unknown as DynamicContext;
+      return source === "managed" ? (await dynamicEvaluate(managedSkills)(ctx)).docx.content
+        : (await dynamicEvaluate(teamSkills)(ctx)).report.content;
+    };
+    const normal = await load();
+    assert.match(normal, /needs gmail/);
+    const warnings: string[] = [];
+    t.mock.method(console, "warn", (...args: unknown[]) => warnings.push(args.join(" ")));
+    const lookup = t.mock.method(db.query.connection, "findMany", async () => { throw new Error("private details"); });
+    const content = await load();
+    assert.equal(content, normal.split("\n\nThis skill needs gmail.")[0]);
+    assert.equal(lookup.mock.callCount(), 1);
+    assert.deepEqual(warnings, ["Could not read connected accounts for skill guidance"]);
+  });
+}

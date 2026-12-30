@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { MemoryBlobStore } from "@waka/db/testing";
 
 import { slackSkillText } from "../../lib/skill-showcase";
-import { applySkillCommand, availableSkillNames, hasSkillCommandInstruction, webSkillCommands } from "./skill-command";
+import { applySkillCommand, availableSkillNames, hasSkillCommandInstruction, slackSkillNames, webSkillCommands } from "./skill-command";
 
 const list = async () => ["report"];
 const instruction = 'First load the "report" skill with eve__skill and follow its instructions for this request.';
@@ -32,6 +32,21 @@ test("Slack rewrites only the current message addressed to the verified bot", as
     history + envelope(instruction + "\n\ntoday"), "the text copied from Skills works even when Slack keeps the name as text");
   for (const text of ["<@OTHER> /report <@U123>", "/report", "hey <@U123> /report", "@Wakanda /report"]) {
     assert.equal(await applySkillCommand(history + envelope(text), "org", "slack", list), history + envelope(text));
+  }
+});
+
+test("Slack guest commands omit team skills and branding, but keep built-in and official skills", async () => {
+  const blobs = new MemoryBlobStore();
+  await blobs.objects().put("one/team/skills/report/SKILL.md", Buffer.from("---\nname: report\ndescription: Prepare reports\n---\nDo it."));
+  const room = { audience: "external", teamAllowed: true } as const;
+  const envelope = "<slack_message>\n<bot>\nid: U123\n</bot>\n<content>\n<@U123> /report\n</content>\n</slack_message>";
+  for (const guest of [true, false]) {
+    const names = await slackSkillNames("one", room, guest, blobs);
+    assert.equal(names.includes("report"), !guest);
+    assert.equal(names.includes("brand-kit"), !guest);
+    assert.ok(names.includes("docx") && names.includes("aisa") && !names.includes("site-with-login"));
+    const result = await applySkillCommand(envelope, "one", "slack", async () => names);
+    assert.equal(result, guest ? envelope : envelope.replace("<@U123> /report", instruction));
   }
 });
 

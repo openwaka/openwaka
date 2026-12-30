@@ -73,6 +73,7 @@ export default async function ConnectPage({
         inRoom: Boolean(link.roomSession),
         memberName: summary.memberName,
         orgName: summary.orgName,
+        service: link.service,
         serviceName: summary.serviceName,
         iconUrl: summary.iconUrl,
         account: summary.account?.label ?? null,

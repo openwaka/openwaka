@@ -31,6 +31,8 @@ import { externalChannelsOffered } from "../../lib/teams-config";
 import { updateCommentRequests, updateServiceAccountScope, leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount, updateServiceAccountExternalAccess } from "../../lib/api/catalog-connection";
 import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
 import { appEventExamples } from "../../lib/app-event-examples";
+import { DICTIONARY } from "../../lib/i18n";
+import { accountContentNotice } from "../../lib/mailbox-services";
 import { appEventsAvailable } from "../../lib/app-subscriptions";
 import { chatLink, consoleUrl } from "../../lib/org-link";
 import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -1681,7 +1683,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             return { actor, pin, ...(!whole && atOnce(target.label, { "who can use it": { now: "the whole team", new: "only the person who asks" } })), prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` },
               { label: labels.viewers, from: whole ? grants.length ? `${labels.onlyMe} + ${grants.length}` : labels.onlyMe : labels.wholeTeam, to: whole ? labels.wholeTeam : labels.onlyMe },
-              whole ? labels.teamGrant : labels.takeBack,
+              ...(whole ? [labels.teamGrant, DICTIONARY[locale][accountContentNotice(input.service)]] : [labels.takeBack]),
             ], locale, channel) };
           }
           if (input.action === "share" || input.action === "remove_teammate") {
@@ -1689,7 +1691,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             if (input.action === "remove_teammate") return { actor, pin, ...atOnce(target.label, { "no longer usable by": recipients[0]! }), prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` }, { to: recipients[0]!.email }, { label: labels.status, from: labels.on, to: labels.off },
             ], locale, channel) };
-            return { actor, pin, ...atOnce(target.label, { "also usable by": recipients }, recipients.length), prompt: sharePrompt(name, target.label, recipients, existing, locale, channel) };
+            return { actor, pin, ...atOnce(target.label, { "also usable by": recipients }, recipients.length), prompt: sharePrompt(DICTIONARY[locale][accountContentNotice(input.service)], name, target.label, recipients, existing, locale, channel) };
           }
           if (input.action === "close_external_access" || input.action === "open_external_access") {
             const open = input.action === "open_external_access";

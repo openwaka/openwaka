@@ -35,7 +35,7 @@ Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no cha
 
 A Waka pode pedir dados ausentes, como o ID do projeto. Se faltar uma permissão, a Waka envia um link para você entrar de novo com ela ou diz quem pode. Se ainda faltar, um admin deve habilitá-la no app de login da equipe, nas configurações do serviço. Depois, adicione a conta de novo.
 
-Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a equipe ou tornar pessoal uma conta de equipe que você gerencia. Administradores podem liberar o uso externo no chat. Confira antes quem terá acesso. Essas pessoas veem o que você vê, por exemplo no [SharePoint](sharepoint.md).
+Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a equipe ou tornar pessoal uma conta de equipe que você gerencia. Administradores podem liberar o uso externo no chat. Confira antes quem terá acesso. Pela Waka, essas pessoas veem tudo o que há na conta: em um e-mail, também códigos de acesso e mensagens de redefinição de senha; no [SharePoint](sharepoint.md), todos os sites que você pode abrir.
 
 ## Limites
 

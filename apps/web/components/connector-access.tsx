@@ -16,6 +16,7 @@ import { authClient } from "@/lib/auth/client";
 import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { accountContentNotice } from "@/lib/mailbox-services";
 import { visibleEmail } from "@/lib/utils";
 
 type AccessScope = AccountRow["accessScope"];
@@ -58,6 +59,7 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
   const listChanged = selected.length !== savedIds.length || selected.some((id) => !savedIds.includes(id));
   const changed = choice === "shared" ? listChanged : choice !== account.accessScope;
   const sharesWithTeam = choice === "team" && account.isOwner;
+  const seesAll = t(accountContentNotice(service));
 
   const save = async () => {
     if (!organizationId || !changed || saving) return;
@@ -98,10 +100,16 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
         </div>
       </fieldset>
       {choice === "shared" ? (
-        <TeammatePicker organizationId={organizationId} saved={savedIds} selected={selected} disabled={saving} onChange={setSelected} />
+        <>
+          <TeammatePicker organizationId={organizationId} saved={savedIds} selected={selected} disabled={saving} onChange={setSelected} />
+          <p className="rounded-lg bg-muted px-4 py-3 text-sm">{seesAll}</p>
+        </>
       ) : null}
       {sharesWithTeam ? (
-        <p role="status" className="rounded-lg bg-muted px-4 py-3 text-sm">{t("connectorAccessTeamConfirm")}</p>
+        <div role="status" className="space-y-1 rounded-lg bg-muted px-4 py-3 text-sm">
+          <p>{t("connectorAccessTeamConfirm")}</p>
+          <p>{seesAll}</p>
+        </div>
       ) : choice !== "shared" ? (
         <p className="text-[13px] text-muted-foreground">
           {t(choice === "team" ? "connectorScopeTeamHint" : changed ? "connectorScopeSavePersonal" : "connectorScopePersonalHint")}

@@ -107,9 +107,9 @@ const hello = () => waka([assistant("hello", "Hi, I'm Waka.")]);
 
 /** A wide window, as a computer's, has the sidebar in place of a phone's home page. */
 const wide = (app: App) => app.count("id:sidebar") > 0;
-/** Opens the options of the open job again after a choice, which closes them. */
+/** Opens the options of the open job again after a choice, which closes them. They cover its bar until they are gone: a menu on a computer, a sheet on a phone. */
 async function optionsAgain(app: App) {
-  await app.waitFor("role:button[Rename]", { state: "gone" });
+  for (const part of ["role:menuitem", "role:button[Close]", "role:button[Delete]"]) await app.waitFor(part, { state: "gone" });
   await app.press("id:bar");
 }
 
@@ -144,7 +144,7 @@ async function openInvitations(app: App) {
 
 
 /** Opens a page of the sidebar, or what the account panel of a phone leads to. */
-async function openPlace(place: "apps" | "tools" | "skills", name: string, network: object, device?: object) {
+async function openPlace(place: "apps" | "tools" | "docs" | "skills", name: string, network: object, device?: object) {
   const app = await openHome({ ...hello().network, ...network }, undefined, device);
   if (wide(app)) {
     await app.press(`id:nav-${place}`);
@@ -1495,6 +1495,12 @@ async function openIntegrations(network: object) {
   await app.waitFor("id:tools");
   return app;
 }
+/** Shows the tools of one category, or of all: from the list beside them, or from the menu that stands for it on a small screen, such as that of a Windows runner. */
+async function narrow(app: App, category?: string) {
+  if (app.count("id:categories")) return app.press(`id:categories >> text:${category ?? "All"}`);
+  await app.press("label:Categories");
+  await app.press(`role:option[${category ?? "All categories"}]`);
+}
 const TOOLS = [
   service("shopify", "Shopify", {}, [], ["cross_border_ecommerce"]), service("hubspot", "HubSpot", {}, [], ["marketing"]),
   service("gmail", "Gmail", { active: 1 }, ["email"], ["communication"]),
@@ -1514,16 +1520,18 @@ test("shows what the member has first among all tools in a wide window, and narr
   await app.waitFor("id:service-gmail >> text:1 Private");
   const order = tops(app, ["apis-erp", "service-gmail", "service-shopify", "service-hubspot"]);
   expect(order).toEqual([...order].sort((one, other) => one - other));
+  // Beside the cards, the keyboard reaches the categories first, because the cards can be many.
+  if (app.count("id:categories")) expect(app.texts().indexOf("New kind")).toBeLessThan(app.texts().indexOf("Stock system"));
   // A category without a name in the app keeps the server's.
-  await app.waitFor("id:categories >> text:New kind");
-  // The keyboard reaches them before the cards, which can be many.
-  expect(app.texts().indexOf("New kind")).toBeLessThan(app.texts().indexOf("Stock system"));
-  await app.press("id:categories >> text:Marketing");
+  await narrow(app, "New kind");
+  await app.waitFor("id:service-gmail", { state: "gone" });
+  await narrow(app, "Marketing");
+  await app.waitFor("id:service-hubspot");
   await app.waitFor("id:service-shopify", { state: "gone" });
   expect(app.count("id:service-hubspot")).toBe(1);
   expect(app.count("id:apis-erp")).toBe(0);
   await app.press("role:radio[Connected 1]");
-  await app.press("id:categories >> text:All");
+  await narrow(app);
   await app.waitFor("id:service-gmail");
   expect(app.count("id:service-hubspot")).toBe(0);
   await app.press("role:radio[Custom 1]");
@@ -1876,8 +1884,7 @@ test("searches the docs on the server and reads on where the list ends", async (
   const doc = (id: string, title: string) => ({ id, title, kind: "doc" as const, creatorName: "Ann Lee", version: { createdAt: "2026-12-20T08:00:00Z" } });
   const asked: string[] = [];
   let down = true;
-  const app = await openHome({
-    ...hello().network,
+  const app = await openPlace("docs", "Docs", {
     [`GET ${ORG}/docs*`]: (request: Request) => {
       const params = new URL(request.url).searchParams;
       asked.push(`${params.get("query") ?? ""}:${params.get("offset") ?? 0}`);
@@ -1886,8 +1893,6 @@ test("searches the docs on the server and reads on where the list ends", async (
       return { body: { items: params.get("offset") ? [doc("last", "The oldest")] : [doc("plan", "Q3 plan"), doc("week", "Week 51 sales")], nextOffset: params.get("offset") ? null : 50, total: 3 } satisfies DocList };
     },
   });
-  await app.press("role:button[Your account]");
-  await app.press("text:Docs");
   await app.waitFor("text:Couldn't load this");
   down = false;
   await app.press("role:button[Try again]");

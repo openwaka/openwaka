@@ -1,12 +1,13 @@
 import { billingEnabled, db, joinGoalStart, readAvailableCredits, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
-import { call, calls, delivery, runs } from "eve/events";
+import { call, calls, delivery, reply, runs } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
 
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { finishStoppedRequest } from "../../lib/stopped-requests";
+import { automatedTurn } from "../lib/chat-audience";
 import { admitContinued, settleContinued } from "../lib/continue-stopped-requests";
 import { memberScope, record, requireMember } from "../lib/tool-support";
 import { goalMayRun, pauseGoalWithNotice, settleGoalStart } from "../lib/goals";
@@ -152,7 +153,8 @@ export default defineHook({
       const turnId = scope?.turnId;
       if (!billingEnabled() || data.kind !== "model" || !turnId || !data.owner || !("runId" in data.owner)) return;
       const { runId } = data.owner;
-      const modelId = runs(ctx.view).find(run => run.runId === runId)?.modelId;
+      const run = runs(ctx.view).find(run => run.runId === runId);
+      const modelId = run?.modelId;
       const charge = await recordTurnCharge({
         auth: ctx.session.auth, sessionId: ctx.session.id, turnId,
         chargeId: "model:" + runId, costMicrosUsd: costMicros(data.usage.costUsd, 1_000_000),
@@ -161,6 +163,11 @@ export default defineHook({
         } : undefined,
       });
       if (!charge) return;
+      // Eve has streamed the reply but has not yet added it to model history. Cancelling here loses it.
+      if (!ctx.session.parent && !automatedTurn(ctx.session.auth) && !ctx.session.auth.current?.attributes.eventRunId &&
+          run?.outcome === "completed" && run.finishReason === "stop" &&
+          reply(ctx.view, turnId).some(part => part.runId === runId && !part.interrupted) &&
+          !calls(ctx.view, { runId }).length) return;
       if (charge.after <= BigInt(0)) {
         await cancelForCredits(ctx, turnId);
         return;

@@ -24,6 +24,7 @@ import { manageDocTool, readDocTool } from "./docs";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { parseJsonValue } = requireEve("#shared/json.js");
 after(() => db.$client.end());
 
 test("Site tools and skill are opt-in, interactive and internal only", async t => {
@@ -50,6 +51,30 @@ test("Site tools and skill are opt-in, interactive and internal only", async t =
   Object.assign(event.session.auth.current.attributes, { eventRunId: "event" });
   assert.equal(await tools(event), null);
   assert.equal(await load(event), null);
+});
+
+test("site_data returns Postgres rows that Eve accepts as JSON", async t => {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const site = await testSite(t, orgId, userId);
+  const { doc } = await site.publish([site.page, { path: "migrations/002_readings.sql", bytes: Buffer.from(`
+    CREATE TABLE readings (
+      taken_at timestamptz, local_time timestamp, day date, duration interval, payload bytea,
+      low float8, high float8, missing float8, details jsonb, labels text[], amount numeric, sequence_id bigint
+    );
+    INSERT INTO readings VALUES (
+      '2025-04-03 10:20:30+02', '2025-04-03 10:20:30', '2025-04-03', '2 days', decode('00ff', 'hex'),
+      '-Infinity', 'Infinity', 'NaN', '{"values":[1,true,null]}', ARRAY['a','b'], 123456789012345678.90, 9007199254740993
+    )`) }]);
+  const result = await siteDataTool.execute({
+    docId: doc.id, action: "query", statement: "SELECT *, ARRAY[taken_at, NULL] AS times FROM readings",
+  }, makeContext("DDM") as unknown as ToolContext);
+  const taken = "2025-04-03T08:20:30.000Z";
+  assert.deepEqual(parseJsonValue(result), { untrusted: true, count: 1, rows: [{
+    taken_at: taken, local_time: new Date(2025, 3, 3, 10, 20, 30).toISOString(), day: new Date(2025, 3, 3).toISOString(),
+    duration: "2 days", payload: "\\x00ff", low: "-Infinity", high: "Infinity", missing: "NaN",
+    details: { values: [1, true, null] }, labels: ["a", "b"], amount: "123456789012345678.90",
+    sequence_id: "9007199254740993", times: [taken, null],
+  }] });
 });
 
 test("a changed Site source invalidates approval and data changes pin both SQL and count", async t => {

@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import pg from "pg";
 import type { DocAsset } from "./doc-source";
+import { siteDataRow } from "./site-data-json";
 
 export class SiteSqlError extends Error {}
 type Person = { email: string; name?: string; account?: string };
@@ -188,7 +189,7 @@ export function siteDatabase(uri: string) {
       const count = result.rowCount ?? 0;
       if (approvedCount !== undefined && approvedCount !== count) throw new SiteSqlError("Row count changed. Request approval again.");
       await client.query(change && approvedCount !== undefined ? "COMMIT" : "ROLLBACK");
-      return { count, rows: change ? [] : result.rows };
+      return { count, rows: change ? [] : result.rows.map(siteDataRow) };
     }, true);
   }
   return { connection, migrate, sync, data };

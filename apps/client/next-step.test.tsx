@@ -137,11 +137,12 @@ test("goes for good on Escape, which then means what it always does", async () =
 test("leaves the keys to an open panel", async () => {
   const { app, write, suggest } = await start(COMPUTER);
   await write("List the invoices");
-  await app.press("role:button[New job]");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:search");
   await suggest();
   await app.keyboard.press("tab");
   await app.keyboard.press("escape");
-  await app.waitFor("text:What should Waka do?", { state: "gone" });
+  await app.waitFor("id:search", { state: "gone" });
   expect(app.value("id:composer")).toBe("");
   expect(app.shows(SHOWN)).toBe(true);
 });

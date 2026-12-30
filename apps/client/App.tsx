@@ -314,7 +314,7 @@ function Shell() {
         </If>
       </If>
       <NewJobPanel open={sheet() === "new"} onClose={() => sheet.set(null)} onUpdate={() => open({ name: "updates" })} onJob={(job) => { open({ name: "job", job }); }} />
-      <SearchPanel open={sheet() === "search"} jobs={jobs} onJob={(job) => go({ name: "job", job })} onOpen={(name) => go(name === "chat" ? ASK : { name })} onNew={newChat} onSettings={() => settings()} onClose={() => sheet.set(null)} />
+      <SearchPanel open={sheet() === "search"} jobs={jobs} onJob={(job) => go({ name: "job", job })} onOpen={(name) => go(name === "chat" ? ASK : { name })} onNew={newChat} onUpdates={() => go({ name: "updates" })} onSettings={() => settings()} onClose={() => sheet.set(null)} />
       <AccountPanel open={sheet() === "account"} connectors={connectors} apps={apps} onOpen={(name) => open({ name })} onClose={() => sheet.set(null)} />
       <ServicePanel state={connectors} onAsk={beside().name === "updates" && canInvite() ? () => nav.push({ name: "invite" }) : undefined} />
       <SlackTrouble visit={apps.visit} onAsk={() => nav.push({ name: "admin" })} onLater={() => null} />

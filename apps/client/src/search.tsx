@@ -6,12 +6,13 @@ import { stateText, type Jobs, type OpenJob } from "./jobs";
 import { has, placeName, PLACES, type Place } from "./sidebar";
 
 /** Finds a conversation or a page by its name, with the keyboard alone. It looks through what the app already has, not on the server. */
-export function SearchPanel(props: { open: boolean; jobs: Jobs; onJob: (job: OpenJob) => void; onOpen: (place: Place) => void; onNew: () => void; onSettings: () => void; onClose: () => void }) {
+export function SearchPanel(props: { open: boolean; jobs: Jobs; onJob: (job: OpenJob) => void; onOpen: (place: Place) => void; onNew: () => void; onUpdates: () => void; onSettings: () => void; onClose: () => void }) {
   const { jobs } = props;
   const items = (): CommandItem[] => [
     ...jobs.all().map((job) => ({ id: job.id, label: job.title, group: t(job.from ? "nav.shared" : "nav.recent"), keywords: job.from ? [job.from.name] : [] })),
     { id: "new", label: t("chat.new"), group: t("nav.pages"), shortcut: "mod+n" },
     ...PLACES.filter(({ name }) => has(name)).map(({ name }) => ({ id: `page:${name}`, label: placeName(name), group: t("nav.pages") })),
+    { id: "updates", label: t("update.kind"), group: t("nav.pages") },
     { id: "settings", label: t("nav.settings"), group: t("nav.pages"), shortcut: "mod+," },
   ];
   function choose(id: string) {
@@ -19,6 +20,7 @@ export function SearchPanel(props: { open: boolean; jobs: Jobs; onJob: (job: Ope
     const job = jobs.find(id);
     if (job) props.onJob(job);
     else if (id === "new") props.onNew();
+    else if (id === "updates") props.onUpdates();
     else if (id === "settings") props.onSettings();
     else props.onOpen(id.replace("page:", "") as Place);
   }

@@ -156,7 +156,8 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
           </If>
         }
       />
-      <Dock room={room} next={next} />
+      {/* Nobody has said anything in a new conversation. */}
+      <Dock room={room} next={next} ideas={job.start && !chat.items().length && !chat.sending() && !live() ? [t("chat.idea")] : []} />
       <Bar
         room={room}
         onBack={props.onBack}

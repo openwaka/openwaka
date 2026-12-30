@@ -31,3 +31,17 @@ test("addresses without wide punctuation, links with their own text and code sta
     assert.equal(endBareUrls(text), text);
   }
 });
+
+test("plain text with a long list of references stays unchanged", () => {
+  const refs = Array.from({ length: 8_000 }, (_, i) => `https://example.test/item/${i}`);
+  const text = `参考资料 https://example.test/search?refs=${refs.join(",")}`;
+  const start = performance.now();
+  assert.equal(endBareUrls(text), text);
+  assert.ok(performance.now() - start < 500, "plain text should skip Markdown parsing quickly");
+});
+
+test("only extra closing parentheses and final punctuation are outside an address", () => {
+  const address = "https://example.test/a_(b_(c))";
+  assert.equal(endBareUrls(`(${address}).!)。好`), `(<${address}>).!)。好`);
+  assert.equal(endBareUrls(`${address}，下一条`), `<${address}>，下一条`);
+});

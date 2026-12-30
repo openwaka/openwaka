@@ -137,7 +137,6 @@ export {
   listDocAccessMembers,
   teamDocReader,
   teamDocPublisher,
-  DOC_MAX_BYTES,
   DOC_RUNTIME_PATHS,
   DocError,
   validateDocHtml,
@@ -166,20 +165,15 @@ export {
 export {
   siteName, legacySiteUrl, siteUrl, sitePreviewName, sitePreviewUrl,
   DOC_SOURCE_MAX_BYTES,
-  DOC_ASSET_MAX_BYTES,
-  DOC_MAX_ASSETS,
-  DOC_ASSET_PATH,
   DOC_ATTACHMENT_MAX_BYTES,
   DOC_MAX_ATTACHMENTS,
   DOC_SNAPSHOT_SHA256,
   docSourceFingerprintFromDigests,
-  isHttpsDocImage,
   isValidDocAttachmentName,
   validateDocAttachmentBytes,
   type DocSourceFormat,
   type DocAsset,
   type DocAttachment,
-  type DocAttachmentDigest,
   type DocAttachmentMeta,
 } from "./doc-source";
 
@@ -234,6 +228,7 @@ export { imessageProvidersConflict, readImessageSettings } from "./imessage-sett
 export type { ImessageSettings, LinqSettings, PhotonSettings } from "./imessage-settings";
 
 export { queuePrivateStorageCleanup, retryPrivateStorageCleanup } from "./private-storage-cleanup";
+export { endQueuedSessions } from "./session-ends";
 
 export {
   cancelOrgReminders,
@@ -249,6 +244,7 @@ export {
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  formerTeamIds,
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,

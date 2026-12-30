@@ -286,6 +286,44 @@ test("docs search keeps the current list on screen while the next results load",
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
 }, { timeout: 120_000 });
 
+test("a site with sign-in and connected data never polls the embedded reader, even on an older version", async t => {
+  const owner = await t.user("Sam Rivera"), team = await t.team(owner, "Client Services");
+  const id = t.uid("portal-"), title = "Connected client portal";
+  const [{ id: memberId }] = await t.query('SELECT id FROM member WHERE "userId" = $1 AND "organizationId" = $2', [owner.userId, team.id]);
+  const connectionId = t.uid("crm-"), dataRequests = [];
+  await t.query(`INSERT INTO connection (id, "organizationId", provider, "accountLabel", "remoteUserId", "updatedAt")
+    VALUES ($1, $2, 'crm', 'Sales', $3, now())`, [connectionId, team.id, memberId]);
+  async function publish(number) {
+    const version = t.uid("ver-");
+    await t.query(`INSERT INTO doc_version (id, "docId", number, size, sha256, "sourceSha256", "createdByUserId", source_format)
+      VALUES ($1, $2, $3, 1, $4, $4, $5, 'app')`, [version, id, number, "0".repeat(64), owner.userId]);
+    await t.query(`INSERT INTO doc_version_source ("versionId", name, "memberId", "connectionId", operation, input, selection, "refreshMinutes", "nextAttemptAt")
+      VALUES ($1, 'orders', $2, $3, 'crm.list', '{}', '{"rows":"","fields":["id"]}', 60, now() + interval '1 hour')`, [version, memberId, connectionId]);
+  }
+  async function noReaderData(page) {
+    t.assert.equal(await page.getByText(/Updating data…|Live data unavailable|Live data shows only in the latest version/).count(), 0);
+    t.assert.deepEqual(dataRequests, []);
+  }
+  await t.query('INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)', [id, team.id, owner.userId, title]);
+  await publish(1);
+  await publish(2);
+  const page = await visitorPage(t, owner);
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === `/api/docs/${id}/data`) dataRequests.push(request.method());
+  });
+  await page.goto("/p/" + id);
+  await page.getByRole("link", { name: "Open site" }).waitFor({ timeout: 60_000 });
+  await page.getByText(/v2 · /).waitFor();
+  await noReaderData(page);
+  await t.screenshot(page, "site-data-reader", { caption: "Only the site itself reads its connected data." });
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Version history" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^v1/ }).click();
+  await page.getByText("Viewing v1. The live site runs v2.").waitFor();
+  await noReaderData(page);
+  await t.screenshot(page, "site-data-history", { caption: "Version history shows the live site version without an embedded data warning." });
+});
+
 // This stack has no hosting service. The Doc and its versions are real rows, and the browser is told that they are a site with
 // sign-in. Restoring and deleting would reach the hosting service, so the browser answers those too.
 test("a site with sign-in opens at its own address, keeps its data on restore and says what deleting removes", async (t) => {

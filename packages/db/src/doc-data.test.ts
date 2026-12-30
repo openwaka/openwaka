@@ -120,6 +120,23 @@ test("tabular spreadsheet rows use the first row as headers, ignore unselected c
   assert.equal(JSON.stringify(acme.rows).includes("Northwind"), false);
 });
 
+test("fields named like built-in object members stay on their own row", () => {
+  const names = ["toString", "valueOf", "hasOwnProperty"] as const;
+  const row = Object.fromEntries(names.map(name => [name, { label: name }]));
+  const fields = names.map(name => `${name}.label`);
+  assert.ok(isDocDataSelection({ rows: "", fields }));
+  const { rows, data, missing } = selectDocRows([row, {}], { rows: "", fields });
+  for (const name of names) assert.ok(!Object.hasOwn(Object.prototype[name], "label"), name);
+  assert.equal(data, JSON.stringify([row, {}]));
+  assert.deepEqual(rows, [row, {}]);
+  assert.deepEqual(missing, []);
+  const nested = { counts: { toString: { total: 2, today: 1 } } };
+  assert.deepEqual(selectDocRows([nested], { rows: "", fields: ["counts.toString.total", "counts.toString.today"] }).rows, [nested]);
+  const plain = Object.fromEntries(names.map(name => [name, 1]));
+  assert.deepEqual(selectDocRows([plain], { rows: "", fields: [...names] }).rows, [plain]);
+  assert.deepEqual(selectDocRows([[...names], [1, 1, 1]], { rows: "", fields: [...names] }).rows, [plain]);
+});
+
 test("a selection is a list of plain field names", () => {
   const valid = (fields: string[], rows = "") => isDocDataSelection({ rows, fields });
   assert.ok(valid(["id", "owner.name", "owner.team", "Deal Name"], "data.items"));

@@ -168,7 +168,10 @@ export function selectDocRows(output: unknown, { rows: path, fields, accountFiel
       missing.delete(field);
       const parts = field.split("."), last = parts.pop()!;
       let target = row;
-      for (const part of parts) target = (target[part] ??= {}) as Plain;
+      for (const part of parts) {
+        if (!Object.hasOwn(target, part)) target[part] = {};
+        target = target[part] as Plain;
+      }
       target[last] = value;
     }
     return row;

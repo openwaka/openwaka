@@ -13,6 +13,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./doc-source": "./src/doc-source.ts",
     "./credits": "./src/credits.ts",
     "./reminder-cadence": "./src/reminder-cadence.ts",
     "./reminder-management": "./src/reminder-management.ts",

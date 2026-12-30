@@ -59,6 +59,12 @@
     "pt-BR": "Como podemos\najudar?",
     "de": "Wie können\nwir helfen?"
   },
+  "/delete-account": {
+    "en": "Delete your\nWaka account",
+    "zh": "删除你的\nWaka 账号",
+    "pt-BR": "Exclua sua\nconta da Waka",
+    "de": "Waka-Konto\nlöschen"
+  },
   "/privacy": {
     "en": "Privacy\npolicy",
     "zh": "Waka\n隐私政策",

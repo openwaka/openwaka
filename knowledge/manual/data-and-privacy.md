@@ -27,7 +27,7 @@ Private, even from admins:
 
 Shared with your team:
 
-- Your square profile photo, no metadata or provider photos. Public Docs and invites use initials. Remove in Profile or delete account. Chat app photos stay.
+- Your square profile photo, no metadata or provider photos. Public Docs and invites use initials. Remove in Profile. Chat app photos stay.
 - Webhooks, team automations, files, skills, ad, social and other accounts, memory, instructions, brand kit.
 - Docs default to team access. Waka logs last open (no names) for 30 days and access requests, senders and decisions for 14 days. Restricted Docs allow creators, admins and selected teammates. Anyone can read public links, including approved Slack drafts.
 - [Sites](sites.md) show approved fields from an account. In [sites with sign-in](sites-with-sign-in.md), teammates with access see all data, clients only their own.
@@ -47,18 +47,18 @@ With consent, Waka links sign-up, new subscriptions and manual top-ups to Google
 - Use private files, personal memory or private accounts in Integrations.
 - Share files, memory, Docs or an account. Its users see what you see there, such as in [SharePoint](sharepoint.md).
 - “Forget my report format” clears that memory everywhere.
-- Cancel or delete automations, your Docs and site data (admins can delete any). Disconnect accounts via Integrations or chat, WhatsApp, Telegram or iMessage via Chat apps or DM.
+- Cancel or delete automations, your Docs and site data (admins: any). Disconnect accounts via Integrations or chat, WhatsApp, Telegram or iMessage via Chat apps or DM.
 - Leave via Profile. Admins remove members via Members. Both clear that team’s WhatsApp, Telegram and iMessage links.
 - Admins enter the team name and verify their identity. Waka uninstalls Slack and removes exclusive Slack-only accounts.
-- Profile → Delete account. Kept teams erase private chats, files, memory, automations, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats stay anonymized. Teams with no other console member go too.
+- Profile → Delete account. Can’t sign in? See **Delete account** on openwaka.com. Kept teams erase private chats, files, memory, automations, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats stay anonymized. Teams with no other console member go too.
 - Deletion is immediate and permanent. Waka retries file and memory cleanup. Verify by email code (except WhatsApp-only accounts), password without email, or sign-in within 15 minutes (plus DELETE for accounts).
 
 ## Limits and boundaries
 
-- After removal, exit or account deletion, teams keep your lowercase email, blocking Slack auto-join until readmission or team deletion.
-- Starter checks use irreversible markers only. IP checks last 24 hours. Email, company email domain, login, workspace, Teams and chat account markers survive deletion to stop repeat claims.
+- After removal, exit or account deletion, teams keep your email, blocking Slack auto-join until readmission or team deletion.
+- Starter checks use irreversible markers. IP checks last 24 hours. Email, company email domain, login, workspace, Teams and chat account markers survive deletion to stop repeat claims.
 - Public Slack history may enter internal chats or reports. Private and shared history stays there or in your DM. History cannot approve actions.
-- The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or admin-contact questions.
+- The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or contact questions.
 - Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.
 - Team automations run as the team, never with personal files or accounts.
 - [Routines](proactive-updates.md) read only team schedules, team Docs and joined public Slack or Teams channels. Cover can read the private channel it answers in. Heartbeat uses web search.

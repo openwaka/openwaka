@@ -11,6 +11,7 @@ import { earlyAccessMessages } from "./early-access-messages";
 import { EarlyAccessProvider } from "./early-access";
 import { EntryLink } from "./entry-link";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { DELETE_ACCOUNT_SECTION, loginHref } from "@/lib/auth/post-auth-destination";
 import { LOCALES, type Locale } from "@/lib/locale";
 import en from "@/messages/en.json";
 
@@ -20,10 +21,10 @@ const routes = {
   home: "page", pricing: "pricing/page", product: "product/page", solution: "solutions/[page]/page",
   integrations: "integrations/page", playbooks: "playbooks/page", slack: "slack/page", teams: "teams/page",
   templates: "templates/page", template: "templates/[slug]/page", skill: "solutions/[page]/page",
-  privacy: "privacy/page", terms: "terms/page", security: "security/page", support: "support/page", experts: "experts/page", ad: "for/[page]/page",
+  privacy: "privacy/page", terms: "terms/page", security: "security/page", support: "support/page", deletion: "delete-account/page", experts: "experts/page", ad: "for/[page]/page",
   docs: "../../(product-docs)/[locale]/layout",
 };
-const paths = { home: "/", pricing: "/pricing", product: "/product", solution: "/solutions/agencies", integrations: "/integrations", playbooks: "/playbooks", slack: "/slack", teams: "/teams", templates: "/templates", template: "/templates/daily-channel-digest", skill: "/solutions/amazon-category-report", privacy: "/privacy", terms: "/terms", security: "/security", support: "/support", experts: "/experts", ad: "/for/agencies", docs: "/docs" };
+const paths = { home: "/", pricing: "/pricing", product: "/product", solution: "/solutions/agencies", integrations: "/integrations", playbooks: "/playbooks", slack: "/slack", teams: "/teams", templates: "/templates", template: "/templates/daily-channel-digest", skill: "/solutions/amazon-category-report", privacy: "/privacy", terms: "/terms", security: "/security", support: "/support", deletion: "/delete-account", experts: "/experts", ad: "/for/agencies", docs: "/docs" };
 type Route = keyof typeof routes;
 type Bundle = { render: (route: Route, locale: Locale, enabled: boolean) => Promise<string>; metadata: (route: Route, locale: Locale, enabled: boolean) => Promise<unknown> };
 
@@ -135,7 +136,8 @@ for (const route of Object.keys(routes) as Route[]) {
       const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
       assert.ok(hrefs.includes(`${prefix}/apply?from=${source}`), `${locale} ${route}: application link`);
       for (const href of hrefs.filter(h => /\/apply(?:\?|$)/.test(h))) assert.equal(href, `${prefix}/apply?from=${source}`);
-      assert.ok(!hrefs.some(h => /\/login\?|\/checkout|\/api\/slack/.test(h)), `${locale} ${route}: bypass`);
+      // Whoever deletes an account has one already.
+      assert.ok(!hrefs.some(h => h !== loginHref(DELETE_ACCOUNT_SECTION) && /\/login\?|\/checkout|\/api\/slack/.test(h)), `${locale} ${route}: bypass`);
       // An ad's page has no navigation. The form it leads to links to sign-in.
       if (route !== "docs" && route !== "ad") assert.ok(hrefs.includes("/login"), "Sign in remains");
       assert.equal(html.includes('class="access-banner"'), route !== "home" && route !== "ad");

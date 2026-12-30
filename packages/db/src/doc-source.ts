@@ -27,6 +27,10 @@ export function sitePreviewName(docId: string) {
 }
 export const sitePreviewUrl = (docId: string) => `https://${sitePreviewName(docId)}.vercel.app`;
 
+export class DocError extends Error {
+  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "render_timeout" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry") { super(code); }
+}
+export const DOC_MAX_BYTES = 20 * 1024 * 1024;
 export const DOC_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const DOC_ASSET_MAX_BYTES = 10 * 1024 * 1024;
 export const DOC_MAX_ASSETS = 32;

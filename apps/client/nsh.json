@@ -10,7 +10,7 @@
   "schemes": ["waka"],
   "singleInstance": true,
   "dependencies": { "nsh-extra": { "version": "^0.11.1", "features": ["push"], "targets": ["ios"] }, "nsh-ui": "^0.2.1" },
-  "android": { "usesCleartextTraffic": true, "permissions": ["MODIFY_AUDIO_SETTINGS"] },
+  "android": { "permissions": ["MODIFY_AUDIO_SETTINGS"] },
   "ios": {
     "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
     "infoPlistStrings": {

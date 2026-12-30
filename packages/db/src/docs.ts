@@ -3,6 +3,8 @@ import * as tables from "./schema";
 
 import { and, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 import {
+  DocError,
+  DOC_MAX_BYTES,
   docSourceFingerprint,
   DOC_SOURCE_MAX_BYTES,
   DOC_ASSET_MAX_BYTES,
@@ -53,10 +55,7 @@ export function teamDocPublisher(organizationId: string, run?: ScheduledEdit) {
 }
 type Publisher = DocActor | ReturnType<typeof teamDocPublisher>;
 
-export class DocError extends Error {
-  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry") { super(code); }
-}
-export const DOC_MAX_BYTES = 20 * 1024 * 1024;
+export { DocError, DOC_MAX_BYTES } from "./doc-source";
 /** The reader scripts a Markdown snapshot may load. Published snapshots keep the version they were rendered with. */
 export const DOC_RUNTIME_PATHS = ["/docs-runtime/v1/ui.js", "/docs-runtime/v1/mermaid.min.js", "/docs-runtime/v2/ui.js"] as const;
 const DOC_RUNTIME_FILES = new Set<string>(DOC_RUNTIME_PATHS);

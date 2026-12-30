@@ -8,7 +8,7 @@ summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail an
 
 Waka kann eine Website erstellen, auf der sich Personen anmelden und Daten eingeben, zum Beispiel ein Kundenportal, ein Antragsformular fürs Büro oder eine Bestellliste, die Lieferanten aktuell halten. Sie sagen im Chat, was Sie brauchen. Waka erstellt die Website, veröffentlicht sie und antwortet mit einem Link. Die Eingaben werden gespeichert und bleiben erhalten, wenn Sie die Website später ändern.
 
-Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse. Die Anmeldung erscheint in der Sprache der Website. Ist diese unbekannt oder wird sie nicht unterstützt, gilt die Browsersprache.
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse. Bei neuen Websites und Änderungen verwendet Waka für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch.
 
 Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jemand etwas eingibt, bitten Sie um eine [Website mit Live-Daten](sites.md).
 

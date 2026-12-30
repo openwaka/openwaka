@@ -21,6 +21,7 @@ type InTeam = { organizationId: string };
  */
 export type Notice =
   | { kind: "welcome" }
+  | InTeam & { kind: "email_confirmation" }
   | { kind: "account_deleted" }
   | { kind: "team_deleted"; team: string; byYou: boolean }
   | { kind: "removed_from_team"; team: string }
@@ -72,6 +73,11 @@ function en(notice: Notice): Content {
   const account = "You received this because of a change to your Waka account.";
   const deletionCleanup = "Waka continues any unfinished file and memory cleanup in the background.";
   switch (notice.kind) {
+    case "email_confirmation": return {
+      subject: "Did you send Waka an email?", title: ["An email needs your confirmation"],
+      paragraphs: ["An email sent in your name is waiting for confirmation. To review it, sign in and choose Email → Manage. If you didn’t send it, you can ignore this notice."],
+      action: { label: "Open Chat apps", path: "/channels" }, reason: "Waka couldn’t verify the sender of an email using your sign-in address.",
+    };
     case "welcome": return {
       subject: "Welcome to Waka", title: ["Welcome to ", { accent: "Waka" }],
       paragraphs: [
@@ -202,6 +208,11 @@ function zh(notice: Notice): Content {
   const account = "你收到这封邮件，是因为你的 Waka 账号发生了变更。";
   const deletionCleanup = "尚未完成的文件和记忆清理会在后台继续。";
   switch (notice.kind) {
+    case "email_confirmation": return {
+      subject: "你给 Waka 发过邮件吗？", title: ["有一封邮件等你确认"],
+      paragraphs: ["有一封以你名义发来的邮件等你确认。登录后，打开「邮件 → 管理」查看。如果不是你发的，可以忽略这封提醒。"],
+      action: { label: "打开聊天应用", path: "/channels" }, reason: "来信使用了你的登录邮箱，Waka 无法核实发件人。",
+    };
     case "welcome": return {
       subject: "欢迎使用 Waka", title: ["欢迎使用 ", { accent: "Waka" }],
       paragraphs: [
@@ -332,6 +343,11 @@ function pt(notice: Notice): Content {
   const account = "Você recebeu este e-mail por causa de uma alteração na sua conta Waka.";
   const deletionCleanup = "A Waka continua em segundo plano a limpeza de arquivos e memórias que ainda estiver pendente.";
   switch (notice.kind) {
+    case "email_confirmation": return {
+      subject: "Você enviou um e-mail à Waka?", title: ["Um e-mail aguarda sua confirmação"],
+      paragraphs: ["Um e-mail enviado em seu nome aguarda confirmação. Entre na sua conta e acesse E-mail → Gerenciar para conferir. Se não foi você, ignore este aviso."],
+      action: { label: "Abrir Apps de mensagens", path: "/channels" }, reason: "A Waka não conseguiu verificar o remetente de um e-mail enviado com seu endereço de login.",
+    };
     case "welcome": return {
       subject: "Boas-vindas à Waka", title: ["Boas-vindas à ", { accent: "Waka" }],
       paragraphs: [
@@ -462,6 +478,11 @@ function de(notice: Notice): Content {
   const account = "Sie erhalten diese E-Mail wegen einer Änderung an Ihrem Waka-Konto.";
   const deletionCleanup = "Waka setzt die ausstehende Löschung von Dateien und Erinnerungen im Hintergrund fort.";
   switch (notice.kind) {
+    case "email_confirmation": return {
+      subject: "Haben Sie Waka eine E-Mail geschickt?", title: ["Eine E-Mail wartet auf Ihre Bestätigung"],
+      paragraphs: ["Eine in Ihrem Namen gesendete E-Mail wartet auf Bestätigung. Melden Sie sich an und öffnen Sie E-Mail → Verwalten. Falls die E-Mail nicht von Ihnen stammt, können Sie diesen Hinweis ignorieren."],
+      action: { label: "Chat-Apps öffnen", path: "/channels" }, reason: "Waka konnte den Absender einer E-Mail mit Ihrer Anmeldeadresse nicht verifizieren.",
+    };
     case "welcome": return {
       subject: "Willkommen bei Waka", title: ["Willkommen bei ", { accent: "Waka" }],
       paragraphs: [

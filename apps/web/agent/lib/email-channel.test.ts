@@ -4,13 +4,17 @@ import { mockModel } from "eve/evals";
 import { createAgent, createChannelHandler, type Agent } from "eve/experimental/agent";
 import { sessions } from "eve/server";
 import { defineTool } from "eve/tools";
+import { dkimSign } from "mailauth/lib/dkim/sign";
 import assert from "node:assert/strict";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { Resolver } from "node:dns/promises";
+import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it, mock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { emailChannelConfigured, emailEnabledForOrg, readEmailChannelSettings } from "../../lib/email-channel-config";
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { findHeldEmail, listHeldEmails } from "./email-confirmation";
 import { getAuth } from "../../lib/auth/auth";
 import { mintSignInCode } from "../../lib/auth/sign-in-code";
 import waitingApprovals from "../hooks/waiting-approvals";
@@ -18,14 +22,14 @@ import { changeActivityItem, getActivityHistory } from "../../lib/api/activity-a
 import { answersEmailApproval, createEmailApproval, readEmailApproval } from "./email-approval";
 import { listWaitingApprovals } from "../../lib/waiting-approvals";
 import { currentEmailLink, deleteDefaultEmailOrg, emailAuth, resolveEmailMember, saveDefaultEmailOrg } from "./email-auth";
-import { claimInboundEmailDedup, extractTopReplyForApproval, formatInboundEmailPrompt, isAutomatedEmail, shouldSendUnknownSenderNotice, verifyInboundAuthentication } from "./email-intake";
+import { claimInboundEmailDedup, extractTopReplyForApproval, formatInboundEmailPrompt, isAutomatedEmail, shouldSendUnknownSenderNotice, hasProviderDmarcPass } from "./email-intake";
 import { loadEmailChannel } from "./web-channel-fixture";
 
 const key = randomBytes(32);
 const address = "waka@example.com";
 const origin = "http://127.0.0.1:9876";
 const config = {
-  WAKA_EMAIL_ADDRESS: " Waka@Example.com ", WAKA_EMAIL_ORGS: "*", RESEND_API_KEY: randomUUID(),
+  WAKA_EMAIL_ADDRESS: " Waka@Example.com ", WAKA_EMAIL_ORGS: "*", RESEND_API_KEY: randomUUID(), RESEND_EMAIL_DOMAIN: "example.test",
   RESEND_WEBHOOK_SECRET: "whsec_" + key.toString("base64"), WAKA_E2E_RESEND_ORIGIN: origin,
 };
 
@@ -63,15 +67,16 @@ it("drops loops, automated senders and list headers", () => {
   assert.equal(automated("Person <person@example.com>", { "Auto-Submitted": "no" }), false);
 });
 
-it("requires provider-computed DMARC pass and ignores forged authentication headers", () => {
+it("only takes DMARC pass from provider verdicts and ignores forged authentication headers", () => {
   const headers = { "ARC-Authentication-Results": "mx; dmarc=pass", "Authentication-Results": "mx; dmarc=pass" };
-  assert.ok(verifyInboundAuthentication({ authentication: { dmarc: "PASS" } }));
-  assert.equal(verifyInboundAuthentication({ ...{ headers } } as Parameters<typeof verifyInboundAuthentication>[0]), false);
+  assert.ok(hasProviderDmarcPass({ authentication: { dmarc: "PASS" } }));
+  assert.equal(hasProviderDmarcPass({ ...{ headers } } as Parameters<typeof hasProviderDmarcPass>[0]), false);
   for (const dmarc of ["fail", "gray", "none", undefined]) {
-    assert.equal(verifyInboundAuthentication({ authentication: { dmarc } }), false);
+    const authentication = { dmarc, dkim: "pass", spf: "pass" };
+    assert.equal(hasProviderDmarcPass({ authentication }), false);
   }
-  assert.equal(verifyInboundAuthentication({ authentication: null }), false);
-  assert.equal(verifyInboundAuthentication({}), false);
+  assert.equal(hasProviderDmarcPass({ authentication: null }), false);
+  assert.equal(hasProviderDmarcPass({}), false);
 });
 
 it("isolates approval replies while leaving normal forwarded bodies intact", () => {
@@ -102,12 +107,15 @@ it("isolates approval replies while leaving normal forwarded bodies intact", () 
 
 const orgId = randomUUID(), secondOrg = randomUUID();
 const person = () => ({ userId: randomUUID(), memberId: randomUUID(), email: randomUUID() + "@example.com" });
-const ana = person(), ben = person();
+const ana = person(), ben = person(), reviewer = person();
 const saved = { ...process.env };
+const originals = new Map<string, string>();
 const inbox = new Map<string, ReturnType<typeof incoming>>();
 type Outbound = { to: string[]; from: string; reply_to: string; subject: string; text: string; html: string;
   cc?: string[]; bcc?: string[]; headers: Record<string, string>; attachments?: { filename: string; content: string }[] };
 const sent: Outbound[] = [];
+const notices: Outbound[] = [];
+let unavailablePath: string | undefined;
 const turns: string[] = [], executed: string[] = [];
 const selections: unknown[] = [];
 const downloads: string[] = [];
@@ -119,13 +127,25 @@ let active: Awaited<ReturnType<typeof loadEmailChannel>>;
 function incoming(from: string, text: string, headers: Record<string, string> = {}) {
   return { id: randomUUID(), from, text, headers, subject: "The same subject", message_id: `<${randomUUID()}@example.com>`,
     to: [address], cc: [] as string[], authentication: { dmarc: "pass" }, created_at: new Date().toISOString(),
-    attachments: [] as { filename: string; content_type: string; download_url: string; size?: number }[] };
+    attachments: [] as { id?: string; filename: string; content_type: string; download_url: string; size?: number }[] };
 }
 
 async function resend(input: RequestInfo | URL, init?: RequestInit) {
   const req = new Request(input, init);
   const url = new URL(req.url);
+  if (url.origin === "https://raw.example.test") {
+    assert.equal(req.headers.has("authorization"), false);
+    assert.equal(req.redirect, "error");
+    const raw = originals.get(url.pathname);
+    return raw ? new Response(raw) : new Response(null, { status: 503 });
+  }
+  if (url.href === "https://api.resend.com/emails") {
+    assert.equal(req.method, "POST");
+    notices.push(await req.json());
+    return unavailablePath === url.pathname ? new Response(null, { status: 503 }) : Response.json({ id: randomUUID() });
+  }
   assert.equal(url.origin, origin);
+  if (url.pathname === unavailablePath) return new Response(null, { status: 503 });
   if (url.pathname.startsWith("/files/")) {
     assert.equal(req.headers.has("authorization"), false);
     downloads.push(url.pathname);
@@ -171,7 +191,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     process.env = { ...saved, ...config, BETTER_AUTH_URL: "https://example.com", BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
       WAKA_BILLING: "0", WAKA_EMAIL_INBOUND_ADDRESS: "", WAKA_EMAIL_WEBHOOK_SECRET: "" };
     await db.insert(tables.organization).values([orgId, secondOrg].map(id => ({ id, name: "Test " + id, slug: id })));
-    for (const { userId, memberId, email } of [ana, ben]) {
+    for (const { userId, memberId, email } of [ana, ben, reviewer]) {
       await db.insert(tables.user).values({ id: userId, name: "Member", email, emailVerified: true });
       await db.insert(tables.member).values({ id: memberId, userId, organizationId: orgId, role: "member" });
     }
@@ -231,7 +251,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     mock.restoreAll();
     process.env = saved;
     await db.delete(tables.organization).where(inArray(tables.organization.id, [orgId, secondOrg]));
-    await db.delete(tables.user).where(inArray(tables.user.id, [ana.userId, ben.userId]));
+    await db.delete(tables.user).where(inArray(tables.user.id, [ana.userId, ben.userId, reviewer.userId]));
     await db.$client.end();
   });
 
@@ -270,11 +290,12 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     await deleteDefaultEmailOrg(userId);
   });
 
-  it("rejects bad signatures, failed DMARC, auto replies and misdirected mail without invoking Eve", async () => {
+  it("ignores bad signatures, unverified strangers, auto replies and misdirected mail without invoking Eve", async () => {
     await deliver(incoming(ana.email, "forged"), false);
-    const failed = incoming(ana.email, "spoofed");
+    const failed = incoming(person().email, "spoofed");
     failed.authentication.dmarc = "fail";
     await deliver(failed);
+    assert.equal(notices.length, 0);
     await deliver(incoming(ana.email, "away", { "Auto-Submitted": "auto-replied" }));
     await deliver({ ...incoming(ana.email, "unrelated"), to: [ben.email] });
     assert.deepEqual([sent.length, turns.length], [0, 0]);
@@ -551,4 +572,169 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       await db.delete(tables.user).where(eq(tables.user.id, member.userId));
     }
   });
+  it("admits an aligned DKIM signature from the raw download without a DMARC pass", async t => {
+    const start = sent.length;
+    const mail = incoming(ben.email, "signed request");
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const key = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+    t.mock.method(Resolver.prototype, "resolveTxt", async (name: string) => {
+      assert.equal(name, "test._domainkey.example.com");
+      return [["v=DKIM1; k=rsa; p=" + key]];
+    });
+    const body = [`From: ${mail.from}`, `To: ${address}`, `Subject: ${mail.subject}`, `Message-ID: ${mail.message_id}`, "", mail.text, ""].join("\r\n");
+    const { signatures } = await dkimSign(body, { signatureData: [{
+      signingDomain: "example.com", selector: "test", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
+    }] });
+    originals.set("/" + mail.id, signatures + body);
+    Object.assign(mail, { authentication: { dmarc: "gray" }, raw: { download_url: "https://raw.example.test/" + mail.id } });
+    await deliver(mail);
+    await waitFor(start + 1);
+    assert.match(turns.at(-1)!, /signed request/);
+    assert.deepEqual(await listHeldEmails(ben.userId, orgId, ben.email), []);
+  });
+
+  const decide = (cookie: string, token: string, action = "confirm", team = orgId) => handler(new Request("https://example.com/eve/v1/email/confirm", {
+    method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ token, action, orgId: team }),
+  }));
+
+  it("holds failed member mail privately and runs the original only on the first signed-in confirmation", async t => {
+    const cookie = await signIn(ben.email), other = await signIn(ana.email);
+    const start = sent.length, prior = executed.length, before = turns.length, files = downloads.length;
+    const mail = incoming(ben.email, "run tool once", {
+      "Authentication-Results": "mx.resend.com; dkim=pass header.d=example.com; spf=pass smtp.mailfrom=example.com",
+      "Return-Path": ben.email,
+    });
+    Object.assign(mail, {
+      authentication: { dmarc: "fail", spf: "pass", dkim: "pass" },
+      raw: { download_url: "https://raw.example.test/unavailable" },
+    });
+    mail.attachments.push({ id: randomUUID(), filename: "held.txt", content_type: "text/plain", download_url: origin + "/files/held.txt" });
+    const events = captureProductEvents(t);
+    const noticeCount = notices.length;
+    const copy = { ...mail, id: randomUUID() };
+    await Promise.all([deliver(mail), deliver(mail), deliver(copy)]);
+    const held = await events.next();
+    assert.equal(held.event, "waka_email_confirmation");
+    assert.equal(held.properties.outcome, "held");
+    assert.ok(!JSON.stringify(held).includes(mail.text) && !JSON.stringify(held).includes(ben.email));
+    await events.none();
+    const list = () => listHeldEmails(ben.userId, orgId, ben.email);
+    const rows = await list();
+    assert.equal(rows.length, 1);
+    const { token } = rows[0]!;
+    assert.equal(rows[0]?.preview, mail.text);
+    assert.deepEqual(await listHeldEmails(ana.userId, orgId, ana.email), []);
+    assert.equal((await decide("", token)).status, 401);
+    assert.equal((await decide(other, token)).status, 410);
+    assert.equal((await decide(cookie, token, "confirm", secondOrg)).status, 410);
+    assert.equal(notices.length, noticeCount + 1);
+    const notice = notices.at(-1)!;
+    assert.deepEqual(Object.keys(notice).sort(), ["from", "html", "subject", "text", "to"]);
+    assert.deepEqual(notice.to, [ben.email]);
+    assert.equal(notice.from, "Waka <noreply@example.test>");
+    assert.ok(notice.text.endsWith("https://example.com/channels?org=" + orgId));
+    for (const privateValue of [mail.id, copy.id, mail.message_id, mail.subject, mail.text, "held.txt", token]) {
+      assert.ok(!JSON.stringify(notice).includes(privateValue));
+    }
+    // Either provider ID can win the race for the shared Message-ID. Change the one we actually held.
+    const retained = await findHeldEmail(ben.userId, orgId, token);
+    assert.ok(retained);
+    const original = inbox.get(retained.mail.id)!;
+    assert.ok(original === mail || original === copy);
+    inbox.set(original.id, { ...original, text: "changed" });
+    assert.equal((await decide(cookie, token)).status, 410);
+    while (pending.length) await Promise.all(pending.splice(0));
+    inbox.set(original.id, original);
+    assert.deepEqual([sent.length, executed.length, turns.length, downloads.length], [start, prior, before, files]);
+    const results = await Promise.all([decide(cookie, token), decide(cookie, token)]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 410]);
+    while (pending.length) await Promise.all(pending.splice(0));
+    await waitFor(start + 1);
+    assert.equal(executed.length, prior + 1);
+    assert.equal(turns.length, before + 2);
+    assert.match(turns.at(-1)!, /run tool once/);
+    const delivered = [];
+    for await (const event of runtime.session(executed.at(-1)!).stream({ follow: false })) {
+      if (event.type === "delivery.consumed") delivered.push(...event.data.parts.filter(part => part.kind === "file"));
+    }
+    assert.equal(delivered.length, 1);
+    assert.deepEqual(sent.at(-1)?.to, [ben.email]);
+    assert.equal((await events.next()).properties.outcome, "confirmed");
+    await deliver(mail);
+    assert.deepEqual(await list(), []);
+    assert.equal((await decide(cookie, token)).status, 410);
+    assert.equal(executed.length, prior + 1);
+  });
+
+  it("keeps a request after failed notice, original, attachment list or file reads and dispatches once on retry", async t => {
+    t.after(() => { unavailablePath = undefined; });
+    await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, reviewer.userId));
+    const cookie = await signIn(reviewer.email);
+    const list = () => listHeldEmails(reviewer.userId, orgId, reviewer.email);
+    const start = sent.length, prior = executed.length, before = turns.length, files = downloads.length, count = notices.length;
+    const mail = incoming(reviewer.email, "run tool after retry", { "Reply-To": ben.email });
+    mail.authentication.dmarc = "fail";
+    mail.cc.push(ana.email);
+    mail.attachments.push({ id: randomUUID(), filename: "retry.txt", content_type: "text/plain", download_url: origin + "/files/retry.txt" });
+    unavailablePath = "/emails";
+    await deliver(mail);
+    const [held] = await list();
+    assert.ok(held);
+    assert.equal(notices.length, count + 1);
+    assert.deepEqual(notices.at(-1)?.to, [reviewer.email]);
+    assert.match(notices.at(-1)!.text, /如果不是你发的/);
+    const path = "/emails/receiving/" + mail.id;
+    for (const failure of [path, path + "/attachments", "/files/retry.txt"]) {
+      unavailablePath = failure;
+      assert.equal((await decide(cookie, held.token)).status, 503);
+      assert.deepEqual(await list(), [held]);
+      assert.deepEqual([sent.length, executed.length, turns.length], [start, prior, before]);
+    }
+    unavailablePath = undefined;
+    assert.equal((await decide(cookie, held.token)).status, 200);
+    assert.equal((await decide(cookie, held.token)).status, 410);
+    while (pending.length) await Promise.all(pending.splice(0));
+    await waitFor(start + 1);
+    assert.equal(executed.length, prior + 1);
+    assert.equal(downloads.length, files + 1);
+    assert.deepEqual(await list(), []);
+    await deliver({ ...incoming(reviewer.email, "another"), authentication: { dmarc: "fail" } });
+    assert.equal(notices.length, count + 1);
+    const { rows } = await db.execute<{ hours: number }>(sql`
+      SELECT round(extract(epoch from (expires_at - updated_at))/3600)::int as hours
+      FROM chat_state_cache WHERE key_prefix = 'openwaka:email-confirm-notice' AND cache_key = ${reviewer.userId}
+    `);
+    assert.equal(rows[0]?.hours, 24);
+    await db.execute(sql`UPDATE chat_state_cache SET expires_at = now()
+      WHERE key_prefix = 'openwaka:email-confirm-notice' AND cache_key = ${reviewer.userId}`);
+    await deliver({ ...incoming(reviewer.email, "after expiry"), authentication: { dmarc: "fail" } });
+    assert.equal(notices.length, count + 2);
+  });
+
+  it("limits bursts per member, allows dismissal and expires without a turn or reply", async () => {
+    const start = sent.length, before = turns.length;
+    await saveDefaultEmailOrg(ana.userId, orgId);
+    const cookie = await signIn(ana.email);
+    const list = () => listHeldEmails(ana.userId, orgId, ana.email);
+    await deliver({ ...incoming(ana.email, "expired"), created_at: new Date(Date.now() - 90_000_000).toISOString(),
+      authentication: { dmarc: "fail" } });
+    assert.deepEqual(await list(), []);
+    const noticeCount = notices.length;
+    await Promise.all(Array.from({ length: 8 }, () => deliver({ ...incoming(ana.email, "review"), authentication: { dmarc: "gray" } })));
+    const rows = await list();
+    assert.equal(rows.length, 5);
+    assert.equal(notices.length, noticeCount + 1);
+    assert.deepEqual(notices.at(-1)?.to, [ana.email]);
+    await saveDefaultEmailOrg(ana.userId, secondOrg);
+    assert.deepEqual(await list(), []);
+    assert.equal((await decide(cookie, rows[0]!.token)).status, 410);
+    await saveDefaultEmailOrg(ana.userId, orgId);
+    assert.equal((await decide(cookie, rows[0]!.token, "dismiss")).status, 200);
+    assert.equal((await decide(cookie, rows[0]!.token)).status, 410);
+    await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = ${"openwaka:email-confirm:" + ana.userId}`);
+    assert.equal((await decide(cookie, rows[1]!.token)).status, 410);
+    assert.deepEqual(await list(), []);
+    assert.deepEqual([sent.length, turns.length], [start, before]);
+  });
+
 });

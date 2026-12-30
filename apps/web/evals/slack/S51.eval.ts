@@ -40,9 +40,19 @@ export default defineEval<typeof config>({
         charts[0].text === "Orders\nOnline: May: 10, June: 15",
         "two steps send one chart with fallback text in the current thread");
 
+      const finalChart = { ...chart, input: { ...chart.input, takeaway: "June led." } };
+      const finalStart = f.models.length;
+      f.script = (_, i) => i === finalStart ? [finalChart] : "Unexpected follow-up.";
+      const final = await begin(f, "#e2e Chart the orders and give the takeaway in one message.");
+      const postsInThread = final.posts.filter(m => m.thread_ts === final.root);
+      const blocks = postsInThread[0]?.blocks;
+      f.check(postsInThread.length === 1 && Array.isArray(blocks) && blocks[0]?.text?.text === "June led." &&
+        blocks[1]?.type === "data_visualization" && postsInThread[0].text === "June led.\nOrders\nOnline: May: 10, June: 15",
+        "the takeaway and chart end the turn in one message");
+
       f.faults.set("chat.postMessage", [{ error: "invalid_blocks" }]);
       const rejected = f.models.length;
-      f.script = (_, i) => i === rejected ? [chart] : "| Month | Orders |\n|---|---|\n| May | 10 |\n| June | 15 |";
+      f.script = (_, i) => i === rejected ? [finalChart] : "| Month | Orders |\n|---|---|\n| May | 10 |\n| June | 15 |";
       const fallback = await begin(f, "#e2e Show the orders again.");
       f.check(/invalid_blocks.*Markdown table/.test(f.models[rejected + 1]?.input) &&
         fallback.posts.some(m => m.thread_ts === fallback.root && JSON.stringify(m).includes("June")),

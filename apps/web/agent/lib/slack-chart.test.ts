@@ -64,6 +64,44 @@ for (const type of ["bar", "line", "area"]) test(type + " posts a single native 
   assert.equal((await readSlackThreadCache(connection.id, "CROOM", "123.456"))?.messages[0].text, posts[0].text);
 });
 
+test("long funnel labels get a key in the same post and a single series keeps only one copy of its name", async t => {
+  const { send, posts } = await setup(t);
+  const categories = ["Started Slack setup", "Slack connected", "Sent a message", "Sent a message again today"];
+  const takeaway = "Most people dropped off before sending a message.";
+  await send({ title: "Last 7 days", type: "bar", categories, takeaway, yLabel: "people",
+    series: [{ name: "People", values: [60, 55, 20, 15] }] });
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].blocks, [
+    { type: "section", text: { type: "plain_text", text: takeaway } },
+    { type: "data_visualization", title: "Last 7 days", chart: {
+      type: "bar", axis_config: { categories: ["1", "2", "3", "4"] },
+      series: [{ name: "People", data: [
+        { label: "1", value: 60 }, { label: "2", value: 55 }, { label: "3", value: 20 }, { label: "4", value: 15 },
+      ] }],
+    } },
+    { type: "section", text: { type: "plain_text", text: "1. Started Slack setup\n2. Slack connected\n3. Sent a message\n4. Sent a message again today" } },
+  ]);
+  assert.equal(posts[0].text, takeaway + "\nLast 7 days\nPeople: Started Slack setup: 60, Slack connected: 55, Sent a message: 20, Sent a message again today: 15");
+});
+
+test("short Chinese labels stay on the axis and a long label switches every series to the same numbered ticks", async t => {
+  const { send, posts } = await setup(t);
+  const categories = ["开始", "发送消息"];
+  const series = [{ name: "本周", values: [3, 2] }, { name: "上周", values: [4, 0] }];
+  const input = { title: "使用漏斗", type: "bar", categories, yLabel: "人数", series };
+  await send({ ...input, series: [series[0]] });
+  await send({ ...input, categories: ["开始", "发送第一条消息"] });
+  for (const [i, ticks] of [categories, ["1", "2"]].entries()) {
+    const blocks = posts[i].blocks;
+    assert.ok(Array.isArray(blocks));
+    assert.equal(blocks.length, i + 1);
+    assert.deepEqual(blocks[0].chart.axis_config, { categories: ticks, y_label: "人数" });
+    assert.deepEqual(blocks[0].chart.series, series.slice(0, i + 1).map(({ name, values }) =>
+      ({ name, data: ticks.map((label, index) => ({ label, value: values[index] })) })));
+  }
+  assert.match(String(posts[1].text), /上周: 开始: 4, 发送第一条消息: 0/);
+});
+
 test("identical pie charts share one delivery and analytics event, changed data sends again", async t => {
   const { posts, send } = await setup(t);
   const events = captureProductEvents(t);
@@ -93,7 +131,8 @@ test("the schema rejects mixed shapes and out-of-range data without trimming the
   assert.throws(() => schema.parse({ ...full, series: [{ name: "A", values: [...values, 21] }] }), /Aggregate.*Doc/);
   for (const extra of [
     { title: " " }, { title: "x".repeat(51) }, { xLabel: "x".repeat(51) }, { yLabel: "x".repeat(51) },
-    { categories: [long, "Feb"] }, { categories: ["A", "A"] }, { series: [] }, { series: [...full.series, bar.series[0]] },
+    { categories: ["x".repeat(101), "Feb"] }, { categories: ["A", "A"] }, { series: [] }, { series: [...full.series, bar.series[0]] },
+    { takeaway: " " }, { takeaway: "x".repeat(3001) },
     { series: [bar.series[0], bar.series[0]] }, { series: [{ name: long, values: [1, 2] }] },
     { series: [{ name: "A", values: [1] }] }, { series: [{ name: "A", values: [1, Infinity] }] },
     { segments: pie.segments }, { type: "pie" }, { type: "scatter" }, { channel: "COTHER" },

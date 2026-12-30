@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-When a few numbers are clearer as a picture, Waka posts a native Slack chart in the conversation and adds the takeaway below it. You can choose a bar, line, area or pie chart.
+Waka can post the takeaway and a bar, line, area or pie chart in one Slack message. If the labels along the bottom are too long for a narrow thread, Waka numbers them and lists the full names below the chart.
 
 ## Availability and prerequisites
 

@@ -8,6 +8,47 @@ import type { ObjectStore } from "./object-store";
 import * as tables from "./schema";
 
 const COPY_BATCH = 8;
+const MCP_SERVER_NAME_MAX = 40;
+const CUSTOM_API_NAME_MAX = 60;
+
+function renamedForCollision(name: string, taken: ReadonlySet<string>, maxChars: number, caseInsensitive: boolean): string {
+  const key = (value: string) => caseInsensitive ? value.toLowerCase() : value;
+  const base = Array.from(name);
+  for (let n = 2; ; n += 1) {
+    const suffix = ` (${n})`;
+    const suffixChars = Array.from(suffix);
+    const prefix = base.slice(0, Math.max(1, maxChars - suffixChars.length)).join("").trimEnd();
+    const candidate = `${prefix}${suffix}`;
+    if (!taken.has(key(candidate))) return candidate;
+  }
+}
+
+async function movePersonalCustomTools(tx: Database, organizationId: string, fromMemberId: string, toMemberId: string) {
+  const existingMcp = await tx.select({ name: tables.mcpServer.name }).from(tables.mcpServer)
+    .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.ownerMemberId, toMemberId)));
+  const takenMcp = new Set(existingMcp.map((r) => r.name));
+  const incomingMcp = await tx.select({ id: tables.mcpServer.id, name: tables.mcpServer.name }).from(tables.mcpServer)
+    .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.ownerMemberId, fromMemberId)))
+    .orderBy(tables.mcpServer.createdAt, tables.mcpServer.id);
+  for (const row of incomingMcp) {
+    const name = takenMcp.has(row.name) ? renamedForCollision(row.name, takenMcp, MCP_SERVER_NAME_MAX, false) : row.name;
+    takenMcp.add(name);
+    await tx.update(tables.mcpServer).set({ ownerMemberId: toMemberId, name }).where(eq(tables.mcpServer.id, row.id));
+  }
+
+  const existingApis = await tx.select({ name: tables.customApi.name }).from(tables.customApi)
+    .where(and(eq(tables.customApi.organizationId, organizationId), eq(tables.customApi.ownerMemberId, toMemberId)));
+  const takenApis = new Set(existingApis.map((r) => r.name.toLowerCase()));
+  const incomingApis = await tx.select({ id: tables.customApi.id, name: tables.customApi.name }).from(tables.customApi)
+    .where(and(eq(tables.customApi.organizationId, organizationId), eq(tables.customApi.ownerMemberId, fromMemberId)))
+    .orderBy(tables.customApi.createdAt, tables.customApi.id);
+  for (const row of incomingApis) {
+    const lower = row.name.toLowerCase();
+    const name = takenApis.has(lower) ? renamedForCollision(row.name, takenApis, CUSTOM_API_NAME_MAX, true) : row.name;
+    takenApis.add(name.toLowerCase());
+    await tx.update(tables.customApi).set({ ownerMemberId: toMemberId, name }).where(eq(tables.customApi.id, row.id));
+  }
+}
 
 /** Team records that name a user and carry their own organizationId. member-merge.test.ts fails when a new one is missing. */
 const AUTHORED = [
@@ -66,6 +107,7 @@ export async function mergeMember(
   const items = tables.activityItem;
   await tx.update(items).set({ userId: to.userId }).where(and(eq(items.organizationId, organizationId), eq(items.userId, from.userId)));
   await tx.update(tables.connection).set({ ownerMemberId: to.memberId }).where(eq(tables.connection.ownerMemberId, from.memberId));
+  await movePersonalCustomTools(tx, organizationId, from.memberId, to.memberId);
   const consent = tables.reminderToolConsent;
   await tx.update(consent).set({ approvedByUserId: to.userId })
     .where(and(eq(consent.organizationId, organizationId), eq(consent.approvedByUserId, from.userId)));

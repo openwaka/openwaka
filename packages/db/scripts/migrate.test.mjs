@@ -65,10 +65,18 @@ test("adopts only the four completed migrations, preserving application objects 
     'CREATE TABLE IF NOT EXISTS "drizzle"."__drizzle_migrations" (',
     ...laterDdl,
   ]);
-  // Adoption keeps every existing object; a later migration may alter a table in place but never recreates one.
+  // Adoption keeps every existing object; a later migration may alter a table in place or drop/replace an index, but never recreates a table.
+  const droppedIndexes = new Set(
+    later.flatMap((migration) => migration.sql).flatMap((statement) =>
+      [...statement.matchAll(/DROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?"?([^"\s;]+)"?/gi)].map((match) => match[1]),
+    ),
+  );
   const adopted = await objects();
   if (later.length === 0) assert.deepEqual(adopted, before);
-  else assert.deepEqual(before.map(({ oid, relname }) => ({ oid, relname })), adopted.filter(({ oid }) => before.some((row) => row.oid === oid)).map(({ oid, relname }) => ({ oid, relname })));
+  else assert.deepEqual(
+    before.filter(({ relname }) => !droppedIndexes.has(relname)).map(({ oid, relname }) => ({ oid, relname })),
+    adopted.filter(({ oid }) => before.some((row) => row.oid === oid)).map(({ oid, relname }) => ({ oid, relname })),
+  );
   const applied = await journal();
   assert.equal(applied.length, 1 + later.length);
   assert.equal(applied[0].name, baselineName);

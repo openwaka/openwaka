@@ -3,6 +3,9 @@ import { parsePartialJson } from "ai";
 import { defineState } from "eve/context";
 import { defineInternalHarness } from "eve/internal";
 
+import { currentTurnMark } from "./turn-limits";
+
+const MAX_CONSECUTIVE_CUTS = 3;
 const PREFIX = "waka.write-prefix";
 const interrupted = defineState<{ turnId: string; count: number } | null>("waka.interruptedWrites", () => null);
 const WRAP_UP = "The file output was cut off again. Stop writing and summarize what was saved and what remains unfinished.";
@@ -17,31 +20,38 @@ export const outputLimit = defineInternalHarness({
   },
   async call(ctx, below) {
     const state = interrupted.get();
-    if (ctx.purpose === "turn" && state?.turnId === ctx.turnId && state.count >= 2) return below({ toolChoice: "none" });
+    if (ctx.purpose === "turn" && state?.turnId === ctx.turnId && state.count >= MAX_CONSECUTIVE_CUTS &&
+        currentTurnMark()?.wrapUpSinceMs === undefined) return below({ toolChoice: "none" });
     return below();
   },
   async next(ctx, below) {
     const action = await below();
-    if (!action.model || !ctx.turn) return action;
+    // scheduledWrapUp runs inside this layer. Once it restricts the tools,
+    // the run can hand off finished files but cannot create a draft.
+    if (!action.model || !ctx.turn || currentTurnMark()?.wrapUpSinceMs !== undefined) return action;
     const draft = ctx.calls.at(-1);
     if (ctx.reason === "call" && draft?.tag === PREFIX) {
       const saved = draft.status === "completed";
-      if (interrupted.get()?.count === 2) return { model: { message: WRAP_UP } };
+      if (interrupted.get()?.count === MAX_CONSECUTIVE_CUTS) return { model: { message: WRAP_UP } };
       return { model: { message: CONTINUE + (saved
         ? " The temporary file just written holds the beginning of that incomplete file. Check its tail, append only the missing content with bash, then move the finished file to its intended path. Do not regenerate the beginning."
         : " Saving the beginning in a temporary file failed. Check the destination before continuing.") } };
     }
     const step = ctx.lastStep;
-    if (ctx.reason !== "model" || step?.finishReason !== "length") return action;
+    if (ctx.reason !== "model" || !step) return action;
     const last = step.toolCalls.at(-1);
-    if (last?.tool !== "write_file" || !step.invalidToolCalls?.some(call => call.callId === last.callId)) return action;
+    const previous = interrupted.get();
+    if (step.finishReason !== "length" || last?.tool !== "write_file" ||
+        !step.invalidToolCalls?.some(call => call.callId === last.callId)) {
+      if (previous) interrupted.update(() => null);
+      return action;
+    }
 
     // Failed tool calls otherwise keep returning to the model without consuming
     // Eve's text-only length continuations.
     const turnId = ctx.turn.id;
-    const previous = interrupted.get();
     const count = previous?.turnId === turnId ? previous.count + 1 : 1;
-    if (count > 2) return { fail: "Repeated output limit while writing a file." };
+    if (count > MAX_CONSECUTIVE_CUTS) return { fail: "Repeated output limit while writing a file." };
     interrupted.update(() => ({ turnId, count }));
 
     // The path may be absent, incomplete, or an existing file. Never run the
@@ -54,6 +64,6 @@ export const outputLimit = defineInternalHarness({
           input: { filePath: `/tmp/waka-prefix-${randomUUID()}`, content } }] };
       }
     }
-    return { model: { message: count === 2 ? WRAP_UP : CONTINUE } };
+    return { model: { message: count === MAX_CONSECUTIVE_CUTS ? WRAP_UP : CONTINUE } };
   },
 });

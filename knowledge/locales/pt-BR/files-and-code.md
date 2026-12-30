@@ -38,7 +38,7 @@ Abra **Arquivos** na barra lateral. **Arquivos da equipe** mostra anexos salvos 
 
 ## Limites
 
-- Se o Waka atingir o limite de escrita ao criar vários arquivos, ele mantém os arquivos prontos e pode continuar o que ficou incompleto a partir de um rascunho temporário na mesma sessão.
+- Se o Waka atingir o limite de escrita, ele mantém os arquivos prontos e pode retomar o trabalho a partir de um rascunho temporário na mesma sessão. Se a escrita for interrompida três vezes seguidas por esse limite, o Waka para e informa o que fez e o que falta.
 - Arquivos permite apenas consultar e baixar: sem prévia, busca, envio, renomeação, exclusão ou links de compartilhamento. Não lista rascunhos, resultados automáticos de ferramentas, memórias, notas do perfil ou estado interno. Habilidades e Docs publicados mantêm suas páginas e regras de acesso. Peça rascunhos ou arquivos de outros locais no chat privado. Instalações locais não guardam automaticamente arquivos feitos apenas numa sessão temporária.
 - Em openwaka.com, quando um membro é removido da equipe, as conversas abertas dele perdem na hora o acesso aos arquivos.
 - Em openwaka.com, a Waka encontra arquivos pelo nome e busca dentro de arquivos de texto comuns de até cerca de 250 KB cada. Numa pasta grande, restrinja a busca por subpasta, nome ou tipo de arquivo.

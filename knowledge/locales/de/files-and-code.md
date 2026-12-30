@@ -38,7 +38,7 @@ Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, per [E-Mail](
 
 ## Grenzen
 
-- Erreicht Waka beim Schreiben mehrerer Dateien ein Limit, bleiben fertige Dateien erhalten. Waka kann die angefangene Datei in derselben Sitzung anhand eines temporären Entwurfs fortsetzen.
+- Erreicht Waka beim Schreiben ein Limit, bleiben fertige Dateien erhalten. Waka kann in derselben Sitzung mit einem temporären Entwurf weiterarbeiten. Wird das Schreiben dreimal hintereinander durch das Limit unterbrochen, hält Waka an und meldet, was erledigt ist und was noch fehlt.
 - Dateien erlaubt nur Lesen und Herunterladen: keine Vorschau, Suche, Uploads, Umbenennung, Löschung oder Freigabelinks. Entwürfe, automatische Tool-Ergebnisse, Erinnerungen, Profilnotizen und interner Zustand werden nicht angezeigt. Skills und veröffentlichte Docs behalten ihre eigenen Seiten und Zugriffsregeln. Fragen Sie Waka im privaten Chat nach Entwürfen oder anderswo gespeicherten Dateien. Lokale Installationen behalten Dateien aus temporären Sitzungen nicht automatisch.
 - Auf openwaka.com können die offenen Chats eines entfernten Mitglieds sofort keine Dateien mehr öffnen.
 - Auf openwaka.com kann Waka Dateien nach Namen finden und in gängigen Textdateien bis etwa 250 KB pro Datei suchen. Grenzen Sie bei einem großen Ordner die Suche nach Unterordner, Dateiname oder Dateityp ein.

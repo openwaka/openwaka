@@ -36,7 +36,7 @@ export default defineAgent({
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
   approval: followUpPolicy,
   // Eve no longer includes its 200-step guard in the default harness.
-  experimental: { harness: defineHarness([approvalNote, approvalFollowUp, scheduledWrapUp, researchGrounding, outputLimit, compactionCache, defaultMaxStepsHarness]) },
+  experimental: { harness: defineHarness([approvalNote, approvalFollowUp, outputLimit, scheduledWrapUp, researchGrounding, compactionCache, defaultMaxStepsHarness]) },
   limits: {
     sessionUsage: (usage) =>
       sessionUsageReached(sessionUsdLimit, usage) || turnMustStop(turnLimits, currentTurnMark(), usage, Date.now()),

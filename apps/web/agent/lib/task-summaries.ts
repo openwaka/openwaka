@@ -2,6 +2,9 @@ import {
   billingEnabled,
   db,
   memberTimeZone,
+  resolveTimeZone,
+  TASK_SUMMARY_STATE_PREFIX,
+  TASK_SUMMARY_OPT_OUT_PREFIX,
   pauseDepartedCreatorReminders,
   readCreditUsd,
   scheduleFromColumns,
@@ -10,8 +13,8 @@ import {
   type DepartedCreatorPausedTask,
 } from "@waka/db";
 import { assertLockedReminderUpdateAllowed } from "@waka/db/reminder-management";
-import { formatClock } from "@waka/db/reminder-schedule";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { formatClock, wallClock } from "@waka/db/reminder-schedule";
+import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -31,7 +34,9 @@ import {
   claimSummaryCheckSlot,
   clearFailureNoticeState,
   DETERMINISTIC_FAIL_STREAK,
-  HIGH_SPEND_WEEKLY_MICROS,
+  highWeeklySpend,
+  failureInterrupted,
+  staggerWeekday,
   isKeepSnoozed,
   isSummaryOptedOut,
   readFailureNoticeState,
@@ -119,7 +124,7 @@ const copy: Record<Locale, Copy> = {
     unreadNote: (by) => `No recent signs anyone reads this. If I don’t hear back by ${by}, I’ll run it once a week.`,
     failingWarn: "Repeated target or permission failures. After two unanswered summaries over two weeks, it will pause automatically.",
     recommendation: (text) => `Suggestion: ${text}`,
-    otherNormal: (count) => `${count} other recurring automation${count === 1 ? "" : "s"} ran normally.`,
+    otherNormal: (count) => `${count} other recurring automation${count === 1 ? "" : "s"} did not need a suggestion.`,
     btnWeekly: (slot) => `Switch to ${slot}`,
     btnPause: "Pause",
     btnKeep: "Keep (90d)",
@@ -144,7 +149,7 @@ const copy: Record<Locale, Copy> = {
     unreadNote: (by) => `近期未检测到有人查看或互动。如果到 ${by} 未收到答复，我会临时降为每周运行一次。`,
     failingWarn: "任务目标或权限持续失效；经两次送达小结且满两周未处理后将自动暂停。",
     recommendation: (text) => `建议：${text}`,
-    otherNormal: (count) => `其余 ${count} 个重复任务运行正常。`,
+    otherNormal: (count) => `其余 ${count} 个重复任务本周没有建议。`,
     btnWeekly: (slot) => `改为${slot}`,
     btnPause: "暂停",
     btnKeep: "保持不变（90 天）",
@@ -169,7 +174,7 @@ const copy: Record<Locale, Copy> = {
     unreadNote: (by) => `Sem sinais recentes de leitura. Se eu não tiver resposta até ${by}, vou executá-la uma vez por semana.`,
     failingWarn: "Falhas repetidas de destino ou permissão. Após dois resumos sem resposta em duas semanas, ela será pausada automaticamente.",
     recommendation: (text) => `Sugestão: ${text}`,
-    otherNormal: (count) => `${count} outra${count === 1 ? "" : "s"} automaç${count === 1 ? "ão recorrente rodou" : "ões recorrentes rodaram"} normalmente.`,
+    otherNormal: (count) => `${count} outra${count === 1 ? "" : "s"} automaç${count === 1 ? "ão recorrente ficou" : "ões recorrentes ficaram"} sem sugestões.`,
     btnWeekly: (slot) => `Mudar para ${slot}`,
     btnPause: "Pausar",
     btnKeep: "Manter (90d)",
@@ -194,7 +199,7 @@ const copy: Record<Locale, Copy> = {
     unreadNote: (by) => `Keine Hinweise darauf, dass jemand die Ergebnisse liest. Wenn ich bis zum ${by} nichts höre, führe ich sie einmal pro Woche aus.`,
     failingWarn: "Wiederholte Ziel- oder Berechtigungsfehler. Nach zwei unbeantworteten Zusammenfassungen innerhalb von zwei Wochen wird sie automatisch pausiert.",
     recommendation: (text) => `Empfehlung: ${text}`,
-    otherNormal: (count) => `${count} weitere wiederkehrende Automatisierung${count === 1 ? " lief" : "en liefen"} normal.`,
+    otherNormal: (count) => `${count} weitere wiederkehrende Automatisierung${count === 1 ? "" : "en"} ohne Empfehlung.`,
     btnWeekly: (slot) => `Auf ${slot} umstellen`,
     btnPause: "Pausieren",
     btnKeep: "Beibehalten (90 T.)",
@@ -240,10 +245,23 @@ async function chooseDeliveryChannel(
   const firstDirect = flagged.find((item) =>
     item.chat && (item.chat.platform === "teams" || item.chat.platform === "telegram" || item.chat.platform === "imessage"),
   );
-  if (firstDirect?.chat) {
+  if (firstDirect?.chat && !firstDirect.stats.latestFailureReason?.endsWith("_not_linked")) {
     return firstDirect.chat.platform as "teams" | "telegram" | "imessage";
   }
   return "web";
+}
+
+function reasonLabel(reason: string | null, locale: Locale) {
+  if (!reason) return null;
+  const archived = reason.includes("is_archived");
+  const unlinked = reason.endsWith("_not_linked");
+  const labels = {
+    en: ["channel archived", "account disconnected", "destination or access unavailable"],
+    zh: ["频道已归档", "账号已解绑", "发送目标或权限失效"],
+    de: ["Kanal archiviert", "Konto getrennt", "Ziel oder Zugriff nicht verfügbar"],
+    "pt-BR": ["canal arquivado", "conta desconectada", "destino ou acesso indisponível"],
+  };
+  return labels[locale][archived ? 0 : unlinked ? 1 : 2]!;
 }
 
 function buildSlackDigest(input: {
@@ -286,7 +304,7 @@ function buildSlackDigest(input: {
       item.stats.windowRuns,
       item.stats.deliveredRuns,
       item.stats.failedRuns,
-      item.stats.latestFailureReason,
+      item.failingEligible ? reasonLabel(item.stats.latestFailureReason, input.locale) : null,
       credits,
     );
     const notes: string[] = [];
@@ -308,20 +326,20 @@ function buildSlackDigest(input: {
         type: "button",
         action_id: SUMMARY_ACTIONS.weekly,
         text: { type: "plain_text", text: labels.btnWeekly(item.weeklyOption.label) },
-        value: JSON.stringify({ id: item.reminder.id, w: item.weeklyOption.weekday, m: item.weeklyOption.minuteOfDay }),
+        value: JSON.stringify({ id: item.reminder.id, version: item.reminder.updatedAt.toISOString(), sent: input.now.toISOString(), w: item.weeklyOption.weekday, m: item.weeklyOption.minuteOfDay }),
       });
     }
     elements.push({
       type: "button",
       action_id: SUMMARY_ACTIONS.pause,
       text: { type: "plain_text", text: labels.btnPause },
-      value: JSON.stringify({ id: item.reminder.id }),
+      value: JSON.stringify({ id: item.reminder.id, version: item.reminder.updatedAt.toISOString(), sent: input.now.toISOString() }),
     });
     elements.push({
       type: "button",
       action_id: SUMMARY_ACTIONS.keep,
       text: { type: "plain_text", text: labels.btnKeep },
-      value: JSON.stringify({ id: item.reminder.id }),
+      value: JSON.stringify({ id: item.reminder.id, version: item.reminder.updatedAt.toISOString(), sent: input.now.toISOString() }),
     });
     if (input.linked) {
       elements.push({
@@ -337,7 +355,7 @@ function buildSlackDigest(input: {
       elements,
     });
 
-    plainLines.push(`${title}: ${stats} ${labels.recommendation(rec)}`);
+    plainLines.push([`${title}: ${stats}`, ...notes, labels.recommendation(rec)].join(" "));
   }
 
   const footerParts: string[] = [];
@@ -389,7 +407,7 @@ function buildMarkdownDigest(input: {
       item.stats.windowRuns,
       item.stats.deliveredRuns,
       item.stats.failedRuns,
-      item.stats.latestFailureReason,
+      item.failingEligible ? reasonLabel(item.stats.latestFailureReason, input.locale) : null,
       credits,
     );
     const rec = input.recommendations.get(item.reminder.id) ?? "";
@@ -566,23 +584,39 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
   }
 
   // 2. Find creators with active recurring non-goal turn tasks.
-  const targets = options.scope
-    ? [{ organizationId: options.scope.organizationId, userId: options.scope.userId }]
-    : await db.execute<{ organizationId: string; userId: string }>(sql`
-        SELECT DISTINCT r."organizationId", r."createdByUserId" AS "userId"
+  const candidates = options.scope
+    ? [{ ...options.scope, zone: await memberTimeZone(options.scope.organizationId, options.scope.userId), checked: false }]
+    : await db.execute<{ organizationId: string; userId: string; memberZone: string | null; teamZone: string | null; checked: boolean }>(sql`
+        SELECT DISTINCT r."organizationId", r."createdByUserId" AS "userId", u."timeZone" AS "memberZone",
+               o."timeZone" AS "teamZone", (c.cache_key IS NOT NULL) AS checked
         FROM reminder r
         JOIN member m ON m."organizationId" = r."organizationId" AND m."userId" = r."createdByUserId"
-        WHERE r.status = 'active'
+        JOIN "user" u ON u.id = m."userId"
+        JOIN organization o ON o.id = m."organizationId"
+        LEFT JOIN chat_state_cache c ON c.key_prefix = ${TASK_SUMMARY_STATE_PREFIX}
+          AND c.cache_key = o.id || ':' || u.id
+        WHERE (c.updated_at IS NULL OR c.updated_at <= ${new Date(now.getTime() - SUMMARY_INTERVAL_MS)})
+          AND NOT EXISTS (SELECT 1 FROM chat_state_cache pref WHERE pref.key_prefix = ${TASK_SUMMARY_OPT_OUT_PREFIX} AND pref.cache_key = u.id)
+          AND r.status = 'active'
           AND r.kind <> 'once'
           AND r."executionMode" = 'turn'
           AND r."capMicros" IS NULL
           AND r."createdByUserId" IS NOT NULL
-        LIMIT 100
+        ORDER BY "organizationId", "userId"
       `, "objects");
+
+  // Filter by local day before limiting the expensive checks. A fixed first
+  // page of creators (including those already checked) could starve the rest.
+  const targets = candidates.flatMap(row => {
+    const zone = "zone" in row ? row.zone : resolveTimeZone(row.memberZone, row.teamZone);
+    const local = wallClock(now, zone);
+    if (!options.force && (local.hour < 9 || (!row.checked && local.weekday !== staggerWeekday(row.organizationId, row.userId)))) return [];
+    return [{ organizationId: row.organizationId, userId: row.userId, timeZone: zone }];
+  }).slice(0, 5);
 
   const from = new Date(now.getTime() - SUMMARY_INTERVAL_MS);
 
-  for (const { organizationId, userId } of targets) {
+  for (const { organizationId, userId, timeZone } of targets) {
     try {
       if (await isSummaryOptedOut(userId)) continue;
       const member = await db.query.member.findFirst({
@@ -591,7 +625,6 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
         with: { user: { columns: { id: true, email: true, locale: true, timeZone: true } } },
       });
       if (!member) continue;
-      const timeZone = await memberTimeZone(organizationId, userId);
       if (!await claimSummaryCheckSlot(organizationId, userId, timeZone, now, { force: options.force })) continue;
 
       const reminders = await db.query.reminder.findMany({
@@ -634,18 +667,24 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
         totalMicros += spendMicros;
 
         // Clear stale failure tracking once a task runs cleanly again.
-        if (stats.deterministicFailStreak === 0) {
+        const snoozed = await isKeepSnoozed(reminder.id, now);
+        if (snoozed) continue;
+        const failState = await readFailureNoticeState(reminder.id, now);
+        if (failState && (stats.deterministicFailStreak < DETERMINISTIC_FAIL_STREAK || failureInterrupted(reminder, stats, failState))) {
           await clearFailureNoticeState(reminder.id).catch(() => {});
         }
 
         // Check deterministic-failure auto-pause (≥5 consecutive deterministic failures + ≥2 delivered notices + ≥14 days).
         if (stats.deterministicFailStreak >= DETERMINISTIC_FAIL_STREAK) {
-          const failState = await readFailureNoticeState(reminder.id, now);
           if (shouldAutoPauseFailing(reminder, stats, failState, now)) {
             const actor = { organizationId, userId };
             const paused = await editTrackedReminder(
               actor, "agent", chat?.platform, reminder.id, { status: "paused" }, now,
-              (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked, { status: "paused" }),
+              async (locked, tx) => {
+                if (locked.status !== "active" || locked.updatedAt.getTime() !== reminder.updatedAt.getTime() ||
+                    locked.createdByUserId !== userId || locked.capMicros !== null) throw new Error("automation_changed");
+                await assertLockedReminderUpdateAllowed(tx, actor, locked, { status: "paused" });
+              },
             );
             if (paused) {
               await clearFailureNoticeState(reminder.id).catch(() => {});
@@ -655,7 +694,7 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
                 chat,
                 member: { id: member.id, userId },
                 user: member.user,
-                reason: stats.latestFailureReason ?? "target_unavailable",
+                reason: reasonLabel(stats.latestFailureReason, locale)!,
                 now,
               }).catch(() => console.warn("Could not deliver auto-pause notice", { reminderId: reminder.id }));
               continue;
@@ -663,12 +702,11 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
           }
         }
 
-        const snoozed = await isKeepSnoozed(reminder.id, now);
         const flags: SummaryFlagKind[] = [];
         let unreadEligible = false;
         let failingEligible = false;
 
-        if (!snoozed && stats.deterministicFailStreak >= DETERMINISTIC_FAIL_STREAK) {
+        if (stats.deterministicFailStreak >= DETERMINISTIC_FAIL_STREAK) {
           flags.push("failing");
           failingEligible = true;
         }
@@ -687,7 +725,7 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
           // If Slack cannot confirm reactions, never label as unread.
         }
 
-        if (!snoozed && billingEnabled() && spendMicros >= HIGH_SPEND_WEEKLY_MICROS) {
+        if (billingEnabled() && highWeeklySpend(spendMicros)) {
           flags.push("high_spend");
         }
 
@@ -725,7 +763,7 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
         deliveredRuns: item.stats.deliveredRuns,
         failedRuns: item.stats.failedRuns,
         deterministicFailStreak: item.stats.deterministicFailStreak,
-        latestFailureReason: item.stats.latestFailureReason,
+        latestFailureReason: item.failingEligible ? reasonLabel(item.stats.latestFailureReason, locale) : null,
         spendMicros: item.spendMicros,
         weeklyLabel: item.weeklyOption?.label ?? null,
       }));
@@ -804,15 +842,15 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
         }
       }
       result.digestsSent += 1;
-    } catch {
-      console.warn("Could not process scheduled task summary", { organizationId, userId });
+    } catch (error) {
+      console.warn("Could not process scheduled task summary", { organizationId, userId, error: error instanceof Error ? error.name : "unknown" });
     }
   }
 
   return result;
 }
 
-type SummaryActionPayload = { id?: string; w?: number; m?: number };
+type SummaryActionPayload = { id?: string; version?: string; sent?: string; w?: number; m?: number };
 
 /**
  * Handle a Slack button click on a weekly summary card.
@@ -831,7 +869,7 @@ export async function answerSummaryAction(
   } catch {
     return null;
   }
-  const id = typeof payload.id === "string" ? payload.id : "";
+  const id = typeof payload?.id === "string" ? payload.id : "";
   if (!id) return null;
 
   const reminder = await db.query.reminder.findFirst({
@@ -845,6 +883,18 @@ export async function answerSummaryAction(
   const title = oneLine(reminder.title);
   const actor = { organizationId: member.orgId, userId: member.userId };
   const now = new Date();
+  const valid = (row: ReminderRow) => row.updatedAt.toISOString() === payload.version && row.status === "active"
+    && row.createdByUserId === member.userId && row.executionMode === "turn" && row.kind !== "once" && row.capMicros === null;
+  const [state, currentMember] = await Promise.all([
+    db.query.chatStateCache.findFirst({
+      where: { keyPrefix: TASK_SUMMARY_STATE_PREFIX, cacheKey: member.orgId + ":" + member.userId },
+      columns: { value: true },
+    }),
+    db.query.member.findFirst({ where: actor, columns: { id: true } }),
+  ]);
+  if (!currentMember) return null;
+  if (!valid(reminder) || !payload.sent || !state || JSON.parse(state.value).lastSentAt !== payload.sent ||
+      await isKeepSnoozed(id, now)) return { notice: labels.alreadyDone };
   let confirmation: string;
 
   if (actionId === SUMMARY_ACTIONS.weekly) {
@@ -856,10 +906,16 @@ export async function answerSummaryAction(
     ) {
       return { notice: labels.alreadyDone };
     }
+    const schedule = scheduleFromColumns(reminder);
+    const slot = schedule && weeklySuggestionFor(schedule, reminder.timeZone);
+    if (!slot || slot.weekday !== weekday || slot.minuteOfDay !== minuteOfDay) return { notice: labels.alreadyDone };
     const patch = { schedule: { kind: "weekly" as const, weekdays: [weekday], minuteOfDay } };
     const updated = await editTrackedReminder(
       actor, "agent", "slack", id, patch, now,
-      (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked, patch),
+      (locked, tx) => {
+        if (!valid(locked)) throw new Error("automation_changed");
+        return assertLockedReminderUpdateAllowed(tx, actor, locked, patch);
+      },
     );
     if (!updated) return { notice: labels.alreadyDone };
     await clearFailureNoticeState(id).catch(() => {});
@@ -868,7 +924,10 @@ export async function answerSummaryAction(
     const patch = { status: "paused" as const };
     const updated = await editTrackedReminder(
       actor, "agent", "slack", id, patch, now,
-      (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked, patch),
+      (locked, tx) => {
+        if (!valid(locked)) throw new Error("automation_changed");
+        return assertLockedReminderUpdateAllowed(tx, actor, locked, patch);
+      },
     );
     if (!updated) return { notice: labels.alreadyDone };
     await clearFailureNoticeState(id).catch(() => {});

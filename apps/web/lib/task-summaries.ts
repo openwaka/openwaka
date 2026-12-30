@@ -3,6 +3,7 @@ import {
   CHARGE_ROW_ID_PREFIX,
   db,
   readCreditMarkup,
+  readCreditUsd,
   readParts,
   runOf,
   summarizeTurn,
@@ -16,6 +17,9 @@ import {
 import { parseLocalDateTime, runsMoreThanWeekly, wallClock, wallToInstant, type Schedule } from "@waka/db/reminder-schedule";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
+
+import { captureProductEvent } from "./analytics/product-server";
+import { wholeCredits } from "./credits";
 
 const cache = tables.chatStateCache;
 const target = [cache.keyPrefix, cache.cacheKey];
@@ -33,8 +37,10 @@ const AUTO_PAUSE_NOTICE_COUNT = 2;
 /** Minimum elapsed days since the first delivered failure notice before auto-pausing. */
 const AUTO_PAUSE_WAIT_DAYS = 14;
 const AUTO_PAUSE_WAIT_MS = AUTO_PAUSE_WAIT_DAYS * DAY;
-/** Weekly marked-up spend threshold ($1.25 = 500 credits at $0.0025/credit) that flags a recurring task as high spend. */
-export const HIGH_SPEND_WEEKLY_MICROS = BigInt(1_250_000);
+export const HIGH_SPEND_CREDITS = 500;
+export function highWeeklySpend(micros: bigint): boolean {
+  return wholeCredits(micros, readCreditUsd()) >= HIGH_SPEND_CREDITS;
+}
 /** Earliest local hour (09:00) for sending weekly summaries so creators are not woken overnight. */
 const SUMMARY_MIN_LOCAL_HOUR = 9;
 
@@ -45,24 +51,13 @@ const SUMMARY_MIN_LOCAL_HOUR = 9;
  */
 const DETERMINISTIC_FAILURE_CODES = new Set([
   "channel_not_connected",
-  "slack_not_configured",
   "slack_installation_changed",
   "slack_channel_unavailable",
   "slack_thread_unavailable",
-  "slack_member_unavailable",
-  "slack_external_paused",
-  "slack_task_audience_unavailable",
-  "slack_preview_requires_member",
-  "teams_recipient_unavailable",
-  "telegram_not_configured",
   "telegram_not_linked",
-  "imessage_not_configured",
   "imessage_not_linked",
-  "whatsapp_not_paired",
   "whatsapp_not_linked",
-  "whatsapp_region_unavailable",
   "web_member_unavailable",
-  "approval_required",
 ]);
 
 const PERMANENT_SLACK_SEND_ERROR = /\b(is_archived|channel_not_found|not_in_channel|thread_deleted|account_inactive|token_revoked)\b/;
@@ -70,7 +65,6 @@ const PERMANENT_SLACK_SEND_ERROR = /\b(is_archived|channel_not_found|not_in_chan
 export function isDeterministicFailure(reason: string | null | undefined): boolean {
   if (!reason) return false;
   if (DETERMINISTIC_FAILURE_CODES.has(reason)) return true;
-  if (reason.endsWith(" thread_deleted")) return true;
   if (reason.startsWith("slack_send_failed ") && PERMANENT_SLACK_SEND_ERROR.test(reason)) return true;
   return false;
 }
@@ -106,7 +100,14 @@ export async function isSummaryOptedOut(userId: string): Promise<boolean> {
   return Boolean(row);
 }
 
-export async function setSummaryOptOut(userId: string, optedOut: boolean): Promise<void> {
+export async function setSummaryOptOut(userId: string, optedOut: boolean, source: "web" | "agent" = "web"): Promise<void> {
+  await saveSummaryPreference(userId, optedOut);
+  captureProductEvent("waka_preference_changed", { userId, source }, {
+    scope: "account", setting_class: "taskSummaries", action: optedOut ? "remove" : "set",
+  });
+}
+
+async function saveSummaryPreference(userId: string, optedOut: boolean) {
   if (optedOut) {
     const now = new Date();
     await db.insert(cache).values({
@@ -191,82 +192,77 @@ export async function readReminderWindowStats(
     });
   }
 
-  const [occurrences, manualRuns] = await Promise.all([
-    db.query.reminderOccurrence.findMany({
-      where: {
-        reminderId: { in: [...reminderIds] },
-        trigger: "schedule",
-        status: { in: ["executed", "failed"] },
-      },
-      columns: { id: true, reminderId: true, status: true, error: true, scheduledAt: true, executedAt: true },
-      orderBy: { scheduledAt: "desc" },
-      limit: Math.min(reminderIds.length * 40, 2000),
-      with: {
-        message: {
-          columns: { id: true },
-          with: {
-            turnRows: {
-              columns: { role: true, status: true, error: true, parts: true },
-              orderBy: { seq: "asc" },
+  // A global row limit lets a frequent job crowd out quieter jobs. Page each
+  // schedule back through the full window, plus enough history to prove a streak.
+  for (const reminderId of reminderIds) {
+    const stat = result.get(reminderId)!;
+    const manual = await db.query.reminderOccurrence.findFirst({
+      where: { reminderId, trigger: "manual", createdAt: { lt: to } },
+      columns: { createdAt: true }, orderBy: { createdAt: "desc" },
+    });
+    stat.latestManualRunAt = manual?.createdAt ?? null;
+    let before = to;
+    let streakOpen = true;
+    const pageSize = 64;
+    while (true) {
+      const list = await db.query.reminderOccurrence.findMany({
+        where: {
+          reminderId, scheduledAt: { lt: before },
+          trigger: "schedule",
+          status: { in: ["executed", "failed"] },
+        },
+        columns: { id: true, reminderId: true, status: true, error: true, scheduledAt: true, executedAt: true },
+        orderBy: { scheduledAt: "desc" },
+        limit: pageSize,
+        with: {
+          message: {
+            columns: { id: true },
+            with: {
+              turnRows: {
+                columns: { role: true, status: true, error: true, parts: true },
+                orderBy: { seq: "asc" },
+              },
             },
           },
         },
-      },
-    }),
-    db.execute<{ reminderId: string; latest: string }>(sql`
-      SELECT "reminderId", MAX("createdAt")::text AS latest
-      FROM reminder_occurrence
-      WHERE "reminderId" IN (${sql.join(reminderIds.map(id => sql`${id}`), sql`, `)})
-        AND trigger = 'manual'
-      GROUP BY "reminderId"
-    `, "objects"),
-  ]);
-
-  for (const row of manualRuns) {
-    const stat = result.get(row.reminderId);
-    if (stat && row.latest) stat.latestManualRunAt = new Date(row.latest);
-  }
-
-  const byReminder = new Map<string, typeof occurrences>();
-  for (const occ of occurrences) {
-    const list = byReminder.get(occ.reminderId);
-    if (list) list.push(occ);
-    else byReminder.set(occ.reminderId, [occ]);
-  }
-
-  for (const [reminderId, list] of byReminder) {
-    const stat = result.get(reminderId)!;
-    let streakOpen = true;
-    for (const { message, ...occ } of list) {
-      const rows = (message?.turnRows ?? []).map(row => ({ ...row, parts: readParts(row.parts) }));
-      const { status, reason } = runOf(occ, rows.length ? summarizeTurn(rows) : null);
-      if (status === "running" || status === "pending" || status === "unknown" || status === "missed" || status === "skipped") {
-        continue;
-      }
-      const inWindow = occ.scheduledAt >= from && occ.scheduledAt < to;
-      if (inWindow) {
-        stat.windowRuns += 1;
-        if (status === "delivered" || status === "awaiting_reply") stat.deliveredRuns += 1;
-        else if (status === "completed") stat.completedRuns += 1;
-        else if (status === "failed") stat.failedRuns += 1;
-      }
-      const at = occ.executedAt ?? occ.scheduledAt;
-      if (status === "failed") {
-        if (streakOpen) {
-          if (isDeterministicFailure(reason)) {
-            stat.deterministicFailStreak += 1;
-            stat.latestFailureReason ??= reason;
-          } else {
-            streakOpen = false;
+      });
+      for (const { message, ...occ } of list) {
+        const rows = (message?.turnRows ?? []).map(row => ({ ...row, parts: readParts(row.parts) }));
+        const { status, reason } = runOf(occ, rows.length ? summarizeTurn(rows) : null);
+        if (status === "running" || status === "pending" || status === "awaiting_continuation" || status === "unknown" || status === "missed" || status === "skipped") {
+          streakOpen = false;
+          stat.latestNonFailedAt ??= occ.scheduledAt;
+          continue;
+        }
+        const inWindow = occ.scheduledAt >= from && occ.scheduledAt < to;
+        if (inWindow) {
+          stat.windowRuns += 1;
+          if (status === "delivered" || status === "awaiting_reply") stat.deliveredRuns += 1;
+          else if (status === "completed") stat.completedRuns += 1;
+          else if (status === "failed") stat.failedRuns += 1;
+        }
+        const at = occ.executedAt ?? occ.scheduledAt;
+        if (status === "failed") {
+          if (streakOpen) {
+            if (isDeterministicFailure(reason)) {
+              stat.deterministicFailStreak += 1;
+              stat.latestFailureReason ??= reason;
+            } else {
+              stat.latestNonFailedAt ??= at;
+              streakOpen = false;
+            }
           }
+          if (inWindow && !stat.latestFailureReason && reason) {
+            stat.latestFailureReason = reason;
+          }
+        } else {
+          if (!stat.latestNonFailedAt || at > stat.latestNonFailedAt) stat.latestNonFailedAt = at;
+          streakOpen = false;
         }
-        if (inWindow && !stat.latestFailureReason && reason) {
-          stat.latestFailureReason = reason;
-        }
-      } else {
-        if (!stat.latestNonFailedAt || at > stat.latestNonFailedAt) stat.latestNonFailedAt = at;
-        streakOpen = false;
       }
+      if (list.length < pageSize) break;
+      before = list.at(-1)!.scheduledAt;
+      if (before <= from && (!streakOpen || stat.deterministicFailStreak >= DETERMINISTIC_FAIL_STREAK)) break;
     }
   }
   return result;
@@ -400,10 +396,16 @@ export function shouldAutoPauseFailing(
   if (!failState || failState.notices.length < AUTO_PAUSE_NOTICE_COUNT) return false;
   const firstAt = Date.parse(failState.firstNoticedAt);
   if (Number.isNaN(firstAt) || now.getTime() - firstAt < AUTO_PAUSE_WAIT_MS) return false;
-  if (reminder.updatedAt.getTime() > firstAt) return false;
-  if (stats.latestNonFailedAt && stats.latestNonFailedAt.getTime() > firstAt) return false;
-  if (stats.latestManualRunAt && stats.latestManualRunAt.getTime() > firstAt) return false;
-  return true;
+  return !failureInterrupted(reminder, stats, failState);
+}
+
+export function failureInterrupted(
+  reminder: { updatedAt: Date }, stats: ReminderWindowStats, failState: FailureNoticeState,
+): boolean {
+  const firstAt = Date.parse(failState.firstNoticedAt);
+  if (reminder.updatedAt.getTime() > firstAt) return true;
+  if (stats.latestNonFailedAt && stats.latestNonFailedAt.getTime() > firstAt) return true;
+  return Boolean(stats.latestManualRunAt && stats.latestManualRunAt.getTime() > firstAt);
 }
 
 export async function isKeepSnoozed(reminderId: string, now: Date): Promise<boolean> {

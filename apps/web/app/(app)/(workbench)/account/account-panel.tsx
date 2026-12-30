@@ -127,7 +127,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
       })
       .catch(() => {});
     return () => { active = false; };
-  }, [loaded]);
+  }, [loaded, user?.id]);
 
   async function onToggleTaskSummary(next: boolean) {
     if (savingSummary) return;
@@ -153,7 +153,8 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   // The link to this section opens the page before the section is there to scroll to. The lists above it load later and
   // push it down, so the page stays with it until the person does something.
   useEffect(() => {
-    const section = loaded && window.location.hash === `#${DELETE_ID}` ? document.getElementById(DELETE_ID) : null;
+    const target = window.location.hash.slice(1);
+    const section = loaded && (target === DELETE_ID || target === "task-summaries") ? document.getElementById(target) : null;
     if (!section?.parentElement) return;
     const observer = new ResizeObserver(() => section.scrollIntoView());
     observer.observe(section.parentElement);

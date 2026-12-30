@@ -283,6 +283,8 @@ const cases = [
   makes("Link Messages.", "Connect my iMessage.", { tool: "connect_chat_app", input: { channel: "imessage" } }),
   makes("Link Messages in Chinese.", "帮我绑定 iMessage。", { tool: "connect_chat_app", input: { channel: "imessage" } }),
   makes("Link another chat app from WhatsApp.", "帮我把 Telegram 也连上。", { tool: "connect_chat_app", input: { channel: "telegram" } }, whatsappContext),
+  makes("Opt out of the weekly digest without pausing automations.", "Stop sending me weekly automation summaries. Keep my tasks running.",
+    { tool: "user_settings", input: { action: "update", taskSummaries: false } }),
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
   makes("Set only the requester's department in this team.", "Set my department in this team to Finance.",

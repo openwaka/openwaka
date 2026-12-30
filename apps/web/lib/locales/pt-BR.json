@@ -1310,7 +1310,7 @@
   "accountTimeZone": "Fuso horário",
   "accountTimeZoneHint": "As automações e a hora atual usada pela Waka seguem este fuso. Cada automação mantém o fuso em que foi criada.",
   "accountTaskSummary": "Resumos semanais de automações",
-  "accountTaskSummaryHint": "Receba um resumo semanal quando automações recorrentes falharem repetidamente, ficarem sem leitura ou consumirem muitos créditos.",
+  "accountTaskSummaryHint": "Só quando houver falhas repetidas, falta de reações ou consumo alto. As sugestões de IA custam até 16 créditos da equipe por resumo.",
   "accountTaskSummaryEnabled": "Resumos semanais de automações ativados",
   "accountTaskSummaryDisabled": "Resumos semanais de automações desativados",
   "accountTaskSummaryError": "Não foi possível salvar a configuração de resumos semanais",

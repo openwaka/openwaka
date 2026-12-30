@@ -23,6 +23,8 @@ Settings are validated at server start ([`validateBillingSettings`](../apps/web/
 
 ## What is billed
 
+A [weekly automation summary](scheduled-tasks.md#tasks-nobody-reacts-to) checks the database for free. Only a digest needing attention can call the fast model once. The team pays the reported cost with its usual markup, shown under **Task summaries** in Usage, separately from chat requests. The check falls back to rules when the quoted maximum would exceed 16 credits or available funds. An unknown or unexpectedly over-budget cost is logged for reconciliation without an estimated debit.
+
 [Overnight skill refinement](skills.md#overnight-refinement) uses the same credit checks and charges as model turns. Its content-free charges are unattributed to individual members. It sends no messages or balance notifications.
 
 The [suggested next message](channels.md#web-chat) in web chat and the native client is charged to the team like other model usage: at most one short fast-model call per finished reply, as part of the turn that gave the reply. The call is charged even when it finds nothing to suggest, but not when it fails or times out. A team without available credits gets no suggestions, and an admin can [turn them off](auth-and-teams.md#members-page).

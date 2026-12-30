@@ -2,25 +2,27 @@ import {
   billingEnabled,
   CHARGE_ROW_ID_PREFIX,
   ensureChat,
+  markedUpMicros,
   readCreditMarkup,
   readCreditUsd,
   TASK_SUMMARY_CHARGE_CHANNEL,
   transaction,
 } from "@waka/db";
-import { generateText } from "ai";
+import { gateway, generateText } from "ai";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-import { formatCredits } from "../../lib/credits";
+import { formatCredits, creditInputMicros } from "../../lib/credits";
 import type { Locale } from "../../lib/locale";
-import { deploymentModels, modelDisplayName } from "../../lib/model-catalog";
-import { modelSelection } from "./model-selection";
+import { deploymentModels } from "../../lib/model-catalog";
+import { usesModelEndpoint } from "../../lib/model-endpoint";
 import { record } from "./tool-support";
 import {
   acquireOrRenewLowBalanceLease,
   costMicros,
   releaseLowBalanceLease,
   writeChargeRow,
+  sendSpendNotification,
 } from "./turn-credits";
 
 const AI_TIMEOUT_MS = 20_000;
@@ -59,6 +61,7 @@ type SummaryModelResult = {
 export type SummaryModelCaller = (input: {
   instructions: string;
   prompt: string;
+  budget: bigint;
 }) => Promise<SummaryModelResult>;
 
 const responseSchema = z.object({
@@ -94,8 +97,8 @@ export function fallbackRecommendation(task: SummaryRecommendationTask, locale: 
   switch (locale) {
     case "zh":
       if (failing) return "检查目标频道或应用连接是否失效，或先暂停这个任务，避免继续失败。";
-      if (unread && task.weeklyLabel) return `最近无人查看，建议改成${task.weeklyLabel}运行，或直接暂停。`;
-      if (unread) return "最近无人查看，建议降低频率、调整内容，或先暂停。";
+      if (unread && task.weeklyLabel) return `最近没检测到互动，建议改成${task.weeklyLabel}运行，或直接暂停。`;
+      if (unread) return "最近没检测到互动，建议降低频率、调整内容，或先暂停。";
       if (highSpend && task.weeklyLabel) return `近 7 天消耗较多积分，建议改成${task.weeklyLabel}运行，或精简任务指令。`;
       return "近 7 天消耗较多积分，建议降低运行频率或精简任务范围。";
     case "pt-BR":
@@ -120,18 +123,29 @@ export function fallbackRecommendation(task: SummaryRecommendationTask, locale: 
   }
 }
 
-const defaultCallModel: SummaryModelCaller = async ({ instructions, prompt }) => {
+/** Price the whole digest before calling the model, including markup and a
+ * conservative UTF-8 byte bound for input tokens plus chat framing. */
+export function summaryFitsBudget(
+  pricing: { input: string; output: string; cacheCreationInputTokens?: string; cachedInputTokens?: string } | null | undefined,
+  inputBytes: number, budget: bigint,
+): boolean {
+  if (!pricing) return false;
+  const rate = Math.max(Number(pricing.input), Number(pricing.cacheCreationInputTokens ?? 0), Number(pricing.cachedInputTokens ?? 0));
+  const output = Number(pricing.output);
+  if (!(rate > 0 && output > 0)) return false;
+  const maximum = Math.ceil(((inputBytes + 256) * rate + MAX_OUTPUT_TOKENS * output) * 1_000_000);
+  return Number.isSafeInteger(maximum) && markedUpMicros(maximum) <= budget;
+}
+
+const defaultCallModel: SummaryModelCaller = async ({ instructions, prompt, budget }) => {
+  // Custom endpoints have neither known prices nor a confirmed Gateway cost.
+  if (usesModelEndpoint(process.env)) throw new Error("unpriced_endpoint");
   const modelId = deploymentModels(process.env).fast;
-  const selection = modelSelection(process.env, {
-    modelId,
-    displayName: modelDisplayName(modelId),
-    command: null,
-    commandApplied: false,
-    locale: "en",
-    internal: true,
-  });
+  const catalog = await gateway.getAvailableModels();
+  const pricing = catalog.models.find(model => model.id === modelId)?.pricing;
+  if (!summaryFitsBudget(pricing, Buffer.byteLength(instructions + prompt), budget)) throw new Error("summary_budget");
   const { text, finishReason, usage, providerMetadata } = await generateText({
-    model: typeof selection === "string" ? selection : selection.model,
+    model: modelId,
     instructions,
     prompt,
     reasoning: "none",
@@ -139,12 +153,18 @@ const defaultCallModel: SummaryModelCaller = async ({ instructions, prompt }) =>
     maxRetries: 0,
     abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
     telemetry: { isEnabled: false, recordInputs: false, recordOutputs: false },
-    providerOptions: { gateway: { tags: ["task-summary"] } },
+    providerOptions: { gateway: { tags: ["task-summary"], transcripts: false } },
   });
+  const metadata = record(providerMetadata?.gateway);
+  const actual = Number(metadata?.cost ?? NaN);
+  if (!Number.isFinite(actual) || actual < 0 || metadata?.cost === "") {
+    console.warn("Task summary cost needs reconciliation", { modelId, generationId: metadata?.generationId });
+    throw new Error("unconfirmed_gateway_cost");
+  }
   return {
     text,
     finishReason,
-    costMicrosUsd: costMicros(Number(record(providerMetadata?.gateway)?.cost ?? 0), 1_000_000),
+    costMicrosUsd: costMicros(actual, 1_000_000),
     modelId,
     inputTokens: usage.inputTokens ?? 0,
     outputTokens: usage.outputTokens ?? 0,
@@ -190,15 +210,17 @@ export async function generateSummaryRecommendations(input: {
   const metered = billingEnabled();
   const lease = { orgId: input.organizationId, sessionId: "task-summary:" + input.organizationId, turnId: input.digestId };
   let held = false;
+  const creditUsd = readCreditUsd();
+  let budget = BigInt(creditInputMicros("16", "", "0", creditUsd)!);
   if (metered) {
     const status = await acquireOrRenewLowBalanceLease(lease).catch(() => ({ status: "busy" as const }));
     if (status.status === "exhausted" || status.status === "busy") {
       return { recommendations: fallback, usedAi: false, costMicrosUsd: 0 };
     }
     held = status.status === "acquired";
+    if (status.balance < budget) budget = status.balance;
   }
 
-  const creditUsd = readCreditUsd();
   const payload = {
     language: LOCALE_NAME[input.locale],
     tasks: input.tasks.map((task) => ({
@@ -222,10 +244,18 @@ export async function generateSummaryRecommendations(input: {
     const result = await caller({
       instructions: SYSTEM_INSTRUCTIONS,
       prompt: JSON.stringify(payload),
+      budget,
     });
     costMicrosUsd = result.costMicrosUsd;
 
     if (metered && costMicrosUsd > 0) {
+      if (markedUpMicros(costMicrosUsd) > budget) {
+        // Never charge more than authorized, or silently invoice an estimate.
+        console.error("Task summary exceeded quote and needs reconciliation", {
+          organizationId: input.organizationId, digestId: input.digestId, costMicrosUsd, model: result.modelId,
+        });
+        return { recommendations: fallback, usedAi: false, costMicrosUsd };
+      }
       const chat = await ensureChat({
         organizationId: input.organizationId,
         platform: "web",
@@ -234,7 +264,7 @@ export async function generateSummaryRecommendations(input: {
       });
       const anchorId = summaryChargeKey(input.organizationId, input.userId, input.digestId);
       const id = summaryChargeKey(input.organizationId, input.userId, input.digestId, "model");
-      await transaction((tx) => writeChargeRow(tx, {
+      const charge = await transaction((tx) => writeChargeRow(tx, {
         organizationId: input.organizationId,
         anchorId,
         chatId: chat.id,
@@ -249,8 +279,10 @@ export async function generateSummaryRecommendations(input: {
           outputTokens: result.outputTokens,
         },
       })).catch(() => {
-        console.warn("Could not record task summary AI charge", { organizationId: input.organizationId, digestId: input.digestId });
+        console.error("Could not record task summary AI charge", { organizationId: input.organizationId, digestId: input.digestId, costMicrosUsd });
+        return undefined;
       });
+      sendSpendNotification(input.organizationId, charge?.notification);
     }
 
     if (result.finishReason !== "stop") {
@@ -266,7 +298,7 @@ export async function generateSummaryRecommendations(input: {
       const raw = parsed[task.id];
       if (typeof raw === "string") {
         const cleaned = clip(raw.replace(/^[-*•\s]+/, ""), MAX_RECOMMENDATION_CHARS);
-        if (cleaned) {
+        if (cleaned && !/(?:https?:|www\.|mailto:|[<>\[\]`@])/i.test(cleaned)) {
           merged.set(task.id, cleaned);
           anyValid = true;
         }

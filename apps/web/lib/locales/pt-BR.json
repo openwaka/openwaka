@@ -1811,6 +1811,7 @@
   "integrationKindApp": "Conta do app",
   "integrationConnectKind": "O que conectar",
   "integrationConnectHint": "Isso conecta a conta em que o navegador está logado. Todos na equipe poderão usá-la.",
+  "integrationConnectXAccess": "O X pede permissão para mais do que postar: também para ler e enviar mensagens diretas, curtir e salvar posts, seguir contas e ocultar respostas.",
   "integrationConnectWaiting": "Conclua o login na nova janela. Esta página se atualiza sozinha.",
   "integrationAskAdmin": "Peça a {admin} para conectar uma conta.",
   "integrationToolHelp": "Auto: faz o que você pediu e, na dúvida, pergunta antes. Ferramentas sem ajuste próprio ainda perguntam antes de alterar algo. Perguntar: exige aprovação sempre. Desativar: bloqueia o uso em todos os lugares. As automações só podem ler, mesmo com Auto.",

@@ -27,7 +27,7 @@ A team admin connects each account once, on the Integrations page, from a direct
 
 ## How to use it
 
-- Admins: choose Add account in Integrations or ask “connect our Instagram account”. Only you can use the chat button, even in Slack. Check which account is signed in first. When you connect X in chat, X also requests access to read and send DMs, like and bookmark posts, follow accounts and hide replies. Approve and close the page. Waka usually names the account and resumes within a minute. Reconnect in Integrations or ask Waka.
+- Admins: choose Add account in Integrations or ask “connect our Instagram account”. Only you can use the chat button, even in Slack. Check which account is signed in first. When you connect X, it also requests access to read and send DMs, like and bookmark posts, follow accounts and hide replies. Approve and close the page. Waka usually names the account and resumes within a minute. Reconnect in Integrations or ask Waka.
 - See what is connected: open the platform in Integrations, or ask "which social media accounts do we have connected?"
 - Read: "how did our LinkedIn posts do this month?" or "show the latest comments on our last Instagram post". Reads run right away by default.
 - Post: describe the post in plain words, with the text, any images or videos as links, the accounts and the time. By default, Waka shows an approval with the accounts, the text, a link to every image or video, any first comment and platform options, when it goes out with the time zone, and the most it can cost. Approve to run it, or deny.

@@ -3,8 +3,8 @@ import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { JobResult, JobTask } from "../../../packages/protocol/src/api";
-import { report } from "./ask";
 import { createChat, type Kept } from "./chat";
+import { report } from "./confirm";
 import type { Doc } from "./docs";
 import { keepDraft, type Drafts } from "./drafts";
 import { FilesPanel, readReply, type Attachment } from "./files";
@@ -27,15 +27,12 @@ export function AskPage(props: { room: Room; greets: boolean; tools: string[]; s
     <Conversation room={room} testID="chat">
       <Stream room={room} next={next} onOpenTask={props.onOpenTask} foot={<If when={wide()}><SetupNote setup={props.setup} onTools={props.onTools} onInvite={props.onInvite} /></If>} />
       <Dock room={room} next={next} ideas={room.chat.loaded() && room.chat.items().length === 1 && !room.chat.sending() && !room.card() ? [t("chat.idea")] : []} />
-      {/* The sidebar of a wide window says all of this. */}
-      <If when={!wide()}>
-        <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
-          <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
-            <Logos of={props.tools.slice(0, 3)} size={20} />
-            <Icon name="plus" size={20} class="tint-foreground" />
-          </Button>
-        </Bar>
-      </If>
+      <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
+        <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
+          <Logos of={props.tools.slice(0, 3)} size={20} />
+          <Icon name="plus" size={20} class="tint-foreground" />
+        </Button>
+      </Bar>
     </Conversation>
   );
 }

@@ -23,7 +23,7 @@ import target from "../assets/nav/target.svg";
 import user from "../assets/nav/user.svg";
 import users from "../assets/nav/users.svg";
 import wallet from "../assets/nav/wallet.svg";
-import { report } from "./ask";
+import { report } from "./confirm";
 import { createPictures } from "./files";
 import { stateText, type Jobs, type OpenJob } from "./jobs";
 import type { Room } from "./room";

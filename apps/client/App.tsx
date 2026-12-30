@@ -12,10 +12,10 @@ import "./assets/fonts/Inter-SemiBold.woff2";
 import type { Job, JobList } from "../../packages/protocol/src/api";
 import { newsOf } from "../../packages/protocol/src/news";
 import { AccountPage, AccountPanel } from "./src/account";
-import { Questions, report } from "./src/ask";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
 import { createChat, type Kept } from "./src/chat";
 import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, stays, UpdateBar } from "./src/computer";
+import { ConfirmDialog, report } from "./src/confirm";
 import { createConnectors, ServicePanel } from "./src/connectors";
 import { createCounts } from "./src/counts";
 import { DocPage, DocsPage, type Doc } from "./src/docs";
@@ -239,7 +239,7 @@ function Shell() {
       case "computer": return <ComputerPage back={back()} />;
       case "team": return <TeamPage back={back()} people={people} onInvite={() => nav.push({ name: "invite" })} />;
       case "admin": return <AskAdmin back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} visit={apps.visit} onSetUp={home} />;
-      case "invite": return <InvitePage back={route.begins ? null : back()} people={people} begins={route.begins} onDone={home} />;
+      case "invite": return <InvitePage back={route.begins ? null : back()} people={people} begins={route.begins} onDone={() => wide() && !route.begins && deep() ? nav.pop() : home()} />;
       case "updates": return (
         <PickPage
           back={route.first ? null : back()}
@@ -365,7 +365,7 @@ function App() {
         </NavStack>
       </If>
       <If when={inside()}><Each of={[moves()]}>{() => <Shell />}</Each></If>
-      <Questions />
+      <ConfirmDialog />
       <Toaster />
       {/* A narrow window has no title bar. What is above the first line of every page moves it. */}
       <If when={!wide() && titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>

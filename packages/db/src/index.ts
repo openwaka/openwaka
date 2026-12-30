@@ -105,7 +105,7 @@ export type { FileScope } from "./fs/scope";
 export { LocalDirObjectStore, ObjectTooLargeError } from "./object-store";
 export { readListedObject } from "./fs/object-cache";
 export type { ObjectInfo, ObjectStore } from "./object-store";
-export { SKILL_FILE, isSkillName, skillFileName, validateSkillFile } from "./skill-file";
+export { SKILL_FILE, isPluginSkillName, isSkillName, skillFileName, validateSkillFile } from "./skill-file";
 export { BUILTIN_SKILLS, BUILTIN_SKILL_NAMES, isBuiltinSkillName } from "./builtin-skills";
 export { SKILLS_DIR, SKILL_DISABLED_FILE, SKILL_MD_MAX_BYTES, listSkillFolders } from "./skill-folders";
 export { readSkillReads, recordSkillRead } from "./skill-reads";

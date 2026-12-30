@@ -405,7 +405,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
   const tiers = composerTiers(settings);
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
-  const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);
+  const completing = !dismissed && /^\/[a-z0-9_-]*$/.test(draft);
   const { names, usage, reload: reloadCommands } = useSkillCommands(orgId);
   // Skills can change while chat is open, so refresh whenever slash autocomplete opens.
   React.useEffect(() => {

@@ -5,6 +5,7 @@ A skill is a short written procedure that teaches Setall how your team does one 
 | Skill source | Where it lives | How the team manages it |
 | --- | --- | --- |
 | Team | `/team/skills/<name>/` in team storage | Admins manage these packages in chat or on the Skills page. |
+| Plugin (when enabled) | Separate archive for each installation | Admins control the package as a whole. Members can call its skills like other team skills. |
 | Built-in | [Agent code](../apps/web/agent/skills) | Changes ship with the application. |
 | Setall-provided | [Repository packages](../skills) | Members can browse and export available packages on the Skills page. Admins can toggle them or copy them to a team skill. |
 
@@ -185,12 +186,20 @@ The internal preview endpoint is off by default. With `plugin-preview` enabled f
 
 ## Installed plugin packages
 
-The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. These routes manage storage only. They do not load skills into conversations, start servers, run scripts or grant access to a service.
+The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. Installing a package makes its accepted skills available on the next eligible turn. Installation never starts servers, runs scripts or grants access to services.
 
 - To install one valid preview, POST the same ZIP or the returned GitHub URL and commit, plus the chosen `directory` and `fingerprint`. The server revalidates the selection. A changed source or directory returns 409. An existing package name cannot be overwritten.
-- GET lists installations. PATCH with the installation `id` and a boolean `enabled` switches the whole package off or on. Disabled packages still count towards the team limit of 300 files and 10 MB across packages.
+- GET lists installations, the exact command for each skill and up to five recently used plugin skills with their load counts. PATCH with the installation `id` and a boolean `enabled` switches the whole package off or on. Disabled packages still count towards the team limit of 300 files and 10 MB across packages.
 - DELETE with the installation `id` marks it disabled and pending removal before deleting the archive. Retry with the same ID after an interrupted removal. A request referring to an old installation cannot remove its replacement.
 - The team object store holds a separate ZIP per installation under `meta/plugins/`. It contains the selected package and its shared files, excluding symbolic links and nested packages. Conditional writes to `meta/plugins.json` publish the list. Refresh after a concurrent change.
+
+### Using plugin skills
+
+Each turn checks the team flag and installation list. Members can use active plugin skills wherever team skills are available. The same account guidance applies. External Slack participants have no team skills. A disabled or removed package disappears on the next turn.
+
+Use the web suggestions or mention the bot in Slack before the command. For example, the `count` skill in `shop.co` becomes `/shop_co--count`. Dots become underscores, and the double hyphen separates the package from the skill name in its manifest. Names longer than 64 characters use shortened parts and a digest. The original team skill `/count` stays independent.
+
+The agent loads each skill's instructions and files from its own folder, plus any shared references it names under `skills/<folder>/references/`. Binary attachments stay outside the serialized turn memo.
 
 ## Setall-provided skills
 

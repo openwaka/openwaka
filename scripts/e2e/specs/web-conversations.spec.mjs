@@ -202,7 +202,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await dialog.waitFor({ state: "detached" });
     t.assert.equal(await rows.count(), 2);
     await row(SUPPLIERS).hover();
-    await page.getByRole("button", { name: `Options for ${SUPPLIERS}` }).click();
+    await nav.getByRole("button", { name: `Options for ${SUPPLIERS}` }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await dialog.getByRole("button", { name: "Delete" }).click();
     await at(page, "");
@@ -271,8 +271,13 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await chat.click();
     await at(page, "");
 
-    // Beside the narrow sidebar a button in the bar opens the list.
+    // Beside the narrow sidebar a button in the bar opens the list. The pages keep their order there.
+    const pages = () => nav.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href")).filter((href) => /^\/(?:chat|activity|goals|channels|reminders|connector|pages|files|skills)$/.test(href)));
+    const order = await pages();
+    t.assert.deepEqual(order.filter((href) => !/activity|goals/.test(href)), ["/chat", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"]);
     await page.setViewportSize({ width: 900, height: 800 });
+    await page.getByRole("button", { name: "Chats" }).waitFor();
+    t.assert.deepEqual(await pages(), order);
     await page.getByRole("button", { name: "Chats" }).click();
     const sheet = page.getByRole("dialog", { name: "Chats" });
     await sheet.locator("a[data-chat]").filter({ hasText: WEEKLY }).waitFor();

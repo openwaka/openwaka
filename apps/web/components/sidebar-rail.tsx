@@ -30,7 +30,7 @@ export function useNavRows() {
 
 /** What every block of the narrow sidebar shares: as wide as the sidebar allows, with the focus ring outside it. */
 export const RAIL_BLOCK =
-  "flex w-full flex-col items-center rounded-md text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
+  "flex w-full cursor-default flex-col items-center rounded-md text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 /** 6px on both sides of a block: the sidebar's 1px border counts as part of the right one. */
 export const RAIL_INSET = "-mr-px px-1.5";

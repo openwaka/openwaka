@@ -140,6 +140,7 @@ test("web chat replies mark file and Doc links, end with one card each, copy ema
   await table.getByRole("button", { name: "已复制" }).waitFor();
   t.assert.equal((await page.evaluate(() => navigator.clipboard.readText())).split("\n")[1], "亚麻衬衫\t184\tR$ 27,416\t+18%");
   await table.getByRole("button", { name: "下载表格" }).click();
+  await page.getByRole("menuitem").first().waitFor();
   t.assert.deepEqual(await page.getByRole("menuitem").allInnerTexts(), ["CSV", "Markdown"]);
   const [sheet] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "CSV" }).click()]);
   t.assert.equal(sheet.suggestedFilename(), "table.csv");

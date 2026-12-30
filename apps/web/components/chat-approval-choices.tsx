@@ -84,9 +84,9 @@ export function ChatApprovalChoices({
               described && "w-full justify-start gap-3 py-2 sm:min-h-10",
               disabled
                 ? selected
-                  ? "cursor-default border-border bg-muted text-foreground"
-                  : "cursor-default border-border/80 bg-transparent text-muted-foreground opacity-55"
-                : cn("cursor-pointer", ACTIVE_TONE[option.tone]),
+                  ? "border-border bg-muted text-foreground"
+                  : "border-border/80 bg-transparent text-muted-foreground opacity-55"
+                : ACTIVE_TONE[option.tone],
             )}
           >
             {selected && !described ? <Check aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.25} /> : null}
@@ -305,7 +305,7 @@ export function BatchApprovalChoices({ card, disabled, paused = false, readOnly 
           // Who gets it, then what it is about.
           const [, to, about] = message.length ? /^(.*?) — (.*)$/.exec(head) ?? [] : [];
           return (
-            <label key={i} className={cn("flex items-start gap-3 text-sm leading-6", closes && !open ? "py-2" : message.length ? "py-3.5" : "py-2.5", settled || readOnly ? "cursor-default" : "cursor-pointer")}>
+            <label key={i} className={cn("flex items-start gap-3 text-sm leading-6", closes && !open ? "py-2" : message.length ? "py-3.5" : "py-2.5")}>
               {settled ? sent?.length ? (
                 <span role="img" aria-label={APPROVAL_COPY[locale][sent.includes(i + 1) ? "approved" : "denied"]} className="mt-1 shrink-0">
                   {sent.includes(i + 1) ? <Check aria-hidden="true" className="size-4 text-success" strokeWidth={2.25} />
@@ -314,7 +314,7 @@ export function BatchApprovalChoices({ card, disabled, paused = false, readOnly 
               ) : null : readOnly ? null : (
                 <span className="relative mt-1 flex size-4 shrink-0">
                   <input type="checkbox" checked={checked[i]} onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))}
-                    className="peer size-4 cursor-pointer appearance-none rounded-sm border border-input-hover bg-card transition-colors outline-none checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50" />
+                    className="peer size-4 appearance-none rounded-sm border border-input-hover bg-card transition-colors outline-none checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50" />
                   <Check aria-hidden className="pointer-events-none absolute inset-0 m-auto hidden size-3 text-primary-foreground peer-checked:block" strokeWidth={3} />
                 </span>
               )}

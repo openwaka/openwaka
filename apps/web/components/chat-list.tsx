@@ -11,8 +11,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { WakaMark } from "@/components/waka-mark";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
+import { useShortcut } from "@/hooks/use-shortcut";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { chatHref, inOrder, waitingMark, type ChatGroups, type ChatMark, type ChatRow } from "@/lib/conversations";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -92,7 +92,7 @@ function ChatNavRow({ icon, name, row, surface = "sidebar", onNavigate, here = f
           close();
         }}
         className={cn(
-          "absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:size-9",
+          "absolute top-1/2 right-1 flex size-7 -translate-y-1/2 cursor-default items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:size-9",
           fresh && "bg-sidebar-accent text-foreground",
           !here && "pointer-fine:md:opacity-0 pointer-fine:md:group-hover/menu-item:opacity-100",
         )}>
@@ -117,6 +117,7 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
   const workspace = useChatWorkspace();
   const { open, groups: { pinned, recent, archived }, jobs, loaded, failed, reload, reloadArchive } = useChats();
   const track = useChatEvents(surface);
+  const shortcut = useShortcut("K");
   const list = React.useRef<HTMLDivElement>(null);
   const actions = useChatActions({
     onDeleted: (row) => track("delete", { row }),
@@ -186,7 +187,7 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
 
   return (
     <div className={cn("relative flex min-h-0 flex-col", className)}>
-      <button type="button" aria-label={t("chatSearch")} title={t("chatSearch")} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
+      <button type="button" aria-label={t("chatSearch")} title={`${t("chatSearch")} (${shortcut})`} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
         onClick={() => {
           track("search");
           workspace.search(true);
@@ -238,7 +239,9 @@ function Group({ name, note = false, children }: { name: string; note?: boolean;
   const label = React.useId();
   return (
     <section>
-      <h2 id={label} className={cn("sticky top-0 z-1 flex h-8 items-center bg-sidebar px-2", LABEL)}>{name}</h2>
+      <h2 id={label} className={cn("sticky top-0 z-1 flex h-8 items-center bg-sidebar px-2", LABEL,
+        // Rows fade out under the name while they scroll below it, in browsers that can tell.
+        "[container-type:scroll-state] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-linear-to-b after:from-sidebar after:to-transparent after:opacity-0 [@container_scroll-state(stuck:top)]:after:opacity-100")}>{name}</h2>
       {note ? children : <ul aria-labelledby={label} className="flex flex-col gap-0.5">{children}</ul>}
     </section>
   );
@@ -295,7 +298,7 @@ function Row({ row, current, stop, onFocus, onOpen, actions }: {
         onClick={(event) => { clicked.current = byMouse(event.nativeEvent) && window.matchMedia("(pointer: fine)").matches; }}
         onNavigate={(event) => onOpen(event, clicked.current)}
         className={cn(
-          "flex min-h-9 scroll-mt-8 scroll-mb-5 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none select-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+          "flex min-h-9 cursor-default scroll-mt-8 scroll-mb-5 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none select-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
           (row.mark === "unread" || current) && "font-medium text-foreground",
           // One ground for the whole row, also while the pointer is on its menu.
           current ? "bg-sidebar-accent" : "group-hover/chat:bg-accent group-has-data-popup-open/chat:bg-accent",
@@ -316,10 +319,10 @@ function Row({ row, current, stop, onFocus, onOpen, actions }: {
 }
 
 /**
- * Over the chat where the sidebar does not show the conversations: what is open, what to do with it, and a new chat. `menu` opens the drawer on a
- * phone, which has the conversations too. Beside a narrow sidebar they get a button and a sheet of their own.
+ * Over the chat: what is open, what to do with it, and a new chat. The conversation fades out below it. `menu` opens the drawer on a phone.
+ * Where neither the sidebar nor the drawer has the conversations (`listed`), they get a button and a sheet of their own.
  */
-export function ChatBar({ menu }: { menu: React.ReactNode }) {
+export function ChatBar({ menu, listed }: { menu: React.ReactNode; listed: boolean }) {
   const { t } = useLocale();
   const { follow, newChat, afterSheet } = useChatWorkspace();
   const { open, title, row, groups } = useChats();
@@ -331,20 +334,20 @@ export function ChatBar({ menu }: { menu: React.ReactNode }) {
     focus: () => bar.current?.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]") ?? bar.current?.querySelector<HTMLElement>("a"),
   });
   const waiting = waitingMark([useMainMark(!open?.id), ...[...groups.pinned, ...groups.recent].map(({ mark }) => mark)]);
-  const icon = cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-foreground/80 [&_svg]:size-5 [&_svg]:stroke-[1.7]");
+  const icon = cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-foreground/80 max-md:size-11 md:size-8 [&_svg]:size-[18px]! [&_svg]:stroke-[1.7] max-md:[&_svg]:size-5!");
   const close = () => setListing(false);
   const dot = <span role="img" aria-label={waiting ? t(MARK[waiting]) : undefined} className={cn("pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background", waiting && DOT[waiting])} />;
   return (
-    <header ref={bar} className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4">
-      {menu ? <><span className="relative flex">{menu}{waiting ? dot : null}</span><WakaMark className="size-6" /></> : (
-        <button type="button" className={cn(icon, "relative -ml-2")} aria-haspopup="dialog" aria-expanded={listing}
+    <header ref={bar} className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-1 bg-background px-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-linear-to-b after:from-background after:to-transparent">
+      {menu ? <span className="relative mr-1 flex">{menu}{waiting ? dot : null}</span> : listed ? null : (
+        <button type="button" className={cn(icon, "relative mr-1 -ml-2")} aria-haspopup="dialog" aria-expanded={listing}
           aria-label={t("chatListTitle")} title={t("chatListTitle")} onClick={() => setListing(true)}>
           <MessagesSquare aria-hidden />
           {waiting ? dot : null}
         </button>
       )}
-      <span className="min-w-0 flex-1 truncate text-md font-semibold" title={title}>{title}</span>
-      {row ? actions.menu(row, { className: cn(icon, "-mr-2") }) : null}
+      <span className="min-w-0 flex-1 truncate text-sm font-medium max-md:text-md max-md:font-semibold" title={title}>{title}</span>
+      {row ? actions.menu(row, { className: icon }) : null}
       <Link href={chatHref({ fresh: true })} prefetch={false} aria-label={t("chatNew")} title={t("chatNew")} className={cn(icon, "-mr-2")}
         onNavigate={(event) => { track("new"); follow(event, newChat(), { write: true }); }}>
         <SquarePen aria-hidden />

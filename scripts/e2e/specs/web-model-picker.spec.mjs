@@ -120,10 +120,9 @@ test("model settings survive reload and commands route only the requested Web re
       else {
         await input.fill("#e2e " + marker + " !");
         await menu.waitFor();
-        if (marker === "fast") {
-          await input.press("ArrowDown");
-          await input.press("Tab");
-        } else await menu.getByText("!deep").click();
+        // The first one is chosen from the start.
+        if (marker === "fast") await input.press("Tab");
+        else await menu.getByText("!deep").click();
         t.assert.equal(await input.inputValue(), `#e2e ${marker} !${marker} `);
         await page.locator(`[data-slot="composer-skill-mirror"] [data-model-command="${marker}"]`).waitFor();
         if (marker === "fast") await t.screenshot(page, "composer", { caption: "A command can follow the request in the composer." });

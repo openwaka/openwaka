@@ -8,7 +8,7 @@ import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   createReminder, db, deleteOrganizationDatabaseRecords, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
-  startScheduledTurn, tables, webThreadId,
+  startScheduledTurn, tables, transaction, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
@@ -18,6 +18,7 @@ import type { SessionAuthContext } from "eve/context";
 import { jwtVerify } from "jose";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { mergeChannelMember } from "../../lib/auth/channel-member-merge";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { deleteJob, listJobs } from "../../lib/api/jobs-api";
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
@@ -387,6 +388,25 @@ for (const place of ["main chat", "job"] as const) test(`the ${place} keeps its 
   assert.deepEqual(texts(await read(ana, job)), []);
   await say("Back again");
   assert.deepEqual(texts(await read(ana, job)), ["Back again", "Noted."], "expired messages do not come back");
+});
+
+test("merging two memberships of a person makes their main chats one, also while Waka still answers in the old one", async () => {
+  const [teamsOnly, ana] = [await join(), await join()];
+  await talk(teamsOnly, "chat", "From Teams", "Noted.");
+  await talk(ana, "chat", "From the web", "Hi.");
+  const running = await post(teamsOnly, "chat", "Write the report");
+  await transaction((tx) => mergeChannelMember(tx, orgId, { id: teamsOnly.memberId, userId: teamsOnly.userId }, ana));
+  assert.equal(await read(teamsOnly), 401);
+  const both = ["From Teams", "Noted.", "From the web", "Hi.", "Write the report"];
+  assert.deepEqual(texts(await read(ana)), both);
+
+  await running.turn!.settle("The report is ready.");
+  await running.done;
+  assert.deepEqual(await stored(webThreadId(teamsOnly.memberId)), [], "nobody could open what is written there now");
+  const history = await read(ana);
+  assert.ok(typeof history !== "number" && !history.running);
+  await talk(ana, "chat", "And now?", "All in one place.");
+  assert.deepEqual(texts(await read(ana)), [...both, "And now?", "All in one place."]);
 });
 
 test("Waka introduces itself in the member's own chat only", async () => {

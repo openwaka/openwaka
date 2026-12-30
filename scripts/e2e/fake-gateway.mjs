@@ -27,10 +27,11 @@ export async function startGateway(answers, tool = () => null) {
     for await (const chunk of req) chunks.push(chunk);
     if (req.method !== "POST" || !req.url.endsWith("/language-model")) return res.writeHead(404).end();
     const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
-    const said = (prompt.filter((message) => message.role === "user").at(-1)?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+    const asked = prompt.findLastIndex((message) => message.role === "user");
+    const said = (prompt[asked]?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
     res.writeHead(200, { "content-type": "text/event-stream" });
     if (said.includes("opened web chat")) return res.end(reply(INTRO));
-    const call = JSON.stringify(prompt).includes("tool-result") ? null : tool(said);
+    const call = JSON.stringify(prompt.slice(asked)).includes("tool-result") ? null : tool(said);
     if (call) return res.end(sse({ type: "tool-call", toolCallId: "call", toolName: call.name, input: JSON.stringify(call.input) }) + finish("tool-calls"));
     const [key, [first, rest]] = Object.entries(answers).find(([question]) => said.includes(question)) ?? [said, ["", `You said: ${said}`]];
     const held = holds.get(key);

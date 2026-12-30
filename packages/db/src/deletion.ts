@@ -600,6 +600,7 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [
       "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId, "openwaka:teams-upload:" + orgId,
       "openwaka:teams-draft:" + orgId,
+      "openwaka:slack-doc:" + orgId, "openwaka:slack-doc-task:" + orgId,
     ]));
     await tx.delete(tables.chatStateCache).where(and(
       eq(tables.chatStateCache.keyPrefix, "openwaka:setup-completed"),

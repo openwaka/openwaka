@@ -157,6 +157,8 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     // Waka writes there again, so it comes back. What changed meanwhile, as when the member asks Waka for it, shows after the turn.
     const more = "Add the returns by region to slide 4";
     gateway.hold(more);
+    // Over a row, the menu takes the place of its mark.
+    await page.mouse.move(720, 500);
     await box.fill(more);
     await box.press("Enter");
     await group("Archived").getByRole("img", { name: "Waka is working" }).waitFor({ timeout: 30_000 });

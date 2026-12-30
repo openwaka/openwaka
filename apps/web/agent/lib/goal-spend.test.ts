@@ -157,7 +157,7 @@ for (const end of ["cap", "finish", "stop"] as const) test("the work that begins
 });
 
 for (const state of ["active", "pause", "stop", "cap"] as const) test("immediate web check races the tick once: " + state, async t => {
-  const { actor, owner, orgId, spent, read } = await fixture(t);
+  const { actor, owner, spent, read } = await fixture(t);
   const auth = { current: owner };
   const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"],
     capMicros: BigInt(5_000), turn: chargeAnchorId(auth, "session", "start")! });

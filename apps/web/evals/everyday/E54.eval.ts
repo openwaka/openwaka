@@ -128,10 +128,11 @@ export default defineEval<typeof config>({
         for (const status of ["cancelled", "paused"]) {
           const goal = await start("Question " + status);
           await goal.check(ask("How many orders?"), "Unused.");
+          const before = (await goal.web.history()).messages.length;
           await goal.status(status);
           await goal.reads("What did you find so far?", "Nothing " + status + " yet.");
           await goal.reads("And now?", "Still nothing " + status + ".");
-          f.check((await goal.web.history()).messages.length, status + ": no other message", 9);
+          f.check((await goal.web.history()).messages.length, status + ": only the two exchanges after the question", before + 4);
         }
 
         // A card keeps for a paused goal, and goes when the owner writes something else.

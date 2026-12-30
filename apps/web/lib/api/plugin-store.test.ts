@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { selectPlugin } from "./plugin-preview";
-import { changePlugin, installedPlugins, installPlugin, rememberPluginBranch } from "./plugin-store";
+import { changePlugin, installedPlugins, installPlugin, packageKey, rememberPluginBranch, replacePlugin } from "./plugin-store";
 import { zipUploadFiles } from "./skill-upload";
 
 async function sample(name: string) {
@@ -27,7 +27,8 @@ test("only one admin can select a legacy branch, and stale choices cannot affect
   const outcomes = await Promise.all(["main", "release/stable"].map(name => rememberPluginBranch(objects, "shop", item.id, name)));
   assert.equal(outcomes.filter(Boolean).length, 1);
   const [saved] = await installedPlugins(objects, "shop");
-  assert.deepEqual(saved, { ...item, branch: outcomes[0] ? "main" : "release/stable", enabled: false });
+  assert.ok(saved.toggleId);
+  assert.deepEqual(saved, { ...item, toggleId: saved.toggleId, branch: outcomes[0] ? "main" : "release/stable", enabled: false });
   await changePlugin(objects, "shop", item.id, null);
   assert.ok((await install()).ok);
   assert.equal(await rememberPluginBranch(objects, "shop", item.id, "other"), false);
@@ -97,3 +98,72 @@ for (const response of ["precondition_failed", "timeout"] as const) {
     assert.ok(await objects.get(key));
   });
 }
+
+test("updates rotate immutable packages, preserve disabled state and remove old revisions on uninstall", async t => {
+  const objects = new MemoryObjectStore(), selected = await sample("stock");
+  const install = await installPlugin(objects, "org", selected, {}, "a".repeat(64));
+  assert.ok(install.ok);
+  const id = install.plugin.id;
+  await changePlugin(objects, "org", id, false);
+  const [first] = await installedPlugins(objects, "org");
+  const update = async (item: typeof first, digest: string) => replacePlugin(objects, "org", item, selected, {}, digest);
+  assert.equal((await update(install.plugin, "b")).ok, false);
+  const outcomes = await Promise.all([update(first, "b"), update(first, "b")]);
+  assert.equal(outcomes.filter(r => r.ok).length, 1);
+  const [second] = await installedPlugins(objects, "org");
+  const key = (item: typeof first) => packageKey("org", item);
+  const count = async () => (await Array.fromAsync(objects.list("org/meta/plugins/"))).length;
+  assert.equal(await count(), 2);
+  assert.ok(await objects.get(key(first)));
+  assert.ok(await objects.get(key(second)));
+  assert.equal(second.enabled, false);
+  assert.equal(second.id, first.id);
+  assert.equal(second.installedAt, first.installedAt);
+  assert.equal((await update(first, "c")).ok, false);
+  const third = await update(second, first.fingerprint);
+  assert.ok(third.ok);
+  assert.notEqual(key(third.plugin), key(first));
+  assert.equal(await objects.get(key(first)), null);
+  assert.ok(await objects.get(key(second)));
+  assert.equal(await count(), 2);
+  const remove = objects.delete.bind(objects);
+  t.mock.method(objects, "delete", async (path: string) => {
+    if (path === key(second)) throw new Error("retry");
+    return remove(path);
+  }, { times: 2 });
+  assert.ok((await update(third.plugin, "c")).ok);
+  assert.equal(await count(), 3);
+  assert.ok((await changePlugin(objects, "org", id, null)).ok);
+  assert.equal(await count(), 0);
+  assert.equal((await update(third.plugin, "d")).ok, false);
+});
+
+test("a replacement counts only the new files, keeps the active bytes on conflict and tolerates lost responses", async t => {
+  const objects = new MemoryObjectStore(), packageA = await sample("stock");
+  const full = { ...packageA, plugin: { ...packageA.plugin, bytes: 10 * 1024 * 1024, fileCount: 300 } };
+  const saved = await installPlugin(objects, "org", full, {}, "d".repeat(64));
+  assert.ok(saved.ok);
+  const update = (selected = full) => replacePlugin(objects, "org", saved.plugin, selected, {}, "e");
+  for (const prop of ["fileCount", "bytes"] as const) {
+    assert.deepEqual(await update({ ...full, plugin: { ...full.plugin, [prop]: full.plugin[prop] + 1 } }),
+      { ok: false, status: 413, error: "team_limit" });
+  }
+  const put = objects.put.bind(objects);
+  let mode = "reject";
+  t.mock.method(objects, "put", async (...args: Parameters<typeof put>) => {
+    if (args[0] !== "org/meta/plugins.json") return put(...args);
+    if (mode === "reject") return { status: "precondition_failed" };
+    if (mode === "lost") await put(...args);
+    throw new Error("timeout");
+  });
+  assert.deepEqual(await update(), { ok: false, status: 409, error: "conflict" });
+  mode = "error";
+  await assert.rejects(update(), /timeout/);
+  assert.equal((await Array.fromAsync(objects.list("org/meta/plugins/"))).length, 1);
+  assert.ok(await objects.get(packageKey("org", saved.plugin)));
+  mode = "lost";
+  const replacement = await update();
+  assert.ok(replacement.ok);
+  assert.ok(await objects.get(packageKey("org", replacement.plugin)));
+  assert.equal((await installedPlugins(objects, "org"))[0].fingerprint, replacement.plugin.fingerprint);
+});

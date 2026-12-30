@@ -624,6 +624,7 @@ test("scheduled, external, guest and unverified contexts get no team settings at
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
     { action: "toggle_team_skill", skill: "weekly-brief", enabled: false },
     { action: "toggle_plugin", plugin: "inventory", enabled: false },
+    { action: "update_plugin", plugin: "inventory" },
     { action: "disconnect_chat_app", app: "telegram" },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
     { action: "manage_custom_api", api: "Order desk", enabled: false },
@@ -839,6 +840,7 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   });
   const objects = workspaceBlobStore().objects();
   const input = { action: "check_plugin_update", plugin: "inventory", language: "en" };
+  const update = { ...input, action: "update_plugin" };
   const choice = { ...input, branch: "team/stable" };
   const sha = "a".repeat(40), tip = "b".repeat(40);
   const source = { github: "https://github.com/sample/catalog/tree/" + sha, commit: sha };
@@ -859,10 +861,15 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   const { workspace_settings: hidden } = await evaluate(ctx);
   assert.equal(hidden.inputSchema.safeParse(input).success, false);
   assert.equal(hidden.inputSchema.safeParse(choice).success, false);
+  assert.equal(hidden.inputSchema.safeParse(update).success, false);
   process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
   const { workspace_settings: tool } = await evaluate(ctx);
   assert.equal(tool.inputSchema.safeParse(input).success, true);
   assert.equal(tool.inputSchema.safeParse(choice).success, false);
+  assert.equal(tool.inputSchema.safeParse(update).success, true);
+  const card = (language = "en") => approvalCard(tool, { ...update, language }, ctx);
+  assert.match(await approvalCard(tool, update, peerCtx).denial(), /admin/);
+  assert.match(await card().denial(), /branch.*Integrations/);
   const calls: string[] = [];
   const real = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string, opts: RequestInit) => {
@@ -882,8 +889,10 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   assert.equal((await read()).branch, undefined);
   await replace({});
   await assert.rejects(tool.execute(input, ctx), /ZIP.*Integrations/);
+  assert.match(await card().denial(), /ZIP.*Integrations/);
   await replace({ ...source, branch: null });
   await assert.rejects(tool.execute(input, ctx), /fixed/);
+  assert.match(await card().denial(), /fixed/);
   await replace({ ...source, branch: "team/stable" });
   const installed = await read();
   await setRole("member");
@@ -904,8 +913,69 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   assert.deepEqual(await read(), installed);
   assert.equal(ownProperties(await events.next()).source, "agent");
   assert.ok(calls.some(url => url.endsWith("/git/ref/heads/team/stable")));
+  assert.equal(result.thisCheckMadeNoChanges, true);
+  entries.push({ path: ".mcp.json", data: JSON.stringify({ tools: { type: "http",
+    url: "https://ordering.example.org/hidden-config" } }) });
+  const denied = card();
+  assert.equal(await denied.request(), "user-approval");
+  await denied.answer("deny");
+  await assert.rejects(denied.execute(), /fresh approval/);
+  assert.deepEqual(await read(), installed);
+  for (const [language, title] of [["zh", "为整个团队更新"], ["de", "Dieses Plugin"], ["pt-BR", "Atualizar este plugin"]]) {
+    const translated = card(language);
+    assert.equal(await translated.request(), "user-approval");
+    assert.ok(translated.prompt().includes(title), translated.prompt());
+    await translated.answer("deny");
+  }
+  const revoked = card();
+  await revoked.approve();
+  await setRole("member");
+  await assert.rejects(revoked.execute(), /admin/);
+  await setRole("admin");
+  const closed = card();
+  await closed.approve();
   process.env.WAKA_FLAG_PLUGIN_PREVIEW = "another-team";
   await assert.rejects(tool.execute(input, ctx), /available/);
+  await assert.rejects(closed.execute(), /available|fresh approval/);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  const switched = card();
+  await switched.approve();
+  assert.ok((await changePlugin(objects, f.orgId, installed.id, false)).ok);
+  await assert.rejects(switched.execute(), /fresh approval/);
+  const replaced = card();
+  await replaced.approve();
+  await replace({ ...source, branch: "team/stable" });
+  await assert.rejects(replaced.execute(), /fresh approval/);
+  const current = await read();
+  assert.ok((await changePlugin(objects, f.orgId, current.id, false)).ok);
+  const changed = card();
+  await changed.approve();
+  entries[1].data += " Unexpected.";
+  await assert.rejects(changed.execute(), /fresh approval/);
+  assert.equal((await read()).commit, sha);
+  const swapped = card();
+  await swapped.approve();
+  await assert.rejects(swapped.execute({ ...update, plugin: "other" }), /fresh approval/);
+  const winner = card(), losing = card();
+  await losing.approve();
+  assert.equal(await winner.request(), "user-approval");
+  const prompt = winner.prompt();
+  assert.match(prompt, /Update this plugin for the whole team\?[\s\S]*inventory[\s\S]*Status · Off/);
+  assert.match(prompt, /Files .*\+1.*~2.*−0[\s\S]*Changed skills · count[\s\S]*ordering\.example\.org[\s\S]*Sign in[\s\S]*connector\?plugin=/);
+  assert.doesNotMatch(prompt, /unpublished|SKILL\.md|hidden-config|\.mcp\.json/);
+  const heads = () => calls.filter(url => url.includes("/git/ref/")).length;
+  const checks = heads();
+  assert.equal(await winner.request(), "user-approval");
+  assert.equal(winner.prompt(), prompt);
+  await winner.answer("approve");
+  assert.deepEqual(await winner.execute(), { ok: true, plugin: "inventory", enabled: false });
+  assert.equal(heads(), checks, "repeated reviews and confirmation use the exact previewed commit");
+  assert.equal((await read()).commit, tip);
+  assert.equal((await read()).id, current.id);
+  assert.equal((await read()).enabled, false);
+  await assert.rejects(winner.execute(), /fresh approval/);
+  await assert.rejects(losing.execute(), /fresh approval/);
+  assert.match(await card().denial(), /no file changes/);
 });
 
 test("team skills use the team's package and refuse stale or unauthorized changes", async t => {

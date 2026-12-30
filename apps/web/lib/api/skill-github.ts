@@ -175,9 +175,14 @@ export async function pluginBranch(github: string, ref: string, commit: string) 
 }
 
 /** Only the branch tip changes. Keep the repository and the selected directory from installation. */
-export async function pluginBranchFiles(github: string, branch: string) {
+export async function pluginBranchFiles(github: string, branch: string, pinned?: string) {
   const { repository, segments } = parseRepository(github);
   if (!SHA.test(segments[0])) throw new Error("Missing installed revision.");
+  if (pinned !== undefined) {
+    if (!SHA.test(pinned)) throw new Error("Invalid plugin revision.");
+    const path = encodePath([pinned, ...segments.slice(1)].join("/"));
+    return githubFiles("https://github.com/" + repository + "/tree/" + path, pinned);
+  }
   const signal = AbortSignal.timeout(20_000);
   const { name, commit } = await withRepository(repository, signal, async name => ({
     name, commit: await branchHead("https://api.github.com/repos/" + name, branch, signal),

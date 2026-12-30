@@ -11,7 +11,7 @@ import config from "./nsh.json";
 const SERVER = "http://localhost:3000";
 const TOKEN = "session.signature";
 const METHODS = `GET ${SERVER}/api/auth/native-app/methods`;
-const CONTEXT = `GET ${SERVER}/api/me/context?user`;
+const CONTEXT = `GET ${SERVER}/api/me/context?user&goals&activity`;
 const hello = (text = "Hi, I'm Waka.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
 const context = (team?: { id: string; name: string }) =>
   ({ body: { orgId: team?.id ?? null, organizations: team ? [{ ...team, role: "admin" }] : [], user: { name: "Ann Lee", image: null } } satisfies MemberContext });

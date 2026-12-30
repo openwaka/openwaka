@@ -1,13 +1,15 @@
 import { batch, platform, signal, Text, View } from "nsh";
+import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { AccountDeletion, SignInMethods } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
+import { createPictures } from "./files";
 import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signInMethods, signOut } from "./session";
 import { PAGES } from "./sign-in";
-import { Blank, Cta, Field, onOpening, Option, Options, Panel, Trouble, Waiting } from "./ui";
+import { Blank, Cta, Face, Field, onOpening, Option, Options, Page, Panel, Trouble, Waiting, type Back } from "./ui";
 
 export type AccountPlace = "tools" | "apps" | "docs" | "computer";
 
@@ -55,6 +57,45 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
       </Panel>
       <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
     </>
+  );
+}
+
+/** The member's own page in the settings of a wide window. */
+export function AccountPage(props: { back: Back | null }) {
+  const pictures = createPictures();
+  const deleting = signal(false);
+  const name = () => me()?.user?.name || t("account.title");
+  const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
+  const row = "min-h-[70px] flex-row items-center gap-4 px-5 py-3.5";
+  const button = "h-9 justify-center rounded-md border border-border bg-card px-3.5 hover:bg-muted active:bg-accent focus-visible:ring-2 focus-visible:ring-link";
+  return (
+    <Page testID="account" back={props.back} title={t("nav.account")}>
+      <View class="mt-6 overflow-hidden rounded-xl border border-border bg-card">
+        <View class={row}>
+          <Face round name={name()} image={face()} size={40} />
+          <View class="shrink flex-1">
+            <Text class="text-sm font-medium leading-5 text-foreground">{name()}</Text>
+            <If when={myTeam()}>{(team) => <Text class="text-[13px] leading-5 text-muted-foreground">{t(isAdmin() ? "account.admin" : "account.member", { team: team().name })}</Text>}</If>
+          </View>
+          <Button accessibilityLabel={t("account.on_web")} onPress={() => openLink("/account")} class={button}><Text class="text-sm font-medium text-foreground">{t("account.edit")}</Text></Button>
+        </View>
+        <View class={`${row} border-t border-border`}>
+          <View class="shrink flex-1">
+            <Text class="text-sm font-medium leading-5 text-foreground">{t("common.sign_out")}</Text>
+            <Text class="text-[13px] leading-5 text-muted-foreground">{t("account.sign_out")}</Text>
+          </View>
+          <Button onPress={() => void signOut()} class={button}><Text class="text-sm font-medium text-foreground">{t("common.sign_out")}</Text></Button>
+        </View>
+        <View class={`${row} border-t border-border`}>
+          <View class="shrink flex-1">
+            <Text class="text-sm font-medium leading-5 text-foreground">{t("account.delete")}</Text>
+            <Text class="text-[13px] leading-5 text-muted-foreground">{t("account.delete_about")}</Text>
+          </View>
+          <Button onPress={() => deleting.set(true)} class={button}><Text class="text-sm font-medium text-destructive">{t("account.delete")}</Text></Button>
+        </View>
+      </View>
+      <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
+    </Page>
   );
 }
 

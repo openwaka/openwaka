@@ -68,7 +68,7 @@ const member = (name: string, role = "member") => ({ id: name, role, user: { nam
 
 /** A team of three without any chat app or tool. Each test sets up what it is about. */
 const TEAM = {
-  [`GET ${SERVER}/api/me/context?user`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+  [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
   [`GET ${ORG}/jobs`]: { body: { mine: [], team: [] } },
   [`GET ${ORG}/members`]: { body: { members: [member("Ann Lee", "admin"), member("Ben"), member("Cem")] } },
   [`GET ${ORG}/channels/slack`]: { body: slack({ configured: false }) },
@@ -243,7 +243,7 @@ test("shows the files of both sides, and reads pictures with the app's own sessi
   };
   const app = await openChat({
     ...server.network,
-    [`GET ${SERVER}/api/me/context?user`]: { body: { ...TEAM[`GET ${SERVER}/api/me/context?user`].body, user: { name: "Ann Lee", image: face } } },
+    [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { ...TEAM[`GET ${SERVER}/api/me/context?user&goals&activity`].body, user: { name: "Ann Lee", image: face } } },
     [`GET ${SERVER}${upload("shelf.png").url}`]: read,
     [`GET ${SERVER}${face}`]: read,
   });
@@ -1067,7 +1067,7 @@ test("moves to another team and starts over with its jobs", async () => {
   let team = "org";
   const app = await openHome({
     ...hello().network,
-    [`GET ${SERVER}/api/me/context?user`]: () => ({ body: { orgId: team, organizations: [{ id: "org", name: "Green Foods", role: "admin" }, { id: "other", name: "Blue Drinks", role: "member" }] } satisfies MemberContext }),
+    [`GET ${SERVER}/api/me/context?user&goals&activity`]: () => ({ body: { orgId: team, organizations: [{ id: "org", name: "Green Foods", role: "admin" }, { id: "other", name: "Blue Drinks", role: "member" }] } satisfies MemberContext }),
     [`GET ${ORG}/jobs`]: jobs([job("stock", "Stock check")]),
     [`GET ${SERVER}/api/orgs/other/jobs`]: jobs([job("bottles", "Count the bottles")]),
     [`POST ${SERVER}/api/auth/organization/set-active`]: (request: Request) => { team = bodyOf(request).organizationId as string; return { body: {} }; },

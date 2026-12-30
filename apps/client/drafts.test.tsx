@@ -21,7 +21,7 @@ async function start(options: { platform?: "macos" | "ios"; width?: number; heig
   const app = await open("./App.tsx", {
     ...options, storage: { server: SERVER, token: "session.signature", "welcomed:org": "1" }, localeSettings: { languages: ["en"] },
     network: {
-      [`GET ${SERVER}/api/me/context?user`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+      [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
       [`GET ${ORG}/jobs`]: () => ({ body: { mine: [...server.titles].map(([id, title]) => row(id, title)).reverse(), team: [] } satisfies JobList }),
       [`GET ${SERVER}/eve/v1/web*`]: ({ url }) => {
         const id = new URL(url).searchParams.get("conversation") ?? "chat";

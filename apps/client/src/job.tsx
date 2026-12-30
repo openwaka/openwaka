@@ -14,23 +14,27 @@ import type { Requests } from "./requests";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { myTeam } from "./session";
-import { barItem, Card, Cta, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble } from "./ui";
+import { SetupNote, type Setup } from "./setup";
+import { barItem, Card, Cta, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble, wide } from "./ui";
 
 /** The member's own conversation with Waka. `tools` are the logos of what it can work in, and `greets` lets Waka speak first. */
-export function AskPage(props: { room: Room; greets: boolean; tools: string[]; onBack?: () => void; onTools: () => void; onOpenTask?: (taskId: string) => void }) {
+export function AskPage(props: { room: Room; greets: boolean; tools: string[]; setup: Setup; onBack?: () => void; onTools: () => void; onInvite: () => void; onOpenTask?: (taskId: string) => void }) {
   const { room } = props;
   const next = createNextStep(room);
   effect(() => { if (props.greets) untracked(room.chat.greet); });
   return (
     <Conversation room={room} testID="chat">
-      <Stream room={room} next={next} onOpenTask={props.onOpenTask} />
+      <Stream room={room} next={next} onOpenTask={props.onOpenTask} foot={<If when={wide()}><SetupNote setup={props.setup} onTools={props.onTools} onInvite={props.onInvite} /></If>} />
       <Dock room={room} next={next} ideas={room.chat.loaded() && room.chat.items().length === 1 && !room.chat.sending() && !room.card() ? [t("chat.idea")] : []} />
-      <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
-        <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
-          <Logos of={props.tools.slice(0, 3)} size={20} />
-          <Icon name="plus" size={20} class="tint-foreground" />
-        </Button>
-      </Bar>
+      {/* The sidebar of a wide window says all of this. */}
+      <If when={!wide()}>
+        <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
+          <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
+            <Logos of={props.tools.slice(0, 3)} size={20} />
+            <Icon name="plus" size={20} class="tint-foreground" />
+          </Button>
+        </Bar>
+      </If>
     </Conversation>
   );
 }

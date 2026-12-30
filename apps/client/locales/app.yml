@@ -6,6 +6,30 @@ signin.failed:
   pt-BR: "Não foi possível entrar. Tente de novo."
   de: "Anmeldung fehlgeschlagen. Versuchen Sie es erneut."
 
+signin.welcome:
+  en: "Welcome to Waka"
+  zh: "欢迎使用 Waka"
+  pt-BR: "Boas-vindas à Waka"
+  de: "Willkommen bei Waka"
+
+signin.welcome_about:
+  en: "Sign in with the account you use on the web."
+  zh: "用你在网页版的账号登录。"
+  pt-BR: "Entre com a conta que você usa na web."
+  de: "Melden Sie sich mit dem Konto an, das Sie im Web nutzen."
+
+signin.new_team:
+  en: "New here? Set up your team"
+  zh: "第一次用？先创建团队"
+  pt-BR: "Primeira vez aqui? Crie sua equipe"
+  de: "Neu hier? Richten Sie Ihr Team ein"
+
+signin.copy_link:
+  en: "Copy the link"
+  zh: "复制链接"
+  pt-BR: "Copiar o link"
+  de: "Link kopieren"
+
 signin.signed_out:
   en: "You're signed out"
   zh: "你已退出登录"
@@ -107,12 +131,6 @@ signin.wrong_digits:
   zh: "没登录成功。看看数字对不对，或者再打开一次浏览器。"
   pt-BR: "Não funcionou. Confira o código ou abra o navegador de novo."
   de: "Das hat nicht geklappt. Prüfen Sie den Code oder öffnen Sie den Browser noch einmal."
-
-signin.other_way:
-  en: "Sign in another way"
-  zh: "换个方式登录"
-  pt-BR: "Entrar de outro jeito"
-  de: "Anders anmelden"
 
 offline.title:
   en: "No internet"
@@ -324,6 +342,198 @@ team.yours:
   pt-BR: "Sua equipe"
   de: "Ihr Team"
 
+nav.chat:
+  en: "Chat"
+  zh: "对话"
+  pt-BR: "Conversa"
+  de: "Chat"
+
+nav.activity:
+  en: "Activity"
+  zh: "动态"
+  pt-BR: "Atividade"
+  de: "Aktivität"
+
+nav.goals:
+  en: "Goals"
+  zh: "目标"
+  pt-BR: "Metas"
+  de: "Ziele"
+
+nav.apps:
+  en: "Chat apps"
+  zh: "聊天应用"
+  pt-BR: "Apps de conversa"
+  de: "Chat-Apps"
+
+nav.tasks:
+  en: "Scheduled tasks"
+  zh: "定时任务"
+  pt-BR: "Tarefas agendadas"
+  de: "Geplante Aufgaben"
+
+nav.tools:
+  en: "Integrations"
+  zh: "集成"
+  pt-BR: "Integrações"
+  de: "Integrationen"
+
+nav.docs:
+  en: "Docs"
+  zh: "文档"
+  pt-BR: "Documentos"
+  de: "Dokumente"
+
+nav.skills:
+  en: "Skills"
+  zh: "技能"
+  pt-BR: "Habilidades"
+  de: "Skills"
+
+nav.recent:
+  en: "Recent"
+  zh: "最近"
+  pt-BR: "Recentes"
+  de: "Zuletzt"
+
+nav.recent_none:
+  en: "Your chats will be here."
+  zh: "你的对话会出现在这里。"
+  pt-BR: "Suas conversas aparecem aqui."
+  de: "Hier stehen Ihre Chats."
+
+nav.shared:
+  en: "From your team"
+  zh: "团队共享"
+  pt-BR: "Da sua equipe"
+  de: "Aus Ihrem Team"
+
+nav.switch_team:
+  en: "Current team"
+  zh: "当前团队"
+  pt-BR: "Equipe atual"
+  de: "Aktuelles Team"
+
+nav.admin:
+  en: "Admin"
+  zh: "管理员"
+  pt-BR: "Admin"
+  de: "Admin"
+
+nav.member:
+  en: "Member"
+  zh: "成员"
+  pt-BR: "Membro"
+  de: "Mitglied"
+
+nav.invite:
+  en: "Members and invitations"
+  zh: "成员与邀请"
+  pt-BR: "Membros e convites"
+  de: "Mitglieder und Einladungen"
+
+nav.settings:
+  en: "Settings"
+  zh: "设置"
+  pt-BR: "Configurações"
+  de: "Einstellungen"
+
+nav.back:
+  en: "Back to Waka"
+  zh: "返回 Waka"
+  pt-BR: "Voltar para a Waka"
+  de: "Zurück zu Waka"
+
+nav.group:
+  en: "Team"
+  zh: "团队"
+  pt-BR: "Equipe"
+  de: "Team"
+
+nav.team:
+  en: "Members"
+  zh: "成员"
+  pt-BR: "Membros"
+  de: "Mitglieder"
+
+nav.billing:
+  en: "Billing"
+  zh: "账单"
+  pt-BR: "Cobrança"
+  de: "Abrechnung"
+
+nav.account:
+  en: "Profile"
+  zh: "个人资料"
+  pt-BR: "Perfil"
+  de: "Profil"
+
+nav.computer:
+  en: "This computer"
+  zh: "这台电脑"
+  pt-BR: "Este computador"
+  de: "Dieser Computer"
+
+nav.on_web:
+  en: "opens in your browser"
+  zh: "在浏览器中打开"
+  pt-BR: "abre no navegador"
+  de: "öffnet im Browser"
+
+nav.waiting:
+  en: "%{count} waiting"
+  zh: "%{count} 项待处理"
+  pt-BR: "%{count} aguardando"
+  de: "%{count} offen"
+
+nav.row_menu:
+  en: "More for “%{title}”"
+  zh: "“%{title}”的更多操作"
+  pt-BR: "Mais sobre “%{title}”"
+  de: "Mehr zu „%{title}“"
+
+nav.search:
+  en: "Search chats and pages"
+  zh: "搜索对话和页面"
+  pt-BR: "Buscar conversas e páginas"
+  de: "Chats und Seiten suchen"
+
+nav.search_none:
+  en: "Nothing found"
+  zh: "没有找到"
+  pt-BR: "Nada encontrado"
+  de: "Nichts gefunden"
+
+nav.pages:
+  en: "Pages"
+  zh: "页面"
+  pt-BR: "Páginas"
+  de: "Seiten"
+
+menu.file:
+  en: "File"
+  zh: "文件"
+  pt-BR: "Arquivo"
+  de: "Ablage"
+
+menu.edit:
+  en: "Edit"
+  zh: "编辑"
+  pt-BR: "Editar"
+  de: "Bearbeiten"
+
+menu.window:
+  en: "Window"
+  zh: "窗口"
+  pt-BR: "Janela"
+  de: "Fenster"
+
+menu.search:
+  en: "Search"
+  zh: "搜索"
+  pt-BR: "Buscar"
+  de: "Suchen"
+
 home.title:
   en: "Home"
   zh: "首页"
@@ -491,6 +701,120 @@ setup.ask_message:
   zh: "能把你在用的工具连到 Waka，并共享给全团队吗？这样它就能用我们的数据干活了。"
   pt-BR: "Você pode conectar à Waka uma ferramenta que usa e compartilhar com toda a equipe? Assim ela trabalha com nossos números."
   de: "Können Sie ein Tool, das Sie nutzen, mit Waka verbinden und für das ganze Team freigeben? Dann kann Waka mit unseren Zahlen arbeiten."
+
+setup.page:
+  en: "Get Waka working for your team"
+  zh: "让 Waka 为团队开始工作"
+  pt-BR: "Coloque a Waka para trabalhar com sua equipe"
+  de: "Waka für Ihr Team startklar machen"
+
+setup.both_say:
+  en: "I can't help your team yet. I need tools to work with and people to help."
+  zh: "我还帮不上你的团队。我要有工具可用，也要有同事来用。"
+  pt-BR: "Ainda não consigo ajudar sua equipe. Preciso de ferramentas para trabalhar e de pessoas para ajudar."
+  de: "Ich kann Ihrem Team noch nicht helfen. Ich brauche Tools zum Arbeiten und Menschen, denen ich helfe."
+
+setup.tool_say:
+  en: "I have no tools to work with. Without one, I can't see your numbers or do any work for your team."
+  zh: "我还没有工具可用。没有工具，我看不到你们的数据，也没法替团队做事。"
+  pt-BR: "Ainda não tenho ferramentas para trabalhar. Sem uma, não vejo seus números nem trabalho para sua equipe."
+  de: "Mir fehlen noch Tools. Ohne Tool sehe ich Ihre Zahlen nicht und kann Ihrem Team nichts abnehmen."
+
+setup.people_say:
+  en: "I help most when everyone on your team can use me."
+  zh: "团队里人人都能用我，我才最有用。"
+  pt-BR: "Ajudo mais quando toda a equipe pode me usar."
+  de: "Ich helfe am meisten, wenn alle im Team mich nutzen können."
+
+setup.done_say:
+  en: "That's everything I need. I can help all of %{team} now."
+  zh: "需要的都齐了。现在我能帮到 %{team} 的每个人。"
+  pt-BR: "É tudo de que preciso. Agora posso ajudar toda a equipe %{team}."
+  de: "Mehr brauche ich nicht. Jetzt kann ich allen bei %{team} helfen."
+
+setup.meter:
+  en: "Set up Waka"
+  zh: "设置 Waka"
+  pt-BR: "Configurar a Waka"
+  de: "Waka einrichten"
+
+setup.left:
+  en: "%{credits} credits to unlock"
+  zh: "还能解锁 %{credits} 积分"
+  pt-BR: "%{credits} créditos para liberar"
+  de: "Noch %{credits} Credits möglich"
+
+setup.hide:
+  en: "Hide setup guide"
+  zh: "隐藏设置引导"
+  pt-BR: "Ocultar guia de configuração"
+  de: "Einrichtung ausblenden"
+
+setup.plus:
+  en: "+%{credits} credits"
+  zh: "+%{credits} 积分"
+  pt-BR: "+%{credits} créditos"
+  de: "+%{credits} Credits"
+
+setup.added:
+  en: "%{credits} credits added"
+  zh: "已到账 %{credits} 积分"
+  pt-BR: "%{credits} créditos adicionados"
+  de: "%{credits} Credits gutgeschrieben"
+
+setup.unlocked:
+  en: "%{credits} of %{all} free credits unlocked"
+  zh: "已解锁 %{credits} / %{all} 免费积分"
+  pt-BR: "%{credits} de %{all} créditos grátis liberados"
+  de: "%{credits} von %{all} kostenlosen Credits erhalten"
+
+setup.ask_short:
+  en: "Ask a teammate"
+  zh: "请同事接"
+  pt-BR: "Pedir a um colega"
+  de: "Team fragen"
+
+setup.connect_act:
+  en: "Connect"
+  zh: "连接"
+  pt-BR: "Conectar"
+  de: "Verbinden"
+
+setup.step_slack:
+  en: "Add Waka to Slack"
+  zh: "把 Waka 加到 Slack"
+  pt-BR: "Adicionar a Waka ao Slack"
+  de: "Waka zu Slack hinzufügen"
+
+setup.step_app:
+  en: "Connect a chat app"
+  zh: "连接一个聊天应用"
+  pt-BR: "Conectar um app de conversa"
+  de: "Chat-App verbinden"
+
+setup.step_app_about:
+  en: "Waka in your chats"
+  zh: "在聊天里就能找 Waka"
+  pt-BR: "A Waka nas suas conversas"
+  de: "Waka in Ihren Chats"
+
+setup.step_tool_about:
+  en: "Answers from your own data"
+  zh: "用你们自己的数据回答"
+  pt-BR: "Respostas com seus próprios dados"
+  de: "Antworten aus Ihren eigenen Daten"
+
+setup.step_team_about:
+  en: "One Waka for everyone"
+  zh: "人人共用一个 Waka"
+  pt-BR: "Uma Waka para todos"
+  de: "Ein Waka für alle"
+
+setup.finish:
+  en: "Finish setup"
+  zh: "完成设置"
+  pt-BR: "Concluir configuração"
+  de: "Einrichtung abschließen"
 
 ago.now:
   en: "Now"
@@ -2513,6 +2837,12 @@ account.delete_now:
   zh: "永久删除"
   pt-BR: "Excluir para sempre"
   de: "Endgültig löschen"
+
+account.edit:
+  en: "Edit on the web"
+  zh: "在网页版修改"
+  pt-BR: "Editar na web"
+  de: "Im Web bearbeiten"
 
 account.on_web:
   en: "Open your account on the web"

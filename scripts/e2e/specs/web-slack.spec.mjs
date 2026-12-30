@@ -645,6 +645,10 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
   const ANSWER = "Answered without a mention.";
   const firstReply = Promise.withResolvers();
   const workStarted = new Map();
+  const historyStarted = Promise.withResolvers();
+  const eyesAdded = Promise.withResolvers();
+  const lookupThread = `${slackBase - 20}.000100`;
+  let cardStillPending = false;
   // One clock for inbound and outbound timestamps, in the order things happen, as Slack's are: a reply always sorts
   // after the message it answers, so thread history reaches the model in order.
   let lastMicros = 0;
@@ -687,7 +691,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       // #e2e schedule in a mention asks for a reminder more than 7 days ahead, which needs approval. Unmentioned replies are answered only when
       // they ask for it (an edit's diff may repeat an earlier marker); otherwise the model stays quiet.
       const parts = lookup && !answered(lookup)
-        ? [{ type: "tool-call", toolCallId: lookup, toolName: "list_scheduled_tasks", input: "{}" }]
+        ? [{ type: "tool-call", toolCallId: lookup, toolName: "read_slack_channel_history", input: JSON.stringify({ threadTs: lookupThread }) }]
         : latest.includes("[Scheduled task") ? text("Scheduled result.")
         : answered("follow-schedule") ? text("Follow reminder saved.")
           : latest.includes("#e2e schedule") && !unmentioned ? [{
@@ -721,6 +725,8 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     if (operation === "conversations.members") return json({ ok: true, members: ["UFIRST", "USECOND"] });
     if (operation === "users.list") return json({ ok: true, members: ["UFIRST", "USECOND"].map(id => ({ id, team_id: followTeam, is_restricted: false })) });
     if (operation === "conversations.info") return json({ ok: true, channel: { id: fields.channel, is_channel: true, is_shared: false, is_private: false, is_member: fields.channel === "CWORK" } });
+    if (operation === "reactions.add" && fields.channel === "CWORK" && fields.name === "eyes") eyesAdded.resolve();
+    if (operation === "conversations.replies" && fields.channel === "CWORK" && fields.ts === lookupThread) historyStarted.resolve();
     if (operation === "conversations.replies" || operation === "conversations.history") return json({ ok: true, messages: [], has_more: false });
     if (operation === "agents.sessions.setStatus") {
       sessionStatuses.push(fields);
@@ -737,6 +743,11 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     if (["chat.postMessage", "chat.postEphemeral", "chat.update", "chat.startStream", "chat.appendStream", "chat.stopStream"].includes(operation)) {
       const ts = fields.ts ?? slackClock();
       outbound.push({ operation, ...fields, ts });
+      if (operation === "chat.postMessage" && fields.channel === "CWORK" && JSON.stringify(fields.blocks)?.includes("task_card")) {
+        // Withhold the card response until Slack sees both the reaction and the tool's own API call.
+        await Promise.all([historyStarted.promise, eyesAdded.promise]);
+        cardStillPending = !res.destroyed;
+      }
       return json({ ok: true, ts, message_ts: ts, channel: fields.channel, message: { ...fields, ts, user: "UBOT", app_id: followApp } });
     }
     return json({ ok: false, error: "unknown_method" });
@@ -893,6 +904,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       await receive({ type: "message", channel: room, channel_type: "channel", user: "UFIRST", text, ts,
         ...(root !== ts && { thread_ts: root }) });
       await waitFor(() => workStarted.has(lookup), { timeout: 50_000, message: "the lookup to finish" });
+      if (room === "CWORK") t.assert.ok(cardStillPending, "the tool and reaction run while the card post is pending");
       const signals = outbound.slice(beforeWork, workStarted.get(lookup));
       const progress = signals.find(entry => entry.operation === "chat.postMessage" && entry.thread_ts === root);
       t.assert.ok(JSON.stringify(progress?.blocks)?.includes("task_card"), "progress before the next model call");
@@ -1006,6 +1018,8 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Follow reminder"])).length, 1);
   } finally {
     firstReply.resolve();
+    historyStarted.resolve();
+    eyesAdded.resolve();
     await web?.stop();
     await eve?.stop();
     await fake.close();

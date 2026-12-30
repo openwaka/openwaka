@@ -604,8 +604,10 @@ test("a failed room check costs the opening line, not the answer", async t => {
   assert.deepEqual(f.posts, ["All four are on track."]);
 });
 
-async function progressFixture(t: TestContext, channel = "CROOM", attrs: Record<string, string> = {}, external = false) {
-  const f = await fixture(t, "zh", external, channel, false, true);
+async function progressFixture(t: TestContext, channel = "CROOM", attrs: Record<string, string> = {},
+  room: Partial<Awaited<ReturnType<typeof fixture>>["room"]> = {}) {
+  const f = await fixture(t, "zh", false, channel, false, true);
+  Object.assign(f.room, room);
   const auth = f.tool.session.auth.current;
   Object.assign(auth.attributes, attrs);
   if (attrs.slackFollow === "true") {
@@ -827,7 +829,10 @@ for (const end of ["cancelled", "failed", "paused", "approval"] as const) {
 async function followed(t: TestContext, reason = "") {
   const f = await progressFixture(t, "CROOM", {
     slackFollow: "true", slackSearchTs: reason === "channel post" ? "123.456" : "123.789",
-  }, reason === "external");
+  }, {
+    external: reason === "external", guest: reason === "guest",
+    senderGuest: reason === "guest sender", unavailable: reason === "unverified",
+  });
   await note(f, "I'll check the report.");
   assert.deepEqual(f.all("reactions.add"), []);
   assert.deepEqual(f.writes(), []);
@@ -925,9 +930,6 @@ for (const end of ["no_reply", "failed", "cancelled", "paused", "approval"]) {
 for (const reason of ["external", "guest", "guest sender", "unverified", "no_reply"]) {
   test("Slack keeps an unmentioned message quiet for " + reason, async t => {
     const f = await followed(t, reason);
-    f.room.guest = reason === "guest";
-    f.room.senderGuest = reason === "guest sender";
-    f.room.unavailable = reason === "unverified";
     await callTool(f, reason === "no_reply" ? "no_reply" : "bash");
     await f.advance(12_000);
     await f.settle();
@@ -942,7 +944,8 @@ for (const [reason, attrs] of [
   ["event", { eventRunId: "e" }], ["external", {}], ["guest", {}], ["unverified", {}], ["no_reply", {}],
 ] as const) {
   test("Slack suppresses progress for " + reason, async t => {
-    const f = await progressFixture(t, "CROOM", attrs, reason === "external");
+    const f = await progressFixture(t, "CROOM", attrs, { external: reason === "external" });
+    // Recheck the audience at write time even if it was internal at turn start.
     f.room.guest = reason === "guest";
     f.room.unavailable = reason === "unverified";
     await callTool(f, reason === "no_reply" ? "no_reply" : "bash");

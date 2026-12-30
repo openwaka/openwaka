@@ -1302,7 +1302,7 @@ const slack = slackChannel({
       },
       async "interaction.settled"(event, ctx, next) {
         if (event.data.outcome === "accepted" || event.data.outcome === "declined") {
-          await resumeSlackProgress(ctx, event.scope?.turnId ?? ctx.session.turn.id);
+          resumeSlackProgress(ctx, event.scope?.turnId ?? ctx.session.turn.id);
         }
         const state = ctx.channel.state as SlackApprovalState;
         if (ctx.channel.slack.channelId && !ctx.channel.slack.channelId.startsWith("D") && ctx.channel.slack.threadTs) {
@@ -1412,11 +1412,9 @@ const slack = slackChannel({
         await postOpening(ctx, event.data.capability.name);
         const turnId = event.scope?.turnId ?? ctx.session.turn.id;
         if (event.data.capability.name === "no_reply") ctx.waitUntil(stopSlackProgress(ctx.channel.state, turnId));
-        else {
+        else if (refreshSlackProgress(ctx, turnId, event.data)) {
           const attrs = ctx.session.auth.current?.attributes;
-          await refreshSlackProgress(ctx, turnId, event.data, () => {
-            if (attrs?.slackFollow === "true" && !attrs.slackModelCommand) ctx.waitUntil(reactToRequest(ctx, "eyes"));
-          });
+          if (attrs?.slackFollow === "true" && !attrs.slackModelCommand) ctx.waitUntil(reactToRequest(ctx, "eyes"));
         }
         await next();
       },
@@ -1430,7 +1428,7 @@ const slack = slackChannel({
           (ctx.channel.state as SlackAgentSessionState).quietStatus = true;
         }
         if (!externalTurn(ctx)) {
-          await refreshSlackProgress(ctx, event.scope?.turnId ?? ctx.session.turn.id);
+          refreshSlackProgress(ctx, event.scope?.turnId ?? ctx.session.turn.id);
           await uploadDocPdf(event, ctx, next);
         }
       },

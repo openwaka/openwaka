@@ -45,11 +45,11 @@ export function resumeSlackProgress(ctx: Context, turnId: string) {
     key: prior.key, turnId, segment: (prior.segment ?? 0) + 1, limited: prior.limited,
     next: 0,
   };
-  return refreshSlackProgress(ctx, turnId);
+  refreshSlackProgress(ctx, turnId);
 }
 
-// Keep only the fixed label key in Eve's serialized channel state. A quiet tool may emit no events for minutes.
-export function refreshSlackProgress(ctx: Context, turnId: string, requested?: CallRequestedData, onStart?: () => void) {
+// Signal the first visible tool synchronously so the caller can mark the request before Eve freezes state.
+export function refreshSlackProgress(ctx: Context, turnId: string, requested?: CallRequestedData) {
   const progress = (ctx.channel.state as State).wakaProgress;
   if (!progress || progress.paused || progress.turnId !== turnId) return;
   if (requested) {
@@ -77,9 +77,9 @@ export function refreshSlackProgress(ctx: Context, turnId: string, requested?: C
   const now = Date.now();
   const next = Math.max(now, progress.next);
   progress.next = next + UPDATE_MS;
-  const write = (start?: () => void) => {
+  const write = () => {
     const sent = task.step;
-    task.writing = writeProgress(snapshot, auth, task, start).catch(() => console.warn("Slack progress unavailable")).finally(() => {
+    task.writing = writeProgress(snapshot, auth, task).catch(() => console.warn("Slack progress unavailable")).finally(() => {
       if (task.stopped) return;
       if (snapshot.limited) {
         // Suppress further writes until settlement, with a fallback for abandoned turns.
@@ -95,8 +95,8 @@ export function refreshSlackProgress(ctx: Context, turnId: string, requested?: C
     return task.writing;
   };
   if (next > now) task.timer = setTimeout(write, next - now).unref();
-  else if (!snapshot.next) return write(onStart);
   else ctx.waitUntil(write());
+  return !snapshot.next;
 }
 
 // Bypass final-reply retry, history and delivery accounting. Eve's default card writer retries ambiguous
@@ -108,7 +108,7 @@ function request(botToken: string, operation: string, body: Record<string, unkno
 // The initial segment has no number, including cards and cleared entries from older processes.
 const storedSegment = sql`coalesce((chat_state_cache.value::jsonb->>'segment')::int, 0)`;
 
-async function writeProgress(progress: Progress, auth: MemberAuth, task: Pending, onStart?: () => void) {
+async function writeProgress(progress: Progress, auth: MemberAuth, task: Pending) {
   const { key, segment } = progress;
   const attrs = auth.current?.attributes;
   if (typeof attrs?.userId !== "string" || typeof attrs.slackTeamId !== "string") return;
@@ -121,8 +121,6 @@ async function writeProgress(progress: Progress, auth: MemberAuth, task: Pending
     await cleanSlackProgress(progress);
     return;
   }
-  // Only the first write runs inside the event handler, while Eve still allows reaction state changes.
-  onStart?.();
   const locale = await memberLocale(attrs.userId);
   if (task.stopped) return;
   const text = progressLabels[task.step][locale];

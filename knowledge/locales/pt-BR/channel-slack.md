@@ -8,7 +8,7 @@ summary: Adicione a Waka ao Slack, gerencie respostas sem @menção, encontre ca
 
 Envie DM, mencione a Waka ou responda na conversa. Canais e DMs de grupo compartilham o histórico por padrão. Use [formulários](slack-forms.md) para coletar respostas. Para editar em conjunto, use um [canvas do Slack](slack-canvas.md). Para acompanhar tarefas, use [listas do Slack](slack-lists.md). [Pesquise canais públicos](slack-search.md).
 
-Uma menção inclui até 20 posts das últimas 24 horas (às vezes 15/minuto). Peça mensagens antigas, imagens ou arquivos de até 100 MB. Veja [quais mensagens são guardadas](data-and-privacy.md).
+Ao mencionar o Waka em uma nova publicação, ele pode ver até 20 publicações anteriores (às vezes 15 por minuto). Em canais internos verificados, elas podem ser de dias atrás. Nos demais, o limite é de 24 horas. Peça mensagens antigas, imagens ou arquivos de até 100 MB. Veja [quais mensagens são guardadas](data-and-privacy.md).
 
 A Waka saúda canais e lista ferramentas em canais internos verificados. Quem instala ou abre uma DM vazia recebe boas-vindas. Idioma de quem convidou ou do membro, depois do admin e inglês. Saudações, acenos, `help` em DM, `!stop` e `!mute` são grátis. No canal, `help` custa créditos.
 

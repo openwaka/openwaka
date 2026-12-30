@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 DM or @mention Waka, or reply in a followed thread. Threads start shared. Send [voice notes](files-and-code.md) in DMs or verified internal rooms. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
 
-Top-level mentions include up to 20 [posts](data-and-privacy.md) from 24h (sometimes 15/min). Ask about older posts, threads or files (100 MB).
+Top-level mentions see up to 20 [posts](data-and-privacy.md) (some 15/min). Verified internal channels go back days, others 24h. Ask for older posts, threads or files (100 MB).
 
 Waka greets channels, listing internal team tools, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
-  changeGoal, changeVisibleGoal, db, goalSpend, grantManualCredits, listGoals, listOwnGoals,
+  changeGoal, changeVisibleGoal, db, goalSpend, grantManualCredits, listGoals, listOwnGoals, pauseGoal,
   pollDueReminders, readOwnGoal, startGoal, tables,
 } from "@waka/db";
 import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
@@ -387,7 +387,25 @@ test("reopening after a missed deadline schedules one future check and never rep
   assert.deepEqual(await tick(next.nextRunAt!), []);
 });
 
-test("an owner pause lets a running check save progress and a deadline without restarting the goal", async t => {
+for (const action of ["pause", "stop", "access", "credits"] as const) test(`a running goal check stops immediately on ${action}`, async t => {
+  const { actor, row, tick } = await fixture(t);
+  const [job] = await tick();
+  if (action === "pause" || action === "stop") await changeVisibleGoal(actor, row.id, { action });
+  else await pauseGoal(actor.organizationId, row.id, { reason: action });
+  assert.equal(await goalMayRun({ current: job.auth }, true), false);
+  await assert.rejects(changeGoal({ ...actor, wakeId: row.id }, row.id, { action: "finish", result: "Too late" }));
+});
+
+test("losing access overrides marking a goal complete", async t => {
+  const { actor, row, tick, read } = await fixture(t);
+  const [job] = await tick();
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  assert.equal(await pauseGoal(actor.organizationId, row.id), true);
+  assert.equal((await read()).board?.pausedFor, "access");
+  assert.equal(await goalMayRun({ current: job.auth }, true), false);
+});
+
+test("marking complete lets an in-flight check save progress and a deadline without starting another check", async t => {
   const { actor, row, tick, read } = await fixture(t);
   const [job] = await tick();
   const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
@@ -398,7 +416,7 @@ test("an owner pause lets a running check save progress and a deadline without r
     { type: "model.requested", data: { runId: "r", owner: { turnId } } },
     { type: "model.settled", data: { runId: "r", outcome: "completed" } },
   ] }, view.position, { retention: "operational" });
-  await changeVisibleGoal(actor, row.id, { action: "pause" });
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
   const auth = { current: job.auth }, cancel = t.mock.fn();
   await credits.events["model.requested"]!({ data: { owner: { turnId } } } as never, { session: { auth }, view: snapshotOf(view), cancel } as never);
   assert.equal(cancel.mock.callCount(), 0);
@@ -406,8 +424,11 @@ test("an owner pause lets a running check save progress and a deadline without r
   await changeGoal(wake, row.id, { action: "update", progress: "Found two", plan: [] });
   await changeGoal(wake, row.id, { action: "check", at: new Date(Date.now() + 86400_000) });
   await settleGoal(auth);
-  assert.partialDeepStrictEqual(await read(), { status: "paused", nextRunAt: null, board: { progress: "Found two", pausedFor: "owner" } });
+  assert.partialDeepStrictEqual(await read(), { status: "paused", nextRunAt: null, board: { progress: "Found two", pausedFor: "complete" } });
   assert.deepEqual(await tick(new Date(Date.now() + 2 * 86400_000)), []);
+  assert.equal(await goalMayRun(auth), false, "a queued check cannot start");
+  await changeVisibleGoal(actor, row.id, { action: "pause" });
+  assert.equal(await goalMayRun(auth, true), false, "an explicit pause overrides completion");
 });
 
 test("a goal whose check never starts gets another one", async t => {

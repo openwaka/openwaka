@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
-import { db, transaction, type Database, type Where } from "./client";
+import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { webhookTargets, webhookMemoryKeys } from "./deletion";
 import { manualGoalOccurrence, pauseGoal } from "./goals";
@@ -18,15 +18,6 @@ export const PAGE_CHANGED = "web.page_changed";
 export function isBuiltInSource(item: { appTriggerId?: string | null }) {
   return item.appTriggerId === PAGE_CHANGED;
 }
-
-/** Only for a run already marked running. A manual pause stops admission, but the current result can still arrive.
- * A disconnected app or a handler suspended for failures must not gain delivery rights. */
-export const runningEventHandler = {
-  OR: [{ status: "active" }, { status: "paused", consecutiveFailures: { lt: 3 },
-    RAW: item => sql`NOT EXISTS (SELECT 1 FROM ${source} WHERE ${source.id} = ${item.sourceId}
-      AND ${source.kind} = 'app' AND ${source.appTriggerId} <> ${PAGE_CHANGED} AND ${source.appSubscriptionId} IS NULL)`,
-  }],
-} satisfies Where<"eventHandler">;
 
 type PageBaseline = { value: string; updatedAt: Date };
 type SourceInput = { kind: "webhook"; id?: string; name: string; authMode: NonNullable<Source["webhookAuthMode"]>; webhookSecret?: string }
@@ -276,6 +267,27 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
   };
   return client ? write(client) : transaction(write);
+}
+
+/** A successful reopen already has a scheduled check. Restore each watch together with its source.
+ * Lock in the same order as watch creation and recheck the goal in case its owner has since stopped it.
+ * A disconnected or repeatedly failing watch needs fresh setup. */
+export async function restoreGoalWatch(id: string, sourceId: string, sync?: SubscriptionAction) {
+  try {
+    await transaction(async tx => {
+      const [goal] = await tx.select({ id: reminder.id }).from(reminder)
+        .where(and(eq(reminder.id, id), isNotNull(reminder.capMicros), eq(reminder.status, "active"))).for("update");
+      if (!goal) return;
+      const app = await lockApp(tx, sourceId);
+      if (app && !app.subscription) return;
+      const [changed] = await tx.update(handler).set({ status: "active" }).where(and(eq(handler.reminderId, id),
+        eq(handler.sourceId, sourceId), eq(handler.status, "paused"), lt(handler.consecutiveFailures, 3))).returning({ id: handler.id });
+      if (changed && app) await syncApp(tx, app, sync);
+    });
+  } catch {
+    // A failed provider request rolls back the handler too. The scheduled check can set it up again.
+    console.warn("Could not resume a goal watch. The scheduled check remains in place.");
+  }
 }
 
 export async function removeGoalWatch(actor: Actor, reminderId: string, sourceId: string, sync: SubscriptionAction) {

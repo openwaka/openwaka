@@ -24,6 +24,7 @@ import { triggerRequest } from "../../lib/api/event-triggers";
 import { startJob } from "../../lib/jobs";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { scheduledReply } from "@waka/protocol/web-chat";
+import { changeGoalForMember } from "../../lib/api/goals-api";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
 import slackGoalReply from "../tools/slack_goal_reply";
@@ -1140,14 +1141,10 @@ test("a same-channel listener ignores Waka and redelivery, and a changed or dele
   await fire("UBOT", "1.3");
   assert.equal(send.mock.callCount(), 1);
   const { complete, settle, posts } = await slackReply(send.mock.calls[0].arguments[1].auth, "CPUBLIC");
-  await changeEventHandler(w.actor, handlerId, { status: "paused" });
-  await fire("ULISTENER", "1.4");
-  assert.equal(send.mock.callCount(), 1, "the next message must not start a run");
   await complete();
   await complete();
   await settle();
   assert.deepEqual(posts, ["One new order."]);
-  await changeEventHandler(w.actor, handlerId, { status: "active" });
   const chat = await changeEventHandler(w.actor, handlerId, { deliveryChannel: "chat", destination: await eventDestination(w.actor, { deliverySlackChannel: "CPRIVATE" }) });
   assert.equal(chat?.deliverySlackChannel, "CPRIVATE");
   await db.delete(tables.chat).where(eq(tables.chat.id, chat!.targetChatId!));
@@ -1680,7 +1677,7 @@ async function gmailGoal(t: TestContext) {
   const w = await appWorkspace(t, true);
   const g = await createGoal(w, [w.connection.id]);
   const watch = { action: "watch", at: followUp(), config: w.input.config, connectionId: w.connection.id, match: { threadId: [gmailEvent.threadId] } };
-  const current = async () => (await listGoals(g.actor))[0];
+  const current = async () => (await listGoals(g.actor, g.row.id))[0];
   const checks: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
   const tick = async (at: Date) => dispatchDueReminders(async job => { checks.push(job); w.deliveries.push(job.text); }, at, { reminderIds: [g.row.id] });
   return { ...w, ...g, watch, current, tick, checks };
@@ -1856,8 +1853,8 @@ test("Gmail goal rechecks access at each read and does not confuse blocked reads
   assert.equal(reads.length, 0);
 }));
 
-for (const ending of ["stop", "finish", "pause"] as const) test("Gmail goal catches up once on resume and handles watches on " + ending, t => contextStorage.run(new ContextContainer(), async () => {
-  const { goal, ctx, actor, watch, row, fire, tick, deliveries, current } = await gmailGoal(t);
+for (const ending of ["stop", "finish", "complete", "pause"] as const) test("Gmail goal catches up once on resume and handles watches on " + ending, t => contextStorage.run(new ContextContainer(), async () => {
+  const { goal, ctx, actor, watch, row, fire, tick, deliveries, current, calls } = await gmailGoal(t);
   await goal.execute(watch, ctx);
   const at = new Date(Date.parse(watch.at) + 3600_000).toISOString();
   await goal.execute({ ...watch, at }, ctx);
@@ -1872,13 +1869,30 @@ for (const ending of ["stop", "finish", "pause"] as const) test("Gmail goal catc
   await tick(new Date(watch.at));
   assert.equal(deliveries.length, 1);
   assert.equal((await current()).nextRunAt?.toISOString(), at);
-  await changeGoal(actor, row.id, ending === "finish" ? { action: ending, result: "All booked" } : { action: ending });
+  if (ending === "complete") await changeVisibleGoal(actor, row.id, { action: "complete" });
+  else await changeGoal(actor, row.id, ending === "finish" ? { action: ending, result: "All booked" } : { action: ending });
   assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), ending === "stop" ? 0 : 1);
   await fire(randomUUID());
   await tick(new Date(at));
   assert.equal(deliveries.length, 1);
   if (ending !== "stop") {
-    await changeVisibleGoal(actor, row.id, { action: "reopen" });
+    const finished = ending !== "pause";
+    const handler = () => db.query.eventHandler.findFirst({ where: { reminderId: row.id } });
+    assert.equal((await handler())!.status, finished ? "paused" : "active");
+    await expireEventRuns(syncSubscription);
+    assert.deepEqual(calls, finished ? ["create", "paused"] : ["create"]);
+    const reopen = () => changeGoalForMember({ ...actor, role: "member" }, row.id, { action: "reopen" });
+    if (ending === "finish") {
+      const other = await startGoal(actor, { title: "Other", instruction: "Later", plan: ["Check"], capMicros: row.capMicros! });
+      assert.deepEqual(await reopen(), { ok: false, error: "conflict" });
+      assert.equal((await handler())!.status, "paused");
+      assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))!.status, "completed");
+      assert.deepEqual(calls, ["create", "paused"], "a rejected reopen cannot restart the subscription");
+      await changeGoal(actor, other.id, { action: "stop" });
+    }
+    assert.deepEqual(await reopen(), { ok: true });
+    assert.deepEqual(calls, finished ? ["create", "paused", "active"] : ["create"]);
+    assert.equal((await handler())!.status, "active");
     assert.equal((await current()).board?.gmailCheck, true);
     assert.equal((await current()).nextRunAt?.toISOString(), at);
     await tick(new Date());
@@ -1889,6 +1903,23 @@ for (const ending of ["stop", "finish", "pause"] as const) test("Gmail goal catc
     await tick(new Date(at));
     assert.equal(deliveries.length, 3, "the original deadline fires once");
   }
+}));
+
+test("a failed subscription restart leaves both filters and source paused, with the Gmail deadline intact", t => contextStorage.run(new ContextContainer(), async () => {
+  const { goal, ctx, actor, row, watch, current, tick, deliveries, remote, calls } = await gmailGoal(t);
+  const { sourceId } = await goal.execute(watch, ctx);
+  await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+  await expireEventRuns(syncSubscription);
+  remote.pauseUnavailable = true;
+  await changeVisibleGoal(actor, row.id, { action: "reopen" }, syncSubscription);
+  assert.deepEqual(calls, ["create", "paused", "active"]);
+  assert.equal((await db.query.eventHandler.findFirst({ where: { reminderId: row.id } }))!.status, "paused");
+  assert.equal((await db.query.eventSource.findFirst({ where: { id: sourceId } }))!.status, "paused");
+  assert.equal((await current()).nextRunAt?.toISOString(), watch.at);
+  await tick(new Date(watch.at));
+  await tick(new Date(watch.at));
+  assert.equal(deliveries.length, 1);
+  assert.match(deliveries[0], /Gmail follow-up is due/);
 }));
 
 test("Gmail filters before admission, reuses a sibling subscription, and wakes the original goal for each distinct reply", async t => {
@@ -2124,6 +2155,16 @@ test("web chat, introduction, timer, other goal and ordinary task cannot use a S
   await db.delete(tables.eventHandler).where(eq(tables.eventHandler.reminderId, row.id));
   await assert.rejects(card.unapproved(), /watch is no longer available/);
   assert.equal(posts.length, 0);
+});
+
+test("only marking a goal complete allows the admitted Slack check to finish its reply", async t => {
+  const { w, row, card, posts } = await slackGoalCheck(t);
+  const owner = { ...w.actor, memberId: w.memberId };
+  await changeVisibleGoal(owner, row.id, { action: "complete" });
+  assert.equal((await card.unapproved()).status, "posted");
+  assert.equal(posts.length, 1);
+  await changeVisibleGoal(owner, row.id, { action: "pause" });
+  await assert.rejects(card.unapproved(), /no longer active/);
 });
 
 test("a Slack goal reply rechecks both memberships, archived channels, deleted messages, pause and disconnect", async t => {

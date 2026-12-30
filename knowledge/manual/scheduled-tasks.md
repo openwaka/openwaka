@@ -30,11 +30,11 @@ Use web chat, linked apps, [Teams](channel-teams.md) or Automations. Each run co
 ## How to use it
 
 - DM “Remind me in 3 days if nobody answers my Gmail invoice.” A reply in that thread stops the reminder and alerts you. Auto-replies and bounces don’t count. “I’ll pay next week” isn’t payment. Changing only the time keeps alerts. If alerts fail or instructions change, Waka checks only at the scheduled time.
-- DM Waka for a sample where it runs.
+- Ask Waka for a sample in a direct chat in the app where it runs.
 - Check the next run, time zone and destination in the reply, card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.”
-- Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. Join private or shared channels first.
-- Cancellation needs approval. Pausing lets the current run finish and skips missed runs.
+- Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. You must belong to private or shared channels.
+- Cancel for good after approval, or pause to skip runs.
 - With [email](email-notifications.md) set up, web chat results and failures are emailed.
 - If nobody reacts to a repeating one for a week, Waka may privately ask its creator whether to keep it. With no answer in 7 days it runs weekly and says so. A reply, Slack emoji, opening its Doc, Run now, an edit or Keep restores the schedule. Waka never pauses it. Not on WhatsApp or in Teams rooms.
 - Choose Run now or ask in chat. Only active ones you manage can run. Repeats within a minute reuse the run. Runs refreshes for up to two minutes.

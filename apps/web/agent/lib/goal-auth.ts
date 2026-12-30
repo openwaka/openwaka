@@ -25,11 +25,11 @@ export function isGoalWake(auth: MemberAuth["current"]) {
     auth.issuer === prefix + attrs.scheduledOccurrenceId;
 }
 
-/** Only a check already doing work can finish through an owner pause. Access and credit pauses still stop it. */
+/** Only a check already doing work can finish when marked complete. Access and credit pauses still stop it. */
 export function goalWakeStatus(auth: MemberAuth, continuing: boolean): Where<"reminder"> {
   if (auth.refusedSlackGoal && auth.refusedSlackGoal === auth.current?.attributes.goalId) return { status: "completed" };
   if (!continuing) return { status: "active" };
-  return { OR: [{ status: "active" }, { status: "paused", RAW: row => sql`${row.board} ->> 'pausedFor' = 'owner'` }] };
+  return { OR: [{ status: "active" }, { status: "paused", RAW: row => sql`${row.board} ->> 'pausedFor' = 'complete'` }] };
 }
 
 /** Only the model reply and its delivery can finish a refused post. Never change the session or tool authorization. */

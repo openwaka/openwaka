@@ -9,6 +9,7 @@ import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
 import { captureProductEvent } from "../analytics/product-server";
+import { syncSubscription } from "../app-subscriptions";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
 import { isWebGoalsEnabled } from "../feature-flags";
@@ -28,7 +29,7 @@ const changeSchema = z.union([
   handoverSchema,
   z.strictObject({ action: z.literal("people"), memberIds: z.array(z.string().min(1)).max(20) }),
   z.strictObject({ action: z.literal("visibility"), visibility: z.enum(["personal", "org"]) }),
-  z.strictObject({ action: z.enum(["pause", "resume", "reopen", "stop"]) }),
+  z.strictObject({ action: z.enum(["pause", "complete", "resume", "reopen", "stop"]) }),
   z.strictObject({ action: z.literal("cap"), capCredits: z.number().int().positive().max(1_000_000_000) }),
 ]);
 
@@ -149,7 +150,7 @@ function summaryOf(item: Visible, actor: Creator, { people, replacements, spends
   const capped = spends && (spends.get(row.id) ?? BigInt(0)) >= row.capMicros!;
   return {
     createdAt: row.createdAt.toISOString(), ...(replacedBy && { replacedBy }),
-    pausedFor: takeOver ? "access" : state !== "paused" ? null : capped ? "credits" : board?.pausedFor ?? "owner",
+    pausedFor: takeOver ? "access" : state !== "paused" ? null : capped ? "credits" : board?.pausedFor === "complete" ? "owner" : board?.pausedFor ?? "owner",
     id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
     mine: access === "owner", access, ...(takeOver && { takeOver: row.createdByUserId === actor.userId ? "returned" as const : "left" as const }), ...(reads && { people: people.get(row.chatId!) ?? [] }),
     owner: { name, userId: row.createdByUserId }, visibility: row.visibility === "org" ? "org" : "personal",
@@ -342,7 +343,7 @@ export async function changeGoalForMember(actor: OrgActor, id: string, body: unk
   }
   const capMicros = change.action === "cap" ? BigInt(creditsToMicros(change.capCredits, readCreditUsd())) : null;
   try {
-    const row = await changeVisibleGoal(creator, id, change.action === "cap" ? { action: "cap", capMicros: capMicros! } : change);
+    const row = await changeVisibleGoal(creator, id, change.action === "cap" ? { action: "cap", capMicros: capMicros! } : change, syncSubscription);
     captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: change.action === "visibility" ? new Date() : row.updatedAt }, { action: change.action });
     return { ok: true };
   } catch (error) {
@@ -350,7 +351,7 @@ export async function changeGoalForMember(actor: OrgActor, id: string, body: unk
     if (!item || ((item.row.createdByUserId !== actor.userId || item.memberId !== creator.memberId) && !(actor.role === "admin" && change.action === "cap" && item.row.visibility === "org"))) return { ok: false, error: "not_found" };
     if (change.action === "visibility" && item.platform !== "web") return { ok: false, error: "invalid_input" };
     const goal = item.row;
-    const eligible = change.action === "reopen" ? ["completed", "paused"] : ["active", "paused"];
+    const eligible = change.action === "reopen" ? ["completed", "paused"] : change.action === "complete" ? ["active"] : ["active", "paused"];
     if (!eligible.includes(goal.status) || error instanceof GoalThreadBusy) return { ok: false, error: "conflict" };
     if (billingEnabled() && (change.action === "cap" || change.action === "resume" || change.action === "reopen") && await goalSpend(actor.organizationId, id) >= (capMicros ?? goal.capMicros!)) return { ok: false, error: "goal_cap_too_low" };
     throw error;

@@ -13,8 +13,7 @@ export async function consentingTask(auth: MemberAuth) {
   if (!attrs?.scheduledOccurrenceId || attrs.goalId || attrs.eventRunId) return null;
   const task = await liveScheduledTask(auth);
   if (!task || task.capMicros !== null) return null;
-  // The occurrence has already started. Pausing a recurring task only prevents future runs.
-  return task.status === "active" || (task.kind === "once" ? task.status === "completed" : task.status === "paused") ? task : null;
+  return task.status === "active" || (task.status === "completed" && task.kind === "once") ? task : null;
 }
 
 type ConsentingTask = { organizationId: string; visibility: string };

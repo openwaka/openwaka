@@ -1,6 +1,5 @@
 import {
   createReminder,
-  editReminder,
   db,
   ensureChat,
   fileScopePrefix,
@@ -212,31 +211,6 @@ test("a task made in the conversation about a job runs that job, and its results
   const foreign = await ensureChat({ platform: "web", channelId: webThreadId("m-other", job), threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
   assert.deepEqual(await resolveScheduledTarget({ organizationId: orgId, chatId: foreign.id, createdByUserId: userId, visibility: "personal", executionMode: "turn" }),
     { ok: false, reason: "web_member_unavailable" });
-});
-
-test("pausing a weekly task lets the current result arrive, then resume skips missed weeks", async () => {
-  const chat = await ensureChat({ platform: "web", channelId: threadId, threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
-  const task = await createReminder({
-    organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Stock", instruction: "Check inventory.",
-    visibility: "personal", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] },
-  });
-  const sends: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
-  const tick = (at: Date) => dispatchDueReminders(async job => { sends.push(job); }, at, { reminderIds: [task.id] });
-  await tick(task.nextRunAt!);
-  assert.equal(sends.length, 1);
-  const paused = await editReminder(task.id, { status: "paused" }, task.nextRunAt!);
-  assert.equal(paused!.nextRunAt, null);
-  const messages: string[] = [];
-  await settleWebScheduledRun(sends[0].auth, null, "Ready.", async message => { messages.push(message.text); });
-  assert.deepEqual(messages, ["Ready."]);
-  const later = new Date(+task.nextRunAt! + 15 * 86400_000);
-  await tick(later);
-  const resumed = await editReminder(task.id, { status: "active" }, later);
-  assert.equal(+resumed!.nextRunAt!, +task.nextRunAt! + 21 * 86400_000);
-  await tick(later);
-  assert.equal(sends.length, 1);
-  await tick(resumed!.nextRunAt!);
-  assert.equal(sends.length, 2);
 });
 
 test("a due task runs with web-only configuration, appends an assistant reply and finishes", async (t) => {

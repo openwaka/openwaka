@@ -531,6 +531,26 @@ async function shared(t: TestContext) {
   return { ...w, cleo, ids: { ada, bob, cleo: third }, begin, mails, stored, by, seen };
 }
 
+test("only the owner can mark an active goal complete and it reads as an owner pause", async t => {
+  const w = await shared(t);
+  const { row: { id } } = await w.begin("Book calls", "personal", [w.ids.bob]);
+  const events = captureProductEvents(t);
+  const complete = { action: "complete" };
+  for (const other of [w.bob, w.cleo]) assert.deepEqual(await w.by(other, id, complete), [404, "not_found"]);
+  w.as(w.ada);
+  assert.deepEqual(await w.change(id, complete), [200, undefined]);
+  const { goal } = await w.read(id);
+  assert.deepEqual([goal.state, goal.pausedFor, goal.nextCheckAt], ["paused", "owner", null]);
+  assert.deepEqual(await w.change(id, complete), [409, "conflict"]);
+  const event = await events.next();
+  assert.deepEqual([event.event, event.properties.action], ["waka_goal_changed", "complete"]);
+  await events.none();
+  assert.deepEqual(await w.change(id, { action: "reopen" }), [200, undefined]);
+  assert.equal((await w.read(id)).goal.pausedFor, null);
+  await w.change(id, { action: "pause" });
+  assert.deepEqual(await w.change(id, complete), [409, "conflict"], "cannot relax a pause");
+});
+
 test("only the owner can reopen, with the original approval, spend and next check", async t => {
   const w = await shared(t);
   const { actor, row } = await w.begin("Book calls", "personal", [w.ids.bob]);

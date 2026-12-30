@@ -1,4 +1,4 @@
-import { db, runningEventHandler, effectiveContextMode, refusedResultOf, type MessagePart } from "@waka/db";
+import { db, effectiveContextMode, refusedResultOf, type MessagePart } from "@waka/db";
 import { type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
@@ -62,7 +62,7 @@ const run = route.extend({
   scheduledVisibility: z.enum(["org", "personal"]), scheduledContextMode: z.enum(["task", "conversation"]),
 });
 
-/** What started this run, as it is saved now: a scheduled task, or an event handler still pointing at this destination. */
+/** What started this run, as it is saved now: a scheduled task, or an automation that a person has not paused or moved. */
 async function claimedTask({ orgId, scheduledOccurrenceId, scheduledReminderId, eventRunId }: z.infer<typeof run>) {
   const chat = { columns: { organizationId: true, channelId: true, chatType: true, platform: true, threadRootId: true } } as const;
   if (scheduledReminderId && !eventRunId) {
@@ -79,7 +79,7 @@ async function claimedTask({ orgId, scheduledOccurrenceId, scheduledReminderId, 
     });
     if (!started) return;
     const handler = await db.query.eventHandler.findFirst({
-      where: { id: started.handlerId, organizationId: orgId, deliveryChannel: "chat", ...runningEventHandler },
+      where: { id: started.handlerId, organizationId: orgId, deliveryChannel: "chat", status: "active" },
       columns: { organizationId: true, createdByUserId: true, visibility: true, targetChatId: true },
     });
     const target = handler?.targetChatId && await db.query.chat.findFirst({ where: { id: handler.targetChatId }, ...chat });

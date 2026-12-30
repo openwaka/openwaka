@@ -206,7 +206,12 @@ test("pauses, resumes and moves the task of an archived conversation, and shows 
   await app.press("id:job-report");
   await app.waitFor("text:This is report.");
   await app.waitFor("id:schedule >> text:Every Monday at 9:00 AM, #sales");
-  const choose = async (item: string) => { await app.press("id:bar"); await app.press(`role:menuitem[${item}]`); };
+  const choose = async (item: string) => {
+    await app.press("id:bar");
+    await app.press(`role:menuitem[${item}]`);
+    // The menu fades out, and the next one opens in its place.
+    await app.waitFor("role:menuitem[Rename]", { state: "gone" });
+  };
   await choose("Pause");
   await app.waitFor("id:schedule >> text:Paused: Every Monday at 9:00 AM, #sales");
   await app.waitUntil(() => server.asked.length === 1);

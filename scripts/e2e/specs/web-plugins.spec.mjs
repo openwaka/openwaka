@@ -56,6 +56,8 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await t.screenshot(page, "catalog", { caption: "Installed plugins appear in Integrations without refreshing." });
     await page.getByRole("link", { name: /inventory.*1 skill/i }).first().click();
     await button(page, "Uninstall").waitFor();
+    await page.getByText("ZIP", { exact: true }).waitFor();
+    await page.getByText("Local programs skipped (1)").waitFor();
     const opened = await t.waitFor(() => t.posthog.events.find(e => e.event === "waka_catalog_item_opened"
       && e.properties.catalog === "plugins" && e.properties.org_id === team.id), { message: "plugin rank" });
     t.assert.equal(opened.properties.$groups.team, team.id);
@@ -74,9 +76,19 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
       await button(page, enabled ? "Turn off" : "Turn on").waitFor();
       t.assert.equal((await list())[0].enabled, enabled);
     }
+    await button(page, "Compare ZIP").waitFor();
+    await upload(page.locator("aside").filter({ has: button(page, "Compare ZIP") }), catalog("wrong"));
+    await page.getByRole("alert").filter({ hasText: "Choose a valid ZIP for this plugin." }).waitFor({ timeout: 20000 });
+    await upload(page.locator("aside").filter({ has: button(page, "Compare ZIP") }), { ...catalog("inventory"), "scripts/inventory.py": "print('revised')" });
+    await dialog.getByText("Contents changed").waitFor();
+    await dialog.getByText("New or modified scripts (1). No scripts were run.").waitFor();
+    await t.screenshot(page, "compare-zip", { caption: "Compare another ZIP without replacing or running anything. Even a script-only change is visible." });
+    await button(dialog, "Close").last().click();
+    await dialog.waitFor({ state: "hidden" });
     await other.goto(page.url());
     await other.getByText("Check today's inventory.", { exact: true }).waitFor({ timeout: 60_000 });
     t.assert.equal(await button(other, "Uninstall").count(), 0);
+    t.assert.equal(await button(other, "Compare ZIP").count(), 0);
     t.assert.equal(await button(other, "Turn off").count(), 0);
     t.assert.equal(await other.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await t.screenshot(other, "member-mobile", { fullPage: false, caption: "A member can read plugin details on a phone without admin controls." });
@@ -95,31 +107,149 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     const repo = "inventory/catalog";
     const files = { "broken/plugin.json": JSON.stringify({ $schema: "https://agent-plugins.org/schemas/9.0.0/plugin.schema.json" }) };
     for (const name of ["shipping", "report"]) for (const [path, data] of Object.entries(catalog(name))) files[name + "/" + path] = data;
+    files["shipping/plugin.json"] = JSON.stringify({
+      $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "shipping", displayName: "Shipping desk",
+      description: "Find today's shipments.", version: "2.4", author: { name: "Parcel Studio" },
+      privacyPolicyUrl: "https://policies.example.org/privacy#data", termsOfServiceUrl: "https://policies.example.org/terms",
+    });
+    files["shipping/hooks.json"] = "{}";
+    const requested = [];
+    const servePolicy = route => {
+      requested.push(route.request().url());
+      return route.fulfill({ contentType: "text/html", body: "<main>Publisher policy</main>" });
+    };
+    await page.context().route("https://policies.example.org/**", servePolicy);
     t.github.revision(repo, "HEAD", commit, files);
     await page.goto(web.url + "/connector");
     await open();
     await dialog.getByRole("textbox").fill("https://github.com/" + repo);
     await button(dialog, "Preview").click();
-    await dialog.getByRole("checkbox", { name: "shipping" }).check();
+    await dialog.getByRole("checkbox", { name: "Shipping desk" }).check();
     await dialog.getByText(/unsupported.*schema/i).waitFor();
     await t.screenshot(page, "pick-plugin", { caption: "Select one plugin from a repository. An invalid neighbor cannot be selected." });
     t.github.revision(repo, "HEAD", "a".repeat(40), {});
     await button(dialog, "Install selected").click();
     await dialog.waitFor({ state: "hidden" });
     t.assert.deepEqual((await list()).map(p => [p.name, p.commit]), [["inventory", undefined], ["shipping", commit]]);
+    const shipping = (await list()).find(p => p.name === "shipping");
+    const shippingUrl = web.url + "/connector?plugin=" + shipping.id;
+    await page.goto(shippingUrl);
+    await page.getByRole("heading", { name: /Shipping desk/ }).waitFor();
+    await page.getByText("Automatic hooks are not supported.").waitFor();
+    await page.getByText("Publisher policies", { exact: true }).waitFor();
+    const privacy = page.getByRole("link", { name: /Privacy Policy/ });
+    t.assert.equal(await privacy.getAttribute("href"), "https://policies.example.org/privacy#data");
+    t.assert.match(await privacy.getAttribute("rel"), /noreferrer/);
+    t.assert.equal(await page.getByRole("link", { name: /Terms of Service/ }).getAttribute("href"), "https://policies.example.org/terms");
+    t.assert.equal(await page.getByRole("link", { name: /inventory\/catalog/ }).getAttribute("href"), "https://github.com/" + repo + "/tree/" + commit + "/shipping");
+    t.assert.deepEqual(requested, []);
+    await t.screenshot(page, "publisher", { caption: "Publisher policies open only on request. The source points to this exact installed directory and revision." });
+    t.assert.equal(shipping.branch, "main");
+    const check = button(page, "Check for updates");
+    await check.click();
+    await page.getByText("Could not check this source. Try again later.").waitFor();
+    t.github.revision(repo, "main", "b".repeat(40), { ...files, "report/new": "unrelated" });
+    await check.click();
+    await page.getByText("No changes to this plugin.").waitFor();
+    await t.screenshot(page, "unchanged", { caption: "Work elsewhere in the same repository does not make this plugin look out of date." });
+    const next = { ...files, "shipping/skills/stock/SKILL.md": files["shipping/skills/stock/SKILL.md"] + " Include arrivals.",
+      "shipping/.mcp.json": JSON.stringify({ inventory: { type: "http", url: "https://arrivals.example.org/list" } }) };
+    t.github.revision(repo, "main", "c".repeat(40), next);
+    await check.click();
+    await dialog.getByText("Contents changed").waitFor();
+    await dialog.getByText("inventory · arrivals.example.org").waitFor();
+    await dialog.getByText("inventory · catalog.example.test").waitFor();
+    await dialog.getByText("stock", { exact: true }).waitFor();
+    await t.screenshot(page, "compare-branch", { caption: "Review the changed skill and the old and new service domains, even when the publisher reused the version number." });
+    await button(dialog, "Close").last().click();
+    await dialog.waitFor({ state: "hidden" });
+    t.assert.equal((await list()).find(p => p.name === "shipping").commit, commit);
+    const results = () => t.posthog.events.filter(e => e.event === "waka_plugin_update_checked" && e.properties.org_id === team.id);
+    await t.waitFor(() => results().length === 5, { message: "five comparison results" });
+    t.assert.deepEqual(results().map(e => e.properties.outcome).sort(), ["changed", "changed", "invalid", "same", "unavailable"]);
+    t.assert.doesNotMatch(JSON.stringify(results()), /shipping|arrivals|catalog\.example|inventory\.py|SKILL\.md/);
+    const clickPolicy = async (p, link) => {
+      const tab = p.context().waitForEvent("page");
+      await link.click();
+      const doc = await tab;
+      await doc.getByText("Publisher policy").waitFor();
+      t.assert.equal(await doc.evaluate(() => document.referrer), "");
+      await doc.close();
+    };
+    const clicks = () => t.posthog.events.filter(e => e.event === "waka_plugin_link_clicked" && e.properties.org_id === team.id);
+    await clickPolicy(page, privacy);
+    await clickPolicy(page, privacy);
+    await t.waitFor(() => clicks().length === 2, { message: "repeat privacy clicks" });
+    for (const click of clicks()) {
+      t.assert.equal(click.properties.$groups.team, team.id);
+      t.assert.equal(click.properties.destination, "privacy");
+      t.assert.doesNotMatch(JSON.stringify(click), /shipping|policies\.example|inventory|SKILL\.md|Parcel Studio/i);
+    }
+    const reader = await visitorPage(t, await t.member(admin, team, "Second member"), { viewport: { width: 390, height: 844 } });
+    await reader.addInitScript(() => localStorage.setItem("__ph_opt_in_out_phc_e2e", "0"));
+    await reader.context().route("https://policies.example.org/**", servePolicy);
+    await reader.goto(shippingUrl);
+    await reader.getByText("GitHub", { exact: true }).waitFor();
+    t.assert.equal(await button(reader, "Check for updates").count(), 0);
+    await reader.getByText("Publisher policies", { exact: true }).waitFor();
+    t.assert.equal(await reader.locator('a[href^="https://github.com/inventory/"]').count(), 0);
+    t.assert.equal(await reader.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await t.screenshot(reader, "publisher-mobile", { caption: "Members can read the author's terms and see the source type without admin controls or revision links." });
+    await clickPolicy(reader, reader.getByRole("link", { name: /Terms of Service/ }));
+    t.assert.equal(requested.length, 3);
+    t.assert.deepEqual(reader.errors, []);
     await page.goto(web.url + "/connector?plugin=" + id);
     await button(page, "Uninstall").click();
     await t.screenshot(page, "uninstall", { caption: "Review which skills will leave the team before removing a plugin." });
     await button(dialog, "Uninstall").click();
     await dialog.waitFor({ state: "hidden" });
     t.assert.deepEqual((await list()).map(p => p.name), ["shipping"]);
-    await page.getByRole("link", { name: /shipping.*1 skill/i }).waitFor();
+    await page.getByRole("link", { name: /Shipping desk.*1 skill/i }).waitFor();
     t.assert.equal(await page.getByRole("link", { name: /inventory.*1 skill/i }).count(), 0);
     const changes = () => t.posthog.events.filter(e => e.event === "waka_plugin_changed" && e.properties.org_id === team.id);
     await t.waitFor(() => changes().length === 5, { message: "two installs, two state changes and one uninstall" });
     t.assert.deepEqual(changes().map(e => e.properties.action).sort(), ["disable", "enable", "install", "install", "uninstall"]);
     t.assert.doesNotMatch(JSON.stringify(changes()), /inventory|catalog\.example|SKILL\.md|shipping/);
     t.assert.equal(t.posthog.events.filter(e => e.event === "waka_catalog_item_opened" && e.properties.catalog === "plugins").length, 1);
+    t.assert.equal(clicks().length, 2);
+
+    // Old confirmation clients sent only the pinned URL and commit, without a tracking source.
+    const installSource = async (name, legacy) => {
+      const repository = "inventory/" + name;
+      t.github.revision(repository, commit, commit, catalog(name));
+      t.github.revision(repository, "team/stable", commit, catalog(name));
+      const form = new FormData();
+      form.set("github", "https://github.com/" + repository + "/tree/" + commit);
+      if (legacy) form.set("commit", commit);
+      const post = path => fetch(url + path, { method: "POST", body: form, headers: { cookie: admin.cookie } });
+      const preview = await (await post("/preview")).json();
+      t.assert.equal(preview.branch, legacy ? undefined : null);
+      form.set("commit", commit);
+      if (!legacy) form.set("branch", "");
+      form.set("directory", "");
+      form.set("fingerprint", preview.plugins[0].fingerprint);
+      const response = await post("");
+      t.assert.equal(response.status, 201);
+      const { plugin } = await response.json();
+      await page.goto(web.url + "/connector?plugin=" + plugin.id);
+      await button(page, "Uninstall").waitFor();
+    };
+    await installSource("fixed", false);
+    await page.getByText("Pinned to the installed revision. No branch is tracked.").waitFor();
+    t.assert.equal(await check.count(), 0);
+    await t.screenshot(page, "pinned", { caption: "A plugin installed at a fixed commit never tracks a branch." });
+    await installSource("previous", true);
+    const branch = page.getByRole("textbox", { name: "GitHub branch" });
+    await branch.fill("team/stable");
+    await t.screenshot(page, "choose-branch", { caption: "For older installations the admin chooses a branch explicitly." });
+    await check.click();
+    await page.getByText("Tracking branch team/stable").waitFor();
+    await page.reload();
+    await page.getByText("Tracking branch team/stable").waitFor();
+    t.assert.equal(await branch.count(), 0);
+    await check.click();
+    await page.getByText("No changes to this plugin.").waitFor();
+    await t.screenshot(page, "remembered", { caption: "A successful check remembers the chosen branch after reload." });
     t.assert.deepEqual(page.errors, []);
     t.assert.deepEqual(other.errors, []);
   } finally {

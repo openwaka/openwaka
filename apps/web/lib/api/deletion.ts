@@ -1060,7 +1060,7 @@ export async function deleteAccountForUser(input: {
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'skill-refine-file:'
         AND split_part(cache_key, ':', 2) = 'user' AND split_part(cache_key, ':', 3) = ${user.id}`);
 
-      await clearWaitingApprovals({ userId: user.id });
+      const sessionIds = await clearWaitingApprovals({ userId: user.id });
       await clearStoppedRuns({ userId: user.id });
       await clearStoppedRequests({ userId: user.id });
 
@@ -1077,6 +1077,7 @@ export async function deleteAccountForUser(input: {
         email: user.email,
         keptMemberships: keptSnapshots,
         waUserIds,
+        sessionIds,
         storageCleanup: {
           prefixes: keptSnapshots.flatMap(({ organizationId }) => [
             fileScopePrefix({ kind: "user", organizationId, userId: user.id }),

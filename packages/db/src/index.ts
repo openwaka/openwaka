@@ -234,6 +234,7 @@ export { imessageProvidersConflict, readImessageSettings } from "./imessage-sett
 export type { ImessageSettings, LinqSettings, PhotonSettings } from "./imessage-settings";
 
 export { queuePrivateStorageCleanup, retryPrivateStorageCleanup } from "./private-storage-cleanup";
+export { endQueuedSessions } from "./session-ends";
 
 export {
   cancelOrgReminders,

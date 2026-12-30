@@ -152,6 +152,7 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `openwaka:first-question` | [Last private message before linking](channels.md), keyed by a hash of the channel and sender. Encrypted text or a resend marker, valid for one hour. |
 | `openwaka:quiet-task` | [Questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to). |
 | `openwaka:run-notice` | The [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails). |
+| `openwaka:session-to-end` | The IDs of Eve sessions behind [deleted private chats](auth-and-teams.md#chats-that-wait-for-an-answer), until they have ended. |
 | `openwaka:slack-purge` | Pending [Slack purges](channels.md#slack). |
 | `openwaka:stopped-notice` | The conversations of the notices about [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run). |
 | `openwaka:stopped-request` | [Chat requests that wait for credits](billing.md#requests-that-continue-after-a-top-up) (encrypted). |

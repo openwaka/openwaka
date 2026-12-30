@@ -14,7 +14,9 @@ import { purgeImessageChatState } from "./imessage-binding";
 import { db as database, transaction, withAdvisoryLocks, type Database } from "./client";
 import type { ObjectStore } from "./object-store";
 import { queuePrivateStorageCleanup, type PrivateStorageCleanup } from "./private-storage-cleanup";
+import { queueSessionEnds } from "./session-ends";
 import * as tables from "./schema";
+import { openChannelSecret } from "./channel-secret";
 import { starterClaimHashes } from "./starter-claim";
 
 import { isTeamPlaceholderEmail } from "./placeholder-email";
@@ -478,9 +480,11 @@ export async function cancelOrgReminders(orgId: string, db: Database = database)
 }
 
 /** Where the web channel (apps/web/agent/channels/web.ts) keeps its threads outside `chat`, and the column that names one. */
-export const WEB_STATE = [
+export const WEB_STATE: { table: SQL; key: SQL; session?: SQL }[] = [
   { table: sql`chat_state_cache`, key: sql`cache_key` },
-  { table: sql`chat_state_lists`, key: sql`list_key` },
+  // The ID of Waka's own reply names the Eve session that wrote it (webReplyPrefix). The client chooses the IDs of the member's messages.
+  { table: sql`chat_state_lists`, key: sql`list_key`,
+    session: sql`CASE WHEN value LIKE '%"isMe":true%' THEN substring(value from '"id":"reply:[^":]*:([^":]+):') END` },
   { table: sql`chat_state_locks`, key: sql`thread_id` },
   { table: sql`chat_state_queues`, key: sql`thread_id` },
   { table: sql`chat_state_subscriptions`, key: sql`thread_id` },
@@ -507,11 +511,15 @@ export async function deleteEmailMemberState(db: Database, memberId: string) {
   `);
 }
 
-/** Remove non-FK Chat SDK state rows (`chat_state_*`) for the given web members, their iMessage chats and WhatsApp users. */
+/**
+ * Remove non-FK Chat SDK state rows (`chat_state_*`) for the given web members, their iMessage chats and WhatsApp users, and
+ * have the sessions behind their private chats ended.
+ */
 async function deleteChatStateForMembers(
   db: Database,
   input: { memberIds: readonly string[]; waUserIds: readonly string[] },
 ): Promise<void> {
+  const sessions: string[] = [];
   for (const memberId of input.memberIds) {
     await deleteEmailMemberState(db, memberId);
     // How a delivery settled is kept under the session and the delivery that its receipt names.
@@ -521,10 +529,26 @@ async function deleteChatStateForMembers(
       ))
     `);
     // Every conversation, including drafts that never got a chat row.
-    for (const { table, key } of WEB_STATE) await db.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL`);
-    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${privateChatPrefix(memberId)}, ${jobPrefix(memberId)}, ${DOC_REQUEST_PREFIX + memberId})`);
+    for (const { table, key, session = sql`NULL` } of WEB_STATE) {
+      const gone = await db.execute<{ session: string | null }>(sql`
+        DELETE FROM ${table} WHERE key_prefix = 'web' AND ${webConversationOf(key, memberId)} IS NOT NULL RETURNING ${session} AS session
+      `, "objects");
+      sessions.push(...gone.flatMap((row) => row.session ?? []));
+    }
+    // Their private chats in other chat apps.
+    const chats = await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, privateChatPrefix(memberId)))
+      .returning({ sealed: tables.chatStateCache.value });
+    sessions.push(...chats.flatMap(({ sealed }) => {
+      try {
+        return (JSON.parse(openChannelSecret(sealed)) as { sessionId: string }).sessionId;
+      } catch {
+        return []; // Sealed with an earlier key.
+      }
+    }));
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${jobPrefix(memberId)}, ${DOC_REQUEST_PREFIX + memberId})`);
     await deleteNextStepActionsForMember(memberId, db);
   }
+  await queueSessionEnds(db, sessions);
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {
     await db.execute(sql`
@@ -799,6 +823,8 @@ export async function deleteUserDatabaseRecords(input: {
   email: string;
   keptMemberships: readonly KeptTeam[];
   waUserIds: readonly string[];
+  /** More sessions of this person's own private chats, which no row deleted here names. */
+  sessionIds?: readonly string[];
   storageCleanup?: PrivateStorageCleanup;
 }): Promise<{ deleted: boolean; storageCleanupIds: string[] }> {
   const emailLower = input.email.trim().toLowerCase();
@@ -899,6 +925,7 @@ export async function deleteUserDatabaseRecords(input: {
       .where(eq(tables.user.id, input.userId))
       .returning({ id: tables.user.id });
     const deleted = removed.length > 0;
+    await queueSessionEnds(tx, input.sessionIds ?? []);
     const storageCleanupIds = deleted && input.storageCleanup ? await queuePrivateStorageCleanup(tx, {
       prefixes: [...(input.storageCleanup.prefixes ?? []), ...conversationPrefixes],
       memoryKeys: input.storageCleanup.memoryKeys,

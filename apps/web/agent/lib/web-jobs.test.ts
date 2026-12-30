@@ -6,7 +6,10 @@ import { join as joinPath } from "node:path";
 import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createReminder, db, ensureChat, isJobId, jobPrefix, scheduledTriggerParts, startScheduledTurn, tables, webThreadId } from "@waka/db";
+import {
+  createReminder, db, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
+  startScheduledTurn, tables, webThreadId,
+} from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import type { ChatHistory, NewJob } from "@waka/protocol/api";
@@ -531,6 +534,30 @@ test("nothing is left of a deleted job, whatever Waka was doing", async () => {
   await talk(ana, job, "A fresh start", "Hello.", { job: { title: "Fresh" } });
   assert.deepEqual(ended, [threadId]);
   assert.deepEqual(texts(await read(ana, job)), ["A fresh start", "Hello."]);
+});
+
+test("deleting an account ends its chats, and what settles then writes nothing back", async () => {
+  const [ana, ben] = [await join(), await join()], job = newId();
+  const { turn } = await talk(ana, undefined, "Secret plan", "Understood.");
+  await talk(ana, job, "Secret job", "Started.", { job: { title: "Secret" } });
+  // The client chooses message IDs, so one can name the session of somebody else.
+  const other = await talk(ben, undefined, "Hello", "Hi.");
+  await talk(ana, undefined, "And this", "Done.", { messageId: `reply:x:${other.turn.sessionId}:1` });
+  const running = await post(ana, undefined, "Go on");
+  const answered = await running.turn!.ask("Send the plan to Rui?");
+
+  const team = await loadKeptMemberCleanupSnapshot(ana.organizationId, ana.memberId, ana.userId);
+  await deleteUserDatabaseRecords({ userId: ana.userId, email: "ana@example.test", keptMemberships: [team], waUserIds: [] });
+  const own = [turn.sessionId, sessionIds.get(webThreadId(ana.memberId, job))!];
+  const queued = await db.query.chatStateCache.findMany({ where: { keyPrefix: "openwaka:session-to-end", cacheKey: { in: [...own, other.turn.sessionId] } } });
+  assert.deepEqual(queued.map(({ cacheKey }) => cacheKey).sort(), own.sort());
+
+  // Ending the session settles the open request and its turn.
+  await answered();
+  await running.turn!.settle("The secret plan went out.");
+  await running.done;
+  assert.deepEqual(await stored(webThreadId(ana.memberId, "")), []);
+  assert.deepEqual(texts(await read(ben)), ["Hello", "Hi."]);
 });
 
 type Notice = { token: string; server: string; headers: Headers; title: string; body: string; thread: string; sound: string };

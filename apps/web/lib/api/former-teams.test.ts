@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, afterEach, describe, it } from "node:test";
 import {
-  CHARGE_ROW_ID_PREFIX, conversationFilePrefix, db, ensureChat, eveMemoryObjectKey, formerTeamIds, GOAL_PLAN_PREFIX, requireRow,
-  retryPrivateStorageCleanup, tables, UNATTRIBUTED_CHARGE_CHANNEL, webConversationThreadId, webThreadId,
+  CHARGE_ROW_ID_PREFIX, conversationFilePrefix, db, ensureChat, eveMemoryObjectKey, formerTeamIds, GOAL_PLAN_PREFIX, privateChatPrefix, requireRow,
+  retryPrivateStorageCleanup, sealChannelSecret, tables, UNATTRIBUTED_CHARGE_CHANNEL, webConversationThreadId, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, MemoryBlobStore, seedWebConversation, webConversation } from "@waka/db/testing";
 import { and, eq, inArray, like, or, sql } from "drizzle-orm";
@@ -11,6 +11,7 @@ import { and, eq, inArray, like, or, sql } from "drizzle-orm";
 import { DELETE as deleteMe } from "../../app/api/me/route";
 import { getAuth, resetAuthForTests } from "../auth/auth";
 import { mintSignInCode } from "../auth/sign-in-code";
+import { saveWaitingApproval } from "../waiting-approvals";
 import { setDeletionDepsForTests } from "./deletion";
 
 process.env.BETTER_AUTH_SECRET ||= "local-test-secret-at-least-32-chars";
@@ -284,6 +285,42 @@ describe("deleting an account that has left teams", () => {
     ];
     await deleteAccount(person);
     assert.deepEqual((await db.query.chat.findMany({ where: { id: { in: [own, ...kept] } } })).map(({ id }) => id).sort(), kept.sort());
+  });
+
+  it("has the person's private chats ended in current and former teams, and nobody else's", async () => {
+    const admin = await signUp("admin"), person = await signUp("person"), colleague = await signUp("colleague");
+    const left = await createTeam(admin), current = await createTeam(await signUp("other"));
+    const own: string[] = [], others: string[] = [], session = (mine = true) => {
+      const id = `session_${randomUUID()}`;
+      (mine ? own : others).push(id);
+      return id;
+    };
+    /** A web chat where Waka wrote in this session, and one in another chat app. */
+    const chat = async (organizationId: string, memberId: string, { userId }: Person, [web, app]: string[]) => {
+      await seedMembership(organizationId, memberId, { userId });
+      const said = (id: string, isMe: boolean) => ({ keyPrefix: "web", listKey: "msg-history:" + webThreadId(memberId), value: JSON.stringify({ id, text: "Which one?", author: { isMe } }) });
+      await db.insert(tables.chatStateLists).values([said(`reply:m%3A1:${web}:ask-1`, true), said(`reply:m2:${session(false)}:1`, false), said(`doc-access:${session(false)}`, true)]);
+      await db.insert(tables.chatStateCache).values([
+        { keyPrefix: privateChatPrefix(memberId), cacheKey: "telegram:" + app, value: sealChannelSecret(JSON.stringify({ sessionId: app })) },
+        { keyPrefix: privateChatPrefix(memberId), cacheKey: "slack:unreadable", value: "v1:AAAA" },
+      ]);
+    };
+    await chat(left, await join(left, person), person, [session(), session()]);
+    await chat(left, await join(left, colleague), colleague, [session(false), session(false)]);
+    await leave(left, person);
+    await leave(left, colleague);
+    await chat(current, await join(current, person), person, [session(), session()]);
+    // Cards that wait: in two direct chats, in a room, in a colleague's goal, and of a scheduled run, which expires by itself.
+    const card = { orgId: current, userId: person.userId, channel: "telegram" as const, title: "Send it?", at: new Date().toISOString(), direct: true, room: null, url: null };
+    for (const about of [
+      { sessionId: session() }, { sessionId: session(), channel: "web" as const, url: "/chat" },
+      { sessionId: session(false), direct: false }, { sessionId: session(false), channel: "web" as const, url: "/goals/" + randomUUID() },
+      { sessionId: session(false), run: randomUUID() }, { sessionId: session(false), userId: colleague.userId },
+    ]) await saveWaitingApproval({ ...card, interactionId: randomUUID(), ...about });
+
+    await deleteAccount(person);
+    const queued = await db.query.chatStateCache.findMany({ where: { keyPrefix: "openwaka:session-to-end", cacheKey: { in: [...own, ...others] } } });
+    assert.deepEqual(queued.map(({ cacheKey }) => cacheKey).sort(), own.sort());
   });
 
   it("finishes an interrupted storage cleanup of a former team later", async () => {

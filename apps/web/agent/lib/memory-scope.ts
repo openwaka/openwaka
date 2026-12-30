@@ -24,7 +24,7 @@ type Grants = Partial<Record<MemorySlot, Grant>>;
 export function memoryGrants(identity: SessionIdentity, audience: SlackAudience, scheduled: boolean, room?: [string, string], isolated = false, teamAllowed = teamAudience(audience)): Grants {
   const { orgId, memberId } = identity;
   const grants: Grants = {};
-  if (teamAllowed) {
+  if (teamAllowed && (audience !== "external" || memberId)) {
     grants.organization = { scope: [orgId], writable: !scheduled &&
       (audience === "external" || (!!memberId && (audience === "direct" || audience === "public"))) };
   }
@@ -159,7 +159,9 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     signal.throwIfAborted();
     const { audience, room, teamAllowed } = await chatAudience(auth, fresh ? undefined : signal);
     if (!room) return {};
-    const grants = memoryGrants(identity, audience, scheduled, room, isolated, teamAllowed);
+    // A team schedule may carry the verified member in the recipient claim instead of the service identity.
+    const speaker = audience === "external" ? { ...identity, memberId: recipient } : identity;
+    const grants = memoryGrants(speaker, audience, scheduled, room, isolated, teamAllowed);
     if (slackOnly) delete grants.personal;
     const task = scheduled ? await taskGrant(orgId, attrs, audience, teamAllowed) : undefined;
     if (task) grants.task = task;

@@ -60,6 +60,10 @@ test("memory access follows the audience, including read-only and unattended tur
   }
   const service = { orgId: "o", userId: null, memberId: null };
   assert.deepEqual(memoryGrants(service, "external", true, room), {});
+  assert.deepEqual(memoryGrants(service, "external", false, room, false, true), { channel });
+  assert.deepEqual(memoryGrants(service, "external", true, room, false, true), { channel: { ...channel, writable: false } });
+  assert.deepEqual(memoryGrants(service, "external", true, room, true, true), {});
+  assert.deepEqual(memoryGrants(user, "external", true, room, true, true), { organization: { ...org, writable: false } });
   assert.deepEqual(memoryGrants(service, "private", true, room), { organization: { ...org, writable: false } });
   assert.deepEqual(memoryGrants(user, "direct", true), {
     organization: { ...org, writable: false }, personal: { ...personal, writable: false },

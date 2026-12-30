@@ -1,8 +1,7 @@
-import { batch, cleanup, computed, effect, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
+import { batch, cleanup, computed, effect, signal, Text, untracked, View, windowSize } from "nsh";
 import { TextView } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { toast } from "nsh-ui";
 
 import type { ConnectorService, NewTask } from "../../../packages/protocol/src/api";
 import type { Locale } from "../../../packages/protocol/src/locale";
@@ -11,10 +10,11 @@ import { createChat, type Kept } from "./chat";
 import { Working } from "./chat-parts";
 import type { ConnectorsState } from "./connectors";
 import { newJob, refusalText, scheduleText, type Jobs, type OpenJob } from "./jobs";
+import { noteOn } from "./notes";
 import { asSchedule, asWhen, EVERY_DAY, WhenPanel, type When } from "./schedule";
 import { Logo, ServiceTile } from "./services";
 import { api, me, openLink, teamPath } from "./session";
-import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, DialogScroll, divided, Icon, Mark, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
 import { Headline, Parts, partsOf } from "./update";
 
 /**
@@ -29,6 +29,9 @@ const ARRIVES_MS = 30_000;
 const locale = () => t("common.language") as Locale;
 /** What Waka does for one update. This app draws a `report` (`update.tsx`), and a chat app gets a `message`. */
 const request = ({ id }: MorningUpdate, service: string | null, form: "report" | "message") => updateRequest(id, service ?? "", form, locale());
+
+/** When an update comes, until the member chooses. */
+const usual = ({ weekday }: MorningUpdate): When => ({ time: MORNING, weekdays: weekday ? [weekday] : EVERY_DAY });
 
 /** The services an update can use here. */
 const choices = (kind: MorningUpdate, state: ConnectorsState) => kind.services.flatMap((id) => state.find(id) ?? []);
@@ -87,20 +90,20 @@ const KindLogo = (props: { kind: MorningUpdate; size: number }) => (
 /** Asks which number the member wants to see every morning, and has them connect what it takes. */
 export function PickPage(props: { back?: Back | null; state: ConnectorsState; onStart: (update: FirstUpdate) => void; onSkip?: () => void }) {
   const { state } = props;
-  const { kinds, names, asking, pick, use } = createPicker(state, (kind, service) => {
+  const { kinds, names, ready, asking, pick, use } = createPicker(state, (kind, service) => {
     const name = service?.displayName ?? null;
     props.onStart({ kind, service: name, job: newJob({ title: t(`update.${kind.id}`), service: service?.service, quiet: true, text: request(kind, name, "report") }) });
   });
   return (
-    <Page narrow testID="updates" back={props.back} title={t("update.pick")} foot={props.onSkip && <Cta look="plain" label={t("update.skip")} onPress={() => props.onSkip?.()} />}>
+    <Page narrow testID="updates" back={props.back} title={t("update.pick")} note={dense() ? t("update.pick_about") : undefined} foot={props.onSkip && <Cta look="plain" label={t("update.skip")} onPress={() => props.onSkip?.()} />}>
       <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
-        <Card class="mt-5">
+        <Card class={dense() ? "" : "mt-5"}>
           <Each of={kinds()} key={(kind) => kind.id}>
             {(kind, index) => (
               <Row
                 class={divided(index())}
                 title={t(`update.${kind().id}`)}
-                detail={names(kind())}
+                detail={ready(kind()) ? names(kind()) : t("update.connect_first", { names: names(kind()) })}
                 lead={<View class="w-8 items-center"><KindLogo kind={kind()} size={30} /></View>}
                 onPress={() => pick(kind())}
               />
@@ -145,7 +148,7 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
     batch(() => { busy.set(kind.id); refused.set(null); });
     const why = await props.onAdd({
       title: t(`update.${kind.id}`), instruction: request(kind, service?.displayName ?? null, props.inSlack ? "message" : "report"),
-      schedule: asSchedule({ time: MORNING, weekdays: kind.weekday ? [kind.weekday] : EVERY_DAY }), platform: props.inSlack ? "slack" : "web",
+      schedule: asSchedule(usual(kind)), platform: props.inSlack ? "slack" : "web",
     });
     batch(() => { busy.set(null); refused.set(why); });
     Haptics.notification(why ? "error" : "success");
@@ -154,11 +157,11 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
   const kinds = () => ORDER.flatMap((id) => picker.kinds().find((kind) => kind.id === id) ?? []);
   const close = () => { picker.drop(); props.onClose(); };
   return (
-    <Panel open={props.open} title={t("update.pick")} note={t(props.inSlack ? "update.to_slack" : "update.to_app")} onClose={close}>
+    <Panel open={props.open} title={t("update.templates")} note={t(props.inSlack ? "update.to_slack" : "update.to_app")} onClose={close}>
       <View class={`pb-1 pt-4 ${dense() ? "px-5" : "px-6"}`}>
         <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
           <Card testID="kinds">
-            <Scroll style={{ maxHeight: Math.min(438, windowSize().height * 0.55) }}>
+            <DialogScroll tall={Math.min(438, windowSize().height * 0.55)}>
               <Each of={kinds()} key={(kind) => kind.id}>
                 {(kind, index) => {
                   const name = () => t(`update.${kind().id}`);
@@ -167,7 +170,7 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
                       <View class="w-7 items-center"><KindLogo kind={kind()} size={28} /></View>
                       <View class="shrink flex-1">
                         <Text class="text-sm font-medium leading-[21px] text-foreground">{name()}</Text>
-                        <Text class="text-[13px] leading-5 text-muted-foreground">{picker.names(kind())}</Text>
+                        <Text class="text-[13px] leading-5 text-muted-foreground">{`${picker.names(kind())} · ${scheduleText(asSchedule(usual(kind())))}`}</Text>
                       </View>
                       <If
                         when={props.added(kind().id)}
@@ -179,7 +182,7 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
                   );
                 }}
               </Each>
-            </Scroll>
+            </DialogScroll>
           </Card>
         </If>
         <Trouble class="pt-3" text={refused()} />
@@ -201,7 +204,7 @@ export function UpdatePage(props: {
   const { jobs, update } = props;
   const { kind, job, service } = update;
   const chat = createChat(job, props.kept, () => void jobs.load());
-  const chosen = signal<When>({ time: MORNING, weekdays: kind.weekday ? [kind.weekday] : EVERY_DAY });
+  const chosen = signal<When>(usual(kind));
   const changing = signal(false);
   const busy = signal(false);
   /** Slack has confirmed the report. */
@@ -235,7 +238,7 @@ export function UpdatePage(props: {
     const response = await teamPath("reminders").then((path) => api(path, { method: "POST", body })).catch(() => null);
     const made = response?.ok ? await response.json().catch(() => null) as NewTask | null : null;
     sent.set(Boolean(made?.firstResultSent));
-    const why = made ? null : await refusalText(response);
+    const why = made ? null : await refusalText(response, "tasks.create_failed");
     // A dropped connection says nothing about the automation. The job does.
     await jobs.load();
     const done = Boolean(made || live());
@@ -267,7 +270,7 @@ export function UpdatePage(props: {
     const until = Date.now() + ARRIVES_MS;
     while (!jobs.find(job.id)) {
       if (me()?.orgId !== team) return;
-      if (Date.now() > until) return void toast(t("update.lost", { title: job.title }), { kind: "error", duration: 8_000 });
+      if (Date.now() > until) return void noteOn((title) => t("update.lost", { title }), job.title, { kind: "error", duration: 8_000 });
       await new Promise((resolve) => { setTimeout(resolve, 1_000); });
       await jobs.load();
     }
@@ -298,7 +301,7 @@ export function UpdatePage(props: {
       testID="first-update"
       back={report() && !asks() ? null : props.back}
       foot={
-        <If when={report()} else={<Cta look="plain" label={t(chat.failed() ? "common.retry" : "update.leave")} onPress={() => chat.failed() ? chat.begin() : void leave()} />}>
+        <If when={report()} else={<Cta look={chat.failed() && dense() ? "solid" : "plain"} label={t(chat.failed() ? "common.retry" : "update.leave")} onPress={() => chat.failed() ? chat.begin() : void leave()} />}>
           <Trouble class="pb-1 text-center" text={refused() ?? (jobs.unsaved()?.id === job.id && jobs.unsaved()?.text)} />
           <If when={!asks()}>
             <View class="flex-row items-center justify-center gap-2">
@@ -334,8 +337,8 @@ export function UpdatePage(props: {
               <Mark size={57} mood={chat.failed() ? "problem" : "working"} />
               <If when={job.service}>{(id) => <ServiceTile service={id()} size={57} />}</If>
             </View>
-            <Text role="header" accessibilityLiveRegion="polite" class="text-pretty text-[30px] font-bold leading-9 text-foreground">{t(chat.failed() ? "update.failed" : "update.working")}</Text>
-            <Text class="text-pretty text-base leading-6 text-muted-foreground">{t(chat.failed() ? "chat.failed" : "update.working_about")}</Text>
+            <Text role="header" accessibilityLiveRegion="polite" class={`text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{t(chat.failed() ? "update.failed" : "update.working")}</Text>
+            <Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t(chat.failed() ? "chat.failed" : "update.working_about")}</Text>
             <If when={!dense() && !chat.failed()}><Working text={chat.doing()} /></If>
           </View>
         }

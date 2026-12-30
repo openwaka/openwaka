@@ -1,18 +1,19 @@
-import { batch, computed, Image, keyboardFrame, Scroll, signal, View, windowSize, type JSX } from "nsh";
+import { batch, computed, Image, inputModality, keyboardFrame, Scroll, signal, View, windowSize, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import {
-  Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle, Tabs, TabsList, TabsTrigger, Tooltip,
+  Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, Tabs, TabsList, TabsTrigger, Tooltip,
 } from "nsh-ui";
 
+import arrowUpRight from "../assets/arrow-up-right.svg";
 import calendarDays from "../assets/calendar-days.svg";
 import ellipsis from "../assets/ellipsis.svg";
 import play from "../assets/play.svg";
 import target from "../assets/target.svg";
-import { Card, Cta, dense, Icon, Option, Options, Panel, Waiting, wide, type IconName } from "./ui";
+import { Cta, dense, DialogScroll, Icon, Option, Options, Panel, wide, WITHIN, type IconName } from "./ui";
 
 /** What the pages with scheduled tasks, activity and goals put together from the component library. */
 
-const ICONS = { calendarDays, ellipsis, play, target };
+const ICONS = { arrowUpRight, calendarDays, ellipsis, play, target };
 export type PartIconName = IconName | keyof typeof ICONS;
 
 /** An icon of the app's set, or one that only these pages use. */
@@ -26,7 +27,7 @@ export function PartIcon(props: { name: PartIconName; size?: number; class: stri
 }
 
 /** The look of a button with only an icon at the end of a row. */
-const iconBox = () => dense() ? "h-8 w-8" : "h-11 w-11 rounded-full";
+const iconBox = () => dense() ? `h-8 w-8 ${WITHIN}` : "h-11 w-11 rounded-full";
 
 /** An action of a row that is only an icon. A pointer that rests on it reads its name, and `about` names the row to a screen reader. */
 export function IconAct(props: { icon: PartIconName; label: string; about: string; disabled?: boolean; onPress: () => void }) {
@@ -91,15 +92,20 @@ export const HoldMenu = (props: Offer & { label?: string; small?: boolean; child
   </ContextMenu>
 );
 
+/** A menu under a `button`. The library's menu is a stop of the Tab key itself, so the button takes `focusable={false}` and the ring goes around the menu. */
+export const ButtonMenu = (props: { button: JSX.Element; children: JSX.Element }) => (
+  <DropdownMenu align="end" contentClass="min-w-52" class={`rounded-md ${inputModality() === "keyboard" ? "focus-within:ring-2 focus-within:ring-link" : ""}`} trigger={props.button}>{props.children}</DropdownMenu>
+);
+
 /** "More" at the end of a row. */
-export function MoreMenu(props: { about: string; choices: Choice[] }) {
+export function MoreMenu(props: { about: string; choices: Choice[]; disabled?: boolean }) {
   const more = (onPress?: () => void) => (
-    <Button variant="ghost" iconOnly size="sm" accessibilityLabel={`${t("tasks.more")} ${props.about}`} tooltip={<Tooltip>{t("tasks.more")}</Tooltip>} class={iconBox()} onPress={onPress}>
+    <Button variant="ghost" iconOnly size="sm" focusable={onPress ? undefined : false} accessibilityLabel={`${t("tasks.more")} ${props.about}`} tooltip={<Tooltip>{t("tasks.more")}</Tooltip>} class={iconBox()} disabled={props.disabled} onPress={onPress}>
       <PartIcon name="ellipsis" size={16} class="tint-foreground" />
     </Button>
   );
   return (
-    <If when={inSheet()} else={<DropdownMenu align="end" contentClass="min-w-52" trigger={more()}><Choices of={props.choices} /></DropdownMenu>}>
+    <If when={inSheet()} else={<ButtonMenu button={more()}><Choices of={props.choices} /></ButtonMenu>}>
       {more(() => offer({ title: props.about, choices: props.choices }))}
     </If>
   );
@@ -127,22 +133,6 @@ export type Tone = keyof typeof TONES;
 /** A state in one word. */
 export const State = (props: { text: string; tone: Tone }) => <Badge variant={TONES[props.tone]}>{props.text}</Badge>;
 
-/** What a page says when it has nothing to show, and the way on. */
-export function Nothing(props: { title: string; about?: string; children?: JSX.Element }) {
-  return (
-    <Empty class="flex-none py-16">
-      <EmptyHeader>
-        <EmptyTitle>{props.title}</EmptyTitle>
-        <If when={props.about}><EmptyDescription>{props.about}</EmptyDescription></If>
-      </EmptyHeader>
-      <If when={props.children}><EmptyContent class="flex-row flex-wrap justify-center gap-2">{props.children}</EmptyContent></If>
-    </Empty>
-  );
-}
-
-/** The panel of rows, while the server answers. */
-export const WaitingRows = () => <Card testID="skeleton"><Waiting class="px-5 py-[18px]" /></Card>;
-
 /** What was last there, so that a dialog keeps its words while it goes away. */
 export function lasting<Value>(read: () => Value | null) {
   let last: Value | null = null;
@@ -157,7 +147,7 @@ export function Form(props: {
   const aside = () => <If when={props.aside}>{(other) => <Cta look="plain" label={other().label} class={dense() ? "-ml-4" : ""} disabled={props.busy} onPress={() => other().onPress()} />}</If>;
   return (
     <>
-      <Scroll style={{ maxHeight: (windowSize().height - keyboardFrame().height) * (wide() ? 1 : 0.62) - (wide() ? 200 : 0) }} contentClass={`gap-4 pb-0.5 pt-4 ${dense() ? "px-5" : "px-6"}`} keyboardShouldPersistTaps="handled">{props.children}</Scroll>
+      <DialogScroll tall={dense() ? windowSize().height - 150 : (windowSize().height - keyboardFrame().height) * (wide() ? 1 : 0.62) - (wide() ? 200 : 0)} class={`gap-4 pb-0.5 pt-4 ${dense() ? "px-5" : "px-6"}`}>{props.children}</DialogScroll>
       <If when={dense()} else={<View class="gap-1 px-4 pt-4">{main()}{aside()}</View>}>
         <View class="flex-row items-center gap-2 px-5 pb-1 pt-4">
           {aside()}

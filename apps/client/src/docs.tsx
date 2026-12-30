@@ -8,9 +8,11 @@ import { isChatDocLink } from "../../../packages/protocol/src/chat-media";
 import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestAnswer } from "../../../packages/protocol/src/doc-access-copy";
 import type { Locale } from "../../../packages/protocol/src/locale";
 import type { DocAccessRequest } from "../../../packages/protocol/src/web-chat";
+import { PartIcon } from "./page-parts";
 import { dateText, named, Nothing, roomy, small, WaitingRows } from "./places-ui";
+import { createPull } from "./pull";
 import { api, get, language, loadUrl, openLink, serverUrl, teamPath, token, whileOpen } from "./session";
-import { BackLink, Blank, Card, Chip, createPull, Cta, dense, divided, Icon, Page, SearchField, TextButton, topSpace, Trouble, type Back } from "./ui";
+import { BackLink, Blank, Card, Chip, Cta, dense, divided, FOCUS_IN, Icon, Page, PageHeader, ROW, SearchField, TextButton, topSpace, Trouble, type Back } from "./ui";
 
 /** `pinned` is the version a link names. */
 export type Doc = DocList["items"][number] & { pinned?: string | null };
@@ -24,18 +26,26 @@ export async function linkedDoc(link: string): Promise<Doc | null> {
   return doc?.kind === "doc" ? { ...doc, creatorName: null, pinned } : null;
 }
 
-const shortDay = (iso: string) => new Date(iso).toLocaleDateString(language(), { month: "short", day: "numeric" });
-const about = (doc: Doc) => [doc.creatorName, doc.version && shortDay(doc.version.createdAt)].filter(Boolean).join(" · ");
+const about = (doc: Doc) => [doc.creatorName, doc.version && dateText(doc.version.createdAt)].filter(Boolean).join(" · ");
 
 /** The docs that one read brings. */
 const AT_ONCE = 50;
 /** How long the member has stopped typing before the search runs. */
 const TYPED_MS = 250;
 
+type Found = { query: string; docs: Doc[]; next: number | null };
+/** What the list showed when a doc was opened, for whoever comes back from it. */
+let left: { query: string; list: Found; at: number } | null = null;
+let returns = false;
+
 /** The team's docs that the member can open, the latest first. */
 export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void }) {
-  const query = signal("");
-  const list = signal<{ query: string; docs: Doc[]; next: number | null } | null>(null);
+  const kept = returns ? left : null;
+  left = null;
+  returns = false;
+  const query = signal(kept?.query ?? "");
+  const list = signal<Found | null>(kept?.list ?? null);
+  let at = kept?.at ?? 0;
   const failed = signal(false);
   /** Reads the docs after those that are shown. */
   const more = signal(false);
@@ -55,7 +65,8 @@ export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void
     list.set({ query: words, docs: [...before, ...page.items.filter(({ id }) => !before.some((doc) => doc.id === id))], next: page.nextOffset ?? null });
     return true;
   }
-  void read();
+  // A read brings the first docs. Whoever had more of them keeps those.
+  if (!kept || kept.list.docs.length <= AT_ONCE) void read();
   let missed = false;
   const pull = createPull(async () => { missed = !await read(0, Boolean(list())) && Boolean(list()); }, () => missed);
   let typed: ReturnType<typeof setTimeout> | undefined;
@@ -66,23 +77,31 @@ export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void
     typed = setTimeout(() => void read(), TYPED_MS);
   };
   // A site shows live data only in the web reader, so it opens in the browser.
-  const open = (doc: Doc) => doc.kind === "site" ? openLink(`/p/${doc.id}`) : props.onOpen(doc);
+  function open(doc: Doc) {
+    if (doc.kind === "site") return openLink(`/p/${doc.id}`);
+    const now = list();
+    left = now && { query: query(), list: now, at };
+    props.onOpen(doc);
+  }
+  const field = (look: string) => <SearchField testID="doc-search" label={t("docs.search")} value={query()} onChange={search} class={look} />;
   return (
-    <Page testID="docs" back={props.back} title={t("docs.title")} pull={pull}>
-      <SearchField testID="doc-search" label={t("docs.search")} value={query()} onChange={search} class={roomy() ? "mb-4 mt-7 w-full sm:w-80" : "mb-4 mt-5"} />
+    <Page testID="docs" back={props.back} title={t("docs.title")} from={at} onScroll={(y) => { at = y; }} actions={roomy() ? field("w-60 shrink") : undefined} pull={pull}>
+      <If when={!roomy()}>{field("mb-4 mt-5")}</If>
       <If when={list()} else={<If when={!failed()}><WaitingRows /></If>}>
         {(now) => (
-          <If when={now().docs.length} else={<If when={!failed()}><Nothing text={t(now().query ? "docs.no_match" : "docs.empty")} /></If>}>
+          <If when={now().docs.length} else={<If when={!failed()}><Nothing text={t(now().query ? "docs.no_match" : "docs.empty")} about={now().query ? undefined : t("docs.empty_about")} /></If>}>
             <Card>
               <Each of={now().docs} key={(doc) => doc.id}>
                 {(doc, index) => (
-                  <Button testID="doc-row" onPress={() => open(doc())} class={`min-h-[62px] flex-row items-center gap-3.5 py-2.5 active:bg-muted hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-link ${roomy() ? "px-5" : "px-4"} ${divided(index())}`}>
+                  <Button testID="doc-row" accessibilityHint={doc().kind === "site" ? t("nav.on_web") : undefined} onPress={() => open(doc())} class={`${dense() ? ROW : "min-h-[62px]"} flex-row items-center gap-3.5 py-2.5 active:bg-muted hover:bg-row-hover ${FOCUS_IN} ${roomy() ? "px-5" : "px-4"} ${divided(index())}`}>
                     <View accessibilityElementsHidden class="h-9 w-9 items-center justify-center rounded-lg bg-muted"><Icon name={doc().kind === "site" ? "globe" : "fileText"} size={18} class="tint-muted-foreground" /></View>
                     <View class="min-w-0 shrink flex-1">
                       <Text class={`truncate text-foreground ${named()}`}>{doc().title}</Text>
                       <If when={roomy() ? doc().creatorName : about(doc())}>{(text) => <Text class={`truncate text-muted-foreground ${small()}`}>{text()}</Text>}</If>
                     </View>
                     <If when={roomy() ? doc().version : null}>{(version) => <Text class={`text-muted-foreground ${small()}`}>{dateText(version().createdAt)}</Text>}</If>
+                    {/* It opens in the browser. */}
+                    <If when={doc().kind === "site"}><PartIcon name="arrowUpRight" size={16} class="tint-muted-foreground" /></If>
                   </Button>
                 )}
               </Each>
@@ -105,15 +124,28 @@ export function DocPage(props: { doc: Doc; back: Back; onAsk: () => void }) {
     page?.load({ src: loadUrl(`/api/docs/${props.doc.id}/file?inline=1${props.doc.pinned ? `&version=${props.doc.pinned}` : ""}`), headers: { Authorization: `Bearer ${token()}` } });
   };
   return (
-    <View testID="doc" class="flex-1 bg-card">
-      <View class="border-b border-border px-4 pb-4" style={{ paddingTop: topSpace() }}>
-        <View class="flex-row items-center justify-between gap-3 pr-1">
-          <BackLink back={props.back} />
-          <TextButton label={t("docs.ask")} onPress={props.onAsk} />
+    <View testID="doc" class={`flex-1 ${dense() ? "bg-background" : "bg-card"}`}>
+      <If
+        when={dense()}
+        else={
+          <View class="border-b border-border px-4 pb-4" style={{ paddingTop: topSpace() }}>
+            <View class="flex-row items-center justify-between gap-3 pr-1">
+              <BackLink back={props.back} />
+              <TextButton label={t("docs.ask")} onPress={props.onAsk} />
+            </View>
+            <Text role="header" class="px-1 pt-1 text-pretty text-[22px] font-bold leading-7 text-foreground">{props.doc.title}</Text>
+            <If when={about(props.doc)}>{(text) => <Text class={`px-1 pt-1 text-muted-foreground ${small()}`}>{text()}</Text>}</If>
+          </View>
+        }
+      >
+        {/* As the head of every other page has it. */}
+        <View class="border-b border-border pb-4" style={{ paddingTop: topSpace() }}>
+          <View class="w-full max-w-[1016px] self-center px-5">
+            <BackLink back={{ ...props.back, onPress: () => { returns = true; props.back.onPress(); } }} />
+            <View class="pt-2"><PageHeader title={props.doc.title} note={about(props.doc) || undefined}><Chip label={t("docs.ask")} onPress={props.onAsk} /></PageHeader></View>
+          </View>
         </View>
-        <Text role="header" class={`px-1 pt-1 text-pretty text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[22px] font-bold leading-7"}`}>{props.doc.title}</Text>
-        <If when={about(props.doc)}>{(text) => <Text class={`px-1 pt-1 text-muted-foreground ${small()}`}>{text()}</Text>}</If>
-      </View>
+      </If>
       <If when={failed()}>
         <View class="flex-1"><Blank text={t("common.load_failed")} onRetry={load} /></View>
       </If>

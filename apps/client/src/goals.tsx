@@ -4,9 +4,11 @@ import { t } from "nsh/i18n";
 
 import type { Goal, GoalList } from "../../../packages/protocol/src/api";
 import { momentText } from "./clock";
-import { Nothing, State, WaitingRows, type Tone } from "./page-parts";
+import { PartIcon, State, type Tone } from "./page-parts";
+import { Nothing, WaitingRows } from "./places-ui";
+import { createPull } from "./pull";
 import { get, me, openLink, teamPath, whileOpen } from "./session";
-import { Blank, Card, createPull, dense, divided, Icon, Page, RIPPLE, type Back } from "./ui";
+import { Blank, Card, dense, divided, FOCUS_IN, Page, RIPPLE, TAGGED_ROW, type Back } from "./ui";
 
 const REFRESH_MS = 60_000;
 
@@ -44,14 +46,14 @@ export function GoalsPage(props: { back: Back | null; goals: Goals }) {
   const small = (color: string) => `${dense() ? "text-[13px]" : "text-sm"} leading-5 ${color}`;
   return (
     <Page testID="goals" title={t("goals.title")} back={props.back} pull={pull}>
-      <View class={dense() ? "pt-7" : "pt-4"}>
-        <If when={goals.list()} else={<If when={goals.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void goals.load()} /></If>}>
+      <View class={dense() ? "" : "pt-4"}>
+        <If when={goals.list()} else={<If when={goals.failed()} else={<WaitingRows loose tagged />}><Blank text={t("common.load_failed")} onRetry={() => void goals.load()} /></If>}>
           {(list) => (
             <If when={list().length} else={<Nothing title={t("goals.empty")} about={t("goals.empty_about")} />}>
               <Card>
                 <Each of={list()} key={(goal) => goal.id}>
                   {(goal, index) => (
-                    <Press testID="goal" onPress={() => open(goal())} android={RIPPLE} class={`min-h-[73px] flex-row items-center gap-3.5 px-5 py-3 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link ${divided(index())}`}>
+                    <Press testID="goal" accessibilityHint={t("nav.on_web")} onPress={() => open(goal())} android={RIPPLE} class={`${dense() ? TAGGED_ROW : "min-h-[73px]"} flex-row items-center gap-3.5 px-5 py-2.5 hover:bg-row-hover active:bg-muted ${FOCUS_IN} ${divided(index())}`}>
                       <View class="shrink flex-1 gap-[5px]">
                         <Text class={`text-foreground ${dense() ? "text-sm font-medium leading-[21px]" : "text-base font-semibold leading-[22px]"}`}>{goal().title}</Text>
                         <View class="flex-row flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -60,7 +62,7 @@ export function GoalsPage(props: { back: Back | null; goals: Goals }) {
                         </View>
                         <If when={goal().state === "waiting" && goal().waitingFor}><Text class={small("text-foreground")}>{goal().waitingFor}</Text></If>
                       </View>
-                      <Icon name="chevronRight" size={16} class="tint-muted-foreground" />
+                      <PartIcon name="arrowUpRight" size={16} class="tint-muted-foreground" />
                     </Press>
                   )}
                 </Each>

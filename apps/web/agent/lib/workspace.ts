@@ -12,7 +12,7 @@ import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import { PERSONAL_CONTEXT_PATH } from "../../lib/api/personal-context";
 import { automatedTurn, chatAudience, requireTeamAudience, turnChatAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
-import { requireMember } from "./tool-support";
+import { isSlackGuest, requireMember } from "./tool-support";
 import { verifiedChat } from "./verified-chat";
 
 type SandboxRun = Pick<SandboxSession, "run">;
@@ -101,6 +101,7 @@ function spaceForAudience(
 
 export async function sandboxSpace(auth: Auth): Promise<WorkspaceSpace> {
   const { identity, sharedSlack } = workspaceIdentity(auth);
+  if (isSlackGuest(auth)) throw new Error("Team files are unavailable in this chat.");
   return spaceForAudience(auth, identity, await requireTeamAudience(auth), sharedSlack);
 }
 
@@ -377,7 +378,7 @@ export async function workspaceDirectory(ctx: {
   const { identity, sharedSlack } = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);
-  if (!teamAllowed) {
+  if (!teamAllowed || isSlackGuest(auth)) {
     const sandbox = await ctx.getSandbox();
     if (process.env.VERCEL) {
       await unmountWorkspace(sandbox, ctx.abortSignal);

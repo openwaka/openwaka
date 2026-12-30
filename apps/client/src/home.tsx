@@ -1,9 +1,8 @@
-import { Image, keyboardFrame, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
+import { Image, keyboardFrame, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
 import { Button, Input, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { Job, TemplateList } from "../../../packages/protocol/src/api";
-import lock from "../assets/lock-filled.svg";
 import users from "../assets/nav/users.svg";
 import slackLogo from "../assets/slack.svg";
 import type { ChatAppsState } from "./chat-apps";
@@ -13,13 +12,14 @@ import { createPictures } from "./files";
 import { JobMenu, type JobActions } from "./job-menu";
 import { agoText, isPrivate, newJob, seenText, stateText, type Jobs, type OpenJob } from "./jobs";
 import { moreText, peopleText, type People } from "./people";
+import { createPull } from "./pull";
 import type { Room } from "./room";
 import { createFinder, Excerpt, FindField, SearchFailed, type Finder } from "./search";
 import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { SetupCard, type Setup } from "./setup";
 import { askedAdmin } from "./slack";
-import { Blank, createPull, dense, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, PullNote, PullSign, RIPPLE, Tile, topSpace, Waiting } from "./ui";
+import { Blank, dense, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite" | "tools";
@@ -71,9 +71,9 @@ type Tone = keyof typeof TONES;
 
 /**
  * A row of the home page: what it is about, how it stands, and since when. Most of the member's jobs are theirs alone, so `seen` marks
- * the others and says who sees them. A computer marks the first ones, with `lock`.
+ * the others and says who sees them.
  */
-function Line(props: { testID?: string; tile: JSX.Element; title: string; about?: string; excerpt?: JSX.Element; at?: string; lock?: boolean; seen?: string; tone?: Tone; link?: boolean; onPress: () => void }) {
+function Line(props: { testID?: string; tile: JSX.Element; title: string; about?: string; excerpt?: JSX.Element; at?: string; seen?: string; tone?: Tone; link?: boolean; onPress: () => void }) {
   return (
     <Button
       testID={props.testID}
@@ -94,12 +94,7 @@ function Line(props: { testID?: string; tile: JSX.Element; title: string; about?
         {props.excerpt}
       </View>
       <If when={props.at}>
-        {(at) => (
-          <View class="flex-row items-center gap-3">
-            <If when={props.lock}><Image src={lock} class="tint-muted-foreground" style={{ width: 14, height: 14 }} /></If>
-            <Text class="min-w-8 text-right text-sm text-muted-foreground">{at()}</Text>
-          </View>
-        )}
+        {(at) => <Text class="min-w-8 text-right text-sm text-muted-foreground">{at()}</Text>}
       </If>
     </Button>
   );
@@ -112,7 +107,7 @@ const colorOf = (name: string) => COLORS[Array.from(name).reduce((sum, letter) =
 
 function JobLine(props: { job: Job; acts: JobActions; onPress: () => void }) {
   const state = () => stateText(props.job);
-  const tone = (): Tone | undefined => !state().calls ? undefined : dense() ? "news" : props.job.state === "failed" ? "problem" : props.job.state === "asks" ? "needs" : "news";
+  const tone = (): Tone | undefined => !state().calls ? undefined : props.job.state === "failed" ? "problem" : props.job.state === "asks" ? "needs" : "news";
   const mine = () => !props.job.from;
   const from = () => props.job.from?.name.split(/\s+/)[0];
   return (
@@ -123,8 +118,7 @@ function JobLine(props: { job: Job; acts: JobActions; onPress: () => void }) {
         title={props.job.title}
         about={from() ? `${from()} · ${state().text}` : state().text}
         at={agoText(props.job.at)}
-        lock={dense() && mine() && isPrivate(props.job)}
-        seen={!dense() && mine() && !isPrivate(props.job) ? seenText(props.job) : undefined}
+        seen={mine() && !isPrivate(props.job) ? seenText(props.job) : undefined}
         tone={tone()}
         onPress={props.onPress}
       />
@@ -201,7 +195,7 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
         accessibilityLabel={t("job.give")}
         placeholder={t("job.give")}
         multiline
-        submitBehavior={platform.desktop ? "submit" : "newline"}
+        submitBehavior="newline"
         onSubmit={send}
         value={text()}
         onChange={({ value }) => text.set(value)}
@@ -235,7 +229,7 @@ function Results(props: { finder: Finder; jobs: Jobs; mood: Room["mood"]; onChat
         }}
       </Each>
       <If when={finder.busy()}><Waiting class="px-3 py-3" /></If>
-      <If when={finder.failed()}><SearchFailed finder={finder} class="px-3 py-2" /></If>
+      <If when={finder.failed()}><SearchFailed finder={finder} class="justify-between px-3 py-2" /></If>
       <If when={!finder.items().length && !finder.busy() && !finder.failed()}><Blank text={t("nav.search_none")} /></If>
     </View>
   );
@@ -258,7 +252,7 @@ export function Home(props: {
   const pull = createPull(() => Promise.all([jobs.load(), room.chat.refresh(), props.apps.load()]), () => jobs.failed() && Boolean(jobs.list()));
   const asks = (): Tone | undefined => {
     const mood = room.mood();
-    return mood === "working" ? undefined : dense() ? "news" : mood === "needs" || mood === "problem" ? mood : "news";
+    return mood === "working" ? undefined : mood === "needs" || mood === "problem" ? mood : "news";
   };
   const row = (job: () => Job) => <JobLine job={job()} acts={props.acts} onPress={() => props.onJob(job())} />;
   return (
@@ -267,11 +261,11 @@ export function Home(props: {
         <TeamPill onOpen={() => props.onOpen("team")} />
         <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={face()} size={46} /></Button>
       </View>
-      <PullSign pull={pull} />
+      {pull.sign()}
       <Scroll
         class="flex-1" contentClass="px-2 pt-3" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) + (finder.words() ? keyboardFrame().height : 0) }}
-        keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" fadingEdgeLength={dense() ? undefined : { start: 20 }} refreshing={pull.busy()} onRefresh={pull.start}
-        pullValue={pull.pulled} refreshIndicator={pull.sign}
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" fadingEdgeLength={{ start: 20 }} refreshing={pull.busy()} onRefresh={pull.start}
+        pullValue={pull.pulled} refreshIndicator={pull.room}
       >
         <If when={searches()}><View class="px-3 pb-3"><FindField finder={finder} leave={(blur) => { rest = blur; }} /></View></If>
         <If when={!finder.words()} else={<Results finder={finder} jobs={jobs} mood={room.mood} onChat={() => { rest(); props.onOpen("chat"); }} onJob={(job) => { rest(); props.onJob(job); }} />}>
@@ -302,7 +296,6 @@ export function Home(props: {
           <If when={jobs.archived().length}><Section quiet testID="archived" title={t("nav.archived")} count={jobs.archived().length} onOpen={() => void jobs.loadArchived()}><Each of={jobs.archived()} key={(job) => job.id}>{row}</Each></Section></If>
         </If>
       </Scroll>
-      <PullNote pull={pull} />
     </View>
   );
 }

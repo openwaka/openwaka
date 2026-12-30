@@ -1,31 +1,31 @@
-# OpenWaka License
+# Setall License
 
-OpenWaka is licensed under a modified version of the Apache License 2.0,
+Setall is licensed under a modified version of the Apache License 2.0,
 with the following additional conditions:
 
-1. You may use OpenWaka commercially, including as the AI assistant of your
+1. You may use Setall commercially, including as the AI assistant of your
    own business, or to deliver services to your clients. You must get a
    commercial license from AIPay, Inc. (dba AIsa, "the producer") in either
    case below:
 
    a. Multi-team service: Unless the producer authorizes it in writing, you
-      may not use the OpenWaka source code to operate a deployment that hosts
+      may not use the Setall source code to operate a deployment that hosts
       more than one team.
-      - Team definition: In OpenWaka, one team is one organization in the
+      - Team definition: In Setall, one team is one organization in the
         console, with its own members, channels, files, skills and credits.
       - A separate deployment for each client, with one team in each
         deployment, does not need a commercial license.
 
-   b. Logo and copyright information: When you use the OpenWaka frontend,
-      you may not remove or change the Waka logo or the copyright
+   b. Logo and copyright information: When you use the Setall frontend,
+      you may not remove or change the Setall or Waka logo or the copyright
       information in the console or in web chat. This condition does not
       apply to uses that do not include the frontend.
       - Frontend definition: the user interface that `apps/web` serves to
         browsers, including the console and web chat.
 
-2. Contributions: By contributing to OpenWaka, you agree that:
+2. Contributions: By contributing to Setall, you agree that:
 
-   a. The producer may change the OpenWaka license, making it stricter or
+   a. The producer may change the Setall license, making it stricter or
       more permissive, as it deems necessary.
    b. The producer may use your contributed code commercially, including in
       its hosted service.

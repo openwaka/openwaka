@@ -5,7 +5,7 @@ import { Haptics } from "nsh/mobile";
 import { AskMessage, Colleagues, createAsk } from "./ask-colleague";
 import { Choices, FormPanel, small } from "./places-ui";
 import { api, openLink, teamPath } from "./session";
-import { Cta, Field, onOpening, TextButton, Trouble } from "./ui";
+import { Cta, dense, Field, onOpening, TextButton, Trouble } from "./ui";
 
 const WAYS = ["site", "key", "mcp", "ask"] as const;
 type Way = typeof WAYS[number];
@@ -68,6 +68,7 @@ export function NotListed(props: { open: boolean; may: MayAdd; only?: Way; name?
       size={560}
       title={t(props.only === "key" ? "tools.apis_add" : "tools.not_listed")}
       onClose={props.onClose}
+      class={dense() && !props.only ? "min-h-[320px]" : ""}
       foot={<><Cta look="quiet" label={t("common.cancel")} onPress={props.onClose} /><Cta label={label()} busy={busy()} disabled={!ready()} onPress={() => void go()} /></>}
     >
       <If when={!props.only}>

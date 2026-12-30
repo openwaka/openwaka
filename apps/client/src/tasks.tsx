@@ -2,7 +2,7 @@ import { batch, cleanup, signal, Text, untracked, View } from "nsh";
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, Field, FieldContent, FieldDescription, FieldLabel, FieldTitle, Input, RadioGroup, RadioGroupItem, Select, Textarea } from "nsh-ui";
+import { Button, DropdownMenuItem, Field, FieldDescription, FieldLabel, Input, Select, Textarea, Tooltip } from "nsh-ui";
 
 import type { NewTask, ScheduledTask, TaskList, TaskRunStarted } from "../../../packages/protocol/src/api";
 import type { Locale } from "../../../packages/protocol/src/locale";
@@ -12,11 +12,13 @@ import { dayStart, momentText } from "./clock";
 import { confirm } from "./confirm";
 import type { ConnectorsState } from "./connectors";
 import { dayName, refusalText, scheduleText, timeText, type Jobs } from "./jobs";
-import { Form, HoldMenu, IconAct, lasting, MoreMenu, Nothing, PartIcon, Segments, State, WaitingRows, type Choice, type Tone } from "./page-parts";
+import { ButtonMenu, Form, HoldMenu, IconAct, lasting, MoreMenu, PartIcon, Segments, State, type Choice, type Tone } from "./page-parts";
+import { Choices, Nothing, WaitingRows } from "./places-ui";
+import { createPull } from "./pull";
 import { asSchedule, asWhen, EVERY_DAY, TimeInput, TouchTime, WhenPanel, WherePanel } from "./schedule";
 import { Logo } from "./services";
 import { api, get, language, myTeam, teamPath, whileOpen } from "./session";
-import { Blank, Card, Chip, createPull, Cta, dense, divided, Face, Icon, IconButton, onOpening, Page, Panel, RIPPLE, SearchField, Trouble, wide, type Back } from "./ui";
+import { Blank, Card, Chip, dense, divided, Face, Filters, FOCUS_IN, Icon, IconButton, onOpening, Page, pageWidth, Panel, RIPPLE, SearchField, TAGGED_ROW, Trouble, wide, type Back } from "./ui";
 import { PickDialog } from "./updates";
 
 const REFRESH_MS = 30_000;
@@ -36,8 +38,9 @@ export function createTasks(onChange: () => void) {
   const failed = signal(false);
   /** The task whose change the server did not take, and why. */
   const unsaved = signal<{ id: string; text: string } | null>(null);
-  /** The tasks that the member started just now. */
+  /** The tasks that the member started just now, and those whose change is on its way. */
   const starting = signal<string[]>([]);
+  const changing = signal<string[]>([]);
   /** The Monday of the week that the calendar shows, and null while the list shows. */
   const week = signal<Date | null>(null);
   /** When the active tasks run in the week that begins at `from`. An older server does not say it, and then this has only the next run of each (`next`). */
@@ -73,14 +76,21 @@ export function createTasks(onChange: () => void) {
     Haptics.notification("error");
   };
 
-  /** Changes a task, or with no `body` ends it for good. */
-  async function save(task: ScheduledTask, body?: Record<string, unknown>) {
-    unsaved.set(null);
+  /** Changes a task, or with no `body` ends it for good. Gives what went wrong, or null. */
+  async function change(task: ScheduledTask, body?: Record<string, unknown>) {
+    batch(() => { unsaved.set(null); changing.update((ids) => [...ids, task.id]); });
     const response = await teamPath(`reminders/${task.id}`).then((path) => api(path, { method: body ? "PATCH" : "DELETE", body })).catch(() => null);
-    if (!response?.ok) refuse(task.id, await refusalText(response));
+    const why = response?.ok ? null : await refusalText(response, body ? undefined : "tasks.delete_failed");
     await load();
+    changing.update((ids) => ids.filter((id) => id !== task.id));
     onChange();
-    return Boolean(response?.ok);
+    return why;
+  }
+
+  /** The same from a row, which says what went wrong. */
+  async function save(task: ScheduledTask, body?: Record<string, unknown>) {
+    const why = await change(task, body);
+    if (why) refuse(task.id, why);
   }
 
   /** Runs a task now, besides its times. */
@@ -102,7 +112,7 @@ export function createTasks(onChange: () => void) {
   async function add(task: Record<string, unknown>) {
     const response = await teamPath("reminders").then((path) => api(path, { method: "POST", body: task })).catch(() => null);
     const made = response?.ok ? await response.json().catch(() => null) as NewTask | null : null;
-    const why = made ? null : await refusalText(response);
+    const why = made ? null : await refusalText(response, "tasks.create_failed");
     await load();
     onChange();
     return why;
@@ -111,7 +121,7 @@ export function createTasks(onChange: () => void) {
   const find = (id: string) => list()?.items.find((task) => task.id === id) ?? null;
   cleanup(() => { closed = true; });
 
-  return { list, failed, unsaved, starting, week, planned, load, show, save, run, add, find };
+  return { list, failed, unsaved, starting, changing, week, planned, load, show, change, refuse, save, run, add, find };
 }
 
 export type Tasks = ReturnType<typeof createTasks>;
@@ -166,6 +176,9 @@ export function TasksPage(props: {
   const asking = signal<Asking | null>(null);
   const asked = lasting(asking);
   const busy = signal(false);
+  /** Why the server did not take what the open dialog asked for. */
+  const refused = signal<string | null>(null);
+  const about = (what: Asking["about"], task: ScheduledTask) => batch(() => { refused.set(null); asking.set({ task, about: what }); });
   whileOpen(REFRESH_MS, () => void tasks.load());
   const pull = createPull(tasks.load, () => tasks.failed() && Boolean(tasks.list()));
   // Nobody needs the runs of a week that no calendar shows.
@@ -204,20 +217,28 @@ export function TasksPage(props: {
     ...(canRun(task) ? [{ id: "run", label: t("tasks.run"), onPress: () => void tasks.run(task) }] : []),
     ...(canSwitch(task) ? [{ id: "switch", label: t(task.status === "active" ? "job.pause" : "job.resume"), onPress: () => void flip(task) }] : []),
     // Days of the month and hours change in words, in the task's own conversation.
-    ...(task.canManage && lives(task) ? [{ id: "when", label: t("tasks.when"), onPress: () => asWhen(task.schedule) ? asking.set({ task, about: "when" }) : props.onOpenTask(task.id) }] : []),
-    ...(canMove(task) ? [{ id: "where", label: t("tasks.where"), onPress: () => asking.set({ task, about: "where" }) }] : []),
-    ...(canShare(task) ? [{ id: "who", label: t("tasks.who"), onPress: () => asking.set({ task, about: "who" }) }] : []),
+    ...(task.canManage && lives(task) ? [{ id: "when", label: t("tasks.when"), onPress: () => asWhen(task.schedule) ? about("when", task) : props.onOpenTask(task.id) }] : []),
+    ...(canMove(task) ? [{ id: "where", label: t("tasks.where"), onPress: () => about("where", task) }] : []),
+    ...(canShare(task) ? [{ id: "who", label: t("tasks.who"), onPress: () => about("who", task) }] : []),
     ...(task.canManage && lives(task) ? [{ id: "delete", label: t("tasks.delete"), danger: true, onPress: () => void remove(task) }] : []),
   ];
 
-  /** Saves what a dialog asked. The dialog goes either way, and the row says what went wrong. */
+  /** Saves what a dialog asked. It stays with what was chosen, and says so, when that did not work. */
   async function save(body: Record<string, unknown>) {
-    const about = asking();
-    if (!about || busy()) return;
-    busy.set(true);
-    await tasks.save(about.task, body);
-    batch(() => { busy.set(false); asking.set(null); });
+    const open = asking();
+    if (!open || busy()) return;
+    batch(() => { busy.set(true); refused.set(null); });
+    const why = await tasks.change(open.task, body);
+    batch(() => {
+      busy.set(false);
+      // The member may have closed it meanwhile.
+      if (asking() !== open) { if (why) tasks.refuse(open.task.id, why); }
+      else if (why) { refused.set(why); Haptics.notification("error"); }
+      else asking.set(null);
+    });
   }
+  /** Where a task's results go now, as `WherePanel` knows it. */
+  const place = (task: ScheduledTask) => task.channel === "slack" ? room(task) ?? (task.chatType === "group" ? undefined : null) : undefined;
 
   const views = () => (
     <Segments
@@ -246,29 +267,45 @@ export function TasksPage(props: {
       />
     </If>
   );
-  const search = (look: string) => <SearchField testID="find" label={t("tasks.search")} value={query()} onChange={query.set} class={look} />;
+  const search = (look = "") => <SearchField testID="find" label={t("tasks.search")} value={query()} onChange={query.set} class={look} />;
+  /** Room beside the name for everything, and for the two views. */
+  const roomy = () => wide() && pageWidth() >= 900;
+  const fits = () => wide() && pageWidth() >= 640;
   /** A narrow window has room for one action beside the name. */
   const actions = () => (
     <If
       when={wide()}
       else={<Button iconOnly shape="round" accessibilityLabel={t("tasks.new")} onPress={create} class={dense() ? "" : "h-11 w-11"}><Icon name="plus" size={dense() ? 18 : 22} class="tint-primary-foreground" /></Button>}
     >
-      {views()}
-      {browse()}
+      <If when={fits()}>{views()}</If>
+      <If when={roomy()}>{browse()}</If>
       <Button onPress={create}><Icon name="plus" size={16} class="tint-primary-foreground" />{t("tasks.new")}</Button>
+      <If when={!roomy()}>
+        <ButtonMenu button={<Button focusable={false} testID="more-tasks" variant="outline" iconOnly icon="ellipsis" accessibilityLabel={t("tasks.more")} />}>
+          <DropdownMenuItem onSelect={templates}>{t("tasks.templates")}</DropdownMenuItem>
+        </ButtonMenu>
+      </If>
     </If>
   );
+  /** What a computer has under the name, whatever scrolls. A calendar has nothing to filter. */
+  const bar = () => {
+    if (!dense()) return undefined;
+    if (tasks.week()) return fits() ? undefined : <View class="flex-row flex-wrap items-center gap-2">{views()}<If when={!wide()}>{browse()}</If></View>;
+    return <Filters search={search()}><If when={!fits()}>{views()}</If><If when={!wide()}>{browse()}</If>{kinds()}{states()}</Filters>;
+  };
   return (
-    <Page testID="tasks" title={t("tasks.title")} back={props.back} actions={actions()} pull={pull}>
-      <If when={!wide()}><View class="flex-row flex-wrap items-center gap-2 pt-4">{views()}{browse()}</View></If>
+    <Page testID="tasks" title={t("tasks.title")} back={props.back} actions={actions()} bar={bar()} pull={pull}>
+      <If when={!dense() && !wide()}><View class="flex-row flex-wrap items-center gap-2 pt-4">{views()}{browse()}</View></If>
       <If
         when={tasks.week()}
         else={
           <>
-            <If when={wide()} else={<View class="gap-2.5 py-4"><View class="flex-row items-center gap-2.5">{kinds()}{search("flex-1")}</View>{states()}</View>}>
-              <View class="flex-row items-center gap-2.5 pb-4 pt-7">{kinds()}{states()}<View class="flex-1" />{search("w-80 shrink")}</View>
+            <If when={!dense()}>
+              <If when={wide()} else={<View class="gap-2.5 py-4"><View class="flex-row items-center gap-2.5">{kinds()}{search("flex-1")}</View>{states()}</View>}>
+                <View class="flex-row items-center gap-2.5 pb-4 pt-7">{kinds()}{states()}<View class="flex-1" />{search("w-80 shrink")}</View>
+              </If>
             </If>
-            <If when={tasks.list()} else={<If when={tasks.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
+            <If when={tasks.list()} else={<If when={tasks.failed()} else={<WaitingRows loose round tagged />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
               <If
                 when={found().length}
                 else={
@@ -277,6 +314,7 @@ export function TasksPage(props: {
                     else={
                       <If when={show() === "scheduled"} else={<Nothing title={t("tasks.finished_empty")} />}>
                         <Nothing title={t("tasks.empty")} about={t("tasks.empty_about")}>
+                          <Button onPress={create}>{t("tasks.new")}</Button>
                           <Button variant="outline" onPress={templates}>{t("tasks.templates")}</Button>
                         </Nothing>
                       </If>
@@ -290,7 +328,7 @@ export function TasksPage(props: {
                   <Each of={found()} key={(task) => task.id}>
                     {(task, index) => (
                       <TaskRow
-                        task={task()} room={room(task())} class={divided(index())} choices={choices(task())} starting={tasks.starting().includes(task().id)}
+                        task={task()} room={room(task())} class={divided(index())} choices={choices(task())} starting={tasks.starting().includes(task().id)} changing={tasks.changing().includes(task().id)}
                         trouble={tasks.unsaved()?.id === task().id ? tasks.unsaved()!.text : null}
                         onRun={() => void tasks.run(task())} onOpen={() => props.onOpenTask(task().id)}
                       />
@@ -309,21 +347,22 @@ export function TasksPage(props: {
       <NewTaskDialog open={dialog() === "new"} tasks={tasks} inSlack={props.inSlack} onClose={() => dialog.set(null)} />
       <PickDialog open={dialog() === "updates"} state={props.connectors} inSlack={props.inSlack} added={added} onAdd={tasks.add} onClose={() => dialog.set(null)} />
       <WhenPanel
-        open={asking()?.about === "when"} when={asWhen(asked()?.task.schedule) ?? { time: MORNING, weekdays: EVERY_DAY }} busy={busy()} onClose={() => asking.set(null)}
+        open={asking()?.about === "when"} name={asked()?.task.title} when={asWhen(asked()?.task.schedule) ?? { time: MORNING, weekdays: EVERY_DAY }} busy={busy()} trouble={refused()} onClose={() => asking.set(null)}
         // A new time also turns a paused one on again.
         onSave={(when) => void save({ schedule: asSchedule(when), status: "active" })}
         onOff={asked()?.task.status === "active" ? () => void save({ status: "paused" }) : undefined}
       />
       <WherePanel
-        open={asking()?.about === "where"} note={asked() ? scheduleText(asked()!.task.schedule) : ""} mine={asked() ? canMoveToMe(asked()!.task) : false} rooms={props.canPost} busy={busy()}
+        open={asking()?.about === "where"} note={asked() ? [asked()!.task.title, whereText(asked()!.task, room(asked()!.task))].join(" · ") : ""} now={asked() ? place(asked()!.task) : undefined}
+        mine={asked() ? canMoveToMe(asked()!.task) : false} rooms={props.canPost} busy={busy()} trouble={refused()}
         onClose={() => asking.set(null)} onPick={(channel) => void save({ platform: "slack", channelId: channel?.id })}
       />
-      <WhoPanel open={asking()?.about === "who"} task={asked()?.task ?? null} busy={busy()} onClose={() => asking.set(null)} onSave={(body) => void save(body)} />
+      <WhoPanel open={asking()?.about === "who"} task={asked()?.task ?? null} busy={busy()} trouble={refused()} onClose={() => asking.set(null)} onSave={(body) => void save(body)} />
     </Page>
   );
 }
 
-function TaskRow(props: { task: ScheduledTask; room: string | null; class: string; choices: Choice[]; starting: boolean; trouble: string | null; onRun: () => void; onOpen: () => void }) {
+function TaskRow(props: { task: ScheduledTask; room: string | null; class: string; choices: Choice[]; starting: boolean; changing: boolean; trouble: string | null; onRun: () => void; onOpen: () => void }) {
   const state = () => stateOf(props.task);
   const next = () => {
     if (props.starting || running(props.task)) return t("tasks.running");
@@ -331,8 +370,8 @@ function TaskRow(props: { task: ScheduledTask; room: string | null; class: strin
   };
   const small = () => `shrink leading-5 text-muted-foreground ${dense() ? "text-[13px]" : "text-sm"}`;
   const row = () => (
-    <View testID="task" class={`flex-row items-center hover:bg-row-hover ${dense() ? "min-h-[73px] pr-5" : "min-h-[84px] pr-2"} ${props.class}`}>
-      <Press accessibilityLabel={props.task.title} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-1 flex-row gap-3.5 self-stretch py-3 active:opacity-70 focus-visible:ring-2 focus-visible:ring-link ${dense() ? "items-center pl-5" : "items-start pl-4"}`}>
+    <View testID="task" class={`flex-row items-center hover:bg-row-hover ${props.changing ? "opacity-60" : ""} ${dense() ? `${TAGGED_ROW} pr-5` : "min-h-[84px] pr-2"} ${props.class}`}>
+      <Press accessibilityLabel={props.task.title} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-1 flex-row gap-3.5 self-stretch active:opacity-70 ${FOCUS_IN} ${dense() ? "items-center py-2 pl-5" : "items-start py-3 pl-4"}`}>
         <If when={props.task.createdBy} else={<View class="h-8 w-8 items-center justify-center rounded-full bg-accent"><PartIcon name="calendarDays" size={16} class="tint-muted-foreground" /></View>}>
           {(person) => <Face round name={person().name} image={person().image} size={32} />}
         </If>
@@ -340,23 +379,30 @@ function TaskRow(props: { task: ScheduledTask; room: string | null; class: strin
           <Text class={`text-foreground ${dense() ? "truncate text-sm font-medium leading-[21px]" : "text-base font-semibold leading-[22px]"}`}>{props.task.title}</Text>
           <View class="flex-row flex-wrap items-center gap-x-2.5 gap-y-1">
             <State text={state().text} tone={state().tone} />
-            <Text class={small()}>{whenText(props.task)}</Text>
-            <View class="shrink flex-row items-center gap-1.5">
-              <If when={props.task.channel !== "web"} else={<Icon name="messageCircle" size={14} class="tint-muted-foreground" />}><Logo bare service={props.task.channel} size={14} /></If>
-              <Text class={small()}>{whereText(props.task, props.room)}</Text>
-            </View>
-            <If when={next()}><Text class={small()}>{next()}</Text></If>
+            {/* On a computer what went wrong takes the place of the rest, so the buttons under the pointer stay where they are. */}
+            <If when={dense() && props.trouble} else={
+              <>
+                <Text class={small()}>{whenText(props.task)}</Text>
+                <View class="shrink flex-row items-center gap-1.5">
+                  <If when={props.task.channel !== "web"} else={<Icon name="messageCircle" size={14} class="tint-muted-foreground" />}><Logo bare service={props.task.channel} size={14} /></If>
+                  <Text class={small()}>{whereText(props.task, props.room)}</Text>
+                </View>
+                <If when={next()}><Text class={small()}>{next()}</Text></If>
+              </>
+            }>
+              <Trouble class="shrink leading-5" text={props.trouble} />
+            </If>
           </View>
-          <Trouble text={props.trouble} />
+          <If when={!dense()}><Trouble text={props.trouble} /></If>
         </View>
       </Press>
       <View class={`flex-row items-center pl-3 ${dense() ? "gap-3.5" : "gap-2"}`}>
-        <If when={wide() && canRun(props.task)}><IconAct icon="play" label={t("tasks.run")} about={props.task.title} disabled={props.starting || running(props.task)} onPress={props.onRun} /></If>
-        <MoreMenu about={props.task.title} choices={props.choices} />
+        <If when={wide() && canRun(props.task)}><IconAct icon="play" label={t("tasks.run")} about={props.task.title} disabled={props.starting || props.changing || running(props.task)} onPress={props.onRun} /></If>
+        <MoreMenu about={props.task.title} choices={props.choices} disabled={props.changing} />
       </View>
     </View>
   );
-  return <HoldMenu title={props.task.title} choices={props.choices}>{row()}</HoldMenu>;
+  return <HoldMenu title={props.task.title} choices={props.changing ? [] : props.choices}>{row()}</HoldMenu>;
 }
 
 /** What the calendar shows at one time: one run of a task, or `count` of them on that day. */
@@ -392,30 +438,33 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
   const range = () => `${date(0, { month: "short", day: "numeric" })} – ${date(6, { month: "short", day: "numeric", year: "numeric" })}`;
   const today = (day: number) => dayStart(props.from, day).getTime() === dayStart(new Date()).getTime();
   const move = (weeks: number) => tasks.show(dayStart(props.from, weeks * 7));
+  /** Room for the seven days side by side. */
+  const columns = () => wide() && pageWidth() >= 640;
   const slot = (of: Slot) => {
     const at = new Date(of.at);
     return (
       <Press
         testID="slot"
         onPress={() => props.onOpenTask(of.task.id)}
+        tooltip={dense() ? <Tooltip>{of.task.title}</Tooltip> : undefined}
         class={`gap-0.5 rounded-md px-2 py-1.5 focus-visible:ring-2 focus-visible:ring-link ${of.bad ? "bg-destructive/10 hover:bg-destructive/15" : of.past ? "bg-muted hover:bg-accent" : "bg-pale/70 hover:bg-pale"}`}
       >
         <Text class={`text-xs leading-4 ${of.bad ? "text-destructive" : "text-muted-foreground"}`}>{of.count > 1 ? t("tasks.week_runs", { count: of.count }) : timeText(`${at.getHours()}:${at.getMinutes()}`)}</Text>
-        <Text class={`text-[13px] font-medium leading-[18px] ${of.past ? "text-muted-foreground" : "text-foreground"}`}>{of.task.title}</Text>
+        <Text class={`text-[13px] font-medium leading-[18px] ${dense() ? "line-clamp-2" : ""} ${of.past ? "text-muted-foreground" : "text-foreground"}`}>{of.task.title}</Text>
       </Press>
     );
   };
   return (
-    <View class="gap-4 pt-7">
+    <View class={`gap-4 ${dense() ? "" : "pt-7"}`}>
       <View class="flex-row items-center gap-1">
         <Text role="header" class="shrink flex-1 text-base font-semibold text-foreground">{range()}</Text>
         <Button variant="ghost" size="sm" disabled={props.from.getTime() === monday(new Date()).getTime()} onPress={() => tasks.show(monday(new Date()))}>{t("tasks.week_now")}</Button>
         <IconButton icon="chevronLeft" label={t("tasks.week_before")} onPress={() => move(-1)} />
         <IconButton icon="chevronRight" label={t("tasks.week_after")} onPress={() => move(1)} />
       </View>
-      <If when={ready()} else={<If when={tasks.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
+      <If when={ready()} else={<If when={tasks.failed()} else={<WaitingRows loose tagged />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
         <If
-          when={wide()}
+          when={columns()}
           else={
             <If when={!empty()} else={<Nothing title={note() ?? ""} />}>
               <Card testID="week">
@@ -445,7 +494,7 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
             </Each>
           </Card>
         </If>
-        <If when={note() && (wide() || !empty())}><Text class="text-center text-sm text-muted-foreground">{note()}</Text></If>
+        <If when={note() && (columns() || !empty())}><Text class="text-center text-sm text-muted-foreground">{note()}</Text></If>
       </If>
     </View>
   );
@@ -468,8 +517,11 @@ function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; o
   const refused = signal<string | null>(null);
   /** The wheels or the clock of a phone are out. */
   const turning = signal(false);
+  const empty = () => batch(() => { title.set(""); ask.set(""); repeats.set("daily"); time.set(MORNING); });
+  // What was written stays until Waka has it, also when the dialog was closed meanwhile.
   onOpening(() => props.open, () => batch(() => {
-    title.set(""); ask.set(""); repeats.set("daily"); time.set(MORNING); to.set(props.inSlack ? "slack" : "web"); refused.set(null); turning.set(false);
+    if (!title() && !ask()) { empty(); to.set(props.inSlack ? "slack" : "web"); }
+    refused.set(null); turning.set(false);
   }));
 
   const places = () => [
@@ -485,7 +537,7 @@ function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; o
     const days = REPEATS.find(({ value }) => value === repeats())!.days;
     const why = await props.tasks.add({ title: title().trim(), instruction: ask().trim(), schedule: asSchedule({ time: time(), weekdays: days }), platform: to() });
     Haptics.notification(why ? "error" : "success");
-    batch(() => { busy.set(false); refused.set(why); });
+    batch(() => { busy.set(false); refused.set(why); if (!why) empty(); });
     if (!why) props.onClose();
   }
 
@@ -495,6 +547,7 @@ function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; o
         <Field>
           <FieldLabel>{t("tasks.name")}</FieldLabel>
           <Input testID="title" accessibilityLabel={t("tasks.name")} placeholder={t("tasks.name_hint")} maxLength={TITLE_MAX} value={title()} onChange={({ value }) => title.set(value)} onSubmit={() => void create()} class={box()} />
+          <If when={title().length >= TITLE_MAX}><FieldDescription>{t("tasks.name_max", { count: TITLE_MAX })}</FieldDescription></If>
         </Field>
         <Field>
           <FieldLabel>{t("tasks.ask")}</FieldLabel>
@@ -541,35 +594,31 @@ function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; o
 }
 
 /** Asks who can see a task. One that becomes the member's alone works with their own accounts, so they first read what it does. */
-function WhoPanel(props: { open: boolean; task: ScheduledTask | null; busy: boolean; onClose: () => void; onSave: (body: Record<string, unknown>) => void }) {
+function WhoPanel(props: { open: boolean; task: ScheduledTask | null; busy: boolean; trouble: string | null; onClose: () => void; onSave: (body: Record<string, unknown>) => void }) {
   const who = signal<ScheduledTask["visibility"]>("personal");
   const ask = signal("");
   onOpening(() => props.open, () => batch(() => { who.set(props.task!.visibility); ask.set(props.task!.instruction); }));
   const checks = () => props.task?.visibility === "org" && who() === "personal";
-  const card = (value: ScheduledTask["visibility"], name: string, about: string) => (
-    <FieldLabel>
-      <Field orientation="horizontal">
-        <FieldContent><FieldTitle>{name}</FieldTitle><FieldDescription class="font-normal">{about}</FieldDescription></FieldContent>
-        <RadioGroupItem value={value} accessibilityLabel={name} />
-      </Field>
-    </FieldLabel>
-  );
   return (
     <Panel open={props.open} title={t("tasks.who")} note={props.task?.title} onClose={props.onClose}>
       <Form
         action={t("tasks.save")} ready={who() !== props.task?.visibility && (!checks() || Boolean(ask().trim()))} busy={props.busy} onClose={props.onClose}
         onAction={() => props.onSave({ visibility: who(), ...(checks() && { instruction: ask().trim() }) })}
       >
-        <RadioGroup accessibilityLabel={t("tasks.who")} value={who()} onChange={({ value }) => who.set(value === "org" ? "org" : "personal")}>
-          {card("personal", t("tasks.who_me"), t("tasks.who_me_about"))}
-          {card("org", myTeam()?.name ?? "", t("tasks.who_team_about"))}
-        </RadioGroup>
+        <Choices<ScheduledTask["visibility"]>
+          label={t("tasks.who")}
+          disabled={props.busy}
+          options={[{ value: "personal", title: t("tasks.who_me"), about: t("tasks.who_me_about") }, { value: "org", title: myTeam()?.name ?? "", about: t("tasks.who_team_about") }]}
+          value={who()}
+          onChange={who.set}
+        />
         <If when={checks()}>
           <Field>
             <FieldLabel>{t("tasks.who_check")}</FieldLabel>
             <Textarea testID="check" accessibilityLabel={t("tasks.who_check")} maxLength={ASK_MAX} value={ask()} onChange={({ value }) => ask.set(value)} class={`max-h-40 min-h-20 ${dense() ? "" : "rounded-[14px] px-4"}`} />
           </Field>
         </If>
+        <Trouble text={props.trouble} />
       </Form>
     </Panel>
   );

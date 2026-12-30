@@ -1,7 +1,9 @@
 import { batch, platform, signal } from "nsh";
 import { AlertDialog as SystemAlert } from "nsh/base";
 import { t } from "nsh/i18n";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, toast } from "nsh-ui";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "nsh-ui";
+
+import { note } from "./notes";
 
 /** `mild` is for what takes nothing away. */
 type Question = { title: string; about: string; yes: string; mild?: boolean };
@@ -52,6 +54,6 @@ export const ConfirmDialog = () => (
 
 /** Says that something the person has just asked for did not work: in passing on a computer, and with the alert of a phone. */
 export function report(title: string) {
-  if (platform.desktop) void toast(title, { kind: "error", duration: 8_000 });
+  if (platform.desktop) void note(title, { kind: "error", duration: 8_000 });
   else void SystemAlert.show({ title, actions: [{ id: "close", label: t("common.close"), role: "cancel" }] });
 }

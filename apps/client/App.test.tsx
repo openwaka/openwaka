@@ -168,7 +168,7 @@ async function send(app: App) {
 }
 
 /** Saves the days and the time, which on Android are in a dialog with a clock. */
-const saveTime = (app: App, time: string) => app.press(app.count("role:button[OK]") ? "role:button[OK]" : `role:button[Save, ${time}]`);
+const saveTime = (app: App, time: string) => app.press(["role:button[OK]", "role:button[Save]"].find((button) => app.count(button)) ?? `role:button[Save, ${time}]`);
 /** They cover the page until they are gone. */
 const timeClosed = (app: App) => app.waitFor("role:checkbox[Saturday]", { state: "gone" });
 
@@ -228,16 +228,19 @@ test("does not send again when the connection drops", async () => {
   expect(server.sent).toEqual(["Report"]);
 });
 
-test("gives the words and the files back when the server did not take them", async () => {
+test("keeps the words and the files where they were written when the server did not take them, and gives them back to change them", async () => {
   const app = await openChat({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
   app.onPick(() => [{ name: "order.csv", data: Buffer.from("1,2") }]);
   await attach(app);
   await app.waitFor("text:CSV");
   await app.type("id:composer", "Report");
   await send(app);
-  await app.waitFor("role:alert");
-  expect(app.value("id:composer")).toBe("Report");
-  expect(app.count("id:upload")).toBe(1);
+  await app.waitFor("id:unsent");
+  // They stand in one place at a time.
+  expect([app.value("id:composer"), app.count("id:upload"), app.count("id:own")]).toEqual(["", 0, 1]);
+  await app.press("role:button[Edit Report]");
+  await app.waitUntil(() => app.value("id:composer") === "Report");
+  expect([app.count("id:upload"), app.count("id:own")]).toEqual([1, 0]);
 });
 
 test("sends files once the server has all of them, with words or alone", async () => {
@@ -463,8 +466,13 @@ test("answers each file comment's request with its own card, however the convers
   await app.waitFor("text:2 things need your OK");
   // The latest comes first. The other one is a press away.
   await app.waitFor("id:approval >> text:Comment in “Budget”");
+  // The message whose card stands below says so, and no longer looks like one that waits for a press.
+  const below = () => [0, 1].map((at) => app.accessibility(`id:request >> nth=${at}`)?.selected === true).join();
+  await app.waitUntil(() => below() === "false,true");
   await app.press("text:Rename Plan?");
   await app.waitFor("id:approval >> text:Comment in “Plan”");
+  await app.waitUntil(() => below() === "true,false");
+  expect(app.texts().filter((text) => text === "Answer it below").length).toBe(1);
   await app.press("role:button[Approve]");
   await app.waitFor("text:The plan is renamed.");
   expect(server.metadata).toEqual([{ answer: { interactionId: "plan", optionId: "approve" } }]);
@@ -640,6 +648,7 @@ test("says why a job brought no result, and sends one that was kept once more", 
   });
   await app.press("id:job-stock");
   await app.waitFor("id:run >> text:Waka can't post in that Slack conversation. Check that it isn't archived and that Waka is still in it.");
+  await app.waitFor("id:run >> text:Couldn't deliver the result");
   answer(app, "Close");
   await app.press("role:button[Send again]");
   await app.waitFor("id:run >> text:The result didn't get to Slack.");
@@ -883,6 +892,9 @@ const channels = { body: { missingScope: false, channels: [
   { id: "C2", name: "sales", isMember: false, isExternal: false, people: 3 },
   { id: "C3", name: "partner", isMember: false, isExternal: true, people: 4 },
 ] } };
+/** The page with the invitations takes no press on the button that sends them before this many milliseconds. */
+const SETTLED = 650;
+
 const person = (index: number, state: SlackPerson["state"]) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state }) satisfies SlackPerson;
 
 const REPORT = "Next to 2 shops like yours\n\n# You're the cheapest\n\nOnce shipping is added\n\n- **Our blanket, $129** Free shipping\n- **Fernhill, $145** Free shipping";
@@ -940,7 +952,7 @@ test("sends a new member's first report to their own Slack chat, and the next on
   await app.waitFor("text:Every Mon, Tue at 08:30");
   await timeClosed(app);
   await app.press("role:button[Change time]");
-  await app.press("role:button[Turn off]");
+  await app.press("role:button[Pause]");
   await app.waitFor("text:Paused");
   expect(server.asked.slice(1)).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2] }, status: "active" }, { status: "paused" }]);
 
@@ -1043,6 +1055,8 @@ test("offers a new member without tools or colleagues something to try, and what
   await app.press("id:setup >> role:button[Close]");
   await app.waitFor("id:setup", { state: "gone" });
   await openInvitations(app);
+  await app.waitFor("role:button[Invite all 2 people]");
+  await app.wait(SETTLED);
   await app.press("role:button[Invite all 2 people]");
   // A wide window stays with the members, and a phone goes back to its home page.
   await app.waitUntil(() => app.texts().some((text) => text === (wide(app) ? "Invited in Slack" : "Sent to 2 people")));
@@ -1063,6 +1077,31 @@ test("keeps the way to the invitations on the home page for whoever skipped them
   await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Competitor prices`);
   await openInvitations(app);
   await app.waitFor(wide(app) ? "id:invite-dialog >> role:button[Invite 1 person]" : "role:button[Invite 1 person]");
+}, 60_000);
+
+test("does not send the invitations with a second press meant for the page before them", async () => {
+  const server = updates(REPORT);
+  const asked: string[][] = [];
+  const app = await openHome({
+    ...server.network,
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/people`]: { body: { people: [person(0, "new"), person(1, "new")], message: "Hi Person, I'm Waka." } satisfies SlackPeople },
+    [`POST ${SLACK}/people`]: (request: Request) => { const ids = bodyOf(request).ids as string[]; asked.push(ids); return { body: { sent: ids, failed: [] } }; },
+  }, {});
+  await app.press("text:Competitor prices");
+  await app.waitFor("text:Sent to you in Slack");
+  const before = app.layout("role:button[Continue]")!;
+  await app.press("role:button[Continue]");
+  await app.press("role:button[Invite all 2 people]");
+  await app.wait(100);
+  expect([asked.length, app.count("text:This is just the start")]).toEqual([0, 1]);
+  // On a computer the pointer that pressed Continue is not over the button that writes to everyone.
+  const after = app.layout("role:button[Invite all 2 people]")!;
+  if (wide(app)) expect(after.y >= before.y + before.height || after.y + after.height <= before.y).toBe(true);
+  await app.wait(SETTLED);
+  await app.press("role:button[Invite all 2 people]");
+  await app.waitUntil(() => asked.length > 0);
+  expect(asked).toEqual([["U0", "U1"]]);
 }, 60_000);
 
 test("invites whom the admin chooses, and reminds once those who have not come", async () => {
@@ -1153,6 +1192,8 @@ test("says what the team still has to do and what a teammate brings it, until al
   else await app.press("id:ask");
   await app.waitFor("id:setup >> text:2 people don't have Waka yet");
   await app.press(wide(app) ? "id:setup >> role:button[Invite your team]" : "text:Invite your team");
+  await app.waitFor("role:button[Invite all 2 people]");
+  await app.wait(SETTLED);
   await app.press("role:button[Invite all 2 people]");
   // A wide window stays with the members.
   if (wide(app)) {
@@ -1252,7 +1293,7 @@ test("an admin installs Slack in the browser and then adds channels", async () =
   await app.waitFor("text:#sales", { timeout: 6000 });
   expect(app.texts()).not.toContain("#partner");
   await app.press("role:checkbox[#sales]");
-  await app.press("role:button[Add Waka (1)]");
+  await app.press("role:button[Add to 1 channel]");
   await app.waitFor("id:slack >> text:Green Foods HQ");
   expect(app.count("id:slack >> text:Connected")).toBe(1);
   expect(joined).toEqual([{ channelIds: ["C2"] }]);
@@ -1458,6 +1499,8 @@ test("shows what the member has first among all tools in a wide window, and narr
   expect(order).toEqual([...order].sort((one, other) => one - other));
   // A category without a name in the app keeps the server's.
   await app.waitFor("id:categories >> text:New kind");
+  // The keyboard reaches them before the cards, which can be many.
+  expect(app.texts().indexOf("New kind")).toBeLessThan(app.texts().indexOf("Stock system"));
   await app.press("id:categories >> text:Marketing");
   await app.waitFor("id:service-shopify", { state: "gone" });
   expect(app.count("id:service-hubspot")).toBe(1);
@@ -1496,7 +1539,19 @@ test("connects an account from a service's own page, with a name and a choice of
   await app.press("role:button[Add account]");
   // The first account has the service's name already.
   expect(app.value("label:Account name")).toBe("Gmail 2");
-  await app.press("text:Only you, until you share it");
+  // It is only the member's own unless they say otherwise, and whoever shares a mailbox reads first what the team then sees.
+  const scopes = () => (["Private", "Team"] as const).map((name) => app.accessibility(`role:radio[${name}]`)?.checked);
+  expect(scopes()).toEqual(["true", "false"]);
+  expect(app.layout("role:radio[Private]")!.y).toBeLessThan(app.layout("role:radio[Team]")!.y);
+  const seen = "text:Through Waka, teammates can see everything in this account, including emails with sign-in codes and password resets.";
+  expect(app.count(seen)).toBe(0);
+  await app.press("role:radio[Team]");
+  await app.waitFor(seen);
+  await app.press("role:button[Cancel]");
+  await app.waitFor("id:connect", { state: "gone" });
+  await app.press("role:button[Add account]");
+  await app.waitFor("id:connect");
+  expect(scopes()).toEqual(["true", "false"]);
   await app.press("role:button[Continue]");
   await app.waitFor("text:You already have an account with this name. Try a different one.");
   await app.clear("label:Account name");
@@ -1522,6 +1577,7 @@ test("has a message for the colleague who runs a tool, and remembers that the me
   if (!app) return;
   await app.press("id:service-hubspot");
   await app.waitFor("text:No accounts yet.");
+  expect(app.count("role:button[Connect HubSpot]")).toBe(1);
   await app.press("role:button[Someone else runs it? Ask them]");
   await app.waitFor("id:ask-colleague >> text:Ben");
   // Nobody asks themselves.
@@ -1668,6 +1724,39 @@ test("lists the members with their roles, and those who were invited with a remi
   expect(written).toEqual([["U1"], { invitationId: "mail" }]);
 });
 
+test("sends an invitation that ran out again in place of the old one, and says at its row when that fails", async () => {
+  const until = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  let emails = [{ id: "late", email: "dan@green.test", role: "member", status: "pending", expiresAt: until(-1) }, { id: "mail", email: "eve@green.test", role: "member", status: "pending", expiresAt: until(3) }];
+  const written: unknown[] = [];
+  const app = await openMembers({
+    [`GET ${SLACK}/people`]: { body: { people: [], message: "Hi" } satisfies SlackPeople },
+    [INVITES]: () => ({ body: emails }),
+    [`POST ${SERVER}/api/auth/organization/invite-member`]: (request: Request) => {
+      written.push(bodyOf(request));
+      if (written.length === 1) return { status: 500, body: {} };
+      emails = [{ ...emails[0]!, id: "again", expiresAt: until(7) }, ...emails];
+      return { body: { id: "again" } };
+    },
+    [`POST ${SERVER}/api/auth/organization/cancel-invitation`]: (request: Request) => {
+      const { invitationId } = bodyOf(request) as { invitationId: string };
+      written.push(invitationId);
+      emails = emails.filter(({ id }) => id !== invitationId);
+      return { body: {} };
+    },
+  });
+  if (!app) return;
+  await app.press("role:radio[Invites 2]");
+  await app.waitFor("id:invite-row >> text:Expired");
+  expect([app.count("role:button[Send again eve@green.test]"), app.count("role:button[Revoke dan@green.test]")]).toEqual([0, 1]);
+  await app.press("role:button[Send again dan@green.test]");
+  await app.waitFor("id:invite-row >> text:Couldn't send it again. Try once more.");
+  await app.press("role:button[Send again dan@green.test]");
+  await app.waitFor("id:invite-row >> text:Expired", { state: "gone" });
+  const invite = { email: "dan@green.test", role: "member", organizationId: "org", resend: true };
+  expect(written).toEqual([invite, invite, "late"]);
+  expect(app.count("role:radio[Invites 2]")).toBe(1);
+});
+
 test("shows a member who is no admin the team, without the invitations", async () => {
   const app = await openMembers({}, "member");
   if (!app) return;
@@ -1697,6 +1786,7 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
     },
     [`GET ${ORG}/invite-link`]: () => down ? { status: 500, body: {} } : { body: { token } },
     [`POST ${ORG}/invite-link`]: () => { token = "green-1"; return { body: { token } }; },
+    [`DELETE ${ORG}/invite-link`]: () => { token = null; return { body: { token } }; },
   });
   if (!app) return;
   await app.press("role:button[Invite people]");
@@ -1712,8 +1802,10 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.press("role:button[Select all]");
   await app.press("id:invite-dialog >> text:Person 2");
   await app.press("role:button[Invite 2 people]");
-  await app.waitFor("text:Invited 2 people");
+  // Whoever is invited now stands in the list behind the dialog.
+  await app.waitFor("id:invite-dialog", { state: "gone" });
   await app.waitFor("role:radio[Invites 2]");
+  await app.waitFor("id:team >> text:Person 1");
 
   await app.press("role:button[Invite people]");
   await app.press("role:radio[Email]");
@@ -1723,7 +1815,12 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.type("label:Emails", "@green.test");
   await app.press("role:button[Send invitations]");
   await app.waitFor("text:Not invited: eve@green.test. They may be on the team already.");
-  // Only who got no invitation is left to try again.
+  // Only who got no invitation is left to try again, also for whoever closes this to look an address up.
+  expect(app.value("label:Emails")).toBe("eve@green.test");
+  await app.press("role:button[Cancel]");
+  await app.waitFor("id:invite-dialog", { state: "gone" });
+  await app.press("role:button[Invite people]");
+  await app.waitFor("id:invite-dialog");
   expect(app.value("label:Emails")).toBe("eve@green.test");
 
   await app.press("role:radio[Invite link]");
@@ -1734,6 +1831,16 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.press("role:button[Copy link]");
   await app.waitFor("role:button[Copied]");
   expect(app.clipboard()).toBe(`${SERVER}/join/green-1`);
+  // Both ways to end a link that is out already ask first, in the dialog.
+  await app.press("role:button[Turn off link]");
+  await app.waitFor("id:link-ending >> text:Turn off the invite link?");
+  await app.press("id:link-ending >> role:button[Cancel]");
+  await app.waitFor("id:link-ending", { state: "gone" });
+  expect([token, app.count("role:alertdialog")]).toEqual(["green-1", 0]);
+  await app.press("role:button[Turn off link]");
+  await app.press("id:link-ending >> role:button[Turn off link]");
+  await app.waitFor("role:button[Create link]");
+  expect(token).toBe(null);
   const invite = (email: string) => ({ email, role: "member", organizationId: "org" });
   expect(written).toEqual([["U1", "U3"], invite("dan@green.test"), invite("eve@green.test")]);
 });
@@ -1770,7 +1877,35 @@ test("searches the docs on the server and reads on where the list ends", async (
   expect(asked.at(-1)).toBe("planzz:0");
 });
 
-test("starts a message with a skill, and opens one that is off on the web", async () => {
+test("comes back from a doc to the place in the list, with the search and what was read", async () => {
+  const docs = Array.from({ length: 50 }, (_, index) => ({ id: `d${index}`, title: `Report ${index}`, kind: index === 1 ? "site" as const : "doc" as const, creatorName: "Ann Lee", version: { createdAt: "2026-12-20T08:00:00Z" } }));
+  let asked = 0;
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${ORG}/docs*`]: ({ url }: Request) => { asked++; return { body: { items: docs.filter(({ title }) => title.includes(new URL(url).searchParams.get("query") ?? "")), nextOffset: null, total: 50 } satisfies DocList }; },
+  }, undefined, { platform: "macos", width: 1280, height: 800 });
+  await app.press("id:nav-docs");
+  await app.waitFor("id:docs >> text:Report 40");
+  await app.type("id:doc-search", "Report");
+  await app.wait(600);
+  await app.scroll("id:doc-row >> nth=20", 900);
+  const y = app.layout("id:doc-row >> nth=20")!.y;
+  await app.press("id:doc-row >> nth=20");
+  await app.waitFor("id:doc");
+  const before = asked;
+  await app.press("id:doc >> role:button[Docs]");
+  await app.waitFor("id:docs");
+  expect(app.value("id:doc-search")).toBe("Report");
+  await app.waitUntil(() => asked > before);
+  expect(app.layout("id:doc-row >> nth=20")!.y).toBe(y);
+  // Whoever comes from the sidebar starts anew.
+  await app.press("id:nav-skills");
+  await app.press("id:nav-docs");
+  await app.waitFor("id:docs");
+  expect(app.value("id:doc-search")).toBe("");
+});
+
+test("starts a message with a skill, and only shows the details of one that is off", async () => {
   let down = true;
   const app = await openPlace("skills", "Skills", {
     [`GET ${ORG}/skills`]: () => down ? { status: 500, body: {} } : { body: {
@@ -1781,8 +1916,11 @@ test("starts a message with a skill, and opens one that is off on the web", asyn
   await app.waitFor("text:Couldn't load this");
   down = false;
   await app.press("role:button[Try again]");
-  await app.press("id:team-skills >> text:Price check");
-  await app.press("role:button[Details Pdf]");
+  // One that is off cannot start a message, so its row is no button.
+  expect(app.count("role:button[Weekly sales report Sums up the week]")).toBe(1);
+  expect(app.count("role:button[Price check Off Compares prices]")).toBe(0);
+  await app.press("role:button[Details Price check]");
+  await app.press("role:button[Details PDF]");
   expect(app.openedUrls()).toEqual([`${SERVER}/skills/price-check`, `${SERVER}/skills/pdf?source=managed`]);
   // Waka uses the team's skill of that name, so its own is not another one.
   expect(app.count("id:provided-skills >> text:Price check")).toBe(0);
@@ -1831,6 +1969,7 @@ test("deletes the account with the code from the email, and not with a wrong one
       canDelete: true, blockedOrgs: [], billingBlockedOrgs: [], orgsToDelete: [{ id: "org", name: "Green Foods" }], verificationMode: "email_otp", sessionFresh: false,
     } satisfies AccountDeletion },
     [`POST ${SERVER}/api/me/deletion-code`]: { body: {} },
+    [`GET ${SERVER}/api/auth/get-session`]: { body: { user: { id: "ann", email: "ann@green.test", timeZone: "UTC", locale: "en" } } },
     [`DELETE ${SERVER}/api/me`]: (request: Request) => {
       const body = bodyOf(request);
       asked.push(body);
@@ -1842,6 +1981,8 @@ test("deletes the account with the code from the email, and not with a wrong one
   await app.press(wide(app) ? "role:button[Delete account]" : "text:Delete account");
   await app.waitFor("text:These teams go with it: Green Foods");
   await app.press("role:button[Email me a code]");
+  await app.waitFor("text:Sent to ann@green.test");
+  if (wide(app)) expect(app.count("role:button[Cancel]")).toBe(1);
   await app.type("label:Code from your email", "000000");
   await app.press("role:button[Delete for good]");
   await app.waitFor("text:That code isn't right. Check your email, or send a new one.");

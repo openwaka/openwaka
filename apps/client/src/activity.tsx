@@ -2,7 +2,7 @@ import { batch, cleanup, computed, effect, signal, Text, untracked, View, type J
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, toast } from "nsh-ui";
+import { Button } from "nsh-ui";
 
 import type { ConnectorService, DocRequestReply, DocRequests, Waiting, WaitingChange, WaitingItem } from "../../../packages/protocol/src/api";
 import { DOC_ACCESS_COPY, docAccessText, type DocRequestAnswer } from "../../../packages/protocol/src/doc-access-copy";
@@ -12,11 +12,14 @@ import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-pr
 import { momentText } from "./clock";
 import type { ConnectorsState } from "./connectors";
 import type { Jobs } from "./jobs";
-import { Nothing, PartIcon, WaitingRows, type PartIconName } from "./page-parts";
+import { noteOn } from "./notes";
+import { PartIcon, type PartIconName } from "./page-parts";
+import { Nothing, WaitingRows } from "./places-ui";
+import { createPull } from "./pull";
 import { Logo } from "./services";
 import { api, get, language, me, openLink, teamPath, whileOpen } from "./session";
 import type { Tasks } from "./tasks";
-import { Blank, Card, Chip, createPull, dense, divided, Mark, Page, RIPPLE, SectionTitle, Trouble, wide, type Back } from "./ui";
+import { Blank, Card, Chip, dense, divided, FOCUS_IN, Mark, Page, pageWidth, RIPPLE, ROW, SectionTitle, Trouble, wide, type Back } from "./ui";
 
 const REFRESH_MS = 30_000;
 /** How long the member can take back what they put away. */
@@ -67,7 +70,7 @@ export function createActivity() {
     }
     await load();
     if (!done || !undo) return;
-    const { action } = await toast(t("activity.dismissed", { title: item.title }), { action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
+    const { action } = await noteOn((title) => t("activity.dismissed", { title }), item.title, { action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
     if (action !== "undo" || closed) return;
     await change(item.id, "undo");
     await load();
@@ -229,35 +232,35 @@ export function ActivityPage(props: {
     <Page testID="activity" title={t("activity.title")} note={t("activity.about")} back={props.back} pull={pull}>
       <If
         when={activity.feed()}
-        else={<View class="pt-8"><If when={activity.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void activity.load()} /></If></View>}
+        else={<View class={dense() ? "" : "pt-8"}><If when={activity.failed()} else={<WaitingRows loose />}><Blank text={t("common.load_failed")} onRetry={() => void activity.load()} /></If></View>}
       >
         <If when={activity.count()} else={<Nothing title={t("activity.empty")} about={t("activity.empty_about")} />}>
           <If when={of("approval").length}>
-            <SectionTitle text={t("activity.approvals")} />
+            <SectionTitle first text={t("activity.approvals")} />
             <Card>
                 <Each of={of("approval")} key={(item) => item.id}>
                   {(item, index) => (
                     <Item class={divided(index())} icon={sourceIcon(item())} title={item().title} about={place(item())} trouble={troubleOf(item().id)} onOpen={() => open(item())}>
-                      <Chip solid label={openText(item())} about={item().title} onPress={() => open(item())} />
+                      <Chip solid={!dense()} label={openText(item())} about={item().title} onPress={() => open(item())} />
                     </Item>
                   )}
                 </Each>
               </Card>
           </If>
           <If when={of("question").length}>
-            <SectionTitle text={t("activity.questions")} />
+            <SectionTitle first={!of("approval").length} text={t("activity.questions")} />
             <Card>
                 <Each of={of("question")} key={(item) => item.id}>
                   {(item, index) => (
                     <Item class={divided(index())} icon={sourceIcon(item())} title={item().question ?? item().title} about={item().question ? item().title : place(item())} trouble={troubleOf(item().id)} onOpen={() => open(item())}>
-                      <Chip solid label={t("activity.answer")} about={item().title} onPress={() => open(item())} />
+                      <Chip solid={!dense()} label={t("activity.answer")} about={item().title} onPress={() => open(item())} />
                     </Item>
                   )}
                 </Each>
               </Card>
           </If>
           <If when={activity.asks().length}>
-            <SectionTitle text={t("activity.requests")} />
+            <SectionTitle first={!of("approval").length && !of("question").length} text={t("activity.requests")} />
             <Card>
                 <Each of={activity.asks()} key={askId}>
                   {(ask, index) => (
@@ -273,7 +276,7 @@ export function ActivityPage(props: {
               </Card>
           </If>
           <If when={of("run").length}>
-            <SectionTitle text={t("activity.unfinished")} />
+            <SectionTitle first={!of("approval").length && !of("question").length && !activity.asks().length} text={t("activity.unfinished")} />
             <Card>
                 <Each of={of("run")} key={(item) => item.id}>
                   {(item, index) => (
@@ -300,19 +303,21 @@ const Plain = (props: { label: string; about: string; disabled?: boolean; onPres
   </Button>
 );
 
-/** One thing that waits: what it is about, why, and what the member can do. On a phone the buttons stand under it. */
+/** One thing that waits: what it is about, why, and what the member can do. On a phone and in a narrow page the buttons stand under it. */
 function Item(props: { icon: JSX.Element; title: string; about: string; trouble: string | null; class: string; onOpen: () => void; children: JSX.Element }) {
+  const beside = () => dense() ? pageWidth() >= 560 : wide();
   return (
-    <View testID="waiting" class={`${wide() ? "min-h-[69px] flex-row items-center gap-3 px-5" : "gap-3 px-4 py-3.5"} ${props.class}`}>
-      <Press accessibilityLabel={props.title} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-row gap-3.5 active:opacity-70 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "flex-1 items-center self-stretch py-2.5" : "items-start"}`}>
+    <View testID="waiting" class={`${beside() ? `${dense() ? `${ROW} hover:bg-row-hover` : "min-h-[69px]"} flex-row items-center pr-5` : `gap-3 pb-3.5 pr-4 ${dense() ? "hover:bg-row-hover" : ""}`} ${props.class}`}>
+      <Press accessibilityLabel={props.title} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-row gap-3.5 active:opacity-70 ${FOCUS_IN} ${beside() ? "flex-1 items-center self-stretch py-2.5 pl-5 pr-3" : "items-start pl-4 pt-3.5"}`}>
         <View accessibilityElementsHidden class="h-10 w-10 items-center justify-center rounded-lg border border-border bg-white dark:bg-muted">{props.icon}</View>
         <View class="shrink flex-1">
           <Text class={`text-foreground ${dense() ? "text-sm font-medium leading-[21px]" : "text-base font-semibold leading-[22px]"}`}>{props.title}</Text>
-          <Text class={dense() ? "text-[13px] leading-5 text-muted-foreground" : "text-sm leading-5 text-muted-foreground"}>{props.about}</Text>
-          <Trouble text={props.trouble} />
+          {/* What went wrong takes the place of the second line, so the buttons under the pointer stay where they are. */}
+          <If when={dense() && props.trouble} else={<Text class={dense() ? "text-[13px] leading-5 text-muted-foreground" : "text-sm leading-5 text-muted-foreground"}>{props.about}</Text>}><Trouble class="leading-5" text={props.trouble} /></If>
+          <If when={!dense()}><Trouble text={props.trouble} /></If>
         </View>
       </Press>
-      <View class={`flex-row gap-2 ${wide() ? "items-center" : "flex-wrap justify-end"}`}>{props.children}</View>
+      <View class={`flex-row gap-2 ${beside() ? "items-center" : "flex-wrap justify-end pl-4"}`}>{props.children}</View>
     </View>
   );
 }

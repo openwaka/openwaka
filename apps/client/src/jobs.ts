@@ -1,13 +1,14 @@
 import { batch, cleanup, computed, localeSettings, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { dismissToast, toast } from "nsh-ui";
+import { dismissToast } from "nsh-ui";
 
 import type { Job, JobChange, JobDetail, JobList, JobResult, JobTask, NewJob, Resent, TaskSchedule } from "../../../packages/protocol/src/api";
 import type { Locale } from "../../../packages/protocol/src/locale";
 import type { News } from "../../../packages/protocol/src/news";
 import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-problem";
 import { confirm } from "./confirm";
+import { note, noteOn } from "./notes";
 import { notifies } from "./notify";
 import { api, get, language, myTeam, randomId, teamPath, whileOpen } from "./session";
 
@@ -162,19 +163,19 @@ export function createJobs() {
     if (!answer) Haptics.notification("error");
     return answer;
   }
-  const refuse = (id?: string) => void toast(t("common.save_failed"), { id, kind: "error", duration: UNDO_MS });
+  const refuse = (id?: string) => void note(t("common.save_failed"), { id, kind: "error", duration: UNDO_MS });
   const keepOrSay = async (job: Job, change: JobChange) => { if (!await keep(job, change)) refuse(); };
   const rename = (job: Job, title: string) => keepOrSay(job, { title });
   const pin = (job: Job, pinned: boolean) => keepOrSay(job, { pinned });
   const unarchive = (job: Job) => keepOrSay(job, { archived: false });
 
   /** The note with the way back. It belongs to this team, so it goes when the member moves to another one. */
-  let note = "";
-  cleanup(() => { if (note) dismissToast(note); });
+  let offered = "";
+  cleanup(() => { if (offered) dismissToast(offered); });
 
   /** Puts a conversation away at once, and offers the way back for a moment. */
   async function archive(job: Job) {
-    const id = note = `archived:${job.id}`;
+    const id = offered = `archived:${job.id}`;
     let undone = false;
     void keep(job, { archived: true }).then((answer) => {
       if (undone) return;
@@ -182,7 +183,7 @@ export function createJobs() {
       // Something has begun to wait for the member's answer in it, so it stays.
       else if (!answer.archivedAt) dismissToast(id);
     });
-    const { action } = await toast(t("job.archived", { title: job.title }), { id, action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
+    const { action } = await noteOn((title) => t("job.archived", { title }), job.title, { id, action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
     if (action !== "undo") return;
     undone = true;
     await unarchive(job);
@@ -228,13 +229,13 @@ export function createJobs() {
 
 export type Jobs = ReturnType<typeof createJobs>;
 
-/** Why the server did not take a change to a task, and what the member can do. */
-export async function refusalText(response: Response | null) {
+/** Why the server did not take what the member did to a task, and what they can do. `otherwise` is for when it does not say. */
+export async function refusalText(response: Response | null, otherwise: "common.save_failed" | "tasks.create_failed" | "tasks.delete_failed" = "common.save_failed") {
   const { error = "" } = await response?.json().catch(() => null) as { error?: string } | null ?? {};
   if (error.startsWith("slack_channel_")) return t("where.refused");
   if (error === "slack_member_unavailable") return t("where.no_member");
   if (error === "slack_missing_scope") return t("where.no_scope");
-  return t(error === "slack_unavailable" ? "where.no_answer" : "common.save_failed");
+  return t(error === "slack_unavailable" ? "where.no_answer" : otherwise);
 }
 
 /** How to write the time of the day: in the member's language, and with the hours their device counts. */

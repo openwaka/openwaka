@@ -1,4 +1,4 @@
-import { computed, effect, signal, Text, untracked, View } from "nsh";
+import { batch, computed, effect, signal, Text, untracked, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
@@ -19,6 +19,7 @@ import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { SetupNote, type Setup } from "./setup";
 import { barItem, Card, Cta, dense, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble, wide } from "./ui";
+import { wrote } from "./written";
 
 /** The member's own conversation with Waka. `tools` are the logos of what it can work in, and `greets` lets Waka speak first. */
 export function AskPage(props: { room: Room; greets: boolean; tools: string[]; setup: Setup; onBack?: () => void; onTools: () => void; onInvite: () => void; onOpenTask?: (taskId: string) => void; onSkills: () => void; onNew: () => void }) {
@@ -51,8 +52,8 @@ const asks = ({ status }: JobResult) => status === "awaiting_continuation";
 /** The job's last run when it brought no result: why, or where it asks, and the way to send what it kept. */
 function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boolean; onResend: () => void; onAsk: () => void }) {
   return (
-    <Card testID="run" class="px-4 py-3">
-      <Text class="text-base font-semibold leading-[22px] text-foreground">{t(props.run.problem ? "job.failed" : "job.asks")}</Text>
+    <Card testID="run" class={`px-4 py-3 ${dense() ? "w-full max-w-[520px]" : ""}`}>
+      <Text class={`font-semibold leading-[22px] text-foreground ${dense() ? "text-[15px]" : "text-base"}`}>{t(!props.run.problem ? "job.asks" : props.run.problem.canResend ? "run.undelivered" : "run.failed")}</Text>
       <Text class="text-sm leading-5 text-muted-foreground">{runText(props.run, props.channel)}</Text>
       <If when={props.run.problem?.canResend}>
         <Text class="text-sm leading-5 text-muted-foreground">{t("run.saved")}</Text>
@@ -70,7 +71,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
   /** What a run of its task asks in another app, where the member can answer it here too. */
   const asked = () => requests.items().filter(({ run }) => chat.results().some((result) => result.id === run && asks(result)));
   const room = createRoom(chat, { ...requests, items: asked });
-  keepDraft(room, props.drafts);
+  keepDraft(room, props.kept, props.drafts);
   const next = createNextStep(room);
   room.bindReader(props.onDoc);
   const live = () => jobs.find(job.id);
@@ -80,6 +81,9 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
   const panel = signal<"options" | "when" | "where" | "files" | null>(null);
   const close = () => panel.set(null);
   const busy = signal(false);
+  /** Why the server did not take the new time or place. It stands where the member chose it, for as long as that is open. */
+  const refused = signal<string | null>(null);
+  effect(() => { panel(); untracked(() => refused.set(null)); });
 
   // What its task did elsewhere belongs to its story. It is read again whenever something happened.
   let known: string | null = null;
@@ -113,6 +117,8 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
   });
 
   const when = () => asWhen(task()?.schedule);
+  /** The channel that has the results now. Without a name it can also be one that the server cannot name, so nothing is marked then. */
+  const here = () => { const now = task(); return now?.channel === "slack" ? now.room ?? undefined : undefined; };
   const mine = () => live() !== null && !live()!.from;
   /** What the member and Waka said about a teammate's job. The server deletes that alone, and the job itself only once nothing of it is left. */
   const talk = () => !mine() && chat.items().length > 0;
@@ -130,10 +136,11 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
   async function save(body: Record<string, unknown>) {
     const now = live();
     if (!now || busy()) return;
-    busy.set(true);
+    batch(() => { busy.set(true); refused.set(null); });
     const saved = await jobs.change(now, body);
     busy.set(false);
-    panel.set(saved ? null : "options");
+    if (saved) close();
+    else refused.set(jobs.unsaved()?.text ?? null);
   }
   const changeWhen = () => {
     if (when()) return panel.set("when");
@@ -145,6 +152,8 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
   /** The latest result is a report, whose card says itself when the next one comes. */
   const reported = computed(() => { const last = chat.shown().findLast(isReport); return Boolean(last && readReport(last.text)); });
   const mayChange = (now: JobTask) => now.canManage || Boolean(canSwitch());
+  /** What Change does wherever the time stands: it asks for another one. Who may only pause the task finds that in its options. */
+  const changeTime = () => task()?.canManage ? changeWhen() : panel.set("options");
 
   const change = (now: Job) => jobs.setActive(now, now.task!.status === "paused");
   /** The server deletes nothing before the member has said yes. */
@@ -154,6 +163,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
     if (!now || !await jobs.remove(now, talk())) return;
     props.kept.delete(job.id);
     props.drafts.delete(job.id);
+    wrote();
     close();
     props.onGone();
   }
@@ -186,14 +196,14 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
         onOpenTask={openTask}
         run={(run) => <If when={!asks(run()) || !asked().length}><LastRun run={run()} channel={task()?.channel ?? "web"} busy={busy()} onResend={() => void resend(run().id)} onAsk={props.onAsk} /></If>}
         service={live()?.service ?? job.service}
-        repeats={() => { const now = task(); return now && { text: timing(now), onChange: mayChange(now) ? () => now.canManage ? changeWhen() : panel.set("options") : undefined }; }}
+        repeats={() => { const now = task(); return now && { text: timing(now), onChange: mayChange(now) ? changeTime : undefined }; }}
         foot={
           <If when={reported() ? null : task()}>
             {(now) => (
               <View testID="schedule" class="flex-row items-center gap-2.5">
-                <Icon name="clock" size={18} class="tint-muted-foreground" />
-                <Text class="shrink flex-1 text-[15px] leading-5 text-muted-foreground">{timing(now())}</Text>
-                <If when={mayChange(now())}><TextButton label={t("when.change")} about={t("job.schedule")} onPress={() => panel.set("options")} /></If>
+                <Icon name="clock" size={dense() ? 16 : 18} class="tint-muted-foreground" />
+                <Text class={`shrink flex-1 leading-5 text-muted-foreground ${dense() ? "text-[13px]" : "text-[15px]"}`}>{timing(now())}</Text>
+                <If when={mayChange(now())}><TextButton label={t("when.change")} about={t("job.schedule")} onPress={changeTime} /></If>
               </View>
             )}
           </If>
@@ -218,7 +228,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
       >
         {/* Only what others can see needs a word there. */}
         <TopBar onBack={props.onBack} title={title()} about={live() && !isPrivate(live()!) ? seen() : place()} choices={choices()} onNew={live() || chat.items().length ? props.onNew : undefined}>
-          <If when={files().length}><IconButton icon="folder" label={t("job.files")} onPress={() => panel.set("files")} /></If>
+          <If when={files().length}><IconButton below="end" testID="bar-files" icon="folder" label={t("job.files")} onPress={() => panel.set("files")} /></If>
         </TopBar>
       </If>
 
@@ -238,8 +248,8 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
         </Options>
         <Trouble class="px-6 pt-3" text={jobs.unsaved()?.id === job.id && jobs.unsaved()?.text} />
       </Panel>
-      <If when={when()}>{(current) => <WhenPanel open={panel() === "when"} when={current()} busy={busy()} onClose={close} onSave={(next) => void save({ schedule: asSchedule(next) })} />}</If>
-      <WherePanel open={panel() === "where"} note={task() ? scheduleText(task()!.schedule) : ""} mine={canMoveToMe()} rooms={props.canPost} busy={busy()} onClose={close} onPick={(channel) => void save({ platform: "slack", channelId: channel?.id })} />
+      <If when={when()}>{(current) => <WhenPanel open={panel() === "when"} name={title()} when={current()} busy={busy()} trouble={refused()} onClose={close} onSave={(next) => void save({ schedule: asSchedule(next) })} />}</If>
+      <WherePanel open={panel() === "where"} note={title()} now={here()} mine={canMoveToMe()} rooms={props.canPost} busy={busy()} trouble={refused()} onClose={close} onPick={(channel) => void save({ platform: "slack", channelId: channel?.id })} />
       <FilesPanel open={panel() === "files"} files={files()} onOpen={(url) => { close(); void room.visit(url); }} onClose={close} />
     </Conversation>
   );

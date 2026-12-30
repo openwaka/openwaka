@@ -36,7 +36,7 @@ Com a escolha de modelos liberada, selecione **Equilibrado** ou **Inteligente** 
 - Cada arquivo ou Doc ganha um único card, na ordem em que a resposta o cita pela primeira vez, não importa quantas vezes apareça. Os cards aparecem quando a resposta termina.
 - Endereços de e-mail na resposta são copiados quando você clica neles, com um aviso rápido de "Copiado". Eles não abrem o seu app de e-mail.
 - Abaixo de cada resposta concluída, "Copiar" copia a resposta inteira em Markdown. Respostas que pedem uma aprovação ou um login não têm esse botão.
-- Quando a sua equipe conecta o Slack e o seu e-mail verificado corresponde a um membro pleno do Slack, você pode listar canais em que a Waka participa, ler histórico ou arquivos e publicar ou responder em conversas do Slack direto pelo chat na web (canais internos publicam direto; canais externos pedem aprovação, a menos que o envio automático esteja ativo).
+- Quando a sua equipe conecta o Slack e o seu e-mail verificado corresponde a um membro pleno do Slack, você pode listar canais em que você e a Waka participam (inclusive os públicos), ler histórico ou arquivos e publicar ou responder neles direto pelo chat na web (canais internos publicam direto; canais externos pedem aprovação, a menos que o envio automático esteja ativo).
 - Acima da caixa de mensagem, um aviso pode indicar apps de mensagem que a sua equipe oferece e que você ainda não vinculou. Você pode fechar o aviso.
 
 ## Limites

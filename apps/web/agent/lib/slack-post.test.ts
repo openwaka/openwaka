@@ -75,6 +75,8 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
         id, name, is_member: id !== "CLEFT", is_channel: id.startsWith("C"), is_private: restricted.has(id), is_shared: id === "CSHARED", is_ext_shared: id === "CSHARED", is_mpim: id === "GDM",
       })) })
       : ok({ channels: [], response_metadata: { next_cursor: "next" } });
+    // Includes a channel that the member is in and Waka is not. Slack leaves out private channels Waka has not joined.
+    if (op === "users.conversations") return ok({ channels: fields.user === "USENDER" ? [...allowed, "CLEFT"].map(id => ({ id, name: names[id] })) : [] });
     if (op === "conversations.info" && unreadable[id]) return Response.json({ ok: false, error: unreadable[id] });
     if (op === "conversations.info" && !id.startsWith("D")) return ok({ channel: {
       id, name: names[id], is_channel: true, is_member: !!names[id] && id !== "CLEFT", is_archived: id === "COLD",
@@ -782,6 +784,7 @@ test("external team task moves are current-only and recheck automatic posting", 
 
 test("web chat and web goal wakes expose built-in Slack list, history and post tools gated by verified Slack membership", async t => {
   const f = await setup(t);
+  f.allowed.add("CROOM");
   const { orgId, userId, memberId } = f;
   const thread = webConversationThreadId(memberId, "goal-" + randomUUID());
   const makeWebCtx = (extra: Record<string, unknown> = {}, issuer?: string) => {
@@ -805,7 +808,7 @@ test("web chat and web goal wakes expose built-in Slack list, history and post t
     }>;
   };
 
-  // 1. Private 1:1 web chat: lists public + member's private/shared channels, hides unjoined private channels.
+  // 1. Private 1:1 web chat: lists only the channels that both the member and Waka are in.
   const webCtx = makeWebCtx();
   const webTools = await evalTools(webCtx);
   assert.deepEqual(Object.keys(webTools).sort(), ["list_slack_channels", "post_to_slack_channel", "read_slack_channel_file", "read_slack_channel_history"]);
@@ -813,6 +816,23 @@ test("web chat and web goal wakes expose built-in Slack list, history and post t
   const listedNames = listed.channels.map(c => c.name);
   assert.ok(listedNames.includes("sales") && listedNames.includes("private-a") && listedNames.includes("partners"));
   assert.ok(!listedNames.includes("private-b"), "private channel caller does not belong to is hidden");
+  assert.ok(!listedNames.includes("other"), "public channel caller has not joined is hidden");
+  assert.ok(!listedNames.includes("left"), "channel Waka has not joined is hidden");
+
+  // A public channel needs both of them too. The answer does not say who is missing.
+  for (const channel of ["#other", "COTHER", "#left", "CLEFT", "#nonexistent"]) {
+    const read = await webTools.read_slack_channel_history.execute({ channel }, webCtx);
+    const send = await webTools.post_to_slack_channel.execute({ channel, text: "Nope" }, webCtx);
+    for (const result of [read, send]) assert.match(String(result.error === "not_in_channel" && result.message), /You and Waka must both be in the channel/, channel);
+    const file = await webTools.read_slack_channel_file.execute({ channel, fileId: "F0123ABC" }, webCtx);
+    assert.equal(file.error, "not_in_channel", channel);
+  }
+  assert.equal(f.all("chat.postMessage").length, 0);
+  assert.equal(f.all("conversations.history").length, 0);
+  assert.equal((await webTools.post_to_slack_channel.execute({ channel: "#sales", text: "Hi" }, webCtx)).status, "posted");
+  f.allowed.delete("CROOM");
+  assert.equal((await webTools.post_to_slack_channel.execute({ channel: "#sales", text: "Hi" }, webCtx)).error, "not_in_channel", "leaving the channel ends access");
+  f.allowed.add("CROOM");
 
   // Omitting channel fails cleanly from web.
   assert.equal((await webTools.read_slack_channel_history.execute({}, webCtx)).error, "channel_required");
@@ -883,6 +903,8 @@ test("web chat and web goal wakes expose built-in Slack list, history and post t
   assert.deepEqual(Object.keys(eventGoalTools).sort(), ["list_slack_channels", "post_to_slack_channel", "read_slack_channel_file", "read_slack_channel_history"]);
   const goalListed = await eventGoalTools.list_slack_channels.execute({}, eventGoalCtx) as { channels: { name: string }[] };
   assert.ok(goalListed.channels.some(c => c.name === "private-a"));
+  assert.ok(!goalListed.channels.some(c => c.name === "other"));
+  assert.equal((await eventGoalTools.post_to_slack_channel.execute({ channel: "#other", text: "Nope" }, eventGoalCtx)).error, "not_in_channel");
   const goalReply = await eventGoalTools.post_to_slack_channel.execute({ channel: "CPRIVATE", threadTs, text: "<@USENDER> New customer alert" }, eventGoalCtx);
   assert.equal(goalReply.ok, true);
   assert.equal(goalReply.status, "posted");

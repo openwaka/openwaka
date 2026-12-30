@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 DM or mention Waka, or reply in a followed thread. Threads default to shared. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
 
-A top-level @mention includes up to 20 messages from the last 24h (sometimes 15/min). See [saved posts](data-and-privacy.md). Ask for older messages, threads or files (up to 100 MB).
+A top-level @mention includes up to 20 messages from the last 24h (sometimes 15/min). See [saved posts](data-and-privacy.md). Ask for older messages, threads or files (to 100 MB).
 
 Waka greets channels, listing internal team tools, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 
@@ -39,7 +39,7 @@ Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 3. Full members press **Stop** or send `!stop` for the latest thread reply (yours only in DMs); `!stop` also ends requests [waiting for credits](top-ups.md). Schedules continue.
 4. Full members can follow up without @Waka for 7d after each Waka post, file or greeting. `!mute` pauses channel thread replies for 7d but keeps context; @Waka resumes.
 5. Sign-in cards open only for you; replies and [scheduled results](scheduled-tasks.md) usually stay in-thread. In DMs/internal rooms, Waka may add up to 3 follow-up buttons (requester only; off in Members → Settings).
-6. Request a post or paste a thread link to reply (verified members: web chat/goals too). Posts elsewhere name you if known. Waka must belong; you too in private/shared rooms. Outsiders post only with auto-posts on.
+6. Request a post or paste a thread link to reply (web chat/goals too). Posts elsewhere name you if known. Waka must belong; you too in private/shared rooms or, from web, any room. Outsiders post only with auto-posts on.
 7. Ask “Summarize #sales daily.” Private/shared rooms are read only there, in DM or private web chat/goals; same for schedules (verified creator needed for other rooms; never DMs). DM history stays in that DM. Ask “Who reacted ✅?” internally (up to 20/emoji).
 8. Ask “DM Alice: does Friday work?” Waka sends it, or shows a card if unsure; say “let me approve first” to review. Use handles for namesakes. DMs name you and link channel threads Alice can open; Alice replies there or only to you. Slack Connect, guest and unverified rooms skip search and teammate DMs, reading local history interactively only. Group DMs take 2–7 full members with you.
 

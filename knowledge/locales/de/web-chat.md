@@ -36,7 +36,7 @@ Bei freigeschalteter Modellwahl wählen Sie im Nachrichtenfeld **Ausgewogen** od
 - Jede Datei und jedes Doc erhält genau eine Karte, in der Reihenfolge der ersten Erwähnung in der Antwort, egal wie oft sie verlinkt sind. Die Karten erscheinen, sobald die Antwort fertig ist.
 - E-Mail-Adressen in einer Antwort werden beim Anklicken kopiert, mit einem kurzen Hinweis „Kopiert“. Sie öffnen keine Mail-App.
 - Unter jeder fertigen Antwort kopiert „Kopieren“ die ganze Antwort als Markdown. Antworten, die um eine Freigabe oder eine Anmeldung bitten, haben diese Schaltfläche nicht.
-- Wenn Ihr Team Slack verbunden hat und Ihre bestätigte E-Mail-Adresse zu einem Slack-Vollmitglied passt, können Sie im Web-Chat Slack-Kanäle auflisten, denen Waka beigetreten ist, Verlauf oder Dateien lesen sowie in einem Slack-Kanal oder Thread posten und antworten (interne Kanäle direkt; externe Kanäle fragen vorab um Freigabe, außer automatisches Posten ist aktiv).
+- Wenn Ihr Team Slack verbunden hat und Ihre bestätigte E-Mail-Adresse zu einem Slack-Vollmitglied passt, können Sie im Web-Chat Slack-Kanäle auflisten, denen sowohl Sie als auch Waka beigetreten sind (auch bei öffentlichen Kanälen), Verlauf oder Dateien lesen sowie dort im Kanal oder Thread posten und antworten (interne Kanäle direkt; externe Kanäle fragen vorab um Freigabe, außer automatisches Posten ist aktiv).
 - Über dem Nachrichtenfeld kann ein Hinweis auf Chat-Apps zeigen, die Ihr Team anbietet und die Sie noch nicht verknüpft haben. Sie können ihn ausblenden.
 
 ## Grenzen

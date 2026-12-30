@@ -38,6 +38,7 @@ function denied(error: string, message: string) {
 }
 
 const missing = denied("not_in_channel", "Check the channel name and invite @Waka with /invite @Waka. For a private or shared channel, you must also belong to it.");
+const bothRequired = denied("not_in_channel", "You and Waka must both be in the channel. Check the channel name, join it in Slack and invite @Waka with /invite @Waka.");
 const currentOnly = denied("current_channel_only", "External participants can post only in this channel with automatic new posts enabled.");
 const readChannelsOnly = denied("channel_required", "Specify a joined Slack channel to read. Other direct messages and group DMs cannot be read.");
 const isolated = denied("private_channel_isolation", "Private or shared channels can only be read inside that channel or in a 1:1 DM with Waka so messages and files are not shared with nonmembers.");
@@ -86,7 +87,7 @@ export async function resolveSlackChannelTarget(auth: MemberAuth, action: "read"
       return denied("not_allowed", "Could not verify your Slack account in the connected workspace. Make sure your verified email matches your Slack account.");
     }
     return resolveJoinedChannel(resolved.connection, resolved.slackUserId, requested, {
-      action, source: audience, external: false, scheduled: Boolean(auth.current?.attributes.scheduledOccurrenceId) && !isGoalWake(auth.current),
+      action, source: audience, external: false, requireMembership: true, scheduled: Boolean(auth.current?.attributes.scheduledOccurrenceId) && !isGoalWake(auth.current),
     }, signal);
   }
   const slackUserId = action === "read" ? (await slackReadAccess(auth, source))?.member?.slackUserId
@@ -126,6 +127,7 @@ export async function resolveJoinedChannel(
 ) {
   const { botToken, botUserId, slackTeamId: teamId } = connection;
   const deadline = verificationDeadline(signal);
+  const absent = requireMembership ? bothRequired : missing;
   const reference = requested.match(/^<#([CDG][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? requested;
   if (/^D[A-Z0-9]+$/.test(reference)) return action === "read" ? readChannelsOnly : channelsOnly;
   let channelId = reference;
@@ -141,16 +143,16 @@ export async function resolveJoinedChannel(
       const matches = joined.filter(c => c.name.toLowerCase() === name);
       // Same answer as for a channel the requester is not in, so a private channel's name cannot be probed.
       // Shared channels can repeat a name. Never pick one of them or say that they exist.
-      if (matches.length !== 1) return missing;
+      if (matches.length !== 1) return absent;
       channelId = matches[0].id;
     }
   }
   if (external && channelId !== current) return currentOnly;
   const room = await readSlackRoom(botToken, channelId, deadline);
   if (room.isGroupDm) return action === "read" ? readChannelsOnly : channelsOnly;
-  if (!room.isMember || (scheduled && room.audience === "unknown")) return missing;
+  if (!room.isMember || (scheduled && room.audience === "unknown")) return absent;
   const audience = action === "read" ? room.audience : await verifiedSlackAudience(room.audience, botToken, teamId, channelId, [botUserId, slackUserId], deadline);
-  if ((requireMembership || (channelId !== current && audience !== "public")) && !await slackChannelHasMember(botToken, channelId, slackUserId, deadline)) return missing;
+  if ((requireMembership || (channelId !== current && audience !== "public")) && !await slackChannelHasMember(botToken, channelId, slackUserId, deadline)) return absent;
   // The requester belongs there, but others in this room may not. Nonmembers already got the same error as for an unknown channel.
   if (action === "read" && channelId !== current && audience !== "public" && source !== "direct") return isolated;
   if (action === "post" && room.archived) return denied("channel_archived", "Choose an active Slack channel.");

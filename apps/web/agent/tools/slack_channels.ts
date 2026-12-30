@@ -1,7 +1,7 @@
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
-import { joinedSlackChannels } from "../../lib/slack-joined-channels";
+import { joinedSlackChannels, memberSlackChannelIds } from "../../lib/slack-joined-channels";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience, hasWebSlackTools, isWebSlackCaller, slackReadAccess, turnChatAudience, webSlackAudience } from "../lib/chat-audience";
 import { slackChannelHasMember, SLACK_VERIFICATION_MS } from "../lib/slack-channel-meta";
@@ -10,7 +10,7 @@ import { requireMember } from "../lib/tool-support";
 
 const listChannels = defineTool({
   availableInSubagents: false,
-  description: "List joined Slack channels accessible to the requester. Search by part of a name. " +
+  description: "List joined Slack channels accessible to the requester. From web chat or a web goal, only channels that both the requester and Waka are in. Search by part of a name. " +
     "Results may be incomplete. Outside a 1:1 DM, other private and shared channels are left out. Refer to channels as #name or <#C...> mentions, never bare IDs.",
   inputSchema: z.object({
     query: z.string().trim().max(100).optional(),
@@ -23,7 +23,8 @@ const listChannels = defineTool({
     let botToken: string;
     let slackUserId: string;
     let isDirect = room.audience === "direct";
-    if (isWebSlackCaller(auth.current)) {
+    const web = isWebSlackCaller(auth.current);
+    if (web) {
       const verified = await requireMember(auth);
       if (!verified.userId || !verified.memberId || !room.teamAllowed) {
         throw new Error("Channel discovery requires a verified internal chat with Slack connected.");
@@ -46,12 +47,14 @@ const listChannels = defineTool({
       botToken = connection.botToken;
       slackUserId = member.slackUserId;
     }
-    const joined = await joinedSlackChannels(botToken, deadline, true);
+    const [joined, own] = await Promise.all([
+      joinedSlackChannels(botToken, deadline, true), web ? memberSlackChannelIds(botToken, slackUserId, deadline) : undefined,
+    ]);
     const needle = query?.toLowerCase();
     // Others in a shared room may not belong to the requester's private channels, so even the names stay out of it.
     const nameable = isDirect ? joined
       : joined.filter(ch => (!ch.isPrivate && !ch.isExternal) || ch.id === room.room?.[1]);
-    const matches = nameable.filter(ch => !needle || ch.name.toLowerCase().includes(needle));
+    const matches = nameable.filter(ch => (!own || own.has(ch.id)) && (!needle || ch.name.toLowerCase().includes(needle)));
     const restricted = matches.filter(ch => ch.isPrivate || ch.isExternal).slice(0, 20);
     const allowed = new Set<string>();
     for (let i = 0; i < restricted.length && !deadline.aborted; i += 3) {

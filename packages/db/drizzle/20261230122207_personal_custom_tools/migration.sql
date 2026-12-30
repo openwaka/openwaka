@@ -2,7 +2,8 @@ DROP INDEX "custom_api_org_name_key";--> statement-breakpoint
 DROP INDEX "mcp_server_organizationId_name_key";--> statement-breakpoint
 ALTER TABLE "custom_api" ADD COLUMN "ownerMemberId" text;--> statement-breakpoint
 ALTER TABLE "mcp_server" ADD COLUMN "ownerMemberId" text;--> statement-breakpoint
-ALTER TABLE "organization" ADD COLUMN "allowMemberCustomTools" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization" ADD COLUMN "allowMemberCustomTools" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization" ALTER COLUMN "allowMemberCustomTools" SET DEFAULT true;--> statement-breakpoint
 CREATE UNIQUE INDEX "custom_api_team_name_key" ON "custom_api" ("organizationId",lower("name")) WHERE ("ownerMemberId" IS NULL);--> statement-breakpoint
 CREATE UNIQUE INDEX "custom_api_personal_name_key" ON "custom_api" ("organizationId","ownerMemberId",lower("name")) WHERE ("ownerMemberId" IS NOT NULL);--> statement-breakpoint
 CREATE UNIQUE INDEX "mcp_server_team_name_key" ON "mcp_server" ("organizationId","name") WHERE ("ownerMemberId" IS NULL);--> statement-breakpoint

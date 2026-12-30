@@ -43,7 +43,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
 import { appleKey, pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
-import { recentReminderContext } from "../lib/recent-reminders";
+import { installReminderHistory, recentReminderContext } from "../lib/recent-reminders";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
 import { failScheduledRun, finishScheduledRun, type RunLink } from "../lib/scheduled-result";
@@ -1153,6 +1153,7 @@ webAdapter.deliver = async (payload, ctx) => {
 };
 
 installApprovalSteering(webAdapter);
+installReminderHistory(webAdapter);
 
 function replyId(messageId: unknown, sessionId: string, eventId: string) {
   return webReplyPrefix(typeof messageId === "string" ? messageId : "") + sessionId + ":" + eventId;

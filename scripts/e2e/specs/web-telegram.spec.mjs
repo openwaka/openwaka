@@ -75,7 +75,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       // The typed yes withdraws the card, and the model asks for the same task again.
       const zhTask = prompt.includes("行，就这样") ? "telegram-zh-again" : "telegram-zh-task";
       const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes(zhTask);
-      const followUp = JSON.stringify(input.prompt.filter(message => message.role === "user").at(-1)).includes("Draft a reply to them");
+      const followUp = JSON.stringify(input.prompt.findLast(message => message.role === "user") ?? "").includes("Draft a reply to them");
       const reply = followUp ? "Reply drafted." : prompt.includes(CONTINUES) ? "接着做完了。"
         : prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"

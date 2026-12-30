@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { telegramContinuationToken } from "eve/channels/telegram";
 
 import { sendReply } from "./continued-run";
-import { recentReminderContext } from "./recent-reminders";
+import { installReminderHistory, recentReminderContext } from "./recent-reminders";
 import { memberAuth } from "./whatsapp-auth";
 
 const [orgId, userId, memberId] = [randomUUID(), randomUUID(), randomUUID()];
@@ -123,3 +123,45 @@ test("a native Slack DM thread keeps its own post and does not get a second copy
     async () => false, async input => input);
   assert.deepEqual(result, options);
 });
+
+for (const platform of ["web", "telegram"] as const) {
+  test(platform + ": add each receipt to this session once, only when an ordinary message reaches history", async () => {
+    const web = memberAuth("waka-web", member, { webThreadId: channels.web });
+    const load = async () => platform === "web" ? await recentReminderContext(web, channels.web, now)
+      : (await appReply("telegram"))[1];
+    const state = {};
+    let blocked = true, failed = false;
+    type Delivery = { message?: string; answers?: string[]; context?: string[] };
+    const adapter = {
+      async deliver(input: Delivery, ctx: { state: object }): Promise<Delivery> {
+        assert.ok(ctx.state);
+        if (failed) throw new Error("Not sent");
+        return blocked ? { answers: ["no"], context: input.context } : input;
+      },
+    };
+    installReminderHistory(adapter);
+    const send = async (channelState = state) => {
+      const context = (await load())!;
+      return (await adapter.deliver({ message: "Tell me more", context: ["existing", context] },
+        { state: channelState })).context;
+    };
+    if (platform === "telegram") {
+      await db.insert(tables.telegramBinding).values({ memberId, telegramUserId, boundAt }).onConflictDoNothing();
+    }
+    await delivered(platform, "First receipt", 600);
+    assert.deepEqual(await send(), ["existing"]);
+    blocked = false;
+    failed = true;
+    await assert.rejects(send(), /Not sent/);
+    failed = false;
+    assert.match((await send())![1]!, /First receipt/);
+    assert.deepEqual(await send(), ["existing"]);
+    await delivered(platform, "Second receipt", 300);
+    const followUp = (await send())![1]!;
+    assert.match(followUp, /Second receipt/);
+    assert.doesNotMatch(followUp, /First receipt/);
+    assert.deepEqual(await send(), ["existing"]);
+    assert.match((await send({}))![1]!, /First receipt.*Second receipt/);
+    assert.doesNotMatch(JSON.stringify(state), /First receipt|Second receipt/);
+  });
+}

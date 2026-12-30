@@ -93,7 +93,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
       prompts.push(prompt);
       modelRequests.push(input);
       const title = titles.find((title) => prompt.includes(title));
-      const last = JSON.stringify(input.prompt.filter(message => message.role === "user").at(-1));
+      const last = JSON.stringify(input.prompt.findLast(message => message.role === "user") ?? "");
       const reply = last.includes("Draft a reply to them") ? "Reply drafted."
         : last.includes("Check the customer inbox") ? "Pat asked for a quote." : null;
       const silent = title === "Silent check";
@@ -341,6 +341,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
 
     t.assert.equal((await inbound("wamid.PDF1", "#e2e export PDF")).status, 200);
     const file = await waitFor(() => outbound.find((message) => message.type === "document"), { message: "WhatsApp PDF delivery" });
+    t.assert.equal(prompts.at(-1).split("Pat asked for a quote.").length - 1, 1);
     t.assert.equal(file.to, sender);
     t.assert.deepEqual(file.document, { id: "WHATSAPP_PDF", filename: "WhatsApp report-v1.pdf" });
     t.assert.equal(uploads.length, 1);

@@ -379,7 +379,7 @@ The web channel reads the final Eve reply when the turn settles and adds a title
 
 ### Following up on a completed reminder
 
-In a private web, Telegram or WhatsApp chat, [recent reminders](../apps/web/agent/lib/recent-reminders.ts) provide up to three confirmed personal results from the previous 24 hours as untrusted background. Only the creator in the original chat receives this context. A changed account binding, moved or shared task, silent run, missing delivery receipt or incomplete result cannot supply it. The original task instructions, tools and approvals stay in the separate run. Slack DMs retain the original post in the thread.
+In a private web, Telegram or WhatsApp chat, [recent reminders](../apps/web/agent/lib/recent-reminders.ts) provide up to three confirmed personal results from the previous 24 hours as untrusted background. Only the creator in the original chat receives this context. A receipt enters session history once, alongside an accepted message. Answers to cards do not consume it. A new session can pick it up again within that window. A changed account binding, moved or shared task, silent run, missing delivery receipt or incomplete result cannot supply it. The original task instructions, tools and approvals stay in the separate run. Slack DMs retain the original post in the thread.
 
 ### Continuing a stopped run
 

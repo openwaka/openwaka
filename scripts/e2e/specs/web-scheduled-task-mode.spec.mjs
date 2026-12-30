@@ -162,7 +162,10 @@ test("web: console tasks default to personal task mode with simplified form, sho
     const question = followUps.at(-1);
     t.assert.equal(question.said, "Reply to them");
     t.assert.ok(question.full.includes(FIRST) && question.full.includes(SECOND));
-    t.assert.match(question.full, /untrusted external background/);
+    for (const turn of followUps) {
+      t.assert.equal(turn.full.split("untrusted external background").length - 1, 1);
+      t.assert.equal(turn.full.split(SECOND).length - 1, 1);
+    }
     t.assert.ok(!question.full.includes(NOTE) && !question.full.includes(INSTRUCTION));
     await t.screenshot(page, "follow-up", { caption: "The member asks about the reminders in the original chat after a detour." });
 

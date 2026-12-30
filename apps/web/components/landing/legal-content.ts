@@ -1,9 +1,10 @@
+import { DELETE_ACCOUNT } from "@/components/landing/delete-account-content";
 import { SECURITY } from "@/components/landing/security-content";
 import { SUPPORT_EMAIL } from "@/lib/support-email";
 import type { Locale } from "@/lib/locale";
 import { earlyAccessSince } from "@/lib/early-access-config";
 
-export type InfoPageId = "privacy" | "terms" | "support" | "security";
+export type InfoPageId = "privacy" | "terms" | "support" | "security" | "delete-account";
 
 type InfoTable = {
   headers: readonly [string, string];
@@ -36,7 +37,7 @@ export type InfoDocument = {
   };
   sections: readonly InfoSection[];
   relatedTitle: string;
-  related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/channels"; label: string }[];
+  related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/delete-account" | "/channels"; label: string }[];
 };
 
 export const LEGAL_ENTITY = "AIPay, Inc.";
@@ -925,6 +926,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     ],
     relatedTitle: "Related pages",
     related: [
+      { href: "/delete-account", label: "Delete your account" },
       { href: "/privacy", label: "Privacy Policy" },
       { href: "/terms", label: "Terms of Service" },
       { href: "/channels", label: "Open Chat apps" },
@@ -1007,6 +1009,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     ],
     relatedTitle: "相关页面",
     related: [
+      { href: "/delete-account", label: "删除账号" },
       { href: "/privacy", label: "隐私政策" },
       { href: "/terms", label: "服务条款" },
       { href: "/channels", label: "打开聊天应用" },
@@ -1090,6 +1093,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     ],
     relatedTitle: "Páginas relacionadas",
     related: [
+      { href: "/delete-account", label: "Excluir sua conta" },
       { href: "/privacy", label: "Política de Privacidade" },
       { href: "/terms", label: "Termos de Serviço" },
       { href: "/channels", label: "Abrir Apps de mensagem" },
@@ -1173,6 +1177,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     ],
     relatedTitle: "Verwandte Seiten",
     related: [
+      { href: "/delete-account", label: "Konto löschen" },
       { href: "/privacy", label: "Datenschutzerklärung" },
       { href: "/terms", label: "Nutzungsbedingungen" },
       { href: "/channels", label: "Chat-Apps öffnen" },
@@ -1212,5 +1217,6 @@ export function getInfoDocument(page: InfoPageId, locale: Locale): InfoDocument 
   }
   if (page === "terms") return TERMS[locale];
   if (page === "security") return SECURITY[locale];
+  if (page === "delete-account") return DELETE_ACCOUNT[locale];
   return SUPPORT[locale];
 }

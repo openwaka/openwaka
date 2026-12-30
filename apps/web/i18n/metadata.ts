@@ -23,6 +23,7 @@ export type PublicPath =
   | "/terms"
   | "/support"
   | "/security"
+  | "/delete-account"
   | "/docs"
   | `/docs/${string}`;
 

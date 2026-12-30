@@ -27,6 +27,7 @@ const ENTRIES = [
   "app/(landing)/[locale]/privacy/page.tsx",
   "app/(landing)/[locale]/terms/page.tsx",
   "app/(landing)/[locale]/support/page.tsx",
+  "app/(landing)/[locale]/delete-account/page.tsx",
 ];
 
 /** The product documentation: its own root layout with Fumadocs UI and app/docs.css. */

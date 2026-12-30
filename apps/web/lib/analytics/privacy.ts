@@ -1,5 +1,5 @@
 import { localePrefix } from "../../i18n/routing";
-import { AD_PAGES, adHref, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, SOLUTION_PAGES, solutionHref } from "../landing-path";
+import { AD_PAGES, adHref, DELETE_ACCOUNT_PATH, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, SOLUTION_PAGES, solutionHref } from "../landing-path";
 import { START_PATH } from "../auth/post-auth-destination";
 import { LOCALES } from "../locale";
 import { APPLY_PATH } from "../early-access-config";
@@ -8,7 +8,7 @@ import { INVITE_HREF, START_UPDATES, updateHref } from "../start-updates";
 /** Every language version of the public pages: `/`, `/zh`, `/pt-br/solutions/agencies`. */
 const publicLandingPaths = LOCALES.flatMap((locale) => {
   const prefix = localePrefix(locale);
-  const paths = [PRODUCT_OVERVIEW, PRICING_PATH, SLACK_PATH, TEAMS_PATH, "/experts", "/integrations", "/privacy", "/terms", "/support", "/security", ...SOLUTION_PAGES.map(solutionHref), ...AD_PAGES.map(adHref), PLAYBOOKS_PATH];
+  const paths = [PRODUCT_OVERVIEW, PRICING_PATH, SLACK_PATH, TEAMS_PATH, "/experts", "/integrations", "/privacy", "/terms", "/support", "/security", DELETE_ACCOUNT_PATH, ...SOLUTION_PAGES.map(solutionHref), ...AD_PAGES.map(adHref), PLAYBOOKS_PATH];
   return [prefix || "/", ...paths.map((path) => `${prefix}${path}`)];
 });
 const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/checkout", "/overview", "/orgs", "/onboarding/org", START_PATH, INVITE_HREF, ...START_UPDATES.map(({ id }) => updateHref(id)), "/chat", "/setup", "/channels", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);

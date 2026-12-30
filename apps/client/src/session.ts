@@ -4,7 +4,7 @@ import { t } from "nsh/i18n";
 
 import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
 
-/** The local web app. A release build needs the hosted address here, and no `android.usesCleartextTraffic` in nsh.json. */
+/** The local web app. A release build needs the hosted address here. */
 const DEFAULT_SERVER = "http://localhost:3000";
 /** Says who this is. A 401 from here always means signed out. */
 const CONTEXT = "/api/me/context?user";

@@ -2,10 +2,11 @@ import { batch, platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import type { AccountDeletion } from "../../../packages/protocol/src/api";
+import type { AccountDeletion, SignInMethods } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
-import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signOut } from "./session";
+import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signInMethods, signOut } from "./session";
+import { PAGES } from "./sign-in";
 import { Blank, Cta, Field, onOpening, Option, Options, Panel, Trouble, Waiting } from "./ui";
 
 export type AccountPlace = "tools" | "apps" | "docs" | "computer";
@@ -14,7 +15,13 @@ export type AccountPlace = "tools" | "apps" | "docs" | "computer";
 export function AccountPanel(props: { open: boolean; connectors: ConnectorsState; apps: ChatAppsState; onOpen: (place: AccountPlace) => void; onClose: () => void }) {
   const { connectors, apps } = props;
   const deleting = signal(false);
-  onOpening(() => props.open, () => { void connectors.load(); void apps.load(); });
+  const legal = signal<SignInMethods["legal"] | null>(null);
+  onOpening(() => props.open, () => {
+    void connectors.load();
+    void apps.load();
+    if (!legal()) void signInMethods().then((offer) => legal.set(offer.legal)).catch(() => null);
+  });
+  const pages = () => PAGES.filter((page) => legal()?.[page]);
   const go = (place: AccountPlace) => { props.onClose(); props.onOpen(place); };
   const tools = () => connectors.mine().map(({ displayName }) => displayName).join(t("common.list")) || t("account.no_tools");
   const chats = () => [
@@ -37,6 +44,14 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
           <Option title={t("common.sign_out")} detail={t("account.sign_out")} onPress={() => { props.onClose(); void signOut(); }} />
           <Option look="danger" title={t("account.delete")} detail={t("account.delete_about")} onPress={() => { props.onClose(); deleting.set(true); }} />
         </Options>
+        {/* Its place is kept until the server has answered, so that no option moves under a finger. */}
+        <If when={!legal() || pages().length}>
+          <View class="min-h-[52px] flex-row flex-wrap justify-center gap-x-4 px-4 pt-2">
+            <Each of={pages()} key="index">
+              {(page) => <Text role="link" class="px-1 py-3 text-xs leading-5 text-muted-foreground" onPress={() => openLink(legal()![page()]!)}>{t(`signin.${page()}`)}</Text>}
+            </Each>
+          </View>
+        </If>
       </Panel>
       <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
     </>

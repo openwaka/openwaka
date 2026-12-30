@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { selectPlugin } from "./plugin-preview";
-import { changePlugin, installedPlugins, installPlugin } from "./plugin-store";
+import { changePlugin, installedPlugins, installPlugin, rememberPluginBranch } from "./plugin-store";
 import { zipUploadFiles } from "./skill-upload";
 
 async function sample(name: string) {
@@ -15,6 +15,24 @@ async function sample(name: string) {
   assert.ok(selected);
   return selected;
 }
+
+test("only one admin can select a legacy branch, and stale choices cannot affect replacements", async () => {
+  const objects = new MemoryObjectStore(), chosen = await sample("inventory");
+  const commit = "8".repeat(40);
+  const origin = { github: "https://github.com/example/catalog/tree/" + commit, commit };
+  const install = () => installPlugin(objects, "shop", chosen, origin, "a".repeat(64));
+  assert.ok((await install()).ok);
+  const [item] = await installedPlugins(objects, "shop");
+  await changePlugin(objects, "shop", item.id, false);
+  const outcomes = await Promise.all(["main", "release/stable"].map(name => rememberPluginBranch(objects, "shop", item.id, name)));
+  assert.equal(outcomes.filter(Boolean).length, 1);
+  const [saved] = await installedPlugins(objects, "shop");
+  assert.deepEqual(saved, { ...item, branch: outcomes[0] ? "main" : "release/stable", enabled: false });
+  await changePlugin(objects, "shop", item.id, null);
+  assert.ok((await install()).ok);
+  assert.equal(await rememberPluginBranch(objects, "shop", item.id, "other"), false);
+  assert.equal((await installedPlugins(objects, "shop"))[0].branch, undefined);
+});
 
 test("a stale publication leaves only the winning package, and a different team has its own index", async () => {
   const objects = new MemoryObjectStore();

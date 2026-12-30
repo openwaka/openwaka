@@ -16,14 +16,15 @@ import { packageTitle, PluginContents, PluginSummary, SkippedItems } from "./plu
 type Preview = Awaited<ReturnType<typeof previewPlugins>>;
 type Choice = Extract<Preview["plugins"][number], { ok: true }> & { fingerprint: string };
 type Result = { kind: Preview["kind"]; plugins: (Choice | { directory: string; ok: false; error: string })[];
-  next?: number; total: number; github?: string; commit?: string; zip?: File };
-type Source = Pick<Result, "github" | "commit" | "zip">;
+  next?: number; total: number; github?: string; commit?: string; branch?: string | null; zip?: File };
+type Source = Pick<Result, "github" | "commit" | "branch" | "zip">;
 
 function sourceForm(source: Source) {
   const form = new FormData();
   if (source.zip) form.set("zip", source.zip);
   if (source.github) form.set("github", source.github);
   if (source.commit) form.set("commit", source.commit);
+  if (source.branch !== undefined) form.set("branch", source.branch ?? "");
   return form;
 }
 
@@ -138,6 +139,9 @@ export function PluginImport({ orgId, close, reload }: { orgId: string; close: (
           <p>{t("pluginSkillOnly")}</p><Link href="/skills" onClick={close} className={buttonVariants({ variant: "outline" })}>{t("pluginOpenSkills")}</Link>
         </div> : result.kind === "empty" ? <p>{t("pluginNone")}</p> : <>
           <p className="flex gap-2 rounded-xl bg-muted p-3 text-2sm"><Info className="mt-0.5 size-4 shrink-0" />{t("pluginNotice")}</p>
+          {result.github && result.branch !== undefined && <p className="text-2sm text-muted-foreground">
+            {result.branch ? t("pluginBranch", { name: result.branch }) : t("pluginPinned")}
+          </p>}
           {result.plugins.map(item => {
             if (!item.ok) return <div key={item.directory} className="rounded-xl border border-destructive/30 p-3 text-destructive">
               {multiple && <strong>{item.directory} </strong>}{t(invalidPackage(item.error))}

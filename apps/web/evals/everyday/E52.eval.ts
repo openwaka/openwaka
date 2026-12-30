@@ -206,6 +206,11 @@ export default defineEval<typeof config>({
       bundle.set("directory", item.directory);
       f.check((await upload("")).status, "admin installs the reviewed plugin", 201);
       const pluginOn = async () => (await (await api(boss, "plugins")).json()).plugins[0].enabled;
+      const check = settings({ action: "check_plugin_update", plugin: "inventory" });
+      const memberCheck = await direct(lin, check, "Member checks for a plugin update");
+      f.check(/Only a team admin/.test(memberCheck.text) && await pluginOn(), "a member cannot check for a plugin update");
+      const zipCheck = await direct(boss, check, "Admin checks an uploaded plugin");
+      f.check(/ZIP.*Integrations/.test(zipCheck.text) && await pluginOn(), "a ZIP comparison stays in Integrations and the install is unchanged");
       const pause = settings({ action: "toggle_plugin", plugin: "inventory", enabled: false });
       const deniedPause = await direct(lin, pause, "Member turns off a plugin");
       f.check(/Only a team admin/.test(deniedPause.text) && await pluginOn(), "a member cannot pause a team plugin");

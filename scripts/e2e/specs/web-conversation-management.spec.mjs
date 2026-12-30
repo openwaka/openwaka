@@ -278,11 +278,14 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await top.getByRole("button", { name: "Options for Visa for Mia" }).click();
     t.assert.deepEqual(await choices(), ["Rename", "Pin", "Archive", "Delete"]);
     await t.screenshot(page, "bar", { caption: "The bar over a conversation: its title, its menu and a new chat.", fullPage: false });
-    await item("Archive").click();
+    await item("Archive").press("Enter");
     await undo.waitFor();
     t.assert.equal(await note.filter({ hasText: "Archived" }).count(), 0);
     await top.getByText("Chat", { exact: true }).waitFor();
-    await undo.click();
+    await t.waitFor(() => undo.evaluate((button) => button === document.activeElement), { message: "the keyboard to go on at Undo" });
+    t.assert.equal(await aside.getAttribute("aria-expanded"), "false", "the archive stays closed");
+    t.assert.equal(await page.locator("[data-chat-list]").evaluate((list) => list.scrollTop), 0, "the list stays where it was");
+    await page.keyboard.press("Enter");
     await top.getByText("Visa for Mia", { exact: true }).waitFor();
     await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "it to be back in the list" });
 

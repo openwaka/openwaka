@@ -60,10 +60,12 @@ export function useChatActions({ onDeleted, focus }: { onDeleted: (row: ChatRow)
     if (!taken) void reload();
     return taken;
   }
-  /** The row stands elsewhere now, and its menu with it. */
-  const refocus = (id: string) => window.setTimeout(() => {
-    if (document.activeElement === document.body) focus(id)?.focus();
-  });
+  /** The row stands elsewhere now, and its menu with it. In the bar the menu goes a moment later, once the page has moved on. */
+  const refocus = (id: string, tries = 30) => window.setTimeout(() => {
+    const at = document.activeElement;
+    if (!at || at === document.body) focus(id)?.focus();
+    else if (tries && at.closest("[role=menu], [data-slot=dropdown-menu-trigger]")) refocus(id, tries - 1);
+  }, 30);
 
   /** Puts it away at once and offers the way back for a moment: where its row stood, or in a note when that does not show. */
   async function archive(row: ChatRow) {

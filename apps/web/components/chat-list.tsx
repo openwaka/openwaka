@@ -128,7 +128,9 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
   });
   // Closed, unless the conversation that is open is in there.
   const [aside, setAside] = React.useState<boolean | null>(null);
-  const showArchived = aside ?? archived.some(({ id }) => id === open?.id);
+  // One that was just archived still counts as open until the page has moved on. It stays where its Undo stands.
+  const here = open?.id && !workspace.away.has(open.id) ? open.id : undefined;
+  const showArchived = aside ?? archived.some(({ id }) => id === here);
   const inSheet = isMobile || surface === "sheet";
   const leave = () => { setOpenMobile(false); onNavigate?.(); };
 
@@ -169,7 +171,7 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
       workspace.putAway(row.id, null);
       if (document.activeElement?.matches(`[data-undo="${row.id}"]`)) window.setTimeout(() => list.current?.querySelector<HTMLElement>('a[data-chat][tabindex="0"]')?.focus());
     }} /> : (
-      <Row key={row.id} row={row} current={row.id === open?.id} stop={row.id === tabStop} onFocus={() => setStop(row.id)} actions={actions}
+      <Row key={row.id} row={row} current={row.id === here} stop={row.id === tabStop} onFocus={() => setStop(row.id)} actions={actions}
         onOpen={(event, write) => {
           if (row.id !== open?.id) track("open", { row });
           workspace.follow(event, { id: row.id, fresh: false }, { write, inSheet });
@@ -331,7 +333,7 @@ export function ChatBar({ menu, listed }: { menu: React.ReactNode; listed: boole
   const bar = React.useRef<HTMLElement>(null);
   const actions = useChatActions({
     onDeleted: (gone) => track("delete", { row: gone }),
-    focus: () => bar.current?.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]") ?? bar.current?.querySelector<HTMLElement>("a"),
+    focus: (id) => document.querySelector<HTMLElement>(`[data-undo="${id}"]`) ?? bar.current?.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]") ?? bar.current?.querySelector<HTMLElement>("a"),
   });
   const waiting = waitingMark([useMainMark(!open?.id), ...[...groups.pinned, ...groups.recent].map(({ mark }) => mark)]);
   const icon = cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-foreground/80 max-md:size-11 md:size-8 [&_svg]:size-[18px]! [&_svg]:stroke-[1.7] max-md:[&_svg]:size-5!");

@@ -118,6 +118,10 @@ test("Slack replies without an @mention in internal channels by default, and a c
     await who.getByRole("radio", { name: /^Members only/, checked: true }).waitFor();
     t.assert.equal(await external(), undefined);
     await who.getByRole("radio", { name: /^\+ External/ }).click();
+    const warning = page.getByRole("alertdialog");
+    await warning.getByText(/Team files, team memory and team-created skills are unavailable/).waitFor();
+    t.assert.doesNotMatch(await warning.innerText(), /change team memory/i);
+    await t.screenshot(page, "external-participant-access", { caption: "The channel confirmation explains what outside participants and their scheduled tasks can use.", fullPage: false });
     await saves(page, () => allow.click());
     t.assert.deepEqual(await external(), { prompt: true, replies: "auto", posts: "preview" });
     // Another control sends only its own choice. Narrowing asks nothing.

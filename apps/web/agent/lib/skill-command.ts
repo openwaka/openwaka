@@ -24,6 +24,11 @@ export async function availableSkillNames(orgId: string, blobs?: BlobStore, incl
   return [...new Set([...builtin, ...managed, ...team])].sort();
 }
 
+export async function slackSkillNames(orgId: string, room: { teamAllowed: boolean; audience: string }, guest: boolean, blobs?: BlobStore) {
+  const names = await availableSkillNames(orgId, blobs, room.teamAllowed && !guest);
+  return names.filter(name => !(guest && name === "brand-kit") && !(room.audience === "external" && name === "site-with-login"));
+}
+
 export function webSkillCommands(names: string[], role?: string) {
   const usage = isOrgAdminRole(role);
   return { names: usage ? ["usage", ...names.filter(name => name !== "usage")] : names, usage };

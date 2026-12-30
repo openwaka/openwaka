@@ -32,7 +32,7 @@ import { Choices } from "./page-parts";
 import type { Room } from "./room";
 import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
 import { SetupMeter, type Setup } from "./setup";
-import { Face, Icon, Mark, TextButton, updateReady, WITHIN } from "./ui";
+import { Face, Icon, Mark, TextButton, updateReady } from "./ui";
 
 /** A window lower than this has no room for a list of its own, so the navigation scrolls with it. */
 const LOW = 720;
@@ -60,8 +60,8 @@ const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
 /** The block behind a row. It stays while the pointer is on a button within the row, which is beside the row and not in it. */
 const ground = (selected: boolean | undefined, held = false) =>
   selected ? "bg-sidebar-accent" : held ? "bg-sidebar-accent/60" : "hover:bg-sidebar-accent/60 group-hover:bg-sidebar-accent/60 active:bg-sidebar-accent";
-/** A button within a row: smaller than the row, with the same room on every side. */
-const INSIDE = `absolute right-1.5 h-6 w-6 rounded-sm ${WITHIN}`;
+/** A button within a row: smaller than the row, with the same room on every side, and with no ground of its own until the pointer is on it. */
+const WITHIN = "absolute right-1.5 h-6 w-6 rounded-sm hover:bg-foreground/10 active:bg-foreground/15 aria-expanded:bg-foreground/10";
 const Glyph = (props: { src: ImageAsset; size?: number; class?: string }) => (
   <Image src={props.src} class={props.class ?? "tint-foreground"} style={{ width: props.size ?? 18, height: props.size ?? 18 }} />
 );
@@ -205,7 +205,7 @@ function JobRow(props: { job: Job; selected: boolean; acts: JobActions; onPress:
           <View class={`absolute inset-y-0 right-0 w-9 ${open() ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`} style={{ pointerEvents: "box-none" }}>
             <DropdownMenu
               align="end" contentClass="min-w-44" onOpenChange={(event) => open.set(event.open)}
-              trigger={<Button variant="ghost" size="xs" iconOnly icon="ellipsis" iconClass="size-4 text-muted-foreground" class={`${INSIDE} top-1`} accessibilityLabel={t("nav.row_menu", { title: props.job.title })} />}
+              trigger={<Button variant="ghost" size="xs" iconOnly icon="ellipsis" iconClass="size-4 text-muted-foreground" class={`${WITHIN} top-1`} accessibilityLabel={t("nav.row_menu", { title: props.job.title })} />}
             >
               <Choices of={choices()} />
             </DropdownMenu>
@@ -236,7 +236,7 @@ function Recent(props: { jobs: Jobs; at: string; acts: JobActions; onJob: (job: 
   /** Beside the first name of the list, whichever that is. */
   const find = () => (
     <Button
-      testID="find" variant="ghost" size="xs" iconOnly icon="search" iconClass="size-3.5 text-muted-foreground" class={`${INSIDE} top-3.5`}
+      testID="find" variant="ghost" size="xs" iconOnly icon="search" iconClass="size-3.5 text-muted-foreground" class={`${WITHIN} top-3.5`}
       accessibilityLabel={t("menu.search")} onPress={props.onSearch} tooltip={<Hint text={t("menu.search")} keys={platform.desktop ? "mod+k" : undefined} />}
     />
   );
@@ -322,7 +322,7 @@ export function Sidebar(props: {
                 <If when={calls()}><View accessibilityElementsHidden class="mr-7 h-1.5 w-1.5 rounded-full bg-link" /></If>
               </NavRow>
               <Button
-                testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-muted-foreground" class={`${INSIDE} top-1.5`}
+                testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-muted-foreground" class={`${WITHIN} top-1.5`}
                 accessibilityLabel={t("chat.new")} onPress={props.onNew} tooltip={<Hint text={t("chat.new")} keys={platform.desktop ? "mod+n" : undefined} />}
               />
             </View>

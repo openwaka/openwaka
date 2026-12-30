@@ -220,7 +220,7 @@ export const FrontButton = (props: { label: string; outline?: boolean; onPress: 
     size="lg"
     variant={props.outline ? "outline" : "default"}
     onPress={() => props.onPress()}
-    class={`px-5 ${FRONT_FOCUS} ${props.outline ? "border-white/40 bg-transparent hover:bg-white/10" : "bg-white hover:bg-white/90"}`}
+    class={`px-5 ${FRONT_FOCUS} ${props.outline ? "border-white/40 bg-transparent hover:bg-white/10 active:bg-white/10" : "bg-white hover:bg-white/90 active:bg-white/90"}`}
     labelClass={props.outline ? "text-white" : "text-[#111111]"}
   >
     {props.label}
@@ -228,7 +228,7 @@ export const FrontButton = (props: { label: string; outline?: boolean; onPress: 
 );
 
 const FrontLink = (props: { label: string; onPress: () => void }) => (
-  <Button variant="ghost" size="sm" onPress={() => props.onPress()} class={`mt-3 hover:bg-white/10 ${FRONT_FOCUS}`} labelClass="text-white">{props.label}</Button>
+  <Button variant="ghost" size="sm" onPress={() => props.onPress()} class={`mt-3 hover:bg-white/10 active:bg-white/10 ${FRONT_FOCUS}`} labelClass="text-white">{props.label}</Button>
 );
 
 /**

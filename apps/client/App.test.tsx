@@ -120,6 +120,8 @@ async function giveJob(app: App, words: string) {
   await app.press("role:button[New job]");
   await app.type("id:new-job", words);
   await app.press("role:button[Give Waka a job]");
+  // The panel covers the conversation until it has slid away.
+  await app.waitFor("text:Morning update", { state: "gone" });
 }
 
 /** Opens the invitations, which a wide window has with the members of the team. */

@@ -128,6 +128,9 @@ function Shell() {
   const home = () => nav.popToRoot();
   /** The page beside the home page. */
   const beside = () => nav.routes().length === 1 ? ASK : nav.routes().at(-1)!;
+  /** Where the member was before they opened the settings, for the way back. */
+  let outside = nav.routes();
+  effect(() => { const routes = nav.routes(); if (!inSettings(routes.at(-1)!)) outside = routes; });
   const deep = () => nav.routes().length > (wide() ? 2 : 1);
   const back = (label = t("home.title")): Back | null => deep() ? { label, onPress: () => nav.pop() } : null;
   const pop = () => deep() ? () => nav.pop() : undefined;
@@ -318,7 +321,7 @@ function Shell() {
                 <Sidebar
                   room={room} jobs={jobs} setup={setup} counts={counts()} at={sideOf(beside())} settings={inSettings(beside())}
                   onOpen={(name) => name === "chat" && beside() === ASK ? room.follow() : go(name === "chat" ? ASK : { name })}
-                  onSettings={settings} onBack={home} onJob={(job) => go({ name: "job", job })} onNew={newChat} onSearch={search} acts={acts} onSetup={() => go({ name: "setup" })}
+                  onSettings={settings} onBack={() => nav.setRoutes([...outside])} onJob={(job) => go({ name: "job", job })} onNew={newChat} onSearch={search} acts={acts} onSetup={() => go({ name: "setup" })}
                 />
               </View>
               <View class="flex-1">

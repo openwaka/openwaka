@@ -240,6 +240,15 @@ test("has the settings in place of the pages until the member goes back", async 
   await app.waitUntil(() => app.openedUrls().at(-1) === `${SERVER}/billing?org=org`);
   await app.press("role:button[Back to Waka]");
   await app.waitFor("id:nav-apps");
+  // It leads to where they were, whichever settings they have looked at.
+  await app.press("id:nav-apps");
+  await app.waitFor("id:chat-apps");
+  await app.keyboard.press("mod+,");
+  await app.press("id:settings-account");
+  await app.waitFor("id:account");
+  await app.press("role:button[Back to Waka]");
+  await app.waitFor("id:chat-apps");
+  expect(selected(app, "id:nav-apps")).toBe(true);
   await app.press("role:button[Your account]");
   await app.press("role:menuitem >> text:Settings");
   await app.waitFor("id:computer");

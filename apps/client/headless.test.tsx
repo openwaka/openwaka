@@ -1202,3 +1202,33 @@ test("offers to restart once a new version is there", async () => {
   await app.press("role:button[Restart to update]");
   expect(done).toEqual(["downloaded", "restarted"]);
 });
+
+test("puts the bar about a new version away for the rest of the day", async () => {
+  const time = new Date(2026, 11, 30, 9, 0);
+  const app = await open("./App.tsx", {
+    ...COMPUTER, clock: { time }, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { "nsh/updater": { checkForUpdate: () => ({ version: "0.2.0", url: "https://waka.test/waka.zip", canInstall: true, shell: false }), downloadUpdate: () => {}, installAndRestart: () => {} } },
+  });
+  await app.waitFor("id:update-bar");
+  await app.press("id:update-bar >> role:button[Close]");
+  await app.waitFor("id:update-bar", { state: "gone" });
+  await app.clock!.fastForward(7 * 3_600_000);
+  await app.wait(100);
+  expect(app.count("id:update-bar")).toBe(0);
+  await app.clock!.fastForward(12 * 3_600_000);
+  await app.waitFor("id:update-bar");
+});
+
+test("says at a setting of the computer why it did not change, until the person changes something else", async () => {
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { "nsh/desktop": { "Application.launchAtLogin": () => false, "Application.setLaunchAtLogin": () => { throw new Error("denied"); } } },
+  });
+  await app.waitFor("id:ask");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:computer");
+  await app.press("text:Open when the computer starts");
+  await app.waitFor("id:set-login >> text:Couldn't change this. Allow Waka in your computer's settings.");
+  await app.press("text:Keep running when the window is closed");
+  await app.waitFor("id:set-login >> text:Couldn't change this. Allow Waka in your computer's settings.", { state: "gone" });
+});

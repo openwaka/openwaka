@@ -1715,6 +1715,39 @@ test("lists the members with their roles, and those who were invited with a remi
   expect(written).toEqual([["U1"], { invitationId: "mail" }]);
 });
 
+test("sends an invitation that ran out again in place of the old one, and says at its row when that fails", async () => {
+  const until = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  let emails = [{ id: "late", email: "dan@green.test", role: "member", status: "pending", expiresAt: until(-1) }, { id: "mail", email: "eve@green.test", role: "member", status: "pending", expiresAt: until(3) }];
+  const written: unknown[] = [];
+  const app = await openMembers({
+    [`GET ${SLACK}/people`]: { body: { people: [], message: "Hi" } satisfies SlackPeople },
+    [INVITES]: () => ({ body: emails }),
+    [`POST ${SERVER}/api/auth/organization/invite-member`]: (request: Request) => {
+      written.push(bodyOf(request));
+      if (written.length === 1) return { status: 500, body: {} };
+      emails = [{ ...emails[0]!, id: "again", expiresAt: until(7) }, ...emails];
+      return { body: { id: "again" } };
+    },
+    [`POST ${SERVER}/api/auth/organization/cancel-invitation`]: (request: Request) => {
+      const { invitationId } = bodyOf(request) as { invitationId: string };
+      written.push(invitationId);
+      emails = emails.filter(({ id }) => id !== invitationId);
+      return { body: {} };
+    },
+  });
+  if (!app) return;
+  await app.press("role:radio[Invites 2]");
+  await app.waitFor("id:invite-row >> text:Expired");
+  expect([app.count("role:button[Send again eve@green.test]"), app.count("role:button[Revoke dan@green.test]")]).toEqual([0, 1]);
+  await app.press("role:button[Send again dan@green.test]");
+  await app.waitFor("id:invite-row >> text:Couldn't send it again. Try once more.");
+  await app.press("role:button[Send again dan@green.test]");
+  await app.waitFor("id:invite-row >> text:Expired", { state: "gone" });
+  const invite = { email: "dan@green.test", role: "member", organizationId: "org", resend: true };
+  expect(written).toEqual([invite, invite, "late"]);
+  expect(app.count("role:radio[Invites 2]")).toBe(1);
+});
+
 test("shows a member who is no admin the team, without the invitations", async () => {
   const app = await openMembers({}, "member");
   if (!app) return;
@@ -1744,6 +1777,7 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
     },
     [`GET ${ORG}/invite-link`]: () => down ? { status: 500, body: {} } : { body: { token } },
     [`POST ${ORG}/invite-link`]: () => { token = "green-1"; return { body: { token } }; },
+    [`DELETE ${ORG}/invite-link`]: () => { token = null; return { body: { token } }; },
   });
   if (!app) return;
   await app.press("role:button[Invite people]");
@@ -1759,8 +1793,10 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.press("role:button[Select all]");
   await app.press("id:invite-dialog >> text:Person 2");
   await app.press("role:button[Invite 2 people]");
-  await app.waitFor("text:Invited 2 people");
+  // Whoever is invited now stands in the list behind the dialog.
+  await app.waitFor("id:invite-dialog", { state: "gone" });
   await app.waitFor("role:radio[Invites 2]");
+  await app.waitFor("id:team >> text:Person 1");
 
   await app.press("role:button[Invite people]");
   await app.press("role:radio[Email]");
@@ -1770,7 +1806,12 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.type("label:Emails", "@green.test");
   await app.press("role:button[Send invitations]");
   await app.waitFor("text:Not invited: eve@green.test. They may be on the team already.");
-  // Only who got no invitation is left to try again.
+  // Only who got no invitation is left to try again, also for whoever closes this to look an address up.
+  expect(app.value("label:Emails")).toBe("eve@green.test");
+  await app.press("role:button[Cancel]");
+  await app.waitFor("id:invite-dialog", { state: "gone" });
+  await app.press("role:button[Invite people]");
+  await app.waitFor("id:invite-dialog");
   expect(app.value("label:Emails")).toBe("eve@green.test");
 
   await app.press("role:radio[Invite link]");
@@ -1781,6 +1822,16 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.press("role:button[Copy link]");
   await app.waitFor("role:button[Copied]");
   expect(app.clipboard()).toBe(`${SERVER}/join/green-1`);
+  // Both ways to end a link that is out already ask first, in the dialog.
+  await app.press("role:button[Turn off link]");
+  await app.waitFor("id:link-ending >> text:Turn off the invite link?");
+  await app.press("id:link-ending >> role:button[Cancel]");
+  await app.waitFor("id:link-ending", { state: "gone" });
+  expect([token, app.count("role:alertdialog")]).toEqual(["green-1", 0]);
+  await app.press("role:button[Turn off link]");
+  await app.press("id:link-ending >> role:button[Turn off link]");
+  await app.waitFor("role:button[Create link]");
+  expect(token).toBe(null);
   const invite = (email: string) => ({ email, role: "member", organizationId: "org" });
   expect(written).toEqual([["U1", "U3"], invite("dan@green.test"), invite("eve@green.test")]);
 });
@@ -1909,6 +1960,7 @@ test("deletes the account with the code from the email, and not with a wrong one
       canDelete: true, blockedOrgs: [], billingBlockedOrgs: [], orgsToDelete: [{ id: "org", name: "Green Foods" }], verificationMode: "email_otp", sessionFresh: false,
     } satisfies AccountDeletion },
     [`POST ${SERVER}/api/me/deletion-code`]: { body: {} },
+    [`GET ${SERVER}/api/auth/get-session`]: { body: { user: { id: "ann", email: "ann@green.test", timeZone: "UTC", locale: "en" } } },
     [`DELETE ${SERVER}/api/me`]: (request: Request) => {
       const body = bodyOf(request);
       asked.push(body);
@@ -1920,6 +1972,8 @@ test("deletes the account with the code from the email, and not with a wrong one
   await app.press(wide(app) ? "role:button[Delete account]" : "text:Delete account");
   await app.waitFor("text:These teams go with it: Green Foods");
   await app.press("role:button[Email me a code]");
+  await app.waitFor("text:Sent to ann@green.test");
+  if (wide(app)) expect(app.count("role:button[Cancel]")).toBe(1);
   await app.type("label:Code from your email", "000000");
   await app.press("role:button[Delete for good]");
   await app.waitFor("text:That code isn't right. Check your email, or send a new one.");

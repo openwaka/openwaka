@@ -10,7 +10,7 @@ import { createPictures } from "./files";
 import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signInMethods, signOut } from "./session";
 import { has, placeName, type Place } from "./sidebar";
 import { PAGES } from "./sign-in";
-import { Blank, Card, Cta, dense, divided, Face, Field, onOpening, Option, Options, Page, Panel, panelHeight, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Cta, dense, divided, Face, Field, onOpening, Option, Options, Page, Panel, panelHeight, ROW, Trouble, Waiting, type Back } from "./ui";
 
 export type AccountPlace = "activity" | "goals" | "tasks" | "tools" | "apps" | "docs" | "skills" | "computer";
 
@@ -86,7 +86,7 @@ export function AccountPage(props: { back: Back | null }) {
   const name = () => me()?.user?.name || t("account.title");
   const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
   const row = (index: number, title: string, about: string | undefined, action: JSX.Element, lead?: JSX.Element) => (
-    <View class={`flex-row items-center gap-4 px-5 py-3.5 ${divided(index)}`}>
+    <View class={`flex-row items-center gap-4 px-5 ${dense() ? `py-2.5 ${ROW}` : "py-3.5"} ${divided(index)}`}>
       {lead}
       <View class="shrink flex-1 gap-0.5">
         <Text class="text-sm font-medium leading-5 text-foreground">{title}</Text>
@@ -97,7 +97,7 @@ export function AccountPage(props: { back: Back | null }) {
   );
   return (
     <Page testID="account" back={props.back} title={t("nav.account")}>
-      <Card class="mt-6">
+      <Card class={dense() ? "" : "mt-6"}>
         {row(0, name(), myTeam() ? t(isAdmin() ? "account.admin" : "account.member", { team: myTeam()!.name }) : undefined,
           <Button variant="outline" size="sm" accessibilityLabel={t("account.on_web")} onPress={() => openLink("/account")}>{t("account.edit")}</Button>, <Face round name={name()} image={face()} size={36} />)}
         {row(1, t("common.sign_out"), t("account.sign_out"), <Button variant="outline" size="sm" onPress={() => void signOut()}>{t("common.sign_out")}</Button>)}
@@ -117,6 +117,8 @@ function DeletePanel(props: { open: boolean; onClose: () => void }) {
   const failed = signal(false);
   const proof = signal("");
   const sent = signal(false);
+  /** Where the code goes, as far as the server says. */
+  const email = signal<string | null>(null);
   const busy = signal(false);
   /** `wait`: too many tries in a short time. */
   const refused = signal<"code" | "wait" | "failed" | null>(null);
@@ -126,6 +128,7 @@ function DeletePanel(props: { open: boolean; onClose: () => void }) {
     const next = await get<AccountDeletion>("/api/me/deletion-preview").catch(() => null);
     if (next) plan.set(next);
     else failed.set(true);
+    if (next?.verificationMode === "email_otp") void get<{ user?: { email?: string } } | null>("/api/auth/get-session").then((session) => email.set(session?.user?.email ?? null)).catch(() => null);
   }
   onOpening(() => props.open, () => void load());
 
@@ -177,18 +180,22 @@ function DeletePanel(props: { open: boolean; onClose: () => void }) {
     <Panel open={props.open} title={t("account.delete")} onClose={props.onClose}>
       <If when={plan()} else={<If when={failed()} else={<Waiting class="px-6 py-4" />}><Blank text={t("common.load_failed")} onRetry={() => void load()} /></If>}>
         {(now) => (
-          <View class="gap-4 px-6 pt-3">
+          <View class={`gap-4 pt-3 ${dense() ? "px-5" : "px-6"}`}>
             <Text class={`text-pretty text-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{blocked() ?? t("account.erases")}</Text>
             <If when={!blocked() && now().orgsToDelete.length}><Text class={`text-pretty font-semibold text-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t("account.erases_teams", { teams: names(now().orgsToDelete) })}</Text></If>
             <If when={!blocked() && (byPassword() || byCode() && sent())}>
-              <Field label={t(byPassword() ? "account.password" : "account.code")} secret={byPassword()} value={proof()} onChange={proof.set} disabled={busy()} />
+              <Field
+                first label={t(byPassword() ? "account.password" : "account.code")} secret={byPassword()} value={proof()} onChange={proof.set} disabled={busy()}
+                note={byCode() ? email() ? t("account.sent_to", { email: email()! }) : t("account.sent") : undefined}
+              />
             </If>
             <Trouble text={refused() && t(refused() === "code" ? byPassword() ? "account.wrong_password" : "account.wrong_code" : refused() === "wait" ? "account.wait" : "connectors.fault_failed")} />
           </View>
         )}
       </If>
       <If when={plan()}>
-        <View class={dense() ? "flex-row-reverse gap-2 px-6 pt-5" : "gap-2 px-4 pt-5"}>
+        {/* On a computer the last one here stands at the left. */}
+        <View class={dense() ? "flex-row-reverse gap-2 px-5 pt-5" : "gap-2 px-4 pt-5"}>
           <If
             when={blocked()}
             else={
@@ -196,12 +203,12 @@ function DeletePanel(props: { open: boolean; onClose: () => void }) {
                 when={byCode() && !sent()}
                 else={
                   <>
-                    <Cta look="danger" label={t("account.delete_now")} disabled={busy() || (byCode() || byPassword()) && !proof().trim()} onPress={() => void remove()} />
+                    <Cta look="danger" label={t("account.delete_now")} busy={busy()} disabled={(byCode() || byPassword()) && !proof().trim()} onPress={() => void remove()} />
                     <If when={byCode()}><Cta look="plain" label={t("account.send_again")} disabled={busy()} onPress={() => void sendCode()} /></If>
                   </>
                 }
               >
-                <Cta label={t("account.send_code")} disabled={busy()} onPress={() => void sendCode()} />
+                <Cta label={t("account.send_code")} busy={busy()} onPress={() => void sendCode()} />
               </If>
             }
           >
@@ -209,6 +216,7 @@ function DeletePanel(props: { open: boolean; onClose: () => void }) {
               <Cta label={t("common.sign_out")} onPress={() => { props.onClose(); void signOut(); }} />
             </If>
           </If>
+          <If when={dense()}><Cta look="quiet" label={t("common.cancel")} onPress={props.onClose} /></If>
         </View>
       </If>
     </Panel>

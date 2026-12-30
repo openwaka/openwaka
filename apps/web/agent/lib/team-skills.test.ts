@@ -49,6 +49,8 @@ test("active connections satisfy a dependency even when another account is expir
   assert.match(connectorGuidance(["gmail"], []), /link to add it/);
   assert.match(connectorGuidance(["gmail"], [{ provider: "gmail", status: "expired" }]), /link to reconnect it/);
   assert.match(connectorGuidance(["gmail"], [{ provider: "gmail", status: "reconnecting" }]), /Finish reconnecting/);
+  assert.match(connectorGuidance(["meta_ads", "google_ads"], []), /integration_search \(source "ads"\)/);
+  assert.match(connectorGuidance(["meta_ads"], [], true), /not available in external Slack channels/);
 });
 
 test("twenty steps reuse the turn index and a large asset without further storage requests", async (t) => {

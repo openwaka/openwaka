@@ -55,7 +55,58 @@ export type SkillShowcaseCard = {
 };
 
 /** Fallback metadata for managed skills that do not yet have a `skills/<name>/solution.md`. */
-const MANAGED_SHOWCASE_FALLBACK: Record<string, ShowcaseTemplate> = {};
+const MANAGED_SHOWCASE_FALLBACK: Record<string, ShowcaseTemplate> = {
+  "client-report": {
+    category: "ads-social",
+    setup: "ready",
+    featured: false,
+    order: 12,
+    title: { en: "Weekly ad review & client reports", zh: "每周广告回顾与客户报告", "pt-BR": "Revisão semanal de anúncios e relatórios", de: "Wöchentlicher Anzeigenrückblick & Kundenberichte" },
+    tagline: {
+      en: "Summarize weekly or monthly ad performance from connected Meta and Google accounts or spreadsheets, with blended ROAS, CPA and week-over-week changes.",
+      zh: "从已连接的 Meta 和 Google 广告账户或表格汇总每周、每月投放表现，核算综合 ROAS、CPA 和环比变化。",
+      "pt-BR": "Resuma o desempenho semanal ou mensal das contas conectadas da Meta e do Google ou de planilhas, com ROAS consolidado, CPA e variação semanal.",
+      de: "Fassen Sie wöchentliche oder monatliche Anzeigenleistung aus verbundenen Meta- und Google-Konten oder Tabellen zusammen, inklusive ROAS, CPA und Vorwochenvergleich.",
+    },
+    deliverable: {
+      en: "Client-ready review, channel table and missing-data checklist",
+      zh: "可交付复盘摘要、分渠道指标表和缺数清单",
+      "pt-BR": "Resumo pronto para o cliente, tabela por canal e lista de pendências",
+      de: "Kundenfähiger Rückblick, Kanaltabelle und Checkliste fehlender Daten",
+    },
+    prompts: {
+      en: ["Review last week’s Meta and Google ad performance and highlight what needs attention.", "Use last month’s layout to draft each client’s weekly report and send an Excel file."],
+      zh: ["回顾上周 Meta 和 Google 广告投得怎么样，指出哪些地方需要重点管。", "沿用上月模板分客户起草本周周报，并导出成 Excel 文件。"],
+      "pt-BR": ["Revise o desempenho dos anúncios da Meta e do Google na semana passada e destaque o que precisa de atenção.", "Use o modelo do mês passado para preparar o relatório semanal de cada cliente e enviar em Excel."],
+      de: ["Prüfe die Meta- und Google-Anzeigen der letzten Woche und zeige, wo Handlungsbedarf besteht.", "Nutze das Format vom Vormonat für den Wochenbericht je Kunde und sende eine Excel-Datei."],
+    },
+  },
+  "ad-creative-brief": {
+    category: "ads-social",
+    setup: "ready",
+    featured: false,
+    order: 13,
+    title: { en: "Next-batch ad creative brief", zh: "下一批广告素材需求单", "pt-BR": "Briefing da próxima leva de criativos", de: "Briefing für neue Werbemittel" },
+    tagline: {
+      en: "Turn recent ad performance into concrete designer briefs — backed by winning formats, hooks, angles and fatigued slots to replace.",
+      zh: "把近期投放数据变成设计师能直接执行的下周素材需求单，写清跑得好的形式、钩子和要替换的疲劳位。",
+      "pt-BR": "Transforme o desempenho recente dos anúncios em briefings claros para designers, com formatos vencedores, ganchos e trocas prioritárias.",
+      de: "Macht aus aktuellen Anzeigendaten konkrete Briefings für Design und Text – gestützt auf starke Formate, Hooks und zu ersetzende Werbemittel.",
+    },
+    deliverable: {
+      en: "Data-backed creative breakdown and designer-ready concept specs",
+      zh: "数据拆解与可直接排产的素材需求规格",
+      "pt-BR": "Análise por formato e ângulo + especificações prontas para produção",
+      de: "Datenbasierte Auswertung und produktionsfertige Konzept-Briefings",
+    },
+    prompts: {
+      en: ["Based on our last 30 days of ad performance, write next week’s creative brief for our designer.", "Group this creative export by format and angle and recommend 4 new ad concepts with hooks and CTAs."],
+      zh: ["根据过去 30 天的广告素材表现，给设计师写一份下周该做的素材需求单。", "按形式和切入角度汇总这张素材表，给出 4 个新素材方向、开头钩子和行动号召。"],
+      "pt-BR": ["Com base no desempenho dos últimos 30 dias, escreva o briefing da próxima semana para nosso designer.", "Agrupe esta tabela de criativos por formato e ângulo e proponha 4 novos conceitos com ganchos e CTAs."],
+      de: ["Schreibe auf Basis der letzten 30 Tage das Kreativ-Briefing für unser Design-Team für nächste Woche.", "Gruppiere diesen Werbemittel-Export nach Format und Winkel und schlage 4 neue Konzepte mit Hooks und CTAs vor."],
+    },
+  },
+};
 
 /** Turn a slug like `weekly-sales-report` into `Weekly sales report` when no curated title exists. */
 export function humanizeSkillName(name: string): string {

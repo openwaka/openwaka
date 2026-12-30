@@ -1,6 +1,7 @@
 import {
   type ConnectionAccount, listSkillFolders, ObjectFileSystem, SKILLS_DIR, SKILL_FILE, validateSkillFile, type BlobStore,
 } from "@waka/db";
+import { preferredPlatform } from "../../lib/integration-platforms";
 import { chatConnectionAccounts } from "./connector-accounts";
 
 export function requiredToolGuidance(tools: string[]): string {
@@ -17,12 +18,19 @@ export function connectorGuidance(
     // Only its owner can reconnect an account a teammate shares, so until then this person needs one of their own.
     const matches = accounts.filter((account) => account.provider === provider && (account.status === "active" || !account.sharedBy));
     if (matches.some(({ status }) => status === "active")) continue;
+    const route = preferredPlatform(provider);
     if (externalOnly) {
-      messages.push(`This skill needs ${provider}, which is not enabled for external Slack channels.`);
+      messages.push(
+        route.source === "ads" || route.source === "social"
+          ? `This skill uses ${provider}, which is not available in external Slack channels.`
+          : `This skill needs ${provider}, which is not enabled for external Slack channels.`,
+      );
       continue;
     }
     if (matches.some(({ status }) => status === "reconnecting")) messages.push("Finish reconnecting " + provider + " in Integrations.");
     else if (matches.length) messages.push(provider + " authorization expired. integration_connect, when available, sends the user a link to reconnect it.");
+    else if (route.source === "ads") messages.push(`This skill can use ${provider}. Check connected ad accounts with integration_search (source "ads") first; if none is connected and no files were provided, state which platform to connect and use integration_connect when available.`);
+    else if (route.source === "social") messages.push(`This skill can use ${provider}. Check connected social accounts with integration_search (source "social") first; if none is connected and no files were provided, state which platform to connect and use integration_connect when available.`);
     else messages.push("This skill needs " + provider + ". integration_connect, when available, sends the user a link to add it.");
   }
   return messages.length ? "\n\n" + messages.join("\n") : "";

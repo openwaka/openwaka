@@ -32,8 +32,9 @@ Waka comes with these built-in skills, all on by default:
 - Social trend radar: find the most-engaged posts about a topic on X, Reddit, YouTube, TikTok, Xiaohongshu or Douyin, or the latest posts from a list of X accounts, grouped into themes with next steps, and repeat it as a daily or weekly digest.
 - Account tracker: watch a list of brand or creator accounts on Instagram, TikTok, YouTube, Xiaohongshu or Douyin, see what each posted, which posts got at least twice that account's usual engagement and how followers changed since the last run, with an Excel tracker, and repeat it as a weekly digest.
 - Chinese social media research: search a topic on Xiaohongshu, WeChat official accounts, Zhihu, Weibo and Bilibili, read the comments under the top posts, and get the themes, the accounts behind them and an Excel workbook, weekly if you like.
-- Demand and pain point radar: find people on Reddit and X asking for, leaving or complaining about a problem or tool, with their pains, wanted features, named alternatives and prices, a verdict on how strong the demand is and an Excel sheet with links, and repeat it as a weekly feed of new threads.
+- Demand and pain point radar: find buyer pains, requests, alternatives and prices on Reddit and X in Excel, once or weekly.
 - Review miner: group feedback from stores, review sites and social media. See counts, priorities and links in Excel, once or on a schedule.
+- [Ad account skills](ad-campaigns.md): weekly or monthly client reports and next-batch creative briefs from connected Meta/Google ad accounts or spreadsheets. Read-only.
 
 ## Availability and prerequisites
 

@@ -60,6 +60,13 @@ export type RoutineChat = ChatReader & {
   recentPosts(kind: RoutineKind): Promise<{ at: Date; text: string; to?: string }[]>;
 };
 
+const teamTasks = (organizationId: string) =>
+  ({ organizationId, visibility: "org", executionMode: "turn", capMicros: { isNull: true }, status: { ne: "cancelled" } }) as const;
+
+export async function hasTeamTasks(organizationId: string) {
+  return !!await db.query.reminder.findFirst({ where: teamTasks(organizationId), columns: { id: true } });
+}
+
 /**
  * The read-only view of a team that a turn nobody addressed to Waka may use: published team Docs, runs of team tasks
  * and the channels its chat reader allows. Personal tasks and files, DMs, private channels, channels with guests or
@@ -154,7 +161,7 @@ export function teamLookup(organizationId: string, chat: ChatReader) {
       inputSchema: z.object({}),
       async execute() {
         const rows = await db.query.reminder.findMany({
-          where: { organizationId, visibility: "org", executionMode: "turn", capMicros: { isNull: true }, status: { ne: "cancelled" } },
+          where: teamTasks(organizationId),
           orderBy: { status: "asc", updatedAt: "desc" }, limit: 40,
           columns: { title: true, instruction: true, status: true, nextRunAt: true, kind: true },
           with: {

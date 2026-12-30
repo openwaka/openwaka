@@ -989,6 +989,7 @@
   "systemRoutines": "Rotinas do sistema",
   "routineNextCheck": "Próxima verificação {time}",
   "routineNeedsChat": "Conecte o Slack ou o Teams para começar",
+  "routineNoChannels": "A Waka ainda não entrou em nenhum canal público do Slack da sua equipe e não vê o que as pessoas escrevem.",
   "routinePausedManual": "Pausada por um administrador",
   "routineNotEnabled": "Um administrador pode ativá-la.",
   "routineOff": "Desativada",

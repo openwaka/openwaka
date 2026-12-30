@@ -43,3 +43,8 @@ export async function joinedSlackChannels(botToken: string, signal?: AbortSignal
   }
   return [...channels.values()].sort((a, b) => Number(b.isExternal) - Number(a.isExternal) || a.name.localeCompare(b.name));
 }
+
+/** The joined channels Waka may read without being asked: public, without guests or people from other companies. */
+export async function openSlackChannels(botToken: string, signal?: AbortSignal) {
+  return (await joinedSlackChannels(botToken, signal, true)).filter(channel => !channel.isPrivate && !channel.isExternal);
+}

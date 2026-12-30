@@ -271,11 +271,11 @@ test("web chat: a member renames, pins, archives and finds their conversations",
 
     // The bar over the open conversation has its title, its menu and a new chat. The sidebar has the list, so the way back from the archive stands there.
     const top = page.locator("main header");
-    await row(VISA).click();
-    await top.getByText(VISA, { exact: true }).waitFor();
+    await row("Visa for Mia").click();
+    await top.getByText("Visa for Mia", { exact: true }).waitFor();
     t.assert.equal(await top.getByRole("button", { name: "Chats" }).count(), 0, "no button for a list that shows");
     await top.getByRole("link", { name: "New chat" }).waitFor();
-    await top.getByRole("button", { name: `Options for ${VISA}` }).click();
+    await top.getByRole("button", { name: "Options for Visa for Mia" }).click();
     t.assert.deepEqual(await choices(), ["Rename", "Pin", "Archive", "Delete"]);
     await t.screenshot(page, "bar", { caption: "The bar over a conversation: its title, its menu and a new chat.", fullPage: false });
     await item("Archive").click();
@@ -283,7 +283,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     t.assert.equal(await note.filter({ hasText: "Archived" }).count(), 0);
     await top.getByText("Chat", { exact: true }).waitFor();
     await undo.click();
-    await top.getByText(VISA, { exact: true }).waitFor();
+    await top.getByText("Visa for Mia", { exact: true }).waitFor();
     await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "it to be back in the list" });
 
     // A phone: the same menu in the drawer and in the bar, and the search from the drawer.

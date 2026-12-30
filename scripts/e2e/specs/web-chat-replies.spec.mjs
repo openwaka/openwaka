@@ -157,8 +157,10 @@ test("web chat replies mark file and Doc links, end with one card each, copy ema
   // Copy below the reply copies the whole reply as it reads: plain words, and HTML for mail and documents.
   const copy = answer.getByRole("button", { name: "复制", exact: true });
   await copy.click();
-  await answer.getByRole("button", { name: "已复制", exact: true }).waitFor();
-  const words = await page.evaluate(() => navigator.clipboard.readText());
+  // The button of the table can still say 已复制, so this waits for the clipboard itself.
+  let words = "";
+  await t.waitFor(async () => (words = await page.evaluate(() => navigator.clipboard.readText())).includes("概要"), { message: "the reply on the clipboard" });
+  await answer.getByRole("button", { name: "已复制", exact: true }).last().waitFor();
   t.assert.doesNotMatch(words, /\*\*|\]\(|\| ---|```|^#/m, "no marks of Markdown");
   t.assert.ok(words.includes("营收增长 12%，主要来自春季系列。"));
   t.assert.ok(words.includes("商品\t订单数\t营收\t环比\n亚麻衬衫\t184"));

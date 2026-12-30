@@ -113,6 +113,38 @@ test("offers the way back to the end only to a person who reads further up, and 
   await app.waitFor("id:latest", { state: "gone" });
 });
 
+test("keeps the fill of Stop and of the way back to the end under the pointer, in the dark too", async () => {
+  for (const [colorScheme, stop, latest] of [["light", ["#111111ff", "#111111d9"], ["#ffffffff", "#f7f7f7ff"]], ["dark", ["#f4f4f4ff", "#f4f4f4d9"], ["#1a1a1aff", "#2a2a2aff"]]] as const) {
+    const long = Array.from({ length: 30 }, (_, index) => say(`m${index}`, "assistant", `Line ${index}`));
+    const app = await openChat(waka(long, () => ({ headers: STREAM, body: "", parts: [{ body: words("Yes"), delay: 20_000 }] })).network, { colorScheme });
+    const fills = async (button: string) => {
+      const rest = app.viewStyle(button)!.backgroundColor;
+      await app.hover(button);
+      return [rest, app.viewStyle(button)!.backgroundColor];
+    };
+    await app.waitFor("text:Line 29");
+    await app.scroll("id:messages", -600);
+    await app.waitFor("id:latest");
+    // The messages run on behind this one, so its fill lets nothing through.
+    expect(await fills("id:latest")).toEqual([...latest]);
+    await send(app, "How are sales?");
+    await app.waitFor("role:button[Stop]");
+    expect(await fills("role:button[Stop]")).toEqual([...stop]);
+  }
+});
+
+test("gives a long answer a second line on a small phone", async () => {
+  const label = "Ja, bitte an alle Kundinnen und Kunden mit offenen Bestellungen senden";
+  const app = await openChat({
+    ...waka([HELLO], () => ({ status: 503 })).network,
+    [`GET ${SERVER}/eve/v1/web/requests`]: { body: { items: [{ key: "k", platform: "telegram", text: "Send this?", options: [{ id: "yes", label }, { id: "no", label: "Nein" }] }] } satisfies WaitingRequests },
+  }, { platform: "ios", width: 320, height: 640 });
+  await app.waitFor(`role:button[${label}]`);
+  const [button, text, short] = [app.layout(`role:button[${label}]`)!, app.layout(`text:${label}`)!, app.layout("role:button[Nein]")!];
+  expect(button.x + button.width).toBeLessThanOrEqual(320);
+  expect([text.x > button.x, text.x + text.width < button.x + button.width, button.height > short.height]).toEqual([true, true, true]);
+});
+
 test("names the day where it changes, and no day in a conversation of today alone", async () => {
   const today = [say("a", "assistant", "Good morning.", ago(0, 0)), say("b", "user", "Morning!", ago(0, 0))];
   const alone = await openChat(waka(today, () => ({ status: 503 })).network);

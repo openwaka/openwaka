@@ -577,7 +577,7 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
                             disabled={submittingAction() !== null}
                             onPress={() => void clickAction(index())}
                             class={`h-auto max-w-full ${dense() ? "min-h-8 py-1" : "min-h-11 rounded-[18px] px-3.5 py-2"}`}
-                            labelClass={`shrink ${dense() ? "" : "text-[15px] font-medium leading-5"}`}
+                            labelClass={`shrink whitespace-normal ${dense() ? "" : "text-[15px] font-medium leading-5"}`}
                           >
                             <If when={!busy()}><Icon name={action().kind === "schedule" ? "clock" : "messageCircle"} size={16} class={action().kind === "schedule" ? "tint-link" : "tint-muted-foreground"} /></If>
                             {action().label}

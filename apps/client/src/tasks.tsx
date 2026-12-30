@@ -328,7 +328,7 @@ function TaskRow(props: { task: ScheduledTask; room: string | null; class: strin
     if (props.starting || running(props.task)) return t("tasks.running");
     return props.task.status === "active" && props.task.nextRunAt ? t("tasks.next", { when: momentText(props.task.nextRunAt) }) : null;
   };
-  const small = () => dense() ? "text-[13px] leading-5 text-muted-foreground" : "text-sm leading-5 text-muted-foreground";
+  const small = () => `shrink leading-5 text-muted-foreground ${dense() ? "text-[13px]" : "text-sm"}`;
   const row = () => (
     <View testID="task" class={`flex-row items-center hover:bg-row-hover ${dense() ? "min-h-[73px] pr-5" : "min-h-[84px] pr-2"} ${props.class}`}>
       <Press accessibilityLabel={props.task.title} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-1 flex-row gap-3.5 self-stretch py-3 active:opacity-70 focus-visible:ring-2 focus-visible:ring-link ${dense() ? "items-center pl-5" : "items-start pl-4"}`}>
@@ -340,7 +340,7 @@ function TaskRow(props: { task: ScheduledTask; room: string | null; class: strin
           <View class="flex-row flex-wrap items-center gap-x-2.5 gap-y-1">
             <State text={state().text} tone={state().tone} />
             <Text class={small()}>{whenText(props.task)}</Text>
-            <View class="flex-row items-center gap-1.5">
+            <View class="shrink flex-row items-center gap-1.5">
               <If when={props.task.channel !== "web"} else={<Icon name="messageCircle" size={14} class="tint-muted-foreground" />}><Logo bare service={props.task.channel} size={14} /></If>
               <Text class={small()}>{whereText(props.task, props.room)}</Text>
             </View>

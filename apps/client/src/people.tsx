@@ -6,11 +6,11 @@ import { Haptics } from "nsh/mobile";
 import type { InviteLink, MemberList, SlackInvitations, SlackPeople, SlackPerson } from "../../../packages/protocol/src/api";
 import slackLogo from "../assets/slack.svg";
 import { MembersPage } from "./members";
-import { roomy } from "./places-ui";
+import { edge, inset, roomy } from "./places-ui";
 import { Logo } from "./services";
 import { api, get, isAdmin, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { Blank, Card, Chip, Cta, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
 
 /** One request writes to at most this many people. */
 const AT_ONCE = 100;
@@ -107,16 +107,16 @@ function PeoplePanel(props: { open: boolean; title: string; people: Person[]; gr
   );
   return (
     <Panel open={props.open} title={props.title} note={props.chosen ? undefined : peopleText(props.people.length)} onClose={props.onClose}>
-      <View class="px-4 pt-4"><SearchField label={t("people.search")} value={query()} onChange={query.set} class="h-12 rounded-[14px]" /></View>
+      <View class={`pt-4 ${edge()}`}><SearchField label={t("people.search")} value={query()} onChange={query.set} class="h-12 rounded-[14px]" /></View>
       <If when={props.chosen}>
         {(chosen) => (
-          <Scroll horizontal scrollbar={false} contentClass="flex-row gap-2 px-4 pt-3" keyboardShouldPersistTaps="handled">
+          <Scroll horizontal scrollbar={false} contentClass={`flex-row gap-2 pt-3 ${edge()}`} keyboardShouldPersistTaps="handled">
             <GroupChip label={t("people.all", { count: ids().length })} ids={ids()} chosen={chosen()} onChange={change} />
             <Each of={groups()} key={(group) => group.id}>{(group) => <GroupChip label={`#${group().name} ${group().ids.length}`} ids={group().ids} chosen={chosen()} onChange={change} />}</Each>
           </Scroll>
         )}
       </If>
-      <Scroll style={{ maxHeight: panelHeight() }} contentClass="px-6 pt-2" keyboardShouldPersistTaps="handled">
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass={`pt-2 ${inset()}`} keyboardShouldPersistTaps="handled">
         <Each of={found()} key={(person) => person.id}>
           {(person) => (
             <If when={props.chosen} else={<View class="min-h-[52px] flex-row items-center">{line(person())}</View>}>
@@ -135,7 +135,7 @@ function PeoplePanel(props: { open: boolean; title: string; people: Person[]; gr
           )}
         </Each>
       </Scroll>
-      <If when={props.chosen}>{(chosen) => <View class="px-4 pt-3"><Cta label={chosen().length ? t("people.done", { people: peopleText(chosen().length) }) : t("common.done")} onPress={props.onClose} /></View>}</If>
+      <If when={props.chosen}>{(chosen) => <View class={`pt-3 ${edge()}`}><Cta label={chosen().length ? t("people.done", { people: peopleText(chosen().length) }) : t("common.done")} onPress={props.onClose} /></View>}</If>
     </Panel>
   );
 }
@@ -250,7 +250,7 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
               <Button onPress={choose} class="min-h-[66px] flex-row items-center gap-3.5 px-4 py-2.5 active:bg-muted hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link">
                 <View accessibilityElementsHidden class="flex-row">
                   <Each of={shown().slice(0, 3)} key={(person) => person.id}>
-                    {(person, index) => <View class="rounded-[11px] border-2 border-card" style={{ marginLeft: index() ? -8 : 0 }}><Face name={person().name} image={person().image} size={32} /></View>}
+                    {(person, index) => <View class={`border-2 border-card ${dense() ? "rounded-full" : "rounded-[11px]"}`} style={{ marginLeft: index() ? -8 : 0 }}><Face name={person().name} image={person().image} size={32} /></View>}
                   </Each>
                 </View>
                 <View class="shrink flex-1">

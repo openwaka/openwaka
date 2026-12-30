@@ -12,10 +12,10 @@ import teamsLogo from "../assets/teams.svg";
 import telegramLogo from "../assets/telegram.svg";
 import whatsappLogo from "../assets/whatsapp.svg";
 import { confirm } from "./confirm";
-import { dayText, FormPanel, named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
+import { dayText, edge, FormPanel, inset, named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
 import { api, get, myTeam, openLink, serverUrl, teamPath as path } from "./session";
 import { createSlackVisit, setAskedAdmin } from "./slack";
-import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, Page, Panel, panelHeight, tickBox, Trouble, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, Page, Panel, panelHeight, tickBox, Tile, Trouble, type Back } from "./ui";
 
 type Body = Record<string, unknown>;
 type LinkStatus = { available: boolean; linked: boolean; openUrl: string | null; pendingUntil: string | null; handle?: string | null; regions?: boolean; blocked?: boolean };
@@ -236,7 +236,7 @@ function AppRow(props: { lead: JSX.Element; name: string; status: Status; note?:
   return (
     <View testID={props.testID} class={`${roomy() ? "px-5 py-3.5" : "p-4"} ${divided(props.first ? 0 : 1)}`}>
       <View class="flex-row items-center gap-3.5">
-        <View accessibilityElementsHidden class="h-10 w-10 items-center justify-center rounded-[10px] border border-border bg-white">{props.lead}</View>
+        <Tile size={40}>{props.lead}</Tile>
         <View class="min-w-0 shrink flex-1">
           <Text class={`text-foreground ${named()}`}>{props.name}</Text>
           <View class="flex-row flex-wrap items-center gap-x-1.5">
@@ -398,7 +398,7 @@ function Channels(props: { apps: ChatAppsState }) {
   return (
     <Panel open={channels() !== null} title={t("apps.channels")} onClose={() => channels.set(null)}>
       <View testID="channels">
-        <Scroll style={{ maxHeight: panelHeight() }} contentClass="px-6 pt-2">
+        <Scroll style={{ maxHeight: panelHeight() }} contentClass={`pt-2 ${inset()}`}>
           <If when={!list().length}><Blank text={t("apps.channels_empty")} /></If>
           <Each of={list()} key={(channel) => channel.id}>
             {(channel, index) => (
@@ -421,8 +421,8 @@ function Channels(props: { apps: ChatAppsState }) {
           <Text class={`select-text py-4 text-muted-foreground ${small()}`}>{t("apps.channels_private")}</Text>
         </Scroll>
         <If when={list().some((channel) => !channel.isMember)}>
-          <View class="gap-2 px-4 pt-3">
-            <Trouble class="px-2" text={problem()?.fault === "join" && t("apps.channels_failed")} />
+          <View class={`gap-2 pt-3 ${edge()}`}>
+            <Trouble class={dense() ? "" : "px-2"} text={problem()?.fault === "join" && t("apps.channels_failed")} />
             <Cta label={joining().length ? t("apps.join", { count: joining().length }) : t("apps.join_none")} disabled={busy() || !joining().length} onPress={() => void joinChannels()} />
           </View>
         </If>
@@ -448,7 +448,7 @@ export function ChatAppsPage(props: { back: Back | null; apps: ChatAppsState }) 
   cleanup(() => apps.channels.set(null));
   const managing = signal(false);
   return (
-    <Page testID="chat-apps" back={props.back} title={t("apps.title")}>
+    <Page narrow="table" testID="chat-apps" back={props.back} title={t("apps.title")}>
       <If when={apps.loaded()} else={<WaitingRows rows={3} class="mt-7" />}>
         <If when={slack() || teams()}>
           <Section title={t("apps.team")} note={t("apps.team_about", { team: myTeam()?.name ?? "" })}>

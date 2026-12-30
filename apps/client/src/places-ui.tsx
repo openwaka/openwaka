@@ -18,6 +18,10 @@ export const small = () => dense() ? "text-[13px] leading-[18px]" : "text-sm lea
 /** The name in a row. */
 export const named = () => dense() ? "text-sm font-medium" : "text-base font-semibold leading-[22px]";
 
+/** The sides of a panel, for its words, and for its fields and buttons, which a phone lets reach further out. */
+export const inset = () => dense() ? "px-5" : "px-6";
+export const edge = () => dense() ? "px-5" : "px-4";
+
 /** A part of a page under a title of its own, with one line about it. */
 export const Section = (props: { title: string; note?: string; testID?: string; children: JSX.Element }) => (
   <View testID={props.testID}>
@@ -96,11 +100,11 @@ export function Choices<T extends string>(props: { label: string; options: { val
 }
 
 /** A panel with something to fill in or to choose. `foot` holds its buttons, the main one last: at the right on a computer, and on a phone above the others. */
-export const FormPanel = (props: { open: boolean; title: string; note?: string; size?: "wide"; testID?: string; foot?: JSX.Element; onClose: () => void; children: JSX.Element }) => (
+export const FormPanel = (props: { open: boolean; title: string; note?: string; size?: number; testID?: string; foot?: JSX.Element; onClose: () => void; children: JSX.Element }) => (
   <Panel open={props.open} title={props.title} note={props.note} size={props.size} onClose={props.onClose}>
     <View testID={props.testID}>
-      <Scroll style={{ maxHeight: panelHeight() }} contentClass={`gap-4 pb-1 pt-4 ${dense() ? "px-6" : "px-5"}`} keyboardShouldPersistTaps="handled">{props.children}</Scroll>
-      <If when={props.foot}><View class={dense() ? "flex-row items-center justify-end gap-2 px-6 pb-2 pt-4" : "flex-col-reverse gap-2 px-4 pt-4"}>{props.foot}</View></If>
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass="gap-4 px-5 pb-1 pt-4" keyboardShouldPersistTaps="handled">{props.children}</Scroll>
+      <If when={props.foot}><View class={dense() ? "flex-row items-center justify-end gap-2 px-5 pb-1 pt-4" : "flex-col-reverse gap-2 px-4 pt-4"}>{props.foot}</View></If>
     </View>
   </Panel>
 );

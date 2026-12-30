@@ -5,7 +5,7 @@ import { Haptics } from "nsh/mobile";
 import type { ConnectorAccount, ConnectorCatalog, ConnectorDetail, ConnectorField, ConnectorMethod, ConnectorService, ConnectorSignIn } from "../../../packages/protocol/src/api";
 import { AskPanel, createAsked } from "./ask-colleague";
 import { confirm } from "./confirm";
-import { Choices, named, small, Views } from "./places-ui";
+import { Choices, edge, inset, named, small, Views } from "./places-ui";
 import { ServiceTile } from "./services";
 import { api, get, myTeam, openLink, teamPath } from "./session";
 import { Blank, Chip, Cta, dense, divided, Field, Panel, panelHeight, Trouble, Waiting as Loading } from "./ui";
@@ -300,11 +300,12 @@ export function ServicePanel(props: { state: ConnectorsState; onAsk?: () => void
     <>
       <Panel
         open={state.open() !== null && !state.paged()}
+        size={448}
         title={state.open()?.displayName ?? ""}
         onBack={state.form() && state.detail()?.accounts.length ? state.clear : undefined}
         onClose={() => state.show(null)}
       >
-        <Scroll style={{ maxHeight: panelHeight() }} contentClass="px-6 pb-2" keyboardShouldPersistTaps="handled">
+        <Scroll style={{ maxHeight: panelHeight() }} contentClass={`pb-2 ${inset()}`} keyboardShouldPersistTaps="handled">
           <If when={state.open()}>
             {(service) => (
               <View class="flex-row items-center gap-3.5 pb-1 pt-3">
@@ -328,9 +329,9 @@ export function ServicePanel(props: { state: ConnectorsState; onAsk?: () => void
             )}
           </If>
         </Scroll>
-        <View class="gap-2 px-4 pt-3">
-          <Trouble class="px-2" text={state.fault() && t(`connectors.fault_${state.fault()!}`)} />
-          <If when={state.asked() && state.waiting()}><Text accessibilityLiveRegion="polite" class={`px-2 text-muted-foreground ${small()}`}>{t("apps.in_browser")}</Text></If>
+        <View class={`gap-2 pt-3 ${edge()}`}>
+          <Trouble class={dense() ? "" : "px-2"} text={state.fault() && t(`connectors.fault_${state.fault()!}`)} />
+          <If when={state.asked() && state.waiting()}><Text accessibilityLiveRegion="polite" class={`text-muted-foreground ${dense() ? "" : "px-2"} ${small()}`}>{t("apps.in_browser")}</Text></If>
           <If when={state.detail() && state.methods().length}>
             <Cta
               look={state.asked() && !state.waiting() ? "solid" : "pale"}

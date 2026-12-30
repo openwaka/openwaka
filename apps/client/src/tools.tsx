@@ -10,7 +10,7 @@ import { confirm } from "./confirm";
 import { inUse, type ConnectorsState } from "./connectors";
 import type { Jobs, OpenJob } from "./jobs";
 import { NotListed, type MayAdd } from "./not-listed";
-import { FormPanel, named, Nothing, roomy, small, Views } from "./places-ui";
+import { edge, FormPanel, inset, named, Nothing, roomy, small, Views } from "./places-ui";
 import { ServicePage } from "./service-page";
 import { Logo, ServiceTile } from "./services";
 import { api, get, teamPath } from "./session";
@@ -229,12 +229,12 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
       </If>
       <NotListed open={keying()} only="key" may={{ sites: null, keys: list()?.canAdd ?? false, mcp: false }} onChat={props.onAsk} onSaved={() => void load()} onClose={() => keying.set(false)} />
       <Panel open={adding()} title={t("tools.mcp_add")} onClose={() => adding.set(false)}>
-        <View class="gap-4 px-6 pt-4">
+        <View class={`gap-4 pt-4 ${inset()}`}>
           <Field label={t("tools.name")} value={name()} onChange={name.set} disabled={busy()} />
           <Field label={t("tools.address")} placeholder="https://mcp.example.com" value={address()} onChange={address.set} disabled={busy()} onSubmit={() => void save()} />
           <Trouble text={refused() && t("tools.mcp_refused")} />
         </View>
-        <View class="px-4 pt-4"><Cta label={t("apps.connect")} disabled={busy() || !ready()} onPress={() => void save()} /></View>
+        <View class={`pt-4 ${edge()}`}><Cta label={t("apps.connect")} disabled={busy() || !ready()} onPress={() => void save()} /></View>
       </Panel>
     </Scroll>
   );

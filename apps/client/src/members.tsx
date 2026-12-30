@@ -145,7 +145,7 @@ export function MembersPage(props: { back?: Back | null; people: People; invitin
 
   const until = ({ expiresAt }: EmailInvite) => new Date(expiresAt).getTime() > Date.now() ? t("people.expires", { date: dateText(expiresAt) }) : t("people.expired");
   return (
-    <Page testID="team" back={props.back} title={t("people.members")} actions={<If when={isAdmin()}><Button onPress={() => inviting.set(true)}>{t("people.invite_people")}</Button></If>}>
+    <Page narrow="table" testID="team" back={props.back} title={t("people.members")} actions={<If when={isAdmin()}><Button onPress={() => inviting.set(true)}>{t("people.invite_people")}</Button></If>}>
       <View class="flex-row flex-wrap items-center justify-between gap-3 pb-4 pt-7">
         <If when={isAdmin()} else={<View />}>
           <Views
@@ -305,7 +305,7 @@ export function InviteDialog(props: { open: boolean; people: People; onClose: ()
     );
   };
   return (
-    <FormPanel open={props.open} testID="invite-dialog" title={t("people.invite_people")} onClose={props.onClose} foot={foot()}>
+    <FormPanel open={props.open} testID="invite-dialog" size={480} title={t("people.invite_people")} onClose={props.onClose} foot={foot()}>
       <Views<Way>
         label={t("people.how")}
         options={[...(people.slack() ? [{ value: "slack" as const, label: t("people.from_slack") }] : []), { value: "email", label: t("signin.email") }, { value: "link", label: t("people.link") }]}

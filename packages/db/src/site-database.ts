@@ -202,5 +202,8 @@ export function siteDatabase(uri: string) {
       return { count, rows: change ? [] : result.rows.map(siteDataRow) };
     }, true);
   }
-  return { connection, migrate, sync, data };
+  async function isMember(email: string) {
+    return run(async client => (await client.query("SELECT 1 FROM waka_private.lookup_member($1)", [email])).rowCount === 1, true);
+  }
+  return { connection, migrate, sync, data, isMember };
 }

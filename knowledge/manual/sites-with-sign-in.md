@@ -13,23 +13,23 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Waka can build a site with sign-in and data entry, such as a client portal, office request form or supplier order list. Waka builds and publishes the site and replies with a link. What people enter is stored, and it stays when you change the site later.
+Ask Waka for a client portal, request form or order list. Waka publishes the site and sends a link in chat. Entries stay when you change the site.
 
-Find the **Site** on the Docs page. It has its own address. Sign-in uses the site’s language if known and supported, then the browser’s, then English.
+Find it under **Site** in Docs. Each site has its own address, such as a subdomain of openwaka.ai. Older links still work. Sign-in uses the site’s language if known and supported, then the browser’s, then English.
 
 For a read-only view of a connected account, ask for a [site with live data](sites.md).
 
 ## Availability and prerequisites
 
-- Sites with sign-in are available automatically for eligible teams (all teams or paid Team plans, depending on the deployment). If Waka says it cannot build one, check your plan in [Billing](credits-and-billing.md) or ask the person who runs your installation. Hosting and the site database are included without extra credit charges beyond the chat turns that build or update the site; operators may set a per-team site limit.
+- Availability depends on your installation and plan. Check [Billing](credits-and-billing.md) or ask your operator about team limits. You pay credits for chat turns. Hosting and storage are included.
 - Ask in a direct chat with Waka or in a room only your team can read. Rooms with guests or other companies and automations cannot create or change these sites.
 - The person who created the site and team admins can change, restore, share or delete it, and manage its clients and data in chat.
 
 ## How to use it
 
-**Ask for a site.** “Build a site where clients see their projects, approve each delivery and leave comments. Studio A is ana@studio-a.example.” Say who will use it and what they should see and enter. Waka shows a card with the title, the clients and the chat that gets messages. Nothing is published until you approve.
+**Ask for a site.** “Build a portal where clients approve deliveries and leave comments. Studio A is ana@studio-a.example.” Check the title, clients and chat for messages on the card before approving publication.
 
-**Sign in.** Open the address, enter your email and type the code you receive. There is no password. Teammates use the email of their Waka account. Clients use the email you gave Waka and need no Waka account.
+**Sign in.** Enter your email and the code you receive. Sign in separately on each site or address. When Waka sends the code, the subject names the site. Teammates use their Waka email. Clients use their invited email and need no Waka account.
 
 **Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can belong to one account.
 

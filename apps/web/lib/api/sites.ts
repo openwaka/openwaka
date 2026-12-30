@@ -49,7 +49,7 @@ export async function syncSite(doc: Doc, tx: Database, excludeUser?: string) {
   if (previewUri) await siteDatabase(previewUri).sync(await managerReaders(doc, tx, excludeUser), [], [], undefined, { clearClients: true });
 }
 
-async function sites(tx: Database, organizationId?: string) {
+export async function sites(tx: Database, organizationId?: string) {
   // A first publication can go live and then fail to save its version. Its Doc has none, but people may already sign in.
   return tx.query.doc.findMany({ where: { ...(organizationId && { organizationId }), OR: [{ versions: { sourceFormat: "app" } }, { NOT: { versions: true } }] },
     with: { versions: { limit: 1, columns: { id: true } } }, orderBy: { id: "asc" } });

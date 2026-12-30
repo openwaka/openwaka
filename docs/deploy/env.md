@@ -85,9 +85,20 @@ Set these server-only variables on the web and agent runtimes. [Site tools and t
 | `WAKA_SITES_NEON_API_KEY` | Manage Site database projects, Neon Auth and owner connections. |
 | `WAKA_SITES_NEON_ORG_ID` | Neon organization that owns those databases. |
 | `WAKA_SITES_ORGS` | Comma-separated Waka team IDs, `paid` (all paid teams when `WAKA_BILLING=1`, or all teams when billing is off; combinable with explicit team IDs such as `paid,org_123`), or `*` for all teams that can create and update Sites. Empty turns this off. Existing Sites stay online. |
+| `WAKA_SITES_DOMAIN` | Optional bare DNS suffix for live Sites, for example `openwaka.ai`. Set on web and agent together after backfill. Empty keeps the full Vercel address. Public Docs and previews are independent. |
 | `WAKA_SITES_MAX_PER_ORG` | Optional positive integer cap on active Sites with sign-in per team. Unset or blank leaves the count unlimited (subject to provider project quotas). Deleting an existing Site frees a slot. |
 
 [Hosting](../../apps/web/lib/api/site-hosting.ts) uses Vercel `iad1` and Neon `aws-us-east-1`. The preflight for a new database warns at 80 projects across the Neon organization and refuses creation at 90. Existing projects can still be updated. Keep the four provider settings available while a team has Sites so that [access changes and deletion](../architecture.md#sites-with-sign-in) can reach the providers. The webhook uses the existing public origin and channel secret settings above.
+
+#### Moving live Sites to a shared domain
+
+1. Deploy the web receiver and agent with the suffix unset. Keep the app on a separate cookie domain. Set the public HTTPS app origin and [email settings](#auth-and-email) on both runtimes for Waka delivery. Without a Resend key, new Sites keep Neon delivery. With a key, verify the sending domain first. Neon has one webhook per branch. A different active subscription blocks setup.
+2. In the **Sites** Vercel team, verify `*.<domain>` once, including the ownership challenge if the apex belongs to another team. Configure wildcard routing and TLS per [Vercel's domain guide](https://vercel.com/docs/platforms/multi-tenant-platforms/configuring-domains). Keep explicit apex and other DNS records intact. The app never writes DNS.
+3. Republish existing Sites with the current [protected starter](../../site-starter) for [host-only login cookies](../security.md#sites-with-sign-in). A domain binding alone cannot update running code. Pause publication for the cutover and drain in-flight builds.
+4. From a trusted maintenance runner with the target database, hosting, app origin and email settings, run `WAKA_SITES_DOMAIN=openwaka.ai pnpm --filter @waka/web exec tsx scripts/site-addresses.ts backfill` (substitute your suffix). This sets the suffix only for the command. It locks one Site at a time, ensures both production aliases and trusted origins, checks both sign-in pages, and configures email if available. It also checks unversioned Sites with a database. Failures identify the Site and cause a nonzero exit. Resolve busy, incomplete or conflicting projects and rerun until all pass.
+5. Check both links, email delivery and independent sign-in and sign-out on two Sites. Set the suffix on web and agent together, then resume publication. A new address requires a fresh login.
+
+**Rollback.** Unset the suffix on both runtimes to return legacy links. Leave aliases and trusted origins in place for shared links. Before removing email settings or rolling back the receiver, pause publication and run `pnpm --filter @waka/web exec tsx scripts/site-addresses.ts disable-mail` with the same app origin and provider credentials. Verify success before removing the receiver. This restores Neon delivery. Publishing with a configured sender enables Waka delivery again.
 
 ### Custom domains for public Docs
 

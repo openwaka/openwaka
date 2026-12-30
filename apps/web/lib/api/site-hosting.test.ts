@@ -1,3 +1,4 @@
+import { sitePreviewUrl, siteUrl } from "@waka/db";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { siteHosting, siteSettings, sitesEnabled, sitesEnabledForOrg, sitesMaxPerOrg } from "./site-hosting";
@@ -310,4 +311,85 @@ test("setAuthAppName patches Neon Auth config for production and preview without
     { path: "/api/v2/projects/pid/branches/prev-b/auth/config", body: { name: "Client Portal" } },
     { path: "/api/v2/projects/pid/branches/main-b/auth/config", body: { name: "A".repeat(256) } },
   ]);
+});
+
+const uuid = "00000000-1234-4321-8888-123456789abc";
+const oldOrigin = `https://waka-site-${uuid}.vercel.app`;
+
+test("Site URLs encode every UUID bit, preserve old aliases and leave previews on Vercel", () => {
+  assert.equal(siteUrl(uuid, ""), oldOrigin);
+  assert.equal(sitePreviewUrl(uuid), `https://waka-prev-${uuid}.vercel.app`);
+  const url = siteUrl(uuid, "OpenWaka.AI.");
+  assert.match(url, /^https:\/\/[a-z0-9]{25}\.openwaka\.ai$/);
+  assert.equal(url, siteUrl(uuid, "openwaka.ai"));
+  assert.notEqual(url, siteUrl(uuid.slice(0, -1) + "d", "openwaka.ai"));
+  assert.throws(() => siteUrl("admin", "openwaka.ai"));
+  for (const bad of ["https://example.org", "*.example.org", "vercel.app", "localhost", "127.0.0.1"])
+    assert.throws(() => siteUrl(uuid, bad));
+});
+
+test("backfill verifies both aliases, trusts both origins and installs mail once without deploying", async () => {
+  const env = { WAKA_SITES_DOMAIN: "sites.example.org", BETTER_AUTH_URL: "https://app.example.org",
+    RESEND_API_KEY: "fake", RESEND_EMAIL_DOMAIN: "example.org" };
+  const live = { ...project, name: "waka-site-" + uuid, targets: { production: { id: "existing" } } };
+  const url = siteUrl(uuid, env.WAKA_SITES_DOMAIN);
+  const alias = { name: new URL(url).hostname, projectId: live.id, verified: false };
+  const domains: string[] = [], checks: string[] = [];
+  let added = false, verifies = 0, ready = false, writes = 0, keys = 0;
+  let webhook = { enabled: false };
+  const request: typeof fetch = async (input, init) => {
+    const { hostname, pathname: path, origin } = new URL(String(input));
+    if (path === "/sign-in") { checks.push(origin); return new Response(null); }
+    if (hostname === "api.vercel.com") {
+      if (path.endsWith("/domains/" + new URL(oldOrigin).hostname))
+        return reply({ ...alias, name: new URL(oldOrigin).hostname, verified: true });
+      if (path.endsWith("/domains/" + alias.name)) return added ? reply(alias) : new Response(null, { status: 404 });
+      if (path.endsWith("/domains")) {
+        assert.deepEqual(JSON.parse(String(init?.body)), { name: alias.name });
+        added = true;
+        return new Response(null, { status: 409 });
+      }
+      if (path === "/v9/projects/pid/domains/" + alias.name + "/verify") {
+        assert.equal(init?.method, "POST");
+        verifies++;
+        alias.verified = ready;
+        return reply(alias);
+      }
+      assert.equal(init?.method, "GET");
+      assert.ok(path.endsWith(live.name));
+      return reply(live);
+    }
+    if (path.endsWith("/projects")) return reply({ projects: [live] });
+    if (path.endsWith("/pid")) return reply({ project: live });
+    if (path.endsWith("/branches")) return reply({ branches: [{ id: "main-b", default: true }] });
+    if (path.endsWith("/auth/domains")) {
+      if (init?.method === "POST") domains.push(JSON.parse(String(init.body)).domain);
+      return reply({ domains: domains.map(domain => ({ domain })) });
+    }
+    if (path.endsWith("/auth")) return reply({ auth_provider: "better_auth", base_url: "https://ep-test.example/auth" });
+    if (path === "/auth/.well-known/jwks.json") { keys++; return reply({ keys: [] }); }
+    assert.ok(path.endsWith("/branches/main-b/auth/webhooks"), path);
+    if (init?.method === "PUT") {
+      assert.equal(keys, 1);
+      webhook = JSON.parse(String(init.body));
+      writes++;
+    }
+    return reply(webhook);
+  };
+  const host = siteHosting(settings, request, env);
+  await assert.rejects(host.backfill(uuid), /wildcard DNS/);
+  assert.deepEqual(domains, []);
+  ready = true;
+  await siteHosting(settings, request, { WAKA_SITES_DOMAIN: env.WAKA_SITES_DOMAIN }).backfill(uuid);
+  assert.equal(writes, 0);
+  await host.backfill(uuid);
+  await host.backfill(uuid);
+  assert.equal(verifies, 2);
+  assert.deepEqual(domains, [oldOrigin, url]);
+  assert.deepEqual(checks, [oldOrigin, url, oldOrigin, url, oldOrigin, url]);
+  assert.equal(writes, 1);
+  assert.deepEqual(webhook, { enabled: true, webhook_url: env.BETTER_AUTH_URL + "/api/sites/" + uuid + "/otp",
+    enabled_events: ["send.otp"], timeout_seconds: 10 });
+  await host.mail(uuid, false);
+  assert.deepEqual(webhook, { enabled: false });
 });

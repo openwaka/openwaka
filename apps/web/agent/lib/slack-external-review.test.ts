@@ -26,6 +26,8 @@ import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
 import { closedChatTurn } from "./slack-channel-manage";
 import { readSlackRoom } from "./slack-channel-meta";
+import { slackSessionAddress } from "./slack-auth";
+import { slackButtonIds } from "./slack-button-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { cleanSlackProgress, progressEcho } from "./slack-progress";
 import { readWakaSlackPost, SLACK_PROGRESS_PREFIX } from "./slack-thread-cache";
@@ -148,7 +150,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
   context.set(SessionKey, { sessionId: session.id, ...session });
   const view = emptySessionView();
   const ctx = {
-    session, view, state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId, triggeringUserId: "USENDER" },
+    session, view, continuation: { token: slackSessionAddress(`${channelId}:${threadTs}`, { id: "connection" }, session.auth.current.attributes) }, state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId, triggeringUserId: "USENDER" },
     slack: { ...metadata, request: async () => ({ ok: true }) },
     thread: {
       async post(input: unknown) { posts.push(input); return { id: "message" }; },
@@ -1013,7 +1015,9 @@ for (const native of [false, true]) {
     assert.equal(card.destination, "direct-message");
     assert.equal(card.channelId, "DDM");
     assert.equal(card.ts, "2.0");
-    assert.ok(JSON.stringify(calls.at(-1)).includes("eve_input:route:CROOM:123.456:tool-approval:confirmation:button:0"));
+    const [approve] = slackButtonIds("CROOM:123.456", "confirmation", f.ctx.continuation.token);
+    assert.ok(approve.startsWith("eve_input:tok:CROOM:123.456:"));
+    assert.ok(JSON.stringify(calls.at(-1)).includes(approve), "a press in the DM names the thread and its session");
     await f.emit("interaction.settled", { interactionId: approval.interactionId, outcome: "accepted" });
     assert.deepEqual(calls.slice(4).map(([op, body]) => [op, body.channel, body.ts]), [["chat.update", "DDM", "2.0"]]);
     assert.deepEqual(f.ctx.state.interactionCards, []);

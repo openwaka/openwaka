@@ -27,6 +27,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 7. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
 8. No computador, uma notificação diz o que a Waka descobriu ou quer saber, por exemplo: “A manta cinza acaba em 3 dias. Peço à Mia para repor?” Quem vê a sua tela também consegue ler. Se você sair da conta, elas param até você entrar de novo. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
 9. No iPhone, o app pergunta uma vez se a Waka pode enviar notificações, quando você tem a primeira tarefa. Depois, chega uma notificação do que você ainda não leu no app nem no chat na web, e quando um resultado não chegou a outro app de mensagens. Toque nela para abrir a tarefa. Para mudar de ideia, abra **Notificações** nos ajustes do iPhone.
+10. Para excluir a sua conta, toque na sua foto na página inicial e depois em **Excluir conta**. A Waka mostra quais equipes são excluídas junto e envia um código por e-mail para você confirmar. Tudo o que é apagado e o que fica está na página **Excluir conta** de openwaka.com. A política de privacidade e os termos ficam no fim do mesmo painel.
 
 ## Limites
 

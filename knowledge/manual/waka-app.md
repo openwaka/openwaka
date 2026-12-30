@@ -34,6 +34,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 7. To go on with a chat from another app, say “Continue the quote from Telegram” here or in web chat. Waka reads that chat and answers where you asked.
 8. On a computer, a notification tells you what Waka found or asks, such as “The grey throw runs out in 3 days. Ask Mia to reorder it?” People who see your screen can read it too. If you are signed out, they stop until you sign in again. Under **This computer** in your account you turn them on or off, and choose whether Waka opens when the computer starts.
 9. On an iPhone, the app asks once whether Waka may notify you, when you have your first job. A notification then comes for what you have not read in the app or in web chat, and when a result could not reach another chat app. Press it to open the job. You can change your answer in the iPhone’s settings, under **Notifications**.
+10. To delete your account, press your picture on the home page, then **Delete account**. Waka shows which teams go with it and emails you a code to confirm. Everything it erases and keeps is on the **Delete account** page of openwaka.com. The privacy policy and the terms are at the bottom of the same panel.
 
 ## Limits and boundaries
 

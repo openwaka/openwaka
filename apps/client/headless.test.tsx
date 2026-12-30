@@ -964,6 +964,58 @@ test("says that there is no internet before anything is read, and goes on when i
   await app.waitFor("text:Compare 2 competitors", { timeout: 2000 });
 });
 
+test("links the server's terms and privacy policy under the account, the ones it has, and none without a network", async () => {
+  const terms = "https://waka.test/terms", privacy = "https://waka.test/privacy";
+  for (const platform of ["ios", "android", "macos", "windows"] as const) {
+    for (const legal of [{ terms, privacy }, { terms: null, privacy }, { terms, privacy: null }, { terms: null, privacy: null }]) {
+      const network = {
+        [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+        [METHODS]: { body: { methods: ["email"], legal } satisfies SignInMethods },
+      };
+      const app = await open("./App.tsx", {
+        platform, storage: { token: TOKEN },
+        // The app on Android calls localhost 127.0.0.1.
+        network: { ...network, ...Object.fromEntries(Object.entries(network).map(([url, answer]) => [url.replace("localhost", "127.0.0.1"), answer])) },
+      });
+      await app.press("role:button[Your account]");
+      await app.waitFor("text:Delete account");
+      const last = app.layout("role:button[Delete account]") ?? app.layout("text:Delete account")!;
+      for (const [name, url] of [["Terms of Service", legal.terms], ["Privacy Policy", legal.privacy]] as const) {
+        if (!url) { expect(app.count(`text:${name}`)).toBe(0); continue; }
+        await app.waitFor(`text:${name}`);
+        const link = app.layout(`text:${name}`)!;
+        expect(link.y >= last.y + last.height).toBe(true);
+        expect(link.height >= 44).toBe(true);
+        await app.press(`text:${name}`);
+        expect(app.openedUrls().at(-1)).toBe(url);
+      }
+      expect(app.openedUrls().length).toBe([legal.terms, legal.privacy].filter(Boolean).length);
+    }
+  }
+});
+
+test("opens the account without a network, and shows the links the next time once it is back", async () => {
+  let down = true;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [METHODS]: () => down ? { error: "offline" } : offers("email")[METHODS]!,
+    },
+  });
+  await app.press("role:button[Your account]");
+  await app.waitFor("text:Delete account");
+  expect(app.count("text:Privacy Policy")).toBe(0);
+  const place = app.layout("text:Delete account")!.y;
+  await app.press("role:button[Close]");
+  await app.waitFor("text:Delete account", { state: "gone" });
+  down = false;
+  await app.press("role:button[Your account]");
+  await app.waitFor("text:Privacy Policy");
+  // The links take a place that was free, so nothing above them moves.
+  expect(app.layout("text:Delete account")!.y).toBe(place);
+});
+
 test("signs out without a network, and has the server end the session as soon as there is one", async () => {
   let down = false;
   const ended: string[] = [];

@@ -27,6 +27,7 @@ In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Si
 7. Um einen Chat aus einer anderen App fortzusetzen, sagen Sie hier oder im Web-Chat „Mach mit dem Angebot aus Telegram weiter“. Waka liest diesen Chat und antwortet dort, wo Sie gefragt haben.
 8. Am Computer sagt Ihnen eine Mitteilung, was Waka herausgefunden hat oder wissen möchte, zum Beispiel „Die graue Decke ist in 3 Tagen ausverkauft. Soll ich Mia bitten, sie nachzubestellen?“ Wer Ihren Bildschirm sieht, kann das mitlesen. Sind Sie abgemeldet, kommen keine mehr, bis Sie sich wieder anmelden. Unter **Dieser Computer** in Ihrem Konto schalten Sie sie ein oder aus und legen fest, ob sich Waka beim Start des Computers öffnet.
 9. Auf dem iPhone fragt die App einmal, ob Waka Ihnen Mitteilungen senden darf, sobald Sie Ihren ersten Auftrag haben. Danach kommt eine Mitteilung, wenn Sie etwas weder in der App noch im Web-Chat gelesen haben und wenn ein Ergebnis eine andere Chat-App nicht erreicht hat. Tippen Sie darauf, um den Auftrag zu öffnen. Ihre Antwort ändern Sie in den iPhone-Einstellungen unter **Mitteilungen**.
+10. Um Ihr Konto zu löschen, tippen Sie auf der Startseite auf Ihr Bild und dann auf **Konto löschen**. Waka zeigt, welche Teams mit gelöscht werden, und schickt Ihnen zur Bestätigung einen Code per E-Mail. Was gelöscht wird und was bleibt, steht auf der Seite **Konto löschen** von openwaka.com. Datenschutzerklärung und Nutzungsbedingungen finden Sie unten im selben Bereich.
 
 ## Grenzen
 

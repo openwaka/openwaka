@@ -32,7 +32,7 @@ export async function holdEmail(owner: Member, mail: Mail) {
   // A forged Message-ID must never consume a verified message's delivery key.
   const messageId = normalizedMessageId(mid);
   const cacheKey = createHash("sha256").update(messageId ? "mid:" + messageId : "id:" + mail.id).digest("hex");
-  const value: Pending = { ...message, orgId, userId, memberId, email, token: randomUUID() };
+  const value = JSON.stringify({ ...message, orgId, userId, memberId, email, token: randomUUID() } satisfies Pending);
   const stored = await db.transaction(async tx => {
     // Serialize only this account's short count-and-insert. Consumed rows still count against bursts.
     await lockAccount(tx, userId);
@@ -42,27 +42,20 @@ export async function holdEmail(owner: Member, mail: Mail) {
     }).from(cache).where(live(userId));
     if (Number(count?.recent) >= 5 || Number(count?.waiting) >= 10) return false;
     const rows = await tx.insert(cache).values({
-      keyPrefix, cacheKey, value: JSON.stringify(value), expiresAt,
+      keyPrefix, cacheKey, value, expiresAt,
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
     return rows.length > 0;
   });
   if (!stored) return;
   captureProductEvent("waka_email_confirmation", { orgId, userId, source: "system" }, { outcome: "held" });
-  await notifyPending(owner, "held");
-}
-
-function notifyPending(owner: Member, reason: "held" | "confirmed") {
-  const { userId, orgId, email } = owner;
-  return bestEffortNotice(async () => {
+  await bestEffortNotice(async () => {
     const claimed = await db.transaction(async tx => {
-      // Serialize the reset and backlog check with arrivals. A delayed webhook must
-      // not reclaim the slot after its message has already been confirmed.
       await lockAccount(tx, userId);
-      if (reason === "confirmed") {
-        await tx.delete(cache).where(and(eq(cache.keyPrefix, noticePrefix), eq(cache.cacheKey, userId)));
-      }
-      const waiting = await pending(userId, tx);
-      if (!waiting.some(({ mail }) => mail.memberId === owner.memberId && mail.email === email)) return false;
+      // A delayed webhook may only claim a notice for its own still-pending message.
+      const [held] = await tx.select({ key: cache.cacheKey }).from(cache).where(and(
+        live(userId), eq(cache.cacheKey, cacheKey), eq(cache.value, value),
+      ));
+      if (!held) return false;
       const expiresAt = sql`now() + interval '24 hours'`;
       const rows = await tx.insert(cache).values({ keyPrefix: noticePrefix, cacheKey: userId, value: "1", expiresAt })
         .onConflictDoUpdate({
@@ -77,8 +70,8 @@ function notifyPending(owner: Member, reason: "held" | "confirmed") {
   });
 }
 
-async function pending(userId: string, store: Database = db) {
-  const rows = await store.select().from(cache).where(and(live(userId), sql`${cache.value} <> ''`)).orderBy(desc(cache.updatedAt));
+async function pending(userId: string) {
+  const rows = await db.select().from(cache).where(and(live(userId), sql`${cache.value} <> ''`)).orderBy(desc(cache.updatedAt));
   return rows.map(row => ({ row, mail: JSON.parse(row.value) as Pending }));
 }
 
@@ -101,7 +94,12 @@ export async function findHeldEmail(userId: string, orgId: string, token: string
   if (owner?.userId !== userId || owner.orgId !== orgId || owner.memberId !== mail.memberId) return;
   return {
     mail,
-    afterConfirmation: () => notifyPending(owner, "confirmed"),
+    afterConfirmation() {
+      return bestEffortNotice(() => db.transaction(async tx => {
+        await lockAccount(tx, userId);
+        await tx.delete(cache).where(and(eq(cache.keyPrefix, noticePrefix), eq(cache.cacheKey, userId)));
+      }));
+    },
     async consume() {
       // Drop the preview and retain only the duplicate marker until the original expiry.
       const claimed = await db.update(cache).set({ value: "" }).where(and(

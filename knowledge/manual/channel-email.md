@@ -23,7 +23,7 @@ There is nothing to link. Waka knows you by the email address you sign in with.
 - Write from the address you sign in to Waka with. Chat apps shows it as “Sending from”. Aliases and other addresses do not count.
 - That address must be verified. If it is not, sign out and sign in again with the code sent to it.
 - If Waka cannot verify a message, sign in to the team that handles your email and open **Chat apps → Email → Manage** within 24 hours. Compare the preview with your Sent folder. Choose **I sent this** only if you sent the entire message, including attachments, or **Not mine** to dismiss it. Until you confirm, Waka does no work and sends no reply. If Waka cannot fetch the email or an attachment, you can try confirming again before it expires.
-- Waka sends a [separate notice](email-notifications.md) to your verified sign-in address. The link opens Chat apps. Ignore it if you didn’t send the message. Waka sends at most one notice per account every 24 hours unless you successfully confirm a message. You then get one notice for all messages still waiting, or for the next one if none remain. The limit stays in place if you ignore the notice, choose **Not mine** or the confirmation fails.
+- Waka sends a [separate notice](email-notifications.md) to your verified sign-in address. The link opens Chat apps. Ignore it if you didn’t send the message. Waka sends at most one notice per account every 24 hours. A successful confirmation resets the limit. If you confirm one message and leave, Waka won’t remind you about the others. You’ll get another notice only when a new email needs confirmation. The limit stays in place if you ignore the notice, choose **Not mine** or the confirmation fails.
 
 ## How to use it
 

@@ -1,6 +1,9 @@
-import { Image, platform, Scroll, signal, Text, View, windowSize, type ImageAsset, type JSX } from "nsh";
-import { AlertDialog, Button, ContextMenu, Menu, MenuItem } from "nsh/base";
+import { Image, keymap, platform, Scroll, signal, Text, View, windowSize, type ImageAsset, type JSX } from "nsh";
+import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
+import {
+  Avatar, Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
+} from "nsh-ui";
 
 import type { Job } from "../../../packages/protocol/src/api";
 import arrowLeft from "../assets/nav/arrow-left.svg";
@@ -8,7 +11,6 @@ import arrowUpRight from "../assets/nav/arrow-up-right.svg";
 import building from "../assets/nav/building-2.svg";
 import calendar from "../assets/nav/calendar-days.svg";
 import chevrons from "../assets/nav/chevrons-up-down.svg";
-import ellipsis from "../assets/nav/ellipsis.svg";
 import file from "../assets/nav/file-text.svg";
 import cap from "../assets/nav/graduation-cap.svg";
 import inbox from "../assets/nav/inbox.svg";
@@ -21,12 +23,13 @@ import target from "../assets/nav/target.svg";
 import user from "../assets/nav/user.svg";
 import users from "../assets/nav/users.svg";
 import wallet from "../assets/nav/wallet.svg";
+import { report } from "./ask";
 import { createPictures } from "./files";
 import { stateText, type Jobs, type OpenJob } from "./jobs";
 import type { Room } from "./room";
 import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
 import { SetupMeter, type Setup } from "./setup";
-import { Face, Icon, Mark } from "./ui";
+import { Mark, TextButton } from "./ui";
 
 /** How wide the sidebar of a wide window is. */
 export const SIDEBAR = 248;
@@ -54,14 +57,13 @@ const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
 const Glyph = (props: { src: ImageAsset; size?: number; class?: string }) => (
   <Image src={props.src} class={props.class ?? "tint-foreground"} style={{ width: props.size ?? 18, height: props.size ?? 18 }} />
 );
-const MENU = "rounded-lg border border-border bg-popover p-1 shadow-lg shadow-black/10";
-const ITEM = "min-h-9 flex-row items-center gap-3 rounded-md px-2.5 focus:bg-muted hover:bg-muted active:bg-accent";
-const Rule = () => <View class="mx-2 my-1 h-px bg-border" />;
+const MENU = { width: 224 };
+const Hint = (props: { text: string; keys?: string; over?: boolean }) => <Tooltip placement={props.over ? "top" : "bottom"}>{props.text}<If when={props.keys}>{(keys) => <Kbd>{keymap.label(keys())}</Kbd>}</If></Tooltip>;
 
 /** One way through the app: 36 points high, with a grey block behind the open one. */
 function NavRow(props: { testID?: string; icon: ImageAsset; title: string; about?: string; selected?: boolean; onPress: () => void; children?: JSX.Element }) {
   return (
-    <Button
+    <Press
       testID={props.testID}
       selected={props.selected}
       accessibilityLabel={props.about ? `${props.title}, ${props.about}` : props.title}
@@ -71,14 +73,14 @@ function NavRow(props: { testID?: string; icon: ImageAsset; title: string; about
       <Glyph src={props.icon} />
       <Text maxFontSizeMultiplier={1.3} class={`shrink flex-1 truncate text-sm text-foreground ${props.selected ? "font-medium" : ""}`}>{props.title}</Text>
       {props.children}
-    </Button>
+    </Press>
   );
 }
 
 /** How many things wait behind an entry. */
 const Count = (props: { count: number }) => (
   <If when={props.count > 0}>
-    <Text accessibilityElementsHidden maxFontSizeMultiplier={1.2} class="min-w-5 overflow-hidden rounded-full bg-count px-1.5 text-center text-xs font-medium leading-5 text-count-foreground">{props.count > 99 ? "99+" : String(props.count)}</Text>
+    <Badge accessibilityElementsHidden variant="secondary" class="h-5 min-w-5 justify-center rounded-full bg-count px-1.5 tabular-nums" labelClass="text-count-foreground">{props.count > 99 ? "99+" : String(props.count)}</Badge>
   </If>
 );
 
@@ -86,13 +88,11 @@ const Count = (props: { count: number }) => (
 function TeamMenu(props: { onMembers: () => void }) {
   const move = (id: string) => {
     if (id === me()?.orgId) return;
-    switchTeam(id).catch(() => AlertDialog.show({ title: t("common.save_failed"), actions: [{ id: "close", label: t("common.close"), role: "cancel" }] }));
+    switchTeam(id).catch(() => report(t("common.save_failed")));
   };
   return (
-    <Menu
-      presentation="popover"
-      offset={4}
-      popupClass={`w-[224px] ${MENU}`}
+    <DropdownMenu
+      contentStyle={MENU}
       trigger={
         <View testID="team-pill" role="button" accessibilityLabel={`${t("nav.switch_team")}, ${myTeam()?.name ?? "Waka"}`} class={`h-[54px] flex-row items-center gap-2.5 rounded-md px-1.5 hover:bg-sidebar-accent/60 aria-expanded:bg-sidebar-accent/60 ${FOCUS}`}>
           <Mark size={28} round />
@@ -104,23 +104,36 @@ function TeamMenu(props: { onMembers: () => void }) {
         </View>
       }
     >
-      <Each of={me()?.organizations ?? []} key={(team) => team.id}>
-        {(team) => (
-          <MenuItem role="menuitemradio" checked={team().id === me()?.orgId} accessibilityLabel={team().name} onSelect={() => move(team().id)} class={`py-1.5 ${ITEM}`}>
-            <View class="h-7 w-7 items-center justify-center rounded-sm bg-pale"><Text maxFontSizeMultiplier={1} class="text-xs font-semibold text-foreground">{team().name.slice(0, 1).toUpperCase()}</Text></View>
-            <View class="shrink flex-1">
-              <Text class="truncate text-sm text-foreground">{team().name}</Text>
-              <Text class="text-xs text-muted-foreground">{t(team().role === "admin" ? "nav.admin" : "nav.member")}</Text>
-            </View>
-            <If when={team().id === me()?.orgId}><Icon name="check" size={16} class="tint-foreground" /></If>
-          </MenuItem>
-        )}
-      </Each>
-      <Rule />
-      <MenuItem onSelect={props.onMembers} class={ITEM}><Text class="text-sm text-foreground">{t(isAdmin() ? "nav.invite" : "nav.team")}</Text></MenuItem>
-    </Menu>
+      <DropdownMenuRadioGroup value={me()?.orgId ?? ""} onChange={({ value }) => move(value)}>
+        <Each of={me()?.organizations ?? []} key={(team) => team.id}>
+          {(team) => (
+            <DropdownMenuRadioItem value={team().id} accessibilityLabel={team().name} description={t(team().role === "admin" ? "nav.admin" : "nav.member")}>
+              <View class="mr-1 h-7 w-7 items-center justify-center rounded-sm bg-pale"><Text maxFontSizeMultiplier={1} class="text-xs font-semibold text-foreground">{team().name.slice(0, 1).toUpperCase()}</Text></View>
+              {team().name}
+            </DropdownMenuRadioItem>
+          )}
+        </Each>
+      </DropdownMenuRadioGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={props.onMembers}>{t(isAdmin() ? "nav.invite" : "nav.team")}</DropdownMenuItem>
+    </DropdownMenu>
   );
 }
+
+/** The colors that the console gives people without a picture (PersonAvatar in apps/web). */
+const PEOPLE = ["#1F8F63", "#7C5CFF", "#D9480F", "#0E7C66", "#C2410C", "#3370FF"];
+const colorOf = (name: string) => PEOPLE[Array.from(name).reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % PEOPLE.length]!;
+
+/** A member's picture, or their initial, beside their name. */
+export const Person = (props: { name: string; image?: string | null; size: number }) => (
+  <Avatar
+    src={props.image}
+    accessibilityLabel=""
+    style={{ width: props.size, height: props.size }}
+    fallbackStyle={{ backgroundColor: colorOf(props.name) }}
+    fallback={<Text maxFontSizeMultiplier={1} class="font-semibold text-white" style={{ fontSize: props.size * 0.42 }}>{Array.from(props.name.trim())[0]?.toUpperCase() ?? "?"}</Text>}
+  />
+);
 
 /** The member at the foot of the sidebar, and the way to the settings beside them. */
 function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) => void }) {
@@ -130,28 +143,30 @@ function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) =
   return (
     <View class="flex-row items-center gap-1">
       <View class="shrink flex-1">
-        <Menu
-          presentation="popover"
+        <DropdownMenu
           placement="top"
-          offset={4}
-          popupClass={`w-[224px] ${MENU}`}
+          contentStyle={MENU}
           trigger={
             <View role="button" accessibilityLabel={t("account.title")} class={`h-11 flex-row items-center gap-2.5 rounded-md px-2 hover:bg-sidebar-accent/60 aria-expanded:bg-sidebar-accent/60 ${FOCUS}`}>
-              <Face round name={name()} image={face()} size={28} />
+              <Person name={name()} image={face()} size={28} />
               <Text maxFontSizeMultiplier={1.3} class="shrink truncate text-sm font-medium text-foreground">{name()}</Text>
             </View>
           }
         >
-          <MenuItem onSelect={() => props.onOpen("account")} class={ITEM}><Text class="text-sm text-foreground">{t("nav.account")}</Text></MenuItem>
-          <Rule />
-          <MenuItem onSelect={() => void signOut()} class={ITEM}><Text class="text-sm text-foreground">{t("common.sign_out")}</Text></MenuItem>
-        </Menu>
+          <DropdownMenuItem onSelect={() => props.onOpen("account")}>{t("nav.account")}</DropdownMenuItem>
+          <If when={platform.desktop}><DropdownMenuItem onSelect={() => props.onOpen("computer")}>{t("nav.settings")}<DropdownMenuShortcut>{keymap.label("mod+,")}</DropdownMenuShortcut></DropdownMenuItem></If>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => void signOut()}>{t("common.sign_out")}</DropdownMenuItem>
+        </DropdownMenu>
       </View>
       <Button
+        variant="ghost"
+        size="sm"
+        iconOnly
         selected={props.settings}
         accessibilityLabel={t("nav.settings")}
+        tooltip={<Hint over text={t("nav.settings")} keys={platform.desktop ? "mod+," : undefined} />}
         onPress={() => props.onOpen(platform.desktop ? "computer" : "account")}
-        class={`h-8 w-8 items-center justify-center rounded-md hover:bg-sidebar-accent/60 active:bg-sidebar-accent selected:bg-sidebar-accent ${FOCUS}`}
       >
         <Glyph src={gear} class="tint-muted-foreground" />
       </Button>
@@ -170,22 +185,10 @@ function Dot(props: { job: Job }) {
 }
 
 /** What the member can do with a conversation of theirs without opening it. A right click opens it on a computer, and a held finger elsewhere. */
-export function JobMenu(props: { job: Job; onDelete: () => void; children: JSX.Element }) {
-  return (
-    <ContextMenu
-      disabled={Boolean(props.job.from)}
-      popupClass={`min-w-40 ${MENU}`}
-      items={[{ id: "delete", label: t("job.delete"), destructive: true }]}
-      onSelect={() => props.onDelete()}
-      trigger={props.children}
-    >
-      <DeleteItem onDelete={props.onDelete} />
-    </ContextMenu>
-  );
-}
-const DeleteItem = (props: { onDelete: () => void }) => (
-  <MenuItem destructive onSelect={props.onDelete} class={ITEM}><Text class="text-sm text-destructive">{t("job.delete")}</Text></MenuItem>
+export const JobMenu = (props: { job: Job; onDelete: () => void; children: JSX.Element }) => (
+  <ContextMenu disabled={Boolean(props.job.from)} trigger={props.children}><DeleteItem onDelete={props.onDelete} /></ContextMenu>
 );
+const DeleteItem = (props: { onDelete: () => void }) => <DropdownMenuItem variant="destructive" icon="trash-2" onSelect={props.onDelete}>{t("job.delete")}</DropdownMenuItem>;
 
 /** A conversation in one line. */
 function JobRow(props: { job: Job; selected: boolean; onPress: () => void; onDelete: () => void }) {
@@ -193,7 +196,7 @@ function JobRow(props: { job: Job; selected: boolean; onPress: () => void; onDel
   return (
     <JobMenu job={props.job} onDelete={props.onDelete}>
       <View class="group">
-        <Button
+        <Press
           testID={`job-${props.job.id}`}
           selected={props.selected}
           accessibilityLabel={[props.job.title, from(), stateText(props.job).text].filter(Boolean).join(", ")}
@@ -203,18 +206,12 @@ function JobRow(props: { job: Job; selected: boolean; onPress: () => void; onDel
           <Text maxFontSizeMultiplier={1.3} class={`shrink flex-1 truncate text-[13px] text-foreground ${props.selected ? "font-medium" : ""}`}>{props.job.title}</Text>
           <If when={from()}><Text maxFontSizeMultiplier={1.2} class="text-xs text-muted-foreground">{from()}</Text></If>
           <Dot job={props.job} />
-        </Button>
+        </Press>
         <If when={platform.desktop && !props.job.from}>
           <View class="absolute right-1 top-1 rounded-sm bg-sidebar-accent opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-            <Menu
-              presentation="popover"
-              align="end"
-              offset={4}
-              popupClass={`min-w-40 ${MENU}`}
-              trigger={<View role="button" accessibilityLabel={t("nav.row_menu", { title: props.job.title })} class={`h-6 w-6 items-center justify-center rounded-sm ${FOCUS}`}><Glyph src={ellipsis} size={16} class="tint-muted-foreground" /></View>}
-            >
+            <DropdownMenu align="end" trigger={<Button variant="ghost" size="xs" iconOnly icon="ellipsis" accessibilityLabel={t("nav.row_menu", { title: props.job.title })} />}>
               <DeleteItem onDelete={props.onDelete} />
-            </Menu>
+            </DropdownMenu>
           </View>
         </If>
       </View>
@@ -238,10 +235,10 @@ function Recent(props: { jobs: Jobs; at: string; onJob: (job: OpenJob) => void; 
       <If
         when={jobs.list()}
         else={
-          <If when={jobs.failed()} else={<View accessibilityElementsHidden testID="recent-waiting" class="gap-5 px-2.5 py-2.5"><Each of={[150, 180, 120]}>{(width) => <View class="h-3 rounded-full bg-sidebar-accent" style={{ width: width() }} />}</Each></View>}>
+          <If when={jobs.failed()} else={<View accessibilityElementsHidden testID="recent-waiting" class="gap-5 px-2.5 py-2.5"><Each of={[150, 180, 120]}>{(width) => <Skeleton class="h-3 rounded-full" style={{ width: width() }} />}</Each></View>}>
             <View class="items-start gap-1 px-2.5 py-1">
               <Text class="text-[13px] leading-5 text-muted-foreground">{t("common.load_failed")}</Text>
-              <Button onPress={() => void jobs.load()} hitSlop={8} class={`rounded-sm active:opacity-60 ${FOCUS}`}><Text class="text-[13px] font-medium leading-5 text-link">{t("common.retry")}</Text></Button>
+              <TextButton label={t("common.retry")} onPress={() => void jobs.load()} />
             </View>
           </If>
         }
@@ -285,9 +282,10 @@ export function Sidebar(props: {
               </NavRow>
               {/* A finger cannot hover. */}
               <If when={over() || talks() || !platform.desktop}>
-                <Button testID="new-chat" accessibilityLabel={t("chat.new")} onPress={props.onNew} class={`absolute right-1 top-1 h-7 w-7 items-center justify-center rounded-md hover:bg-foreground/5 active:bg-foreground/10 ${FOCUS}`}>
-                  <Icon name="plus" size={16} class="tint-foreground" />
-                </Button>
+                <Button
+                  testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-foreground" class="absolute right-1.5 top-1.5 hover:bg-foreground/10"
+                  accessibilityLabel={t("chat.new")} onPress={props.onNew} tooltip={<Hint text={t("chat.new")} keys={platform.desktop ? "mod+n" : undefined} />}
+                />
               </If>
             </View>
           </If>

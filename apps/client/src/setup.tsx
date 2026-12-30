@@ -1,6 +1,7 @@
 import { batch, computed, effect, signal, Storage, Text, untracked, View, type JSX } from "nsh";
-import { Button } from "nsh/base";
+import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
+import { Badge, Button, Progress } from "nsh-ui";
 
 import type { SetupState } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
@@ -143,7 +144,7 @@ function Step(props: { icon: IconName; title: string; detail?: string; credits?:
   const look = () => `flex-row items-center border-t border-border min-h-[66px] gap-3.5 px-4 py-2.5`;
   return (
     <If when={props.onPress} else={<View class={look()}>{inside()}</View>}>
-      {(press) => <Button onPress={() => press()()} android={RIPPLE} class={`active:bg-muted hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link ${look()}`}>{inside()}</Button>}
+      {(press) => <Press onPress={() => press()()} android={RIPPLE} class={`active:bg-muted hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link ${look()}`}>{inside()}</Press>}
     </If>
   );
 }
@@ -172,9 +173,9 @@ export function SetupCard(props: { setup: Setup; need: Need; onTools: () => void
       <If when={props.need === "both" || props.need === "tool"}><Step icon="plug" title={t("setup.connect")} detail={t("setup.connect_about")} onPress={props.onTools} /></If>
       <If when={setup.invites()}><Step icon="userPlus" title={setup.invited() + setup.joined() ? t("setup.more", { count: setup.fresh() }) : t("people.first")} detail={invitedText(setup)} credits={bonus()} onPress={props.onInvite} /></If>
       <If when={props.need === "tool"}>
-        <Button onPress={message.copy} android={RIPPLE} class="justify-center border-t border-border active:bg-muted hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link min-h-[52px] px-4 py-2.5">
+        <Press onPress={message.copy} android={RIPPLE} class="justify-center border-t border-border active:bg-muted hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link min-h-[52px] px-4 py-2.5">
           <Text accessibilityLiveRegion="polite" class="font-semibold text-link text-base leading-[22px]">{t(message.copied() ? "setup.asked" : "setup.ask")}</Text>
-        </Button>
+        </Press>
       </If>
     </Card>
   );
@@ -188,21 +189,19 @@ export function SetupMeter(props: { setup: Setup; onPress: () => void }) {
     <If when={setup.meter()}>
       {(meter) => (
         <View testID="setup-meter" class="mb-2.5 rounded-xl border border-border bg-card">
-          <Button
+          <Press
             accessibilityLabel={[t("setup.meter"), `${meter().done}/${meter().all}`, left() && t("setup.left", { credits: left()! })].filter(Boolean).join(", ")}
             onPress={props.onPress}
-            class="gap-2 rounded-xl p-3 pr-9 hover:bg-muted active:bg-accent focus-visible:ring-2 focus-visible:ring-link"
+            class="gap-2 rounded-xl p-3 pr-9 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link"
           >
             <View class="flex-row items-center justify-between gap-2">
               <Text class="shrink truncate text-[13px] font-medium leading-5 text-foreground">{t("setup.meter")}</Text>
               <Text class="text-[13px] leading-5 text-muted-foreground">{`${meter().done}/${meter().all}`}</Text>
             </View>
-            <View class="h-1 overflow-hidden rounded-full bg-muted"><View class="h-1 rounded-full bg-primary" style={{ width: `${meter().done / meter().all * 100}%` }} /></View>
+            <Progress accessibilityElementsHidden value={meter().done / meter().all * 100} trackClass="h-1" />
             <If when={left()}>{(credits) => <Text class="text-xs font-medium leading-5 text-link">{t("setup.left", { credits: credits() })}</Text>}</If>
-          </Button>
-          <Button accessibilityLabel={t("setup.hide")} onPress={setup.closeMeter} class="absolute right-2 top-2 h-6 w-6 items-center justify-center rounded-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-link">
-            <Icon name="x" size={14} class="tint-muted-foreground" />
-          </Button>
+          </Press>
+          <Button variant="ghost" size="xs" iconOnly icon="x" accessibilityLabel={t("setup.hide")} onPress={setup.closeMeter} class="absolute right-2 top-2" />
         </View>
       )}
     </If>
@@ -210,22 +209,20 @@ export function SetupMeter(props: { setup: Setup; onPress: () => void }) {
 }
 
 const Reward = (props: { credits: string | null | undefined }) => (
-  <If when={props.credits}>{(credits) => <Text class="overflow-hidden rounded-full bg-pale/60 px-2.5 text-xs font-medium leading-[22px] text-link">{t("setup.plus", { credits: credits() })}</Text>}</If>
+  <If when={props.credits}>{(credits) => <Badge variant="info">{t("setup.plus", { credits: credits() })}</Badge>}</If>
 );
 
 /** An action beside a step. */
 const Act = (props: { label: string; about?: string; quiet?: boolean; onPress: () => void }) => (
-  <Button accessibilityLabel={props.about} onPress={props.onPress} class={`h-9 justify-center rounded-md px-3.5 focus-visible:ring-2 focus-visible:ring-link ${props.quiet ? "border border-border bg-card hover:bg-muted active:bg-accent" : "bg-primary active:bg-primary-deep"}`}>
-    <Text accessibilityLiveRegion="polite" class={`text-sm font-medium ${props.quiet ? "text-foreground" : "text-primary-foreground"}`}>{props.label}</Text>
-  </Button>
+  <Button size="sm" variant={props.quiet ? "outline" : "default"} accessibilityLabel={props.about} onPress={() => props.onPress()}>{props.label}</Button>
 );
 
 /** A step in a wide window: 68 points high, with what it brings and its button at the right. */
 const Part = (props: { icon: IconName; title: string; detail?: string | null; done?: boolean; first?: boolean; children?: JSX.Element }) => (
-  <View class={`min-h-[67px] flex-row items-center gap-3 px-4 py-3 ${props.first ? "" : "border-t border-border"}`}>
+  <View class={`min-h-[67px] flex-row items-center gap-3 px-4 py-3 ${props.first ? "" : "border-t border-divider"}`}>
     <View accessibilityElementsHidden class={`h-9 w-9 items-center justify-center rounded-md ${props.done ? "bg-success/10" : "bg-pale"}`}><Icon name={props.done ? "check" : props.icon} size={18} class={props.done ? "tint-success" : "tint-link"} /></View>
     <View class="shrink flex-1">
-      <Text class="text-[15px] font-medium leading-5 text-foreground">{props.title}</Text>
+      <Text class="text-sm font-medium leading-5 text-foreground">{props.title}</Text>
       <If when={props.detail}>{(detail) => <Text class="text-[13px] leading-5 text-muted-foreground">{detail()}</Text>}</If>
     </View>
     {props.children}
@@ -246,9 +243,9 @@ export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: 
           <View class="shrink flex-1 gap-3">
             <Text class="text-pretty text-[15px] leading-[28px] text-foreground">{said(need())}</Text>
             <View class="overflow-hidden rounded-xl border border-border bg-card">
-              <View class="h-[52px] flex-row items-center gap-2 border-b border-border pl-4 pr-2.5">
-                <Text role="header" class="shrink flex-1 truncate text-[15px] font-semibold text-foreground">{title(need())}</Text>
-                <Button accessibilityLabel={t("common.close")} onPress={setup.close} class="h-8 w-8 items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-link"><Icon name="x" size={16} class="tint-foreground" /></Button>
+              <View class="h-12 flex-row items-center gap-2 border-b border-divider pl-4 pr-2">
+                <Text role="header" class="shrink flex-1 truncate text-sm font-semibold text-foreground">{title(need())}</Text>
+                <Button variant="ghost" size="sm" iconOnly icon="x" accessibilityLabel={t("common.close")} onPress={setup.close} />
               </View>
               <If when={need() === "done"}>
                 <Part first done icon="check" title={setup.tool() ? t("setup.connected", { name: setup.tool()! }) : t("setup.connected_any")} />
@@ -282,7 +279,7 @@ export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () =
   const all = () => setup.creditsText(setup.credits().all);
   return (
     <Page testID="setup-page" back={props.back} title={t("setup.page")} note={all() ? t("setup.unlocked", { credits: setup.creditsText(setup.credits().got) ?? "0", all: all()! }) : undefined}>
-      <View class="mt-6 overflow-hidden rounded-xl border border-border bg-card">
+      <Card class="mt-6">
         <Part first done={done(0)} icon="messageCircle" title={t(slack() ? "setup.step_slack" : "setup.step_app")} detail={t("setup.step_app_about")}>
           <If when={!done(0)}><Act label={t("setup.connect_act")} about={t(slack() ? "setup.step_slack" : "setup.step_app")} onPress={props.onApps} /></If>
         </Part>
@@ -292,7 +289,7 @@ export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () =
         <Part done={done(2)} icon="userPlus" title={t("people.first")} detail={t("setup.step_team_about")}>
           <If when={!done(2)}><Reward credits={setup.bonus()} /><Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} /></If>
         </Part>
-      </View>
+      </Card>
       <View class="flex-row justify-end pt-4"><Act quiet label={t("setup.finish")} onPress={() => { setup.closeMeter(); props.onDone(); }} /></View>
     </Page>
   );

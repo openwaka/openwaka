@@ -1,7 +1,8 @@
 import { createMotion, effect, fontScale, Image, platform, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, windowSize, type ImageAsset, type JSX, type MotionSpec } from "nsh";
-import { Button, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput } from "nsh/base";
+import { Button as Press, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
+import { Button } from "nsh-ui";
 
 import type { SignInMethod, SignInMethods } from "../../../packages/protocol/src/api";
 import aisa from "../assets/logos/aisa.svg";
@@ -172,10 +173,10 @@ function Ways(props: { methods: SignInMethod[] | null }) {
         <View class="flex-row justify-center gap-5">
           <Each of={rest()} key={(method) => method}>
             {(method) => (
-              <Button accessibilityLabel={continueWith(method())} onPress={() => go(method())} android={RIPPLE} class="min-w-14 items-center gap-1 rounded-2xl active:opacity-70 focus-visible:ring-2 focus-visible:ring-link">
+              <Press accessibilityLabel={continueWith(method())} onPress={() => go(method())} android={RIPPLE} class="min-w-14 items-center gap-1 rounded-2xl active:opacity-70 focus-visible:ring-2 focus-visible:ring-link">
                 <View class="h-12 w-12 items-center justify-center rounded-full bg-white"><MethodLogo method={method()} size={24} /></View>
                 <Text class="text-[13px] font-medium text-white">{METHOD[method()].name()}</Text>
-              </Button>
+              </Press>
             )}
           </Each>
         </View>
@@ -190,43 +191,44 @@ function Ways(props: { methods: SignInMethod[] | null }) {
  */
 function Wide(props: { method?: SignInMethod; label: string; onPress: () => void }) {
   return (
-    <Button onPress={props.onPress} android={RIPPLE} class="min-h-12 flex-row items-center justify-center rounded-full bg-white px-14 transition-transform duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-link">
+    <Press onPress={props.onPress} android={RIPPLE} class="min-h-12 flex-row items-center justify-center rounded-full bg-white px-14 transition-transform duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-link">
       <View class="absolute inset-0 justify-center overflow-hidden rounded-full">
         <If when={props.method}>{(method) => <View class={method() === "apple" ? "ml-2" : "ml-5"}><MethodLogo method={method()} size={method() === "apple" ? WIDE_HEIGHT : 24} /></View>}</If>
       </View>
       <Text adjustsFontSizeToFit class="line-clamp-1 shrink text-center text-[19px] font-semibold text-black">{props.label}</Text>
-    </Button>
+    </Press>
   );
 }
 
-/**
- * A page of a computer that has one thing to say: Waka's mark, a title and what to press, on blue. The window can be as
- * narrow as a phone.
- */
+/** A page of a computer that has one thing to say: Waka's mark, a title and what to press, on blue. The window can be as narrow as a phone. */
 export function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
   return (
     <View testID={props.testID} desktop={{ windowDrag: true }} class="flex-1 items-center justify-center bg-[#1029d6] px-6">
       {/* The picture of the mark has a wide margin, which would push the title away. */}
-      <View accessibilityElementsHidden class="h-[43px] w-[107px]"><Image src={mark} class="absolute" style={{ left: -42, top: -37, width: 181, height: 97 }} /></View>
-      <Text role="header" class={`text-pretty pt-8 text-center font-bold tracking-tight text-white ${wide() ? "text-[44px] leading-[48px]" : "text-[30px] leading-9"}`}>{props.title}</Text>
-      <Text class="text-pretty pb-8 pt-3 text-center text-lg leading-7 text-white/80">{props.about}</Text>
+      <View accessibilityElementsHidden class="h-8 w-20"><Image src={mark} class="absolute" style={{ left: -31, top: -28, width: 136, height: 73 }} /></View>
+      <Text role="header" class="text-pretty pt-6 text-center text-[26px] font-semibold leading-8 text-white">{props.title}</Text>
+      <Text class="text-pretty pb-6 pt-1.5 text-center text-sm leading-5 text-white/80">{props.about}</Text>
       {props.children}
     </View>
   );
 }
 
-const FRONT_FOCUS = "focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#1029d6]";
+const FRONT_FOCUS = "focus-visible:ring-2 focus-visible:ring-white";
 
 export const FrontButton = (props: { label: string; outline?: boolean; onPress: () => void }) => (
-  <Button onPress={props.onPress} class={`min-h-14 items-center justify-center rounded-2xl px-7 active:opacity-80 ${FRONT_FOCUS} ${props.outline ? "border border-white/40 hover:bg-white/10" : "bg-white hover:bg-white/90"}`}>
-    <Text class={`text-center text-lg font-semibold ${props.outline ? "text-white" : "text-[#111111]"}`}>{props.label}</Text>
+  <Button
+    size="lg"
+    variant={props.outline ? "outline" : "default"}
+    onPress={() => props.onPress()}
+    class={`px-5 ${FRONT_FOCUS} ${props.outline ? "border-white/40 bg-transparent hover:bg-white/10" : "bg-white hover:bg-white/90"}`}
+    labelClass={props.outline ? "text-white" : "text-[#111111]"}
+  >
+    {props.label}
   </Button>
 );
 
 const FrontLink = (props: { label: string; onPress: () => void }) => (
-  <Button onPress={props.onPress} class={`mt-3 min-h-10 items-center justify-center rounded-lg px-3 hover:bg-white/10 active:opacity-70 ${FRONT_FOCUS}`}>
-    <Text class="text-center text-base font-medium text-white">{props.label}</Text>
-  </Button>
+  <Button variant="ghost" size="sm" onPress={() => props.onPress()} class={`mt-3 hover:bg-white/10 ${FRONT_FOCUS}`} labelClass="text-white">{props.label}</Button>
 );
 
 /**
@@ -245,11 +247,11 @@ function InBrowser(props: { onBack: () => void }) {
   }
   return (
     <Front testID="in-browser" title={t("signin.finish")} about={t("signin.finish_about")}>
-      <View class="flex-row flex-wrap justify-center gap-3">
+      <View class="flex-row flex-wrap justify-center gap-2">
         <FrontButton label={t("signin.open_again")} onPress={() => void openSignIn()} />
         <FrontButton outline label={t(link.copied() ? "common.copied" : "signin.copy_link")} onPress={link.copy} />
       </View>
-      <Text accessibilityElementsHidden class="pb-3 pt-9 text-center text-base leading-6 text-white/80">{t("signin.digits")}</Text>
+      <Text accessibilityElementsHidden class="pb-2.5 pt-8 text-center text-[13px] leading-5 text-white/80">{t("signin.digits")}</Text>
       <OtpInput
         testID="digits"
         length={6}
@@ -258,11 +260,11 @@ function InBrowser(props: { onBack: () => void }) {
         accessibilityLabel={t("signin.digits")}
         onChange={({ value }) => { digits.set(value); if (value) signInError.set(false); }}
         onComplete={({ value }) => void finish(value)}
-        class={`h-14 w-[220px] flex-row items-center justify-center rounded-2xl bg-white disabled:opacity-60 ${FRONT_FOCUS}`}
-        cellClass="h-10 w-7 items-center justify-center text-2xl font-semibold text-[#111111]"
-        caretClass="h-6 w-0.5 bg-[#1029d6]"
+        class={`h-10 w-[176px] flex-row items-center justify-center rounded-lg bg-white disabled:opacity-60 ${FRONT_FOCUS}`}
+        cellClass="h-8 w-6 items-center justify-center text-lg font-medium text-[#111111]"
+        caretClass="h-5 w-px bg-[#1029d6]"
       />
-      <If when={signInError()}><Text role="alert" class="text-pretty pt-3 text-center text-base font-medium leading-6 text-white">{t("signin.wrong_digits")}</Text></If>
+      <If when={signInError()}><Text role="alert" class="text-pretty pt-3 text-center text-[13px] font-medium leading-5 text-white">{t("signin.wrong_digits")}</Text></If>
       <FrontLink label={t("common.back")} onPress={props.onBack} />
     </Front>
   );
@@ -289,7 +291,7 @@ function OnComputer() {
         when={inBrowser()}
         else={
           <Front testID="sign-in" title={t(signedOut() ? "signin.signed_out" : "signin.welcome")} about={t(signedOut() ? "signin.signed_out_about" : "signin.welcome_about")}>
-            <If when={signInError()}><Text role="alert" class="pb-4 text-center text-base font-medium text-white">{t("signin.failed")}</Text></If>
+            <If when={signInError()}><Text role="alert" class="pb-4 text-center text-[13px] font-medium leading-5 text-white">{t("signin.failed")}</Text></If>
             <FrontButton label={t("signin.browser")} onPress={() => go(false)} />
             <FrontLink label={t("signin.new_team")} onPress={() => go(true)} />
           </Front>

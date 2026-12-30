@@ -1,5 +1,4 @@
 import { batch, cleanup, localeSettings, signal } from "nsh";
-import { AlertDialog } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
@@ -7,6 +6,7 @@ import type { Job, JobDetail, JobList, JobResult, JobTask, NewJob, Resent, TaskS
 import type { Locale } from "../../../packages/protocol/src/locale";
 import type { News } from "../../../packages/protocol/src/news";
 import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-problem";
+import { confirm } from "./ask";
 import { notifies } from "./notify";
 import { api, get, language, randomId, teamPath, whileOpen } from "./session";
 
@@ -69,11 +69,7 @@ export function createJobs() {
   async function setActive(job: Job, active: boolean) {
     // A member may pause a team's task, but only its creator or an admin may turn it on again.
     if (!active && !job.task!.canManage) {
-      const { action } = await AlertDialog.show({
-        title: t("job.pause_title", { title: job.title }), description: t("job.pause_body"),
-        actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "pause", label: t("job.pause") }],
-      });
-      if (action !== "pause") return false;
+      if (!await confirm({ title: t("job.pause_title", { title: job.title }), about: t("job.pause_body"), action: t("job.pause") })) return false;
     }
     const status = active ? "active" : "paused";
     patch(job.id, (current) => ({ ...current, state: active ? "idle" : "paused", task: current.task && { ...current.task, status } }));
@@ -82,11 +78,8 @@ export function createJobs() {
 
   /** Whether it is gone, its task and the member's conversation about it together. With `talk` only that conversation goes, and a teammate's job stays. */
   async function remove(job: Job, talk: boolean) {
-    const { action } = await AlertDialog.show({
-      title: t("job.delete_title", { title: job.title }), description: t(talk ? "job.delete_talk_body" : job.task ? "job.delete_task" : "job.delete_body"),
-      actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "delete", label: t(talk ? "job.delete_talk" : "job.delete"), role: "destructive" }],
-    });
-    return action === "delete" && save(job, "DELETE", `jobs/${job.id}`);
+    const about = t(talk ? "job.delete_talk_body" : job.task ? "job.delete_task" : "job.delete_body");
+    return await confirm({ title: t("job.delete_title", { title: job.title }), about, action: t(talk ? "job.delete_talk" : "job.delete"), danger: true }) && save(job, "DELETE", `jobs/${job.id}`);
   }
 
   /** Sends the result that a run of its task kept once more. Gives what the member should know, or null when it arrived. */

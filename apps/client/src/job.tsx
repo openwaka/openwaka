@@ -1,8 +1,9 @@
 import { computed, effect, signal, Text, untracked, View } from "nsh";
-import { AlertDialog, Button } from "nsh/base";
+import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { JobResult, JobTask } from "../../../packages/protocol/src/api";
+import { report } from "./ask";
 import { createChat, type Kept } from "./chat";
 import type { Doc } from "./docs";
 import { keepDraft, type Drafts } from "./drafts";
@@ -96,7 +97,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
     const news = await jobs.resend(now, run);
     await read();
     busy.set(false);
-    if (news) void AlertDialog.show({ title: news, actions: [{ id: "close", label: t("common.close"), role: "cancel" }] });
+    if (news) report(news);
   }
 
   const files = computed(() => {

@@ -1,9 +1,11 @@
-import { Image, keyboardFrame, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
-import { AlertDialog, Button, Input, Menu, MenuItem } from "nsh/base";
+import { Image, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
+import { Button, Input, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { Job, TemplateList } from "../../../packages/protocol/src/api";
+import lock from "../assets/lock-filled.svg";
 import slackLogo from "../assets/slack.svg";
+import { report } from "./ask";
 import type { ChatAppsState } from "./chat-apps";
 import { createPictures } from "./files";
 import { agoText, isPrivate, newJob, stateText, type Jobs, type OpenJob } from "./jobs";
@@ -14,7 +16,7 @@ import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { SetupCard, type Setup } from "./setup";
 import { JobMenu } from "./sidebar";
 import { askedAdmin } from "./slack";
-import { android, Blank, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
+import { Blank, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite" | "tools";
@@ -25,7 +27,7 @@ function TeamPill(props: { onOpen: () => void }) {
   const name = () => myTeam()?.name ?? "Waka";
   const move = (id: string) => {
     if (id === me()?.orgId) return;
-    switchTeam(id).catch(() => AlertDialog.show({ title: t("common.save_failed"), actions: [{ id: "close", label: t("common.close"), role: "cancel" }] }));
+    switchTeam(id).catch(() => report(t("common.save_failed")));
   };
   const look = `h-[46px] shrink flex-row items-center gap-2.5 rounded-full pl-1.5 pr-4 focus-visible:ring-2 focus-visible:ring-link ${FLOATS}`;
   const inside = () => (
@@ -67,7 +69,7 @@ function Line(props: { testID?: string; tile: JSX.Element; title: string; about?
       testID={props.testID}
       onPress={props.onPress}
       android={RIPPLE}
-      class="min-h-[62px] flex-row items-center gap-3 rounded-2xl px-3 py-1.5 active:bg-accent/60 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-link"
+      class="min-h-16 flex-row items-center gap-3 rounded-2xl px-3 py-1.5 active:bg-accent/60 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-link"
     >
       {props.tile}
       <View class="shrink flex-1">
@@ -77,7 +79,7 @@ function Line(props: { testID?: string; tile: JSX.Element; title: string; about?
       <If when={props.at}>
         {(at) => (
           <View class="flex-row items-center gap-3">
-            <If when={props.lock}><Icon name="lock" size={14} class="tint-muted-foreground" /></If>
+            <If when={props.lock}><Image src={lock} class="tint-muted-foreground" style={{ width: 14, height: 14 }} /></If>
             <Text class="min-w-8 text-right text-sm text-muted-foreground">{at()}</Text>
           </View>
         )}
@@ -118,7 +120,7 @@ function Section(props: { title: string; count: number; action?: JSX.Element; ch
         <Button expanded={open()} onPress={() => open.update((now) => !now)} android={RIPPLE} class="min-h-11 shrink flex-row items-center gap-2.5 rounded-lg pr-2 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
           <Text role="header" class="shrink text-lg font-semibold text-foreground">{props.title}</Text>
           <If when={props.count}><Text maxFontSizeMultiplier={1.2} class="min-w-6 overflow-hidden rounded-full bg-accent px-1.5 text-center text-[13px] font-medium leading-6 text-muted-foreground">{String(props.count)}</Text></If>
-          <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
+          <If when={props.count}><Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" /></If>
         </Button>
         {props.action}
       </View>
@@ -159,7 +161,7 @@ function TeamSection(props: { jobs: Job[]; row: (job: () => Job) => JSX.Element;
 }
 
 /** Where the member writes a new job. On a computer Enter sends it, as in a conversation. */
-function NewJobField(props: { testID: string; text: Signal<string>; class: string; onJob: (job: OpenJob) => void }) {
+function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => void }) {
   const { text } = props;
   let input: InputRef | undefined;
   const send = () => {
@@ -171,10 +173,10 @@ function NewJobField(props: { testID: string; text: Signal<string>; class: strin
     props.onJob(newJob({ text: words }));
   };
   return (
-    <View class={`min-h-[56px] flex-row items-end rounded-[28px] border border-border bg-card p-[5px] pl-5 ${props.class}`}>
+    <View class="mx-4 mt-4 min-h-[56px] flex-row items-end rounded-[28px] border border-border bg-card p-[5px] pl-5">
       <Input
         ref={(ref) => { input = ref; }}
-        testID={props.testID}
+        testID="new-job"
         accessibilityLabel={t("job.give")}
         placeholder={t("job.give")}
         multiline
@@ -184,14 +186,14 @@ function NewJobField(props: { testID: string; text: Signal<string>; class: strin
         onChange={({ value }) => text.set(value)}
         class="max-h-28 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
       />
-      <IconButton icon="arrowUp" label={t("job.give")} disabled={!text().trim()} onPress={send} tint="tint-white" class={`h-[46px] w-[46px] ${text().trim() ? "bg-primary" : "bg-foreground/40"}`} />
+      <IconButton icon="arrowUp" label={t("job.give")} disabled={!text().trim()} onPress={send} tint="tint-white" class={`h-[46px] w-[46px] rounded-full ${text().trim() ? "bg-primary" : "bg-foreground/40"}`} />
     </View>
   );
 }
 
 /** Everything Waka does for the member, on a phone's first page. A wide window has the sidebar for it (./sidebar.tsx). */
 export function Home(props: {
-  room: Room; jobs: Jobs; apps: ChatAppsState; people: People; setup: Setup; draft: Signal<string>;
+  room: Room; jobs: Jobs; apps: ChatAppsState; people: People; setup: Setup;
   onOpen: (place: HomePlace) => void; onJob: (job: OpenJob) => void; onDelete: (job: Job) => void; onNew: () => void; onAccount: () => void;
 }) {
   const { room, jobs, setup } = props;
@@ -200,12 +202,12 @@ export function Home(props: {
   const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
   const row = (job: () => Job) => <JobLine job={job()} onPress={() => props.onJob(job())} onDelete={() => props.onDelete(job())} />;
   return (
-    <View testID="home" class="flex-1 bg-background pb-[env(keyboard-inset-height)]" desktop={{ windowDrag: true }} style={{ paddingTop: topSpace() }}>
+    <View testID="home" class="flex-1 bg-background" desktop={{ windowDrag: true }} style={{ paddingTop: topSpace() }}>
       <View class="flex-row items-center justify-between gap-3 px-4 pb-1">
         <TeamPill onOpen={() => props.onOpen("team")} />
         <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={face()} size={46} /></Button>
       </View>
-      <Scroll class="flex-1" contentClass="px-2 pb-4 pt-3" keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+      <Scroll class="flex-1" contentClass="px-2 pt-3" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) }}>
         <Line
           testID="ask"
           tile={
@@ -230,9 +232,6 @@ export function Home(props: {
         </Section>
         <TeamSection jobs={jobs.list()?.team ?? []} row={row} apps={props.apps} people={props.people} setup={setup} onInvite={() => props.onOpen("invite")} onTeam={() => props.onOpen("team")} />
       </Scroll>
-      <View class="px-3 pt-1" style={{ paddingBottom: keyboardFrame().height ? 10 : Math.max(safeArea().bottom + (android() ? 10 : 0), 14) }}>
-        <NewJobField testID="give-job" text={props.draft} class="shadow-lg shadow-black/5" onJob={props.onJob} />
-      </View>
     </View>
   );
 }
@@ -265,7 +264,7 @@ export function NewJobPanel(props: { open: boolean; onUpdate: () => void; onJob:
           </Each>
         </Options>
       </Scroll>
-      <NewJobField testID="new-job" text={text} class="mx-4 mt-4" onJob={begin} />
+      <NewJobField text={text} onJob={begin} />
     </Panel>
   );
 }

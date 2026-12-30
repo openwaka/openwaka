@@ -1,5 +1,5 @@
 import { cleanup, colorScheme, effect, keymap, mount, Notifications, platform, signal, Storage, Text, untracked, View, wakeCount, type JSX } from "nsh";
-import { AlertDialog, createNavStack, NavPage, NavStack } from "nsh/base";
+import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { setTranslator, Toaster } from "nsh-ui";
@@ -12,6 +12,7 @@ import "./assets/fonts/Inter-SemiBold.woff2";
 import type { Job, JobList } from "../../packages/protocol/src/api";
 import { newsOf } from "../../packages/protocol/src/news";
 import { AccountPage, AccountPanel } from "./src/account";
+import { Questions, report } from "./src/ask";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
 import { createChat, type Kept } from "./src/chat";
 import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, stays, UpdateBar } from "./src/computer";
@@ -69,8 +70,6 @@ function Shell() {
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
   const nav = createNavStack<Route>([HOME]);
   const sheet = signal<"new" | "account" | "search" | null>(null);
-  /** The new job that the member writes on a phone's home page. */
-  const draft = signal("");
   void apps.load();
   void connectors.load();
   void saveDefaults().catch(() => null);
@@ -205,7 +204,7 @@ function Shell() {
   async function remove(job: Job) {
     if (!await jobs.remove(job, false)) {
       const failed = jobs.unsaved();
-      if (failed?.id === job.id) void AlertDialog.show({ title: failed.text, actions: [{ id: "close", label: t("common.close"), role: "cancel" }] });
+      if (failed?.id === job.id) report(failed.text);
       return;
     }
     kept.delete(job.id);
@@ -217,7 +216,7 @@ function Shell() {
     switch (route.name) {
       case "home": return (
         <Home
-          room={room} jobs={jobs} apps={apps} people={people} setup={setup} draft={draft}
+          room={room} jobs={jobs} apps={apps} people={people} setup={setup}
           onOpen={(name) => open(name === "chat" ? ASK : { name })}
           onJob={(job) => open({ name: "job", job })}
           onDelete={(job) => void remove(job)}
@@ -366,6 +365,7 @@ function App() {
         </NavStack>
       </If>
       <If when={inside()}><Each of={[moves()]}>{() => <Shell />}</Each></If>
+      <Questions />
       <Toaster />
       {/* A narrow window has no title bar. What is above the first line of every page moves it. */}
       <If when={!wide() && titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>

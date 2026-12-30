@@ -1,15 +1,16 @@
-import { batch, platform, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { batch, platform, signal, Text, View, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
+import { Button } from "nsh-ui";
 
 import type { AccountDeletion, SignInMethods } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
 import { createPictures } from "./files";
 import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signInMethods, signOut } from "./session";
+import { Person } from "./sidebar";
 import { PAGES } from "./sign-in";
-import { Blank, Cta, Face, Field, onOpening, Option, Options, Page, Panel, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Cta, dense, divided, Field, onOpening, Option, Options, Page, Panel, Trouble, Waiting, type Back } from "./ui";
 
 export type AccountPlace = "tools" | "apps" | "docs" | "computer";
 
@@ -66,34 +67,24 @@ export function AccountPage(props: { back: Back | null }) {
   const deleting = signal(false);
   const name = () => me()?.user?.name || t("account.title");
   const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
-  const row = "min-h-[70px] flex-row items-center gap-4 px-5 py-3.5";
-  const button = "h-9 justify-center rounded-md border border-border bg-card px-3.5 hover:bg-muted active:bg-accent focus-visible:ring-2 focus-visible:ring-link";
+  const row = (index: number, title: string, about: string | undefined, action: JSX.Element, lead?: JSX.Element) => (
+    <View class={`flex-row items-center gap-4 px-5 py-3.5 ${divided(index)}`}>
+      {lead}
+      <View class="shrink flex-1 gap-0.5">
+        <Text class="text-sm font-medium leading-5 text-foreground">{title}</Text>
+        <If when={about}><Text class="text-[13px] leading-5 text-muted-foreground">{about}</Text></If>
+      </View>
+      {action}
+    </View>
+  );
   return (
     <Page testID="account" back={props.back} title={t("nav.account")}>
-      <View class="mt-6 overflow-hidden rounded-xl border border-border bg-card">
-        <View class={row}>
-          <Face round name={name()} image={face()} size={40} />
-          <View class="shrink flex-1">
-            <Text class="text-sm font-medium leading-5 text-foreground">{name()}</Text>
-            <If when={myTeam()}>{(team) => <Text class="text-[13px] leading-5 text-muted-foreground">{t(isAdmin() ? "account.admin" : "account.member", { team: team().name })}</Text>}</If>
-          </View>
-          <Button accessibilityLabel={t("account.on_web")} onPress={() => openLink("/account")} class={button}><Text class="text-sm font-medium text-foreground">{t("account.edit")}</Text></Button>
-        </View>
-        <View class={`${row} border-t border-border`}>
-          <View class="shrink flex-1">
-            <Text class="text-sm font-medium leading-5 text-foreground">{t("common.sign_out")}</Text>
-            <Text class="text-[13px] leading-5 text-muted-foreground">{t("account.sign_out")}</Text>
-          </View>
-          <Button onPress={() => void signOut()} class={button}><Text class="text-sm font-medium text-foreground">{t("common.sign_out")}</Text></Button>
-        </View>
-        <View class={`${row} border-t border-border`}>
-          <View class="shrink flex-1">
-            <Text class="text-sm font-medium leading-5 text-foreground">{t("account.delete")}</Text>
-            <Text class="text-[13px] leading-5 text-muted-foreground">{t("account.delete_about")}</Text>
-          </View>
-          <Button onPress={() => deleting.set(true)} class={button}><Text class="text-sm font-medium text-destructive">{t("account.delete")}</Text></Button>
-        </View>
-      </View>
+      <Card class="mt-6">
+        {row(0, name(), myTeam() ? t(isAdmin() ? "account.admin" : "account.member", { team: myTeam()!.name }) : undefined,
+          <Button variant="outline" size="sm" accessibilityLabel={t("account.on_web")} onPress={() => openLink("/account")}>{t("account.edit")}</Button>, <Person name={name()} image={face()} size={36} />)}
+        {row(1, t("common.sign_out"), t("account.sign_out"), <Button variant="outline" size="sm" onPress={() => void signOut()}>{t("common.sign_out")}</Button>)}
+        {row(2, t("account.delete"), t("account.delete_about"), <Button variant="outline" size="sm" labelClass="text-destructive" onPress={() => deleting.set(true)}>{t("account.delete")}</Button>)}
+      </Card>
       <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
     </Page>
   );
@@ -168,8 +159,8 @@ function DeletePanel(props: { open: boolean; onClose: () => void }) {
       <If when={plan()} else={<If when={failed()} else={<Waiting class="px-6 py-4" />}><Blank text={t("common.load_failed")} onRetry={() => void load()} /></If>}>
         {(now) => (
           <View class="gap-4 px-6 pt-3">
-            <Text class="text-pretty text-base leading-6 text-foreground">{blocked() ?? t("account.erases")}</Text>
-            <If when={!blocked() && now().orgsToDelete.length}><Text class="text-pretty text-base font-semibold leading-6 text-foreground">{t("account.erases_teams", { teams: names(now().orgsToDelete) })}</Text></If>
+            <Text class={`text-pretty text-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{blocked() ?? t("account.erases")}</Text>
+            <If when={!blocked() && now().orgsToDelete.length}><Text class={`text-pretty font-semibold text-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t("account.erases_teams", { teams: names(now().orgsToDelete) })}</Text></If>
             <If when={!blocked() && (byPassword() || byCode() && sent())}>
               <Field label={t(byPassword() ? "account.password" : "account.code")} secret={byPassword()} value={proof()} onChange={proof.set} disabled={busy()} />
             </If>
@@ -178,7 +169,7 @@ function DeletePanel(props: { open: boolean; onClose: () => void }) {
         )}
       </If>
       <If when={plan()}>
-        <View class="gap-2 px-4 pt-5">
+        <View class={dense() ? "flex-row-reverse gap-2 px-6 pt-5" : "gap-2 px-4 pt-5"}>
           <If
             when={blocked()}
             else={

@@ -1,7 +1,8 @@
-import { batch, cleanup, createMotion, effect, fontScale, Image, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { batch, cleanup, createAnimatedValue, createMotion, effect, fontScale, Image, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
 import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
+import { Haptics } from "nsh/mobile";
 import {
   Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, InputGroupButton, Kbd, Skeleton, Tooltip,
 } from "nsh-ui";
@@ -390,29 +391,61 @@ export const topSpace = () => buttonsOverPage() ? 8 : wide() ? 24 : updateReady(
 /** The least time that the sign of a pull stays, so that the person sees something was done. */
 const PULL_MS = 600;
 const MISSED_MS = 4_000;
+/** How far an iPhone's page is pulled before it reads again, and the room for the sign of that. */
+const PULL = 60;
 
 /**
  * Reads a phone's page again when the person pulls it down. What it shows stays when the server does not answer. `missed` is whether
  * that happened to a page that shows something, which says so for a moment. An empty one says it by itself.
+ *
+ * On an iPhone the client draws the sign (`PullSign`). The system's own holds an animation that never plays, and every step of a test
+ * on iOS would wait 2 seconds or more for its end.
  */
 export function createPull(read: () => Promise<unknown>, missed: () => boolean) {
   const busy = signal(false);
   const note = signal(false);
+  const draws = !dense() && !android();
+  const pulled = draws ? createAnimatedValue(0) : undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   cleanup(() => { closed = true; clearTimeout(timer); });
   async function start() {
     if (busy()) return;
     clearTimeout(timer);
+    if (draws) Haptics.impact("light");
     batch(() => { busy.set(true); note.set(false); });
     await Promise.all([read().catch(() => {}), new Promise((resolve) => { setTimeout(resolve, PULL_MS); })]);
     if (closed) return;
     batch(() => { busy.set(false); note.set(missed()); });
     if (note()) timer = setTimeout(() => note.set(false), MISSED_MS);
   }
-  return { busy, note, start: dense() ? undefined : () => void start() };
+  return { busy, note, pulled, sign: draws ? { height: PULL } : undefined, start: dense() ? undefined : () => void start() };
 }
 export type Pull = ReturnType<typeof createPull>;
+
+const arc = () => <Icon name="loader" size={22} class="tint-muted-foreground" />;
+
+/** Stands before the scroll view of an iPhone's page. It shows in the room that the pull opens over the content, and turns until the answer is there. */
+export const PullSign = (props: { pull: Pull }) => (
+  <If when={props.pull.pulled}>
+    {(pulled) => (
+      <View class="h-0">
+        <View accessibilityElementsHidden class="pointer-events-none absolute inset-x-0 top-0 items-center justify-center" style={{ height: PULL }}>
+          <If
+            when={props.pull.busy()}
+            else={
+              <View style={{ opacity: pulled().interpolate({ inputRange: [PULL / 3, PULL], outputRange: [0, 1] }), transform: [{ rotate: pulled().interpolate({ inputRange: [0, PULL], outputRange: ["0deg", "360deg"] }) }] }}>
+                {arc()}
+              </View>
+            }
+          >
+            <View class="animate-spin">{arc()}</View>
+          </If>
+        </View>
+      </View>
+    )}
+  </If>
+);
 
 /** Says over the foot of a page, or `above` what stands there, that a pull brought nothing new. */
 export const PullNote = (props: { pull: Pull; above?: number }) => (
@@ -468,7 +501,8 @@ export function Page(props: { back?: Back | null; title?: string; note?: string;
       <If when={props.back}>
         {(back) => <View class={`w-full self-center ${dense() ? "px-5" : "px-4"} ${width()}`}><BackLink back={back()} /></View>}
       </If>
-      <Scroll class="flex-1" contentClass={dense() ? "pb-12" : "pb-6"} keyboardShouldPersistTaps="handled" refreshing={props.pull?.busy()} onRefresh={props.pull?.start}>
+      <If when={props.pull}>{(pull) => <PullSign pull={pull()} />}</If>
+      <Scroll class="flex-1" contentClass={dense() ? "pb-12" : "pb-6"} keyboardShouldPersistTaps="handled" refreshing={props.pull?.busy()} onRefresh={props.pull?.start} pullValue={props.pull?.pulled} refreshIndicator={props.pull?.sign}>
         <View class={`w-full self-center px-5 ${dense() && wide() && !props.back ? "pt-6" : "pt-2"} ${width()}`}>
           <If when={props.title}>{(title) => <PageHeader title={title()} note={props.note}>{props.actions}</PageHeader>}</If>
           {props.children}

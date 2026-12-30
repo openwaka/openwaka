@@ -14,7 +14,7 @@ import { edge, FormPanel, inset, named, Nothing, roomy, small, Views } from "./p
 import { ServicePage } from "./service-page";
 import { Logo, ServiceTile } from "./services";
 import { api, get, teamPath } from "./session";
-import { android, BackLink, Blank, Chip, createPull, Cta, dense, Field, Icon, IconButton, menuBox, menuRow, Page, Panel, PullNote, RIPPLE, SearchField, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
+import { android, BackLink, Blank, Chip, createPull, Cta, dense, Field, Icon, IconButton, menuBox, menuRow, Page, Panel, PullNote, PullSign, RIPPLE, SearchField, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
 
 /** Tools come from the catalog. The other kinds are what a team or a member adds by hand. */
 const KINDS = ["tools", "sites", "apis", "mcp"] as const;
@@ -146,6 +146,7 @@ function Catalog(props: { state: ConnectorsState; asked: string[]; query: string
   };
   return (
     <>
+      <PullSign pull={pull} />
       <List
         each={entries()}
         keyExtractor={(entry) => entry.id}
@@ -156,6 +157,8 @@ function Catalog(props: { state: ConnectorsState; asked: string[]; query: string
         contentStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: props.foot }}
         refreshing={pull.busy()}
         onRefresh={pull.start}
+        pullValue={pull.pulled}
+        refreshIndicator={pull.sign}
         header={<If when={!props.query.trim() && state.mine().length}><Connected of={state.mine()} expanded={all()} onOpen={state.show} onAll={() => all.update((shown) => !shown)} /></If>}
         empty={
           <If when={props.query.trim()} else={<Blank text={t("connectors.no_match")} />}>
@@ -222,7 +225,8 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
 
   return (
     <>
-      <Scroll class="flex-1" contentStyle={{ paddingHorizontal: 20, paddingBottom: props.foot }} keyboardShouldPersistTaps="handled" refreshing={pull.busy()} onRefresh={pull.start}>
+      <PullSign pull={pull} />
+      <Scroll class="flex-1" contentStyle={{ paddingHorizontal: 20, paddingBottom: props.foot }} keyboardShouldPersistTaps="handled" refreshing={pull.busy()} onRefresh={pull.start} pullValue={pull.pulled} refreshIndicator={pull.sign}>
         <If when={failed() && !list()}><Blank text={t("common.load_failed")} onRetry={() => void load()} /></If>
         <If when={list()} else={<If when={!failed()}><Waiting class="py-6" /></If>}>
           <If when={found().length}>

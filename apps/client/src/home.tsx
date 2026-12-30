@@ -19,7 +19,7 @@ import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { SetupCard, type Setup } from "./setup";
 import { askedAdmin } from "./slack";
-import { Blank, createPull, dense, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, PullNote, RIPPLE, Tile, topSpace, Waiting } from "./ui";
+import { Blank, createPull, dense, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, PullNote, PullSign, RIPPLE, Tile, topSpace, Waiting } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite" | "tools";
@@ -267,9 +267,11 @@ export function Home(props: {
         <TeamPill onOpen={() => props.onOpen("team")} />
         <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={face()} size={46} /></Button>
       </View>
+      <PullSign pull={pull} />
       <Scroll
         class="flex-1" contentClass="px-2 pt-3" contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) + (finder.words() ? keyboardFrame().height : 0) }}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" fadingEdgeLength={dense() ? undefined : { start: 20 }} refreshing={pull.busy()} onRefresh={pull.start}
+        pullValue={pull.pulled} refreshIndicator={pull.sign}
       >
         <If when={searches()}><View class="px-3 pb-3"><FindField finder={finder} leave={(blur) => { rest = blur; }} /></View></If>
         <If when={!finder.words()} else={<Results finder={finder} jobs={jobs} mood={room.mood} onChat={() => { rest(); props.onOpen("chat"); }} onJob={(job) => { rest(); props.onJob(job); }} />}>

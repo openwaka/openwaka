@@ -75,6 +75,8 @@ test("reads a page again when it is pulled down, and keeps what it shows when th
   jobs.unshift(talk("stock", "Stock check"));
   await pull(app, "id:job-plan");
   await app.waitFor("id:job-stock");
+  // Until the sign of the first pull is gone, another one does nothing.
+  await app.wait(700);
   down = true;
   await pull(app, "id:job-plan");
   await app.waitFor("text:Couldn't refresh. Try again in a moment.");

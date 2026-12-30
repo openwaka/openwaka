@@ -60,6 +60,8 @@ Switch or create teams from the top menu, subject to [early access](early-access
 - Billing: everyone sees balance and plan and can ask admins for credits. Only admins change plans, buy credits, set automatic top-ups and see invoices. Usage shows yours, and for admins the team's.
 - Profile → Personal context: private notes for your requests in this team. Internal channels use their style, not private details; teammates and admins can’t view them. Also [change settings in chat](change-settings-in-chat.md).
 
+On a narrow screen, long tabs in Billing Usage and Members can wrap to keep their full labels in view.
+
 ## Limits and boundaries
 
 - **Help and feedback**, if shown, opens the official Slack community.

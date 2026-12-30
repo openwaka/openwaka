@@ -6,7 +6,7 @@ import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser 
 import { MAX_FILE_BYTES, PART_BYTES } from "../../../../site-starter/lib/file-limits";
 import { deleteFile, uploadFile } from "../../../../site-starter/lib/files";
 import { fileSignature } from "../../../../site-starter/lib/file-wire";
-import { siteFile } from "../../../../site-starter/lib/site-file";
+import { parseSiteFile } from "../../../../site-starter/lib/site-file";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { siteDataSecret } from "./site-data-api";
 import { siteFileResponse, siteFileSecret } from "./site-file-api";
@@ -172,7 +172,8 @@ test("Site uploads continue during publication, retry, stay below the team quota
   t.after(() => { globalThis.fetch = hosted; });
   const data = Buffer.alloc(PART_BYTES + 5, 7);
   const file = await uploadFile(new File([data], "report.pdf"));
-  assert.deepEqual(siteFile.parse(file), file, "the check given to Sites accepts what an upload returns");
+  assert.deepEqual(parseSiteFile(file), file, "the check given to Sites accepts what an upload returns");
+  for (const bad of [null, { ...file, id: randomUUID() }, { ...file, size: MAX_FILE_BYTES + 1 }]) assert.throws(() => parseSiteFile(bad));
   assert.equal(requests, 4);
   assert.deepEqual(Buffer.from(await (await call({ download: file.id })).arrayBuffer()), data);
   const count = async () => (await Array.fromAsync(objects.list(org + "/"))).filter(o => o.key.includes("/site-files/")).length;

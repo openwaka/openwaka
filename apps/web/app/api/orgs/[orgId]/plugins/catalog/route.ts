@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: PluginParams) {
     privacyPolicyUrl: item.privacyPolicyUrl, termsOfServiceUrl: item.termsOfServiceUrl,
     skills: item.skills.map(({ name, description }) => ({ name, description })),
     connections: item.connections.map(({ name, domain }) => ({ name, domain })),
-    ...(admin && { github: item.github, commit: item.commit, directory: item.directory, removing: item.removing }),
+    ...(admin && { github: item.github, commit: item.commit, branch: item.branch, directory: item.directory, removing: item.removing }),
   }));
   const response = json({ plugins });
   response.headers.set("Cache-Control", "private, no-store");

@@ -66,7 +66,7 @@ async function resolveRevision(api: string, segments: string[], signal: AbortSig
     if (bytes === null) continue;
     const commit = bytes.toString().trim();
     if (!SHA.test(commit)) throw new Error("GitHub did not return a commit.");
-    return { commit, root: segments.slice(n).join("/") };
+    return { commit, ref, root: segments.slice(n).join("/") };
   }
   throw new Error("GitHub could not resolve the branch or tag in this URL.");
 }
@@ -92,8 +92,8 @@ async function githubTree(url: string, pinned?: string) {
 
 async function repositoryTree(repository: string, segments: string[], signal: AbortSignal, pinned?: string) {
   const api = `https://api.github.com/repos/${repository}`;
-  const { commit, root } = pinned !== undefined
-    ? { commit: pinned, root: segments.slice(1).join("/") }
+  const { commit, root, ref } = pinned !== undefined
+    ? { commit: pinned, ref: undefined, root: segments.slice(1).join("/") }
     : await resolveRevision(api, segments, signal);
   const github = `https://github.com/${repository}/tree/${commit}${root ? "/" + encodePath(root) : ""}`;
   const treeRef = root ? `${commit}:${root}` : commit;
@@ -118,13 +118,58 @@ async function repositoryTree(repository: string, segments: string[], signal: Ab
       },
     };
   }
-  return { github, commit, root, entries, file };
+  return { github, commit, root, ref, entries, file };
 }
 
 /** Unlike a single skill, a plugin can refer to files outside any one skill's directory. */
 export async function githubFiles(url: string, pinned?: string) {
-  const { github, commit, entries, file } = await githubTree(url, pinned);
-  return { github, commit, files: entries.map(entry => file(entry, entry.path)) };
+  const { github, commit, ref, entries, file } = await githubTree(url, pinned);
+  return { github, commit, ref, files: entries.map(entry => file(entry, entry.path)) };
+}
+
+export function validBranch(name: unknown): name is string {
+  return typeof name === "string" && name.length <= 1024 && name !== "HEAD" && !name.includes("..") &&
+    !name.includes("@{") && !/[\s~^:?*[\]\\]/.test(name) &&
+    name.split("/").every(s => !!s && !s.startsWith(".") && !s.endsWith(".") && !s.endsWith(".lock")) &&
+    !Array.from(name).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
+}
+
+// Use the exact ref endpoint. A deleted branch must never fall back to a similarly named branch, tag or HEAD.
+async function branchHead(api: string, branch: string, signal: AbortSignal) {
+  if (!validBranch(branch)) throw new Error("Invalid branch.");
+  const bytes = await githubBytes(api + "/git/ref/heads/" + encodePath(branch), 16_384, signal, "application/vnd.github+json", true);
+  if (!bytes) return null;
+  const { ref, object } = JSON.parse(bytes.toString());
+  if (ref !== "refs/heads/" + branch || object?.type !== "commit" || typeof object.sha !== "string" || !SHA.test(object.sha)) throw new Error("Invalid branch head.");
+  return object.sha;
+}
+
+/** Resolve the tracking source at discovery only. The preview itself always stays on its original commit. */
+export async function pluginBranch(github: string, ref: string, commit: string) {
+  if (/^[a-f0-9]{7,40}$/i.test(ref) && commit.startsWith(ref.toLowerCase())) return null;
+  const api = "https://api.github.com/repos/" + parseRepository(github).repository;
+  const signal = AbortSignal.timeout(20_000);
+  let branch = ref;
+  if (ref === "HEAD") {
+    const repo = await githubBytes(api, 256_000, signal, "application/vnd.github+json");
+    branch = JSON.parse(repo!.toString()).default_branch;
+  }
+  if (await branchHead(api, branch, signal) === commit) return branch;
+  if (ref !== "HEAD") {
+    const tag = await githubBytes(api + "/git/ref/tags/" + encodePath(ref), 16_384, signal, "application/vnd.github+json", true);
+    if (tag && JSON.parse(tag.toString()).ref === "refs/tags/" + ref) return null;
+  }
+  throw new Error("Source moved during preview.");
+}
+
+/** Only the branch tip changes. Keep the repository and the selected directory from installation. */
+export async function pluginBranchFiles(github: string, branch: string) {
+  const { repository, segments } = parseRepository(github);
+  if (!SHA.test(segments[0])) throw new Error("Missing installed revision.");
+  const commit = await branchHead("https://api.github.com/repos/" + repository, branch, AbortSignal.timeout(20_000));
+  if (!commit) throw new Error("Missing branch.");
+  const path = encodePath([commit, ...segments.slice(1)].join("/"));
+  return githubFiles("https://github.com/" + repository + "/tree/" + path, commit);
 }
 
 /** Discover candidates and fetch only the selected skill, all from the same commit. */

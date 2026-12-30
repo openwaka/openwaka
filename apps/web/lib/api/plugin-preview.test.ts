@@ -6,7 +6,7 @@ import sharp from "sharp";
 
 import { previewPlugins } from "./plugin-preview";
 import { zipUploadFiles } from "./skill-upload";
-import { githubFiles } from "./skill-github";
+import { githubFiles, pluginBranchFiles } from "./skill-github";
 
 const version = "https://agent-plugins.org/schemas/1.1.0/";
 const manifest = { $schema: version + "plugin.schema.json", name: "example.tools" };
@@ -135,6 +135,25 @@ test("public directories resolve once and file reads use the returned commit", a
   assert.equal((await previewPlugins(source.files)).plugins[0].ok, true);
   await githubFiles(source.github, source.commit);
   assert.equal(calls.filter(url => url.includes("/commits/")).length, 1);
+});
+
+test("a branch check preserves path boundaries and cannot resolve a deleted branch via HEAD or tags", async t => {
+  const installed = "https://github.com/example/plugins/tree/" + "1".repeat(40) + "/a%20b/sample";
+  const sha = "2".repeat(40), calls: string[] = [];
+  const api = "https://api.github.com/repos/example/plugins";
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    calls.push(url);
+    if (url.endsWith("/git/ref/heads/all/stable")) return Response.json({ ref: "refs/heads/all/stable", object: { type: "commit", sha } });
+    if (url.includes("/git/trees/")) return Response.json({ tree: [] });
+    return new Response(null, { status: 404 });
+  });
+  const source = await pluginBranchFiles(installed, "all/stable");
+  assert.equal(source.github, installed.replace("1".repeat(40), sha));
+  await assert.rejects(pluginBranchFiles(installed, "gone"));
+  for (const branch of ["", "..", "main/../other", "main//next", "next?ref=main", "HEAD", "a#b/.."]) {
+    await assert.rejects(pluginBranchFiles(installed, branch));
+  }
+  assert.deepEqual(calls, [api + "/git/ref/heads/all/stable", api + "/git/trees/" + sha + "%3Aa%20b%2Fsample?recursive=1", api + "/git/ref/heads/gone"]);
 });
 
 test("a page can be continued, and a symbolic link cannot select the alternate manifest", async () => {

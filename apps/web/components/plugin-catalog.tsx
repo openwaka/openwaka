@@ -15,6 +15,7 @@ import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Badge } from "./ui/badge";
 import { PageLoadError } from "./page-header";
+import { PluginUpdates } from "./plugin-updates";
 import { PageSkeleton } from "./connector-accounts";
 
 type PackageInfo = {
@@ -26,7 +27,7 @@ type PackageInfo = {
 type Limitations = ReturnType<typeof pluginLimitations>;
 type Item = PackageInfo & {
   id: string; enabled: boolean; source: "github" | "zip"; installedAt: string; unsupported: Limitations;
-  github?: string; commit?: string; directory?: string; removing?: boolean;
+  github?: string; commit?: string; branch?: string | null; directory?: string; removing?: boolean;
 };
 
 export function usePluginCatalog(orgId: string | null, query: string) {
@@ -103,7 +104,7 @@ export function SkippedItems({ summary }: { summary: Limitations }) {
   </>;
 }
 
-function Source({ item }: { item: Item }) {
+function Source({ item, children }: { item: Item; children: React.ReactNode }) {
   const { t, locale } = useLocale();
   const repository = item.github && new URL(item.github).pathname.split("/").slice(1, 3).join("/");
   const directory = item.directory ? "/" + item.directory.split("/").map(encodeURIComponent).join("/") : "";
@@ -119,6 +120,7 @@ function Source({ item }: { item: Item }) {
       <p>{t("pluginUnverified")}</p>
     </div>
     <Policies item={item} />
+    {children}
   </aside>;
 }
 
@@ -224,7 +226,9 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
     </div>
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_15rem]">
       <PluginContents item={item} />
-      <Source item={item} />
+      <Source item={item}>
+        {admin && !item.removing && <PluginUpdates key={item.id} item={item} orgId={orgId} reload={catalog.reload} />}
+      </Source>
     </div>
     {admin && <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!busy}>

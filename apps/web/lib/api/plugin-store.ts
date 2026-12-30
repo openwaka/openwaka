@@ -4,7 +4,7 @@ import { writeZip, type ObjectStore } from "@waka/db";
 import type { selectPlugin } from "./plugin-preview";
 
 type Selection = NonNullable<Awaited<ReturnType<typeof selectPlugin>>>;
-type Origin = { github?: string; commit?: string };
+type Origin = { github?: string; commit?: string; branch?: string | null };
 type Installed = Selection["plugin"] & Origin & {
   id: string;
   fingerprint: string;
@@ -68,6 +68,14 @@ export async function installPlugin(objects: ObjectStore, orgId: string, selecti
     return conflict;
   }
   return { ok: true, plugin: item } as const;
+}
+
+/** Record an explicit admin choice on a legacy install without changing its archive or enabled state. */
+export async function rememberPluginBranch(objects: ObjectStore, orgId: string, id: string, branch: string) {
+  const { items, save } = await index(objects, orgId);
+  const item = items.find(p => p.id === id);
+  if (!item?.github || item.removing || item.branch !== undefined) return false;
+  return save(items.map(p => p.id === id ? { ...p, branch } : p));
 }
 
 export async function changePlugin(objects: ObjectStore, orgId: string, id: string, enabled: boolean | null) {

@@ -224,16 +224,17 @@ export async function previewPlugins(input: UploadFile[], offset = 0) {
 }
 
 /** Keep a single package, including shared assets outside skill folders. Never copy sibling plugins. */
-export async function selectPlugin(input: UploadFile[], directory: string) {
+export async function selectPlugin(input: UploadFile[], directory: string, allowNewWrapper = false) {
   const { groups, standards } = await groupPlugins(input);
-  const root = directory ? directory + "/" : "";
+  // A re-uploaded ZIP often changes its sole enclosing directory with every version.
+  const root = allowNewWrapper && groups.size === 1 ? [...groups.keys()][0] : directory ? directory + "/" : "";
   const files = groups.get(root);
   if (!files) return null;
   const cached = files.map(file => {
     let data: Promise<Uint8Array> | undefined;
     return { ...file, read: () => data ??= file.read() };
   });
-  const plugin = await preview(directory, cached, standards.has(root));
+  const plugin = await preview(root.slice(0, -1), cached, standards.has(root));
   if (!plugin.ok) return null;
   const regular = cached.filter(file => !file.symlink);
   const contents = [];

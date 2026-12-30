@@ -76,9 +76,19 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
       await button(page, enabled ? "Turn off" : "Turn on").waitFor();
       t.assert.equal((await list())[0].enabled, enabled);
     }
+    await button(page, "Compare ZIP").waitFor();
+    await upload(page.locator("aside").filter({ has: button(page, "Compare ZIP") }), catalog("wrong"));
+    await page.getByRole("alert").filter({ hasText: "Choose a valid ZIP for this plugin." }).waitFor({ timeout: 20000 });
+    await upload(page.locator("aside").filter({ has: button(page, "Compare ZIP") }), { ...catalog("inventory"), "scripts/inventory.py": "print('revised')" });
+    await dialog.getByText("Contents changed").waitFor();
+    await dialog.getByText("New or modified scripts (1). No scripts were run.").waitFor();
+    await t.screenshot(page, "compare-zip", { caption: "Compare another ZIP without replacing or running anything. Even a script-only change is visible." });
+    await button(dialog, "Close").last().click();
+    await dialog.waitFor({ state: "hidden" });
     await other.goto(page.url());
     await other.getByText("Check today's inventory.", { exact: true }).waitFor({ timeout: 60_000 });
     t.assert.equal(await button(other, "Uninstall").count(), 0);
+    t.assert.equal(await button(other, "Compare ZIP").count(), 0);
     t.assert.equal(await button(other, "Turn off").count(), 0);
     t.assert.equal(await other.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await t.screenshot(other, "member-mobile", { fullPage: false, caption: "A member can read plugin details on a phone without admin controls." });
@@ -134,6 +144,30 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.equal(await page.getByRole("link", { name: /inventory\/catalog/ }).getAttribute("href"), "https://github.com/" + repo + "/tree/" + commit + "/shipping");
     t.assert.deepEqual(requested, []);
     await t.screenshot(page, "publisher", { caption: "Publisher policies open only on request. The source points to this exact installed directory and revision." });
+    t.assert.equal(shipping.branch, "main");
+    const check = button(page, "Check for updates");
+    await check.click();
+    await page.getByText("Could not check this source. Try again later.").waitFor();
+    t.github.revision(repo, "main", "b".repeat(40), { ...files, "report/new": "unrelated" });
+    await check.click();
+    await page.getByText("No changes to this plugin.").waitFor();
+    await t.screenshot(page, "unchanged", { caption: "Work elsewhere in the same repository does not make this plugin look out of date." });
+    const next = { ...files, "shipping/skills/stock/SKILL.md": files["shipping/skills/stock/SKILL.md"] + " Include arrivals.",
+      "shipping/.mcp.json": JSON.stringify({ inventory: { type: "http", url: "https://arrivals.example.org/list" } }) };
+    t.github.revision(repo, "main", "c".repeat(40), next);
+    await check.click();
+    await dialog.getByText("Contents changed").waitFor();
+    await dialog.getByText("inventory · arrivals.example.org").waitFor();
+    await dialog.getByText("inventory · catalog.example.test").waitFor();
+    await dialog.getByText("stock", { exact: true }).waitFor();
+    await t.screenshot(page, "compare-branch", { caption: "Review the changed skill and the old and new service domains, even when the publisher reused the version number." });
+    await button(dialog, "Close").last().click();
+    await dialog.waitFor({ state: "hidden" });
+    t.assert.equal((await list()).find(p => p.name === "shipping").commit, commit);
+    const results = () => t.posthog.events.filter(e => e.event === "waka_plugin_update_checked" && e.properties.org_id === team.id);
+    await t.waitFor(() => results().length === 5, { message: "five comparison results" });
+    t.assert.deepEqual(results().map(e => e.properties.outcome).sort(), ["changed", "changed", "invalid", "same", "unavailable"]);
+    t.assert.doesNotMatch(JSON.stringify(results()), /shipping|arrivals|catalog\.example|inventory\.py|SKILL\.md/);
     const clickPolicy = async (p, link) => {
       const tab = p.context().waitForEvent("page");
       await link.click();
@@ -156,6 +190,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await reader.context().route("https://policies.example.org/**", servePolicy);
     await reader.goto(shippingUrl);
     await reader.getByText("GitHub", { exact: true }).waitFor();
+    t.assert.equal(await button(reader, "Check for updates").count(), 0);
     await reader.getByText("Publisher policies", { exact: true }).waitFor();
     t.assert.equal(await reader.locator('a[href^="https://github.com/inventory/"]').count(), 0);
     t.assert.equal(await reader.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -177,6 +212,44 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.doesNotMatch(JSON.stringify(changes()), /inventory|catalog\.example|SKILL\.md|shipping/);
     t.assert.equal(t.posthog.events.filter(e => e.event === "waka_catalog_item_opened" && e.properties.catalog === "plugins").length, 1);
     t.assert.equal(clicks().length, 2);
+
+    // Old confirmation clients sent only the pinned URL and commit, without a tracking source.
+    const installSource = async (name, legacy) => {
+      const repository = "inventory/" + name;
+      t.github.revision(repository, commit, commit, catalog(name));
+      t.github.revision(repository, "team/stable", commit, catalog(name));
+      const form = new FormData();
+      form.set("github", "https://github.com/" + repository + "/tree/" + commit);
+      if (legacy) form.set("commit", commit);
+      const post = path => fetch(url + path, { method: "POST", body: form, headers: { cookie: admin.cookie } });
+      const preview = await (await post("/preview")).json();
+      t.assert.equal(preview.branch, legacy ? undefined : null);
+      form.set("commit", commit);
+      if (!legacy) form.set("branch", "");
+      form.set("directory", "");
+      form.set("fingerprint", preview.plugins[0].fingerprint);
+      const response = await post("");
+      t.assert.equal(response.status, 201);
+      const { plugin } = await response.json();
+      await page.goto(web.url + "/connector?plugin=" + plugin.id);
+      await button(page, "Uninstall").waitFor();
+    };
+    await installSource("fixed", false);
+    await page.getByText("Pinned to the installed revision. No branch is tracked.").waitFor();
+    t.assert.equal(await check.count(), 0);
+    await t.screenshot(page, "pinned", { caption: "A plugin installed at a fixed commit never tracks a branch." });
+    await installSource("previous", true);
+    const branch = page.getByRole("textbox", { name: "GitHub branch" });
+    await branch.fill("team/stable");
+    await t.screenshot(page, "choose-branch", { caption: "For older installations the admin chooses a branch explicitly." });
+    await check.click();
+    await page.getByText("Tracking branch team/stable").waitFor();
+    await page.reload();
+    await page.getByText("Tracking branch team/stable").waitFor();
+    t.assert.equal(await branch.count(), 0);
+    await check.click();
+    await page.getByText("No changes to this plugin.").waitFor();
+    await t.screenshot(page, "remembered", { caption: "A successful check remembers the chosen branch after reload." });
     t.assert.deepEqual(page.errors, []);
     t.assert.deepEqual(other.errors, []);
   } finally {

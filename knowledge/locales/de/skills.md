@@ -6,7 +6,7 @@ summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestim
 
 ## Überblick
 
-Ein Skill beschreibt einen Arbeitsablauf und kann Skripte und Referenzdateien enthalten. Waka lädt den passenden Skill zuerst.
+Ein Skill beschreibt einen Arbeitsablauf und kann Skripte und Referenzdateien enthalten. Waka lädt den passenden Skill zuerst. Auch wenn der Kontostatus vorübergehend nicht abrufbar ist, lädt Waka den Skill. Für den Kontozugriff ist weiterhin eine Berechtigung nötig.
 
 Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 

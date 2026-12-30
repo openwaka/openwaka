@@ -69,6 +69,8 @@ The names and descriptions are in [builtin-skills.ts](../packages/db/src/builtin
 
 [team.ts](../apps/web/agent/skills/team.ts) resolves the current team skills when Eve builds a model call. It lists the folders under `/team/skills/` in the team's storage, validates each `SKILL.md` ([team-skills.ts](../apps/web/agent/lib/team-skills.ts), [skill-folders.ts](../packages/db/src/skill-folders.ts)), skips skills that are off, and hands Eve each other valid skill with its description, its instructions and every other file of the folder. Eve puts the names and descriptions in front of the model, and the model loads one with `eve__skill` when the request matches; the supporting files are then available in the sandbox next to it. Eve receives supporting files as bytes. Their contents stay out of the session memo, so even a package larger than Eve’s 1 MB memo limit can load. The turn memo keeps the enabled skill descriptions, instructions, connector guidance, and asset paths and etags. Steps on a warm worker reuse the matching file bytes from its bounded object cache. A cold worker fetches the listed version and skips a package if an asset has changed. An unusually large index (256 KiB or more) is re-listed to stay within the workflow limit. The next turn sees edits and account changes.
 
+Built-in and team skills omit connector hints and log a warning if the account lookup fails. An unavailable lookup does not indicate a missing connection. Tool access checks still apply.
+
 The same files are the ones the console shows: a skill has no table, version or owner record.
 
 ## Request a skill by name

@@ -168,7 +168,7 @@ async function send(app: App) {
 }
 
 /** Saves the days and the time, which on Android are in a dialog with a clock. */
-const saveTime = (app: App, time: string) => app.press(app.count("role:button[OK]") ? "role:button[OK]" : `role:button[Save, ${time}]`);
+const saveTime = (app: App, time: string) => app.press(["role:button[OK]", "role:button[Save]"].find((button) => app.count(button)) ?? `role:button[Save, ${time}]`);
 /** They cover the page until they are gone. */
 const timeClosed = (app: App) => app.waitFor("role:checkbox[Saturday]", { state: "gone" });
 

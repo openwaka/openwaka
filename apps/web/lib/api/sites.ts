@@ -9,6 +9,7 @@ import { appBaseURL, authBaseURL } from "../auth/origin";
 import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
+import { siteFileSecret } from "./site-file-api";
 import { siteDataSecret } from "./site-data-api";
 import { SiteError, siteHosting, siteSettings, sitesEnabledForOrg, sitesMaxPerOrg } from "./site-hosting";
 import { packSite, requireSiteLiveDataNames, siteFiles, unpackSite } from "./site-source";
@@ -410,6 +411,7 @@ export async function publishSite(input: {
       }, { timeout: 240_000 });
       const dataSecret = siteDataSecret(doc.id);
       const ssoSecret = siteSsoSecret(doc.id);
+      const fileSecret = siteFileSecret(doc.id);
       const deployed = await host.deploy(doc.id, files, {
         ...webhookEnv, WAKA_SITE_TITLE: targetTitle,
         DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
@@ -418,6 +420,10 @@ export async function publishSite(input: {
           WAKA_SITE_ID: doc.id,
           WAKA_SSO_URL: new URL(`/api/sites/${doc.id}/open`, authBaseURL()).href,
           WAKA_SSO_SECRET: ssoSecret,
+        }),
+        ...(fileSecret && {
+          WAKA_FILES_URL: `${appBaseURL()}/api/sites/${doc.id}/files`,
+          WAKA_FILES_SECRET: fileSecret,
         }),
         ...(dataSecret && {
           WAKA_DATA_URL: `${appBaseURL()}/api/sites/${doc.id}/data`,

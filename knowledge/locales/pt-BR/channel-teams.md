@@ -6,14 +6,14 @@ summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revi
 
 ## O que faz
 
-Funcionários de equipes que participam do piloto podem enviar mensagens em particular ou mencionar @Waka em um canal ou chat em grupo interno. A resposta volta à conversa original. Em canais, ela fica na mesma discussão da pergunta.
+Funcionários com acesso podem enviar mensagens em particular ou mencionar @Waka em um canal ou chat em grupo interno. A resposta volta à conversa original. Em canais, ela fica na mesma discussão da pergunta.
 A Waka usa IA e pode errar. Confira as informações importantes. Para denunciar uma resposta inadequada, envie o link da mensagem ao e-mail indicado nas boas-vindas, na primeira resposta privada ou em `help`.
 
 ## Disponibilidade e pré-requisitos
 
 A página pública do Microsoft Teams no site da Waka tem links para este guia e para o suporte.
 
-O piloto precisa estar habilitado para a sua equipe da Waka. Abra a página de configuração ou **Apps de mensagens**. Um administrador da Waka que também seja Administrador do Teams ou Administrador Global da Microsoft conecta a organização. Em seguida, um administrador do Teams envia o pacote do app e pode instalá-lo para todos. A página mostra as etapas, com links para os guias da Microsoft. A página de configuração mostra **Instalada no Teams** depois que alguém adiciona o app ou envia a primeira mensagem. Quem cuida da instalação precisa configurar o bot para encaminhar as mensagens à Waka. Na instalação ou atualização em uma equipe ou chat em grupo, o Teams pede consentimento para a Waka receber todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não a mencionam. Para enviar arquivos em conversas privadas, é preciso instalar ou atualizar o app pessoal com o pacote mais recente. Ao instalar ou atualizar, o proprietário também precisa permitir que a Waka leia os membros dos canais dessa equipe. Sem verificar todos os participantes, a Waka não envia resultados ao canal.
+Todas as equipes do openwaka.com podem conectar o Teams. Em instalações próprias, o administrador pode limitar o acesso. Abra a página de configuração ou **Apps de mensagens**. Um administrador da Waka que também seja Administrador do Teams ou Administrador Global da Microsoft conecta a organização. Em seguida, um administrador do Teams envia o pacote do app e pode instalá-lo para todos. A página mostra as etapas, com links para os guias da Microsoft. A página de configuração mostra **Instalada no Teams** depois que alguém adiciona o app ou envia a primeira mensagem. Em instalações próprias, o administrador precisa configurar o bot para encaminhar as mensagens à Waka. Na instalação ou atualização em uma equipe ou chat em grupo, o Teams pede consentimento para a Waka receber todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não a mencionam. Para enviar arquivos em conversas privadas, é preciso instalar ou atualizar o app pessoal com o pacote mais recente. Ao instalar ou atualizar, o proprietário também precisa permitir que a Waka leia os membros dos canais dessa equipe. Sem verificar todos os participantes, a Waka não envia resultados ao canal.
 
 Por padrão, funcionários elegíveis podem ingressar como membros exclusivos do Teams ao escrever à Waka em particular ou mencioná-la em uma conversa interna. Em **Apps de mensagens**, um administrador da Waka pode restringir o acesso aos [membros atuais](who-can-use-waka.md), inclusive quem só usa o Teams. Também pode liberar a Waka no Teams só para pessoas escolhidas ou bloquear algumas.
 
@@ -60,4 +60,4 @@ A Waka lê os arquivos na conversa privada sem salvá-los automaticamente no esp
 
 ## Equívocos comuns
 
-Conectar a organização Microsoft e baixar o pacote são etapas de configuração. Para conversar, a equipe também precisa ter acesso ao piloto, instalar o app do Teams e configurar o bot.
+Conectar a organização Microsoft e baixar o pacote são etapas de configuração. Para conversar, a equipe precisa instalar o app do Teams. Em instalações próprias, também é preciso configurar o bot.

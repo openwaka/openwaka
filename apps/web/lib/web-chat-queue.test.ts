@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { UIMessage } from "ai";
-import { alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers } from "./web-chat-queue";
+import { activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers } from "./web-chat-queue";
 
 const first = { id: "1", text: "first", files: [], createdAt: 1 };
 const second = { ...first, id: "2", text: "second" };
@@ -63,4 +63,14 @@ test("long paste counts CRLF lines once, avoids duplicate names and restores sel
   const paste = { text, draft: "a-b", start: 1, end: 2 };
   assert.deepEqual(restorePaste("a-b", paste, 3), { value: "a" + text + "b", caret: 2001 });
   assert.equal(restorePaste("new", paste, 3).value, "new" + text);
+});
+
+test("a cut stream after a finished acknowledgment still has a pending step", () => {
+  const message: UIMessage = { id: "answer", role: "assistant", parts: [
+    { type: "text", state: "done", text: "I’ll check." },
+    { type: "data-task", id: "progress", data: { status: "in_progress", title: "Reading a file…" } },
+  ] };
+  assert.equal(activeProgress(message), "Reading a file…");
+  message.parts[1] = { type: "data-task", id: "progress", data: { status: "complete", title: "" } };
+  assert.equal(activeProgress(message), undefined);
 });

@@ -10,7 +10,7 @@ De uma única conversa no Teams, a Waka pode ler mensagens dos seus outros canai
 
 ## Disponibilidade e pré-requisitos
 
-Funciona no [piloto do Teams](channel-teams.md), em chats privados e em conversas internas verificadas. Você e a Waka precisam participar do lugar. O alcance depende de onde você pede:
+Funciona no [Teams](channel-teams.md), em chats privados e em conversas internas verificadas. Você e a Waka precisam participar do lugar. O alcance depende de onde você pede:
 
 | Você pede em | A Waka alcança |
 | --- | --- |

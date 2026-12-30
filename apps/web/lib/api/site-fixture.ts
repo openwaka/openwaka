@@ -96,6 +96,7 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
       const siteTitleEnv = env.find(v => v.key === "WAKA_SITE_TITLE")?.value ?? "";
       if (isPreview) {
         calls.lastPreviewTitle = siteTitleEnv;
+        assert.ok(!env.some(v => v.key.startsWith("WAKA_FILES_")));
         assert.ok(env.some(v => v.key === "WAKA_SITE_PREVIEW" && v.value === "1"));
         assert.ok(!env.some(v => v.key.startsWith("WAKA_SSO_")));
         assert.ok(!env.some(v => v.key === "WAKA_EVENT_URL" || v.key === "WAKA_EVENT_SECRET"));
@@ -103,6 +104,8 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
         calls.lastDeployTitle = siteTitleEnv;
         assert.ok(env.some(v => v.key === "WAKA_SSO_SECRET" && v.value.length === 64));
         assert.ok(env.some(v => v.key === "WAKA_SSO_URL" && v.value.endsWith("/api/sites/" + name.slice("waka-site-".length) + "/open")));
+        assert.ok(env.some(v => v.key === "WAKA_FILES_URL" && v.value.endsWith("/files")));
+        assert.ok(env.some(v => v.key === "WAKA_FILES_SECRET" && v.value !== env.find(e => e.key === "WAKA_DATA_SECRET")?.value));
         assert.ok(env.some(v => v.key === "WAKA_EVENT_URL" && v.value.endsWith("/site_" + name.slice("waka-site-".length))));
         assert.ok(env.some(v => v.key === "WAKA_EVENT_SECRET" && v.value.length > 32));
       }

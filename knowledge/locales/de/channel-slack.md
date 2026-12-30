@@ -12,6 +12,8 @@ Bei neuer @Erwähnung bis zu 20 Beiträge aus 24 Stunden (teils 15/Minute). Frag
 
 Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
 
+Bei DMs und @Erwähnungen in verifizierten internen Threads zeigt eine Karte nach etwa 10 Sekunden den aktuellen Schritt. Sie wird laufend aktualisiert und verschwindet, sobald Waka antwortet, stoppt oder auf Ihre Eingabe oder Freigabe wartet. Wenn Waka weiterarbeitet, beginnen die 10 Sekunden von vorn.
+
 ## Verfügbarkeit und Voraussetzungen
 
 Eine vom Admin angeforderte Einladung kommt als feste DM mit dessen Namen. Sie gilt nur für Slack-Vollmitglieder, nicht für Gäste, Bots oder aus dem Team entfernte Personen. Nach einem Tag ist eine Erinnerung möglich; sieben Tage nach dem letzten Sendeversuch beginnt die Frist neu. Unbestätigte Sendungen werden nicht automatisch wiederholt. Die Konsole bietet diese Einladung noch nicht an.

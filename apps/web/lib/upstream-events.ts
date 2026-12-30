@@ -1,6 +1,7 @@
 import { OomolConnectorError } from "@waka/connector-client";
 
 import { logEvent } from "./event-log";
+import { PlaidError } from "./plaid/client";
 
 export type UpstreamFailureReason = "auth" | "quota" | "rate_limit" | "timeout" | "server_error" | "network";
 
@@ -22,5 +23,5 @@ export function logOomolFailure(error: unknown, orgId?: string, signal?: AbortSi
   if (code === "insufficient_credit") reason = "quota";
   if (code === "rate_limited") reason = "rate_limit";
   if (code === "unauthorized") reason = "auth";
-  if (reason) logEvent("upstream.failed", { provider: "oomol", org_id: orgId, reason }, "ERROR");
+  if (reason) logEvent("upstream.failed", { provider: error instanceof PlaidError ? "plaid" : "oomol", org_id: orgId, reason }, "ERROR");
 }

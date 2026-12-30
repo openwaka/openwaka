@@ -14,6 +14,7 @@ export const events = {
   waka_skill_exported: { source_kind: ["managed", "team"], format: ["zip"] },
   waka_docs_search_finished: { result_band: searchBand, locale: ["en", "zh", "pt-BR", "de"], surface: ["docs", "help_center"] },
   waka_help_opened: { surface: ["help_center", "direct_message"], channel: ["web", "slack"] },
+  waka_site_upload_finished: { outcome: ["stored", "quota", "unsupported", "too_large", "invalid", "unavailable"] },
   waka_upload_started: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand },
   waka_upload_finished: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand, outcome: ["accepted", "failed", "cancelled"], reason: ["too_large", "quota", "network", "failed"] },
   waka_voice_input_finished: { outcome: ["success", "empty", "failed", "no_credits"], fallback: "boolean", audio_ms: "duration", duration_ms: "duration" },

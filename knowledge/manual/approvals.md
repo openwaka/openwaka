@@ -54,7 +54,7 @@ Account switches or reconnections void approvals.
 Only you decide. Any admin can review submitted skills. Click or type a label or number.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
-- WhatsApp: buttons or numbers. iMessage: numbers. [Email](channel-email.md): numbers or link.
+- WhatsApp: buttons or numbers. iMessage: numbers. For [email](channel-email.md), reply with a number, `approve` or `deny`, or open the link.
 - Telegram buttons apply to one request in your linked DM.
 - Authorized Slack guests approve their requests. Type only to Waka. [Slack Connect](channel-slack.md) defaults to review in the internal thread you asked in or [your DM](slack-notices.md) within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Edits need review. **Reject** discards drafts and unchanged new Docs.
 
@@ -78,7 +78,7 @@ Internal [Teams](channel-teams.md) cards appear where you ask, even for [other r
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
 - Give recipients and text. Waka rejects encoded messages, headers and credentials. Use Slack’s **View all** or ask for the full text.
 - In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer ones use web chat.
-- For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp, iMessage or email. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
+- For 2–20 items on one account, select on web, Slack or Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp, iMessage or email. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
 - Review GitHub paths, branch, message, overwrites and deletions by repository. Contents are hidden. One commit per file.
 - [Check-ins and cover answers](proactive-updates.md) need no approval.
 

@@ -15,7 +15,9 @@ import {
   type SlackChannelState, type SlackEventContext, type SlackHandle, type SlackThread, type SlackInboundMessageContext, type SlackMentionResult, type SlackMessage, type SlackRenderHandler,
 } from "eve/channels/slack";
 import type { ChannelEventContext, RouteHandlerArgs } from "eve/channels";
-import { call } from "eve/events";
+import { call, calls, showsActivity } from "eve/events";
+import { progressEcho, refreshSlackProgress, resumeSlackProgress, startSlackProgress, stopSlackProgress } from "../lib/slack-progress";
+import { progressLabels, toolProgress } from "../lib/tool-progress";
 import type { SessionReader } from "eve/sessions";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -87,9 +89,10 @@ import { deliverFinalReply, RefusedDelivery, sentSlackTs } from "../lib/final-re
 import { sessionIdentity } from "../lib/identity";
 import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued-run";
 import { requestContinued } from "../lib/stopped-requests";
-import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
-import { aroundFirstUpdate, repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
+import { scheduledSlackReply } from "../lib/slack-scheduled-reply";
+import { repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import {
   handleSlackNextStepAction,
   offerSlackNextStepActions,
@@ -707,12 +710,10 @@ const quietFollow = (attrs: Record<string, unknown> | undefined) => attrs?.slack
 /** A saved reply goes through the same formatting, transport and receipt as a new one. */
 export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: string, value: string, internal: boolean, key: string, externalRoom = false) {
   const auth = ctx.session.auth.current!;
-  const { eventHeading, eventRunId, goalId, scheduledReminderId } = auth.attributes;
-  const { line, stopped } = eventHeading ? { line: "", stopped: false } : await unfinishedRunLine(segmentId, true, await threadMuted(ctx) ? undefined : "thread");
-  const first = await aroundFirstUpdate(scheduledReminderId);
-  const heading = eventHeading ?? first?.lead;
-  const { text, table } = await slackReplyMarkdown(ctx, (heading ? heading + "\n\n" : "") + value + line, internal, "", externalRoom);
-  const reply = first ? { markdown: text, blocks: [...table?.blocks ?? [{ type: "markdown", text }], first.actions] } : table ?? text;
+  const { eventHeading, eventRunId, goalId } = auth.attributes;
+  const { text: body, stopped, actions } = await scheduledSlackReply(segmentId, value, auth.attributes, !eventHeading && await threadMuted(ctx));
+  const { text, table } = await slackReplyMarkdown(ctx, body, internal, "", externalRoom);
+  const reply = actions ? { markdown: text, blocks: [...table?.blocks ?? [{ type: "markdown", text }], actions] } : table ?? text;
   const retry = eventRunId && !eventHeading ? "rate-limit" : eventRunId || goalId ? "transient" : "scheduled";
   let sentId: string | undefined;
   try {
@@ -1040,6 +1041,21 @@ const slack = slackChannel({
     }
   },
   renderers: [{
+    // Keep Eve's native typing queue, refreshes, Stop button and pause/settlement cleanup.
+    // Its default text can contain a model narration or a tool label with private arguments.
+    status(ctx, next) {
+      const current = next(ctx);
+      if (ctx.phase !== "working" || ctx.codeChannel || ctx.quiet) return current;
+      // A refresh can run before any typing or after the reply has already cleared it.
+      if (!current.text) return { text: null, session: null };
+      const model = turnModel.get();
+      const turn = model?.turnId === ctx.turnId ? model : null;
+      if (!turn && current.text === "Thinking...") return current;
+      const locale = turn?.locale ?? "en";
+      const active = turn?.internal && calls(ctx.view, { turnId: ctx.turnId }).findLast(item =>
+        !item.parentCallId && showsActivity(item) && (item.state === "running" || item.state === "requested"));
+      return { ...current, text: active ? toolProgress(active, active.input, locale) : progressLabels.working[locale] };
+    },
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
       const parts = localizeSlackApprovalCard({ ...card, superseded: pending?.superseded, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
@@ -1055,12 +1071,15 @@ const slack = slackChannel({
         state.wakaReviewId = undefined;
         state.wakaReaction = undefined;
         state.wakaOpening = undefined;
+        const started = Date.now();
+        ctx.waitUntil(stopSlackProgress(state));
         await checkReplyAudience(ctx, event.data.turnId);
         // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
         if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
         state.wakaActiveTurnKey = await trackSlackReply(
           ctx.session.auth.current, slackContinuationToken(ctx.channel.slack), ctx.session.id, event.data.turnId,
         ).catch(() => { console.warn("Could not register the Slack Stop target"); return undefined; });
+        if (state.wakaInternal && !state.wakaExternal) startSlackProgress(ctx, event.data.turnId, state.wakaActiveTurnKey, started);
         // Scheduled runs must stay quiet and must not call agents.sessions.setStatus or typing indicators.
         if (isScheduledSlackTurn(ctx.session.auth.current)) {
           state.quietStatus = true;
@@ -1077,7 +1096,8 @@ const slack = slackChannel({
         });
         await next();
       },
-      async "turn.paused"(_event, ctx, next) {
+      async "turn.paused"(event, ctx, next) {
+        ctx.waitUntil(stopSlackProgress(ctx.channel.state, event.data.turnId, "pause"));
         // Eve's default turn.paused calls assistant.threads.setStatus("") to hide the typing
         // text, which Slack translates to agent status "active". Re-apply "suspended" after
         // next() so Slack continues showing that user input is required.
@@ -1091,6 +1111,7 @@ const slack = slackChannel({
         });
       },
       async "interaction.opened"(event, ctx, next) {
+        ctx.waitUntil(stopSlackProgress(ctx.channel.state, event.scope?.turnId, "pause"));
         const attrs = ctx.session.auth.current?.attributes;
         if ("slack" in ctx.channel && ctx.channel.slack.channelId && !ctx.channel.slack.channelId.startsWith("D") && ctx.channel.slack.threadTs) {
           const connId = await resolveSessionConnectionId(ctx.session.auth.current, ctx.channel.state);
@@ -1266,6 +1287,9 @@ const slack = slackChannel({
         return renderingApprovals.run((ctx.channel.state as ApprovalUxState).wakaPendingApprovals, next);
       },
       async "interaction.settled"(event, ctx, next) {
+        if (event.data.outcome === "accepted" || event.data.outcome === "declined") {
+          resumeSlackProgress(ctx, event.scope?.turnId ?? ctx.session.turn.id);
+        }
         const state = ctx.channel.state as SlackApprovalState;
         if (ctx.channel.slack.channelId && !ctx.channel.slack.channelId.startsWith("D") && ctx.channel.slack.threadTs) {
           const connId = await resolveSessionConnectionId(ctx.session.auth.current, ctx.channel.state);
@@ -1372,16 +1396,24 @@ const slack = slackChannel({
       async "call.requested"(event, ctx, next) {
         if (externalTurn(ctx)) return;
         await postOpening(ctx, event.data.capability.name);
+        const turnId = event.scope?.turnId ?? ctx.session.turn.id;
+        if (event.data.capability.name === "no_reply") ctx.waitUntil(stopSlackProgress(ctx.channel.state, turnId));
+        else refreshSlackProgress(ctx, turnId, event.data);
         await next();
       },
       async "call.progress"(_event, ctx, next) {
         if (!externalTurn(ctx)) await next();
       },
       async "call.settled"(event, ctx, next) {
-        if (isScheduledSlackTurn(ctx.session.auth.current)) {
+        // Eve lifts deferred typing after a tool settles. A decision to stay silent must not open a status.
+        const auth = ctx.session.auth.current;
+        if (isScheduledSlackTurn(auth) || (quietFollow(auth?.attributes) && call(ctx.view, event.data.callId)?.name === "no_reply")) {
           (ctx.channel.state as SlackAgentSessionState).quietStatus = true;
         }
-        if (!externalTurn(ctx)) await uploadDocPdf(event, ctx, next);
+        if (!externalTurn(ctx)) {
+          refreshSlackProgress(ctx, event.scope?.turnId ?? ctx.session.turn.id);
+          await uploadDocPdf(event, ctx, next);
+        }
       },
       // The first model.started is the first point at which the turn's memoized decision exists.
       async "model.started"(_event, ctx, next) {
@@ -1429,6 +1461,7 @@ const slack = slackChannel({
           if (!scheduled && !(await checkReplyAudience(ctx)).review) await next();
           return;
         }
+        ctx.waitUntil(stopSlackProgress(ctx.channel.state, scope?.turnId));
         // Waka left or archived this channel in this turn. Slack shows its own line there, and a post or a review of one would fail.
         if (!scheduled && closedChatTurn.get() === (scope?.turnId ?? ctx.session.turn.id)) return;
         if (!scheduled) {
@@ -1485,6 +1518,7 @@ const slack = slackChannel({
       },
       async "turn.settled"(event, ctx, next) {
         const state = ctx.channel.state as ReviewState & ApprovalUxState & SlackAgentSessionState;
+        ctx.waitUntil(stopSlackProgress(state, event.data.turnId));
         clearTrackedInteractions(state);
         try {
           const { data } = event;
@@ -1616,6 +1650,7 @@ const slack = slackChannel({
       },
       async "session.ended"(event, ctx, next) {
         const state = ctx.channel.state as ReviewState & ApprovalUxState & SlackAgentSessionState;
+        ctx.waitUntil(stopSlackProgress(state));
         clearTrackedInteractions(state);
         try {
           if (event.data.outcome === "failed" && (await checkReplyAudience(ctx)).review) {
@@ -2246,6 +2281,11 @@ const routes = slack.routes.map((route) => {
           }
         }
         if (!form) {
+          const echo = progressEcho(connection, payload?.event);
+          if (echo) {
+            args.waitUntil(echo.catch(() => console.warn("Slack progress echo unavailable")));
+            return new Response("ok");
+          }
           const control = slackTextControl(payload, connection.botUserId);
           const stopped = parseAgentSessionStoppedEvent(payload);
           if (control || stopped) {

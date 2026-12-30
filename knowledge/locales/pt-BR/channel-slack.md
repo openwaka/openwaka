@@ -12,6 +12,8 @@ Uma menção inclui até 20 posts das últimas 24 horas (às vezes 15/minuto). P
 
 A Waka saúda canais e lista ferramentas em canais internos verificados. Quem instala ou abre uma DM vazia recebe boas-vindas. Idioma de quem convidou ou do membro, depois do admin e inglês. Saudações, acenos, `help` em DM, `!stop` e `!mute` são grátis. No canal, `help` custa créditos.
 
+Em DMs e ao mencionar a Waka em conversas internas verificadas, você vê a etapa atual em um cartão após cerca de 10 segundos. A Waka atualiza o mesmo cartão e o remove quando responde, para ou aguarda uma resposta ou aprovação sua. Quando a Waka retoma o trabalho, a contagem de 10 segundos recomeça.
+
 ## Disponibilidade e pré-requisitos
 
 Um convite solicitado por um admin chega em uma DM fixa que o identifica. Só inclui membros plenos do Slack, nunca convidados, bots ou pessoas removidas da equipe. Cabe um lembrete após um dia; o limite reinicia sete dias após a última tentativa de envio. Envios incertos não são repetidos automaticamente. O console ainda não oferece esse convite.

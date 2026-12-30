@@ -249,7 +249,7 @@ async function goalsWorkspace(t: TestContext) {
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix='web' AND position(${memberId} in cache_key)>0`);
   });
   const begin = async (scope: Scope = "personal", input = {}) => onPage((await start(f.context(scope), input)).started.id);
-  return { ...f, emails, offered, start, call, readGoals, stored, postTo, onPage, begin, board, click, card, posted, forgetRefusals, updated, inbox, responses, eve, web };
+  return { ...f, emails, offered, to, start, call, readGoals, stored, postTo, onPage, begin, board, click, card, posted, forgetRefusals, updated, inbox, responses, eve, web };
 }
 
 async function mailbox({ orgId, userId, memberId }: { orgId: string; userId: string; memberId: string }, ownerMemberId: string | null = memberId) {
@@ -262,7 +262,7 @@ async function mailbox({ orgId, userId, memberId }: { orgId: string; userId: str
 for (const scope of scopes) test("a goal approved in a Teams " + scope + " chat is the member's own web goal", async t => {
   const f = await goalsWorkspace(t);
   const connectionId = await mailbox(f);
-  const ctx = f.context(scope);
+  const ctx = Object.assign(f.context(scope), { to: f.to });
   assert.ok(await f.offered(ctx));
   const { prompt, started } = await f.start(ctx, { connectionIds: [connectionId] });
   assert.ok(prompt.includes(goalAccountsNotice.en[scope === "personal" ? 0 : 1]));
@@ -278,7 +278,13 @@ for (const scope of scopes) test("a goal approved in a Teams " + scope + " chat 
   assert.equal(row.createdByUserId, f.userId);
   assert.equal(row.status, "active");
   assert.equal(row.visibility, "personal");
-  assert.ok(row.nextRunAt, "the first check is scheduled");
+  assert.equal(f.inbox.length, 1, "approval dispatches the first check immediately");
+  assert.equal(f.inbox[0]!.auth.attributes.goalId, row.id);
+  assert.equal(f.inbox[0]!.auth.attributes.webThreadId, row.chat.channelId);
+  const duplicate = t.mock.fn(async () => {});
+  await dispatchDueReminders(duplicate, new Date(), { reminderIds: [row.id] });
+  assert.equal(duplicate.mock.callCount(), 0);
+  assert.equal((await db.query.reminderOccurrence.findMany({ where: { reminderId: row.id } })).length, 1);
   const grants = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "web",
     cacheKey: `goal-grants:${row.id}:${f.userId}:${row.chat.channelId}` } });
   assert.equal(JSON.parse(grants!.value).length, 1, "the first check receives the approved account");

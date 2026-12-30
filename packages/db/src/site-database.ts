@@ -190,6 +190,10 @@ export function siteDatabase(uri: string) {
           WHERE waka_private.members.role <> 'team'`, [role, JSON.stringify(people)]);
         if (result.rowCount !== people.length) throw new SiteSqlError("A team member cannot also be a client.");
       }
+      // Sign-up is off, so only an address that already has a sign-in account gets an email code.
+      if ((await client.query(`SELECT to_regclass('neon_auth."user"') AS found`)).rows[0].found)
+        await client.query(`INSERT INTO neon_auth."user" (name, email, "emailVerified", role)
+          SELECT name, email, false, 'user' FROM waka_private.members ON CONFLICT (email) DO NOTHING`);
       // Keep new invitations invisible to the previous deployment if the build fails.
       await deploy?.();
       await client.query("COMMIT");

@@ -16,7 +16,7 @@ import { eq } from "drizzle-orm";
 import { parseModelCommand } from "../../lib/model-command";
 import { pushFailure } from "../../lib/push";
 import { formatAisaUsd } from "../tools/aisa";
-import { currentBoard, goalRoom, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
+import { currentBoard, goalMayRun, goalRoom, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
 import { whoReads, SHARED_GOAL_RULES, TEAM_AUDIENCE, webGoalRoom } from "./web-conversation";
@@ -217,8 +217,7 @@ type Dispatch = (input: {
 }) => Promise<unknown>;
 
 /**
- * Claim and dispatch due runs. The schedule passes no reminderIds and dispatches every due task; tests name their own
- * tasks (pollDueReminders' reminderIds) so files sharing a database cannot claim each other's runs.
+ * Claim and dispatch due runs. The schedule covers every task. A web start and isolated tests name their own tasks.
  */
 export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds }: { reminderIds?: string[] } = {}) {
   const jobs: ScheduledRunJob[] = [];
@@ -269,7 +268,8 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       scheduledChatId: target.chatRowId, scheduledPlatform: target.platform,
     };
     const auth = await scheduledAuth(target, job.visibility, extra);
-    if (job.goal && !await db.query.reminder.findFirst({ where: { id: job.reminderId, status: "active" }, columns: { id: true } })) {
+    if (job.goal && target.platform === "web" && !await goalMayRun({ current: auth })) return false;
+    if (job.goal && target.platform !== "web" && !await db.query.reminder.findFirst({ where: { id: job.reminderId, status: "active" }, columns: { id: true } })) {
       await db.update(tables.message).set({ status: "done", finishedAt: new Date() }).where(eq(tables.message.id, turn.segmentId));
       return false;
     }

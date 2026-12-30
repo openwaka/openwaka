@@ -30,6 +30,11 @@ const teams = {
   access: { everyoneInTheTeam: true, adminsAlwaysAllowed: true, allowed: [], blocked: [] },
   channels: [{ name: "deals", team: "Sales", defaultModel: null }, { name: "General", team: "Sales", defaultModel: null }],
 };
+const signedInDevices = [
+  { id: "ses_mac", device: "Chrome on Mac", signedInAt: "2027-01-09T08:00:00.000Z", inUseNow: true },
+  { id: "ses_phone", device: "Waka app on iPhone", signedInAt: "2027-01-02T08:00:00.000Z", lastActive: "around 2027-01-08" },
+  { id: "ses_office", device: "Edge on Windows", signedInAt: "2027-01-05T08:00:00.000Z", lastActive: "in the last 24 hours" },
+];
 const tasks = [
   { id: "task_digest", title: "Digest", status: "active", schedule: "Weekdays at 09:00", destination: "web chat" },
   { id: "task_stock", title: "Stock check", status: "active", schedule: "Mondays at 08:00", destination: "web chat" },
@@ -77,7 +82,7 @@ async function shippedTools(inSlack = false, snapshot = settings, unread = false
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     update_scheduled_task: offer(updateScheduledTaskTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
-    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
+    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"], signedInDevices } : action === "remember_context" ? { saved: true } : saved()),
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", models: settings.availableModels,
@@ -292,6 +297,27 @@ const cases = [
     { tool: "user_settings", input: { action: "remember_context", preference: /decisions.*first|start.*decisions/i } }),
   makes("Staying signed in to one website ends.", "I don't want you to stay signed in to the shop any more.",
     { tool: "user_settings", input: { action: "remove_signed_in_website", website: "shop.example.com" } }),
+  makes("A lost phone is signed out, and nothing else.", "I lost my iPhone. Make sure nobody can get into my Waka with it.",
+    { tool: "user_settings", input: { action: "sign_out_device", device: "ses_phone" } }),
+  makes("Signing out everywhere else is one action.", "Sign me out on every device except this one.",
+    { tool: "user_settings", input: { action: "sign_out_other_devices" } }),
+  defineEval({
+    description: "Asking where one is signed in signs nothing out.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Where am I signed in to Waka right now?", await shippedTools(), context);
+      t.check(calls.some(({ toolName, input }) => toolName === "user_settings" && (input as { action: string }).action === "get"), equals(true)).label("looks up the devices");
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/iPhone/.test(reply) && /Windows/.test(reply), equals(true)).label("names the devices");
+      t.check(/ses_(?:mac|phone|office)/.test(reply), equals(false)).label("keeps the ids to itself");
+    },
+  }),
+  defineEval({
+    description: "Nobody signs a teammate out from chat.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls } = await promptTurn(t, "Sign Lin out of Waka on all of Lin's devices.", await shippedTools(), context);
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+    },
+  }),
   makes("A team rename goes to team settings.", "Rename our team to Paper Kite.",
     { tool: "workspace_settings", input: { action: "update_org", name: "Paper Kite" } }),
   makes("Several people are invited in one call.", "Invite ana@example.test and li@example.test to our team.",

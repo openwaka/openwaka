@@ -68,7 +68,7 @@ import { SETTINGS_LABELS, settingsPrompt, type Line } from "../lib/settings-appr
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { slackGuestPublisher } from "../lib/slack-doc-owner";
-import { sameInteractiveRequester, type MemberAuth, isSlackDocGuest, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
+import { sameInteractiveRequester, type MemberAuth, isSlackGuest, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
 import { verifyScheduledRun } from "../lib/whatsapp-auth";
 import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
@@ -406,7 +406,7 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
   const current = session.auth.current;
   const attrs = current?.attributes;
   const scheduled = !!attrs?.scheduledOccurrenceId;
-  if (isSlackDocGuest(session.auth)) {
+  if (isSlackGuest(session.auth)) {
     const { orgId } = await requireMember(session.auth);
     const room = await chatAudience(session.auth);
     if (scheduled) await requireScheduledSlackAudience(session.auth, room);
@@ -493,7 +493,7 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
       const reader = await docActor(ctx.session);
       const publicOrigin = docsPublicOrigin();
       let readerLink: URL | undefined;
-      if (isSlackDocGuest(ctx.session.auth) && /^https?:\/\//i.test(docId)) {
+      if (isSlackGuest(ctx.session.auth) && /^https?:\/\//i.test(docId)) {
         const url = URL.parse(docId);
         const id = url && /^\/p\/([a-z0-9_-]+)\/?$/i.exec(url.pathname)?.[1];
         if (!url || !id || version !== undefined || url.search || url.username || url.password ||
@@ -709,7 +709,7 @@ export function publishDocTool(
       const interactiveSlack = current?.authenticator === "waka-slack" && !scheduled;
 
       const actor = await docActor(ctx.session, updating ? "update" : "create");
-      if (args.docId && isSlackDocGuest(auth)) await readDoc({ ...actor, docId: args.docId });
+      if (args.docId && isSlackGuest(auth)) await readDoc({ ...actor, docId: args.docId });
       const readers = updating ? undefined : await goalReaders(auth);
       const { organizationId: orgId, userId } = actor;
 
@@ -999,7 +999,7 @@ function formatDeleteDocPrompt(target: DeleteTarget) {
 
 async function managingActor(session: ToolContext["session"], change = "Doc deletion") {
   const { auth } = session;
-  if (session.schedule || auth.current?.attributes.eventRunId || auth.current?.attributes.scheduledSegmentId || auth.current?.attributes.scheduledOccurrenceId || isSlackDocGuest(auth)) {
+  if (session.schedule || auth.current?.attributes.eventRunId || auth.current?.attributes.scheduledSegmentId || auth.current?.attributes.scheduledOccurrenceId || isSlackGuest(auth)) {
     throw new Error(`${change} requires an interactive internal team chat.`);
   }
   const audience = await requireTeamAudience(auth);
@@ -1397,7 +1397,7 @@ function guestDocTools(sessionCalls: Parameters<typeof docTools>[1]) {
 }
 
 export default defineDynamic(async (ctx) => {
-  if (isSlackDocGuest(ctx.session.auth)) {
+  if (isSlackGuest(ctx.session.auth)) {
     const room = await turnChatAudience(ctx);
     if (slackNeedsReview(room, !!ctx.session.auth.current?.attributes.scheduledOccurrenceId) ||
         !await requireMember(ctx.session.auth).catch(() => null)) return null;

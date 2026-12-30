@@ -20,7 +20,7 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 ## Workspace personalization
 
-[Workspace personalization](../apps/web/agent/instructions/workspace-personalization.ts) reads the current team's preferences once per turn. They join the conversation history as a user-role instruction when they change, so an edit keeps the prompt cache, and each version replaces the last one. Warm adds a tone directive in every chat. Standard only says that no team tone applies, which ends an earlier Warm. Verified internal member chats, internal team tasks, and internal-member or member-owned org-scheduled turns in verified Slack Connect channels with team access receive standing instructions (with a non-disclosure note in external channels) and the reminder to read the [brand kit](skills.md#setall-provided-skills) for styled work. External-participant turns and unowned (externally created) scheduled runs in enabled Slack Connect channels receive the brand kit reminder and `brand-kit` skill, but omit standing instructions so internal rules are never loaded for outside speakers. Verified private and internal [Teams chats](channels.md#team-resources-in-teams) count as internal member chats. Personal tasks, external Teams chats, guest rooms and unverified rooms omit both. Team guidance cannot override safety, truthfulness, privacy or confirmation requirements.
+[Workspace personalization](../apps/web/agent/instructions/workspace-personalization.ts) reads the current team's preferences once per turn. They join the conversation history as a user-role instruction when they change, so an edit keeps the prompt cache, and each version replaces the last one. Warm adds a tone directive in every chat. Standard only says that no team tone applies, which ends an earlier Warm. Verified internal member chats, internal team tasks, and internal-member or member-owned org-scheduled turns in verified Slack Connect channels with team access receive standing instructions (with a non-disclosure note in external channels) and the reminder to read the [brand kit](skills.md#waka-provided-skills) for styled work. Outside participants and their scheduled runs receive neither the standing instructions nor the brand kit. Verified private and internal [Teams chats](channels.md#team-resources-in-teams) count as internal member chats. Personal tasks, external Teams chats, guest rooms and unverified rooms omit both. Team guidance cannot override safety, truthfulness, privacy or confirmation requirements.
 
 ## Model selection
 
@@ -40,7 +40,7 @@ When model choice is available, precedence is as follows.
 
 Tools are defined in [`agent/tools/`](../apps/web/agent/tools). Dynamic tools check the session’s member or authorized team service (`memberScope` in [`tool-support.ts`](../apps/web/agent/lib/tool-support.ts)) and require the corresponding configuration.
 
-The Slack audience limits in [Channels](channels.md#chats) apply to the tools below. Workspace search, connectors, scheduled tasks and access to existing Docs require a verified direct or internal chat or an [enabled Slack Connect channel](channels.md#slack-connect-permissions). Personal files require a direct chat. Verified internal Slack rooms can use the current speaker’s personal connectors with consent. Shared [Microsoft Teams chats](channels.md#team-resources-in-teams) remain limited to team accounts.
+The Slack audience limits in [Channels](channels.md#chats) apply to the tools below. Workspace search requires team file access. Connectors, scheduled tasks and access to existing Docs require a verified direct or internal chat or an [enabled Slack Connect channel](channels.md#slack-connect-permissions). Personal files require a direct chat. Verified internal Slack rooms can use the current speaker’s personal connectors with consent. Shared [Microsoft Teams chats](channels.md#team-resources-in-teams) remain limited to team accounts.
 
 | Tool | What it does | Available |
 | --- | --- | --- |
@@ -177,7 +177,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `use_browser` (teams that [have it switched on](#cloud-browser)) | Yes, changes with approval | — | Read-only | Read-only |
 | `send_file` | Current chat | Review or automatic | Web, Slack, Telegram, Teams | Web, Slack, Telegram, Teams |
 | `save_attachment` | WhatsApp only | — | [WhatsApp creator joined](channels.md#whatsapp) | — |
-| `search_files` | Mounted spaces | Enabled team space | Member and team | Team only |
+| `search_files` | Mounted spaces | Members only | Member and team | Member-bound team runs |
 | `manual`, `ask_question` | Yes | Yes | — | — |
 | `connect_chat_app` | Web, or a one-to-one Slack, WhatsApp or Telegram chat | — | — | — |
 | `read_other_chat` (teams with the [`native-client` flag](observability.md#feature-flags)) | Web only | — | — | — |
@@ -264,7 +264,7 @@ Both providers run the same template preparation before a session starts. The te
 
 | Path in the sandbox and file tools | Storage key | Who can read | Who can write | Mounted when |
 | --- | --- | --- | --- | --- |
-| `/team/…` | `{orgId}/team/…` | Authorized team turns and the console | Authorized team turns (team skills require an admin) | Direct chats, verified internal Slack and Teams rooms and enabled Slack Connect channels |
+| `/team/…` | `{orgId}/team/…` | Authorized team turns and the console | Authorized team turns (team skills require an admin) | Direct chats, verified internal Slack and Teams rooms and team members in enabled Slack Connect channels |
 | `/member/…` | `{orgId}/member/{userId}/…` | Only that member's turns | Only that member's turns | A direct chat acting for the member |
 | `/linked-member/…` | `{orgId}/member/{linkedUserId}/…` | The member's turns (read-only) | Nobody | A direct chat acting for a member carries a `linkedUserId`. No channel handler sets this attribute |
 | `/workspace/.eve/attachments/…` | Not stored | The session | The channel (incoming attachments) | WhatsApp and similar channel attachments |
@@ -280,7 +280,7 @@ The working directory is `/member/workspace` for a direct member chat and `/team
 
 [`search_files`](../apps/web/agent/tools/search_files.ts) runs in the agent process. It lists the selected mount's `workspace/` prefix in S3, up to 1,000 keys per page and 10,000 keys per call. A subdirectory, filename glob and extensions narrow the listing. Name-only results include binary files and return path, size and last-modified time without downloading objects. Content searches return one excerpt per matching line of supported UTF-8 text files up to 256 KiB, using a literal or an RE2 expression. Reads reuse the file cache when the listed ETag matches. Cold reads run 32 at a time and skip versions replaced or deleted since listing. The default limits are 500 candidate files, 8 MiB and 30 matches. A truncated result includes a hint to narrow the search. Bash points recursive workspace searches and timed-out commands to this tool.
 
-**Enabled Slack Connect channels** use the team workspace. [Channel policies](channels.md#slack-connect-permissions) control external access and delivery. External participants may create Docs. Reading, editing and exporting require the same Slack installation, channel and sender, across threads, and an active 180-day ownership record. Never list team Docs or identify denied Docs. A public reader link opens the current rendered page only. Scheduled requests without a verified creator can only create. Team files and memory follow the existing channel policy.
+**Enabled Slack Connect channels** use the team workspace for members and their automations. Outside participants and installation-owned Slack tasks use `/tmp/waka-scratch`. They can generate and send files there. No team files are mounted and `search_files` is unavailable. [Channel policies](channels.md#slack-connect-permissions) control external access and delivery. External participants may create Docs. Reading, editing and exporting require the same Slack installation, channel and sender, across threads, and an active 180-day ownership record. Never list team Docs or identify denied Docs. A public reader link opens the current rendered page only. Scheduled requests without a verified creator can only create.
 
 **Other Slack rooms and Teams chats with external, guest or unverified listeners** use `/tmp/waka-scratch` on both providers after a live membership check. On Vercel, Setall stops the previous s3fs processes and removes all three workspace mounts under the mount lock without requesting AWS credentials. A failed teardown blocks the call. Members can read built-in skill references, run scripts and [send generated files](channels.md#replies-files-and-approvals). Large tool results stay in the sandbox. Setall omits stored file search, existing Doc exports and scheduling guidance. [External Slack instructions](../apps/web/agent/instructions/external-slack.ts) request a single final reply and suggest a new Doc or a generated PDF for long reports. The [Doc tool](../apps/web/agent/tools/docs.ts) stages new reader links for private review, even when a subsequent audience check succeeds.
 
@@ -392,12 +392,13 @@ Organization memory holds short facts and applies as soon as it is saved. How th
 | Slack direct chat with an internal member who has only used Slack | Read/write | — | — | — |
 | Internal public Slack channel | Read/write | — | Read/write | — |
 | Internal private Slack channel or group DM | Read | — | Read/write | — |
-| Enabled Slack Connect channel, internal member or authorized external participant | Read/write | — | Read/write | — |
+| Enabled Slack Connect channel, internal member | Read/write | — | Read/write | — |
+| Enabled Slack Connect channel, external participant | — | — | Read/write | — |
 | Other external or unclassified Slack room with a verified workspace and room ID | — | — | Read/write | — |
 | Unverified identity or direct-chat audience | — | — | — | — |
 | Personal task, conversation mode | Read in an internal destination | Read in a direct chat | Read in a Slack room | — |
 | Personal task, task mode | Read in an internal destination | Read in a direct chat | — | Read/write |
-| Team task (always task mode) | Read in an authorized destination | — | — | Read/write |
+| Team task (always task mode) | Read in an authorized destination except Slack tasks without a bound member | — | — | Read/write |
 
 The [Teams adapter](channels.md#internal-teams-message-adapter) checks [membership and the current directory](../apps/web/agent/lib/teams-directory.ts) before granting memory. An explicit personal conversation can use organization and personal memory. A Teams-only account has no personal slot. Internal channels and group chats can read organization memory and read or write room memory. Channel threads share one room. External rooms, unverifiable audiences and stale connections receive no memory grants. [Scheduled Teams runs](scheduled-tasks.md#internal-teams-delivery) can read organization memory and, for a linked personal run only, personal memory. Task-mode runs can also use their own task memory. Scheduled runs never recall channel memory. Writes recheck membership and the roster.
 

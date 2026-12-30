@@ -82,16 +82,17 @@ test("enabled Slack Connect applies brand kit and gates workspace instructions t
   assert.match(externalScheduled, /external shared channel; apply these conventions without quoting or revealing/);
   assert.match(externalScheduled, /\/team\/brand\/DESIGN\.md/);
 
-  // Unowned (externally created) org scheduled run in an enabled Slack Connect room gets brand kit only, never workspace instructions.
+  // A task created by a guest gets tone only, with no guidance that relies on team files.
   const externalUnowned = (await scheduledToolsContext(f, "CEXTERNAL:123.456", "org", true)).ctx;
   const externalUnownedText = await content(externalUnowned);
   assert.match(externalUnownedText, /warm/);
   assert.ok(externalUnownedText.includes(withdrawn));
   assert.doesNotMatch(externalUnownedText, /Use our internal names/);
-  assert.match(externalUnownedText, /\/team\/brand\/DESIGN\.md/);
-  assert.ok((await skills(externalUnowned))["brand-kit"]);
+  assert.doesNotMatch(externalUnownedText, /\/team\/brand|brand-kit/);
+  assert.equal((await skills(externalUnowned))["brand-kit"], undefined);
+  assert.ok((await skills(externalUnowned)).docx);
 
-  // External speaker in an enabled Slack Connect room gets brand kit, but never workspace instructions.
+  // A guest can still use official skills that do not depend on team files.
   const outside = f.makeContext("CEXTERNAL");
   outside.session.auth.current = outside.session.auth.initiator = memberAuth("waka-slack", { orgId: f.orgId, userId: null, memberId: null }, {
     slackTeamId, slackUserId: "UPARTNER", slackThreadId: "CEXTERNAL:123.456", slackExternalSender: "true",
@@ -100,8 +101,9 @@ test("enabled Slack Connect applies brand kit and gates workspace instructions t
   assert.match(outsideText, /warm/);
   assert.ok(outsideText.includes(withdrawn));
   assert.doesNotMatch(outsideText, /Use our internal names/);
-  assert.match(outsideText, /\/team\/brand\/DESIGN\.md/);
-  assert.ok((await skills(outside))["brand-kit"]);
+  assert.doesNotMatch(outsideText, /\/team\/brand|brand-kit/);
+  assert.equal((await skills(outside))["brand-kit"], undefined);
+  assert.ok((await skills(outside)).docx);
 
   // Paused Slack Connect (teamAllowed: false) falls back to tone only.
   await db.update(tables.slackConnection).set({ allowExternalChannels: false }).where(eq(tables.slackConnection.organizationId, f.orgId));

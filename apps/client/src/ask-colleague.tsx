@@ -111,12 +111,12 @@ export function AskPanel(props: { open: boolean; service: string; name: string; 
       title={t("ask.who", { tool: props.name })}
       note={t("ask.about")}
       onClose={close}
-      foot={
-        <If when={ask.colleague()}>
+      foot={ask.colleague() ? (
+        <>
           <Cta look="quiet" label={t("common.back")} onPress={() => ask.pick(null)} />
           <Cta label={t(ask.copied() ? "common.copied" : "slack.copy_message")} onPress={ask.copy} />
-        </If>
-      }
+        </>
+      ) : undefined}
     >
       <If when={ask.colleague()} else={<Colleagues chosen={null} onPick={ask.pick} />}><AskMessage ask={ask} /></If>
     </FormPanel>

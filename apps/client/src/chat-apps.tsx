@@ -1,4 +1,4 @@
-import { batch, cleanup, Clipboard, effect, Image, lifecycle, openUrl, platform, Scroll, signal, Text, View, type JSX } from "nsh";
+import { batch, cleanup, Clipboard, effect, Image, lifecycle, openUrl, platform, Scroll, signal, Text, View, windowSize, type JSX } from "nsh";
 import { Checkbox } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -230,8 +230,9 @@ export type ChatAppsState = ReturnType<typeof createChatApps>;
 
 type Status = { text: string; on?: boolean };
 
-/** One app: what it is and how it stands, and at its right what the member can do. A phone has that below. */
+/** One app: what it is and how it stands, and at its right what the member can do. A phone and a narrow window have that below. */
 function AppRow(props: { lead: JSX.Element; name: string; status: Status; note?: string | null; problem?: string | null; testID: string; first?: boolean; actions?: JSX.Element; children?: JSX.Element }) {
+  const beside = () => windowSize().width >= 640;
   return (
     <View testID={props.testID} class={`${roomy() ? "px-5 py-3.5" : "p-4"} ${divided(props.first ? 0 : 1)}`}>
       <View class="flex-row items-center gap-3.5">
@@ -243,13 +244,13 @@ function AppRow(props: { lead: JSX.Element; name: string; status: Status; note?:
             <If when={props.status.text}><Text accessibilityLiveRegion="polite" class={`shrink text-muted-foreground ${small()}`}>{props.status.text}</Text></If>
           </View>
         </View>
-        <If when={roomy()}><View class="flex-row items-center gap-2">{props.actions}</View></If>
+        <If when={beside()}><View class="flex-row items-center gap-2">{props.actions}</View></If>
       </View>
       <View class="pl-[54px]">
         <If when={props.note}><Text class={`pt-1 text-muted-foreground ${small()}`}>{props.note}</Text></If>
         <Trouble class="pt-1" text={props.problem} />
         {props.children}
-        <If when={!roomy()}><View class="flex-row flex-wrap gap-2 pt-3">{props.actions}</View></If>
+        <If when={!beside() && props.actions}><View class="flex-row flex-wrap gap-2 pt-3">{props.actions}</View></If>
       </View>
     </View>
   );

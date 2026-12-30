@@ -65,7 +65,7 @@ export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void
   const open = (doc: Doc) => doc.kind === "site" ? openLink(`/p/${doc.id}`) : props.onOpen(doc);
   return (
     <Page testID="docs" back={props.back} title={t("docs.title")}>
-      <SearchField testID="doc-search" label={t("docs.search")} value={query()} onChange={search} class={roomy() ? "mb-4 mt-7 w-80" : "mb-4 mt-5"} />
+      <SearchField testID="doc-search" label={t("docs.search")} value={query()} onChange={search} class={roomy() ? "mb-4 mt-7 w-full sm:w-80" : "mb-4 mt-5"} />
       <If when={list()} else={<If when={!failed()}><WaitingRows /></If>}>
         {(now) => (
           <If when={now().docs.length} else={<If when={!failed()}><Nothing text={t(now().query ? "docs.no_match" : "docs.empty")} /></If>}>

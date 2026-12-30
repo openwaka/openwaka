@@ -358,7 +358,7 @@ function Integrations(props: { state: ConnectorsState; asked: string[]; back?: B
           onChange={(next) => change(() => batch(() => { tab.set(next); if (next === "custom") category.set(EVERY); }))}
         />
         <View class="flex-row flex-wrap items-center justify-between gap-3">
-          <SearchField testID="tool-search" label={t("tools.search_all")} value={query()} onChange={(next) => change(() => query.set(next))} class="w-80 shrink" />
+          <SearchField testID="tool-search" label={t("tools.search_all")} value={query()} onChange={(next) => change(() => query.set(next))} class="w-full sm:w-80 shrink" />
           <View class="flex-row gap-2">
             <If when={!aside() && tab() !== "custom"}>
               <Select class="w-44" accessibilityLabel={t("tools.categories")} items={categories()} value={category()} onChange={({ value }) => change(() => category.set(value ?? EVERY))} />

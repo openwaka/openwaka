@@ -53,7 +53,7 @@ export function SkillsPage(props: { back?: Back | null; onAsk: (text: string) =>
   const rows = (skills: () => Skill[]) => <Card><Each of={skills()} key={(skill) => skill.name}>{(skill, index) => <SkillRow skill={skill()} first={!index()} onAsk={props.onAsk} />}</Each></Card>;
   return (
     <Page testID="skills" back={props.back} title={t("skills.title")} note={t("skills.about")}>
-      <SearchField testID="skill-search" label={t("skills.search")} value={query()} onChange={query.set} class={roomy() ? "mt-7 w-80" : "mt-5"} />
+      <SearchField testID="skill-search" label={t("skills.search")} value={query()} onChange={query.set} class={roomy() ? "mt-7 w-full sm:w-80" : "mt-5"} />
       <If when={list()} else={<View class="pt-4"><If when={failed()} else={<WaitingRows />}><Nothing text={t("common.load_failed")} onRetry={() => void load()} /></If></View>}>
         <If when={team().length + provided().length} else={<View class="pt-4"><Nothing text={t(query().trim() ? "skills.no_match" : "skills.empty")} /></View>}>
           <If when={team().length}><Section testID="team-skills" title={t("apps.team")}>{rows(team)}</Section></If>

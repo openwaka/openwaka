@@ -155,7 +155,7 @@ export function MembersPage(props: { back?: Back | null; people: People; invitin
             onChange={(next) => tab.set(next)}
           />
         </If>
-        <SearchField testID="people-search" label={t("people.search")} value={query()} onChange={query.set} class="w-80 shrink" />
+        <SearchField testID="people-search" label={t("people.search")} value={query()} onChange={query.set} class="w-full sm:w-80 shrink" />
       </View>
       <Trouble class="pb-3" text={failed()} />
       <If when={people.members()} else={<If when={people.failed()} else={<WaitingRows rows={6} />}><Nothing text={t("common.load_failed")} onRetry={load} /></If>}>

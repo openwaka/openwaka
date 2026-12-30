@@ -79,6 +79,8 @@ import {
   recordWakaSlackEcho,
   recordWakaSlackPost,
   releaseExternalSlackFollow,
+  restartSlackSaving,
+  savedSlackChannelForADay,
 } from "./slack-thread-cache";
 import { sessions } from "eve/server";
 import { turnMark } from "./turn-limits";
@@ -1132,6 +1134,20 @@ test("Slack channel greeting lists active team tools only in verified internal c
   const internalText = posts.at(-1)?.text ?? "";
   assert.match(internalText, /Already connected for your team: Shopify \(Team Store\), Ops MCP/);
   assert.doesNotMatch(internalText, /Private Mail/);
+
+  // Joining again, or a message that could not be saved, starts a new day of saving.
+  const twoDaysAgo = Date.now() - 2 * 86_400_000;
+  await restartSlackSaving(connection.id, "CINT", twoDaysAgo);
+  assert.equal(await savedSlackChannelForADay(connection.id, "CINT"), true);
+  await post(joined("CINT"), { signedWith: secret });
+  assert.equal(await savedSlackChannelForADay(connection.id, "CINT"), false);
+  await restartSlackSaving(connection.id, "CINT", twoDaysAgo);
+  const saving = t.mock.method(db, "transaction", async () => { throw new Error("database is busy"); });
+  const ts = slackTs(Date.now(), 9);
+  const lost = { type: "message", subtype: "message_changed", channel: "CINT", channel_type: "channel", team: teamId, ts, message: { ts, user: "UINTERNAL", text: "Lost" } };
+  assert.equal((await post(eventBody(lost, { event_id: randomUUID() }), { signedWith: secret })).status, 200);
+  saving.mock.restore();
+  assert.equal(await savedSlackChannelForADay(connection.id, "CINT"), false);
 
   // External Slack Connect channel omits connected team tools.
   assert.equal((await post(joined("CEXT"), { signedWith: secret })).status, 200);

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { reasonParts } from "../channel-view";
+import { captureProductEvent } from "../analytics/product-server";
 import { searchMessages } from "../job-search";
 import {
   archivedSince, conversationPath, conversationState, historyStart, jobTitle, keepJob, mayStillWork, oneLine, readJob, readJobs, readNews, readReplies, shownTitle,
@@ -227,8 +228,13 @@ export async function changeJob(actor: OrgActor, jobId: string, body: unknown): 
   if (!parsed.success) return { ok: false, error: "invalid_input" };
   const memberId = isJobId(jobId) ? await memberIdOf(actor) : null;
   const found = memberId && await keepJob(memberId, jobId, parsed.data) ? await findJob(actor, jobId) : null;
-  const [job] = found ? await toJobs(actor, found.memberId, [found]) : [];
-  return job ? { ok: true, job } : { ok: false, error: "not_found" };
+  if (!found) return { ok: false, error: "not_found" };
+  const { title, pinned, archived } = parsed.data;
+  for (const change of [title !== undefined && "rename", pinned !== undefined && (pinned ? "pin" : "unpin"), archived !== undefined && (archived ? "archive" : "restore")]) {
+    if (change) captureProductEvent("waka_job_changed", { orgId: actor.organizationId, userId: actor.userId, source: actor.source }, { change });
+  }
+  const [job] = await toJobs(actor, found.memberId, [found]);
+  return { ok: true, job: job! };
 }
 
 /**

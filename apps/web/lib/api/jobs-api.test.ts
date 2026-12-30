@@ -18,6 +18,7 @@ import { DELETE as remove, GET as detail, PATCH as change } from "../../app/api/
 import { POST as createTask } from "../../app/api/orgs/[orgId]/reminders/route";
 import { GET as readTask } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
 import { GET as readGoal } from "../../app/api/orgs/[orgId]/goals/[goalId]/route";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { linkJobTask, markJobOpened, readJob, startJob, trackJob, trackReply } from "../jobs";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -477,6 +478,22 @@ test("a member renames, pins and archives their own conversation, and nobody els
   assert.deepEqual((await w.change(ana, job, { pinned: false, archived: false })).body, { ...pinned, pinnedAt: null });
   await db.delete(tables.member).where(eq(tables.member.id, ana.memberId));
   assert.equal((await w.change(ana, job, { pinned: true })).status, 404);
+});
+
+test("each thing a member changes about a conversation is counted once, without its title", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben"), job = await w.job(ana, "Offers"), events = captureProductEvents(t);
+  await w.change(ana, job, { title: "Chairs", pinned: true, archived: true });
+  await w.change(ana, job, { pinned: false, archived: false });
+  const sent: Awaited<ReturnType<typeof events.next>>[] = [];
+  while (sent.length < 5) sent.push(await events.next());
+  assert.deepEqual(sent.map((event) => [event.event, event.distinct_id, ownProperties(event)]), ["rename", "pin", "archive", "unpin", "restore"]
+    .map((change) => ["waka_job_changed", ana.userId, { source: "web", product: "waka", org_id: w.orgId, change }]));
+  // Refused requests, someone else's conversation, and one that comes back by itself.
+  await w.change(ana, job, { title: " " });
+  await w.change(ben, job, { pinned: true });
+  await w.change(ana, newId(), { archived: true });
+  await trackReply(webThreadId(ana.memberId, job), new Date());
+  await events.none();
 });
 
 test("the member's title stays, whatever happens in the conversation or to its task", async (t) => {

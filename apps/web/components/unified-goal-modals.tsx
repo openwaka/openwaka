@@ -283,6 +283,7 @@ export function GoalDetailModal({
       logs,
       waiting: waiting
         ? {
+            kind: waiting.kind,
             at: waiting.since ?? new Date().toISOString(),
             text: waitingText(waiting),
             tone: waiting.tone,
@@ -1545,7 +1546,7 @@ export function GoalCheckCardModal({
                 <div>
                   <DialogTitle className="text-lg font-semibold text-foreground">{t("unifiedGoalsScheduledCheck")}</DialogTitle>
                   <p className="text-2sm text-muted-foreground">
-                    {goal.nextCheckAt ? soon(goal.nextCheckAt, now, timeZone, locale) : t(overviewGoalFallbackResultKey(goal.state))}
+                    {goal.nextCheckAt ? soon(goal.nextCheckAt, now, timeZone, locale) : t(overviewGoalFallbackResultKey(goal))}
                   </p>
                 </div>
               </div>

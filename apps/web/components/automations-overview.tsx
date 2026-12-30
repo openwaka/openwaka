@@ -165,7 +165,7 @@ function AutomationsOverviewContent() {
       }
       const summary = row.goal.progress
         ? plain(row.goal.progress)
-        : t(overviewGoalFallbackResultKey(row.goal.state));
+        : t(overviewGoalFallbackResultKey(row.goal));
       const time = row.goal.endedAt ? formatAt(row.goal.endedAt, viewerZone) : null;
       return { text: summary, time, isError: false };
     }

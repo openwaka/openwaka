@@ -17,6 +17,7 @@ import {
   overviewGoalFallbackResultKey,
   resolveCreditsPauseKind,
   resolveRecurringTaskModalState,
+  resolveTeamBalanceState,
   teamOwners,
 } from "./unified-goals";
 
@@ -572,12 +573,13 @@ describe("isMissingSelectedRun", () => {
 });
 
 describe("overviewGoalFallbackResultKey", () => {
-  it("uses ended labels instead of In progress when a finished or stopped goal has no progress text", () => {
-    assert.equal(overviewGoalFallbackResultKey("done"), "goalsDone");
-    assert.equal(overviewGoalFallbackResultKey("stopped"), "goalsStopped");
-    assert.equal(overviewGoalFallbackResultKey("paused"), "goalsPaused");
-    assert.equal(overviewGoalFallbackResultKey("active"), "unifiedGoalsInProgress");
-    assert.equal(overviewGoalFallbackResultKey("waiting"), "unifiedGoalsInProgress");
+  it("uses ended labels instead of In progress when a finished, owner-completed, or stopped goal has no progress text", () => {
+    assert.equal(overviewGoalFallbackResultKey({ state: "done", pausedFor: null }), "goalsDone");
+    assert.equal(overviewGoalFallbackResultKey({ state: "paused", pausedFor: "owner" }), "goalsDone");
+    assert.equal(overviewGoalFallbackResultKey({ state: "stopped", pausedFor: null }), "goalsStopped");
+    assert.equal(overviewGoalFallbackResultKey({ state: "paused", pausedFor: "credits" }), "goalsPaused");
+    assert.equal(overviewGoalFallbackResultKey({ state: "active", pausedFor: null }), "unifiedGoalsInProgress");
+    assert.equal(overviewGoalFallbackResultKey({ state: "waiting", pausedFor: null }), "unifiedGoalsInProgress");
   });
 });
 
@@ -638,5 +640,106 @@ describe("evaluateCheckboxClick double-click guard", () => {
     assert.equal(reopenFirst.ignore, false);
     const reopenSecond = evaluateCheckboxClick(reopenFirst.next, { detail: 1, x: 120, y: 520, section: "completed", now: 5_150 });
     assert.equal(reopenSecond.ignore, true);
+  });
+});
+
+describe("owner-completed goals in overview", () => {
+  it("uses goal_completed and goalsDone for owner-completed goals while keeping paused tasks as paused", () => {
+    const ownerCompletedGoal = makeGoal({
+      id: "g_owner_done",
+      state: "paused",
+      pausedFor: "owner",
+      progress: null,
+      nextCheckAt: null,
+      endedAt: null,
+    });
+    const pausedTask = makeReminder({ id: "r_paused", status: "paused" });
+
+    const overview = buildAutomationsOverview({
+      goals: [ownerCompletedGoal],
+      reminders: [pausedTask],
+      events: [],
+    });
+
+    const goalRow = overview.stopped.find((row) => row.id === "g_owner_done");
+    const taskRow = overview.stopped.find((row) => row.id === "r_paused");
+    assert.equal(goalRow?.stoppedReason, "goal_completed");
+    assert.equal(taskRow?.stoppedReason, "paused");
+    assert.equal(overviewGoalFallbackResultKey(ownerCompletedGoal), "goalsDone");
+  });
+});
+
+describe("team_credits_ready omitted from goal modal activity", () => {
+  it("omits team_credits_ready from activity timeline entries while keeping other waiting hints", () => {
+    const logs = [{ at: "2026-12-30T08:00:00.000Z", text: "Sent outreach batch" }];
+
+    const readyGroups = groupGoalActivityByDay({
+      logs,
+      waiting: {
+        kind: "team_credits_ready",
+        at: "2026-12-30T10:00:00.000Z",
+        text: "团队积分已补上，点这里继续",
+        tone: "warning",
+      },
+      timeZone: "Asia/Shanghai",
+      locale: "zh",
+    });
+    assert.equal(readyGroups.length, 1);
+    assert.deepEqual(readyGroups[0]?.entries.map((e) => e.text), ["Sent outreach batch"]);
+
+    const answerGroups = groupGoalActivityByDay({
+      logs,
+      waiting: {
+        kind: "answer",
+        at: "2026-12-30T10:00:00.000Z",
+        text: "等你回答：是否继续",
+        tone: "warning",
+      },
+      timeZone: "Asia/Shanghai",
+      locale: "zh",
+    });
+    assert.equal(answerGroups[0]?.entries[0]?.waiting, true);
+    assert.equal(answerGroups[0]?.entries[0]?.text, "等你回答：是否继续");
+  });
+});
+
+describe("team balance load failure fallback", () => {
+  it("uses stale balance when available, explains paused goals on cold error, and never flags running goals on error", () => {
+    // Stale data wins over a background refresh error.
+    assert.equal(
+      resolveTeamBalanceState({ billingEnabled: true, orgId: "org_1", balanceMicros: "50000000", error: new Error("timeout") }),
+      "available",
+    );
+    assert.equal(
+      resolveTeamBalanceState({ billingEnabled: true, orgId: "org_1", balanceMicros: "0", error: new Error("timeout") }),
+      "depleted",
+    );
+
+    // Cold error (no cached data) returns "error", while loading still returns "unknown".
+    assert.equal(
+      resolveTeamBalanceState({ billingEnabled: true, orgId: "org_1", balanceMicros: undefined, error: undefined }),
+      "unknown",
+    );
+    const errorState = resolveTeamBalanceState({
+      billingEnabled: true,
+      orgId: "org_1",
+      balanceMicros: undefined,
+      error: new Error("network"),
+    });
+    assert.equal(errorState, "error");
+
+    // On cold error, a credits-paused goal still explains team credits, whereas an active running goal is NOT flagged.
+    const pausedForTeamCredits = makeGoal({ id: "g_paused_team", state: "paused", pausedFor: "credits", nextCheckAt: null });
+    const runningGoal = makeGoal({ id: "g_running", state: "active", pausedFor: null });
+    assert.equal(resolveCreditsPauseKind(pausedForTeamCredits, errorState), "team_credits");
+
+    const lists = buildUnifiedGoals({
+      goals: [pausedForTeamCredits, runningGoal],
+      reminders: [],
+      events: [],
+      teamBalance: errorState,
+    });
+    assert.equal(lists.mine.active.find((item) => item.id === "g_paused_team")?.waiting?.kind, "team_credits");
+    assert.equal(lists.mine.active.find((item) => item.id === "g_running")?.waiting, null);
   });
 });

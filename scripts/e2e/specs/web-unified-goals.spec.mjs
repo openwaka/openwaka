@@ -753,6 +753,12 @@ test(
       createdHoursAgo: 42,
       board: { doneWhen: "完成 D", plan: [{ step: "第一步", done: false }], progress: null },
     });
+    await seedGoal(ada, {
+      title: "负责人标完成目标 E",
+      status: "paused",
+      createdHoursAgo: 38,
+      board: { doneWhen: "完成 E", pausedFor: "owner", plan: [{ step: "已完成", done: true }], progress: null },
+    });
 
     // 2) Goals for the 3 credit-pause states:
     //    - Own cap reached (spent 120 >= cap 100)
@@ -814,6 +820,19 @@ test(
       `INSERT INTO reminder_occurrence (id,"reminderId","scheduledAt","executedAt",status,trigger,"messageId")
        VALUES ($1,$2,$3,$3,'completed','schedule',$4)`,
       [existingRunId, taskId, hoursFromNow(-24), runMsgId],
+    );
+
+    // Paused recurring task to confirm ordinary tasks keep "已暂停" in Overview alongside owner-completed goals ("目标已完成" / "已完成").
+    const pausedTaskId = randomUUID();
+    const pausedTaskChatId = randomUUID();
+    await t.query(
+      'INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,\'web\',$3,\'p2p\',$4)',
+      [pausedTaskChatId, team.id, `web:${members.get(ada)}:task-${pausedTaskId}`, members.get(ada)],
+    );
+    await t.query(
+      `INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,kind,"minuteOfDay","weekdays","timeZone",status,"nextRunAt",visibility,"contextMode","createdAt","updatedAt")
+       VALUES ($1,$2,$3,$4,'每月核对报销明细','每月整理报销单据。','weekly',1080,'{5}','Asia/Shanghai','paused',NULL,'personal','task',now()-interval '20 hours',now())`,
+      [pausedTaskId, team.id, ada.userId, pausedTaskChatId],
     );
 
     const web = await t.stack.startWeb("unified-goals-fixes", { WAKA_FLAG_UNIFIED_GOALS: "1", WAKA_BILLING: "1" });
@@ -901,6 +920,11 @@ test(
       await page.waitForURL((u) => u.searchParams.get("goal") === teamCreditsGoalId);
       const resumeBanner = page.getByRole("dialog").getByRole("button", { name: "团队积分已补上，点这里继续" });
       await resumeBanner.waitFor({ timeout: 30_000 });
+      t.assert.equal(
+        await page.getByRole("dialog").getByText("团队积分已补上，点这里继续").count(),
+        1,
+        "team_credits_ready appears only in the clickable banner and not duplicated in Activity",
+      );
       await saveProof(t, page, "06-credits-team-ready-modal.png", "状态 3（负责人弹层）：点击「团队积分已补上，点这里继续」恢复运行", { dir: FIXES_PROOF_DIR });
       const resumeRequests = [];
       const trackResume = (req) => {
@@ -932,20 +956,31 @@ test(
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "detached" });
 
-      // ---- Req #4: Ended/stopped goals without progress in Automations Overview ----
+      // ---- Req #4: Ended/stopped/owner-completed goals without progress in Automations Overview ----
       await page.goto(`${web.url}/reminders`);
       await page.getByRole("heading", { name: "自动任务", level: 1 }).waitFor({ timeout: 30_000 });
       await page.getByRole("button", { name: /没在运行/ }).click();
       const doneOverviewRow = page.getByRole("button", { name: /已完成验证目标 C/ });
       const stoppedOverviewRow = page.getByRole("button", { name: /已停止验证目标 D/ });
+      const ownerCompletedOverviewRow = page.getByRole("button", { name: /负责人标完成目标 E/ });
+      const pausedTaskOverviewRow = page.getByRole("button", { name: /每月核对报销明细/ });
       await doneOverviewRow.waitFor({ timeout: 30_000 });
       await stoppedOverviewRow.waitFor({ timeout: 30_000 });
+      await ownerCompletedOverviewRow.waitFor({ timeout: 30_000 });
+      await pausedTaskOverviewRow.waitFor({ timeout: 30_000 });
       const doneRowText = await doneOverviewRow.innerText();
       const stoppedRowText = await stoppedOverviewRow.innerText();
+      const ownerCompletedRowText = await ownerCompletedOverviewRow.innerText();
+      const pausedTaskRowText = await pausedTaskOverviewRow.innerText();
       t.assert.ok(doneRowText.includes("已完成") && !doneRowText.includes("进行中"), `Done overview row should say 已完成, got: ${doneRowText}`);
       t.assert.ok(stoppedRowText.includes("已停止") && !stoppedRowText.includes("进行中"), `Stopped overview row should say 已停止, got: ${stoppedRowText}`);
+      t.assert.ok(
+        ownerCompletedRowText.includes("目标已完成") && ownerCompletedRowText.includes("已完成") && !ownerCompletedRowText.includes("已暂停"),
+        `Owner-completed goal overview row should say 目标已完成 / 已完成, got: ${ownerCompletedRowText}`,
+      );
+      t.assert.ok(pausedTaskRowText.includes("已暂停"), `Ordinary paused task should keep 已暂停, got: ${pausedTaskRowText}`);
       await page.getByText("正在读取团队数据").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
-      await saveProof(t, page, "09-overview-ended-goals-no-progress.png", "总览中无进度文字的已完成/已停止目标显示「已完成」「已停止」而非「进行中」", { dir: FIXES_PROOF_DIR });
+      await saveProof(t, page, "01-overview-owner-completed-goal.png", "总览：负责人标为完成的目标显示「目标已完成 / 已完成」，普通暂停任务保持「已暂停」", { dir: FIXES_PROOF_DIR });
 
       // ---- Req #1: Real browser double-click checkbox guard with exact PATCH counting ----
       await page.goto(`${web.url}/goals`);

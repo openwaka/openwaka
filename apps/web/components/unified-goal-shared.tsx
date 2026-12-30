@@ -22,23 +22,22 @@ import { useLocale } from "@/lib/i18n";
 import { intervalText, localeTag, type Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import type { ReminderItem } from "@/lib/state";
-import type { TeamBalanceState, UnifiedGoalItem, WaitingHint } from "@/lib/unified-goals";
+import { resolveTeamBalanceState, type TeamBalanceState, type UnifiedGoalItem, type WaitingHint } from "@/lib/unified-goals";
 
-/** Read the team's credit balance via the existing lightweight balance resource, returning `"unknown"` while loading. */
+/** Read the team's credit balance via the existing lightweight balance resource, preserving stale data across refresh errors. */
 export function useTeamBalanceState(): TeamBalanceState {
   const { orgId, billingEnabled } = useWorkbenchOrg();
   const query = useOrgResource(billingEnabled && orgId ? orgResources.billingBalance(orgId) : null);
-  return React.useMemo(() => {
-    if (!billingEnabled) return "available";
-    if (!orgId || (query.data === undefined && !query.error) || query.error) return "unknown";
-    const raw = query.data?.balanceMicros;
-    if (typeof raw !== "string") return "unknown";
-    try {
-      return BigInt(raw) <= BigInt(0) ? "depleted" : "available";
-    } catch {
-      return "unknown";
-    }
-  }, [billingEnabled, orgId, query.data, query.error]);
+  return React.useMemo(
+    () =>
+      resolveTeamBalanceState({
+        billingEnabled,
+        orgId,
+        balanceMicros: query.data?.balanceMicros,
+        error: query.error,
+      }),
+    [billingEnabled, orgId, query.data?.balanceMicros, query.error],
+  );
 }
 
 /** Small green Waka status mark shown beside the "In progress" section heading. */

@@ -1,7 +1,7 @@
 import { reasonParts } from "@/lib/channel-view";
 import { sourceState, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, dayKey, plain } from "@/lib/goal-days";
-import type { GoalDetail, GoalState, GoalSummary } from "@/lib/goals";
+import type { GoalDetail, GoalSummary } from "@/lib/goals";
 import type { Locale } from "@/lib/locale";
 import { failingRun, isChannelProblem, isFailing } from "@/lib/reminder-view-model";
 import type { ReminderItem } from "@/lib/state";
@@ -21,12 +21,36 @@ type WaitingReasonKind =
   | "takeover"
   | "takeover_returned";
 
-export type TeamBalanceState = "unknown" | "depleted" | "available";
+export type TeamBalanceState = "unknown" | "error" | "depleted" | "available";
+
+/**
+ * Resolve team credit balance state:
+ * - Prefer cached/stale balance data even if a background refresh errored.
+ * - Return `"error"` only when no balance data is available and the fetch failed (so paused goals still explain why).
+ * - Return `"unknown"` only while the initial load is still in flight (so paused goals do not flash the wrong copy).
+ */
+export function resolveTeamBalanceState(input: {
+  billingEnabled: boolean;
+  orgId: string | null | undefined;
+  balanceMicros: unknown;
+  error: unknown;
+}): TeamBalanceState {
+  if (!input.billingEnabled) return "available";
+  if (!input.orgId) return "unknown";
+  if (typeof input.balanceMicros === "string") {
+    try {
+      return BigInt(input.balanceMicros) <= BigInt(0) ? "depleted" : "available";
+    } catch {
+      return "error";
+    }
+  }
+  return input.error ? "error" : "unknown";
+}
 
 /**
  * Shared classifier for goals paused with `pausedFor === "credits"` across the unified list, goal modal, and
- * automations overview. Returns `null` while team balance is still loading (`"unknown"`) so the UI never flashes
- * the wrong message before the balance arrives.
+ * automations overview. Returns `null` only while team balance is still loading (`"unknown"`), and falls back to
+ * `"team_credits"` if loading failed without cached data so paused goals never look silently healthy.
  */
 export function resolveCreditsPauseKind(
   goal: Pick<GoalSummary, "pausedFor" | "capped"> & { credits?: GoalDetail["credits"] },
@@ -36,7 +60,7 @@ export function resolveCreditsPauseKind(
   const ownCapReached = goal.credits ? goal.credits.used >= goal.credits.cap : Boolean(goal.capped);
   if (ownCapReached) return "credits";
   if (teamBalance === "unknown") return null;
-  return teamBalance === "depleted" ? "team_credits" : "team_credits_ready";
+  return teamBalance === "depleted" || teamBalance === "error" ? "team_credits" : "team_credits_ready";
 }
 
 const DELIVERY_FAILURE_CODES = new Set([
@@ -522,7 +546,8 @@ export function buildAutomationsOverview(input: {
       goalId: goal.id,
       running: isRunning,
       hasProblem: systemPaused,
-      stoppedReason: isRunning ? null : goal.state === "paused" ? "paused" : "goal_completed",
+      // Owner-completed goals (state: paused, pausedFor: owner) match the Completed list and show "Goal finished" in overview.
+      stoppedReason: isRunning ? null : "goal_completed",
       lastRunAt: goal.endedAt,
       nextRunAt: goal.nextCheckAt,
       createdAt: goal.createdAt ?? goal.endedAt ?? goal.nextCheckAt ?? "",
@@ -625,7 +650,7 @@ export type GoalActivityDayGroup = {
  */
 export function groupGoalActivityByDay(input: {
   logs: readonly { at: string; text: string }[];
-  waiting: { at: string; text: string; tone: WaitingHint["tone"] } | null;
+  waiting: { kind?: WaitingHint["kind"]; at: string; text: string; tone: WaitingHint["tone"] } | null;
   timeZone: string;
   locale: Locale;
 }): GoalActivityDayGroup[] {
@@ -644,7 +669,8 @@ export function groupGoalActivityByDay(input: {
     return bucket;
   };
 
-  if (input.waiting) {
+  // `team_credits_ready` is an interactive resume banner above; omit it from the read-only activity log below.
+  if (input.waiting && input.waiting.kind !== "team_credits_ready") {
     const bucket = ensureDay(input.waiting.at);
     bucket.waiting = {
       key: "waiting-now",
@@ -735,10 +761,17 @@ export function isMissingSelectedRun(
 
 /** Fallback status label for a goal row in the Automations overview when `goal.progress` is empty. */
 export function overviewGoalFallbackResultKey(
-  state: GoalState,
+  goal: Pick<GoalSummary, "state" | "pausedFor" | "takeOver">,
 ): "goalsDone" | "goalsStopped" | "goalsPaused" | "unifiedGoalsInProgress" {
-  if (state === "done") return "goalsDone";
-  if (state === "stopped") return "goalsStopped";
-  if (state === "paused") return "goalsPaused";
+  if (goal.state === "done") return "goalsDone";
+  if (goal.state === "stopped") return "goalsStopped";
+  if (goal.state === "paused") {
+    const systemPaused =
+      goal.pausedFor === "access" ||
+      goal.pausedFor === "credits" ||
+      goal.takeOver === "left" ||
+      goal.takeOver === "returned";
+    return systemPaused ? "goalsPaused" : "goalsDone";
+  }
   return "unifiedGoalsInProgress";
 }

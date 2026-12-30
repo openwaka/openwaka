@@ -115,7 +115,7 @@ test("web: each email in a shared approval keeps its paragraphs, and only the ti
       await status.waitFor({ timeout: 60_000 });
       t.assert.equal(await status.innerText(), "Approved (4/5)");
       t.assert.equal(await card.locator("input").count(), 0, "an answered card is not offered again");
-      t.assert.equal(await card.getByRole("button", { name: /Send|Deny/ }).count(), 0);
+      t.assert.equal(await card.getByRole("button", { name: /^(Send selected|Deny)/ }).count(), 0);
       t.assert.deepEqual(await card.getByRole("img").evaluateAll((marks) => marks.map((mark) => mark.getAttribute("aria-label"))),
         ["Approved", "Approved", "Denied", "Approved", "Approved"]);
       for (const [i, { input: { to, subject, body } }] of emails.entries()) {

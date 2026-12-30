@@ -30,8 +30,8 @@ const copy = {
 const mailCopy = {
   en: (n: number, at: string) => n ? `Waiting for Gmail replies until ${at} (${n} ${n === 1 ? "conversation" : "conversations"}).` : `I couldn't set up Gmail reply alerts. I'll check once at ${at}.`,
   zh: (n: number, at: string) => n ? `正在等待 ${n} 个 Gmail 会话的回信，最晚于 ${at} 跟进。` : `Gmail 回信提醒设置失败。我会在 ${at} 补查一次。`,
-  "pt-BR": (n: number, at: string) => n ? `Aguardando respostas em ${n} conversas do Gmail até ${at}.` : `Não consegui ativar os avisos de resposta do Gmail. Vou verificar uma vez em ${at}.`,
-  de: (n: number, at: string) => n ? `Ich warte bis ${at} auf Antworten in ${n} Gmail-Unterhaltungen.` : `Ich konnte die Gmail-Benachrichtigungen nicht aktivieren. Ich prüfe die Antworten einmal am ${at}.`,
+  "pt-BR": (n: number, at: string) => n ? `Aguardando respostas em ${n} ${n === 1 ? "conversa" : "conversas"} do Gmail até ${at}.` : `Não consegui ativar os avisos de resposta do Gmail. Vou verificar uma vez em ${at}.`,
+  de: (n: number, at: string) => n ? `Ich warte bis ${at} auf Antworten in ${n} ${n === 1 ? "Gmail-Unterhaltung" : "Gmail-Unterhaltungen"}.` : `Ich konnte die Gmail-Benachrichtigungen nicht aktivieren. Ich prüfe die Antworten einmal am ${at}.`,
 };
 
 export async function goalWatches(organizationId: string, reminderId: string) {

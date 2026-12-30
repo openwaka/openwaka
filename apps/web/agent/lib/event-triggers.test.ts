@@ -1698,6 +1698,18 @@ test("Gmail goal requires a deadline and catches a reply during subscription wit
   for (const at of [undefined, new Date(0).toISOString()]) assert.match(await approvalCard(goal, { ...watch, at }, ctx).denial(), /future/);
 }));
 
+for (const [locale, one, many] of [
+  ["pt-BR", /1 conversa do Gmail/, /2 conversas do Gmail/],
+  ["de", /1 Gmail-Unterhaltung\./, /2 Gmail-Unterhaltungen\./],
+] as const) test(`Gmail goal progress counts conversations in ${locale}`, t => contextStorage.run(new ContextContainer(), async () => {
+  const { goal, ctx, watch, current, userId } = await gmailGoal(t);
+  await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+  await goal.execute({ ...watch, match: { threadId: [gmailEvent.threadId, "another"] } }, ctx);
+  assert.match((await current()).board!.progress!, many);
+  await goal.execute(watch, ctx);
+  assert.match((await current()).board!.progress!, one);
+}));
+
 test("Gmail goal handles ten replies once even when envelopes differ and never wakes between replies", t => contextStorage.run(new ContextContainer(), async () => {
   const { goal, ctx, watch, fire, deliveries, tick, reads } = await gmailGoal(t);
   const pending = Array.from({ length: 10 }, (_, i) => "thread-" + i);

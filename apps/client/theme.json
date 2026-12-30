@@ -45,7 +45,7 @@
       "badge-secondary-foreground": "var(--muted-foreground)", "badge-success-foreground": "var(--success)", "badge-warning": "var(--warning-bg)",
       "badge-warning-foreground": "var(--warning)", "badge-info": "var(--pale)", "badge-info-foreground": "var(--link)",
       "badge-destructive": "color-mix(in oklab, var(--destructive) 10%, transparent)", "badge-destructive-foreground": "var(--destructive)",
-      "button-outline": "var(--card)", "button-outline-border": "var(--input)", "button-default-hover": "var(--primary-deep)",
+      "button-outline": "var(--card)", "button-outline-border": "var(--input)", "button-default-hover": "var(--primary-deep)", "button-destructive": "var(--destructive)",
       "button-link-foreground": "var(--link)", "input-background": "var(--card)", "checkbox": "var(--card)",
       "radio-group-item": "var(--card)", "radio-group-item-checked-border": "var(--primary)", "dialog": "var(--card)",
       "sheet": "var(--card)", "skeleton": "var(--accent)", "switch-thumb": "#ffffff", "switch-checked-thumb": "#ffffff"

@@ -3,6 +3,11 @@ import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
+import "./assets/fonts/Inter-Bold.woff2";
+import "./assets/fonts/Inter-Medium.woff2";
+import "./assets/fonts/Inter-Regular.woff2";
+import "./assets/fonts/Inter-SemiBold.woff2";
+
 import type { JobList } from "../../packages/protocol/src/api";
 import { newsOf } from "../../packages/protocol/src/news";
 import { AccountPanel } from "./src/account";

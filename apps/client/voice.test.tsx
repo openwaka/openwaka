@@ -44,3 +44,18 @@ test("puts what the person says into the composer, after two failures without te
   expect(app.value("id:composer")).toBe("报告周五之前发给老王");
   expect(types).toEqual(["audio/wav", "audio/wav", "audio/wav"]);
 });
+
+test("discards a recording on a computer with Escape, as its button says", async () => {
+  const app = await open("./App.tsx", {
+    platform: "macos", width: 1280, height: 800, storage: { server: SERVER, token: "session.signature" }, localeSettings: { languages: ["en"] },
+    network: { [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: "Hi, I'm Waka." }] }], pending: [], handled: [] } } },
+  });
+  await app.waitFor("text:Hi, I'm Waka.");
+  await app.type("id:composer", "Report");
+  await app.press("role:button[Speak]");
+  await app.hover("role:button[Discard recording]");
+  await app.waitFor("text:Esc");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:composer");
+  expect(app.value("id:composer")).toBe("Report");
+});

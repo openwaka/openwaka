@@ -228,16 +228,19 @@ test("does not send again when the connection drops", async () => {
   expect(server.sent).toEqual(["Report"]);
 });
 
-test("gives the words and the files back when the server did not take them", async () => {
+test("keeps the words and the files where they were written when the server did not take them, and gives them back to change them", async () => {
   const app = await openChat({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
   app.onPick(() => [{ name: "order.csv", data: Buffer.from("1,2") }]);
   await attach(app);
   await app.waitFor("text:CSV");
   await app.type("id:composer", "Report");
   await send(app);
-  await app.waitFor("role:alert");
-  expect(app.value("id:composer")).toBe("Report");
-  expect(app.count("id:upload")).toBe(1);
+  await app.waitFor("id:unsent");
+  // They stand in one place at a time.
+  expect([app.value("id:composer"), app.count("id:upload"), app.count("id:own")]).toEqual(["", 0, 1]);
+  await app.press("role:button[Edit Report]");
+  await app.waitUntil(() => app.value("id:composer") === "Report");
+  expect([app.count("id:upload"), app.count("id:own")]).toEqual([1, 0]);
 });
 
 test("sends files once the server has all of them, with words or alone", async () => {

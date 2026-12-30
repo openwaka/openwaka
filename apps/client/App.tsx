@@ -20,7 +20,7 @@ import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, sta
 import { ConfirmDialog, report } from "./src/confirm";
 import { createConnectors, ServicePanel } from "./src/connectors";
 import { DocPage, DocsPage, type Doc } from "./src/docs";
-import { createNewChat, type Drafts } from "./src/drafts";
+import { createNewChat, keepDraft, putDraft, type Drafts } from "./src/drafts";
 import { createGoals, GoalsPage } from "./src/goals";
 import { Home, NewJobPanel } from "./src/home";
 import { AskPage, JobPage } from "./src/job";
@@ -44,6 +44,7 @@ import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
 import { Cta, Mark, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
+import { keepWritten, wrote } from "./src/written";
 
 type Route =
   | { name: "home" | "chat" | "activity" | "goals" | "tasks" | "team" | "tools" | "apps" | "docs" | "skills" | "account" | "computer" | "setup" | "admin" }
@@ -78,6 +79,14 @@ function Shell() {
   const counts = () => ({ activity: activity.count(), goals: goals.list()?.filter(({ mine, state }) => mine && state === "waiting").length ?? 0 });
   const requests = createRequests(() => void jobs.load());
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
+  keepDraft(room, drafts);
+  keepWritten(kept, drafts, (found) => {
+    emptyChat.found(found.flatMap(({ job }) => job ?? []));
+    // This one is open already.
+    const ours = found.find(({ place }) => place === room.chat.place);
+    if (ours?.draft && room.empty()) putDraft(room, ours.draft);
+    if (ours) room.chat.resume(ours);
+  });
   const nav = createNavStack<Route>([HOME]);
   const sheet = signal<"new" | "account" | "search" | null>(null);
   void apps.load();
@@ -88,7 +97,7 @@ function Shell() {
   /** Opens a page from the home page. */
   const open = (route: Route) => wide() ? nav.setRoutes([HOME, route]) : nav.push(route);
   function newChat() {
-    const job = emptyChat();
+    const job = emptyChat.open();
     sheet.set(null);
     if (wide()) nav.setRoutes([HOME, { name: "job", job }]);
     else if (sideOf(beside()) !== job.id) nav.routes().length === 1 ? nav.push({ name: "job", job }) : nav.setRoutes([HOME, { name: "job", job }]);
@@ -232,6 +241,7 @@ function Shell() {
     }
     kept.delete(job.id);
     drafts.delete(job.id);
+    wrote();
     if (sideOf(beside()) === job.id) home();
   }
   const renaming = signal<Job | null>(null);

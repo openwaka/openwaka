@@ -1,4 +1,4 @@
-import { batch, cleanup, colorScheme, signal, Text, View, WebView } from "nsh";
+import { batch, cleanup, colorScheme, keymap, platform, signal, Text, View, WebView } from "nsh";
 import { t } from "nsh/i18n";
 import { AppSettings, Haptics } from "nsh/mobile";
 
@@ -169,9 +169,14 @@ export function VoiceBar(props: { voice: Voice }) {
   // The microphone goes with this view, so leaving for another list ends the recording.
   cleanup(() => { if (listening()) finish(); });
   void AppSettings.available().then((can) => settings.set(can));
+  // The keys of what is on screen: a panel or a menu over it takes them first.
+  if (platform.desktop) {
+    keymap.bind("escape", cancel);
+    keymap.bind("enter", () => { if (phase() === "recording") finish(); });
+  }
   return (
     <View testID="voice" class={`flex-1 flex-row items-center gap-1 ${dense() ? "min-h-9" : "min-h-[46px]"}`}>
-      <Round icon="x" label={t("voice.cancel")} onPress={cancel} />
+      <Round icon="x" label={t("voice.cancel")} keys="escape" onPress={cancel} />
       <If
         when={listening()}
         else={
@@ -202,7 +207,7 @@ export function VoiceBar(props: { voice: Voice }) {
           onError={() => fail("microphone")}
         />
         <Text accessibilityLabel={t("voice.listening")} class={`w-12 pr-2 text-right text-muted-foreground ${dense() ? "text-[13px]" : "text-[15px]"}`} style={{ fontVariant: ["tabular-nums"] }}>{clock(seconds())}</Text>
-        <Round icon="check" label={t("voice.done")} look="solid" disabled={phase() !== "recording"} onPress={finish} />
+        <Round icon="check" label={t("voice.done")} keys="enter" look="solid" disabled={phase() !== "recording"} onPress={finish} />
       </If>
     </View>
   );

@@ -2322,6 +2322,12 @@ chat.stop:
   pt-BR: "Parar"
   de: "Stopp"
 
+chat.stopping:
+  en: "Stopping…"
+  zh: "正在停下…"
+  pt-BR: "Parando…"
+  de: "Wird gestoppt …"
+
 chat.failed:
   en: "That didn't go through. Check your connection and try again."
   zh: "没发出去。看看网络，再试一次。"
@@ -2417,6 +2423,12 @@ chat.edit:
   zh: "编辑"
   pt-BR: "Editar"
   de: "Bearbeiten"
+
+chat.edit_waits:
+  en: "Send or clear what you're writing first"
+  zh: "先发送或清空正在写的内容"
+  pt-BR: "Primeiro envie ou apague o que está escrevendo"
+  de: "Erst senden oder leeren, was Sie gerade schreiben"
 
 chat.latest:
   en: "Go to the latest message"

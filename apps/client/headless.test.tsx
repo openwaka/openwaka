@@ -928,7 +928,7 @@ test("sends the first message of a job once when the window becomes narrow and w
     expect(posted.length).toBe(1);
     done = true;
     if (arrives) await app.waitFor("text:Fernhill is cheaper.", { timeout: 10_000 });
-    else await app.waitUntil(() => app.value("id:composer") === "Compare prices", { timeout: 10_000 });
+    else await app.waitFor("id:unsent", { timeout: 10_000 });
     expect(posted.length).toBe(1);
   }
 });

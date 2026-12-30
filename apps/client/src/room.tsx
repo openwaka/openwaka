@@ -6,7 +6,7 @@ import { Button, TextView } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Alert, AlertTitle, Button as LibraryButton, DropdownMenu, Spinner } from "nsh-ui";
+import { Alert, AlertTitle, Button as LibraryButton, DropdownMenu, Spinner, Tooltip } from "nsh-ui";
 
 import type { JobResult } from "../../../packages/protocol/src/api";
 import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
@@ -15,7 +15,7 @@ import type { Locale } from "../../../packages/protocol/src/locale";
 import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { formatScheduleStateText, NEXT_STEP_COPY } from "../../../packages/protocol/src/next-step-actions";
 import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption, type ChatSignInSettled } from "../../../packages/protocol/src/web-chat";
-import type { Chat, ChatMessage, OpenPrompt, Unsent } from "./chat";
+import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Decision, Question, questionOf, Settled, Waits } from "./chat-cards";
 import { Composer } from "./chat-composer";
 import { Ideas } from "./chat-ideas";
@@ -45,8 +45,6 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
   let list: ListRef | undefined;
   let read: ((doc: Doc) => void) | undefined;
   let opening = false;
-  /** Messages that did not go out and stand in the composer again, with their words as they were. */
-  const offered = signal<{ ids: string[]; text: string } | null>(null);
   const rows = computed(() => rowsOf(chat.shown()));
   /** The person reads the end of the conversation, which then follows what comes. */
   const atEnd = signal(true);
@@ -62,51 +60,23 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
 
   const empty = () => !draft().trim() && !uploads.items().length;
 
-  /** Puts words that did not go out into the empty composer, with their files. */
-  function offer(back: Unsent[]) {
-    const text = back.map((sent) => sent.text).filter(Boolean).join("\n");
-    draft.set(text);
-    uploads.put(back.flatMap(({ files }) => files));
-    suggested = back.find((sent) => sent.suggested)?.suggested ?? null;
-    offered.set({ ids: back.map(({ id }) => id), text });
-  }
-  // What did not go out is back in the composer. A new draft there stays as it is, and the words wait where they were written.
-  effect(() => {
-    const back = chat.returned();
-    if (!back) return;
-    untracked(() => {
-      chat.returned.set(null);
-      if (empty()) offer(back);
-    });
-  });
-  effect(() => {
-    const text = draft(), files = uploads.items();
-    if (!text.trim()) suggested = null;
-    if (empty()) return offered.set(null);
-    // The same words and files can also come back with a page that is made again, or from the person's own hand. Sending them then settles the old ones too.
-    untracked(() => {
-      const names = (all: { name: string }[]) => all.map(({ name }) => name).join("\n");
-      const same = !offered() && text.trim() && chat.unsent().find((sent) => sent.text === text.trim() && names(sent.files) === names(files));
-      if (same) offered.set({ ids: [same.id], text });
-    });
-  });
+  effect(() => { if (!draft().trim()) suggested = null; });
 
-  /** Sends one of them again as it was. */
+  /** Sends one that did not go out again as it was. */
   function again(id: string) {
     const lost = chat.unsent().find((sent) => sent.id === id);
     if (!lost || chat.greeting()) return;
     Haptics.impact("light");
-    if (offered()?.ids.includes(id) && draft() === offered()!.text) {
-      draft.set("");
-      uploads.clear();
-    }
     chat.again(lost);
     setTimeout(latest, 60);
   }
-  /** Takes one of them back into the composer, which has room for it. */
+  /** Moves one that did not go out into the composer, with its files. What stands there already stays. */
   function edit(id: string) {
-    const lost = chat.unsent().find((sent) => sent.id === id);
-    if (lost && empty()) offer([lost]);
+    const lost = empty() ? chat.takeBack(id) : null;
+    if (!lost) return;
+    draft.set(lost.text);
+    uploads.put(lost.files);
+    suggested = lost.suggested;
     write();
   }
 
@@ -172,7 +142,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
   };
 
   /** What Waka does on the reply, once there is something to say about it. */
-  const work = () => chat.doing() || (chat.greeting() || now() - chat.since() >= 60_000 ? news() : "");
+  const work = () => chat.stopping() ? t("chat.stopping") : chat.doing() || (chat.greeting() || now() - chat.since() >= 60_000 ? news() : "");
 
   /** Reads a conversation that did not load once more. */
   function reload() {
@@ -226,8 +196,10 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     const from = words === undefined ? suggested : null;
     Haptics.impact("light");
     if (words === undefined) {
-      // The composer had taken their words.
-      chat.drop(offered()?.ids ?? []);
+      // The same words and files written once more settle the ones that did not go out.
+      const names = (all: { name: string }[]) => all.map(({ name }) => name).join("\n");
+      const same = chat.unsent().find((lost) => lost.text === text && names(lost.files) === names(files));
+      if (same) chat.takeBack(same.id);
       draft.set("");
       uploads.clear();
     }
@@ -262,7 +234,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
 
   return {
     chat, requests, draft, uploads, pictures, voice, card, mood, news, follow, pick, visit, write, take, ready, send, attach, paste, answer, stop,
-    work, reload, rows, empty, offered, again, edit, atEnd, fresh, latest, scrolled,
+    work, reload, rows, empty, again, edit, atEnd, fresh, latest, scrolled,
     bind: (ref: InputRef) => { input = ref; },
     bindList: (ref: ListRef) => { list = ref; },
     /** How the window shows a doc. */
@@ -391,7 +363,6 @@ const Actions = (props: { text: () => string | Copied; at: string | undefined; l
 function Own(props: { message: ChatMessage; room: Room }) {
   const { room } = props;
   const unsent = () => props.message.unsent;
-  const offered = () => room.offered()?.ids.includes(props.message.id);
   const bubble = () => (
     <View testID="own" class={`bg-bubble px-4 py-2.5 ${dense() ? "rounded-2xl rounded-br-xs" : "rounded-[18px]"} ${unsent() ? "opacity-60" : ""}`}>
       <If when={dense()} else={<Text class="text-base leading-6 text-foreground">{props.message.text}</Text>}>
@@ -411,8 +382,10 @@ function Own(props: { message: ChatMessage; room: Room }) {
           <View testID="unsent" class="flex-row flex-wrap items-center justify-end gap-x-3 gap-y-1">
             <Text role="alert" class={`text-destructive ${aside()}`}>{t("face.failed")}</Text>
             <TextButton label={t("common.retry")} about={props.message.text} onPress={() => room.again(props.message.id)} />
-            {/* The composer holds its words already, or something newer that must not be lost. */}
-            <If when={!offered()}><TextButton label={t("chat.edit")} about={props.message.text} disabled={!room.empty()} onPress={() => room.edit(props.message.id)} /></If>
+            {/* What the composer holds must not be lost. */}
+            <View testID="edit" tooltip={platform.desktop ? <Tooltip placement="bottom" align="end" disabled={room.empty()}>{t("chat.edit_waits")}</Tooltip> : undefined}>
+              <TextButton label={t("chat.edit")} about={props.message.text} disabled={!room.empty()} onPress={() => room.edit(props.message.id)} />
+            </View>
           </View>
         </If>
       </View>
@@ -750,7 +723,7 @@ export function Dock(props: { room: Room; next?: NextStepController; ideas?: str
   const several = () => Math.max(chat.waiting().length, room.requests?.items().length ?? 0) > 1;
   /** News without a place of their own in the messages. A phone's bar shows them. */
   const news = () => !dense() ? null : chat.sending() || chat.failed() ? null : room.requests?.note() || (several() || chat.stopped() && !chat.open() ? room.news() : null);
-  const begins = () => Boolean(props.ideas?.length) || chat.begins && chat.loaded() && !chat.sending() && !room.rows().length && !room.card();
+  const begins = () => !chat.unsent().length && (Boolean(props.ideas?.length) || chat.begins && chat.loaded() && !chat.sending() && !room.rows().length && !room.card());
   return (
     <View class={`w-full ${dense() ? "gap-4 pt-2" : "gap-2.5 pt-1"}`} style={{ paddingBottom: rest(), paddingHorizontal: side(dense() ? 20 : 12) }}>
       <If when={trouble()}>{(text) => <Alert variant="destructive" icon="triangle-alert"><AlertTitle>{text()}</AlertTitle></Alert>}</If>

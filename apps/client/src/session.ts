@@ -259,10 +259,14 @@ export async function finishSignIn(code: string) {
   batch(() => { token.set(issued); signedOut.set(false); });
 }
 
-/** `gone` says that the account has ended, too. */
+/** Where this device keeps what the member wrote and has not sent. */
+export const WRITTEN = "written";
+
+/** `gone` says that the account has ended, too. The next person on this device must not find what this one wrote. */
 export async function forgetSession(gone = false) {
   batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
   await Storage.removeItem("token");
+  await Storage.removeItem(WRITTEN);
 }
 
 /** A path on the Waka server, or another site's address unchanged. */

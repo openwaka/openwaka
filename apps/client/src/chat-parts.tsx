@@ -1,9 +1,9 @@
-import { Clipboard, cleanup, createAnimatedValue, effect, Image, platform, signal, Text, View, windowSize, type ContextMenuEvent, type ImageAsset, type JSX } from "nsh";
+import { Clipboard, cleanup, createAnimatedValue, effect, Image, keymap, platform, signal, Text, View, windowSize, type ContextMenuEvent, type ImageAsset, type JSX } from "nsh";
 import { TextView, type TextViewProps } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, Shimmer, Skeleton, toast, Tooltip } from "nsh-ui";
+import { Button, Kbd, Shimmer, Skeleton, toast, Tooltip } from "nsh-ui";
 
 import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { webReplyPrefix } from "../../../packages/protocol/src/web-chat";
@@ -108,16 +108,18 @@ export const Act = (props: { label: string; name?: string; solid?: boolean; disa
   </Button>
 );
 
-/** A round button of the composer. */
-export const Round = (props: { icon: IconName; label: string; look?: "solid" | "quiet" | "dark"; disabled?: boolean; onPress: () => void }) => (
+/** A round button of the composer. `keys` press it from the keyboard, and `busy` says that it was pressed and takes a moment. */
+export const Round = (props: { icon: IconName; label: string; keys?: string; look?: "solid" | "quiet" | "dark"; disabled?: boolean; busy?: boolean; onPress: () => void }) => (
   <Button
     variant={props.look === "solid" ? "default" : props.look ? "secondary" : "ghost"}
     shape="round"
     iconOnly
     accessibilityLabel={props.label}
-    tooltip={platform.desktop ? <Tooltip>{props.label}</Tooltip> : undefined}
+    tooltip={platform.desktop ? <Tooltip>{props.label}<If when={props.busy ? null : props.keys}>{(keys) => <Kbd>{keys() === "escape" ? "Esc" : keymap.label(keys())}</Kbd>}</If></Tooltip> : undefined}
     disabled={props.disabled}
+    loading={props.busy}
     onPress={() => props.onPress()}
+    iconClass={props.look === "dark" ? "text-background" : undefined}
     class={`${round()} ${props.look === "quiet" ? `disabled:opacity-100 ${dense() ? "" : "bg-foreground/40 disabled:bg-foreground/40"}` : props.look === "dark" ? "bg-foreground hover:bg-foreground/85 active:bg-foreground/85" : ""}`}
   >
     <Icon

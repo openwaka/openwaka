@@ -19,6 +19,7 @@ import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { SetupNote, type Setup } from "./setup";
 import { barItem, Card, Cta, dense, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble, wide } from "./ui";
+import { wrote } from "./written";
 
 /** The member's own conversation with Waka. `tools` are the logos of what it can work in, and `greets` lets Waka speak first. */
 export function AskPage(props: { room: Room; greets: boolean; tools: string[]; setup: Setup; onBack?: () => void; onTools: () => void; onInvite: () => void; onOpenTask?: (taskId: string) => void; onSkills: () => void; onNew: () => void }) {
@@ -154,6 +155,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
     if (!now || !await jobs.remove(now, talk())) return;
     props.kept.delete(job.id);
     props.drafts.delete(job.id);
+    wrote();
     close();
     props.onGone();
   }

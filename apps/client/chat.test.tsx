@@ -201,11 +201,13 @@ test("keeps a message that did not go out where it was written, and sends it aga
   const app = await openChat(server.network);
   await send(app, "Order 20 throws");
   await app.waitFor("id:unsent >> text:Not sent", { timeout: 15_000 });
-  // The empty composer has the words too, and a new draft there is never mixed with them.
-  expect(app.value("id:composer")).toBe("Order 20 throws");
-  await app.clear("id:composer");
+  // The words stand there alone. What the person writes next is never mixed with them.
+  expect(app.value("id:composer")).toBe("");
+  expect(app.enabled("role:button[Edit Order 20 throws]")).toBe(true);
   await app.type("id:composer", "Something else");
   expect(app.enabled("role:button[Edit Order 20 throws]")).toBe(false);
+  await app.hover("id:edit");
+  await app.waitFor("text:Send or clear what you're writing first");
   await app.wait(2_000);
   expect(server.sent).toEqual(["Order 20 throws"]);
   up = true;
@@ -227,13 +229,82 @@ test("takes the same words written once more for the ones that did not go out", 
   const app = await openChat(server.network);
   await send(app, "Order 20 throws");
   await app.waitFor("id:unsent", { timeout: 15_000 });
-  await app.clear("id:composer");
   up = true;
   await send(app, "Order 20 throws");
   await app.waitFor("text:On its way.");
   await app.waitFor("id:unsent", { state: "gone" });
   expect(server.sent).toEqual(["Order 20 throws", "Order 20 throws"]);
   expect(app.texts().filter((text) => text === "Order 20 throws")).toEqual(["Order 20 throws"]);
+});
+
+/** A server that works on a message until it is told to stop, and takes `slow` ms to do so. */
+function stoppable(slow: number) {
+  const stops: string[] = [];
+  let stopped = false;
+  const server = waka([HELLO], (id, text) => {
+    stopped = false;
+    server.state.messages = [HELLO, say(id, "user", text)];
+    server.state.pending = [id];
+    return { headers: STREAM, body: "", parts: [{ body: doing("Reading Shopify…"), delay: 200 }] };
+  });
+  const network = {
+    ...server.network,
+    [`GET ${CHAT}*`]: () => ({ body: { messages: server.state.messages, pending: stopped ? [] : server.state.pending, handled: stopped ? server.state.pending : [] } satisfies ChatHistory }),
+    [`DELETE ${CHAT}*`]: ({ url }: Request) => { stops.push(new URL(url).searchParams.get("messageId")!); stopped = true; return { delay: slow, body: {} }; },
+  };
+  return { network, stops };
+}
+
+test("says that it stops from the press on, however long the server takes", async () => {
+  const { network, stops } = stoppable(1_500);
+  const app = await openChat(network);
+  await send(app, "How are sales?");
+  await app.waitFor("id:working >> text:Reading Shopify…");
+  await app.press("role:button[Stop]");
+  await app.waitFor("role:button[Stopping…]");
+  await app.waitFor("id:working >> text:Stopping…");
+  // A second press has nothing to do.
+  await app.press("role:button[Stopping…]").catch(() => null);
+  await app.keyboard.press("escape");
+  await app.waitFor("role:button[Send]", { timeout: 10_000 });
+  expect(stops.length).toBe(1);
+});
+
+test("stops the reply with Escape from the empty composer, and leaves the key to whatever is open", async () => {
+  const { network, stops } = stoppable(0);
+  const app = await openChat(network);
+  await app.type("id:composer", "How are sales?");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:working >> text:Reading Shopify…");
+  await app.type("id:composer", "And");
+  await app.keyboard.press("escape");
+  await app.clear("id:composer");
+  for (const [open, shown] of [["id:team-pill", "role:menuitem"], ["role:button[Your account]", "role:menuitem"], ["mod+k", "role:dialog"]] as const) {
+    if (open === "mod+k") await app.keyboard.press(open);
+    else await app.press(open);
+    await app.waitFor(shown);
+    await app.keyboard.press("escape");
+    await app.waitFor(shown, { state: "gone" });
+  }
+  await app.wait(300);
+  expect(stops).toEqual([]);
+  await app.hover("role:button[Stop]");
+  await app.waitFor("text:Esc");
+  // Puts the cursor there, too.
+  await app.clear("id:composer");
+  await app.keyboard.press("escape");
+  await app.waitFor("role:button[Send]", { timeout: 10_000 });
+  expect(stops.length).toBe(1);
+
+  // Also after a message that went out with a press on Send.
+  for (const os of ["macos", "windows"] as const) {
+    const pressed = stoppable(0);
+    const other = await openChat(pressed.network, { platform: os });
+    await send(other, "How are sales?");
+    await other.waitFor("id:working >> text:Reading Shopify…");
+    await other.keyboard.press("escape");
+    await other.waitUntil(() => pressed.stops.length === 1);
+  }
 });
 
 test("shows where the messages will be while a conversation loads, and a way to try again when it does not", async () => {

@@ -15,9 +15,9 @@ In der [Waka-App](waka-app.md) verbinden Sie die Tools, mit denen Waka arbeitet,
 
 ## Verwendung
 
-1. **Ein Tool verbinden.** Öffnen Sie am Computer **Integrationen** oder auf dem Smartphone **Ihre Tools** in Ihrem Konto. Wählen Sie das Tool und fügen Sie ein Konto hinzu. Wählen Sie, wer es nutzen kann: nur Sie oder das ganze Team. Hat das Tool eine eigene Anmeldung, öffnet sich dafür Ihr Browser.
+1. **Ein Tool verbinden.** Öffnen Sie am Computer **Integrationen** oder auf dem Smartphone **Tools** in Ihrem Konto. Wählen Sie das Tool und fügen Sie ein Konto hinzu. Wählen Sie, wer es nutzen kann: nur Sie oder das ganze Team. Hat das Tool eine eigene Anmeldung, öffnet sich dafür Ihr Browser.
 2. **Jemanden bitten.** Hat jemand anderes das Konto, wählen Sie **Betreut es jemand anderes? Fragen Sie nach** und dann die Person. Kopieren Sie die Nachricht und senden Sie sie selbst.
-3. **Ein Tool hinzufügen, das nicht in der Liste ist.** Wählen Sie am Computer **Ein Tool verbinden, das nicht in der Liste ist**. Waka kann die Website des Tools nutzen, oder Sie verbinden es mit einem API-Key oder einem MCP-Server, oder Sie bitten jemanden darum.
+3. **Ein Tool hinzufügen, das nicht in der Liste ist.** Wählen Sie am Computer **Ein Tool verbinden, das nicht in der Liste ist**. Auf dem Smartphone suchen Sie es unter **Tools** und wählen **Anders verbinden**. Waka kann die Website des Tools nutzen, oder Sie verbinden es mit einem API-Key oder einem MCP-Server, oder Sie bitten jemanden darum.
 4. **Chat-Apps verknüpfen.** Unter **Chat-Apps** verknüpfen Sie Ihr eigenes Telegram, WhatsApp oder iMessage. Ein Admin verbindet dort Slack und wählt die Kanäle.
 5. **Personen einladen.** Ein Admin wählt Personen aus Slack, gibt E-Mail-Adressen ein oder kopiert den Einladungslink. Prüfen Sie bei Slack vorher die Auswahl, denn am Anfang sind alle ausgewählt. Waka sendet jeder Person eine Nachricht.
 6. **Erinnern oder zurückziehen.** Am Computer stehen offene Einladungen unter **Einladungen** neben den Mitgliedern. Wer aus Slack eingeladen wurde und nach einem Tag noch nicht dabei ist, kann einmal erinnert werden. Eine Einladung per E-Mail lässt sich zurückziehen.

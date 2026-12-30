@@ -98,7 +98,8 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   const detail = { id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
     siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null,
     sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, ...(preview.title ? { title: preview.title } : {}), sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
-    live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+    // A site reads its own data after sign-in. Only embedded pages use the reader’s live data endpoint.
+    live: f.sourceFormat !== "app" && live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,

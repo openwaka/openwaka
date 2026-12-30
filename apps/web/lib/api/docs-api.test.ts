@@ -485,6 +485,23 @@ async function liveDoc(t: TestContext, visibility?: "specific") {
   return { blobs, actor, data, publish, fill, docId: first.doc.id, first };
 }
 
+test("only embedded pages advertise live data in the reader, including for earlier versions", async t => {
+  const { blobs, actor, docId, publish } = await liveDoc(t);
+  await publish("two", { docId, expectedVersion: 1 });
+  async function readerStatus(version?: number) {
+    const detail = await (await docDetailResponse(docId, actor.userId, version, blobs)).json();
+    return { kind: detail.kind, live: detail.live, format: detail.version.sourceFormat };
+  }
+  for (const version of [undefined, 1]) {
+    assert.deepEqual(await readerStatus(version), { kind: "site", live: true, format: "html" });
+  }
+  // Retain the same connections and rows. A site with sign-in reads them at its own address.
+  await db.update(tables.docVersion).set({ sourceFormat: "app" }).where(eq(tables.docVersion.docId, docId));
+  for (const version of [undefined, 1]) {
+    assert.deepEqual(await readerStatus(version), { kind: "site", live: false, format: "app" });
+  }
+});
+
 test("a live page shows its rows only inside the reader's frame, and never keeps a way out", async t => {
   const { blobs, actor, docId, publish, fill, first } = await liveDoc(t);
   const input = { blobs, docId, userId: actor.userId, origin: "https://waka.example", userAgent: FIREFOX };

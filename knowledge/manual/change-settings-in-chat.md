@@ -38,7 +38,7 @@ In one-to-one chat: “Set my department to Finance” or “Clear my department
 
 Attach or remove your Waka picture; [Profile limits](console-overview.md) apply.
 
-Tell Waka a lasting preference, such as “Start my weekly reports with decisions.” Waka can save it without another confirmation. In Profile → Personal context, edit the Markdown, cancel to discard changes, or clear the text and save. Teammates and admins can’t view your notes. Waka uses them for your requests in this team. In internal channels and group chats, it adapts its style to whoever is speaking. Your notes then stay in what Waka remembers of that conversation, where it is told never to reveal them, so leave out anything sensitive. Your personal automations on a schedule follow them too. Team automations and those that start on an event never use them.
+“Start weekly reports with decisions” saves a preference without confirmation. Say “Put decisions last from now on” to replace it. For ambiguous matches, edit Profile → Personal context. Edit Markdown, cancel to discard or clear and save. Only you can view these notes. In internal channels and group chats Waka adapts to each speaker and confirms changes without quoting old notes. Notes stay in conversation history. Waka is told to keep them private, so omit sensitive details. They apply in this team and to personal schedules, never team or event automations.
 
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”

@@ -30,6 +30,7 @@ import { workspaceDirectory } from "../lib/workspace";
 
 const inputSchema = z.object({
   action: z.enum(["get", "update", "remember_context", "remove_signed_in_website", "sign_out_device", "sign_out_other_devices", "change_conversation"]),
+  replace: z.string().regex(/^[a-f0-9]{16}$/).optional().describe("Only for remember_context. For an explicit change copy the old line's bracketed reference without brackets. Never pass its text."),
   preference: z.string().trim().min(1).max(1000).optional().describe("Only for remember_context. One new lasting preference from the current sender."),
   name: z.string().trim().min(1).max(100).optional().describe("Display name."),
   picture: z.string().min(1).nullable().optional().describe("update only: workspace path of the requester's PNG, JPEG, WebP or GIF picture (up to 10 MB). Center-cropped to a small square, visible to teammates in Waka. Null removes it. Does not change their chat app picture."),
@@ -121,15 +122,16 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, department in this team and default email team (when several of their teams have email). Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
+  description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, department in this team and default email team (when several of their teams have email). Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context for the sender's own lasting preferences. Use replace when changing one. "
     + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser. "
     + "In a one-to-one chat, get also lists the devices they are signed in to Waka on. sign_out_device signs out one of them, such as a lost phone, and sign_out_other_devices all but the one they use now. "
     + "change_conversation renames, pins or archives the web conversation they are writing in, or undoes that (false). It reaches no other chat and deletes nothing.",
   inputSchema,
   availableInSubagents: false,
   async execute(value, ctx) {
-    const { action, preference, defaultModel, website, picture, department, defaultEmailOrg, device, conversation, ...profile } = parseToolInput(inputSchema, value);
+    const { action, preference, replace, defaultModel, website, picture, department, defaultEmailOrg, device, conversation, ...profile } = parseToolInput(inputSchema, value);
     if (automatedTurn(ctx.session.auth)) throw new Error("Personal settings can only be used when the member asks, in a verified internal chat.");
+    if (replace !== undefined && action !== "remember_context") throw new Error("Use remember_context to replace a preference.");
     if (department !== undefined && action !== "update") throw new Error("Use update to change your department.");
     if (defaultEmailOrg !== undefined && action !== "update") throw new Error("Use update to change your default email team.");
     if (picture !== undefined && action !== "update") throw new Error("Use update to change your picture.");
@@ -177,7 +179,7 @@ export const userSettings = defineTool({
       if (!preference || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one preference to remember.");
       const actor = await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth));
       if (!actor || !await account(actor.userId)) throw new Error("Personal context requires a verified internal chat and a Waka account.");
-      if (await rememberPreference(actor, workspaceBlobStore(), preference)) {
+      if (await rememberPreference(actor, workspaceBlobStore(), preference, replace)) {
         captureProductEvent("waka_skill_state_changed", {
           orgId: actor.organizationId, userId: actor.userId, source: "agent", key: ctx.session.id + ":" + ctx.callId,
         }, { source_kind: "personal", action: "save" });

@@ -154,7 +154,7 @@ const LOOKS = {
   /** The one way on. */
   solid: { variant: "default", class: "", label: "" },
   /** The other way on. */
-  pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80 active:bg-pale/80", label: "text-link" },
+  pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80 active:bg-pale/80 disabled:bg-pale", label: "text-link" },
   /** An answer that changes nothing. */
   quiet: { variant: "outline", class: "", label: "" },
   /** The way past. */

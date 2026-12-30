@@ -35,7 +35,7 @@ Quando as verificações acontecem, no fuso horário da equipe ou, se não houve
 
 - O Heartbeat faz verificações de segunda a sexta, por volta das 9h e das 15h. Ele pula a verificação se ninguém escreveu desde a anterior.
 - A Descoberta de rotinas roda pela primeira vez em até cerca de dois dias úteis depois de ativada. A cada oferta, ela espera mais: 5, 10 e depois 20 dias úteis.
-- Nas duas rotinas, a Waka pula a verificação se o atraso passar de uma hora.
+- Nas duas rotinas, a Waka pula a verificação se o atraso passar de uma hora ou enquanto ela não estiver em nenhum canal público. O Heartbeat continua se a equipe tiver uma automação da equipe. Verificações puladas não gastam créditos.
 
 Quando a equipe fica sem atividade:
 
@@ -54,7 +54,7 @@ Quando a equipe fica sem atividade:
 
 ## Equívocos comuns
 
-- “A Waka está quieta, então deve estar com defeito.” O silêncio é o resultado normal. "Rotinas do sistema" mostra a próxima verificação.
+- “A Waka está quieta, então deve estar com defeito.” O silêncio é o resultado normal. "Rotinas do sistema" mostra a próxima verificação. Se ali disser que a Waka não entrou em nenhum canal público do Slack, um admin pode usar "Adicionar a canais".
 - “As Rotinas do sistema são minhas automações.” Não. Você não pode mudar o horário nem as instruções delas. Para um relatório fixo, crie uma [automação](scheduled-tasks.md).
 - “A Waka pode aprovar algo enquanto um gestor está fora.” Não. Ela só repete o que a equipe já registrou.
 - “Pausar as rotinas também desativa a cobertura.” Não. A cobertura tem um controle próprio em "Membros".

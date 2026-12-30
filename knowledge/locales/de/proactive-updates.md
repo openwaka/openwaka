@@ -35,7 +35,7 @@ Wann geprüft wird, in der Zeitzone des Teams oder, wenn keine festgelegt ist, i
 
 - Heartbeat prüft montags bis freitags gegen 9:00 und 15:00 Uhr. Hat seit der letzten Prüfung niemand geschrieben, fällt die nächste aus.
 - „Wiederkehrende Arbeit erkennen“ läuft zum ersten Mal innerhalb von etwa zwei Werktagen nach dem Einschalten. Nach jedem Angebot wartet Waka länger: 5, 10, dann 20 Werktage.
-- Bei beiden Routinen entfällt die Prüfung, wenn sie mehr als eine Stunde zu spät kommt.
+- Bei beiden Routinen entfällt die Prüfung, wenn sie mehr als eine Stunde zu spät kommt oder solange Waka in keinem öffentlichen Kanal ist. Heartbeat läuft trotzdem, wenn das Team eine Team-Automatisierung hat. Entfallene Prüfungen verbrauchen kein Guthaben.
 
 Wenn es im Team ruhig wird:
 
@@ -54,7 +54,7 @@ Wenn es im Team ruhig wird:
 
 ## Häufige Irrtümer
 
-- „Waka ist still, also ist etwas kaputt.“ Stille ist das normale Ergebnis. Unter „Systemroutinen“ sehen Sie die nächste Prüfung.
+- „Waka ist still, also ist etwas kaputt.“ Stille ist das normale Ergebnis. Unter „Systemroutinen“ sehen Sie die nächste Prüfung. Steht dort, dass Waka in keinem öffentlichen Slack-Kanal ist, kann ein Admin „Zu Channels hinzufügen“ wählen.
 - „Systemroutinen sind meine Automatisierungen.“ Nein. Uhrzeit und Anweisungen lassen sich nicht ändern. Für einen festen Bericht erstellen Sie eine [Automatisierung](scheduled-tasks.md).
 - „Waka kann etwas freigeben, während eine Führungskraft fehlt.“ Nein. Waka gibt nur wieder, was das Team festgehalten hat.
 - „Pausierte Routinen schalten auch die Vertretung aus.“ Nein. Die Vertretung hat einen eigenen Schalter unter „Mitglieder“.

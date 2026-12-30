@@ -59,7 +59,7 @@ export const events = {
     routine, action: ["pause", "resume"], previous: ["none", "manual", "not_enabled", "quiet_small_workspace", "quiet_free_84d"],
   },
   waka_system_routine_run: {
-    routine, outcome: ["delivered", "silent", "failed", "no_activity", "quiet", "paused", "no_channel", "no_credits"], app: ["slack", "teams"],
+    routine, outcome: ["delivered", "silent", "failed", "no_activity", "quiet", "paused", "no_channel", "nothing_to_read", "no_credits"], app: ["slack", "teams"],
     channel_posts: "count", dms: "count", steps: "count", cost_micros: "count",
     channels_read: "count", channels_saved: "count", threads_read: "count", reads_refused: "count",
     end_reason: ["sent", "nothing_new", "resolved", "being_handled", "could_not_read", "not_sure", "unstated"],

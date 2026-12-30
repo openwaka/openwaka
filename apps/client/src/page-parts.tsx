@@ -67,11 +67,14 @@ const offer = (next: Offer) => batch(() => { offered.set(next); offering.set(tru
 /** Holds what `HoldMenu` and `MoreMenu` offer on a phone. The app has one, over every page. */
 export const OfferSheet = () => (
   <Panel open={offering()} title={offered()?.title ?? ""} note={offered()?.note} onClose={() => offering.set(false)}>
-    <Options>
-      <Each of={offered()?.choices ?? []} key={(choice) => choice.id}>
-        {(choice) => <Option look={choice().danger ? "danger" : undefined} title={choice().label} onPress={() => { offering.set(false); choice().onPress(); }} />}
-      </Each>
-    </Options>
+    {/* A small phone, or large letters, may have no room for all of them. */}
+    <Scroll style={{ maxHeight: windowSize().height - 200 }}>
+      <Options>
+        <Each of={offered()?.choices ?? []} key={(choice) => choice.id}>
+          {(choice) => <Option look={choice().danger ? "danger" : undefined} title={choice().label} onPress={() => { offering.set(false); choice().onPress(); }} />}
+        </Each>
+      </Options>
+    </Scroll>
   </Panel>
 );
 

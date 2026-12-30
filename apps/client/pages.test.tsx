@@ -330,6 +330,10 @@ test("fits a phone, where templates have their own page", async () => {
   await app.longPress("label:Store sales");
   await app.waitFor("role:button[Run now]");
   expect(app.count("role:menuitem")).toBe(0);
+  // Also a small phone has room for the head of the sheet, and scrolls to its end.
+  await app.setViewport(320, 568);
+  expect(app.layout("role:button[Close]")!.y).toBeGreaterThan(0);
+  await app.setViewport(390, 844);
   // The app does not have its conversation, so the console shows the task.
   await app.press("role:button[Open]");
   await app.waitUntil(() => app.openedUrls().length > 0);

@@ -92,25 +92,31 @@ test("admins turn on out-of-office cover, members see why they cannot", async t 
   await shot(t, phone, "ooo-toggle-mobile", "A member sees the state and whom to ask on a 375 px screen.");
 });
 
-test("the page says when Waka is in no Slack channel it can read, and links to adding one", async t => {
-  const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite");
-  const page = await t.page(admin);
+test("the page says when Waka is in no Slack channel it can read, and links admins to adding one", async t => {
+  const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite"), member = await joinAsMember(t, admin, team);
   const active = { status: "active", pauseReason: null, lastRunAt: null, nextEligibleAt: "2027-01-04T08:00:00.000Z" };
-  await page.route("**/api/orgs/" + team.id + "/proactive-routines", route => route.fulfill({ json: {
-    timeZone: "Europe/Berlin", chatConnected: true, canManage: true, noSlackChannels: true,
-    items: [{ kind: "heartbeat", title: "Heartbeat", description: "Looks for stuck work.", ...active },
-      { kind: "workflow_discovery", title: "Workflow Discovery", description: "Looks for repeated work.", ...active, status: "paused", pauseReason: "not_enabled", nextEligibleAt: null }],
-  } }));
-  for (const [name, viewport] of [["system-routines-no-channels", { width: 1280, height: 800 }], ["system-routines-no-channels-mobile", PHONE]]) {
-    await page.setViewportSize(viewport);
+  const open = async (user, viewport) => {
+    const page = await t.page(user, { viewport });
+    await page.route("**/api/orgs/" + team.id + "/proactive-routines", route => route.fulfill({ json: {
+      timeZone: "Europe/Berlin", chatConnected: true, canManage: user === admin, noSlackChannels: true,
+      items: [{ kind: "heartbeat", title: "Heartbeat", description: "Looks for stuck work.", ...active },
+        { kind: "workflow_discovery", title: "Workflow Discovery", description: "Looks for repeated work.", ...active, status: "paused", pauseReason: "not_enabled", nextEligibleAt: null }],
+    } }));
     await page.goto("/reminders");
     await page.getByRole("combobox", { name: "Filter by trigger", exact: true }).click();
     await page.getByRole("option", { name: "System routines" }).click();
     const list = page.getByRole("list", { name: "System routines" });
     await list.getByText("Waka has not joined a public Slack channel of your team yet").waitFor();
-    t.assert.equal(await list.getByRole("link", { name: "Add to channels" }).count(), 1, "only the routine that runs needs channels");
-    t.assert.equal(await list.getByRole("link", { name: "Add to channels" }).getAttribute("href"), "/channels/slack");
     t.assert.ok(await fits(page));
+    return { page, links: list.getByRole("link", { name: "Add to channels" }) };
+  };
+  for (const [name, viewport] of [["system-routines-no-channels", { width: 1280, height: 800 }], ["system-routines-no-channels-mobile", PHONE]]) {
+    const { page, links } = await open(admin, viewport);
+    t.assert.equal(await links.count(), 1, "only the routine that runs needs channels");
+    t.assert.equal(await links.getAttribute("href"), "/channels/slack");
     await shot(t, page, name, "Waka is in no channel these checks can read. The link leads to Add to channels.");
   }
+  const { page, links } = await open(member, PHONE);
+  t.assert.equal(await links.count(), 0, "only admins can add Waka to channels");
+  await shot(t, page, "system-routines-no-channels-member", "A member reads the same sentence, without the link.");
 });

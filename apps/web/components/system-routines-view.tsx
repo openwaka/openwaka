@@ -83,8 +83,8 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
               </p>
               {view.noSlackChannels && item.nextEligibleAt ? (
                 <p className="text-[13px] text-muted-foreground">
-                  {t("routineNoChannels")}{" "}
-                  <Link href="/channels/slack" className="font-medium text-foreground hover:underline">{t("slackJoinOpen")}</Link>
+                  {t("routineNoChannels")}
+                  {view.canManage ? <>{" "}<Link href="/channels/slack" className="font-medium text-foreground hover:underline">{t("slackJoinOpen")}</Link></> : null}
                 </p>
               ) : null}
             </div>

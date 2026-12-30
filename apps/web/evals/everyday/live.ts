@@ -108,7 +108,7 @@ export async function liveRoom(f: Live, run: (s: Slack) => Promise<void>) {
       await bounded(Promise.all(s.observers), "Slack observer drain", s.signal);
     } finally {
       s.setup.slack.cases.delete(s.token);
-      s.seeds.clear();
+      await s.clearSeeds();
       s.files.clear();
       s.callbacks.clear();
     }

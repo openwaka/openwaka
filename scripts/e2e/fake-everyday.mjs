@@ -11,22 +11,32 @@ export function checkCeiling(f) {
   throw new Error("Everyday live agent call ceiling reached");
 }
 
+const OFFICE_IMAGE = "waka-everyday-office:8859ed401f25";
+
+/**
+ * Let this machine and the sandbox both change the staged workflow files. Docker Desktop maps their owners. On Linux
+ * the sandbox's user cannot write what this user staged, and this user cannot remove what the sandbox wrote.
+ */
+export function shareWorkflowFiles(dir) {
+  execFileSync("docker", ["run", "--rm", "--pull=never", "--network", "none", "-u", "0", "--mount", `type=bind,src=${dir},dst=/files`,
+    OFFICE_IMAGE, "chmod", "-R", "a+rwX", "/files"], { stdio: ["ignore", "ignore", "inherit"], timeout: 30000 });
+}
+
 // The outer shim changes only the image of an actual session. Keep the existing
 // no-network, no-pull and session-specific Slack seeding wrapper underneath it.
 export async function officeFixture(blobs, workflows = false, core = false) {
-  const image = "waka-everyday-office:8859ed401f25";
   const script = await readFile(new URL("../../apps/web/evals/everyday/office.py", import.meta.url));
   const inputs = JSON.parse(execFileSync("docker", ["run", "--rm", "--pull=never", "--network", "none", "-i",
-    image, "python3", "-"], { input: script, encoding: "utf8", timeout: 30000 }));
+    OFFICE_IMAGE, "python3", "-"], { input: script, encoding: "utf8", timeout: 30000 }));
   if (workflows) {
     const generate = await readFile(new URL("../../apps/web/evals/workflows/inputs.py", import.meta.url));
     Object.assign(inputs, JSON.parse(execFileSync("docker", ["run", "--rm", "--pull=never", "--network", "none", "-i",
-      image, "python3", "-"], { input: generate, encoding: "utf8", timeout: 30000 })));
+      OFFICE_IMAGE, "python3", "-"], { input: generate, encoding: "utf8", timeout: 30000 })));
   }
   if (core) {
     const generate = await readFile(new URL("../../apps/web/evals/core/inputs.py", import.meta.url));
     Object.assign(inputs, JSON.parse(execFileSync("docker", ["run", "--rm", "--pull=never", "--network", "none", "-i",
-      image, "python3", "-"], { input: generate, encoding: "utf8", timeout: 30000 })));
+      OFFICE_IMAGE, "python3", "-"], { input: generate, encoding: "utf8", timeout: 30000 })));
   }
   const wrapper = join(blobs, "docker-office");
   await writeFile(wrapper, `#!/bin/bash
@@ -37,7 +47,7 @@ if [[ "$1" == run && " $* " == *" eve.sandbox.tag.sessionId="* ]]; then
   for i in "\${!args[@]}"; do
     case "\${args[i]}" in
       eve-sandbox-template:*|ghcr.io/vercel/eve:dockerfile-8859ed401f25)
-        args[i]=${image}
+        args[i]=${OFFICE_IMAGE}
         found=1 ;;
     esac
   done

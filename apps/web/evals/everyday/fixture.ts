@@ -36,7 +36,7 @@ export async function room(f: Case, run: (s: Slack) => Promise<void>, prefix = "
       await bounded(Promise.all(s.observers), "Slack observer drain", s.signal);
     } finally {
       s.setup.slack.cases.delete(s.token);
-      s.seeds.clear();
+      await s.clearSeeds();
       s.files.clear();
       s.callbacks.clear();
     }

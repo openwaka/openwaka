@@ -9,6 +9,7 @@ import { scheduledTurn } from "../integrations/turn";
 import { servicePermissions } from "../integrations/manage";
 import { connection, connectInput, describeInput, execution, executeInput, management, manageInput, searchInput } from "../integrations/routing";
 import { adsForTurn, adsTools } from "../integrations/ads";
+import { asaasForTurn } from "../integrations/asaas";
 import { connectorsForTurn, connectorTools } from "../integrations/connectors";
 import { customApisForTurn } from "../integrations/api-requests";
 import { socialForTurn, socialTools } from "../integrations/social";
@@ -59,6 +60,13 @@ const definitions = {
   },
 };
 
+/** Added only for teams with Asaas, so every other team keeps the same descriptions. */
+const asaas = {
+  search: " For Pix charges and payers in the team's Asaas account pass service asaas.",
+  execute: " For asaas:<action> put its fields in input. Say that a Pix charge is paid only when asaas:get_charge returns paid true, never because of a screenshot or message.",
+  connect: " Service asaas returns the page where a team admin enters the key. Never take a key in chat.",
+};
+
 export function integrationTools(env = process.env, session?: OutputSession, options: { scheduled?: boolean; entries?: Record<string, unknown> } = {}) {
   const scheduled = !!options.scheduled;
   const entries = options.entries ?? {
@@ -74,11 +82,13 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
   const aisaConfigured = Boolean(aisaApiConfigFromEnv(env));
   const { search, describe } = discovery(d, scheduled, aisaConfigured);
   const connectRoute = (raw: unknown) => connection(raw, {
-    aisaConfigured, social: manageServices && d.has("social_connect"), ads: manageServices && d.has("ads_connect"), oomol: d.has("connector_connect"),
+    aisaConfigured, social: manageServices && d.has("social_connect"), ads: manageServices && d.has("ads_connect"), oomol: d.has("connector_connect"), asaas: d.has("asaas_connect"),
   });
   const output = externalOutput({ session, folder: "connectors" });
+  const described = (name: "search" | "execute" | "connect") => d.has("asaas_search")
+    ? { ...definitions[name], description: definitions[name].description + asaas[name] } : definitions[name];
   return {
-    integration_search: defineTool({ ...definitions.search, execute: search,
+    integration_search: defineTool({ ...described("search") as typeof definitions.search, execute: search,
       toModelOutput: externalOutput<Awaited<ReturnType<typeof search>>>({
         session, folder: "connectors", inlineLimit: SEARCH_INLINE_RESULT_CHARS,
         metadata: ({ remaining }) => (remaining ? { remaining } : {}),
@@ -93,17 +103,17 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
         },
       }) }),
     integration_execute: defineTool({
-      ...definitions.execute, execute: d.execute(execution), approval: d.approval(execution),
+      ...described("execute") as typeof definitions.execute, execute: d.execute(execution), approval: d.approval(execution),
       // Keep native offload paths, metadata and per-item outcomes after a durable resume.
       toModelOutput(result, ctx) {
-        const name = "operationId" in result ? ("connectionId" in result ? "ads_execute" : "social_execute")
+        const name = result.source === "asaas" ? "asaas_execute" : "operationId" in result ? ("connectionId" in result ? "ads_execute" : "social_execute")
           : "results" in result ? "connector_execute_batch" : result.source === "mcp" ? "mcp_execute"
           : "status" in result && "body" in result ? "custom_api_execute" : "connector_execute_action";
         return d.project(name, result, ctx) ?? output(result, ctx);
       },
     }),
-    ...(!scheduled && (manageServices || !!entries.connector_connect || !!entries.create_custom_api) && {
-      integration_connect: defineTool({ ...definitions.connect, execute: d.execute(connectRoute), approval: d.approval(connectRoute), availableInSubagents: false, toModelOutput: output }),
+    ...(!scheduled && (manageServices || !!entries.connector_connect || !!entries.create_custom_api || !!entries.asaas_connect) && {
+      integration_connect: defineTool({ ...described("connect") as typeof definitions.connect, execute: d.execute(connectRoute), approval: d.approval(connectRoute), availableInSubagents: false, toModelOutput: output }),
     }),
     ...(!scheduled && (managePermissions || !!entries.connector_manage_account) && {
       integration_manage: defineTool({ ...definitions.manage, execute: d.execute(management), approval: d.approval(management), availableInSubagents: false, toModelOutput: output }),
@@ -112,13 +122,13 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
 }
 
 export default defineDynamic(async ctx => {
-  const [oomol, ads, social, servers, apis] = await Promise.all([
-    connectorsForTurn(ctx), adsForTurn(ctx), socialForTurn(ctx), mcpServersForTurn(ctx), customApisForTurn(ctx),
+  const [oomol, ads, social, servers, apis, pix] = await Promise.all([
+    connectorsForTurn(ctx), adsForTurn(ctx), socialForTurn(ctx), mcpServersForTurn(ctx), customApisForTurn(ctx), asaasForTurn(ctx),
   ]);
   const scheduled = scheduledTurn(ctx);
   // A team's chats keep the same tools before its first server or API. An external room gets them once something is open to it.
   return integrationTools(process.env, ctx.session, { scheduled, entries: {
-    ...oomol, ...ads, ...social,
+    ...oomol, ...ads, ...social, ...pix,
     ...(servers && (apis?.internal || servers.length > 0) && mcpTools(servers, ctx.session)),
     ...(apis && (apis.internal || apis.targets.length > 0) && customApiTools(apis.targets, ctx.session)),
     ...(apis?.setup && { create_custom_api: apis.setup }),

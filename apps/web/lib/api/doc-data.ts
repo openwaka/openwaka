@@ -2,7 +2,7 @@ import { OomolConnectorError, OomolProjectClient, OomolTeamClient, oomolProjectC
 import { McpClientError, McpSession, mcpAllowPrivateNetwork } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
 import {
-  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows, settleDocData, siteDataView,
+  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, ownApis, readConnectionToolPolicy, selectDocRows, settleDocData, siteDataView,
   type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView, type SiteDataView,
 } from "@waka/db";
 
@@ -50,7 +50,7 @@ export async function docDataAccess(organizationId: string, source: Target, env:
     return mode === "off" || mode === "ask" ? null : { kind: "connector" as const, account };
   }
   if (customApiId) {
-    const api = await db.query.customApi.findFirst({ where: { id: customApiId, organizationId, enabled: true, credentialsSealed: { isNotNull: true } } });
+    const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: customApiId, organizationId, enabled: true, credentialsSealed: { isNotNull: true } } });
     if (!api?.allowedMethods.includes("GET") || isPaidDataUrl(api.baseUrl, env)) return null;
     return ((await customApiOverrides(api.id)).GET ?? defaultApiMode("GET")) === "auto" ? { kind: "custom_api" as const, api } : null;
   }

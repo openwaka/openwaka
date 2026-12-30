@@ -128,7 +128,9 @@
     ".next-e2e-web-plaid/types/**/*.ts",
     ".next-e2e-web-plaid/dev/types/**/*.ts",
     ".next-e2e-web-conversations/types/**/*.ts",
-    ".next-e2e-web-conversations/dev/types/**/*.ts"
+    ".next-e2e-web-conversations/dev/types/**/*.ts",
+    ".next-e2e-web-activity-requests/types/**/*.ts",
+    ".next-e2e-web-activity-requests/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

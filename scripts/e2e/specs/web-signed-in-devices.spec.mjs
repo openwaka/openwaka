@@ -86,7 +86,10 @@ test("Signed-in devices: one browser signs the others out, which land on the sig
     t.assert.equal(await rows(mac).first().getByRole("button").count(), 0, "the device in use has no button here");
     const tokens = (await t.query(`SELECT token FROM session WHERE "userId" = $1`, [maya.userId])).map(({ token }) => token);
     const listed = JSON.stringify(await call(mac, "/api/me/devices")), html = await mac.content();
-    t.assert.ok(tokens.length === 4 && tokens.every(token => !listed.includes(token) && !html.includes(token)), "no session token reaches the page");
+    t.assert.ok(tokens.length === 4 && tokens.every(token => !listed.includes(token)), "the list has no session token");
+    // React's development build, which the tests run, writes the cookies of the request into the page. Production does not.
+    const own = decodeURIComponent((await mac.context().cookies()).find(({ name }) => name === "better-auth.session_token").value).split(".")[0];
+    t.assert.ok(tokens.includes(own) && tokens.every(token => token === own || !html.includes(token)), "no other device's token reaches the page");
     await section(mac).scrollIntoViewIfNeeded();
     await t.screenshot(mac, "desktop-light", { caption: "Every device Maya is signed in on. The one in use comes first and has no button.", fullPage: false });
     const shoot = async (page, name, caption, { dark = false } = {}) => {

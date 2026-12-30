@@ -160,3 +160,47 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   t.assert.deepEqual(page.errors, []);
   t.assert.deepEqual(mobile.errors, []);
 }, { timeout: 300_000 });
+
+test("skills: only admins can install and manage a previewed plugin in an opted-in team", async (t) => {
+  const admin = await t.user("Inventory Admin");
+  const team = await t.team(admin, "Inventory");
+  const member = await t.member(admin, team, "Inventory Member");
+  const zip = zipFiles([
+    { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: "shop" }) },
+    { path: "skills/stock/SKILL.md", data: manifest("stock", "Get stock") },
+  ]);
+  const web = await t.stack.startWeb("web-skills", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const url = web.url + "/api/orgs/" + team.id + "/plugins";
+    const request = (user, method, body, suffix = "") => fetch(url + suffix, {
+      method, headers: { cookie: user.cookie, origin: web.url }, body,
+    });
+    const list = async () => (await (await request(admin, "GET")).json()).plugins;
+    t.assert.equal((await request(member, "GET")).status, 403);
+    const form = new FormData();
+    form.set("zip", new Blob([zip], { type: "application/zip" }), "shop.zip");
+    const preview = await request(admin, "POST", form, "/preview");
+    t.assert.equal(preview.status, 200);
+    const [selected] = (await preview.json()).plugins;
+    t.assert.equal(selected.ok, true);
+    t.assert.deepEqual(await list(), []);
+    form.set("directory", selected.directory);
+    form.set("fingerprint", selected.fingerprint);
+    t.assert.equal((await request(member, "POST", form)).status, 403);
+    const saved = await request(admin, "POST", form);
+    t.assert.equal(saved.status, 201);
+    const { id } = (await saved.json()).plugin;
+    t.assert.deepEqual((await list()).map(p => [p.id, p.name, p.enabled]), [[id, "shop", true]]);
+    for (const enabled of [false, true]) {
+      const body = JSON.stringify({ id, enabled });
+      t.assert.equal((await request(member, "PATCH", body)).status, 403);
+      t.assert.equal((await request(admin, "PATCH", body)).status, 200);
+      t.assert.equal((await list())[0].enabled, enabled);
+    }
+    t.assert.equal((await request(member, "DELETE", JSON.stringify({ id }))).status, 403);
+    t.assert.equal((await request(admin, "DELETE", JSON.stringify({ id }))).status, 200);
+    t.assert.deepEqual(await list(), []);
+  } finally {
+    await web.stop();
+  }
+});

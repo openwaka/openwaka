@@ -6,7 +6,7 @@ By contributing, you accept the contribution terms in [LICENSE](LICENSE): the pr
 
 ## Set up
 
-To try OpenWaka without a development setup, [run it with Docker Compose](README.md#run-with-docker-compose). To work on the code, run it from source. You need **Node.js 26**, **pnpm 12.25.1** and **Docker** for the agent’s sandbox.
+To try Setall without a development setup, [run it with Docker Compose](README.md#run-with-docker-compose). To work on the code, run it from source. You need **Node.js 26**, **pnpm 12.25.1** and **Docker** for the agent’s sandbox.
 
 **1. Start PostgreSQL.** If you already have PostgreSQL 16 or later on `localhost:5432`, use that instance. Otherwise, start one with Docker.
 
@@ -52,7 +52,7 @@ apps/web/agent/             Eve agent: channels, tools, skills, schedules, sandb
 packages/db/                Drizzle schema, migrations, storage and data access
 packages/connector-client/  OOMOL connector client and custom MCP transport
 packages/protocol/          What the web app and the native client share (docs/architecture.md#native-client)
-skills/                     Built-in Waka skills
+skills/                     Built-in Setall skills
 knowledge/                  Product manual and its translations
 docs/                       Engineering documentation
 docker/                     Docker Compose stack for a local trial

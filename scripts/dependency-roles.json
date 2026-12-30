@@ -1067,7 +1067,7 @@
     "smol-toml": "A small, fast, and correct TOML parser/serializer",
     "socket.io": "Realtime WebSocket framework server",
     "socket.io-adapter": "Default Socket.IO in-memory adapter",
-    "socket.io-client": "Socket.IO client for the Photon adapter's event websocket, which Waka does not use",
+    "socket.io-client": "Socket.IO client for the Photon adapter's event websocket, which Setall does not use",
     "socket.io-parser": "Encodes and decodes Socket.IO packets",
     "source-map-js": "Generates and consumes source maps",
     "space-separated-tokens": "Parse and stringify space separated tokens",

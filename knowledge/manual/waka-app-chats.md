@@ -38,5 +38,5 @@ In [the Waka app](waka-app.md) you can give a chat another name, keep it at the 
 
 ## Common misconceptions
 
-- “Archiving deletes the chat.” No. Only **Delete job** and **Delete conversation** do, and they ask first.
+- “Archiving deletes the chat.” No. Only **Delete** and **Delete conversation** do, and they ask first.
 - “Renaming a chat renames my colleague’s job.” No. The name is yours alone.

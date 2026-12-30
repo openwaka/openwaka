@@ -31,8 +31,8 @@ Sie müssen nichts verknüpfen. Waka erkennt Sie an der E-Mail-Adresse, mit der 
 
 **Freigaben.** Braucht Waka Ihre Freigabe, erhalten Sie eine E-Mail mit nummerierten Optionen und dem Link „Online prüfen“. Antworten Sie auf eine von zwei Arten:
 
-- Antworten Sie nur mit der Nummer, etwa 1, ohne Signatur (oder nutzen Sie den Link). Bei einer Liste antworten Sie mit den Nummern, die Sie freigeben, etwa 1,3, oder mit ALL oder NONE.
-- Öffnen Sie den Link und wählen Sie „Freigeben“ oder „Ablehnen“. Bei einer Liste gibt die Schaltfläche alle Einträge frei. Für einzelne Einträge antworten Sie auf die E-Mail.
+- Antworten Sie nur mit der Nummer der Option, etwa 1. Für eine einzelne Aktion können Sie auch `approve` (freigeben) oder `deny` (ablehnen) schreiben. Bei einer Liste antworten Sie mit den Nummern, die Sie freigeben, etwa 1,3, oder mit ALL oder NONE.
+- Öffnen Sie den Link und wählen Sie „Freigeben“ oder „Ablehnen“. Bei einer Liste gibt die Schaltfläche alle Einträge frei. Für einzelne Einträge antworten Sie auf die E-Mail. Wenn Waka Ihre Entscheidung nicht bestätigen kann und die Anfrage noch offen ist, senden Sie dieselbe Antwort mit **Erneut versuchen** noch einmal.
 
 Die erste Antwort zählt. Offene Anfragen stehen auch unter [Aktivität](activity.md). Wonach Waka fragt, steht unter [Freigaben](approvals.md).
 

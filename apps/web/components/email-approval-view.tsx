@@ -30,6 +30,7 @@ export function EmailApprovalView({ token }: { token: string }) {
   /** The answer given on this page. A request that was over before shows only how it ended. */
   const [answered, setAnswered] = React.useState(false);
   const [error, setError] = React.useState<unknown>(null);
+  const [retry, setRetry] = React.useState<"approve" | "deny">();
   const [busy, setBusy] = React.useState(false);
 
   const load = React.useCallback(() => readEmailApproval(token).then(({ status, body }) => {
@@ -41,13 +42,15 @@ export function EmailApprovalView({ token }: { token: string }) {
 
   async function answer(optionId: "approve" | "deny") {
     setBusy(true);
+    setError(null);
+    setRetry(undefined);
     const { status, body } = await answerEmailApproval(token, optionId);
     if (status === 200) {
       setApproval((current) => current && { ...current, status: "settled", outcome: String(body.outcome) });
       setAnswered(true);
     } else if ((await load())?.status === "pending") {
       // Another answer can win, and one that timed out can still arrive. Only an open request leaves something to report.
-      setError(body.error ?? { status });
+      setRetry(optionId);
     }
     setBusy(false);
   }
@@ -59,7 +62,9 @@ export function EmailApprovalView({ token }: { token: string }) {
         <p role="alert" className="text-sm text-muted-foreground">{t("emailApprovalMissing")}</p>
       ) : (
         <>
-          {error ? <PageLoadError message={t(errorCopyKey(error))} onRetry={approval ? undefined : () => void load()} /> : null}
+          {error ? <PageLoadError message={t(errorCopyKey(error))} onRetry={() => void load()} /> : null}
+          {retry ? <PageLoadError message={t(retry === "approve" ? "emailApprovalRetryApprove" : "emailApprovalRetryDeny")}
+            onRetry={() => void answer(retry)} /> : null}
           {approval ? <EmailApprovalCard approval={approval} answered={answered} busy={busy} onAnswer={(optionId) => void answer(optionId)} />
             : error ? null : <Skeleton className="h-40 max-w-[520px] rounded-xl" />}
         </>

@@ -87,6 +87,8 @@
   "emailTeamHint": "Welches Team Ihre E-Mails bearbeitet",
   "emailVerifyFirst": "Bestätigen Sie {email}, bevor Sie Waka schreiben: Melden Sie sich ab und mit dem Code, der an diese Adresse gesendet wird, wieder an.",
   "emailApprovalTitle": "Freigabeanfrage",
+  "emailApprovalRetryApprove": "Waka konnte Ihre Freigabe nicht bestätigen. Mit „Erneut versuchen“ senden Sie die Freigabe erneut.",
+  "emailApprovalRetryDeny": "Waka konnte Ihre Ablehnung nicht bestätigen. Mit „Erneut versuchen“ senden Sie die Ablehnung erneut.",
   "emailApprovalMissing": "Dieser Freigabelink ist abgelaufen oder gehört zu einem anderen Konto.",
   "emailApprovalApproveAll": "Alle freigeben ({count})",
   "emailApprovalBatchHint": "Um nur einzelne Punkte freizugeben, antworten Sie auf die E-Mail mit deren Nummern, zum Beispiel 1,3.",

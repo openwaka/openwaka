@@ -38,6 +38,8 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 **Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
 
+**Use a sua marca.** “Use o nosso verde e uma fonte com serifa nos títulos.” O site começa com o visual simples da própria Waka e segue o [kit de marca](personalization-and-brand-kit.md) da equipe, se houver. A página de entrada muda junto.
+
 **Receba mensagens.** O site pode escrever na conversa em que você o pediu, por exemplo quando um cliente aprova uma entrega. Diga à Waka sobre o que você quer ser avisado. Para parar as mensagens, exclua a automação por evento. O site continua funcionando e você ainda pode mudá-lo.
 
 **Restaure uma versão anterior.** Abra o site na página "Documentos", escolha uma versão em **Histórico de versões** e depois **Restaurar esta versão**. Você também pode pedir à Waka. Só o site em si volta atrás. Os dados guardados ficam como estão agora. Isso leva até dois minutos.

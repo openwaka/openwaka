@@ -38,6 +38,8 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 **Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
 
+**An Ihre Marke anpassen.** „Nimm unser Grün und eine Serifenschrift für Überschriften.“ Eine Website beginnt mit dem schlichten Aussehen von Waka und folgt Ihrem [Markenkit](personalization-and-brand-kit.md), falls Sie eines haben. Die Anmeldeseite ändert sich mit.
+
 **Nachrichten erhalten.** Die Website kann in den Chat schreiben, in dem Sie um sie gebeten haben, zum Beispiel wenn ein Kunde eine Lieferung freigibt. Sagen Sie Waka, worüber Sie informiert werden möchten. Wenn Sie keine Nachrichten mehr möchten, löschen Sie die Automatisierung dafür. Die Website läuft weiter und lässt sich weiterhin ändern.
 
 **Frühere Version wiederherstellen.** Öffnen Sie die Website auf der Seite Docs, wählen Sie unter **Versionsverlauf** eine Version und dann **Diese Version wiederherstellen**. Sie können auch Waka darum bitten. Nur die Website selbst wird zurückgesetzt. Die gespeicherten Daten bleiben, wie sie jetzt sind. Das dauert bis zu zwei Minuten.

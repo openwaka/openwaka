@@ -39,7 +39,67 @@ export const goalEnded = (goal: Pick<GoalSummary, "state">) => goal.state === "d
 /** Its checks take no answer: once a paused goal goes on their cards are open again, and after its end they stay closed. */
 export const goalRests = (goal: Pick<GoalSummary, "state">) => goal.state === "paused" || goalEnded(goal);
 /** At its cap a goal is paused, but only the person can end that, so it reads as waiting for them. */
-export const goalCapped = ({ state, credits }: GoalDetail) => state === "paused" && !!credits && credits.used >= credits.cap;
+export const goalCapped = ({ state, pausedFor, credits }: Pick<GoalDetail, "state" | "pausedFor" | "credits">) =>
+  state === "paused" && pausedFor !== "owner" && pausedFor !== "access" && !!credits && credits.used >= credits.cap;
+
+/** Matches server appendLog truncation in packages/db/src/goals.ts (entries > 500 chars -> 499 + ellipsis). */
+function goalResultLogText(result: string): string {
+  return result.length > 500 ? `${result.slice(0, 499)}…` : result;
+}
+
+function matchesResultLogEntry(logText: string, resultText: string): boolean {
+  if (!resultText) return false;
+  if (logText === goalResultLogText(resultText)) return true;
+  const trimmedResult = resultText.trim();
+  return Boolean(trimmedResult) && logText.trim() === goalResultLogText(trimmedResult);
+}
+
+const RESULT_LOG_WINDOW_MS = 2 * 60_000;
+
+/**
+ * Filter chronological goal log lines so any finish entry already shown as a `:result` assistant reply
+ * (including across multiple finish -> reopen cycles) or synthesized from `currentResult` is shown only once,
+ * without removing normal progress lines.
+ */
+export function visibleGoalLogLines(
+  logNewestFirst: readonly { at: string; text: string }[],
+  resultMessages: readonly { at?: number | null; text: string }[],
+  currentResult: string | null | undefined,
+): { at: number; text: string }[] {
+  const lines = [...logNewestFirst].reverse().map(({ at, text }) => ({ at: Date.parse(at), text }));
+  const hidden = new Set<number>();
+
+  for (const reply of resultMessages) {
+    let bestIndex = -1;
+    let bestDistance = Infinity;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (hidden.has(i)) continue;
+      const line = lines[i]!;
+      if (!matchesResultLogEntry(line.text, reply.text)) continue;
+      if (typeof reply.at === "number" && Number.isFinite(reply.at) && Number.isFinite(line.at)) {
+        const distance = Math.abs(reply.at - line.at);
+        if (distance > RESULT_LOG_WINDOW_MS) continue;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = i;
+        }
+      } else if (bestIndex < 0) {
+        bestIndex = i;
+      }
+    }
+    if (bestIndex >= 0) hidden.add(bestIndex);
+  }
+
+  // Fallback for finished goals without a `:result` message (e.g. Slack goals or failed reply delivery).
+  if (currentResult && lines.length > 0) {
+    const lastIndex = lines.length - 1;
+    if (!hidden.has(lastIndex) && matchesResultLogEntry(lines[lastIndex]!.text, currentResult)) {
+      hidden.add(lastIndex);
+    }
+  }
+
+  return lines.filter((_, index) => !hidden.has(index));
+}
 
 /** The current time, fresh enough for "2 hours ago" and for a new day. */
 export function useNow() {

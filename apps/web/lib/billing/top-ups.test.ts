@@ -875,6 +875,32 @@ it("rejects automatic card settings for Pix and sends one reminder while its inv
   assert.deepEqual(await readAutoTopUpSettings(org.organizationId, await getAutoTopUpPacks("brl"), true), settings);
 });
 
+it("reads Billing without two queries at once on one database connection", async (t) => {
+  const { organizationId } = await team();
+  const admin = await memberOf(organizationId, "admin");
+  setSessionResolverForTests(async () => admin);
+  t.after(() => setSessionResolverForTests());
+  // pg 9 refuses a query on a connection that is still running another one.
+  const busy = new Set<unknown>();
+  let overlaps = 0;
+  const client = await db.$client.connect();
+  const connection = Object.getPrototypeOf(client) as { query: (...args: unknown[]) => unknown };
+  client.release();
+  const { query } = connection;
+  t.mock.method(connection, "query", function (this: unknown, ...args: unknown[]) {
+    const running = Reflect.apply(query, this, args);
+    if (!(running instanceof Promise)) return running;
+    if (busy.has(this)) overlaps++;
+    busy.add(this);
+    const done = () => { busy.delete(this); };
+    running.then(done, done);
+    return running;
+  });
+  const response = await getOrgBilling(new Request(baseUrl + "/api/orgs/" + organizationId + "/billing"), organizationId);
+  assert.equal(response.status, 200);
+  assert.equal(overlaps, 0);
+});
+
 it("reports settings for a missing pack as off and emails a low-credit alert", async (t) => {
   const { organizationId } = await team();
   const admin = await memberOf(organizationId, "admin");

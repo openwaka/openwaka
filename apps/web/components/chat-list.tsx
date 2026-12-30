@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronRight, Loader2, MessageCircle, MessagesSquare, Plus, SquarePen } from "lucide-react";
+import { ChevronRight, Loader2, MessageCircle, MessagesSquare, Plus, Search, SquarePen } from "lucide-react";
 import { cn } from "cn";
 
 import { useChatActions } from "@/components/chat-actions";
@@ -162,6 +162,15 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
 
   return (
     <div className={cn("relative flex min-h-0 flex-col", className)}>
+      <button type="button" aria-label={t("chatSearch")} title={t("chatSearch")} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
+        onClick={() => {
+          track("search");
+          workspace.search(true);
+          leave();
+        }}
+        className="absolute top-0.5 right-1 z-2 flex size-7 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:-top-0.5 max-md:size-9">
+        <Search aria-hidden className="size-4" strokeWidth={1.7} />
+      </button>
       <div ref={list} onKeyDown={onKeyDown} className={cn("-mx-3 flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-5", LIST_END)}>
         {pinned.length ? <Group name={t("chatPinned")}>{rows(pinned)}</Group> : null}
         {failed ? (

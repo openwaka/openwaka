@@ -195,6 +195,8 @@ test("deterministic failure classifier allows target/permission errors and exclu
 
 test("first-week stagger spreads across Mon–Fri after 09:00 local time and enforces 7-day cadence", async (t) => {
   const { orgId, userId } = await slackWorkspace(t);
+  const days = Array.from({ length: 250 }, (_, i) => staggerWeekday("team", "member-" + i));
+  assert.deepEqual([...new Set(days)].sort(), [1, 2, 3, 4, 5]);
   const targetDay = staggerWeekday(orgId, userId);
   assert.ok(targetDay >= 1 && targetDay <= 5);
 
@@ -609,16 +611,32 @@ test("creator leaving pauses personal tasks silently and pauses team tasks with 
   // Member leaves the team.
   await db.delete(tables.member).where(eq(tables.member.id, leaverMemberId));
 
-  // Verify due-slot dispatch pauses both immediately without failing occurrences, and notifies admin ONLY for teamTask.
-  await dispatchDueReminders(async () => { throw new Error("should not dispatch"); }, new Date("2026-09-01T09:00:05Z"), {
-    reminderIds: [personalTask.id, teamTask.id], summaryTeams: new Set([orgId]),
+  // A minute can find both due and future tasks. Crossing the usual 50-row
+  // boundary must not produce a second notification or expose personal titles.
+  for (let i = 1; i <= 51; i++) {
+    await createReminder({
+      organizationId: orgId, createdByUserId: leaverId, chatId: teamChat.id, visibility: "org",
+      title: "Report " + i, instruction: "Check", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+    });
+  }
+  const now = new Date("2026-09-01T09:00:05Z");
+  const departedIds: string[] = [];
+  const summaryTeams = new Set([orgId]);
+  await dispatchDueReminders(async () => { throw new Error("should not dispatch"); }, now, {
+    reminderIds: [personalTask.id, teamTask.id], summaryTeams, departedIds,
   });
   assert.equal((await db.query.reminder.findFirst({ where: { id: personalTask.id } }))!.status, "paused");
   assert.equal((await db.query.reminder.findFirst({ where: { id: teamTask.id } }))!.status, "paused");
-  assert.equal(posts.length, 1, "only team task notifies admin");
+  assert.equal(posts.length, 0);
+  const combined = await runScheduledTaskSummaries({ now, summaryTeams, departedIds });
+  assert.equal(combined.departedPaused, 51);
+  assert.equal(posts.length, 1);
+  assert.match(posts[0]!.text, /52 team automations/);
   assert.match(posts[0]!.text, /Weekly sales board/);
-  assert.match(posts[0]!.text, /create a new automation/);
-  assert.doesNotMatch(posts[0]!.text, /Secret personal notes/, "personal task title is never leaked");
+  assert.match(posts[0]!.text, /create new automations/);
+  assert.doesNotMatch(posts[0]!.text, /Secret personal notes|Private diary/);
+  await runScheduledTaskSummaries({ now, summaryTeams, departedIds });
+  assert.equal(posts.length, 1, "a repeated tick cannot notify again");
 
   // Confirm adminId is untouched and sweep handles another departed team task before its due slot too.
   assert.ok(adminId);
@@ -629,7 +647,8 @@ test("creator leaving pauses personal tasks silently and pauses team tasks with 
   const sweep = await runScheduledTaskSummaries({ now: new Date("2026-09-01T10:00:00Z"), summaryTeams: new Set([orgId]) });
   assert.ok(sweep.departedPaused >= 1);
   assert.equal((await db.query.reminder.findFirst({ where: { id: teamTask2.id } }))!.status, "paused");
-  assert.ok(posts.some((p) => p.text.includes("Ops digest")));
+  assert.equal(posts.length, 2);
+  assert.match(posts[1]!.text, /Ops digest/);
 });
 
 test("opt-out suppresses summaries and account/org deletion cleans up all summary cache state", async (t) => {

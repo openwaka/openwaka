@@ -10,7 +10,7 @@ A cada sete dias, o sistema verifica falhas repetidas de entrega, consumo de pel
 
 ## Disponibilidade e pré-requisitos
 
-Vale para suas [automações recorrentes](scheduled-tasks.md) ativas, exceto metas. A verificação é grátis. As sugestões de IA custam até 16 créditos da equipe por resumo. Se faltarem créditos ou a IA estiver indisponível, regras gratuitas geram as sugestões.
+O resumo vem ativado por padrão e vale para suas [automações recorrentes](scheduled-tasks.md) ativas, exceto metas. A verificação é grátis. As sugestões de IA custam até 16 créditos da equipe por resumo. Se faltarem créditos ou a IA estiver indisponível, regras gratuitas geram as sugestões.
 
 ## Como usar
 
@@ -22,4 +22,4 @@ Após cinco entregas com uso de ferramentas e pelo menos sete dias sem reação,
 
 ## Equívocos comuns
 
-Após cinco falhas seguidas por destino inválido ou acesso revogado, a tarefa só pausa após dois avisos entregues e duas semanas sem ação. Falta de créditos e falhas temporárias não contam. Se a pessoa que criou as tarefas sair da equipe, as pessoais param em silêncio. Os administradores recebem um aviso para recriar as tarefas da equipe pausadas, se necessário.
+Após cinco falhas seguidas por destino inválido ou acesso revogado, a tarefa só pausa após dois avisos entregues e duas semanas sem ação. Falta de créditos e falhas temporárias não contam. Se quem criou a tarefa sair ou for removido da equipe, as tarefas pessoais são pausadas em silêncio. Elas só são excluídas ao apagar a conta. Os administradores recebem um único aviso sobre as tarefas da equipe pausadas e podem recriá-las se necessário.

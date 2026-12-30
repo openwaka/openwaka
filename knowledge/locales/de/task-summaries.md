@@ -10,7 +10,7 @@ Alle sieben Tage wird auf wiederholte Zustellfehler, einen Verbrauch von mindest
 
 ## Verfügbarkeit und Voraussetzungen
 
-Dies gilt für Ihre aktiven [wiederkehrenden Automatisierungen](scheduled-tasks.md), ausgenommen Ziele. Die Prüfung ist kostenlos. KI-Tipps kosten bis zu 16 Team-Credits je Übersicht. Fehlen Credits oder ist die KI nicht verfügbar, greifen kostenlose Regeln.
+Die Übersicht ist standardmäßig aktiviert. Sie gilt für Ihre aktiven [wiederkehrenden Automatisierungen](scheduled-tasks.md), ausgenommen Ziele. Die Prüfung ist kostenlos. KI-Tipps kosten bis zu 16 Team-Credits je Übersicht. Fehlen Credits oder ist die KI nicht verfügbar, greifen kostenlose Regeln.
 
 ## Verwendung
 
@@ -22,4 +22,4 @@ Nach fünf zugestellten Berichten mit Werkzeugnutzung und mindestens sieben Tage
 
 ## Häufige Irrtümer
 
-Nach fünf Fehlern in Folge wegen eines ungültigen Ziels oder entzogener Rechte pausiert die Aufgabe erst nach zwei zugestellten Hinweisen und zwei Wochen ohne Reaktion. Störungen und fehlende Credits zählen nicht. Verlässt der Ersteller das Team, enden persönliche Aufgaben ohne Mitteilung. Admins können pausierte Teamaufgaben bei Bedarf neu anlegen.
+Nach fünf Fehlern in Folge wegen eines ungültigen Ziels oder entzogener Rechte pausiert die Aufgabe erst nach zwei zugestellten Hinweisen und zwei Wochen ohne Reaktion. Störungen und fehlende Credits zählen nicht. Verlässt der Ersteller das Team oder wird er entfernt, pausieren persönliche Aufgaben ohne Mitteilung. Erst beim Löschen des Kontos werden sie gelöscht. Admins erhalten eine Sammelmeldung zu pausierten Teamaufgaben und können diese bei Bedarf neu anlegen.

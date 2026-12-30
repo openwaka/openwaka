@@ -188,19 +188,23 @@ test("an hourly and a weekday task also go to once a week, at the same local tim
   });
 });
 
-test("a failed flag evaluation leaves the original unread question enabled", async t => {
-  const item = await setup(t);
-  await item.until("2026-09-07T09:00:00Z");
-  const teams = await summaryTeamsForTick(async id => {
-    if (id === item.orgId) throw new Error("flag unavailable");
-    return false;
+for (const failure of [false, true]) {
+  test(`weekly summaries are on by default ${failure ? "when flag evaluation fails" : "without a flag"}`, async t => {
+    const item = await setup(t);
+    delete process.env.WAKA_FLAG_TASK_SUMMARIES;
+    delete process.env.FLAGS;
+    await item.until("2026-09-07T09:00:00Z");
+    const teams = await summaryTeamsForTick(failure ? async id => {
+      if (id === item.orgId) throw new Error("flag unavailable");
+      return false;
+    } : undefined);
+    assert.ok(teams.has(item.orgId));
+    await item.tick(new Date("2026-09-08T09:00:00Z"), {}, new Set(teams));
+    assert.equal(item.posts.length, 1);
+    assert.match(item.posts[0]!.text, /Weekly automation summary/);
+    assert.ok(await item.question());
   });
-  assert.equal(teams.size, 0);
-  await item.tick(new Date("2026-09-08T09:00:00Z"), {}, new Set(teams));
-  assert.equal(item.posts.length, 1);
-  assert.match(item.posts[0]!.text, /Should it stay as it is/);
-  assert.ok(await item.question());
-});
+}
 
 test("without the summary rollout, an unread task still sends its original private question", async t => {
   const item = await setup(t, { summaries: false });

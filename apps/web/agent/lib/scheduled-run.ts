@@ -24,7 +24,6 @@ import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
 import { tellRunCreator } from "./slack-run-notice";
 import { quietTasks } from "./quiet-question";
-import { notifyCreatorLeftPaused } from "./task-summaries";
 import { mayAsk } from "./scheduled-ask";
 import { waitingInChat } from "./scheduled-budget";
 import { finishScheduledRun } from "./scheduled-result";
@@ -228,7 +227,7 @@ type Dispatch = (input: {
 /**
  * Claim and dispatch due runs. The schedule covers every task. A web start and isolated tests name their own tasks.
  */
-export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds, summaryTeams }: { reminderIds?: string[]; summaryTeams?: ReadonlySet<string> } = {}) {
+export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds, summaryTeams, departedIds }: { reminderIds?: string[]; summaryTeams?: ReadonlySet<string>; departedIds?: string[] } = {}) {
   const jobs: ScheduledRunJob[] = [];
   const quiet = quietTasks(now);
   const { outcomes } = await pollDueReminders({ now, reminderIds, pauseDepartedFor: summaryTeams, dispatch: (job) => jobs.push(job), passOver: quiet.passOver });
@@ -236,7 +235,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
   for (const { reminderId, outcome, reason } of outcomes) {
     if (outcome === "failed" && reason) pushFailure({ reminderId }, reason);
     if (outcome === "skipped" && (reason === "slack_member_unavailable" || reason === "web_member_unavailable")) await postGoalPaused(reminderId, "access");
-    if (outcome === "skipped" && reason === "creator_left") await notifyCreatorLeftPaused(reminderId, now);
+    if (outcome === "skipped" && reason === "creator_left") departedIds?.push(reminderId);
   }
   const errors: unknown[] = [];
   for (const job of jobs) {

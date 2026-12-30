@@ -509,9 +509,9 @@ export async function pauseDepartedCreatorReminders(organizationIds: string[], l
           SELECT 1 FROM member m
           WHERE m."organizationId" = r2."organizationId" AND m."userId" = r2."createdByUserId"
         )
-      ORDER BY r2."createdAt" ASC
-      LIMIT ${limit}
-      FOR UPDATE OF r2 SKIP LOCKED
+      -- Finish a team even when it straddles the batch boundary so its admins get one notice.
+      ORDER BY r2."organizationId"
+      FETCH FIRST ${limit} ROWS WITH TIES
     )
     RETURNING r.id, r."organizationId", r.visibility, r.title, r."scheduleVersion"
   `, "objects");

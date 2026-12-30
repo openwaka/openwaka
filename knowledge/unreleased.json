@@ -20,11 +20,6 @@
     "terms": ["**Get started**", "Stop messages from Waka", "Send every weekday", "one of our ads"]
   },
   {
-    "id": "task-summaries",
-    "reason": "Weekly automation summaries are behind a rollout flag.",
-    "terms": ["weekly automation summaries", "task-summaries.md"]
-  },
-  {
     "id": "bank-accounts",
     "reason": "Reading US bank accounts is offered to selected teams only.",
     "terms": ["Plaid", "bank balance", "bank transactions"]

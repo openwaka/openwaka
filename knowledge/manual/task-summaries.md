@@ -4,7 +4,7 @@ title: Weekly automation summaries
 summary: Review tasks that need attention and decide whether to keep, change or pause them.
 category: automations
 visibility: public
-status: beta
+status: shipped
 coversTools: [user_settings]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
@@ -17,7 +17,7 @@ Every seven days, a check looks for repeated delivery failures, a single automat
 
 ## Availability and prerequisites
 
-This applies to your active [recurring automations](scheduled-tasks.md), excluding goals. The check is free. AI suggestions cost up to 16 team credits per summary. If the model or credits are unavailable, you get free rule-based tips.
+Summaries are on by default for your active [recurring automations](scheduled-tasks.md), excluding goals. The check is free. AI suggestions cost up to 16 team credits per summary. If the model or credits are unavailable, you get free rule-based tips.
 
 ## How to use it
 
@@ -29,4 +29,4 @@ After five delivered reports that used tools and at least seven days without rea
 
 ## Common misconceptions
 
-Five consecutive failures due to a broken destination or revoked access can pause a task after two delivered warnings and two weeks without action. Temporary outages and low credits do not count. If the creator leaves, personal tasks stop privately. Admins are asked to recreate paused team tasks if still needed.
+Five consecutive failures due to a broken destination or revoked access can pause a task after two delivered warnings and two weeks without action. Temporary outages and low credits do not count. If the creator leaves or is removed, personal tasks pause privately. Deleting the account removes them. Admins get one combined notice about paused team tasks and can recreate any still needed.

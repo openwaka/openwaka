@@ -112,6 +112,7 @@ type Copy = {
   alreadyDone: string;
   autoPaused: (title: string, reason: string) => string;
   creatorLeftAdmin: (title: string, team: string) => string;
+  creatorsLeftAdmin: (count: number, team: string, titles: string) => string;
 };
 
 const copy: Record<Locale, Copy> = {
@@ -140,6 +141,7 @@ const copy: Record<Locale, Copy> = {
     alreadyDone: "This automation is no longer available to update.",
     autoPaused: (title, reason) => `“${title}” was paused automatically after repeated failures (${reason}) with no response for two weeks. Fix the issue and resume it in Automations whenever you’re ready.`,
     creatorLeftAdmin: (title, team) => `Team automation “${title}” in ${team} was paused automatically because its creator left the team. If your team still needs it, please create a new automation.`,
+    creatorsLeftAdmin: (count, team, titles) => `In ${team}, ${count} team automations were paused because their creators left. Please create new automations for any you still need. Paused tasks include ${titles}.`,
   },
   zh: {
     header: (from, to) => `上周定时任务小结（${from} – ${to}）`,
@@ -166,6 +168,7 @@ const copy: Record<Locale, Copy> = {
     alreadyDone: "这个任务已无法修改或已删除。",
     autoPaused: (title, reason) => `「${title}」因持续失败（${reason}）且经两周提醒未处理，已自动暂停。问题解决后可在「自动任务」中随时恢复。`,
     creatorLeftAdmin: (title, team) => `团队定时任务「${title}」（${team}）因创建人已离开团队，已自动暂停。如果团队还需要这个任务，请重新建一个。`,
+    creatorsLeftAdmin: (count, team, titles) => `「${team}」有 ${count} 个团队定时任务因创建人离队而自动暂停，包括「${titles}」。仍需运行的任务请重新创建。`,
   },
   "pt-BR": {
     header: (from, to) => `Resumo semanal de automações (${from} – ${to})`,
@@ -192,6 +195,7 @@ const copy: Record<Locale, Copy> = {
     alreadyDone: "Esta automação não está mais disponível para alteração.",
     autoPaused: (title, reason) => `“${title}” foi pausada automaticamente após falhas repetidas (${reason}) sem resposta por duas semanas. Corrija o problema e retome em Automações quando quiser.`,
     creatorLeftAdmin: (title, team) => `A automação da equipe “${title}” em ${team} foi pausada automaticamente porque quem a criou saiu da equipe. Se ainda precisarem dela, criem uma nova automação.`,
+    creatorsLeftAdmin: (count, team, titles) => `Em ${team}, ${count} automações da equipe foram pausadas porque seus criadores saíram. Recrie as que ainda forem necessárias. Entre elas estão ${titles}.`,
   },
   de: {
     header: (from, to) => `Wöchentliche Aufgaben-Zusammenfassung (${from} – ${to})`,
@@ -218,6 +222,7 @@ const copy: Record<Locale, Copy> = {
     alreadyDone: "Diese Automatisierung kann nicht mehr geändert werden.",
     autoPaused: (title, reason) => `„${title}“ wurde nach wiederholten Fehlern (${reason}) ohne Rückmeldung über zwei Wochen automatisch pausiert. Beheben Sie das Problem und setzen Sie sie unter Automatisierungen fort.`,
     creatorLeftAdmin: (title, team) => `Die Team-Automatisierung „${title}“ in ${team} wurde automatisch pausiert, weil der Ersteller das Team verlassen hat. Erstellen Sie bei Bedarf eine neue Automatisierung.`,
+    creatorsLeftAdmin: (count, team, titles) => `In ${team} wurden ${count} Team-Automatisierungen pausiert, weil ihre Ersteller das Team verlassen haben. Erstellen Sie benötigte Aufgaben neu. Dazu gehören ${titles}.`,
   },
 };
 
@@ -506,76 +511,60 @@ async function deliverAutoPausedNotice(input: {
   });
 }
 
-async function claimLeftAdminNotice(reminderId: string, scheduleVersion: number, now: Date): Promise<boolean> {
-  const cacheKey = `${reminderId}:${scheduleVersion}`;
+/** Combine due-slot pauses with the proactive sweep. Never include private tasks in admin messages. */
+async function notifyDepartures(swept: DepartedCreatorPausedTask[], dueIds: readonly string[], now: Date) {
+  const due = dueIds.length ? await db.query.reminder.findMany({
+    where: { id: { in: [...dueIds] }, status: "paused", visibility: "org" },
+    columns: { id: true, organizationId: true, visibility: true, title: true, scheduleVersion: true },
+  }) : [];
+  const shared = [...due, ...swept].filter(task => task.visibility === "org");
+  if (!shared.length) return;
   const expiresAt = new Date(now.getTime() + LEFT_NOTICE_TTL_MS);
-  const rows = await db.execute<{ cache_key: string }>(sql`
-    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at, updated_at)
-    VALUES (${TASK_SUMMARY_LEFT_NOTICE_PREFIX}, ${cacheKey}, ${now.toISOString()}, ${expiresAt}, ${now})
-    ON CONFLICT (key_prefix, cache_key) DO NOTHING
-    RETURNING cache_key
-  `, "objects");
-  return rows.length > 0;
-}
-
-/**
- * Notify team admins when a team (`visibility = 'org'`) task was paused because its creator left.
- * Personal tasks are silently paused without notifying anyone.
- */
-export async function notifyCreatorLeftPaused(reminderId: string, now = new Date()): Promise<void> {
-  try {
-    const reminder = await db.query.reminder.findFirst({
-      where: { id: reminderId },
-      columns: { id: true, organizationId: true, visibility: true, title: true, scheduleVersion: true },
-    });
-    if (!reminder || reminder.visibility !== "org") return;
-    await notifyTeamAdminsCreatorLeft({
-      id: reminder.id,
-      organizationId: reminder.organizationId,
-      visibility: "org",
-      title: reminder.title,
-      scheduleVersion: reminder.scheduleVersion,
-    }, now);
-  } catch {
-    console.warn("Could not notify admins about a departed creator's task", { reminderId });
+  const key = (task: Pick<DepartedCreatorPausedTask, "id" | "scheduleVersion">) => `${task.id}:${task.scheduleVersion}`;
+  const claimed = await db.insert(tables.chatStateCache).values(shared.map(task => ({
+    keyPrefix: TASK_SUMMARY_LEFT_NOTICE_PREFIX, cacheKey: key(task), value: now.toISOString(), expiresAt, updatedAt: now,
+  }))).onConflictDoNothing().returning({ key: tables.chatStateCache.cacheKey });
+  const keys = new Set(claimed.map(row => row.key));
+  const batches = Map.groupBy(shared.filter(task => keys.has(key(task))), task => task.organizationId);
+  for (const [organizationId, tasks] of batches) {
+    await notifyTeamAdminsCreatorLeft(organizationId, tasks).catch(() => console.warn("Could not notify admins about paused tasks"));
   }
 }
 
-async function notifyTeamAdminsCreatorLeft(task: DepartedCreatorPausedTask, now: Date): Promise<void> {
-  if (task.visibility !== "org") return;
-  if (!await claimLeftAdminNotice(task.id, task.scheduleVersion, now)) return;
-
+async function notifyTeamAdminsCreatorLeft(organizationId: string, tasks: readonly { title: string }[]) {
   const [org, admins, hasSlack] = await Promise.all([
-    db.query.organization.findFirst({ where: { id: task.organizationId }, columns: { name: true } }),
+    db.query.organization.findFirst({ where: { id: organizationId }, columns: { name: true } }),
     db.query.member.findMany({
-      where: { organizationId: task.organizationId, role: "admin" },
+      where: { organizationId, role: "admin" },
       columns: { id: true, userId: true },
       with: { user: { columns: { id: true, email: true, emailVerified: true, locale: true } } },
     }),
-    db.query.slackConnection.findFirst({ where: { organizationId: task.organizationId }, columns: { id: true } }),
+    db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
   ]);
   const team = org?.name ?? "your team";
-  const title = oneLine(task.title);
+  const titles = tasks.slice(0, MAX_FLAGGED_IN_DIGEST).map(task => oneLine(task.title).slice(0, 100));
+  const title = titles[0]!;
   const path = "/reminders";
-  const url = consoleUrl(path, task.organizationId);
+  const url = consoleUrl(path, organizationId);
 
   for (const admin of admins) {
     const locale = emailLocale(admin.user.locale);
-    const text = copy[locale].creatorLeftAdmin(title, team);
+    const text = tasks.length === 1 ? copy[locale].creatorLeftAdmin(title, team)
+      : copy[locale].creatorsLeftAdmin(tasks.length, team, titles.join(" · ") + (tasks.length > titles.length ? " …" : ""));
     if (hasSlack) {
       const linked = !isSlackPlaceholderEmail(admin.user.email);
       const body = linked ? `${escapeSlackTextChunk(text)}\n\n<${url}|${escapeSlackTextChunk(copy[locale].viewAll)}>` : escapeSlackTextChunk(text);
       await postMemberDm(
-        { organizationId: task.organizationId, memberId: admin.id, userId: admin.userId },
+        { organizationId, memberId: admin.id, userId: admin.userId },
         { text, blocks: [{ type: "section", text: { type: "mrkdwn", text: body, verbatim: true } }] },
       ).catch(() => {});
     }
     if (admin.user.emailVerified) {
       await bestEffortNotice(() => sendNotice(admin.user, {
         kind: "task_creator_left",
-        organizationId: task.organizationId,
+        organizationId,
         team,
-        task: title,
+        task: title, count: tasks.length,
         detail: text,
         path,
       }));
@@ -583,7 +572,7 @@ async function notifyTeamAdminsCreatorLeft(task: DepartedCreatorPausedTask, now:
   }
 }
 
-/** Snapshot team decisions once per tick. Any lookup failure preserves the original notification path. */
+/** Snapshot team decisions once per tick. Flag lookup failures use the same default as Account and private chat. */
 export async function summaryTeamsForTick(
   check: (id: string) => Promise<boolean> = isTaskSummaryEnabled,
 ): Promise<ReadonlySet<string>> {
@@ -602,7 +591,8 @@ export async function summaryTeamsForTick(
       try {
         if (await check(id)) enabled.add(id);
       } catch {
-        console.warn("Could not evaluate weekly automation rollout");
+        enabled.add(id);
+        console.warn("Could not evaluate weekly automation rollout, using default");
       }
     }));
   } catch {
@@ -613,6 +603,7 @@ export async function summaryTeamsForTick(
 
 export type RunSummariesOptions = {
   summaryTeams?: ReadonlySet<string>;
+  departedIds?: readonly string[];
   now?: Date;
   /** Bypass 7-day cadence & Mon-Fri stagger (for targeted tests). */
   force?: boolean;
@@ -648,11 +639,8 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
   if (!options.scope) {
     const departed = await pauseDepartedCreatorReminders(organizationIds, 50).catch(() => [] as DepartedCreatorPausedTask[]);
     result.departedPaused = departed.length;
-    for (const task of departed) {
-      if (task.visibility === "org") {
-        await notifyTeamAdminsCreatorLeft(task, now).catch(() => {});
-      }
-    }
+    await notifyDepartures(departed, options.departedIds ?? [], now)
+      .catch(() => console.warn("Could not collect notices for paused tasks"));
   }
 
   // 2. Find creators with active recurring non-goal turn tasks.

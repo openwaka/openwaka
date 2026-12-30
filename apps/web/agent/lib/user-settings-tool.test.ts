@@ -64,7 +64,7 @@ test("summary preference is personal and only changes in interactive private cha
   process.env.WAKA_FLAG_TASK_SUMMARIES = "another-team";
   assert.equal("taskSummaries" in await tool.execute({ action: "get" }, ctx), false);
   await assert.rejects(tool.execute(update, ctx), /not available/);
-  process.env.WAKA_FLAG_TASK_SUMMARIES = f.orgId;
+  delete process.env.WAKA_FLAG_TASK_SUMMARIES;
   assert.equal((await tool.execute({ action: "get" }, ctx)).taskSummaries, true);
   assert.equal((await tool.execute(update, ctx)).settings.taskSummaries, false);
   assert.equal(ownProperties(await events.next()).setting_class, "taskSummaries");

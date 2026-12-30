@@ -37,7 +37,7 @@ export type Notice =
   | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
   | InTeam & { kind: "task_summary"; subject: string; paragraphs: string[]; path: string }
   | InTeam & { kind: "task_auto_paused"; task: string; detail: string; path: string }
-  | InTeam & { kind: "task_creator_left"; team: string; task: string; detail: string; path: string }
+  | InTeam & { kind: "task_creator_left"; count: number; team: string; task: string; detail: string; path: string }
   | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
   | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
   | { kind: "doc_shared"; title: string; path: string }
@@ -176,7 +176,9 @@ function en(notice: Notice): Content {
       action: { label: "View automation", path: notice.path }, reason: "You received this because you created this automation.",
     };
     case "task_creator_left": return {
-      subject: `Team automation “${notice.task}” was paused`, title: [{ accent: notice.task }, " was paused"],
+      ...(notice.count > 1 ? { subject: `${notice.count} team automations were paused`, title: [`${notice.count} team automations were paused`] } : {
+        subject: `Team automation “${notice.task}” was paused`, title: [{ accent: notice.task }, " was paused"],
+      }),
       paragraphs: [notice.detail],
       action: { label: "View automations", path: notice.path }, reason: admin(notice.team),
     };
@@ -326,7 +328,9 @@ function zh(notice: Notice): Content {
       action: { label: "查看自动任务", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
     };
     case "task_creator_left": return {
-      subject: `团队定时任务「${notice.task}」已自动暂停`, title: [{ accent: `「${notice.task}」` }, "已自动暂停"],
+      ...(notice.count > 1 ? { subject: `${notice.count} 个团队定时任务已自动暂停`, title: [`${notice.count} 个团队定时任务已自动暂停`] } : {
+        subject: `团队定时任务「${notice.task}」已自动暂停`, title: [{ accent: `「${notice.task}」` }, "已自动暂停"],
+      }),
       paragraphs: [notice.detail],
       action: { label: "查看自动任务", path: notice.path }, reason: admin(notice.team),
     };
@@ -476,7 +480,9 @@ function pt(notice: Notice): Content {
       action: { label: "Ver automação", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
     };
     case "task_creator_left": return {
-      subject: `A automação da equipe “${notice.task}” foi pausada`, title: [{ accent: notice.task }, " foi pausada"],
+      ...(notice.count > 1 ? { subject: `${notice.count} automações da equipe foram pausadas`, title: [`${notice.count} automações da equipe foram pausadas`] } : {
+        subject: `A automação da equipe “${notice.task}” foi pausada`, title: [{ accent: notice.task }, " foi pausada"],
+      }),
       paragraphs: [notice.detail],
       action: { label: "Ver automações", path: notice.path }, reason: admin(notice.team),
     };
@@ -626,7 +632,9 @@ function de(notice: Notice): Content {
       action: { label: "Automatisierung ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
     };
     case "task_creator_left": return {
-      subject: `Team-Automatisierung „${notice.task}“ wurde pausiert`, title: [{ accent: notice.task }, " wurde pausiert"],
+      ...(notice.count > 1 ? { subject: `${notice.count} Team-Automatisierungen wurden pausiert`, title: [`${notice.count} Team-Automatisierungen wurden pausiert`] } : {
+        subject: `Team-Automatisierung „${notice.task}“ wurde pausiert`, title: [{ accent: notice.task }, " wurde pausiert"],
+      }),
       paragraphs: [notice.detail],
       action: { label: "Automatisierungen ansehen", path: notice.path }, reason: admin(notice.team),
     };

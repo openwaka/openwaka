@@ -36,7 +36,7 @@ function SkillChanges({ result }: { result: Review }) {
   return <section className="space-y-2">
     <h3 className="font-semibold">{t("pluginSkillChanges")}</h3>
     <div className="divide-y overflow-hidden rounded-xl border">
-      {instructions.map(({ name, lines, truncated }) => {
+      {instructions.map(({ name, lines, truncated, otherFilesChanged }) => {
         const kind = kinds.find(key => result.skills[key].includes(name))!;
         return <details key={name} className="group">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 hover:bg-muted/50">
@@ -46,6 +46,7 @@ function SkillChanges({ result }: { result: Review }) {
             <ChevronDown className="size-4 shrink-0 group-open:rotate-180" />
           </summary>
           <div className="max-h-60 overflow-y-auto border-t text-2sm">
+            {otherFilesChanged && (lines.length > 0 || truncated) && <p className="p-3">{t("pluginOtherFilesChanged")}</p>}
             {!lines.length && !truncated && <p className="p-3 text-muted-foreground">{t("pluginContentOnly")}</p>}
             {lines.map((line, index) => <div key={index} className={"whitespace-pre-wrap px-3 py-0.5 font-mono " +
               (line.startsWith("+") ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"

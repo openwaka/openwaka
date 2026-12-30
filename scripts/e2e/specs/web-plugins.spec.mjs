@@ -164,6 +164,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await page.getByText("No changes to this plugin.").waitFor();
     await t.screenshot(page, "unchanged", { caption: "Work elsewhere in the same repository does not make this plugin look out of date." });
     const next = { ...files, "shipping/skills/stock/SKILL.md": files["shipping/skills/stock/SKILL.md"] + " Include arrivals.",
+      "shipping/skills/stock/references/arrivals.txt": "Reference text outside the instructions.",
       "shipping/.mcp.json": JSON.stringify({ inventory: { type: "http", url: "https://arrivals.example.org/list" } }) };
     t.github.revision(repo, "main", "c".repeat(40), next);
     await check.click();
@@ -174,6 +175,8 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await dialog.locator("summary").filter({ hasText: "stock" }).click();
     await dialog.getByText("+ Check stock. Include arrivals.", { exact: true }).waitFor();
     await dialog.getByText("- Check stock.", { exact: true }).waitFor();
+    await dialog.getByText("Other files in this skill also changed.").waitFor();
+    t.assert.equal(await dialog.getByText("Reference text outside the instructions.").count(), 0);
     await dialog.getByText(/Sign in separately/).waitFor();
     await t.screenshot(page, "compare-branch", { caption: "Review the changed skill and the old and new service domains, even when the publisher reused the version number." });
     await button(dialog, "Close").last().click();

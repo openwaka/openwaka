@@ -797,6 +797,8 @@ describe("previewing plugin packages", () => {
     const zip = (body: string) => zipForm([
       { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: "invoices" }) },
       { path: "skills/lookup/SKILL.md", data: skillMd("lookup", "Look up invoices.", body) },
+      { path: "skills/lookup/references/table.txt", data: "invoice-data-" + body },
+      { path: "skills/lookup-all/SKILL.md", data: skillMd("lookup-all", "Look up all invoices.", body) },
       { path: ".mcp.json", data: JSON.stringify({ lookup: { type: "http", url: "https://billing.example.org/" + body,
         headers: { "x-label": "test-config-value" } } }) },
     ]);
@@ -824,7 +826,11 @@ describe("previewing plugin packages", () => {
     const first = await check();
     assert.equal(first.headers.get("Cache-Control"), "private, no-store");
     const result = await first.json();
-    assert.deepEqual(result.instructions, [{ name: "lookup", lines: ["- before", "+ after"], truncated: false }]);
+    assert.deepEqual(result.instructions, [
+      { name: "lookup", lines: ["- before", "+ after"], truncated: false, otherFilesChanged: true },
+      { name: "lookup-all", lines: ["- before", "+ after"], truncated: false },
+    ]);
+    assert.doesNotMatch(JSON.stringify(result), /invoice-data|table\.txt/);
     assert.deepEqual(result.services.modified, ["lookup · billing.example.org"]);
     assert.doesNotMatch(JSON.stringify(result), /x-label|test-config-value|example.org\/|\.mcp\.json/);
     asUser(alice);

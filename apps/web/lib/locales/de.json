@@ -1737,6 +1737,7 @@
   "pluginThirdParty": "Drittanbieter",
   "pluginRemove": "Deinstallieren",
   "pluginSource": "Quelle",
+  "pluginOtherFilesChanged": "Weitere Dateien dieses Skills haben sich ebenfalls geändert.",
   "pluginApplyUpdate": "Zustimmen und aktualisieren",
   "pluginUpdateLater": "Später",
   "pluginUpdated": "{name} aktualisiert",

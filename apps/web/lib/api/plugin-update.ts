@@ -25,6 +25,8 @@ const invalid = { ok: false, error: "invalid_package", status: 400 } as const;
 const unavailable = { ok: false, error: "source", status: 400 } as const;
 const conflict = { ok: false, error: "conflict", status: 409 } as const;
 
+const changedState = { ...conflict, stateChanged: true } as const;
+
 async function installation(actor: OrgActor, id: string) {
   if (!isOrgAdminRole(actor.role)) return { ok: false, error: "forbidden", status: 403 } as const;
   const missing = { ok: false, error: "not_found", status: 404 } as const;
@@ -87,7 +89,7 @@ export async function checkPluginUpdate(actor: OrgActor, id: string, zip: Input 
       { source_kind: item.github ? "github" : "zip", outcome });
   };
   if (actor.source === "agent" && (choice !== null || zip !== null || !item.github || !item.branch)) return invalid;
-  if (options.pinned && !matches(options.pinned, item)) return conflict;
+  if (options.pinned && !matches(options.pinned, item)) return changedState;
   const result = await candidateFor(item, zip, choice, options.pinned);
   if (!result.ok) {
     record(result.error === "source" ? "unavailable" : result.error === "conflict" ? "conflict" : "invalid");
@@ -110,7 +112,8 @@ export async function applyPluginUpdate(actor: OrgActor, pin: Pin, zip: Input = 
   const current = await installation(actor, pin.id);
   if (!current.ok) return current;
   const { item, objects } = current;
-  if (!matches(pin, item) || (actor.source === "agent" && (!item.github || !item.branch || zip !== null))) return conflict;
+  if (!matches(pin, item)) return changedState;
+  if (actor.source === "agent" && (!item.github || !item.branch || zip !== null)) return conflict;
   const result = await candidateFor(item, zip, null, pin);
   if (!result.ok) return result;
   const { organizationId: orgId, userId, source } = actor;

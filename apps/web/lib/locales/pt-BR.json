@@ -1737,6 +1737,7 @@
   "pluginThirdParty": "Terceiros",
   "pluginRemove": "Desinstalar",
   "pluginSource": "Origem",
+  "pluginOtherFilesChanged": "Outros arquivos desta habilidade também mudaram.",
   "pluginApplyUpdate": "Aprovar e atualizar",
   "pluginUpdateLater": "Agora não",
   "pluginUpdated": "{name} foi atualizado",

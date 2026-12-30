@@ -842,7 +842,8 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   const input = { action: "check_plugin_update", plugin: "inventory", language: "en" };
   const update = { ...input, action: "update_plugin" };
   const choice = { ...input, branch: "team/stable" };
-  const sha = "a".repeat(40), tip = "b".repeat(40);
+  const sha = "a".repeat(40);
+  let tip = "b".repeat(40);
   const source = { github: "https://github.com/sample/catalog/tree/" + sha, commit: sha };
   const entries = [
     { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: input.plugin, version: "1." + "a".repeat(400) }) },
@@ -941,7 +942,7 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   const switched = card();
   await switched.approve();
   assert.ok((await changePlugin(objects, f.orgId, installed.id, false)).ok);
-  await assert.rejects(switched.execute(), /fresh approval/);
+  await assert.rejects(switched.execute(), /state changed after.*request the update again.*fresh approval/);
   const replaced = card();
   await replaced.approve();
   await replace({ ...source, branch: "team/stable" });
@@ -976,6 +977,16 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   await assert.rejects(winner.execute(), /fresh approval/);
   await assert.rejects(losing.execute(), /fresh approval/);
   assert.match(await card().denial(), /no file changes/);
+  tip = "c".repeat(40);
+  entries.pop(); // Only the service declaration disappeared.
+  for (const [language, label] of [["en", "Removed services"], ["zh", "移除的服务"],
+    ["pt-BR", "Serviços removidos"], ["de", "Entfernte Dienste"]]) {
+    const removal = card(language);
+    assert.equal(await removal.request(), "user-approval");
+    assert.ok(removal.prompt().includes(label + " · ordering.example.org"), removal.prompt());
+    assert.doesNotMatch(removal.prompt(), /hidden-config|Sign in|单独登录|faça login|separat bei/);
+    await removal.answer("deny");
+  }
 });
 
 test("team skills use the team's package and refuse stale or unauthorized changes", async t => {

@@ -22,11 +22,11 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 ## How to use it
 
 1. Open **Goals** and choose **New goal**, or ask in the main web chat. Say “Book ten customer interviews by June 30, up to 3,000 credits.”
-2. Review the result, steps, accounts and credit limit. On the web, edit the limit and choose **Approve and start**. In Slack or Teams, state the limit before approval. Everyone in a Teams room sees the card. Only you can approve and start. Request other changes by message. On the goal page, work starts immediately. Here and in Slack, Waka checks again about an hour after approval, unless it sets another time. From main chat or Teams, Waka starts in the new goal chat. The open page updates steps, credits and messages.
+2. Review the result, steps, accounts and credit limit. On the web, edit the limit and choose **Approve and start**. In Slack or Teams, state the limit before approval. Everyone in a Teams room sees the card. Only you can approve and start. Request other changes by message. On the goal page, work starts immediately. Here and in Slack, Waka checks again about an hour after approval, unless it sets another time. From main chat or Teams, Waka starts in the new goal chat. The page updates steps, credits and messages.
 3. **New goal** opens the goal page. Otherwise follow Waka’s link. Waiting goals come first and count toward the menu badge. Slack links open the thread.
 4. Ask “Which steps are done?” or “Check again Monday.” Answer and approve in chat, even days later. Teams also sends a private card. Rooms see only that you’re needed. Ask Teams for progress (in rooms, only for goals you started there). On the web, other words under a waiting card decline it and give the reason.
 5. Change the limit, pause, resume or stop on the goal page. Pending web questions wait through a pause unless you write. Waka posts the full result once in chat. Web and Teams goals can email you when waiting, paused or done. Teams sends a private pause notice too. Recent visitors skip alerts and cards. Teams posts results where you started, privately if a guest joined.
-6. Choose **Hand over** to offer a web or Teams goal to a participant by email for 14 days. Work continues and you can withdraw the offer. Acceptance ends your goal and starts theirs privately with the plan, progress and remaining credits.
+6. Choose **Hand over** to offer a web or Teams goal to a participant by email for 14 days. Work continues; you can withdraw the offer. Acceptance ends your goal and starts theirs privately with the plan, progress and remaining credits.
 
 ## Limits and boundaries
 
@@ -40,9 +40,9 @@ The web needs no chat app. Teams requires a web login. Use a private chat or a r
 - Only the creator can approve, pause, resume, hand over or stop. In Slack channels, Waka can use permitted team accounts and personal ones the creator approved. A Slack thread can have one unfinished goal, even paused.
 - Checks can send internally and delete recoverable items under your plan or later instructions. Waka [asks](approval-modes.md) before sending outside or to 10 or more people, spending, refunding, publishing, sharing or deleting for good, and when unsure. Tool settings still apply.
 - If the creator leaves or loses channel access, Waka pauses. Others in the channel can ask for the goal again in a new thread. Slack goals have no handover.
-- A goal you have not approved stays in your browser. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** can be undone. Web goals keep the last 500 messages. Once a goal ends, they expire after 90 days without a new one.
+- A goal you have not approved stays in your browser. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** can be undone. Web goals keep the last 500 messages. They expire 90 days after a goal ends without a new one.
 - Reminders and automations from a web goal report in your main web chat. Once others can read it, ask there for these, websites with sign-in, web browsing and new accounts.
-- The limit covers initial work, checks, tools and late charges. Initial work and steps underway can exceed it; Waka then pauses until you raise it. Your messages are billed separately. Without team credits, Waka pauses and tells you once. Resume after a top-up. With billing off, there’s no limit. A check often uses 300+ credits.
+- The limit covers initial work, checks, tools and late charges. Initial work and steps underway can exceed it; Waka then pauses until you raise it. Your messages are billed separately. Without team credits, Waka pauses and tells you once. Resume after a top-up. Without billing, there’s no limit. A check often uses 300+ credits.
 
 ## Common misconceptions
 

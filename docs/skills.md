@@ -199,6 +199,8 @@ When the team's `plugin-preview` flag is on, **Integrations → Add Custom** let
 
 A single package needs explicit confirmation. A collection starts with nothing selected. More pages use the same revision. Each selected directory is installed separately, in preview order. If one fails, earlier successes remain installed and the remaining selection can be retried. Uninstall requires confirmation, removes the entire package and leaves scheduled tasks in place.
 
+On the plugin detail page an admin can turn the whole plugin off or on after confirming the effect on the team. The [chat action](agent.md#settings-from-chat) uses the same service. Disabling leaves the package installed but stops new loads of its skills on the next turn. It does not remove previous replies or stop scheduled tasks. Turning it on never connects accounts. An interrupted uninstall must finish before the plugin can be installed again.
+
 Team members can open `/connector?plugin=<id>` to inspect a package. The gated `GET /api/orgs/{orgId}/plugins/catalog` returns display metadata, skill summaries and service names and domains. Only admins see the GitHub revision and packages pending removal. Neither view includes archive contents, server configuration or fingerprints. The full package index and all writes still require an admin. With the flag off the UI has no plugin entry and the catalog endpoint returns 404 to team members.
 
 ### Using plugin skills

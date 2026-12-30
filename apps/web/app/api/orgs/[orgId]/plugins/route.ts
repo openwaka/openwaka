@@ -4,6 +4,7 @@ import { captureProductEvent } from "@/lib/analytics/product-server";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { json } from "@/lib/api/org-context";
 import { selectPlugin } from "@/lib/api/plugin-preview";
+import { setPluginEnabled } from "@/lib/api/plugin-settings";
 import { pluginAdmin, pluginSource, type PluginParams } from "@/lib/api/plugin-source";
 import { changePlugin, installedPlugins, installPlugin, pluginSkillName } from "@/lib/api/plugin-store";
 import { recentlyReadSkills } from "@/lib/api/skills-api";
@@ -47,10 +48,11 @@ async function change(request: Request, params: PluginParams, remove: boolean) {
   const body = schema.safeParse(await request.json().catch(() => null)).data;
   if (!body) return json({ error: "invalid_input" }, 400);
   const enabled = "enabled" in body && typeof body.enabled === "boolean" ? body.enabled : null;
-  const result = await changePlugin(workspaceBlobStore().objects(), actor.organizationId, body.id, enabled);
+  const result = enabled === null
+    ? await changePlugin(workspaceBlobStore().objects(), actor.organizationId, body.id, null)
+    : await setPluginEnabled(actor, body.id, enabled);
   if (!result.ok) return json({ error: result.error }, result.status);
-  if (result.changed) captureProductEvent("waka_plugin_changed", { orgId: actor.organizationId, userId: actor.userId },
-    { action: remove ? "uninstall" : enabled ? "enable" : "disable" });
+  if (remove && result.changed) captureProductEvent("waka_plugin_changed", { orgId: actor.organizationId, userId: actor.userId }, { action: "uninstall" });
   return json({ plugin: result.plugin });
 }
 

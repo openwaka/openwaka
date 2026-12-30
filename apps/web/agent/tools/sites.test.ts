@@ -427,6 +427,7 @@ test("the packaged notification and liveData helper sign requests and handle pre
   t.mock.property(process, "env", env);
   let body: unknown;
   let liveFetchCount = 0;
+  let fetchBehavior: "ok" | "stopped" | "error" | "throw" = "ok";
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/webhook")) {
       body = await authenticatedPayload(new Request(url, init), "hmac_sha256", secret);
@@ -437,7 +438,18 @@ test("the packaged notification and liveData helper sign requests and handle pre
     const headers = new Headers(init.headers);
     assert.equal(headers.get("x-waka-signature"), signSiteDataBody("data-secret", headers.get("x-waka-timestamp")!, raw));
     assert.deepEqual(JSON.parse(raw), { role: "client", account: "North", names: ["orders"] });
-    return Response.json({ sources: { orders: { rows: [{ id: 1 }], updatedAt: "2026-12-28T00:00:00.000Z", stale: false, stopped: false } } });
+    if (fetchBehavior === "throw") throw new Error("network down");
+    if (fetchBehavior === "error") return new Response("unavailable", { status: 503 });
+    if (fetchBehavior === "stopped") {
+      return Response.json({
+        sources: { orders: { rows: [], updatedAt: null, stale: true, stopped: true } },
+        nextRefreshAt: "2026-12-28T00:05:00.000Z",
+      });
+    }
+    return Response.json({
+      sources: { orders: { rows: [{ id: 1 }], updatedAt: "2026-12-28T00:00:00.000Z", stale: false, stopped: false } },
+      nextRefreshAt: "2026-12-28T00:05:00.000Z",
+    });
   });
   assert.equal(await notifyWaka(event), true);
   assert.equal(body, JSON.stringify(event));
@@ -446,16 +458,37 @@ test("the packaged notification and liveData helper sign requests and handle pre
   env.WAKA_SITE_PREVIEW = "1";
   env.WAKA_DATA_URL = "https://example.test/api/sites/1/data";
   env.WAKA_DATA_SECRET = "data-secret";
-  assert.deepEqual(await liveData("orders"), { rows: [], updatedAt: null, stale: false, stopped: false, preview: true });
+  assert.deepEqual(await liveData("orders"), { rows: [], updatedAt: null, stale: false, stopped: false, preview: true, nextRefreshAt: null });
   assert.equal(liveFetchCount, 0);
 
-  // Live mode sends a signed request and returns preview: false.
+  // Live mode sends a signed request and returns nextRefreshAt with preview: false.
   delete env.WAKA_SITE_PREVIEW;
-  assert.deepEqual(await liveData("orders"), { rows: [{ id: 1 }], updatedAt: "2026-12-28T00:00:00.000Z", stale: false, stopped: false, preview: false });
+  assert.deepEqual(await liveData("orders"), {
+    rows: [{ id: 1 }], updatedAt: "2026-12-28T00:00:00.000Z", stale: false, stopped: false, preview: false, nextRefreshAt: "2026-12-28T00:05:00.000Z",
+  });
   assert.equal(liveFetchCount, 1);
+
+  // Stopped sources clear nextRefreshAt so auto-refresh stops.
+  fetchBehavior = "stopped";
+  assert.deepEqual(await liveData("orders"), {
+    rows: [], updatedAt: null, stale: true, stopped: true, preview: false, nextRefreshAt: null,
+  });
+
+  // Transient server/network errors keep stale: true without throwing and schedule a retry timestamp.
+  fetchBehavior = "error";
+  const errResult = await liveData("orders");
+  assert.equal(errResult.stale, true);
+  assert.equal(errResult.stopped, false);
+  assert.ok(typeof errResult.nextRefreshAt === "string" && Number.isFinite(Date.parse(errResult.nextRefreshAt)));
+
+  fetchBehavior = "throw";
+  const throwResult = await liveData("orders");
+  assert.equal(throwResult.stale, true);
+  assert.equal(throwResult.stopped, false);
+  assert.ok(typeof throwResult.nextRefreshAt === "string" && Number.isFinite(Date.parse(throwResult.nextRefreshAt)));
 });
 
-test("packaged Site starter typechecks a page using the member-scoped query and liveData", { timeout: 110_000 }, async t => {
+test("packaged Site starter typechecks a page using the member-scoped query, liveData, and LiveDataRefresh", { timeout: 110_000 }, async t => {
   const cwd = await mkdtemp(join(tmpdir(), "site-starter-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   for (const [path, bytes] of Object.entries(siteSkill.files)) {
@@ -466,11 +499,17 @@ test("packaged Site starter typechecks a page using the member-scoped query and 
   await writeFile(join(cwd, "app/page.tsx"), `import { requireMember } from "@/lib/member";
 import { query } from "@/lib/db";
 import { liveData } from "@/lib/waka";
+import { LiveDataRefresh } from "@/components/live-data-refresh";
 export default async function Page() {
   await requireMember();
   const rows = await query\`SELECT 1\`;
   const live = await liveData<{ id: number }>("orders");
-  return <p>{rows.length}:{live.rows.length}:{String(live.preview)}:{String(live.stopped)}:{String(live.stale)}</p>;
+  return (
+    <>
+      <LiveDataRefresh nextRefreshAt={live.nextRefreshAt} />
+      <p>{rows.length}:{live.rows.length}:{String(live.preview)}:{String(live.stopped)}:{String(live.stale)}</p>
+    </>
+  );
 }`);
   const run = (args: string[]) => promisify(execFile)("pnpm", args, { cwd, timeout: 80000 });
   await run(["install", "--ignore-scripts", "--frozen-lockfile"]);

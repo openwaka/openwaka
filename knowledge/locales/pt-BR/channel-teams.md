@@ -23,6 +23,8 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 
 ## Como usar
 
+Envie uma [mensagem de voz](files-and-code.md) no privado ou mencione @Waka com o áudio em um grupo ou canal interno verificado.
+
 - Em **Apps de mensagens**, escolha **Abrir conversa**. Adicione a Waka à sua conversa privada para receber uma única mensagem de boas-vindas com três ideias para experimentar. Você também pode recebê-la quando um administrador instala a Waka para você. Pessoas sem acesso não recebem a mensagem.
 - Se sua organização ainda não estiver conectada, a Waka avisa após a instalação e a cada mensagem, com um link de configuração para um administrador.
 - Chats privados e conversas internas verificadas podem usar arquivos da equipe, [Docs](online-docs.md), [habilidades](skills.md), [servidores MCP personalizados](custom-mcp-servers.md) e consultar o [saldo de créditos](credits-and-billing.md). Seus arquivos privados só abrem no chat privado. Links de Docs da equipe exigem login na Waka pela web. Sem esse acesso, peça um PDF no chat privado.

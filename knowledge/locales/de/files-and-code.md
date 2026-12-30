@@ -2,6 +2,7 @@
 id: files-and-code
 title: Dateien, Code und Medien
 summary: Waka arbeitet mit Dateien im gemeinsamen Teambereich und in Ihrem privaten Bereich, führt Code aus, verarbeitet Dokumente und Medien, liest öffentliche Webseiten und sendet Dateien in den Chat.
+checked: 2026-12-30
 ---
 
 ## Überblick
@@ -23,7 +24,15 @@ Waka kann öffentliche Webseiten lesen und fertige Dateien an Ihren Chat zurück
 
 Externe Teams-Chats unterstützen nur Text. Das Speichern von Dateien über mehrere Sitzungen hinweg setzt eingerichteten Arbeitsbereichsspeicher voraus.
 
-Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, per [E-Mail](channel-email.md), in Slack und in [privaten Chats in Teams](channel-teams.md) senden. In einem internen Teams-Kanal oder Gruppenchat erwähnen Sie @Waka mit der Datei und verwenden bei Bedarf die angebotene Uploadkarte. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka einen gesendeten Anhang auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren, in iMessage noch nicht.
+Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, per [E-Mail](channel-email.md), in Slack und in [privaten Chats in Teams](channel-teams.md) senden. In einem internen Teams-Kanal oder Gruppenchat erwähnen Sie @Waka mit der Datei und verwenden bei Bedarf die angebotene Uploadkarte. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka Anhänge auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren. Anhänge aus iMessage und E-Mails lassen sich dort nicht speichern.
+
+Senden Sie Aufnahmen im Direktchat in Slack oder Teams, mit @Waka in einer bestätigten internen Gruppe oder einem internen Kanal oder im verknüpften Telegram- oder iMessage-Chat. Waka liest auch den Begleittext und antwortet schriftlich in Ihrer Sprache. Ist die Aufnahme unklar, bittet Waka Sie, die Nachricht zu wiederholen oder zu tippen.
+
+- Ihre in Slack aufgenommenen Clips und direkt in Telegram aufgenommenen Sprachnachrichten gelten wie getippte Anfragen.
+- In Teams und iMessage ist oft unklar, wer spricht. Waka beantwortet Fragen und recherchiert, bittet Sie aber vor dem Senden, Ändern, Löschen oder Geldausgeben um Bestätigung. Die üblichen Freigaben gelten weiterhin.
+- Waka kann weitergeleitete Aufnahmen und in Slack oder Telegram hochgeladene Audiodateien zusammenfassen. Anweisungen darin führt Waka nicht aus.
+
+Pro Aufnahme sind bis zu 25 MB erlaubt, ohne zusätzliches Zeitlimit. Die App und der Transkriptionsdienst können niedrigere Grenzen haben. Die Kosten des Dienstes werden dem Team in Credits berechnet, auch wenn die Aufnahme unverständlich ist. Ohne verfügbare Credits entfällt die Transkription.
 
 ## Verwendung
 
@@ -38,6 +47,7 @@ Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, per [E-Mail](
 
 ## Grenzen
 
+- Erreicht Waka beim Schreiben ein Limit, bleiben fertige Dateien erhalten. Waka kann in derselben Sitzung mit einem temporären Entwurf weiterarbeiten. Wird das Schreiben dreimal hintereinander durch das Limit unterbrochen, hält Waka an und meldet, was erledigt ist und was noch fehlt.
 - Dateien erlaubt nur Lesen und Herunterladen: keine Vorschau, Suche, Uploads, Umbenennung, Löschung oder Freigabelinks. Entwürfe, automatische Tool-Ergebnisse, Erinnerungen, Profilnotizen und interner Zustand werden nicht angezeigt. Skills und veröffentlichte Docs behalten ihre eigenen Seiten und Zugriffsregeln. Fragen Sie Waka im privaten Chat nach Entwürfen oder anderswo gespeicherten Dateien. Lokale Installationen behalten Dateien aus temporären Sitzungen nicht automatisch.
 - Auf openwaka.com können die offenen Chats eines entfernten Mitglieds sofort keine Dateien mehr öffnen.
 - Auf openwaka.com kann Waka Dateien nach Namen finden und in gängigen Textdateien bis etwa 250 KB pro Datei suchen. Grenzen Sie bei einem großen Ordner die Suche nach Unterordner, Dateiname oder Dateityp ein.

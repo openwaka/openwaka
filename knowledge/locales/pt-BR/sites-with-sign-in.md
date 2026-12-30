@@ -8,7 +8,7 @@ summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e re
 
 Peça no chat um portal de clientes, um formulário interno ou uma lista de pedidos para fornecedores. A Waka publica o site e envia o link. Os dados ficam guardados mesmo quando o site muda.
 
-O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web.
+O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web. A tela de login usa o idioma do site. Se ele for desconhecido ou não tiver suporte, ela usa o idioma do navegador.
 
 Para mostrar números de uma conta conectada sem que ninguém registre nada, peça um [site com dados ao vivo](sites.md).
 

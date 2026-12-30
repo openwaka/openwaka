@@ -13,11 +13,11 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Waka can build a client portal, an office request form or an order list for suppliers. Ask in chat and Waka replies with a link. Entries stay when you change the site.
+Waka can build a site with sign-in and data entry, such as a client portal, office request form or supplier order list. Waka builds and publishes the site and replies with a link. What people enter is stored, and it stays when you change the site later.
 
-The site is on the Docs page, marked **Site**, and runs at its own web address.
+Find the **Site** on the Docs page. It has its own address. Sign-in uses the site’s language if known and supported, then the browser’s, then English.
 
-To show figures from a connected account without letting people enter anything, ask for a [site with live data](sites.md).
+For a read-only view of a connected account, ask for a [site with live data](sites.md).
 
 ## Availability and prerequisites
 

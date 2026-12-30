@@ -8,7 +8,7 @@ summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail an
 
 Bitten Sie Waka im Chat um ein Kundenportal, ein Antragsformular oder eine Bestellliste für Lieferanten. Waka veröffentlicht die Website und schickt den Link. Eingaben bleiben bei Änderungen erhalten.
 
-Unter Docs trägt sie die Kennzeichnung **Website** und hat eine eigene Adresse.
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse. Die Anmeldung erscheint in der Sprache der Website. Ist diese unbekannt oder wird sie nicht unterstützt, gilt die Browsersprache.
 
 Für reine Anzeigen aus verbundenen Konten wählen Sie eine [Website mit Live-Daten](sites.md).
 

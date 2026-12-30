@@ -228,13 +228,13 @@ export function createJobs() {
 
 export type Jobs = ReturnType<typeof createJobs>;
 
-/** Why the server did not take a change to a task, and what the member can do. */
-export async function refusalText(response: Response | null) {
+/** Why the server did not take what the member did to a task, and what they can do. `otherwise` is for when it does not say. */
+export async function refusalText(response: Response | null, otherwise: "common.save_failed" | "tasks.create_failed" | "tasks.delete_failed" = "common.save_failed") {
   const { error = "" } = await response?.json().catch(() => null) as { error?: string } | null ?? {};
   if (error.startsWith("slack_channel_")) return t("where.refused");
   if (error === "slack_member_unavailable") return t("where.no_member");
   if (error === "slack_missing_scope") return t("where.no_scope");
-  return t(error === "slack_unavailable" ? "where.no_answer" : "common.save_failed");
+  return t(error === "slack_unavailable" ? "where.no_answer" : otherwise);
 }
 
 /** How to write the time of the day: in the member's language, and with the hours their device counts. */

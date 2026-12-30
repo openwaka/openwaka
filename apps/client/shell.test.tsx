@@ -112,7 +112,7 @@ test("says under a report when the next one comes, and changes that from there",
   // The card of the report says it, so nothing under the conversation does.
   expect(app.count("id:schedule")).toBe(0);
   await app.press("role:button[Change When it runs]");
-  await app.waitFor("role:dialog >> text:Save, 8:30 AM");
+  await app.waitFor("role:dialog >> text:Every day at 8:30 AM");
 });
 
 test("leads from the ideas for a new chat to all skills", async () => {

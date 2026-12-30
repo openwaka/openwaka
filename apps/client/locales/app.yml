@@ -1267,10 +1267,10 @@ when.save:
   de: "Speichern, %{time}"
 
 when.off:
-  en: "Turn off"
-  zh: "关掉"
-  pt-BR: "Desativar"
-  de: "Ausschalten"
+  en: "Pause"
+  zh: "暂停"
+  pt-BR: "Pausar"
+  de: "Pausieren"
 
 where.title:
   en: "Where should it go?"
@@ -1355,6 +1355,12 @@ update.pick:
   zh: "每天早上想看什么？"
   pt-BR: "Escolha um resumo da manhã"
   de: "Wählen Sie ein Morgen-Update"
+
+update.templates:
+  en: "Templates"
+  zh: "模板"
+  pt-BR: "Modelos"
+  de: "Vorlagen"
 
 update.skip:
   en: "Skip for now"
@@ -4170,6 +4176,12 @@ tasks.delete_body:
   pt-BR: "Ela não será mais executada, e isso não pode ser desfeito. As execuções anteriores ficam no console web."
   de: "Sie läuft nicht mehr, und das lässt sich nicht rückgängig machen. Ihre bisherigen Läufe bleiben in der Webkonsole."
 
+tasks.delete_failed:
+  en: "Couldn't delete the task. Try again."
+  zh: "没能删除任务，再试一次。"
+  pt-BR: "Não foi possível excluir a tarefa. Tente de novo."
+  de: "Die Aufgabe wurde nicht gelöscht. Versuchen Sie es erneut."
+
 tasks.empty:
   en: "No scheduled tasks yet"
   zh: "还没有定时任务"
@@ -4217,6 +4229,12 @@ tasks.name_hint:
   zh: "例如：看竞品价格"
   pt-BR: "Ex.: Verificar preços da concorrência"
   de: "z. B. Wettbewerberpreise prüfen"
+
+tasks.name_max:
+  en: "%{count} characters at most"
+  zh: "最多 %{count} 个字"
+  pt-BR: "No máximo %{count} caracteres"
+  de: "Höchstens %{count} Zeichen"
 
 tasks.ask:
   en: "What should Waka do?"
@@ -4271,6 +4289,12 @@ tasks.create:
   zh: "创建任务"
   pt-BR: "Criar tarefa"
   de: "Aufgabe erstellen"
+
+tasks.create_failed:
+  en: "Couldn't create the task. Try again."
+  zh: "没能创建任务，再试一次。"
+  pt-BR: "Não foi possível criar a tarefa. Tente de novo."
+  de: "Die Aufgabe wurde nicht erstellt. Versuchen Sie es erneut."
 
 tasks.week_before:
   en: "Previous week"

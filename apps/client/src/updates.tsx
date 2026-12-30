@@ -1,4 +1,4 @@
-import { batch, cleanup, computed, effect, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
+import { batch, cleanup, computed, effect, signal, Text, untracked, View, windowSize } from "nsh";
 import { TextView } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -12,7 +12,7 @@ import { newJob, refusalText, scheduleText, type Jobs, type OpenJob } from "./jo
 import { asSchedule, asWhen, EVERY_DAY, WhenPanel, type When } from "./schedule";
 import { Logo, ServiceTile } from "./services";
 import { api, me, openLink, teamPath } from "./session";
-import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, DialogScroll, divided, Icon, Mark, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
 import { Headline, Parts, partsOf } from "./update";
 
 /**
@@ -24,6 +24,9 @@ export type FirstUpdate = { kind: MorningUpdate; job: OpenJob; service: string |
 const locale = () => t("common.language") as Locale;
 /** What Waka does for one update. This app draws a `report` (`update.tsx`), and a chat app gets a `message`. */
 const request = ({ id }: MorningUpdate, service: string | null, form: "report" | "message") => updateRequest(id, service ?? "", form, locale());
+
+/** When an update comes, until the member chooses. */
+const usual = ({ weekday }: MorningUpdate): When => ({ time: MORNING, weekdays: weekday ? [weekday] : EVERY_DAY });
 
 /** The services an update can use here. */
 const choices = (kind: MorningUpdate, state: ConnectorsState) => kind.services.flatMap((id) => state.find(id) ?? []);
@@ -140,7 +143,7 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
     batch(() => { busy.set(kind.id); refused.set(null); });
     const why = await props.onAdd({
       title: t(`update.${kind.id}`), instruction: request(kind, service?.displayName ?? null, props.inSlack ? "message" : "report"),
-      schedule: asSchedule({ time: MORNING, weekdays: kind.weekday ? [kind.weekday] : EVERY_DAY }), platform: props.inSlack ? "slack" : "web",
+      schedule: asSchedule(usual(kind)), platform: props.inSlack ? "slack" : "web",
     });
     batch(() => { busy.set(null); refused.set(why); });
     Haptics.notification(why ? "error" : "success");
@@ -149,11 +152,11 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
   const kinds = () => ORDER.flatMap((id) => picker.kinds().find((kind) => kind.id === id) ?? []);
   const close = () => { picker.drop(); props.onClose(); };
   return (
-    <Panel open={props.open} title={t("update.pick")} note={t(props.inSlack ? "update.to_slack" : "update.to_app")} onClose={close}>
+    <Panel open={props.open} title={t("update.templates")} note={t(props.inSlack ? "update.to_slack" : "update.to_app")} onClose={close}>
       <View class={`pb-1 pt-4 ${dense() ? "px-5" : "px-6"}`}>
         <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
           <Card testID="kinds">
-            <Scroll style={{ maxHeight: Math.min(438, windowSize().height * 0.55) }}>
+            <DialogScroll tall={Math.min(438, windowSize().height * 0.55)}>
               <Each of={kinds()} key={(kind) => kind.id}>
                 {(kind, index) => {
                   const name = () => t(`update.${kind().id}`);
@@ -162,7 +165,7 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
                       <View class="w-7 items-center"><KindLogo kind={kind()} size={28} /></View>
                       <View class="shrink flex-1">
                         <Text class="text-sm font-medium leading-[21px] text-foreground">{name()}</Text>
-                        <Text class="text-[13px] leading-5 text-muted-foreground">{picker.names(kind())}</Text>
+                        <Text class="text-[13px] leading-5 text-muted-foreground">{`${picker.names(kind())} · ${scheduleText(asSchedule(usual(kind())))}`}</Text>
                       </View>
                       <If
                         when={props.added(kind().id)}
@@ -174,7 +177,7 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
                   );
                 }}
               </Each>
-            </Scroll>
+            </DialogScroll>
           </Card>
         </If>
         <Trouble class="pt-3" text={refused()} />
@@ -196,7 +199,7 @@ export function UpdatePage(props: {
   const { jobs, update } = props;
   const { kind, job, service } = update;
   const chat = createChat(job, props.kept, () => void jobs.load());
-  const chosen = signal<When>({ time: MORNING, weekdays: kind.weekday ? [kind.weekday] : EVERY_DAY });
+  const chosen = signal<When>(usual(kind));
   const changing = signal(false);
   const busy = signal(false);
   /** Slack has confirmed the report. */
@@ -230,7 +233,7 @@ export function UpdatePage(props: {
     const response = await teamPath("reminders").then((path) => api(path, { method: "POST", body })).catch(() => null);
     const made = response?.ok ? await response.json().catch(() => null) as NewTask | null : null;
     sent.set(Boolean(made?.firstResultSent));
-    const why = made ? null : await refusalText(response);
+    const why = made ? null : await refusalText(response, "tasks.create_failed");
     // A dropped connection says nothing about the automation. The job does.
     await jobs.load();
     const done = Boolean(made || live());

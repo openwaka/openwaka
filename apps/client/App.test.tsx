@@ -940,7 +940,7 @@ test("sends a new member's first report to their own Slack chat, and the next on
   await app.waitFor("text:Every Mon, Tue at 08:30");
   await timeClosed(app);
   await app.press("role:button[Change time]");
-  await app.press("role:button[Turn off]");
+  await app.press("role:button[Pause]");
   await app.waitFor("text:Paused");
   expect(server.asked.slice(1)).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2] }, status: "active" }, { status: "paused" }]);
 

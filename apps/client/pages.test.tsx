@@ -70,6 +70,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
       },
       [`DELETE ${ORG}/reminders/*`]: ({ url }: Request) => {
         calls.push({ call: `DELETE ${url.split("/").at(-1)}` });
+        if (server.refuses) return { status: 500, body: { error: server.refuses } };
         server.items = server.items.filter((item) => item.id !== url.split("/").at(-1));
         return { body: { ok: true } };
       },
@@ -207,11 +208,11 @@ test("changes the days and time, turns a task off, and moves it to a channel", a
   await app.press("role:menuitem[Change days or time]");
   await app.press("role:button[Saturday]");
   await app.press("role:button[Sunday]");
-  await app.press("role:button[Save, 8:30 AM]");
+  await app.press("role:button[Save]");
   await app.waitFor("text:Every weekday at 8:30 AM");
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Change days or time]");
-  await app.press("role:button[Turn off]");
+  await app.press("role:dialog >> role:button[Pause]");
   await app.waitFor("role:radio[Paused 1]");
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Change where it goes]");
@@ -241,7 +242,7 @@ test("writes a new task", async () => {
   const server = team([]);
   const app = await show("tasks", server.network);
   await app.waitFor("text:No scheduled tasks yet");
-  await app.press("role:button[New task]");
+  await app.press("role:button[New task] >> nth=0");
   await app.waitFor("id:title");
   expect(app.enabled("role:button[Create task]")).toBe(false);
   await app.type("id:title", "Stock check");
@@ -254,6 +255,108 @@ test("writes a new task", async () => {
   expect(server.calls).toEqual([{ call: "POST reminders", body: {
     title: "Stock check", instruction: "Tell me which products run out this week.", schedule: { kind: "weekly", time: "08:30", weekdays: [1] }, platform: "slack",
   } }]);
+});
+
+test("keeps a dialog open with what was chosen when the server refuses, and says there why", async () => {
+  const server = team(DAYS.slice(0, 1));
+  const app = await show("tasks", server.network);
+  server.refuses = "unknown";
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Change days or time]");
+  // It names the task, and says the days and the time as they are chosen.
+  await app.waitFor("role:dialog[Store sales] >> text:Every day at 8:30 AM");
+  await app.press("role:button[Saturday]");
+  await app.press("role:button[Sunday]");
+  await app.press("role:button[Save]");
+  await app.waitFor("role:dialog >> text:Couldn't save the change");
+  expect(app.count("role:dialog >> text:Every weekday at 8:30 AM")).toBe(1);
+  await app.press("role:button[Cancel]");
+  await app.waitFor("role:dialog", { state: "gone" });
+  expect(app.count("text:Couldn't save the change")).toBe(0);
+
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Change where it goes]");
+  await app.waitFor("role:button[#sales 7 people]");
+  // Where it goes now has the check.
+  expect([app.accessibility("role:button[Only me In your Slack chat with Waka]")!.selected, app.accessibility("role:button[#sales 7 people]")!.selected]).toEqual([true, false]);
+  await app.press("role:button[#sales 7 people]");
+  await app.waitFor("role:dialog >> text:Couldn't save the change");
+  server.refuses = null;
+  await app.press("role:button[#sales 7 people]");
+  await app.waitFor("role:dialog", { state: "gone" });
+  expect(server.calls.map(({ call }) => call)).toEqual(["PATCH sales", "PATCH sales", "PATCH sales"]);
+});
+
+test("keeps what was written of a new task until Waka has it", async () => {
+  const server = team(DAYS.slice(0, 1));
+  const app = await show("tasks", server.network);
+  server.refuses = "unknown";
+  await app.press("role:button[New task]");
+  await app.waitFor("id:title");
+  // The first field has the keyboard, so Return does not press the way out.
+  await app.keyboard.press("s");
+  await app.keyboard.press("enter");
+  expect(app.value("id:title")).toBe("s");
+  await app.clear("id:title");
+  await app.type("id:title", "Stock");
+  await app.type("id:instruction", "Count the shelves");
+  await app.press("role:button[Create task]");
+  await app.waitFor("text:Couldn't create the task. Try again.");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:title", { state: "gone" });
+  await app.press("role:button[New task]");
+  await app.waitFor("id:title");
+  expect([app.value("id:title"), app.value("id:instruction")]).toEqual(["Stock", "Count the shelves"]);
+  expect(app.count("text:Couldn't create the task. Try again.")).toBe(0);
+  server.refuses = null;
+  await app.press("role:button[Create task]");
+  await app.waitFor("id:title", { state: "gone" });
+  await app.press("role:button[New task]");
+  await app.waitFor("id:title");
+  expect([app.value("id:title"), app.value("id:instruction")]).toEqual(["", ""]);
+  await app.type("id:title", "x".repeat(70));
+  await app.waitFor("text:60 characters at most");
+  expect(app.value("id:title")).toHaveLength(60);
+});
+
+test("takes no second press on a task that is being changed, and says that one was not deleted", async () => {
+  const server = team(DAYS.slice(0, 1));
+  const change = server.network[`PATCH ${ORG}/reminders/*`] as (request: Request) => object;
+  const app = await show("tasks", { ...server.network, [`PATCH ${ORG}/reminders/*`]: (request: Request) => ({ ...change(request), delay: 1000 }) });
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Pause]");
+  await app.wait(300);
+  expect([app.enabled("role:button[Run now Store sales]"), app.enabled("role:button[More Store sales]")]).toEqual([false, false]);
+  await app.waitFor("role:radio[Paused 1]");
+  await app.waitUntil(() => app.enabled("role:button[More Store sales]"));
+  server.refuses = "unknown";
+  await app.press("role:button[More Store sales]");
+  await app.press("role:menuitem[Delete]");
+  await app.press("role:button[Delete]");
+  await app.waitFor("id:task >> text:Couldn't delete the task. Try again.");
+});
+
+test("goes through a row of the tasks with the Tab key, and opens its menu with Return", async () => {
+  const app = await show("tasks", team(DAYS.slice(0, 1)).network);
+  await app.waitFor("id:task-list");
+  await app.type("id:find", "s");
+  // The row, its Run now, and its menu.
+  for (let stop = 0; stop < 3; stop++) await app.keyboard.press("tab");
+  await app.keyboard.press("enter");
+  await app.waitFor("role:menuitem[Pause]");
+});
+
+test("keeps the name and the filters of a page over a list that scrolls, with a line only while it is under them", async () => {
+  const many = Array.from({ length: 30 }, (_, index) => task(`t${index}`, `Task ${index}`));
+  const app = await show("tasks", team(many).network);
+  await app.waitFor("id:task-list");
+  const top = app.layout("id:tasks >> id:find")!.y;
+  expect(app.count("id:page-line")).toBe(0);
+  await app.scroll("id:task-list", 600);
+  await app.waitFor("id:page-line");
+  expect(app.layout("id:tasks >> id:find")!.y).toBe(top);
+  await app.scroll("id:task-list", -600);
+  await app.waitFor("id:page-line", { state: "gone" });
 });
 
 test("adds a morning update at once, and after its service is connected", async () => {
@@ -272,8 +375,10 @@ test("adds a morning update at once, and after its service is connected", async 
   await app.press("role:button[Browse templates]");
   await app.waitFor("id:kinds");
   // The order of the design, without what this team cannot use.
-  expect(app.texts().slice(app.texts().indexOf("Pick a morning update")).filter((text) => ["Store sales", "Ad spend", "Competitor prices"].includes(text))).toEqual(["Store sales", "Ad spend", "Competitor prices"]);
+  expect(app.texts().slice(app.texts().indexOf("Templates")).filter((text) => ["Store sales", "Ad spend", "Competitor prices"].includes(text))).toEqual(["Store sales", "Ad spend", "Competitor prices"]);
   expect(app.count("text:Added")).toBe(1);
+  // Each says when it comes, before it is added.
+  expect(inside(app, "id:kinds")).toContain("No tool needed · Every Monday at 8:30 AM");
   await app.press("role:button[Add Competitor prices]");
   await app.waitUntil(() => app.count("text:Added") === 2);
   await app.press("role:button[Connect Ad spend]");

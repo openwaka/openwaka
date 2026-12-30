@@ -168,7 +168,7 @@ Return STRICT JSON only (no markdown fences, no commentary) matching:
 }
 
 Rules:
-1. Language: match the member's language.
+1. Write the suggestion, labels and messages in the language of the member's latest request. If it is ambiguous, use the recent conversation. Ignore the language of quoted content and examples.
 2. "suggestion" (null when allowSuggestion=false):
    - One short follow-up message from the member to Waka starting with "Waka, " (or "Waka，"), max 100 chars, one line, no links/quotes/commands.
    - Return null when Waka asked the member a question, lacks info/approval, would approve/send/pay/delete, or nothing clearly follows.
@@ -246,7 +246,29 @@ type ParseOptions = {
   minIntervalMinutes: number;
   now: Date;
   conversationHasChinese?: boolean;
+  latestRequest?: string;
 };
+
+const words = new Intl.Segmenter(undefined, { granularity: "word" });
+
+/** Leave mixed or ambiguous text to the model. Discard clear script switches in either output format. */
+function composerSuggestion(value: unknown, opts: ParseOptions) {
+  if (!opts.allowSuggestion || typeof value !== "string") return null;
+  const suggestion = validNextStep(value);
+  if (!suggestion || !opts.latestRequest) return suggestion;
+  const script = (text: string) => {
+    const letters = text.replace(/[^\p{L}]/gu, "");
+    if (/^\p{Script=Han}+$/u.test(letters)) return "han";
+    if (/^\p{Script=Latin}+$/u.test(letters)) return "latin";
+  };
+  // A short acknowledgment, name or redacted link is not enough evidence of a language change.
+  const latest = opts.latestRequest.replaceAll("[link]", "");
+  const tokens = [...words.segment(latest)].filter(part => part.isWordLike && /\p{L}/u.test(part.segment));
+  if (tokens.length < 3) return suggestion;
+  const request = script(latest);
+  const proposed = script(suggestion);
+  return request && proposed && request !== proposed ? null : suggestion;
+}
 
 /** Parse raw fast-model output (JSON or legacy plain-text line) into validated suggestion + action buttons. */
 export function parseNextStepOutput(rawText: string, opts: ParseOptions): { suggestion: string | null; actions: NextStepAction[] } {
@@ -265,11 +287,11 @@ export function parseNextStepOutput(rawText: string, opts: ParseOptions): { sugg
 
   // Legacy plain-text fallback (keeps existing unit tests and E2E mock gateway responses working).
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { suggestion: opts.allowSuggestion ? validNextStep(trimmed) : null, actions: [] };
+    return { suggestion: composerSuggestion(trimmed, opts), actions: [] };
   }
 
   const obj = parsed as { suggestion?: unknown; actions?: unknown };
-  const suggestion = opts.allowSuggestion && typeof obj.suggestion === "string" ? validNextStep(obj.suggestion) : null;
+  const suggestion = composerSuggestion(obj.suggestion, opts);
   if (!opts.allowActions || !Array.isArray(obj.actions)) return { suggestion, actions: [] };
 
   const defaultTz = resolveTimeZone(opts.userTimeZone, opts.teamTimeZone);
@@ -469,6 +491,7 @@ export async function writeNextStepResult(
     teamTimeZone,
     minIntervalMinutes: minIntervalMinutesForEnv(process.env),
     now,
+    latestRequest: turns.findLast(t => t.from === "member")?.text,
     conversationHasChinese: turns.some(t => t.from === "member" && /\p{Script=Han}/u.test(t.text)),
   });
 

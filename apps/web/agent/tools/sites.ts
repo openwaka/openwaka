@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
-import { db, docDataConfirmation, docDataFingerprint, docDataSources, DocError, DOC_SOURCE_MAX_BYTES, listDocAccessMembers, sha256Hex, SiteSqlError, sitePreviewUrl, siteUrl, type DocDataSource } from "@waka/db";
+import { db, docDataConfirmation, docDataFingerprint, docDataSources, DocError, DOC_SOURCE_MAX_BYTES, listDocAccessMembers, sha256Hex, SiteSqlError, sitePreviewUrl, siteUrl, type DocAsset, type DocDataSource } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -102,6 +102,19 @@ function formatDataLine(line: Line, channel: string) {
   return line.label ? `${line.label} · ${value}` : value;
 }
 
+const languageHint = 'Set app/language.json in the staged directory to the primary language of the Site content, e.g. {"language":"en"} for English. A blank or missing value means nobody has chosen a language yet, not that the Site should follow the browser. Use {"language":"auto"} only when the owner asks to follow the browser or the content has no main language.';
+
+function hasSiteLanguage(files: readonly DocAsset[]) {
+  const file = files.find(file => file.path === "app/language.json");
+  if (!file) return false;
+  try {
+    const language = JSON.parse(Buffer.from(file.bytes).toString())?.language;
+    return typeof language === "string" && language.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
 async function publication(raw: unknown, ctx: Context) {
   // Parsing puts the fields in one order, so the pin is the same for the card and the call.
   const input = publish.parse(raw);
@@ -139,6 +152,7 @@ async function publication(raw: unknown, ctx: Context) {
     await assertTeamSiteLimit(actor.organizationId);
   }
   const files = await readSource(input.path, ctx);
+  if (!hasSiteLanguage(files)) throw new SiteError(languageHint + " Then retry publish_site.");
   const { auth } = ctx.session;
   const currentSources: DocDataSource[] = currentVersionId ? await docDataSources(currentVersionId) : [];
   const resolvedData = input.data !== undefined
@@ -344,6 +358,7 @@ export const sitePreviewTool = defineTool({
         changes: plan.input.changes, title: plan.nextTitle, files: plan.files!,
       }).catch(safe);
       return { docId: plan.input.docId, previewUrl: sitePreviewUrl(plan.input.docId), baseVersion: preview.baseVersion,
+        ...(!hasSiteLanguage(plan.files!) && { warning: languageHint + " Recreate the preview with the corrected source before going live." }),
         readerUrl: docUrl(plan.input.docId, { primaryOrigin: authBaseURL(), visibility: "team" }) };
     }
     if (plan.input.action === "promote") {

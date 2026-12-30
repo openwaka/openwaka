@@ -12,7 +12,7 @@ Escolha como a Waka conversa, dê orientações permanentes e mantenha um kit de
 
 Qualquer membro pode consultar o estilo e as instruções em Equipe, nas configurações, ou perguntar em um chat interno. Só administradores podem alterar essas duas opções. O kit usa arquivos compartilhados da equipe. Escolha materiais que todos possam usar.
 
-No [piloto do Microsoft Teams](channel-teams.md), chats privados e conversas internas verificadas seguem as mesmas configurações dos outros chats internos.
+No [Microsoft Teams](channel-teams.md), chats privados e conversas internas verificadas seguem as mesmas configurações dos outros chats internos.
 
 ## Como usar
 

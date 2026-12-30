@@ -13,6 +13,8 @@ const repo = (path: string) => readFile(new URL("../../../../" + path, import.me
 
 test("sign-in follows the Site before the browser and falls back for older or unsupported Sites", () => {
   assert.equal(signInLanguage("en", "zh-CN"), "en");
+  assert.equal(signInLanguage("en", "de-DE"), "en");
+  assert.equal(signInLanguage("auto", "de-DE"), "de");
   assert.equal(signInLanguage("zh", "en-US"), "zh");
   assert.equal(signInLanguage("pt-BR", "de"), "pt");
   const legacy = JSON.parse(text(siteFiles([page]), "app/language.json"));
@@ -30,7 +32,8 @@ test("a Site keeps its own branding and language while every other starter file 
     assert.equal(bytes.toString("base64"), path === "app/brand.css" || path === "app/language.json" ? Buffer.from("changed").toString("base64") : content, path);
   }
   for (const path of ["app/layout.tsx", "app/globals.css", "app/sign-in/form.tsx", "components/ui/button.tsx", "components/fonts/inter.woff2",
-    "lib/auth.ts", "lib/db.ts", "lib/member.ts", "lib/waka.ts", "package.json", "pnpm-lock.yaml", "proxy.ts"]) assert.ok(files[path], path);
+    "app/api/files/route.ts", "components/file-upload.tsx", "lib/files.ts", "lib/file-wire.ts", "lib/file-limits.ts", "lib/site-file.ts",
+    "app/api/waka/open/route.ts", "lib/site-sso.ts", "lib/auth.ts", "lib/db.ts", "lib/member.ts", "lib/waka.ts", "package.json", "pnpm-lock.yaml", "proxy.ts"]) assert.ok(files[path], path);
 
   // A Site from before brand.css gets the default, which globals.css imports.
   assert.equal(text(siteFiles([page]), "app/brand.css"), Buffer.from(files["app/brand.css"]!, "base64").toString());

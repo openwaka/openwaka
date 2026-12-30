@@ -33,7 +33,7 @@ import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } f
 import { ChatQueue } from "@/components/chat-queue";
 import { CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
 import {
-  SEND_MODE_KEY, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
+  SEND_MODE_KEY, activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -106,6 +106,7 @@ export type ChatPlace = {
   conversation: string;
   loading: React.ReactNode;
   failed: (retry: () => void) => React.ReactNode;
+  historyInterval?: number;
   onHistory?: (history: { goalId?: string }) => void;
   onSend?: (kind: "message" | "answer") => void;
   /** The server refused a click or a message, or no longer has this conversation for the member. Reads again what the page shows about it. */
@@ -131,6 +132,7 @@ export type ChatParts = {
   aside: (index: number) => boolean;
   /** Waka works on something and has shown nothing yet. */
   waiting: boolean;
+  progress?: string;
   /** Waka went on without a stream to this page. */
   pending: boolean;
   /** The reply that is being written. */
@@ -330,7 +332,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       }
       if (last?.role === "assistant" && textOf(last)) {
         // A stream that was cut leaves its text open, even when the connection closed without an error.
-        const cut = last.parts.findLast(part => part.type === "text")?.state === "streaming";
+        // A task part closes the acknowledgment's text even while the tool is still running.
+        const cut = !!activeProgress(last) || last.parts.findLast(part => part.type === "text")?.state === "streaming";
         if (!cut && !isError && !isDisconnect) replied.current = user.id;
         if (cut) setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: true, started: "here" }]);
         else if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
@@ -454,7 +457,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(conversation, place?.historyInterval, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
@@ -501,6 +504,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     return () => window.clearTimeout(timer);
   }, [interrupted]);
   const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
+  const progress = streaming && last?.role === "assistant" ? activeProgress(last) : undefined;
   const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
     () => withSteers(messages, [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
@@ -1077,7 +1081,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
 
   const parts = {
-    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed, browser,
+    messages: visible, prompts: resolvedPrompts, waiting, progress, pending: !!pending, failed: sendFailed, browser,
     writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
   };
   if (place) {
@@ -1146,7 +1150,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
  * The conversation itself, drawn the same wherever one stands: Waka's words and cards, what people wrote and clicked, and what
  * Waka does right now.
  */
-export function ChatMessages({ surface, label, messages, prompts, waiting, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
+export function ChatMessages({ surface, label, messages, prompts, waiting, progress, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
   Partial<ChatParts> & Pick<ChatParts, "messages" | "prompts"> & {
     surface: "chat" | "goal";
     /** Names a conversation that takes the focus once what had it is gone. */
@@ -1200,13 +1204,13 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, pendi
           );
         })}
         {before?.(messages.length)}
-        {waiting ? (
-          <div role="status" className="flex items-center gap-3.5">
-            <AssistantAvatar />
+        {waiting || progress ? (
+          <div role="status" className={cn("flex items-center gap-3.5", !waiting && "-mt-4 pl-[42px]")}>
+            {waiting ? <AssistantAvatar /> : null}
             <span aria-hidden className="flex h-7 items-center gap-1">
               {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
             </span>
-            <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
+            <span className={pending || progress ? "truncate text-sm text-muted-foreground" : "sr-only"}>{progress ?? t(pending ? "chatStillWorking" : "chatWorking")}</span>
           </div>
         ) : null}
         {browser ? (
@@ -1404,11 +1408,12 @@ function AssistantText({
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
-function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
+function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_REFRESH_MS, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
   replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
   const wasStreaming = React.useRef(false);
+  const previousInterval = React.useRef(interval);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
@@ -1443,14 +1448,19 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || deferred.current || finishedFollowUp) void refresh();
+    // A background reply can arrive with the final status, after the last history read.
+    const ended = previousInterval.current > 0 && !interval;
+    previousInterval.current = interval;
+    if (ended || interrupted.length || deferred.current || finishedFollowUp) void refresh();
     deferred.current = streaming;
-    let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    const pending = interrupted.length || elsewhere;
+    const watch = (ms: number) => ms ? window.setInterval(() => void refresh(), ms) : undefined;
+    let timer = watch(pending ? PENDING_REFRESH_MS : interval);
     // A sign-in link the person ignores stays the last reply.
-    const slowDown = window.setTimeout(() => {
+    const slowDown = pending ? window.setTimeout(() => {
       window.clearInterval(timer);
-      timer = window.setInterval(() => void refresh(), HISTORY_REFRESH_MS);
-    }, MAX_REPLY_WAIT_MS);
+      timer = watch(interval);
+    }, MAX_REPLY_WAIT_MS) : undefined;
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
@@ -1462,7 +1472,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
+  }, [conversation, interval, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
 }
 
 function AssistantAvatar() {

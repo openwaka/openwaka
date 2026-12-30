@@ -10,7 +10,7 @@ A Waka guarda fatos curtos e duradouros para você não precisar repeti-los, e o
 
 - Equipe: fatos curtos que valem para a equipe toda, como responsáveis e datas.
 - Pessoal: suas preferências, compartilhadas entre os seus chats individuais com a Waka.
-- Canal: contexto de um canal ou chat em grupo no Slack ou no piloto do Teams.
+- Canal: contexto de um canal ou chat em grupo no Slack ou no Teams.
 - Tarefa: anotações que uma automação por horário guarda entre uma execução e outra, quando ela roda separadamente a cada vez.
 
 O [contexto pessoal](change-settings-in-chat.md) é separado da memória pessoal. Em canais internos da equipe, a Waka pode usar as notas do seu perfil para adaptar o estilo ao responder aos seus pedidos, sem revelar detalhes privados.
@@ -30,7 +30,7 @@ A memória exige armazenamento de arquivos configurado na instalação (em openw
 
 As automações leem a memória, mas nunca alteram a memória da equipe, pessoal ou de canal. As que usam um [script](event-triggers.md) não leem nenhuma. Uma automação que roda no chat lê o que aquele chat leria. Uma automação que roda separadamente lê a memória da equipe, não a de canal. Uma pessoal com resultado em um chat individual também lê a memória pessoal. Uma automação por horário que roda separadamente, pessoal ou da equipe, também pode ler e escrever a própria memória de tarefa. Entre os eventos, só agentes de webhook têm essa memória. Em um canal ou DM em grupo que pertence apenas ao seu workspace do Slack, uma automação que roda separadamente fica sem acesso à memória se a Waka encontrar um convidado ou não conseguir verificar os participantes. Automações criadas por alguém que até agora usa só o Slack não recebem nenhuma memória quando rodam, nem a da equipe, até que essa pessoa tenha uma conta verificada na equipe. A memória da tarefa guarda convenções duradouras, como a interpretação de unidades. Para leituras anteriores, uma automação por horário consulta o histórico acessível a ela.
 
-No [piloto do Teams](channel-teams.md), quem tem uma conta verificada correspondente pode usar a memória pessoal no chat privado. Quem usa apenas o Teams não tem memória pessoal. Canais e grupos internos podem ler a memória da equipe e manter a memória da própria conversa. Ela é compartilhada entre as discussões daquela conversa na organização Microsoft. Automações por horário no Teams não leem a memória da conversa.
+No [Teams](channel-teams.md), quem tem uma conta verificada correspondente pode usar a memória pessoal no chat privado. Quem usa apenas o Teams não tem memória pessoal. Canais e grupos internos podem ler a memória da equipe e manter a memória da própria conversa. Ela é compartilhada entre as discussões daquela conversa na organização Microsoft. Automações por horário no Teams não leem a memória da conversa.
 
 ## Como usar
 

@@ -23,7 +23,7 @@ Waka 可以读取公开网页，并把做好的文件发回你的聊天。
 
 外部 Teams 会话只支持文本。跨会话保留文件需要配置工作区存储。
 
-你可以在网页聊天、WhatsApp、Telegram、iMessage、[邮件](channel-email.md)、Slack 和 [Teams 试点私聊](channel-teams.md)中发送附件。在 Teams 内部频道或群聊中，随文件提及 @Waka，如果 Waka 提示需要副本，请使用上传卡片。在网页聊天里，点回形针按钮、把文件拖进输入框或直接粘贴即可附上图片或文件；Waka 会在你的私有文件里保留一份。在 WhatsApp 上，Waka 还能把你发来的附件保存到你的私有文件里，并把语音消息转成文字；在 iMessage 和邮件里暂时还不能。
+你可以在网页聊天、WhatsApp、Telegram、iMessage、[邮件](channel-email.md)、Slack 和 [Teams 私聊](channel-teams.md)中发送附件。在 Teams 内部频道或群聊中，随文件提及 @Waka，如果 Waka 提示需要副本，请使用上传卡片。在网页聊天里，点回形针按钮、把文件拖进输入框或直接粘贴即可附上图片或文件；Waka 会在你的私有文件里保留一份。在 WhatsApp 上，Waka 还能把你发来的附件保存到你的私有文件里，并把语音消息转成文字；在 iMessage 和邮件里暂时还不能。
 
 ## 使用方法
 

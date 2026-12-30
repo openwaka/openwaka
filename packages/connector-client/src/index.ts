@@ -1,6 +1,10 @@
 export {
+  asRecord,
+  asString,
+  linkDeadline,
   OomolConnectorError,
   publicErrorCode,
+  readBoundedText,
 } from "./http";
 export { OomolProjectClient, oomolProjectConfigFromEnv, organizationOAuthConfigSlug, findOrganizationOAuthConfig } from "./project";
 export type {

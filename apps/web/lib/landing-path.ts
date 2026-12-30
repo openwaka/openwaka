@@ -40,7 +40,7 @@ export const PRICING_PATH = "/pricing";
 export const EXPERTS_PATH = "/experts";
 /** The Slack install page: the homepage's Slack card and the footer link it. */
 export const SLACK_PATH = "/slack";
-/** The Microsoft Teams pilot's guide. Teams is opt-in, so no public page links it: pilot teams get its address. */
+/** The Microsoft Teams setup guide. */
 export const TEAMS_PATH = "/teams";
 /** The automation template library; each template's page is `/templates/<id>`. */
 export const TEMPLATES_PATH = "/templates";

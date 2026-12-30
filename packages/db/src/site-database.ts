@@ -143,6 +143,20 @@ export function siteDatabase(uri: string) {
         REVOKE ALL ON FUNCTION waka_private.lookup_member(text) FROM PUBLIC;
         GRANT USAGE ON SCHEMA waka_private TO ${login};
         GRANT EXECUTE ON FUNCTION waka_private.lookup_member(text) TO ${login};
+        CREATE TABLE IF NOT EXISTS waka_private.used_tickets (id uuid PRIMARY KEY, expires_at timestamptz NOT NULL);
+        CREATE INDEX IF NOT EXISTS used_tickets_expiry ON waka_private.used_tickets (expires_at);
+        CREATE OR REPLACE FUNCTION waka_private.consume_ticket(ticket_id uuid, expires_ms bigint, address text)
+        RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+        DECLARE expiry timestamptz := to_timestamp(expires_ms / 1000.0);
+        BEGIN
+          DELETE FROM waka_private.used_tickets WHERE expires_at <= clock_timestamp();
+          INSERT INTO waka_private.used_tickets (id, expires_at)
+            SELECT ticket_id, expiry WHERE expiry > clock_timestamp() AND expiry <= clock_timestamp() + interval '2 minutes'
+            ON CONFLICT DO NOTHING;
+          RETURN FOUND AND EXISTS (SELECT FROM waka_private.lookup_member(address) WHERE role = 'team');
+        END $$;
+        REVOKE ALL ON FUNCTION waka_private.consume_ticket(uuid, bigint, text) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION waka_private.consume_ticket(uuid, bigint, text) TO ${login};
         SET LOCAL ROLE ${owner}`);
       const tables = await client.query(`SELECT quote_ident(c.relname) AS name,
         EXISTS(SELECT FROM pg_attribute WHERE attrelid = c.oid AND attname = 'account' AND NOT attisdropped) AS scoped
@@ -176,6 +190,10 @@ export function siteDatabase(uri: string) {
           WHERE waka_private.members.role <> 'team'`, [role, JSON.stringify(people)]);
         if (result.rowCount !== people.length) throw new SiteSqlError("A team member cannot also be a client.");
       }
+      // Sign-up is off, so only an address that already has a sign-in account gets an email code.
+      if ((await client.query(`SELECT to_regclass('neon_auth."user"') AS found`)).rows[0].found)
+        await client.query(`INSERT INTO neon_auth."user" (name, email, "emailVerified", role)
+          SELECT name, email, false, 'user' FROM waka_private.members ON CONFLICT (email) DO NOTHING`);
       // Keep new invitations invisible to the previous deployment if the build fails.
       await deploy?.();
       await client.query("COMMIT");

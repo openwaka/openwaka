@@ -37,6 +37,8 @@ export type ConnectRequest = {
   chooseScope?: boolean;
   /** Asked for in a Slack channel, where everyone sees what Waka reads with the account. */
   inRoom?: boolean;
+  /** The account holds bank data, so the page says what Waka reads and where it goes. */
+  bank?: boolean;
   memberName: string;
   orgName: string;
   service: string;
@@ -449,6 +451,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
         </div>
 
         <div className={cn(SECTION, "space-y-6 border-t border-border pt-6 pb-7")}>
+          {request.bank && request.mode === "oauth" ? <p className="text-[14px] leading-relaxed text-muted-foreground">{t("connectBankNotice")}</p> : null}
           {request.notForAdmin ? (
             <Notice>{t("connectAskAdmin", { name: request.memberName, service })}</Notice>
           ) : request.signedInAsOther ? (

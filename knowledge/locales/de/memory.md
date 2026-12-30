@@ -10,7 +10,7 @@ Waka behält kurze, dauerhafte Fakten, damit Sie sie nicht wiederholen müssen, 
 
 - Team: kurze teamweite Fakten, etwa Zuständigkeiten und Termine.
 - Persönlich: Ihre eigenen Vorlieben, die in Ihren Eins-zu-eins-Chats mit Waka gelten.
-- Kanal: Kontext für einen Kanal oder Gruppenchat in Slack oder im Teams-Pilotprojekt.
+- Kanal: Kontext für einen Kanal oder Gruppenchat in Slack oder in Teams.
 - Aufgabe: Notizen, die eine Automatisierung nach Zeitplan zwischen ihren Läufen behält, wenn sie jedes Mal getrennt läuft.
 
 Der [persönliche Kontext](change-settings-in-chat.md) ist vom persönlichen Gedächtnis getrennt. In internen Teamkanälen kann Waka den Stil bei Ihren Anfragen an Ihre Profilnotizen anpassen, ohne private Details zu verraten.
@@ -30,7 +30,7 @@ Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf op
 
 Automatisierungen lesen das Gedächtnis, ändern aber nie das Team-, persönliche oder Kanal-Gedächtnis. Solche mit einem [Skript](event-triggers.md) lesen keines. Eine Automatisierung, die im Chat läuft, liest, was dieser Chat lesen würde. Eine Automatisierung, die getrennt läuft, liest das Team-Gedächtnis, nicht das Kanal-Gedächtnis. Eine persönliche, die an einen Eins-zu-eins-Chat zugestellt wird, liest auch das persönliche Gedächtnis. Eine geplante Automatisierung kann außerdem ihr eigenes Aufgaben-Gedächtnis lesen und schreiben. Bei Ereignissen gilt das nur für Webhook-Agenten. In einem Slack-Kanal oder einer Gruppen-Direktnachricht nur für den Workspace hat eine getrennte Automatisierung kein Gedächtnis, wenn Waka einen Gast findet oder die Teilnehmenden nicht verifizieren kann. Automatisierungen von Personen, die bisher nur Slack nutzen, erhalten beim Lauf kein Gedächtnis, auch nicht das Team-Gedächtnis, bis diese Person ein verifiziertes Konto im Team hat. Das Aufgabengedächtnis speichert dauerhafte Regeln, etwa zum Umgang mit Einheiten. Frühere Messwerte liest eine geplante Automatisierung aus dem ihr zugänglichen Verlauf.
 
-Im [Teams-Pilotprojekt](channel-teams.md) können Mitglieder mit zugeordnetem verifiziertem Konto im privaten Chat ihr persönliches Gedächtnis nutzen. Reine Teams-Mitglieder haben keines. Interne Kanäle und Gruppen können das Team-Gedächtnis lesen und Fakten für den eigenen Raum speichern. Alle Threads dieses Raums innerhalb derselben Microsoft-Organisation teilen sich dieses Gedächtnis. Automatisierungen in Teams lesen das Raumgedächtnis nicht.
+In [Teams](channel-teams.md) können Mitglieder mit zugeordnetem verifiziertem Konto im privaten Chat ihr persönliches Gedächtnis nutzen. Reine Teams-Mitglieder haben keines. Interne Kanäle und Gruppen können das Team-Gedächtnis lesen und Fakten für den eigenen Raum speichern. Alle Threads dieses Raums innerhalb derselben Microsoft-Organisation teilen sich dieses Gedächtnis. Automatisierungen in Teams lesen das Raumgedächtnis nicht.
 
 ## Verwendung
 

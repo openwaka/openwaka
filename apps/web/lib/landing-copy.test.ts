@@ -61,9 +61,13 @@ describe("public page messages", () => {
     }
   });
 
-  it("explains pilot setup and message access in every Teams translation", () => {
+  it("lists Teams on Free and agency pages and explains setup in every language", () => {
     for (const locale of LOCALES) {
-      const copy = MESSAGES[locale].Teams;
+      const { Teams: copy, Meta, Pricing, Product } = MESSAGES[locale];
+      assert.doesNotMatch(JSON.stringify([copy, Meta.teams]), /pilot|试点/i, locale);
+      assert.match(copy.steps[0]!.body, /openwaka\.com/, locale);
+      assert.ok(Pricing.plans.free.features.some(line => line.includes("Microsoft Teams")), locale);
+      assert.ok(Product.solutions.agencies.faq.some(item => item.a.includes("Microsoft Teams")), locale);
       assert.deepEqual(shape(copy), shape(MESSAGES.en.Teams));
       for (const [path, value] of strings(copy)) assert.ok(value.trim(), `${locale}.Teams.${path}`);
       assert.equal(copy.steps.length, 3);

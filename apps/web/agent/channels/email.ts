@@ -12,8 +12,9 @@ import { withWebhookEvent } from "../../lib/event-log";
 import { messageTime } from "../lib/approval-steer";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
-import { WakaEmailAdapter } from "../lib/email-adapter";
-import { answersEmailApproval } from "../lib/email-approval";
+import { confirmationPath, WakaEmailAdapter } from "../lib/email-adapter";
+import { answerEmailApproval } from "../lib/email-approval-route";
+import { claimEmailApproval, matchEmailApproval } from "../lib/email-approval";
 import { currentEmailLink, emailAuth, hasVerifiedEmailMember, resolveEmailMember } from "../lib/email-auth";
 import { extractTopReplyForApproval, formatInboundEmailPrompt, shouldSendUnknownSenderNotice } from "../lib/email-intake";
 import { deliverFinalReply } from "../lib/final-reply";
@@ -24,8 +25,8 @@ import { turnFailureNotice } from "../lib/turn-failure";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
 
 const settings = readEmailChannelSettings();
-const resend = settings && new WakaEmailAdapter(settings);
 const state = createPostgresState({ client: db.$client, autoCreateSchema: false, keyPrefix: "openwaka:email" });
+const resend = settings && new WakaEmailAdapter(settings, state);
 const path = "/eve/v1/email";
 const bridge = chatSdkChannel({
   userName: "Waka", adapters: resend ? { resend } : {}, state, routes: { resend: path },
@@ -65,8 +66,9 @@ const bridge = chatSdkChannel({
 
 async function receive(thread: Thread, message: Message) {
   if (message.author.isMe || !settings) return;
-  const raw = message.raw as ResendRawMessage;
+  const raw = message.raw as ResendRawMessage & { confirmedMemberId?: string };
   const member = await resolveEmailMember(raw.from);
+  if (raw.confirmedMemberId && member?.memberId !== raw.confirmedMemberId) return;
   if (!member) {
     const base = appBaseURL();
     if (base && await shouldSendUnknownSenderNotice(raw.from)) {
@@ -79,7 +81,9 @@ async function receive(thread: Thread, message: Message) {
   }
   const top = extractTopReplyForApproval(message.text);
   const onlyImages = message.attachments.every(file => file.mimeType?.startsWith("image/"));
-  const typed = onlyImages && await answersEmailApproval(member.memberId, thread.id, top);
+  const typed = onlyImages && await matchEmailApproval(member.memberId, thread.id, top, message.metadata.dateSent);
+  // A second answer would otherwise become a new turn in Eve. Share the web claim until settlement or expiry.
+  if (typed && !await claimEmailApproval(typed.token, typed.interactionId)) return;
   const text = typed ? top : formatInboundEmailPrompt({
     ...raw, body: message.text, ownAddresses: [settings.fromAddress, settings.inboundAddress],
   });
@@ -112,31 +116,33 @@ export async function deliverEmailFile(threadId: unknown, file: FileUpload, auth
 }
 
 const webhook = bridge.channel.routes.find(route => route.method === "POST");
+const mailRoutes: typeof bridge.channel.routes = [path, confirmationPath].map(route => POST(route, withWebhookEvent("email", async (request, args) => {
+  if (!emailChannelConfigured() || !webhook || webhook.transport === "websocket") return new Response("Email is not configured", { status: 503 });
+  const received = Date.now();
+  return webhook.handler(request, {
+    ...args,
+    from(threadId) {
+      const address = (memberId: unknown) => {
+        if (typeof memberId !== "string" || !memberId) throw new Error("Email session requires a member.");
+        return JSON.stringify([threadId, memberId]);
+      };
+      return {
+        ...args.from(threadId),
+        send(message, options) {
+          const sentAt = Date.parse(options.state?.thread?.currentMessage?.metadata.dateSent ?? "");
+          return args.from(address(options.auth?.attributes.memberId)).send(message, {
+            ...options, state: { ...options.state, ...messageTime(received, sentAt) },
+          });
+        },
+        respond: (answers, options) => args.from(address(options.auth?.attributes.memberId)).respond(answers, options),
+      };
+    },
+  });
+})));
+
 export const channel: typeof bridge.channel = {
   ...bridge.channel,
-  routes: [POST(path, withWebhookEvent("email", async (request, args) => {
-    if (!emailChannelConfigured() || !webhook || webhook.transport === "websocket") return new Response("Email is not configured", { status: 503 });
-    const received = Date.now();
-    return webhook.handler(request, {
-      ...args,
-      from(threadId) {
-        const address = (memberId: unknown) => {
-          if (typeof memberId !== "string" || !memberId) throw new Error("Email session requires a member.");
-          return JSON.stringify([threadId, memberId]);
-        };
-        return {
-          ...args.from(threadId),
-          send(message, options) {
-            const sentAt = Date.parse(options.state?.thread?.currentMessage?.metadata.dateSent ?? "");
-            return args.from(address(options.auth?.attributes.memberId)).send(message, {
-              ...options, state: { ...options.state, ...messageTime(received, sentAt) },
-            });
-          },
-          respond: (answers, options) => args.from(address(options.auth?.attributes.memberId)).respond(answers, options),
-        };
-      },
-    });
-  }))],
+  routes: [...mailRoutes, POST("/eve/v1/email/approvals", answerEmailApproval)],
 };
 
 export default channel;

@@ -150,7 +150,8 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     const { base_url } = authConfig.parse(config);
     const { domains } = z.object({ domains: z.array(z.object({ domain: z.string() })) }).parse(await neonApi(auth + "/domains"));
     if (!domains.some(d => d.domain === domain)) await neonApi(auth + "/domains", "POST", { domain, auth_provider: "better_auth" });
-    await neonApi(auth + "/email_and_password", "PATCH", { enabled: false, email_verification_method: "otp", require_email_verification: true });
+    // Neon sends email codes only while email sign-in is enabled. Without sign-up, nobody can set a password for an invited address first.
+    await neonApi(auth + "/email_and_password", "PATCH", { enabled: true, disable_sign_up: true, email_verification_method: "otp", require_email_verification: true });
     await neonApi(auth + "/plugins/magic-link", "PATCH", { enabled: false });
     await neonApi(auth + "/plugins/phone-number", "PATCH", { enabled: false });
     const { providers } = z.object({ providers: z.array(z.object({ id: z.string() })) }).parse(await neonApi(auth + "/oauth_providers"));

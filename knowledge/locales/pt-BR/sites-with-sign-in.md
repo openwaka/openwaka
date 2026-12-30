@@ -6,41 +6,43 @@ summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e re
 
 ## O que faz
 
-Peça à Waka um portal de clientes, formulário ou lista de pedidos. A Waka publica o site e envia o link no chat. Os dados ficam salvos mesmo quando o site muda.
+Peça à Waka um portal de clientes, formulário ou lista de pedidos. Ela publica o site e envia o link. Os dados ficam salvos mesmo após mudanças.
 
-Em Documentos, procure a marca **Site**. Cada site tem endereço próprio, como um subdomínio de openwaka.ai. Links antigos continuam funcionando. A tela de login usa o idioma do site. Se ele for desconhecido ou não tiver suporte, ela usa o idioma do navegador.
+O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web, como um subdomínio de openwaka.ai. Links antigos continuam funcionando. Ao criar ou atualizar o site, Waka usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês.
 
-Para mostrar números de uma conta conectada sem que ninguém registre nada, peça um [site com dados ao vivo](sites.md).
+Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 
 ## Disponibilidade e pré-requisitos
 
-- A disponibilidade depende da instalação e do plano. Consulte [Cobrança](credits-and-billing.md) ou pergunte ao responsável sobre limites por equipe. Os créditos cobrem a conversa. Hospedagem e banco de dados estão incluídos.
+- Conforme a instalação, o recurso vale para todas as equipes ou planos Team pagos. Confira [Cobrança](credits-and-billing.md) ou consulte o operador sobre limites. Hospedagem e banco de dados não custam créditos além do chat.
 - Peça em uma conversa direta com a Waka ou em uma sala que só a sua equipe pode ler. Salas com convidados ou outras empresas e automações não podem criar nem mudar esses sites.
 - Quem criou o site e os admins da equipe podem mudar, restaurar, compartilhar ou excluir o site, e cuidar dos clientes e dos dados pelo chat.
 
 ## Como usar
 
-**Peça um site.** “Crie um portal para clientes aprovarem entregas e deixarem comentários. O contato do Studio A é ana@studio-a.example.” Confira o título, os clientes e o chat de destino no cartão antes de aprovar a publicação.
+**Peça um site.** “Crie um portal para aprovar entregas. Ana é do Studio A.” Informe os e-mails e o acesso de cada pessoa. Confira título, clientes e conversa de destino no cartão antes de aprovar a publicação.
 
-**Entrar.** Informe o e-mail e o código recebido. Entre separadamente em cada site ou endereço. Quando a Waka envia o código, o assunto indica o site. Colegas usam o e-mail da Waka. Clientes usam o e-mail convidado e dispensam conta na Waka.
+**Entrar.** Se você já entrou na Waka, confirmou seu e-mail e tem acesso ao site, abra o link padrão no chat da web para entrar direto. Cada site e endereço mantém sua própria sessão. Sites antigos precisam ser publicados de novo para isso funcionar. Se o site pedir um código, use o e-mail da sua conta Waka. Quando a Waka envia o código, o assunto indica o site. Clientes continuam recebendo o código no e-mail do convite e não precisam de conta na Waka.
 
 **Quem vê o quê.** Colegas que podem abrir o site veem e mudam todos os dados. Um cliente vê e muda só os dados da própria conta, em geral a empresa dele. Várias pessoas podem fazer parte da mesma conta.
+
+**Enviar arquivos.** Peça à Waka um botão de envio. No site publicado, selecione até 20 MB por arquivo. Baixe para abrir. Clientes só podem baixar arquivos da própria conta. Colegas com acesso podem baixar todos, inclusive os enviados pela equipe. Peça à Waka para permitir que colegas excluam arquivos. Um site pode usar até um quinto do espaço da equipe. Excluir o site exclui os arquivos.
 
 **Adicione ou remova um cliente.** “Dê acesso a leo@studio-b.example pelo Studio B.” “Remova Ana do portal de clientes.” A Waka pede a sua aprovação. Quem é removido perde o acesso na hora, mesmo que esteja conectado. Se um e-mail não estiver na lista de clientes, a Waka avisa.
 
 **Escolha os colegas.** Use **Compartilhar** na página "Documentos" para abrir o site a toda a equipe ou a pessoas específicas. Quem sai da equipe perde o acesso.
 
-**Mostre dados ao vivo.** Indique a conta e os campos. “Mostre os gastos de cada cliente junto ao formulário.” A Waka testa a leitura e mostra a conta, os campos e o filtro por cliente para aprovação. Se houver falha, a página mostra a hora dos dados. Se a conta for desconectada, avisa que as atualizações pararam. Use um intervalo por planilha, com dados em linhas. Na primeira linha dê a cada coluna exibida ou usada para identificar clientes um nome de texto único, sem pontos.
+**Dados ao vivo.** Indique a conta e os campos. A Waka testa a leitura e mostra no cartão a conta, os campos e o acesso por cliente. Clientes veem só suas linhas, colegas veem todas. Em caso de falha, o site mostra a última atualização. Se a conta for desconectada, avisa que as atualizações pararam. Em planilhas, use um intervalo com dados em linhas e títulos de texto únicos, sem pontos nem células vazias na primeira linha.
 
-**Conecte seu domínio.** Use **Compartilhar** → **Domínio personalizado** ou peça no chat. Copie os registros DNS para o provedor e selecione **Verificar novamente** em até duas horas. Certificado e login são automáticos. Remover o domínio mantém o endereço original. Cada equipe tem até 20 domínios para documentos e sites juntos.
+**Domínio próprio.** Use **Domínio personalizado** em **Compartilhar** ou peça à Waka. Copie os registros DNS para o provedor e selecione **Verificar novamente** em até duas horas. Certificado e login são automáticos. O endereço original continua válido. Cada equipe tem até 20 domínios entre documentos e sites.
 
-**Mude o site.** “Inclua um prazo em cada entrega.” Só o criador e os admins veem a prévia, em endereço e banco separados. Os demais continuam usando a versão no ar. Publique ou descarte a prévia em Documentos ou no chat. Também pode publicar direto. Ao renomear, confira os dois nomes no cartão. O novo nome vale após a publicação.
+**Alterar o site.** Só quem criou o site e os admins acessam a prévia com endereço e banco de dados separados. Os demais continuam no site publicado. Publique ou descarte a prévia em Documentos ou no chat. Também pode pedir publicação direta. Ao renomear, confira os dois nomes no cartão. O novo nome só vale após publicar.
 
 **Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
 
-**Use a sua marca.** “Use o nosso verde e uma fonte com serifa nos títulos.” O site começa com o visual simples da própria Waka e segue o [kit de marca](personalization-and-brand-kit.md) da equipe, se houver. A página de entrada muda junto.
+**Marca.** A Waka segue o [kit de marca](personalization-and-brand-kit.md) da equipe, inclusive na tela de entrada.
 
-**Receba mensagens.** Peça avisos no chat original quando um cliente aprovar uma entrega. Para parar os avisos, exclua a automação. O site continua funcionando.
+**Mensagens.** Peça avisos de aprovações no chat original. Exclua a automação para parar os avisos sem interromper o site.
 
 **Restaure uma versão anterior.** Abra o site na página "Documentos", escolha uma versão em **Histórico de versões** e depois **Restaurar esta versão**. Você também pode pedir à Waka. Só o site em si volta atrás. Os dados guardados ficam como estão agora. Isso leva até dois minutos.
 
@@ -48,7 +50,7 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 ## Limites
 
-- Todos precisam entrar com e-mail, inclusive no domínio personalizado. Esses sites não têm link público.
+- Todos precisam entrar, inclusive no domínio personalizado. Não há link público.
 - Não podem ser baixados em PDF ou HTML.
 - Os dados ao vivo de contas conectadas no site são somente leitura; visitantes não podem alterar a conta conectada pelo portal.
 - Cada site mantém apenas uma prévia por vez. Uma nova prévia substitui a anterior, e publicar ou restaurar a versão no ar limpa qualquer prévia pendente. Se a publicação falhar, a versão anterior continua no ar.

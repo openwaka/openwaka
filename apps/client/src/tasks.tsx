@@ -40,8 +40,8 @@ export function createTasks(onChange: () => void) {
   const starting = signal<string[]>([]);
   /** The Monday of the week that the calendar shows, and null while the list shows. */
   const week = signal<Date | null>(null);
-  /** When the active tasks run in the week that begins at `from`. */
-  const planned = signal<{ from: number; of: NonNullable<TaskList["upcoming"]> } | null>(null);
+  /** When the active tasks run in the week that begins at `from`. An older server does not say it, and then this has only the next run of each (`next`). */
+  const planned = signal<{ from: number; of: NonNullable<TaskList["upcoming"]>; next: boolean } | null>(null);
   let turn = 0;
   let closed = false;
 
@@ -56,7 +56,10 @@ export function createTasks(onChange: () => void) {
       failed.set(!next);
       if (!next) return;
       list.set(next);
-      if (from) planned.set({ from: from.getTime(), of: next.upcoming ?? [] });
+      if (from) planned.set({
+        from: from.getTime(), next: !next.upcoming,
+        of: next.upcoming ?? next.items.flatMap(({ id, status, nextRunAt }) => status === "active" && nextRunAt ? [{ id, at: [nextRunAt] }] : []),
+      });
     });
   }
 
@@ -382,6 +385,8 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
   const ready = () => tasks.list() !== null && tasks.planned()?.from === props.from.getTime();
   const days = () => ready() ? weekOf(tasks.list()!.items, tasks.planned()!.of, props.from) : [];
   const empty = () => days().every((slots) => !slots.length);
+  /** What there is to say about the week as a whole. */
+  const note = () => tasks.planned()?.next ? t("tasks.week_next") : empty() ? t("tasks.week_empty") : null;
   const date = (day: number, format: Intl.DateTimeFormatOptions) => dayStart(props.from, day).toLocaleDateString(language(), format);
   const range = () => `${date(0, { month: "short", day: "numeric" })} – ${date(6, { month: "short", day: "numeric", year: "numeric" })}`;
   const today = (day: number) => dayStart(props.from, day).getTime() === dayStart(new Date()).getTime();
@@ -411,7 +416,7 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
         <If
           when={wide()}
           else={
-            <If when={!empty()} else={<Nothing title={t("tasks.week_empty")} />}>
+            <If when={!empty()} else={<Nothing title={note() ?? ""} />}>
               <Card testID="week">
                 <Each of={DAYS.filter((day) => days()[day]?.length)} key={(day) => day}>
                   {(day, index) => (
@@ -438,8 +443,8 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
               )}
             </Each>
           </Card>
-          <If when={empty()}><Text class="text-center text-sm text-muted-foreground">{t("tasks.week_empty")}</Text></If>
         </If>
+        <If when={note() && (wide() || !empty())}><Text class="text-center text-sm text-muted-foreground">{note()}</Text></If>
       </If>
     </View>
   );

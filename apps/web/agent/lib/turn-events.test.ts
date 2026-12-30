@@ -3,6 +3,8 @@ import { afterEach, beforeEach, test } from "node:test";
 
 import { emptySessionView, foldEvents } from "eve/events";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { alertHook } from "../hooks/event-log";
+import { privateTranscript } from "./private-chats";
 import productHook from "../hooks/product-events";
 import { setEventSink, type EventSink } from "../../lib/event-log";
 import { consentSection } from "./scheduled-consent-copy";
@@ -64,6 +66,38 @@ test("turn events are a no-op when event logs are off", async () => {
   turnSettled({ turnId: "turn_5", outcome: "failed", error: { code: "model_error", message: "x" } }, caller);
   await settle();
   assert.deepEqual(records, []);
+});
+
+test("only a confirmed chart takeaway is a reply in private chat history and turn metrics", async t => {
+  const events = captureProductEvents(t);
+  const turnId = "turn_chart", takeaway = "**June led.**";
+  const settled = { type: "turn.settled", data: { turnId, outcome: "completed", reply: [] } } as const;
+  const request = (callId: string, text: string) => ({ type: "call.requested", scope: { turnId },
+    data: { callId, owner: { turnId }, capability: { kind: "tool", name: "send_slack_chart" }, input: { takeaway: text } } } as const);
+  const facts = [
+    { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "d" } } },
+    request("bad", "Unsent"),
+    { type: "call.settled", scope: { turnId }, data: { callId: "bad", outcome: "failed" } },
+    request("good", takeaway),
+    { type: "call.settled", scope: { turnId }, data: { callId: "good", outcome: "completed", output: { sent: true, final: true } } },
+    settled,
+  ] as const;
+  const stream = facts.map((event, line) => ({
+    ...event, meta: { position: { line, index: 0 }, at: new Date(1000 * (line + 1)).toISOString(), endOfLine: true },
+  }));
+  assert.deepEqual(privateTranscript(stream, { principalId: "user_1" }), [{ from: "waka", text: takeaway }]);
+  const view = foldEvents(emptySessionView(), stream);
+  const current = { ...caller, authenticator: "waka-slack" };
+  const ctx = { view, session: { id: "session", auth: { current } } } as never;
+  await productHook.events["turn.settled"]!(settled, ctx);
+  await alertHook(process.env).events["turn.settled"]!(settled, ctx);
+  const event = await events.next();
+  await settle();
+  assert.equal(event.properties.reply_kind, "text");
+  const logged = records.find(r => r.eventName === "turn.completed");
+  assert.ok(logged);
+  assert.equal(logged.attributes?.reason, undefined);
+  assert.doesNotMatch(JSON.stringify([event, records]), /June led|Unsent/);
 });
 
 test("product settlement uses the persisted turn and reply when traces and alert logs are disabled", async t => {

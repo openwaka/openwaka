@@ -176,12 +176,21 @@ The page's data hooks are [use-skills.ts](../apps/web/lib/use-skills.ts) and [sk
 
 ## Plugin package preview
 
-The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. This stage adds no console entry. It does not install anything, execute scripts, or open connections.
+The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. Preview does not write files, execute scripts, or open connections. There is no console entry yet.
 
 - Send a multipart `zip` (up to 4 MB) or `github` URL. The response distinguishes plugins, individual skills for the existing importer, and empty sources. For a large collection, request the next page with the returned `next` offset as `offset` and the same ZIP or the returned `github` and `commit`. The commit also pins future confirmation.
 - Each directory with a manifest is a separate package, limited to 100 files, 1 MB per file and 5 MB in total. Shared references belong to the package. A nested package owns its own files. One invalid package does not hide other previews.
 - Validate the standard [manifest](https://agent-plugins.org/plugin-authors/manifest) locally for 1.0.0 and 1.1.0. A root manifest declaring the standard schema namespace takes priority even when invalid. Unrelated metadata files do not define a package. Use the alternate dot-directory layout only when there is no standard manifest. Ignore and report unknown top-level metadata.
 - Show direct child skills, script paths, and remote service names and domains. Keep invalid components separate and identify unsupported hooks and local programs. The alternate format accepts direct service maps and wrapped maps. Only the presence of OAuth is shown. Server headers, full connection URLs, login parameters and file bodies stay out of the response. If a repository moves, the preview resolves its canonical name by numeric repository ID before pinning the commit.
+
+## Installed plugin packages
+
+The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. These routes manage storage only. They do not load skills into conversations, start servers, run scripts or grant access to a service.
+
+- To install one valid preview, POST the same ZIP or the returned GitHub URL and commit, plus the chosen `directory` and `fingerprint`. The server revalidates the selection. A changed source or directory returns 409. An existing package name cannot be overwritten.
+- GET lists installations. PATCH with the installation `id` and a boolean `enabled` switches the whole package off or on. Disabled packages still count towards the team limit of 300 files and 10 MB across packages.
+- DELETE with the installation `id` marks it disabled and pending removal before deleting the archive. Retry with the same ID after an interrupted removal. A request referring to an old installation cannot remove its replacement.
+- The team object store holds a separate ZIP per installation under `meta/plugins/`. It contains the selected package and its shared files, excluding symbolic links and nested packages. Conditional writes to `meta/plugins.json` publish the list. Refresh after a concurrent change.
 
 ## Setall-provided skills
 

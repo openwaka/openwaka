@@ -424,7 +424,7 @@ Leaving a team removes the membership but keeps the private data in it. Account 
 
 #### Chats that wait for an answer
 
-Eve keeps a session that waits for an approval or an answer open, and its host keeps what was said until the session is over. Deleting an account or a team therefore [queues the sessions](../packages/db/src/session-ends.ts) of the private chats it removes, in the same transaction. The [reminder schedule](scheduled-tasks.md#how-runs-are-triggered) ends them, ten per tick, and tries again after five minutes when Eve cannot be reached. The web channel writes nothing more to the chats of a deleted account.
+Eve keeps a session that waits for an approval or an answer open, and its host keeps what was said until the session is over. Deleting an account or a team therefore [queues the sessions](../packages/db/src/session-ends.ts) of the private chats it removes, in the same transaction. The [reminder schedule](scheduled-tasks.md#how-runs-are-triggered) ends them, ten per tick, and tries again after five minutes when Eve cannot be reached. The web channel writes nothing more to the chats of a deleted account or team.
 
 Waka finds these sessions in the web history, the record behind [a member's private chat](channels.md#continuing-from-another-chat-app) and the approval cards that wait in the user's private chats. An open question in another chat app is missed when the team has no such record, and so is a chat that cannot be matched as described above.
 

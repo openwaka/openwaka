@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  createReminder, db, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
+  createReminder, db, deleteOrganizationDatabaseRecords, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
   startScheduledTurn, tables, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
@@ -38,13 +38,13 @@ let web: Channel;
 let orgId: string;
 const userIds: string[] = [];
 
-async function join(role = "member"): Promise<Person> {
+async function join(role = "member", team = orgId): Promise<Person> {
   const userId = await makeTestUser();
   userIds.push(userId);
-  await makeTestMember(orgId, userId);
-  const memberId = `m-${orgId}-${userId}`;
+  await makeTestMember(team, userId);
+  const memberId = `m-${team}-${userId}`;
   await db.update(tables.member).set({ role }).where(eq(tables.member.id, memberId));
-  return { organizationId: orgId, userId, memberId, role };
+  return { organizationId: team, userId, memberId, role };
 }
 
 before(async () => {
@@ -558,6 +558,30 @@ test("deleting an account ends its chats, and what settles then writes nothing b
   await running.done;
   assert.deepEqual(await stored(webThreadId(ana.memberId, "")), []);
   assert.deepEqual(texts(await read(ben)), ["Hello", "Hi."]);
+});
+
+test("what Waka was still doing when a team was deleted writes nothing back", async () => {
+  const team = await makeTestOrg();
+  const [ana, ben, cleo] = [await join("admin", team), await join("member", team), await join()];
+  await talk(ana, undefined, "Secret plan", "Understood.");
+  const writing = await post(ana, undefined, "Go on");
+  const asking = await post(ben, undefined, "Send it to Rui");
+  const elsewhere = await post(cleo, undefined, "Hello");
+
+  await deleteOrganizationDatabaseRecords(team, { memberIds: [ana.memberId, ben.memberId], waUserIds: [], slackPlaceholderUserIds: [] });
+  await writing.turn!.settle("The secret plan went out.");
+  await writing.done;
+  const answered = await asking.turn!.ask("Send the secret plan to Rui?");
+  assert.deepEqual(await stored(webThreadId(ben.memberId, "")), [], "nor does a question asked after that");
+  await answered();
+  await asking.turn!.settle(null);
+  await asking.done;
+  await elsewhere.turn!.settle("Hi.");
+  await elsewhere.done;
+
+  assert.deepEqual(await stored(webThreadId(ana.memberId, "")), []);
+  assert.deepEqual(await stored(webThreadId(ben.memberId, "")), []);
+  assert.deepEqual(texts(await read(cleo)), ["Hello", "Hi."], "another team's chat goes on");
 });
 
 type Notice = { token: string; server: string; headers: Headers; title: string; body: string; thread: string; sound: string };

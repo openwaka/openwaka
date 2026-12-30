@@ -15,8 +15,8 @@ export type MayAdd = { sites: boolean | null; keys: boolean; mcp: boolean };
 const withScheme = (text: string) => /^https?:\/\//.test(text.trim()) ? text.trim() : `https://${text.trim()}`;
 const isAddress = (text: string) => URL.canParse(withScheme(text)) && new URL(withScheme(text)).hostname.includes(".");
 
-/** Connects a tool that is not in the catalog: by its website, a key or an MCP server, or through the colleague who runs it. `onChat` writes to Waka, which signs in to websites. */
-export function NotListed(props: { open: boolean; may: MayAdd; name?: string; onChat: (text: string) => void; onSaved: () => void; onClose: () => void }) {
+/** Connects a tool that is not in the catalog: by its website, a key or an MCP server, or through the colleague who runs it. With `only` there is no choice of the way. `onChat` writes to Waka, which signs in to websites. */
+export function NotListed(props: { open: boolean; may: MayAdd; only?: Way; name?: string; onChat: (text: string) => void; onSaved: () => void; onClose: () => void }) {
   const way = signal<Way>("site");
   const name = signal("");
   const address = signal("");
@@ -24,7 +24,7 @@ export function NotListed(props: { open: boolean; may: MayAdd; name?: string; on
   const busy = signal(false);
   const refused = signal<string | null>(null);
   const ask = createAsk(() => name().trim(), () => "/connector", () => null);
-  onOpening(() => props.open, () => batch(() => { way.set("site"); name.set(props.name ?? ""); address.set(""); secret.set(""); refused.set(null); ask.pick(null); }));
+  onOpening(() => props.open, () => batch(() => { way.set(props.only ?? "site"); name.set(props.name ?? ""); address.set(""); secret.set(""); refused.set(null); ask.pick(null); }));
 
   /** Why this member cannot go this way. */
   const blocked = () => {
@@ -66,18 +66,20 @@ export function NotListed(props: { open: boolean; may: MayAdd; name?: string; on
       open={props.open}
       testID="not-listed"
       size="wide"
-      title={t("tools.not_listed")}
+      title={t(props.only === "key" ? "tools.apis_add" : "tools.not_listed")}
       onClose={props.onClose}
       foot={<><Cta look="quiet" label={t("common.cancel")} onPress={props.onClose} /><Cta label={label()} busy={busy()} disabled={!ready()} onPress={() => void go()} /></>}
     >
-      <Choices<Way>
-        two
-        label={t("tools.how")}
-        disabled={busy()}
-        options={WAYS.map((value) => ({ value, title: t(`tools.way_${value}`), about: t(`tools.way_${value}_about`) }))}
-        value={way()}
-        onChange={(next) => batch(() => { way.set(next); refused.set(null); })}
-      />
+      <If when={!props.only}>
+        <Choices<Way>
+          two
+          label={t("tools.how")}
+          disabled={busy()}
+          options={WAYS.map((value) => ({ value, title: t(`tools.way_${value}`), about: t(`tools.way_${value}_about`) }))}
+          value={way()}
+          onChange={(next) => batch(() => { way.set(next); refused.set(null); })}
+        />
+      </If>
       <If when={blocked()} else={
         <>
           <If when={way() !== "site"}><Field label={t("tools.tool_name")} placeholder={t("tools.name_example")} value={name()} disabled={busy()} onChange={name.set} /></If>

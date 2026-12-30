@@ -3,6 +3,7 @@ import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { ConnectorAccount, ConnectorCatalog, ConnectorDetail, ConnectorField, ConnectorMethod, ConnectorService, ConnectorSignIn } from "../../../packages/protocol/src/api";
+import { AskPanel, createAsked } from "./ask-colleague";
 import { confirm, ConfirmDialog } from "./confirm";
 import { Choices, named, small, Views } from "./places-ui";
 import { ServiceTile } from "./services";
@@ -282,10 +283,15 @@ export function blockedText(state: ConnectorsState) {
   return t(detail.canManage ? "connectors.setup_admin" : "connectors.setup_member");
 }
 
-/** One service over the page: its accounts, or what it takes to connect one. `onAsk` is for a service that someone else runs. */
+/**
+ * One service over the page: its accounts, or what it takes to connect one. For a service that someone else runs, the member picks who
+ * that is, or with `onAsk` invites them first, while the team has nobody to pick.
+ */
 export function ServicePanel(props: { state: ConnectorsState; onAsk?: () => void }) {
   const { state } = props;
   state.watch();
+  /** The service to ask a colleague for, which the panel makes room for. */
+  const asking = signal<ConnectorService | null>(null);
   const label = () => {
     if (!state.asked()) return t("connectors.add");
     return state.method() === "oauth" ? t("connectors.continue", { name: state.open()?.displayName ?? "" }) : t("apps.connect");
@@ -337,11 +343,16 @@ export function ServicePanel(props: { state: ConnectorsState; onAsk?: () => void
           <If when={state.detail()?.canManage && !state.methods().length && state.detail()?.service.modes.includes("setup_required")}>
             <Cta label={t("connectors.console")} onPress={() => openLink(`/connector/${state.open()?.service ?? ""}`)} />
           </If>
-          <If when={state.detail() && !state.detail()?.accounts.length ? props.onAsk : null}>
-            {(ask) => <Cta look="plain" label={t("connectors.someone_else")} onPress={() => { state.show(null); ask()(); }} />}
+          <If when={state.detail() && !state.detail()?.accounts.length && !state.waiting() ? state.open() : null}>
+            {(service) => (
+              <If when={props.onAsk} else={<Cta look="plain" label={t("ask.someone")} onPress={() => { const wanted = service(); state.show(null); asking.set(wanted); }} />}>
+                {(ask) => <Cta look="plain" label={t("connectors.someone_else")} onPress={() => { state.show(null); ask()(); }} />}
+              </If>
+            )}
           </If>
         </View>
       </Panel>
+      <AskPanel open={asking() !== null} service={asking()?.service ?? ""} name={asking()?.displayName ?? ""} onAsked={() => { const service = asking(); if (service) createAsked().add(service.service); }} onClose={() => asking.set(null)} />
     </>
   );
 }

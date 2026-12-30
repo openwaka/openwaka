@@ -13,7 +13,7 @@ import { NotListed, type MayAdd } from "./not-listed";
 import { FormPanel, named, Nothing, roomy, small, Views } from "./places-ui";
 import { ServicePage } from "./service-page";
 import { Logo, ServiceTile } from "./services";
-import { api, get, openLink, teamPath } from "./session";
+import { api, get, teamPath } from "./session";
 import { android, Blank, Chip, Cta, dense, Field, Icon, IconButton, menuBox, menuRow, Page, Panel, RIPPLE, RoundBack, SearchField, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
 
 /** Tools come from the catalog. The other kinds are what a team or a member adds by hand. */
@@ -72,10 +72,10 @@ function KindMenu(props: { kind: Kind; onChange: (kind: Kind) => void }) {
   );
 }
 
-function ServiceRow(props: { service: ConnectorService; onPress: () => void }) {
+function ServiceRow(props: { service: ConnectorService; asked: boolean; onPress: () => void }) {
   const mine = () => inUse(props.service);
   const about = () => {
-    if (!mine()) return { text: props.service.description, look: "text-muted-foreground" };
+    if (!mine()) return { text: props.asked ? t("ask.asked") : props.service.description, look: "text-muted-foreground" };
     const { active, expired } = props.service.accounts;
     return !active && expired ? { text: t("connectors.expired"), look: "text-destructive" } : { text: t("apps.connected"), look: "text-muted-foreground" };
   };
@@ -123,7 +123,7 @@ function Connected(props: { of: ConnectorService[]; onOpen: (service: ConnectorS
   );
 }
 
-function Catalog(props: { state: ConnectorsState; query: string; foot: number }) {
+function Catalog(props: { state: ConnectorsState; asked: string[]; query: string; foot: number }) {
   const { state } = props;
   /** Everything that is connected, in rows. */
   const all = signal(false);
@@ -148,7 +148,7 @@ function Catalog(props: { state: ConnectorsState; query: string; foot: number })
       header={<If when={!props.query.trim() && state.mine().length}><Connected of={state.mine()} onOpen={state.show} onAll={() => all.update((shown) => !shown)} /></If>}
       empty={<Blank text={t("connectors.no_match")} />}
     >
-      {(entry) => <If when={entry().service} else={<Heading text={entry().heading ?? ""} />}>{(service) => <ServiceRow service={service()} onPress={() => state.show(service())} />}</If>}
+      {(entry) => <If when={entry().service} else={<Heading text={entry().heading ?? ""} />}>{(service) => <ServiceRow service={service()} asked={props.asked.includes(service().service)} onPress={() => state.show(service())} />}</If>}
     </List>
   );
 }
@@ -158,6 +158,8 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
   const list = signal<AddedList | null>(null);
   const failed = signal(false);
   const adding = signal(false);
+  /** The form for an API and its key. */
+  const keying = signal(false);
   const name = signal("");
   const address = signal("");
   const busy = signal(false);
@@ -177,7 +179,7 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
 
   function add() {
     if (props.kind === "sites") return props.onAsk(t("tools.sites_ask"));
-    if (props.kind === "apis") return openLink("/connector?tab=mcp");
+    if (props.kind === "apis") return keying.set(true);
     batch(() => { name.set(""); address.set(""); refused.set(false); adding.set(true); });
   }
 
@@ -225,6 +227,7 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
           </Button>
         </If>
       </If>
+      <NotListed open={keying()} only="key" may={{ sites: null, keys: list()?.canAdd ?? false, mcp: false }} onChat={props.onAsk} onSaved={() => void load()} onClose={() => keying.set(false)} />
       <Panel open={adding()} title={t("tools.mcp_add")} onClose={() => adding.set(false)}>
         <View class="gap-4 px-6 pt-4">
           <Field label={t("tools.name")} value={name()} onChange={name.set} disabled={busy()} />
@@ -430,7 +433,7 @@ export function ToolsPage(props: { state: ConnectorsState; onBack?: () => void; 
   // Leaving the page leaves its service too.
   cleanup(() => { if (state.paged()) state.show(null); });
   return (
-    <If when={roomy()} else={<PhoneTools state={state} onBack={props.onBack} onAsk={props.onAsk} />}>
+    <If when={roomy()} else={<PhoneTools state={state} asked={asked()} onBack={props.onBack} onAsk={props.onAsk} />}>
       <If when={state.paged() && state.open()} else={<Integrations state={state} asked={asked()} back={props.onBack ? { label: t("common.back"), onPress: props.onBack } : null} banner={props.banner} onAsk={props.onAsk} />}>
         <ServicePage state={state} asked={asked()} onAsked={add} onBack={() => state.show(null)} jobs={props.jobs} onJob={props.onJob} />
       </If>
@@ -438,7 +441,7 @@ export function ToolsPage(props: { state: ConnectorsState; onBack?: () => void; 
   );
 }
 
-function PhoneTools(props: { state: ConnectorsState; onBack?: () => void; onAsk: (text: string) => void }) {
+function PhoneTools(props: { state: ConnectorsState; asked: string[]; onBack?: () => void; onAsk: (text: string) => void }) {
   const { state } = props;
   const kind = signal<Kind>("tools");
   const query = signal("");
@@ -455,7 +458,7 @@ function PhoneTools(props: { state: ConnectorsState; onBack?: () => void; onAsk:
       <View class="w-full max-w-[760px] flex-1 self-center pt-2">
         <If when={kind() === "tools"} else={<Each of={[kind() as Exclude<Kind, "tools">]} key={(only) => only}>{(only) => <Others kind={only()} query={query()} foot={foot()} onAsk={props.onAsk} />}</Each>}>
           <If when={state.catalog()} else={<If when={state.failed() && !state.open()} else={<Waiting class="px-5 py-8" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
-            {(catalog) => <If when={catalog().runtime === "ready"} else={<Blank text={t("connectors.none")} />}><Catalog state={state} query={query()} foot={foot()} /></If>}
+            {(catalog) => <If when={catalog().runtime === "ready"} else={<Blank text={t("connectors.none")} />}><Catalog state={state} asked={props.asked} query={query()} foot={foot()} /></If>}
           </If>
         </If>
         <If when={!android()}>

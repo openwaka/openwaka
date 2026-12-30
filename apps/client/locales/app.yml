@@ -1537,10 +1537,10 @@ people.asked_slack:
   de: "In Slack eingeladen"
 
 people.late:
-  en: "%{people} haven't come yet"
-  zh: "%{people}还没进来"
-  pt-BR: "%{people} ainda não entraram"
-  de: "%{people} noch nicht dabei"
+  en: "%{people} haven't come after a day"
+  zh: "%{people}过了一天还没进来"
+  pt-BR: "%{people} ainda não entraram após um dia"
+  de: "%{people} nach einem Tag noch nicht dabei"
 
 people.remind_all:
   en: "Remind everyone"

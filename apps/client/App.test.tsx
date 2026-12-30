@@ -1,7 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  AccountDeletion, ConnectorAccount, ConnectorCatalog, ConnectorService, CustomApiList, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, MemberList, NewTask, Resent, SetupState, SignedInSites, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
+  AccountDeletion, ConnectorAccount, ConnectorCatalog, ConnectorService, CustomApiList, DocList, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, MemberList, NewTask, Resent, SetupState, SignedInSites, SkillList, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
   TemplateList, WaitingRequests,
 } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
@@ -1418,7 +1418,7 @@ test("has a message for the colleague who runs a tool, and remembers that the me
   await app.press("role:button[Copy message]");
   await app.waitFor("role:button[Copied]");
   expect(app.clipboard()).toBe(`${words}\n${SERVER}/connector/hubspot`);
-  await app.press("id:ask-colleague >> role:button[Close]");
+  await app.press("role:button[Close]");
   await app.waitFor("id:ask-colleague", { state: "gone" });
   await app.press("role:button[Integrations]");
   await app.waitFor("id:service-hubspot >> text:Asked");
@@ -1453,6 +1453,244 @@ test("adds a tool that is not in the list with its key, or asks Waka to sign in 
   await app.waitFor("id:apis-erp >> text:stock.green.test");
   const api = { name: "Stock", baseUrl: "https://stock.green.test/v1", authType: "bearer", allowedMethods: ["GET"], credentials: { secret: "secret" } };
   expect(saved).toEqual([api, api]);
+});
+
+test("asks a colleague from the sheet of a service on a phone, and says so in the list", async () => {
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${CONNECTORS}`]: catalog(TOOLS),
+    [`GET ${CONNECTORS}/hubspot/accounts`]: { body: { canManage: true, service: connector("HubSpot", ["oauth"]), accounts: [] } },
+  });
+  await app.press("role:button[Your account]");
+  await app.press("text:Your tools");
+  await app.press("id:service-hubspot");
+  await app.press("role:button[Someone else runs it? Ask them]");
+  await app.press("id:ask-colleague >> text:Ben");
+  await app.press("role:button[Copy message]");
+  await app.waitFor("role:button[Copied]");
+  expect(app.clipboard()).toContain(`${SERVER}/connector/hubspot`);
+  await app.press("role:button[Close]");
+  await app.waitFor("id:service-hubspot >> text:Asked");
+});
+
+test("adds an API with its key on a phone", async () => {
+  const saved: unknown[] = [];
+  let apis: CustomApiList["apis"] = [];
+  const app = await openHome({
+    ...hello().network, ...ADDED,
+    [`GET ${CONNECTORS}`]: catalog(TOOLS),
+    [`GET ${ORG}/custom-apis`]: () => ({ body: { canManage: true, apis } satisfies CustomApiList }),
+    [`POST ${ORG}/custom-apis`]: (request: Request) => {
+      saved.push(bodyOf(request));
+      apis = [{ id: "erp", name: "Stock", baseUrl: "https://stock.green.test/v1" }];
+      return { status: 201, body: {} };
+    },
+  });
+  await app.press("role:button[Your account]");
+  await app.press("text:Your tools");
+  await app.press("role:button[Tools]");
+  await app.press("text:APIs");
+  await app.press("text:Add an API");
+  await app.type("label:Tool name", "Stock");
+  await app.type("label:API address", "stock.green.test/v1");
+  await app.type("label:API key", "secret");
+  await app.press("id:not-listed >> role:button[Connect]");
+  await app.waitFor("text:stock.green.test");
+  expect(saved).toHaveLength(1);
+});
+
+/** Opens the members in a wide window, where they are a table. */
+async function openMembers(network: object, role = "admin") {
+  const app = await openHome({
+    ...hello().network, [`GET ${SERVER}/api/me/context?user`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role }], user: { name: "Ann Lee", image: null } } satisfies MemberContext }, [`GET ${SLACK}`]: connected,
+    [`GET ${ORG}/members`]: { body: { members: [member("Ann Lee", role), { ...member("Ben Sun"), user: { name: "Ben Sun", email: "u1@slack.invalid", image: null } }] } satisfies MemberList },
+    ...network,
+  });
+  await app.setViewport(1280, 800);
+  return app;
+}
+const INVITES = `GET ${SERVER}/api/auth/organization/list-invitations?organizationId=org`;
+
+test("lists the members with their roles, and those who were invited with a reminder or a way to take it back", async () => {
+  let people: SlackPerson[] = [{ ...person(1, "invited"), remindable: true }, { ...person(2, "invited"), remindable: true }, person(3, "invited")];
+  let emails = [{ id: "mail", email: "dan@green.test", status: "pending", expiresAt: new Date(Date.now() + 86_400_000).toISOString() }, { id: "old", email: "eve@green.test", status: "accepted", expiresAt: "2026-12-01T09:00:00Z" }];
+  const written: unknown[] = [];
+  const app = await openMembers({
+    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi" } satisfies SlackPeople }),
+    [`POST ${SLACK}/people`]: (request: Request) => {
+      const { ids } = bodyOf(request) as { ids: string[] };
+      written.push(ids);
+      people = people.map((one) => ids.includes(one.id) ? { ...one, remindable: undefined } : one);
+      return { body: { sent: ids, failed: [] } };
+    },
+    [INVITES]: () => ({ body: emails }),
+    [`POST ${SERVER}/api/auth/organization/cancel-invitation`]: (request: Request) => { written.push(bodyOf(request)); emails = []; return { body: {} }; },
+  });
+  await app.press("id:team-pill");
+  await app.waitFor("id:team >> text:ann@green.test");
+  // Whoever came from Slack has no address here, and the app they use instead.
+  expect(app.count("id:team >> text:Slack")).toBe(1);
+  expect(app.texts().join(" ")).not.toContain("slack.invalid");
+  await app.waitFor("role:radio[Invites 4]");
+  await app.type("id:people-search", "ben");
+  await app.waitFor("id:team >> text:ann@green.test", { state: "gone" });
+  await app.clear("id:people-search");
+
+  await app.press("role:radio[Invites 4]");
+  expect(app.count("id:team >> text:eve@green.test")).toBe(0);
+  await app.press("role:button[Remind Person 1]");
+  await app.waitFor("id:team >> text:Reminded");
+  // One is left, so nobody needs to remind them all.
+  await app.waitFor("role:button[Remind everyone]", { state: "gone" });
+  answer(app, "Revoke");
+  await app.press("role:button[Revoke dan@green.test]");
+  await app.waitFor("id:team >> text:dan@green.test", { state: "gone" });
+  expect(written).toEqual([["U1"], { invitationId: "mail" }]);
+});
+
+test("shows a member who is no admin the team, without the invitations", async () => {
+  const app = await openMembers({}, "member");
+  await app.press("id:team-pill");
+  await app.waitFor("id:team >> text:ann@green.test");
+  expect(app.count("role:button[Invite people]")).toBe(0);
+  expect(app.count("role:radio[Members 2]")).toBe(0);
+});
+
+test("invites from Slack with everyone chosen, by email, and with a link", async () => {
+  let people = [person(1, "new"), person(2, "new"), person(3, "new")];
+  let token: string | null = null;
+  const written: unknown[] = [];
+  const app = await openMembers({
+    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi" } satisfies SlackPeople }),
+    [`POST ${SLACK}/people`]: (request: Request) => {
+      const { ids } = bodyOf(request) as { ids: string[] };
+      written.push(ids);
+      people = people.map((one) => ids.includes(one.id) ? { ...one, state: "invited" } : one);
+      return { body: { sent: ids, failed: [] } };
+    },
+    [INVITES]: { body: [] },
+    [`POST ${SERVER}/api/auth/organization/invite-member`]: (request: Request) => {
+      const body = bodyOf(request);
+      written.push(body);
+      return body.email === "eve@green.test" ? { status: 400, body: { code: "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION" } } : { body: {} };
+    },
+    [`GET ${ORG}/invite-link`]: () => ({ body: { token } }),
+    [`POST ${ORG}/invite-link`]: () => { token = "green-1"; return { body: { token } }; },
+  });
+  await app.press("id:team-pill");
+  await app.press("role:button[Invite people]");
+  await app.waitFor("id:invite-dialog >> text:Everyone, 3 people");
+  await app.press("role:button[Clear]");
+  expect(app.enabled("role:button[Choose people]")).toBe(false);
+  await app.press("role:button[Select all]");
+  await app.press("id:invite-dialog >> text:Person 2");
+  await app.press("role:button[Invite 2 people]");
+  await app.waitFor("text:Invited 2 people");
+  await app.waitFor("role:radio[Invites 2]");
+
+  await app.press("role:button[Invite people]");
+  await app.press("role:radio[Email]");
+  await app.type("label:Emails", "Dan@green.test, eve");
+  await app.press("role:button[Send invitations]");
+  await app.waitFor("text:Not emails: eve");
+  await app.type("label:Emails", "@green.test");
+  await app.press("role:button[Send invitations]");
+  await app.waitFor("text:Not invited: eve@green.test. They may be on the team already.");
+  // Only who got no invitation is left to try again.
+  expect(app.value("label:Emails")).toBe("eve@green.test");
+
+  await app.press("role:radio[Invite link]");
+  await app.press("role:button[Create link]");
+  await app.press("role:button[Copy link]");
+  await app.waitFor("role:button[Copied]");
+  expect(app.clipboard()).toBe(`${SERVER}/join/green-1`);
+  const invite = (email: string) => ({ email, role: "member", organizationId: "org" });
+  expect(written).toEqual([["U1", "U3"], invite("dan@green.test"), invite("eve@green.test")]);
+});
+
+test("searches the docs on the server and reads on where the list ends", async () => {
+  const doc = (id: string, title: string) => ({ id, title, kind: "doc" as const, creatorName: "Ann Lee", version: { createdAt: "2026-12-20T08:00:00Z" } });
+  const asked: string[] = [];
+  let down = true;
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${ORG}/docs*`]: (request: Request) => {
+      const params = new URL(request.url).searchParams;
+      asked.push(`${params.get("query") ?? ""}:${params.get("offset") ?? 0}`);
+      if (down) return { status: 500, body: {} };
+      if (params.get("query")) return { body: { items: params.get("query") === "plan" ? [doc("plan", "Q3 plan")] : [], nextOffset: null, total: 1 } satisfies DocList };
+      return { body: { items: params.get("offset") ? [doc("last", "The oldest")] : [doc("plan", "Q3 plan"), doc("week", "Week 51 sales")], nextOffset: params.get("offset") ? null : 50, total: 3 } satisfies DocList };
+    },
+  });
+  await app.press("role:button[Your account]");
+  await app.press("text:Docs");
+  await app.waitFor("text:Couldn't load this");
+  down = false;
+  await app.press("role:button[Try again]");
+  await app.waitFor("id:docs >> text:Week 51 sales");
+  await app.press("role:button[Show more]");
+  await app.waitFor("id:docs >> text:The oldest");
+  expect(app.count("role:button[Show more]")).toBe(0);
+  await app.type("id:doc-search", "plan");
+  await app.waitFor("id:docs >> text:Week 51 sales", { state: "gone" });
+  expect(app.count("id:docs >> text:Q3 plan")).toBe(1);
+  await app.type("id:doc-search", "zz");
+  await app.waitFor("text:No matching docs");
+  expect(asked.slice(0, 3)).toEqual([":0", ":0", ":50"]);
+  expect(asked.at(-1)).toBe("planzz:0");
+});
+
+/** Opens a page that the app's shell does not lead to yet. */
+const openFixture = (page: string, network: object) => open("./places.fixture.tsx", {
+  platform: "macos", width: 1280, height: 800, storage: { server: SERVER, token: "session.signature", page }, locale: "en-US", localeSettings: { languages: ["en"] },
+  network: { ...TEAM, ...network } as Network,
+});
+
+test("starts a message with a skill, and opens one that is off on the web", async () => {
+  let down = true;
+  const app = await openFixture("skills", {
+    [`GET ${ORG}/skills`]: () => down ? { status: 500, body: {} } : { body: {
+      skills: [{ name: "weekly-sales-report", description: "Sums up the week", enabled: true }, { name: "price-check", description: "Compares prices", enabled: false }],
+      managed: [{ name: "pdf", description: "Reads and writes PDF files", enabled: true, shadowed: false }, { name: "price-check", description: "Waka's own", enabled: true, shadowed: true }],
+    } satisfies SkillList },
+  });
+  await app.waitFor("text:Couldn't load this");
+  down = false;
+  await app.press("role:button[Try again]");
+  await app.press("id:team-skills >> text:Weekly sales report");
+  await app.waitFor("id:said >> text:/weekly-sales-report");
+  await app.press("id:team-skills >> text:Price check");
+  await app.press("role:button[Details Pdf]");
+  expect(app.openedUrls()).toEqual([`${SERVER}/skills/price-check`, `${SERVER}/skills/pdf?source=managed`]);
+  // Waka uses the team's skill of that name, so its own is not another one.
+  expect(app.count("id:provided-skills >> text:Price check")).toBe(0);
+  await app.type("id:skill-search", "week");
+  await app.waitFor("id:provided-skills", { state: "gone" });
+  await app.type("id:skill-search", "zz");
+  await app.waitFor("text:No matching skills");
+});
+
+test("shows what Waka sends the member from a service, and asks in its own window before it disconnects an account", async () => {
+  let accounts = [account({ id: "mine", label: "Ann's inbox" })];
+  const app = await openFixture("tools", {
+    ...ADDED,
+    [`GET ${ORG}/jobs`]: jobs([job("mail", "Emails to answer", { service: "gmail", task: task({ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5, 6, 7] } }) })]),
+    [`GET ${CONNECTORS}`]: catalog(TOOLS, true, KINDS),
+    [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: connector("Gmail", ["oauth"]), accounts } }),
+    [`DELETE ${CONNECTORS}/gmail/accounts/mine`]: () => { accounts = []; return { body: {} }; },
+  });
+  await app.waitFor("text:Setting up Waka");
+  await app.press("id:service-gmail");
+  await app.waitFor("id:service-updates >> text:Emails to answer");
+  await app.press("role:button[Change Emails to answer]");
+  await app.waitFor("id:said >> text:Emails to answer");
+  await app.press("role:button[Disconnect Ann's inbox]");
+  await app.press("role:button[Cancel]");
+  await app.waitFor("role:button[Cancel]", { state: "gone" });
+  expect(accounts).toHaveLength(1);
+  await app.press("role:button[Disconnect Ann's inbox]");
+  await app.press("role:button[Disconnect]");
+  await app.waitFor("text:No accounts yet.");
 });
 
 test("deletes the account with the code from the email, and not with a wrong one", async () => {

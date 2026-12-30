@@ -12,13 +12,21 @@ type Member = MemberList["members"][number];
 
 const key = () => `asked-tools:${me()?.orgId ?? ""}`;
 
+/** The services asked for in one team, for every page and sheet at once. */
+const kept = signal<{ key: string; services: string[] }>({ key: "", services: [] });
+
 /** The services that the member has asked a colleague for, on this device. The server knows nothing of it. */
 export function createAsked() {
-  const asked = signal<string[]>([]);
-  void Storage.getItem(key()).then((kept) => { if (kept) asked.set(JSON.parse(kept) as string[]); });
+  const asked = () => kept().key === key() ? kept().services : [];
+  const read = async () => {
+    const at = key();
+    const services = await Storage.getItem(at);
+    kept.set({ key: at, services: services ? JSON.parse(services) as string[] : [] });
+  };
+  if (kept().key !== key()) void read();
   const add = (service: string) => {
     if (asked().includes(service)) return;
-    asked.update((all) => [...all, service]);
+    kept.set({ key: key(), services: [...asked(), service] });
     void Storage.setItem(key(), JSON.stringify(asked()));
   };
   return { asked, add };

@@ -1,4 +1,5 @@
 import { batch, Image, Scroll, signal, Text, View, windowSize } from "nsh";
+import { TableCell as OwnCell } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import { Button, Checkbox, Field, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, InputGroupButton, Table, TableBody, TableCell, TableRow, Textarea, toast } from "nsh-ui";
@@ -54,20 +55,19 @@ function MemberTable(props: { members: Member[] }) {
           <Each of={props.members} key={(member) => member.id}>
             {(member, index) => (
               <TableRow testID="member" class={`min-h-[70px] border-b-0 px-3 ${divided(index())}`}>
-                <TableCell class="flex-1">
-                  <View class="flex-row items-center gap-3.5">
-                    <Face round name={member().user.name} image={member().user.image} size={32} />
-                    <View class="min-w-0 shrink flex-1">
-                      <Text class={`truncate text-foreground ${named()}`}>{member().user.name}</Text>
-                      <Text class={`truncate text-muted-foreground ${small()}`}>{cameFrom(member())?.name ?? member().user.email}</Text>
-                    </View>
+                {/* The library's cell is one line of text, and these hold more. */}
+                <OwnCell class="min-w-0 flex-1 flex-row items-center gap-3.5 px-2">
+                  <Face round name={member().user.name} image={member().user.image} size={32} />
+                  <View class="min-w-0 shrink flex-1">
+                    <Text class={`truncate text-foreground ${named()}`}>{member().user.name}</Text>
+                    <Text class={`truncate text-muted-foreground ${small()}`}>{cameFrom(member())?.name ?? member().user.email}</Text>
                   </View>
-                </TableCell>
+                </OwnCell>
                 <TableCell class="w-24 flex-none">{t(member().role === "admin" ? "people.admin" : "people.member")}</TableCell>
                 <If when={whole()}>
-                  <TableCell class="w-14 flex-none">
-                    <View class="h-[18px] w-[18px]"><If when={cameFrom(member())}>{(app) => <Image src={app().logo} accessibilityLabel={t("people.uses", { app: app().name })} style={{ width: 18, height: 18 }} />}</If></View>
-                  </TableCell>
+                  <OwnCell class="w-14 flex-none justify-center px-2">
+                    <If when={cameFrom(member())}>{(app) => <Image src={app().logo} accessibilityLabel={t("people.uses", { app: app().name })} style={{ width: 18, height: 18 }} />}</If>
+                  </OwnCell>
                   <TableCell class="w-28 flex-none items-end" labelClass={`text-muted-foreground ${small()}`}>{dateText(member().createdAt)}</TableCell>
                 </If>
               </TableRow>

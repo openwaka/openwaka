@@ -1,7 +1,7 @@
 import { approvalCard } from "./approval-fixture";
 import { integrationTools } from "../tools/integrations";
 import { toolPolicyStore, db, tables, webThreadId } from "@waka/db";
-import { sql, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -298,7 +298,7 @@ before(async () => {
 
 after(async () => {
   server.close();
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN ('social-execute-target', 'social-disconnect-target')`);
+  // Other files still have approvals in flight. The test runner drops the shared database after all files finish.
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId));
   await db.delete(tables.member).where(eq(tables.member.organizationId, orgId));
   await db.delete(tables.organization).where(eq(tables.organization.id, orgId));

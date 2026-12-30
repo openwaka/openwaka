@@ -9,7 +9,7 @@ import { Clock, MINUTES, timeParts, two } from "./clock";
 import { dayName, halfText, scheduleText, timeText } from "./jobs";
 import { Form } from "./page-parts";
 import { get, teamPath } from "./session";
-import { android, Blank, Cta, dense, Icon, onOpening, Option, Panel, panelHeight, SearchField, TextButton, Waiting } from "./ui";
+import { android, Blank, Cta, dense, Icon, onOpening, Option, Panel, panelHeight, SearchField, TextButton, Trouble, Waiting } from "./ui";
 
 /** The days and the time of a repeating task. Weekdays run from 1, Monday, to 7. */
 export type When = { time: string; weekdays: number[] };
@@ -115,7 +115,7 @@ function daysText(days: number[]) {
 }
 
 /** Asks for the days and the time. With `onOff` it can also end them. A computer has a field for the time, a phone wheels or a clock. */
-export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; onClose: () => void; onSave: (when: When) => void; onOff?: () => void }) {
+export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; trouble?: string | null; onClose: () => void; onSave: (when: When) => void; onOff?: () => void }) {
   const days = signal(props.when.weekdays);
   const time = signal(props.when.time);
   onOpening(() => props.open, () => batch(() => { days.set(props.when.weekdays); time.set(props.when.time); }));
@@ -151,6 +151,7 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
           </ToggleGroup>
         </Field>
         <Field><FieldLabel>{t("tasks.time")}</FieldLabel><TimeInput value={time()} onChange={time.set} /></Field>
+        <Trouble text={props.trouble} />
       </Form>
     </Panel>
   );
@@ -165,6 +166,7 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
               <View class="px-6 pb-3 pt-4">{week()}</View>
               <TimeWheels time={props.when.time} onChange={time.set} />
               <View class="gap-1 px-4 pt-3">
+                <Trouble class="px-2 pb-2" text={props.trouble} />
                 <Cta label={t("when.save", { time: timeText(time()) })} disabled={props.busy} onPress={save} />
                 <If when={props.onOff}>{(off) => <Cta look="plain" label={t("when.off")} disabled={props.busy} onPress={() => off()()} />}</If>
               </View>
@@ -188,6 +190,7 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
           <Text role="header" class="text-base font-semibold leading-[22px] text-muted-foreground">{daysText(days())}</Text>
           {week()}
           <Clock time={props.when.time} onChange={time.set} />
+          <Trouble text={props.trouble} />
           <View class="min-h-12 flex-row items-center gap-7">
             <View class="flex-1 items-start"><If when={props.onOff}>{(off) => <TextButton label={t("when.off")} disabled={props.busy} onPress={() => off()()} />}</If></View>
             <TextButton label={t("common.cancel")} onPress={props.onClose} />
@@ -203,7 +206,7 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
 const FEW = 6;
 
 /** Asks where in Slack the results go. `mine` offers the member's own chat with Waka, which is null, and `rooms` the channels. `note` says when they arrive. */
-export function WherePanel(props: { open: boolean; note: string; mine: boolean; rooms: boolean; busy?: boolean; onClose: () => void; onPick: (channel: SlackChannel | null) => void }) {
+export function WherePanel(props: { open: boolean; note: string; mine: boolean; rooms: boolean; busy?: boolean; trouble?: string | null; onClose: () => void; onPick: (channel: SlackChannel | null) => void }) {
   const channels = signal<SlackChannel[] | null>(null);
   const failed = signal(false);
   const query = signal("");
@@ -231,6 +234,7 @@ export function WherePanel(props: { open: boolean; note: string; mine: boolean; 
           </If>
         </If>
       </Scroll>
+      <Trouble class={dense() ? "px-5 pt-3" : "px-6 pt-3"} text={props.trouble} />
     </Panel>
   );
 }

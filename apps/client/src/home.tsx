@@ -218,7 +218,7 @@ function Results(props: { finder: Finder; jobs: Jobs; mood: Room["mood"]; onChat
         }}
       </Each>
       <If when={finder.busy()}><Waiting class="px-3 py-3" /></If>
-      <If when={finder.failed()}><SearchFailed finder={finder} class="px-3 py-2" /></If>
+      <If when={finder.failed()}><SearchFailed finder={finder} class="justify-between px-3 py-2" /></If>
       <If when={!finder.items().length && !finder.busy() && !finder.failed()}><Blank text={t("nav.search_none")} /></If>
     </View>
   );

@@ -115,6 +115,52 @@ test("says under a report when the next one comes, and changes that from there",
   await app.waitFor("role:dialog >> text:Save, 8:30 AM");
 });
 
+test("asks for another time right where Change stands, and says there when the server refuses it", async () => {
+  let taken = false;
+  const asked: unknown[] = [];
+  const stock = job("stock", "Stock check", { task: { id: "t", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "slack", room: null } });
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [stock], team: [] } satisfies JobList },
+    [`GET ${ORG}/jobs/stock`]: { body: { ...stock, results: [] } },
+    [`GET ${ORG}/channels/slack`]: { body: { configured: true, connected: true, workspaceName: "Green Foods", canManage: true, installUrl: "/x", openUrl: null } },
+    [`GET ${ORG}/channels/slack/join`]: { body: { channels: [{ id: "C1", name: "stores", isMember: true, isExternal: false, people: 9 }], missingScope: false } },
+    [`PATCH ${ORG}/reminders/t`]: ({ body }) => { asked.push(JSON.parse(body!)); return taken ? { body: {} } : { status: 503 }; },
+  });
+  const refused = "role:dialog >> text:Couldn't save the change";
+  await app.press("id:job-stock");
+  await app.press("id:schedule >> role:button[Change When it runs]");
+  await app.press("role:dialog >> role:button[Friday]");
+  await app.press("role:button[Save, 6:00 PM]");
+  // The days stay as the member chose them.
+  await app.waitFor(refused);
+  await app.waitFor("role:dialog >> text:Every Mon, Tue, Wed, Thu at 6:00 PM");
+  taken = true;
+  await app.press("role:button[Save, 6:00 PM]");
+  await app.waitFor("role:dialog", { state: "gone" });
+  const four = { schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4] } };
+  expect(asked).toEqual([four, four]);
+
+  taken = false;
+  await app.press("id:bar");
+  await app.press("role:menuitem[Where the result goes]");
+  // What went wrong with the time is no news here.
+  await app.waitFor("text:#stores");
+  expect(app.count(refused)).toBe(0);
+  await app.press("text:#stores");
+  await app.waitFor(refused);
+  expect([app.count("text:#stores"), app.count("role:dialog >> text:Delete")]).toEqual([1, 0]);
+});
+
+test("marks in the search what the sidebar marks, in the same color", async () => {
+  const states = ["asks", "ready", "failed", "idle"] as const;
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: states.map((state) => job(state, `Is ${state}`, { state })), team: [] } satisfies JobList } });
+  await app.waitFor("id:job-idle");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:calls");
+  expect([0, 1, 2].map((at) => app.viewStyle(`id:calls >> nth=${at}`)!.backgroundColor)).toEqual(["#e8a317ff", "#1029d6ff", "#b42318ff"]);
+  expect(app.count("id:calls")).toBe(3);
+});
+
 test("leads from the ideas for a new chat to all skills", async () => {
   const app = await start();
   await app.keyboard.press("mod+n");

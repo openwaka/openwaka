@@ -1128,6 +1128,18 @@ job.files:
   pt-BR: "Arquivos"
   de: "Dateien"
 
+run.undelivered:
+  en: "Couldn't deliver the result"
+  zh: "结果没送到"
+  pt-BR: "O resultado não foi entregue"
+  de: "Ergebnis nicht zugestellt"
+
+run.failed:
+  en: "The last run didn't work"
+  zh: "上次没做成"
+  pt-BR: "A última execução não deu certo"
+  de: "Der letzte Lauf hat nicht geklappt"
+
 run.saved:
   en: "The result is saved. Sending it again uses no credits."
   zh: "结果已经存好，重新发送不花积分。"

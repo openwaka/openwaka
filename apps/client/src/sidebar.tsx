@@ -175,7 +175,8 @@ function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) =
   );
 }
 
-const DOTS: Partial<Record<Job["state"], string>> = { asks: "bg-warning-dot", ready: "bg-link", failed: "bg-destructive" };
+/** The color that says what a conversation wants of the member. */
+export const DOTS: Partial<Record<Job["state"], string>> = { asks: "bg-warning-dot", ready: "bg-link", failed: "bg-destructive" };
 
 /** Whether a conversation in the list has something to say about itself. */
 const says = ({ state }: Job) => state === "working" || state === "paused" || DOTS[state] !== undefined;

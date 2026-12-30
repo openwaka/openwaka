@@ -9,7 +9,7 @@
       "empty-title-font-size": "15px", "toast-placement": "4", "toast-fit": "1", "toast-min-width": "0px", "toast-max-width": "440px", "toast-padding-x": "14px", "toast-padding-y": "9px", "toast-gap": "8px",
       "tabs-trigger-padding-x": "12px", "badge-font-size": "12px", "button-outline-shadow": "0", "input-shadow": "0",
       "checkbox-shadow": "0", "switch-shadow": "0", "radio-group-item-shadow": "0", "card-shadow": "0",
-      "toggle-outline-shadow": "0"
+      "toggle-outline-shadow": "0", "command-list-max-height": "340px"
     },
     "light": {
       "background": "#fbfbfb", "foreground": "#111111", "card": "#ffffff", "card-foreground": "#111111", "popover": "#ffffff",

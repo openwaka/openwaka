@@ -3,9 +3,9 @@ import { t } from "nsh/i18n";
 import { Command, CommandDialog, Input, InputGroup, InputGroupAddon, InputGroupButton, type CommandItem, type InputRef } from "nsh-ui";
 
 import type { JobMatch, JobSearch } from "../../../packages/protocol/src/api";
-import { agoText, stateText, type Jobs, type OpenJob } from "./jobs";
+import { agoText, type Jobs, type OpenJob } from "./jobs";
 import { get, teamPath } from "./session";
-import { has, placeName, PLACES, type Place } from "./sidebar";
+import { DOTS, has, placeName, PLACES, type Place } from "./sidebar";
 import { dense, Icon, onOpening, TextButton } from "./ui";
 
 /** How long the member has stopped typing before the server is asked, which reads all of their messages. */
@@ -94,7 +94,7 @@ export function Excerpt(props: { text: string; words: string; class: string }) {
 
 /** Says that the messages could not be searched. What fits by its name still shows. */
 export const SearchFailed = (props: { finder: Finder; class?: string }) => (
-  <View class={`flex-row items-center justify-between gap-3 ${props.class ?? ""}`}>
+  <View class={`flex-row items-center gap-3 ${props.class ?? "justify-between"}`}>
     <Text class="shrink text-[13px] leading-5 text-muted-foreground">{t("nav.search_failed")}</Text>
     <TextButton label={t("common.retry")} onPress={props.finder.retry} />
   </View>
@@ -154,12 +154,12 @@ export function SearchPanel(props: { open: boolean; jobs: Jobs; onJob: (job: Ope
               </View>
               <If when={job()?.archivedAt}><Text class="text-xs text-muted-foreground">{t("nav.archived")}</Text></If>
               <If when={match()?.excerpt && match()?.at}>{(at) => <Text class="text-xs text-muted-foreground">{agoText(at())}</Text>}</If>
-              <If when={job() && stateText(job()!).calls}><View class="h-1.5 w-1.5 rounded-full bg-link" /></If>
+              <If when={job() && DOTS[job()!.state]}>{(color) => <View testID="calls" class={`h-1.5 w-1.5 rounded-full ${color()}`} />}</If>
             </View>
           );
         }}
-        empty={<If when={finder.failed()} else={<Text class="px-4 py-8 text-center text-sm text-muted-foreground">{t("nav.search_none")}</Text>}><SearchFailed finder={finder} class="px-4 py-2.5" /></If>}
-        footer={<View><If when={finder.failed() && items().length}><SearchFailed finder={finder} class="border-t border-border px-4 py-2.5" /></If></View>}
+        empty={<If when={finder.failed()} else={<Text class="px-4 py-8 text-center text-[13px] leading-5 text-muted-foreground">{t("nav.search_none")}</Text>}><SearchFailed finder={finder} class="justify-center px-4 py-8" /></If>}
+        footer={<View><If when={finder.failed() && items().length}><SearchFailed finder={finder} class="justify-between border-t border-border px-4 py-2.5" /></If></View>}
       />
     </CommandDialog>
   );

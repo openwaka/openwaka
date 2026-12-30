@@ -45,8 +45,10 @@ Attach or remove your Waka picture; [Profile limits](console-overview.md) apply.
 - In a job’s [private chat](web-chat.md): “Rename this chat to Office chairs”, “Pin it” or “Archive it.” Say “Unpin it” or “Take it out of the archive” to undo. An archived chat returns when Waka next writes there. Not for your main chat, goals or other chats. Nothing is deleted.
 - “Rename our team to North Wind and answer in Portuguese.” Waka changes both. When it [asks first](approval-modes.md), the card shows both values and how many members a new model affects.
 - “Call yourself Momo” or “Use this picture for our team.” Attach the picture. “Use your normal name again” restores the default.
+- “Turn off the Ad library skill for the team.”
 - “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” See [System routines and cover](proactive-updates.md).
 - “Does our Orders MCP server still work?” Waka tests the connection and lists its tools.
+- “Stop using the Order desk API in external channels.”
 - “Use Claude Haiku in this channel.” Elsewhere, name the Slack channel.
 - “Can people outside our team ask Waka in #partners?” or “Let them ask there.” Check the channel and approve. “Pause Waka in all external Slack channels” affects the whole workspace.
 - “Invite ana@example.com and leo@example.com.” Waka asks first for anyone outside your company or 10 or more people. The limit is 20.

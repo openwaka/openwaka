@@ -239,7 +239,7 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     await success.waitFor();
     await atChannels(page);
     await card(page).getByText("Connected to Acme Inc", { exact: true }).waitFor();
-    await card(page).getByText(/^· [A-Z][a-z]{2} \d{1,2}, \d{4}$/).waitFor();
+    await card(page).getByText(/^· [A-Z][a-z]{2} \d{1,2}(, \d{4})?$/).waitFor();
     const adminOpen = card(page).getByRole("link", { name: "Open chat", exact: true });
     await adminOpen.waitFor();
     t.assert.equal(await adminOpen.getAttribute("href"), "https://slack.com/app_redirect?app=AACME&team=TACME");

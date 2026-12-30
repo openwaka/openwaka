@@ -45,6 +45,7 @@ Open **Files** in the sidebar. **Team files** shows saved attachments and finish
 
 ## Limits and boundaries
 
+- If Waka reaches a writing limit partway through a set of files, it keeps finished files and can continue the unfinished one from a temporary draft in the same session.
 - Files is read-only: no preview, search, upload, rename, delete or sharing links. It does not list drafts, automatic tool results, memory, profile notes or internal state. Skills and published Docs keep their own pages and access rules. For a draft or a file saved elsewhere, ask Waka in your private chat. Local installations do not automatically keep files made only in a temporary session.
 - On openwaka.com, removing a member immediately stops their open chats from opening files.
 - On openwaka.com, Waka can find files by name and search inside common text files of up to about 250 KB each. For a large folder, narrow the search by subfolder, filename or file type.

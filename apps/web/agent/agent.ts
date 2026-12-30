@@ -6,6 +6,7 @@ import { approvalFollowUp, followUpPolicy } from "./lib/approval-follow-up";
 import { approvalNote } from "./lib/approval-note";
 import { compactionCache, compactionThreshold } from "./lib/compaction";
 import { modelSelection, resolveTurnModel, statedContextWindow, turnModel } from "./lib/model-selection";
+import { outputLimit } from "./lib/output-limit";
 import { researchGrounding } from "./lib/research-grounding";
 import { scheduledWrapUp } from "./lib/scheduled-wrap-up";
 import { readSessionUsdLimit, sessionUsageReached } from "./lib/session-usage";
@@ -35,7 +36,7 @@ export default defineAgent({
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
   approval: followUpPolicy,
   // Eve no longer includes its 200-step guard in the default harness.
-  experimental: { harness: defineHarness([approvalNote, approvalFollowUp, scheduledWrapUp, researchGrounding, compactionCache, defaultMaxStepsHarness]) },
+  experimental: { harness: defineHarness([approvalNote, approvalFollowUp, scheduledWrapUp, researchGrounding, outputLimit, compactionCache, defaultMaxStepsHarness]) },
   limits: {
     sessionUsage: (usage) =>
       sessionUsageReached(sessionUsdLimit, usage) || turnMustStop(turnLimits, currentTurnMark(), usage, Date.now()),

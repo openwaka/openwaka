@@ -1,3 +1,4 @@
+import { installReminderHistory } from "../lib/recent-reminders";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { approvalShown, installApprovalSteering, messageTime } from "../lib/approval-steer";
 import { audioFile } from "../lib/audio-file";
@@ -586,6 +587,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
 };
 
 installApprovalSteering(adapter);
+installReminderHistory(adapter);
 Object.assign(adapter, { preserveAuthAttributes: [CONTINUED_RUN] });
 
 export default {

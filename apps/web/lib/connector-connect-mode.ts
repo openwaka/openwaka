@@ -124,9 +124,14 @@ export function oauthClientReady(oauth: ServiceDetail["oauthClientConfig"] | nul
   return parseClientConfigFields(oauth)?.every((field) => !field.required) ?? false;
 }
 
+/** Waka signs in to this service itself, with the deployment's own keys, so a team cannot bring its own app. */
+export function builtInSignIn(detail: ServiceDetail): boolean {
+  return detail.oauthClientConfig?.clientConfigPolicy === "built_in";
+}
+
 /** null means app setup is unsupported. An empty array means only standard credentials are needed. */
 export function appClientConfigFields(detail: ServiceDetail): CatalogClientConfigField[] | null {
-  if (!detail.authTypes.includes("oauth2")) return null;
+  if (!detail.authTypes.includes("oauth2") || builtInSignIn(detail)) return null;
   const fields = parseClientConfigFields(detail.oauthClientConfig);
   if (!fields || fields.some((field) => field.connectOnly && field.required)) return null;
   return fields.filter((field) => !field.connectOnly);

@@ -107,6 +107,11 @@ export function isAsaasPixEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("asaas-pix", false, { team: { id: organizationId } });
 }
 
+/** Lets members connect US bank accounts through Plaid and read them. Connected accounts can still be disconnected while this is off. */
+export function isBankAccountsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("bank-accounts", false, { team: { id: organizationId } });
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */

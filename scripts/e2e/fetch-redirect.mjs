@@ -9,6 +9,7 @@ import { syncBuiltinESMExports } from "node:module";
 // - slack.com/api, files.slack.com and hooks.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
 // - ai-gateway.vercel.sh -> the fake AI Gateway (WAKA_E2E_GATEWAY_ORIGIN)
 // - api-sandbox.asaas.com -> the fake Asaas of its spec (WAKA_E2E_ASAAS_ORIGIN). The production host is always refused.
+// - sandbox.plaid.com -> the fake Plaid (fake-plaid.mjs, WAKA_E2E_PLAID_ORIGIN)
 // The suggested next message in web chat is answered here with "no suggestion", so it neither reaches a model nor counts
 // as a model call in another spec. WAKA_E2E_NEXT_STEP=1 lets it through.
 // The product code keeps its https addresses. It is in no build output or image; NODE_ENV=production or a target that
@@ -43,6 +44,7 @@ const teams = localOrigin("WAKA_E2E_TEAMS_ORIGIN");
 const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
 const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
 const asaas = localOrigin("WAKA_E2E_ASAAS_ORIGIN");
+const plaid = localOrigin("WAKA_E2E_PLAID_ORIGIN");
 
 const nextStep = process.env.WAKA_E2E_NEXT_STEP === "1";
 const noNextStep = () => Response.json({
@@ -81,6 +83,10 @@ function targetFor(url) {
     return asaas;
   }
   if (gateway && host === "ai-gateway.vercel.sh") return gateway;
+  if (host === "sandbox.plaid.com") {
+    if (!plaid) throw new Error("e2e Plaid requires a local fake");
+    return plaid;
+  }
   return null;
 }
 

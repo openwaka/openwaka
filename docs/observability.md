@@ -32,6 +32,8 @@ The [Asaas](integrations.md#asaas) flag `asaas-pix` defaults to off and uses onl
 
 The [Activity page](channels.md#activity-page) flag `activity` defaults to off and uses only `team.id`. It shows **Activity** in the console menu.
 
+The [bank accounts](integrations.md#bank-accounts-plaid) flag `bank-accounts` defaults to off and uses only `team.id`. It also needs the Plaid variables. Accounts that exist can still be disconnected while it is off.
+
 The [skill submissions](skills.md#a-members-draft) flag `skill-submissions` defaults to off and uses only `team.id`. While it is off, a member cannot submit a skill draft. Admins can still decide the drafts that already wait.
 
 The native client flag `native-client` defaults to off and uses only `team.id`. While it is off for all teams of a person, [signing in to the client](auth-and-teams.md#signing-in-to-the-native-client) stops at the browser page with a reason. Someone without a team needs it on for everyone (`1`). For a team it also turns on [voice input](channels.md#native-client) and [continuing from another chat app](channels.md#continuing-from-another-chat-app), which web chat has too. Turning it off again stops both and lets nobody else in. Clients that are signed in keep the rest.
@@ -114,7 +116,7 @@ Each record's body and `eventName` are the event name. Attributes are an allowli
 | `email.send_failed` | ERROR | [Resend delivery](../apps/web/lib/email.ts) receives an unsuccessful response or the send request throws | `reason` (`http_<status>`, `network`, `timeout`) |
 | `sandbox.failed` | ERROR | Workspace image preparation, session open or workspace mounting fails, the [cloud browser's live view](agent.md#live-view-and-take-over) has no address, or a [sign-in the person keeps](agent.md#stay-signed-in) could not be stored | `reason` (`prepare_failed`, `open_failed`, `mount_failed`, `live_view_failed`, `sign_in_not_kept`), internal `org_id` when known |
 | `storage.failed` | ERROR | An [S3 workspace store operation](../apps/web/lib/api/blob-runtime.ts) fails, including memory reads and writes | `reason` (`read_failed`, `write_failed`), internal `org_id` when supplied by the caller |
-| `upstream.failed` | ERROR | OOMOL action or catalog calls, AIsa HTTP requests, or individual items in an AIsa batch report provider failures | `provider` (`oomol`, `aisa`), `reason` (`auth`, `quota`, `rate_limit`, `timeout`, `network`, `server_error`), internal `org_id` when known |
+| `upstream.failed` | ERROR | OOMOL action or catalog calls, Plaid requests, AIsa HTTP requests, or individual items in an AIsa batch report provider failures | `provider` (`oomol`, `plaid`, `aisa`), `reason` (`auth`, `quota`, `rate_limit`, `timeout`, `network`, `server_error`), internal `org_id` when known |
 | `model.failed` | ERROR | Eve retries a failed attempt or settles a model run as failed | `reason` (`rate_limit`, `timeout`, `server_error`, `error`), `org_id`, `platform`, `trigger` when available |
 | `trace.export_failed` | ERROR | [Agent trace export](../apps/web/agent/instrumentation/traces.ts) receives a non-2xx response or throws while sending a batch to `WAKA_AGENT_TRACES_ENDPOINT` | `reason` (`http_<status>`, `network`, `timeout`) |
 

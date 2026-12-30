@@ -22,6 +22,7 @@ import { expireAllSlackReviews } from "../lib/slack-external-review";
 import { teamsRun } from "../lib/teams-scheduled";
 import { checkWaitingApprovals } from "../lib/waiting-approvals";
 import { flushPrivateStorageCleanup } from "../../lib/api/blob-runtime";
+import { retryPlaidRemovals } from "../../lib/plaid/connector";
 import { purgeDueSlackData } from "../../lib/slack-purge";
 
 export default defineSchedule({
@@ -43,6 +44,7 @@ export default defineSchedule({
         await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
         await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));
         await retrySubscriptionDeletions().catch(() => console.warn("App subscription cleanup unavailable"));
+        await retryPlaidRemovals().catch(() => console.warn("Bank connection cleanup unavailable"));
         await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
         await pruneExpiredNextStepActions().catch(() => console.warn("Next-step action cleanup unavailable"));
         await continueStoppedRequests().catch(() => console.warn("Stopped requests could not be continued"));

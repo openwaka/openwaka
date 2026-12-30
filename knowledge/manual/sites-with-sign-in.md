@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Waka builds a **Site** with sign-in, such as a client portal or order form, and sends you the link. It’s also on the Docs page. Each site has its own address, such as a subdomain of openwaka.ai. Older links still work. Updates keep your data.
+Waka sends a link to your **Site**, such as a client portal. Open it from Docs to see connected data. Only the site shows it. Each site has its own address. Old links still work and updates keep your data.
 
 Waka uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
 

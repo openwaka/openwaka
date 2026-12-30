@@ -60,10 +60,10 @@ const REASONS: Array<[RegExp, LocalizedReason]> = [
     "pt-BR": "O campo compatibility deve ser um texto de até $1 caracteres.",
     de: "Das Feld compatibility muss eine Zeichenkette mit höchstens $1 Zeichen sein.",
   }],
-  [/^allowed-tools must be a space-separated string$/, {
-    zh: "allowed-tools 必须是以空格分隔的字符串。",
-    "pt-BR": "O campo allowed-tools deve ser um texto com itens separados por espaços.",
-    de: "Das Feld allowed-tools muss eine durch Leerzeichen getrennte Zeichenkette sein.",
+  [/^allowed-tools must be a space-separated string or an array of strings$/, {
+    zh: "allowed-tools 必须是以空格分隔的字符串或字符串数组。",
+    "pt-BR": "O campo allowed-tools deve ser um texto com itens separados por espaços ou uma lista de textos.",
+    de: "Das Feld allowed-tools muss eine durch Leerzeichen getrennte Zeichenkette oder eine Liste von Zeichenketten sein.",
   }],
   [/^metadata must be a mapping$/, {
     zh: "metadata 必须使用键值格式。",

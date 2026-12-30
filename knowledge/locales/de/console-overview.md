@@ -51,7 +51,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 ## Grenzen
 
 - Falls angeboten, öffnet **Hilfe und Feedback** unten im Menü die offizielle Slack-Community für alle Mitglieder. Ist die Einladung abgelaufen, bitten Sie den Betreiber um eine neue.
-- Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 100 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
+- Der Web-Chat nimmt Text und Dateien bis jeweils 100 MB an. Senden Sie Sprachnachrichten in [Chat-Apps](files-and-code.md).
 - Alles, was Sie sehen, gilt für das aktuelle Team.
 - Die Konsole kann WhatsApp, Telegram, iMessage oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.
 - Das Löschen eines Teams auf der Seite Team oder das Löschen Ihres Kontos unter Profil erfolgt sofort und endgültig und verlangt eine zweite Verifizierung. Verifizierungsmethoden, Regeln für alleinige Admins und Sperren durch die Abrechnung finden Sie unter [Daten und Datenschutz](data-and-privacy.md).

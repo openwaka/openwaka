@@ -31,6 +31,8 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 
 ## How to use it
 
+Send a [voice note](files-and-code.md) in private chat or mention @Waka with the recording in a verified internal room.
+
 - Use **Open chat** in Chat apps. Once installed for you, Waka may send one welcome with tips.
 - If disconnected, Waka says so and links to setup for an admin.
 - Private chats and internal rooms can use team files, [Docs](online-docs.md), [skills](skills.md), [custom MCP servers](custom-mcp-servers.md) and the [credit balance](credits-and-billing.md). Your own files open only in private chat. Team Doc links need a web login, or ask for a PDF in private chat.

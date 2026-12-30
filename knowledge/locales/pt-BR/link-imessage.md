@@ -41,7 +41,7 @@ Peça à Waka no chat na web ou em um chat privado no Slack, WhatsApp ou Telegra
 - Um número não vinculado recebe no máximo uma resposta por hora com um link para "Apps de mensagens", e nenhum pedido é executado. Quando o administrador passa o número, um número que ele não adicionou não recebe resposta nenhuma.
 - Se a sua instalação trocar o número da Waka ou a configuração do iMessage, "Apps de mensagens" mostra o iMessage como não conectado até você mandar mensagem para a Waka pela nova configuração. Essa mensagem reconecta você sem um código novo. As automações por horário na conversa antiga param; peça de novo.
 - Se o código estiver errado ou expirado, a Waka responde com um link para gerar outro. Depois de cinco códigos errados em uma hora, a Waka para de aceitar códigos desse número por uma hora.
-- Os anexos que você manda não são salvos nos seus arquivos privados, e áudios não são transcritos.
+- Envie uma [mensagem de voz](files-and-code.md) com ou sem texto. A Waka responde por escrito. Os anexos não ficam salvos nos seus arquivos privados.
 - Não dá para entrar no console web com o iMessage.
 - A Waka ainda não abre fotos HEIC, o formato em que a câmera do iPhone costuma salvar. Mande uma captura de tela ou um JPEG.
 - Os arquivos que a Waka manda têm limite de 25 MB cada.

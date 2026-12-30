@@ -275,10 +275,14 @@ test("the menu shows Goals unless the team turned them off and has none, and onl
   const shown = async (query = "?goals=1") => (await resolveMeContext(new Request("http://localhost/api/me/context" + query))).body;
   assert.equal("goals" in await shown(""), false, "open tabs of the version before the field reject it");
   assert.equal("goals" in await shown(), true);
+  delete process.env.FLAGS;
   delete process.env.WAKA_FLAG_WEB_GOALS;
-  process.env.WAKA_FLAG_SLACK_GOALS = "";
+  process.env.WAKA_FLAG_SLACK_GOALS = "0";
   assert.equal("goals" in await shown(), true, "goals on the web need no setting");
   process.env.WAKA_FLAG_WEB_GOALS = "0";
+  delete process.env.WAKA_FLAG_SLACK_GOALS;
+  assert.equal("goals" in await shown(), true, "Slack goals need no setting");
+  process.env.WAKA_FLAG_SLACK_GOALS = "0";
   assert.equal("goals" in await shown(), false, "goals are turned off");
   await w.goal(w.ada, "Mine");
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, w.orgId));

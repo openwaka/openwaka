@@ -1,7 +1,7 @@
 ---
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
-summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades, integrações personalizadas e convites. Veja o que continua no console.
+summary: Peça à Waka para mudar seu nome, idioma ou modelo, ou renomear, fixar ou arquivar um chat. Admins também mudam a equipe, habilidades, integrações e convites. Veja o que continua no console.
 ---
 
 ## O que faz
@@ -35,6 +35,7 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 
 - “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
 - “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”
+- No [chat privado](web-chat.md) de um trabalho: “Renomeie este chat para Cadeiras do escritório”, “Fixe este chat” ou “Arquive este chat”. “Desafixe” ou “Tire do arquivo” desfaz. Um chat arquivado volta quando a Waka escrever nele de novo. Isso não funciona no chat principal, em um objetivo nem em um chat em que você não está, e a Waka não exclui chats.
 - “Mude o nome da equipe para North Wind e responda em português.” A Waka muda os dois e avisa. Quando ela [pergunta antes](approval-modes.md), o cartão mostra os valores atuais e os novos. Para um novo modelo padrão, o cartão também informa quantos membros são afetados.
 - “Agora você se chama Momo” ou “Use esta imagem para a nossa equipe.” Anexe a imagem. “Volte a usar seu nome normal” restaura o padrão.
 - “Desative a habilidade de biblioteca de anúncios para a equipe.”

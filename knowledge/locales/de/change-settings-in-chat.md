@@ -1,7 +1,7 @@
 ---
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
-summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
+summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern oder einen Chat umzubenennen, anzuheften oder zu archivieren. Admins ändern auch Team, Skills, Integrationen und Einladungen.
 ---
 
 ## Überblick
@@ -35,6 +35,7 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 
 - „Stelle meine Sprache auf Deutsch und meine Zeitzone auf Berlin.“ Änderungen an Ihren eigenen Einstellungen gelten sofort.
 - „Welche Modelle kann ich nutzen? Mach Claude Haiku zu meinem Standard.“
+- Im [privaten Chat](web-chat.md) eines Auftrags: „Benenne diesen Chat in Bürostühle um“, „Hefte ihn an“ oder „Archiviere ihn“. „Löse ihn wieder“ oder „Hol ihn aus dem Archiv“ macht das rückgängig. Ein archivierter Chat kommt zurück, sobald Waka dort wieder schreibt. Beim Hauptchat, bei einem Ziel und bei Chats, in denen Sie gerade nicht sind, geht das nicht, und löschen kann Waka Chats nicht.
 - „Benenne unser Team in North Wind um und antworte auf Portugiesisch.“ Waka ändert beides und sagt es Ihnen. Wenn es [zuerst fragt](approval-modes.md), zeigt die Karte die aktuellen und die neuen Werte. Bei einem neuen Standardmodell nennt die Karte auch die Zahl der betroffenen Mitglieder.
 - „Du heißt jetzt Momo“ oder „Nimm dieses Bild für unser Team.“ Hängen Sie das Bild an. „Verwende wieder deinen normalen Namen“ stellt den Standard wieder her.
 - „Schalte den Skill für Anzeigenbibliotheken für das Team aus.“

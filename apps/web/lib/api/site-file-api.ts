@@ -12,9 +12,11 @@ const uploadSchema = z.object({
   size: z.number().int().positive(), part: z.number().int().nonnegative(),
 }).strict();
 const identity = z.object({ email: z.string().min(1).max(320), role: z.enum(["team", "client"]), account: z.string().min(1).max(100).nullable() });
+const fileId = z.string().regex(/^[a-f0-9]{64}$/);
 const requestSchema = z.union([
   identity.extend({ upload: uploadSchema }).strict(),
-  identity.extend({ download: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  identity.extend({ download: fileId }).strict(),
+  identity.extend({ role: z.literal("team"), remove: fileId }).strict(),
 ]).refine(value => (value.role === "team") === (value.account === null));
 type Upload = z.infer<typeof identity> & { upload: z.infer<typeof uploadSchema> };
 const headers = { "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
@@ -40,7 +42,12 @@ async function download(objects: ObjectStore, key: string, account: string | nul
   } });
 }
 
-async function receive(objects: ObjectStore, orgId: string, base: string, input: Upload, bytes: Buffer) {
+/** One Site, and so one outside client, cannot fill the storage the whole team shares. */
+const siteQuota = () => readFileLimits().quotaOrg / 5;
+
+async function receive(objects: ObjectStore, orgId: string, base: string, input: Upload, bytes: Buffer,
+  locked: <T>(work: () => Promise<T>) => Promise<T | null>,
+) {
   const { part, ...file } = input.upload;
   if (file.size > MAX_FILE_BYTES) return { error: "too_large", status: 413 };
   const offset = part * PART_BYTES;
@@ -56,40 +63,48 @@ async function receive(objects: ObjectStore, orgId: string, base: string, input:
   const prefix = staging + id + "/";
   const earlier = Array.from({ length: part }, (_, i) => prefix + i);
   const final = offset + bytes.length === file.size;
-  const active = new Set<string>();
-  const parts = new Set<string>();
-  let total = 0;
-  for await (const item of objects.list(orgId + "/")) {
-    if (item.key === target) return { error: "invalid", status: 409 };
-    // A dropped connection leaves parts until the daily sweep. They must not block the person for that long.
-    if (item.key.startsWith(staging) && Date.now() - item.mtime.getTime() < CHAT_UPLOAD_PART_TTL_MS) active.add(item.key.slice(staging.length).split("/")[0]!);
-    if (item.key.startsWith(prefix)) parts.add(item.key);
-    total += item.size;
-  }
-  if (parts.size !== part || earlier.some(key => !parts.has(key))) return { error: "invalid", status: 409 };
-  if (total + bytes.length > readFileLimits().quotaOrg) return { error: "quota", status: 413 };
-  if (!final) {
-    if (!part && active.size >= 10) return { error: "unavailable", status: 429 };
-    await objects.put(prefix + part, bytes);
-    return { pending: true };
-  }
+  // Read the earlier parts before taking the lock that chat uploads share. They are absent when a stored file is sent again.
+  const found = final ? await Promise.all(earlier.map(key => objects.get(key, undefined, undefined, PART_BYTES))) : [];
 
-  const data = Buffer.alloc(file.size);
-  await Promise.all(earlier.map(async (key, i) => {
-    const found = await objects.get(key, undefined, undefined, PART_BYTES);
-    if (found?.bytes.length !== PART_BYTES) throw new Error("Missing Site upload part");
-    data.set(found.bytes, i * PART_BYTES);
-  }));
-  data.set(bytes, offset);
-  // The ownership check and the bytes become visible in a single write. Size and time are native object fields.
-  const saved = await objects.put(target, data, {
-    ifAbsent: true, contentType: uploadMediaType(data, file.type),
-    metadata: { filename: encode(name), scope: input.account === null ? "-" : encode(input.account), uploader: encode(input.email) },
+  return locked(async () => {
+    const active = new Set<string>();
+    const parts = new Set<string>();
+    let total = 0, siteTotal = 0;
+    for await (const item of objects.list(orgId + "/")) {
+      // The answer to the last part was lost and the browser sent it again.
+      if (item.key === target) return { id, name, size: file.size };
+      // A dropped connection leaves parts until the daily sweep. They must not block the person for that long.
+      if (item.key.startsWith(staging) && Date.now() - item.mtime.getTime() < CHAT_UPLOAD_PART_TTL_MS) active.add(item.key.slice(staging.length).split("/")[0]!);
+      if (item.key.startsWith(prefix)) parts.add(item.key);
+      total += item.size;
+      if (item.key.startsWith(base + "site-")) siteTotal += item.size;
+    }
+    // Only the part being sent may already be there, from a request whose answer was lost.
+    parts.delete(prefix + part);
+    if (parts.size !== part || earlier.some(key => !parts.has(key))) return { error: "invalid", status: 409 };
+    if (total + bytes.length > readFileLimits().quotaOrg || siteTotal + bytes.length > siteQuota()) return { error: "quota", status: 413 };
+    if (!final) {
+      if (!active.has(id) && active.size >= 10 && !part) return { error: "unavailable", status: 429 };
+      await objects.put(prefix + part, bytes);
+      return { pending: true };
+    }
+
+    const data = Buffer.alloc(file.size);
+    for (const [i, item] of found.entries()) {
+      if (item?.bytes.length !== PART_BYTES) return { error: "invalid", status: 409 };
+      data.set(item.bytes, i * PART_BYTES);
+    }
+    data.set(bytes, offset);
+    // The ownership check and the bytes become visible in a single write. Size and time are native object fields.
+    const saved = await objects.put(target, data, {
+      ifAbsent: true, contentType: uploadMediaType(data, file.type),
+      metadata: { filename: encode(name), scope: input.account === null ? "-" : encode(input.account), uploader: encode(input.email) },
+    });
+    if (saved.status !== "written") return { error: "invalid", status: 409 };
+    // An interrupted cleanup is retried by the Doc artifact sweep.
+    if (earlier.length) await objects.deleteMany(earlier).catch(() => {});
+    return { id, name, size: file.size };
   });
-  if (saved.status !== "written") return { error: "invalid", status: 409 };
-  // An interrupted cleanup is retried by the Doc artifact sweep.
-  if (earlier.length) await objects.deleteMany(earlier).catch(() => {});
-  return { id, name, size: file.size };
 }
 
 export async function siteFileResponse(request: Request, docId: string, store?: ObjectStore) {
@@ -120,11 +135,17 @@ export async function siteFileResponse(request: Request, docId: string, store?: 
   const objects = store ?? workspaceBlobStore().objects();
   if ("download" in input) return download(objects, base + "site-files/" + input.download, input.account, request.signal);
 
-  const result = await withUploadLock(orgId, async () => {
-    // Deletion may have finished while the part waited for the quota lock.
+  if ("remove" in input) {
+    await objects.delete(base + "site-files/" + input.remove);
+    return Response.json({ removed: true }, { headers });
+  }
+
+  // Publishing holds the Site's own lock for minutes, so uploads do not take it. The daily sweep
+  // removes a file stored just as its Site was deleted.
+  const result = await receive(objects, orgId, base, input, bytes, work => withUploadLock(orgId, async () => {
     if (!await db.query.doc.findFirst({ where: { id: docId, organizationId: orgId }, columns: { id: true } })) return null;
-    return receive(objects, orgId, base, input, bytes);
-  }, [`waka:site:${docId}`, `waka:delete-org:${orgId}`]).catch(() => ({ error: "unavailable", status: 503 }));
+    return work();
+  }, [`waka:delete-org:${orgId}`])).catch(() => ({ error: "unavailable", status: 503 }));
   if (!result) return missing();
   if (!("pending" in result)) captureProductEvent("waka_site_upload_finished", {
     orgId, key: JSON.stringify([docId, input.email, input.upload.id]),

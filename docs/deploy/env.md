@@ -261,7 +261,7 @@ Workspace files and skills use S3 on Vercel. The Deploy Button names the AWS con
 | `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. Files attached in web chat have [their own limit](../channels.md#web-chat). |
 | `FILE_QUOTA_SCOPE` | Optional | Total bytes in one file scope (session, personal, or team shared). Default 5 GiB. |
 | `FILE_MAX_PATHS` | Optional | Maximum files and folders in one scope. Default 10,000. |
-| `FILE_QUOTA_ORG` | Optional | Parsed (default 10 GiB) but not enforced by any code path. Setting it has no effect. |
+| `FILE_QUOTA_ORG` | Optional | Storage per team in bytes (default 10 GiB). Uploads in web chat and on Sites are refused above it. One Site can use a fifth of it. |
 
 The four `FILE_*` variables are numbers; an invalid or negative value falls back to the default.
 

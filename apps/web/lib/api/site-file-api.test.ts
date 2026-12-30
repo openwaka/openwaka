@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, pruneDocArtifacts, siteDatabase } from "@waka/db";
+import { db, pruneDocArtifacts, siteDatabase, withAdvisoryLocks } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { MAX_FILE_BYTES, PART_BYTES } from "../../../../site-starter/lib/file-limits";
+import { deleteFile, uploadFile } from "../../../../site-starter/lib/files";
 import { fileSignature } from "../../../../site-starter/lib/file-wire";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { siteDataSecret } from "./site-data-api";
@@ -114,11 +115,11 @@ test("Site uploads enforce actual bytes, signed scope and expiry, order, quota a
   assert.equal((await call({ upload }, one)).status, 400);
   assert.equal((await call(last, one)).status, 409);
   assert.equal((await call({ upload }, chunk)).status, 200);
-  assert.equal((await call({ upload }, chunk)).status, 409);
+  assert.equal((await call({ upload }, chunk)).status, 200, "a part whose answer was lost can be sent again");
   assert.equal((await call({ ...other, ...last }, one)).status, 409);
   assert.equal((await call(last, Buffer.of(1, 2))).status, 400);
-  assert.equal((await call(last, one)).status, 200);
-  assert.equal((await call(last, one)).status, 409);
+  const stored = await (await call(last, one)).json();
+  assert.deepEqual(await (await call(last, one)).json(), stored, "so can the last part");
   const events = captureProductEvents(t);
   assert.equal((await call({ upload: { ...descriptor(1), name: "run.exe" } }, one)).status, 415);
   assert.equal((await events.next()).properties.outcome, "unsupported");
@@ -148,4 +149,40 @@ test("interrupted Site uploads stop counting against a person after half an hour
   const later = Date.now() + 31 * 60_000;
   t.mock.method(Date, "now", () => later);
   assert.equal(await start(), 200);
+});
+
+test("Site uploads continue during publication, retry, stay below the team quota and can be deleted by the team", async t => {
+  const { call, send, docId, objects, org } = await fixture(t);
+  const publishing = await withAdvisoryLocks([`waka:site:${docId}`], () => send(Buffer.from("while publishing")), { timeout: 60_000 });
+  assert.ok(publishing.acquired);
+
+  const hosted = globalThis.fetch;
+  let who: typeof client | typeof team = client, requests = 0;
+  globalThis.fetch = async (_url, init) => {
+    const header = new Headers(init?.headers).get("x-file-part");
+    if (!header) return call({ ...who, remove: String(_url).split("id=")[1] });
+    const bytes = Buffer.from(await (init!.body as Blob).arrayBuffer());
+    const response = await call({ ...who, upload: JSON.parse(decodeURIComponent(header)) }, bytes);
+    // The first answer is an error, and the answer to the last part is lost after it was stored.
+    if (++requests === 1) return new Response(null, { status: 503 });
+    if (requests === 3) throw new TypeError("network");
+    return response;
+  };
+  t.after(() => { globalThis.fetch = hosted; });
+  const data = Buffer.alloc(PART_BYTES + 5, 7);
+  const file = await uploadFile(new File([data], "report.pdf"));
+  assert.equal(requests, 4);
+  assert.deepEqual(Buffer.from(await (await call({ download: file.id })).arrayBuffer()), data);
+  const count = async () => (await Array.fromAsync(objects.list(org + "/"))).filter(o => o.key.includes("/site-files/")).length;
+  assert.equal(await count(), 2);
+
+  process.env.FILE_QUOTA_ORG = String(5 * (PART_BYTES + 100));
+  assert.equal((await call({ upload: descriptor(200) }, Buffer.alloc(200))).status, 413, "one Site may use a fifth of the team quota");
+  await assert.rejects(deleteFile(file.id));
+  assert.equal(await count(), 2);
+  who = team;
+  await deleteFile(file.id);
+  await deleteFile(file.id);
+  assert.equal((await call({ download: file.id })).status, 404);
+  assert.equal((await call({ upload: descriptor(200) }, Buffer.alloc(200))).status, 200);
 });

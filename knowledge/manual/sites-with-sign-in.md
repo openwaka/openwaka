@@ -33,7 +33,7 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 **Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can belong to one account.
 
-**Upload files.** Ask Waka to add an upload button. On the live site, choose a file up to 20 MB. Download it to open it. Clients can download files from their account. Teammates with access can download all files, including team uploads. Files count toward team storage and are deleted with the site.
+**Upload files.** Ask Waka for an upload button. Files can be up to 20 MB on the live site. Download one to open it. Clients can download files from their account. Teammates with access can download all files. Ask Waka to let teammates delete files. One site can use a fifth of team storage. Deleting the site deletes its files.
 
 **Add or remove a client.** “Give leo@studio-b.example access for Studio B.” “Remove Ana from the client portal.” Waka asks for your approval. A removed person loses access at once, even while signed in. If an email is not on the client list, Waka tells you.
 

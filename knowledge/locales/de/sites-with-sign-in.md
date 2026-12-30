@@ -26,7 +26,7 @@ Für eine reine Anzeige genügt eine [Website mit Live-Daten](sites.md).
 
 **Zugriff.** Teammitglieder mit Zugriff sehen und ändern alle Daten. Kunden sehen und ändern nur Daten ihres Kundenkontos, das mehrere Personen teilen können.
 
-**Dateien hochladen.** Bitten Sie Waka um eine Upload-Schaltfläche. Auf der Live-Website sind bis zu 20 MB pro Datei möglich. Öffnen Sie Dateien nach dem Download. Kunden können nur Dateien ihres Kontos herunterladen, das Team mit Zugriff alle, auch eigene Uploads. Dateien belegen Teamspeicher und werden mit der Website gelöscht.
+**Dateien hochladen.** Bitten Sie Waka um eine Upload-Schaltfläche. Auf der Live-Website sind bis zu 20 MB pro Datei möglich. Öffnen Sie Dateien nach dem Download. Kunden können nur Dateien ihres Kontos herunterladen, das Team mit Zugriff alle, auch eigene Uploads. Auf Wunsch kann das Team Dateien löschen. Eine Website nutzt höchstens ein Fünftel des Teamspeichers. Mit der Website werden auch ihre Dateien gelöscht.
 
 **Kunden verwalten.** Bitten Sie Waka im Chat, eine Adresse samt Kundenkonto hinzuzufügen oder zu entfernen. Nach Freigabe endet der Zugriff sofort, auch bei laufender Sitzung. Waka meldet unbekannte Adressen.
 

@@ -26,7 +26,7 @@ Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 
 **Quem vê o quê.** Colegas que podem abrir o site veem e mudam todos os dados. Um cliente vê e muda só os dados da própria conta, em geral a empresa dele. Várias pessoas podem fazer parte da mesma conta.
 
-**Enviar arquivos.** Peça à Waka um botão de envio. No site publicado, selecione até 20 MB por arquivo. Baixe para abrir. Clientes só podem baixar arquivos da própria conta. Colegas com acesso podem baixar todos, inclusive os enviados pela equipe. Os arquivos ocupam espaço da equipe e são excluídos com o site.
+**Enviar arquivos.** Peça à Waka um botão de envio. No site publicado, selecione até 20 MB por arquivo. Baixe para abrir. Clientes só podem baixar arquivos da própria conta. Colegas com acesso podem baixar todos, inclusive os enviados pela equipe. Peça à Waka para permitir que colegas excluam arquivos. Um site pode usar até um quinto do espaço da equipe. Excluir o site exclui os arquivos.
 
 **Adicione ou remova um cliente.** “Dê acesso a leo@studio-b.example pelo Studio B.” “Remova Ana do portal de clientes.” A Waka pede a sua aprovação. Quem é removido perde o acesso na hora, mesmo que esteja conectado. Se um e-mail não estiver na lista de clientes, a Waka avisa.
 

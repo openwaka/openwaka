@@ -13,7 +13,7 @@ ownerDoc: docs/skills.md
 
 ## What it does
 
-A skill tells Waka how to do a task and may include scripts or files. Waka loads matching skills first, even if it can’t check account status. Account access still requires permission.
+A skill is a short written procedure, with optional scripts and reference files, that tells Waka how to do one kind of work. When your request matches a skill, Waka loads it first.
 
 Waka comes with these built-in skills, all on by default:
 

@@ -6,7 +6,7 @@ summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um t
 
 ## O que faz
 
-Uma habilidade descreve uma tarefa e pode incluir scripts e referências. A Waka carrega primeiro a que corresponde ao pedido. Mesmo que o Waka não consiga consultar o status da conta, a habilidade é carregada. O acesso à conta continua exigindo permissão.
+Uma habilidade descreve uma tarefa e pode incluir scripts e referências. A Waka carrega primeiro a que corresponde ao pedido.
 
 A Waka vem com estas habilidades nativas, todas ativadas por padrão:
 

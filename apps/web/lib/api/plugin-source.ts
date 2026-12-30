@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { evaluateBooleanFlag } from "../feature-flags";
+import { pluginPreviewEnabled } from "../feature-flags";
 import { json, requireOrgAdmin } from "./org-context";
 import { githubFiles } from "./skill-github";
 import { readImportBytes, SkillImportTooLarge } from "./skill-import-body";
@@ -12,7 +12,7 @@ export async function pluginAdmin(request: Request, { params }: PluginParams) {
   const { orgId } = await params;
   const ctx = await requireOrgAdmin(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  if (!await evaluateBooleanFlag("plugin-preview", false, { team: { id: orgId } })) return json({ error: "not_found" }, 404);
+  if (!await pluginPreviewEnabled(orgId)) return json({ error: "not_found" }, 404);
   return ctx.actor;
 }
 

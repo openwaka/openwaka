@@ -177,7 +177,7 @@ The page's data hooks are [use-skills.ts](../apps/web/lib/use-skills.ts) and [sk
 
 ## Plugin package preview
 
-The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. Preview does not write files, execute scripts, or open connections. There is no console entry yet.
+The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. Preview does not write files, execute scripts, or open connections.
 
 - Send a multipart `zip` (up to 4 MB) or `github` URL. The response distinguishes plugins, individual skills for the existing importer, and empty sources. For a large collection, request the next page with the returned `next` offset as `offset` and the same ZIP or the returned `github` and `commit`. The commit also pins future confirmation.
 - Each directory with a manifest is a separate package, limited to 100 files, 1 MB per file and 5 MB in total. Shared references belong to the package. A nested package owns its own files. One invalid package does not hide other previews.
@@ -192,6 +192,14 @@ The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. Installing
 - GET lists installations, the exact command for each skill and up to five recently used plugin skills with their load counts. PATCH with the installation `id` and a boolean `enabled` switches the whole package off or on. Disabled packages still count towards the team limit of 300 files and 10 MB across packages.
 - DELETE with the installation `id` marks it disabled and pending removal before deleting the archive. Retry with the same ID after an interrupted removal. A request referring to an old installation cannot remove its replacement.
 - The team object store holds a separate ZIP per installation under `meta/plugins/`. It contains the selected package and its shared files, excluding symbolic links and nested packages. Conditional writes to `meta/plugins.json` publish the list. Refresh after a concurrent change.
+
+### Plugin management in Integrations
+
+When the team's `plugin-preview` flag is on, **Integrations → Add Custom** lets an admin preview a ZIP or a public GitHub source. The existing API and MCP setup flows are unchanged. Skills without a plugin manifest still use the Skills importer. Preview shows skills, declared service domains and warnings without listing package files. It never connects an account.
+
+A single package needs explicit confirmation. A collection starts with nothing selected. More pages use the same revision. Each selected directory is installed separately, in preview order. If one fails, earlier successes remain installed and the remaining selection can be retried. Uninstall requires confirmation, removes the entire package and leaves scheduled tasks in place.
+
+Team members can open `/connector?plugin=<id>` to inspect a package. The gated `GET /api/orgs/{orgId}/plugins/catalog` returns display metadata, skill summaries and service names and domains. Only admins see the GitHub revision and packages pending removal. Neither view includes archive contents, server configuration or fingerprints. The full package index and all writes still require an admin. With the flag off the UI has no plugin entry and the catalog endpoint returns 404 to team members.
 
 ### Using plugin skills
 

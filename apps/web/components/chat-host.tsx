@@ -60,6 +60,10 @@ function Conversations({ orgId, chatApps }: { orgId: string; chatApps: ChatAppId
     return () => { document.title = before; };
   }, [id, title, t]);
 
+  // From another page only the list tells what Waka still works on.
+  const leave = React.useEffectEvent(() => { if ([...live.values()].some(({ running }) => running)) void reload(); });
+  React.useEffect(() => () => leave(), []);
+
   const pane = (chat: string): ChatPane => {
     const main = chat === MAIN_CHAT, active = chat === current;
     return {
@@ -102,6 +106,10 @@ function useMainChat(orgId: string, open: boolean) {
     revalidateOnFocus: true, refreshInterval: (latest) => latest?.mark === "working" ? 10_000 : 60_000,
   });
   const mark = open ? null : data?.mark ?? null;
-  React.useEffect(() => setMainMark(mark), [mark, setMainMark]);
+  // Nobody watches it from another page, so its row says nothing there.
+  React.useEffect(() => {
+    setMainMark(mark);
+    return () => setMainMark(null);
+  }, [mark, setMainMark]);
   return reload;
 }

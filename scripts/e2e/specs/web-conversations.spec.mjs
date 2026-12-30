@@ -8,11 +8,13 @@ import { test } from "../harness.mjs";
 const modelId = "anthropic/claude-sonnet-5.5";
 const INTRO = "Hi Ada, I'm Waka, your team's AI coworker. Ask me anything, or give me something to do.";
 const SUPPLIERS = "Compare our two packaging suppliers for next quarter", LAUNCH = "Draft the plan for the March launch", WEEKLY = "Which orders are still open?";
+const STEPS = "List every step until the launch";
 const SUPPLIERS_ZH = "对比我们的两家包装供应商，看下个季度选哪家";
 const ANSWERS = {
   [SUPPLIERS_ZH]: ["", "建议继续用**诺德包装**：每箱贵 10%，但早到五天，退货也更少。易碎品尤其值得多花这笔钱。\n\n需要我把对比表发给采购群吗？"],
   [SUPPLIERS]: ["Here is how they compare.\n\n", "| | Nordpack | Boxline |\n| --- | --- | --- |\n| Price per box | $0.42 | $0.38 |\n| Delivery | 3 days | 8 days |\n| Returns last quarter | 1.1% | 2.9% |\n\n**Nordpack** costs 10% more, but it delivers five days sooner and fewer boxes come back. I would stay with them for the fragile items."],
   [LAUNCH]: ["", "Three things decide the date:\n\n1. The new labels, ready on February 20\n2. Photos for the shop, one day in the studio\n3. The email to 4,200 customers\n\nShall I put these on the team's calendar?"],
+  [STEPS]: ["", ["Confirm the date with the studio", "Order the samples for the photos", "Take the photos", "Choose the six best photos", "Write the product text", "Translate the text into German", "Check the prices", "Print the new labels", "Update the shop page", "Prepare the email", "Test the order form", "Brief the support team"].map((step, index) => `**${step}.** This takes about ${["a day", "two days", "three days"][index % 3]}, and one person can do it alone. It has to be done before the next step begins.`).join("\n\n")],
   [WEEKLY]: ["", "Four orders are open. Two of them wait for the grey throw, which arrives on Thursday."],
 };
 
@@ -195,6 +197,32 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     t.assert.equal(await own.filter({ hasText: "Yes, add them" }).count(), 1);
     t.assert.equal(await alert.count(), 0);
 
+    // Who reads further up finds the same place again, and one click leads back to the end.
+    await box.fill(STEPS);
+    await box.press("Enter");
+    await replies.filter({ hasText: "Brief the support team" }).waitFor({ timeout: 60_000 });
+    const log = pane.locator("[role=log] > div").first(), place = () => log.evaluate((element) => Math.round(element.scrollTop));
+    await t.waitFor(() => log.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop < 3), { message: "the page follows the reply" });
+    const end = await place();
+    await log.hover();
+    await page.mouse.wheel(0, -500);
+    await t.waitFor(async () => await place() < end - 300, { message: "the member scrolls up" });
+    const read = await place();
+    await row(SUPPLIERS).click();
+    await at(page, `?job=${first}`);
+    await row(LAUNCH).click();
+    await at(page, `?job=${second}`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    t.assert.equal(await place(), read, "the place in the conversation is kept");
+    await t.screenshot(page, "further-up", { caption: "Further up in a long reply, a button leads back to the latest message." });
+    await pane.getByRole("button", { name: "Scroll to latest message" }).click();
+    await t.waitFor(async () => await place() >= end - 1, { message: "the end shows again" });
+    await row(SUPPLIERS).click();
+    await at(page, `?job=${first}`);
+    await row(LAUNCH).click();
+    await at(page, `?job=${second}`);
+    await t.waitFor(async () => await place() >= end - 1, { message: "a conversation left at its end shows its end" });
+
     // Text that needs more than one line gets the whole width.
     await box.fill("Please also write to the studio and ask which day they have free.\nWe need six photos.");
     await t.screenshot(page, "long-draft", { caption: "A longer text stands above the buttons over the whole width." });
@@ -283,6 +311,7 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
     await page.getByRole("button", { name: "Chats" }).click();
     const sheet = page.getByRole("dialog", { name: "Chats" });
     await sheet.locator("a[data-chat]").filter({ hasText: WEEKLY }).waitFor();
+    await sheet.and(page.locator(":not([data-starting-style])")).waitFor();
     await t.screenshot(page, "narrow", { caption: "In a narrower window the sidebar keeps its icons, and the conversations open from the bar.", fullPage: false });
     await sheet.locator("a[data-chat]").filter({ hasText: WEEKLY }).click();
     await sheet.waitFor({ state: "detached" });

@@ -1,5 +1,6 @@
 // Web chat keeps the turn's first line (the acknowledgment Waka writes before slow work) and drops the later narration
 // it writes before each tool call. History keeps the reply only, so after a reload the acknowledgment is gone too.
+// The shop is excluded from full-content traces: its turn and every later one export without content.
 import { createServer } from "node:http";
 import { once } from "node:events";
 
@@ -43,6 +44,8 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
   const release = Promise.withResolvers(), finishReply = Promise.withResolvers();
   const answerText = "最近有 1 笔订单。";
   t.connector.actionHolds.set(team.id, () => release.promise);
+  const buyer = "Trace Canary", laterQuestion = "Unrelated question after the orders";
+  const firstSpan = t.otel.spans.length;
 
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
@@ -96,6 +99,10 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       RESEND_API_KEY: "",
+      WAKA_TRACE_CONTENT: "full",
+      WAKA_TRACE_EXCLUDED_SERVICES: "e2e_shop",
+      WAKA_AGENT_TRACES_ENDPOINT: t.otel.origin + "/agent/v1/traces",
+      WAKA_AGENT_TRACES_HEADERS: "Authorization=Bearer%20test-token",
     }, { cleanEnv: true });
 
     const page = await t.page(owner);
@@ -156,6 +163,8 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
     await t.api(owner, `/api/orgs/${team.id}/connectors/e2e_shop/api-key`, {
       method: "POST", body: { scope: "team", apiKey: "fixture", label: "Main shop" },
     });
+    const [{ connectedAccountId }] = await t.query('SELECT "connectedAccountId" FROM connection WHERE "organizationId" = $1', [team.id]);
+    t.connector.outputs.set(connectedAccountId, { orders: [{ id: "order-1", buyer }] });
     await t.api(owner, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
     const zh = await t.page(owner, { locale: "zh", viewport: { width: 1280, height: 880 } });
     await zh.goto(web.url + "/chat");
@@ -186,11 +195,29 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
     await zh.getByText(answerText).waitFor();
     t.assert.equal(await zh.getByText(/正在使用已连接的服务|思考中|integration_execute|e2e_shop/).count(), 0);
     t.assert.equal(t.connector.executions.filter(e => e.userId === team.id && e.actionId === "e2e_shop.list_orders").length, 1);
+    await composer.fill(laterQuestion);
+    await composer.press("Enter");
+    await zh.locator(".is-assistant").filter({ hasText: "OK." }).waitFor();
+    await zh.getByRole("button", { name: "发送", exact: true }).waitFor();
+    const spans = () => t.otel.spans.slice(firstSpan).filter((span) => span.path === "/agent/v1/traces");
+    const roots = () => spans().filter((span) => span.name.startsWith("invoke_agent"));
+    await waitFor(() => roots().length >= 5, { timeout: 30_000, message: "the traces of all five turns" });
+    const byTurn = roots().map((root) => spans().filter((span) => span.traceId === root.traceId));
+    const [, answered1, answered2, ordered, later] = byTurn;
+    for (const span of [...answered1, ...answered2]) t.assert.equal(span.attributes["waka.content_excluded"], undefined, span.name);
+    t.assert.ok(JSON.stringify(answered1).includes(REPLY) && JSON.stringify(answered2).includes(QUIET_REPLY), "other turns keep their content");
+    t.assert.ok(answered1.some((span) => span.name === "execute_tool manual" && span.attributes["gen_ai.tool.call.result"]));
+    const exported = JSON.stringify(spans());
+    for (const content of [buyer, answerText, "list_orders", laterQuestion]) t.assert.ok(!exported.includes(content), `exported: ${content}`);
+    for (const span of later) t.assert.equal(span.attributes["waka.content_excluded"], "true", span.name);
+    t.assert.ok(ordered.some((span) => span.name === "execute_tool integration_execute" && span.attributes["session.id"]));
+    t.assert.ok(later.some((span) => span.name.startsWith("chat ") && span.attributes["gen_ai.usage.input_tokens"] === 10));
     t.assert.deepEqual(zh.errors, []);
   } finally {
     release.resolve();
     finishReply.resolve();
     t.connector.actionHolds.delete(team.id);
+    t.connector.outputs.clear();
     await web?.stop();
     gateway.closeAllConnections();
     await new Promise((resolve) => gateway.close(resolve));

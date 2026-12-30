@@ -590,7 +590,7 @@ A live Photon check needs a development Photon project, its `PHOTON_*` variables
 
 ## Email checks
 
-[`email-channel.test.ts`](../apps/web/agent/lib/email-channel.test.ts) runs signed webhooks against a local stand-in for the Resend API: DMARC, held mail, competing confirmations, expiry, loops, duplicates, the sender's team, thread isolation, attachments, and approvals by email and on the web. [`email-approval-view.test.tsx`](../apps/web/components/email-approval-view.test.tsx) covers the states of the approval page. [`email-dkim.test.ts`](../apps/web/agent/lib/email-dkim.test.ts) verifies locally signed MIME against a test DNS resolver. `pnpm e2e web-email-channel` opens the Chat apps row, its dialog and the approval page in a browser.
+[`email-channel.test.ts`](../apps/web/agent/lib/email-channel.test.ts) runs signed webhooks against a local stand-in for the Resend API: DMARC, held mail, competing confirmations, expiry, loops, duplicates, the sender's team, thread isolation, attachments, and approvals by email and on the web. [`email-approval-view.test.tsx`](../apps/web/components/email-approval-view.test.tsx) covers the states of the approval page. [`email-dkim.test.ts`](../apps/web/agent/lib/email-dkim.test.ts) verifies locally signed MIME against a test DNS resolver. `pnpm e2e web-email-channel` opens Chat apps, tests a failed submission and retry, and sends signed mail through Eve to approve and deny a tool call from the browser. Use the [prebuilt stack](#one-build-for-the-whole-run) to exercise the bundled Next handlers and a separate Eve process. The [runtime guard](../apps/web/lib/api/eve-runtime.test.ts) checks imports outside the agent.
 
 ## Verification levels
 

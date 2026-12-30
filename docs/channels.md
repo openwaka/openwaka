@@ -417,7 +417,7 @@ The choice is stored per user in `chat_state_cache` under `openwaka:email-org`.
 
 ### Threads, files and replies
 
-- **Threads.** Waka follows `In-Reply-To` and `References`, and only within the sender's own threads. A new email starts a new conversation. Each thread has its own Eve session per member.
+- **Threads.** Waka follows `In-Reply-To` and `References`, and only within the sender's own threads. A new email starts a new conversation. Each thread has its own Eve session per member. Both direct and confirmed messages save the subject and incoming parent in shared Chat SDK state. A restored worker connects to the same state before sending. Answers, approval prompts and files use the original subject with one `Re:`, the latest incoming `Message-ID` as `In-Reply-To` and the thread history as `References`. The send receipt identifies a Resend resource. Waka [retrieves the sent email](https://resend.com/docs/api-reference/emails/retrieve-email) to track its actual `message_id`. If that lookup fails or the ID is missing, the email is never sent again. A reply can still match an earlier ID in `References`.
 - **Recipients.** Waka answers only the sender, also when it was in Cc. The model sees the other To and Cc addresses with a note that replies go only to the sender.
 - **Files in.** Up to 10 attachments with 25 MiB in total reach the model with the message. They are not saved to `inbox/`. Skipped files are counted in a line below the text.
 - **Files out.** `send_file` attaches files up to 25 MB to an email in the same thread. `export_doc_pdf` returns a link to the PDF instead.
@@ -436,7 +436,7 @@ Approvals arrive as a numbered list in the thread, with a **Review online** link
 
 [`email-approval.ts`](../apps/web/agent/lib/email-approval.ts) stores each request for 24 hours in `chat_state_cache` under `openwaka:email-approval`. The page and its API need the requester's own console sign-in. A missing, expired or foreign token gets the same 404.
 
-`GET /api/approvals/{token}` returns the prompt, the choices, `status`, `outcome` (null while pending) and `batchSize` (null for a single action). `POST` takes `{ "optionId": "approve" | "deny" }`. It answers 409 when the request was already handled or the response was refused, and 503 when the agent did not confirm it ([`route.ts`](../apps/web/app/api/approvals/%5Btoken%5D/route.ts)). The page then reads the state again.
+[Next](../apps/web/app/api/approvals/%5Btoken%5D/route.ts) serves `GET /api/approvals/{token}` with the prompt, choices, `status`, `outcome` (null while pending) and `batchSize` (null for a single action). The page sends `{ token, optionId: "approve" | "deny" }` to [`POST /eve/v1/email/approvals`](../apps/web/agent/lib/email-approval-route.ts). Only the Eve service can dispatch the workflow command. It checks the session, requester, membership, verified address and team configuration before answering. Both entry points claim the same interaction, so a concurrent answer cannot become an extra turn. The page reads the state again after a refusal or competing answer (409) or an unconfirmed submission (503). While the request remains open, **Retry** resubmits the same choice.
 
 [Activity](#activity-page) lists these requests as **Email** and opens the approval page.
 

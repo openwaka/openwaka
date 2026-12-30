@@ -835,7 +835,7 @@ export async function pruneDocArtifacts(blobs: BlobStore, options: { now?: Date;
     if (options.signal?.aborted) break;
     // List only the doc namespace, never traverse personal workspaces or skill blobs.
     const organizationId = root.slice(0, -1);
-    const pending: { key: string; docId: string; versionId: string }[] = [];
+    const pending: { key: string; docId: string; versionId: string; expiredPart: boolean }[] = [];
     async function flush() {
       if (!pending.length || options.signal?.aborted) return;
       const live = await database.query.docVersion.findMany({
@@ -843,7 +843,7 @@ export async function pruneDocArtifacts(blobs: BlobStore, options: { now?: Date;
         columns: { id: true, docId: true },
       });
       const docByVersion = new Map(live.map((version) => [version.id, version.docId]));
-      const orphanKeys = pending.filter((item) => docByVersion.get(item.versionId) !== item.docId).map((item) => item.key);
+      const orphanKeys = pending.filter((item) => item.expiredPart || docByVersion.get(item.versionId) !== item.docId).map((item) => item.key);
       if (orphanKeys.length) await objects.deleteMany(orphanKeys);
       removed += orphanKeys.length;
       pending.length = 0;
@@ -853,10 +853,12 @@ export async function pruneDocArtifacts(blobs: BlobStore, options: { now?: Date;
       if (object.mtime.getTime() > cutoff) continue;
       const relative = object.key.slice(`${root}docs/`.length).split("/");
       const subPath = relative.slice(2).join("/");
-      if (!(relative.length === 3 && ["index.html", "index.pdf", "source.md", "source.html", "source.tgz"].includes(relative[2]!))
-        && !(relative.length === 4 && (DOC_ASSET_PATH.test(subPath) || isValidDocAttachmentPath(subPath)))) continue;
+      // Site uploads share the first version's lifetime. Only unfinished parts expire while it exists.
+      const expiredPart = /^site-parts\/[a-f0-9]{64}\/[a-f0-9]{64}\/\d+$/.test(subPath);
+      if (!expiredPart && !(relative.length === 3 && ["index.html", "index.pdf", "source.md", "source.html", "source.tgz"].includes(relative[2]!))
+        && !(relative.length === 4 && (DOC_ASSET_PATH.test(subPath) || isValidDocAttachmentPath(subPath) || /^site-files\/[a-f0-9]{64}$/.test(subPath)))) continue;
       const [docId, versionId] = relative;
-      pending.push({ key: object.key, docId: docId!, versionId: versionId! });
+      pending.push({ key: object.key, docId: docId!, versionId: versionId!, expiredPart });
       // Bound both the database query and the retained listing buffer.
       if (pending.length >= 256) await flush();
     }

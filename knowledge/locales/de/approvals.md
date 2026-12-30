@@ -45,7 +45,7 @@ Nur wer die Automatisierung erstellt hat, kann mit **Fortsetzen** die volle Zeit
 Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) entscheidet jeder Admin. Klicken oder genaue Beschriftung bzw. Nummer der passenden Karte eingeben. Bei einer Nummer nur die Ziffern eingeben, zum Beispiel `1` ohne Punkt.
 
 - Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen: nur per Klick.
-- WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste. Bei [E-Mail](channel-email.md) antworten Sie mit Nummern oder öffnen den Link.
+- WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste. Bei [E-Mail](channel-email.md) antworten Sie mit einer Nummer, `approve` oder `deny` oder öffnen den Link.
 - Telegram-Tasten gelten nur im verknüpften Privatchat für die jeweilige Anfrage.
 - Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. Antworten und Posts in [Slack Connect](channel-slack.md) prüfen Sie ohne Automatik im internen Thread, in dem Sie gefragt haben, oder binnen 24 Stunden [in Ihrer DM](slack-notices.md). Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 

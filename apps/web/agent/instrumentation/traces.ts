@@ -2,7 +2,7 @@ import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { disableInstrumentation } from "eve/instrumentation";
 import { otelIntegration } from "eve/instrumentation/otel";
 import { logEvent } from "../../lib/event-log";
-import { agentTraceConfig, agentTraceProcessor, redactLinks, traceDimensions } from "../lib/agent-trace";
+import { agentTraceConfig, agentTraceProcessor, redactLinks, traceDimensions, traceExclusion } from "../lib/agent-trace";
 import { OtlpJsonTraceExporter } from "../lib/otlp-trace-exporter";
 
 const config = agentTraceConfig(process.env);
@@ -14,7 +14,11 @@ export default config ? otelIntegration({
     }),
     { maxExportBatchSize: 64, scheduledDelayMillis: 1_000, exportTimeoutMillis: 2_000 },
   ))],
-  runtimeContext: ({ session }) => traceDimensions(session.auth.current),
+  runtimeContext({ session }) {
+    const exclusion = traceExclusion();
+    const dimensions = traceDimensions(session.auth.current);
+    return exclusion ? { ...dimensions, ...exclusion } : dimensions;
+  },
   exportPolicy: {
     attribute({ value }) {
       if (typeof value === "string") return { replace: true, value: redactLinks(value) };

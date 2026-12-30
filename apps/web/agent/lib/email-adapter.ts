@@ -1,6 +1,6 @@
 import { ResendAdapter, type ResendReceivedEmail, type ResendWebhookPayload } from "@resend/chat-sdk-adapter";
-import { Message, parseMarkdown, type AdapterPostableMessage, type Attachment, type WebhookOptions } from "chat";
-import { createHash, randomUUID } from "node:crypto";
+import { Message, parseMarkdown, type AdapterPostableMessage, type Attachment, type StateAdapter, type WebhookOptions } from "chat";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -58,15 +58,15 @@ async function readBytes(response: Response, budget: { remaining: number }) {
 export class WakaEmailAdapter extends ResendAdapter {
   private readonly origin = process.env.WAKA_E2E_RESEND_ORIGIN?.replace(/\/$/, "") || "https://api.resend.com";
 
-  constructor(private readonly settings: EmailSettings, private readonly fetchImpl: typeof fetch = fetch) {
+  constructor(private readonly settings: EmailSettings, private readonly state: StateAdapter, private readonly fetchImpl: typeof fetch = fetch) {
     super({ ...settings, fromName: "Waka" });
     // In 0.6.1 the verified-event hook is private. Keep handleWebhook and its Svix verification intact.
     this["handleReceivedEmail"] = (event: ResendWebhookPayload, options?: WebhookOptions) => this.receiveEmail(event, options);
   }
 
-  private async api<T>(path: string, payload?: object): Promise<T> {
+  private async api<T>(path: string, payload?: object, timeout = 30_000): Promise<T> {
     const response = await this.fetchImpl(this.origin + path, {
-      method: payload ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(30_000),
+      method: payload ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(timeout),
       headers: { Authorization: "Bearer " + this.settings.apiKey, "Content-Type": "application/json" },
       body: payload && JSON.stringify(payload),
     });
@@ -205,6 +205,8 @@ export class WakaEmailAdapter extends ResendAdapter {
     if (!threadId.startsWith(`resend:${from}:`)) return;
     const subject = (email.subject ?? "").replace(/[\r\n]+/g, " ");
     await resolver.trackSubject(threadId, subject);
+    // Several replies (a file, an approval, the answer) can all have the same incoming parent.
+    await this.state.set("reply-parent:" + threadId, messageId, 30 * 24 * 60 * 60 * 1000);
     const body = emailBody(email);
     const text = skipped ? body + `\n\n[${skipped} attachment(s) unavailable or over the size limit.]` : body;
     const createdAt = email.created_at || event?.created_at || "";
@@ -222,16 +224,19 @@ export class WakaEmailAdapter extends ResendAdapter {
     const decoded = this.decodeThreadId(threadId);
     if (!("toAddress" in decoded) || !z.email().safeParse(decoded.toAddress).success) throw new Error("Invalid email thread");
     const { fromAddress } = this.settings;
-    const messageId = `<${randomUUID()}@${fromAddress.split("@")[1]}>`;
+    // Eve can restore a thread in a worker that never ran the webhook or initialized the Chat bot.
+    await this.state.connect();
+    const resolver = this["threadResolver"];
+    resolver.state = this.state;
+    const parent = await this.state.get<string>("reply-parent:" + threadId);
     const files = typeof message === "object" && "files" in message ? message.files : undefined;
     const attachments = await Promise.all((files ?? []).map(async file => ({
       filename: file.filename, content_type: file.mimeType,
       content: (Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data instanceof Blob ? await file.data.arrayBuffer() : file.data)).toString("base64"),
     })));
 
-    // renderMessage isn't exported. Run the SDK's post on a per-send receiver so concurrent renders never share
-    // a transport or Message-ID. The stock transport omits that ID and files from the actual wire request.
-    const resolver = this["threadResolver"];
+    // The SDK renderer is private. Keep its transport and receipt local to this send.
+    let messageId: string | undefined;
     const send = async (rendered: { html: string; text: string; subject: string; headers?: Record<string, string> }) => {
       // The SDK escapes plain prompts into a single paragraph. Keep numbered options on separate lines.
       const html = typeof message === "string"
@@ -239,18 +244,22 @@ export class WakaEmailAdapter extends ResendAdapter {
         : rendered.html;
       const data = await this.api<{ id: string }>("/emails", {
         ...rendered, html, from: `Waka <${fromAddress}>`, reply_to: fromAddress, to: [decoded.toAddress],
-        headers: { ...rendered.headers, "Message-ID": messageId }, ...(attachments.length && { attachments }),
+        headers: { ...rendered.headers, ...(parent && { "In-Reply-To": parent }) }, ...(attachments.length && { attachments }),
       });
       if (!data.id) throw new Error("Missing Resend receipt");
+      // The send receipt is an API ID. Only the delivered RFC Message-ID can match a later reply.
+      // If it isn't available yet, References still contains the original incoming message.
+      const sent = await this.api<{ message_id?: string | null }>("/emails/" + encodeURIComponent(data.id), undefined, 3_000).catch(() => null);
+      messageId = sent?.message_id?.trim();
       return { data };
     };
     const receiver = Object.create(this, {
       getResend: { value: async () => ({ emails: { send } }) },
-      threadResolver: { value: Object.create(resolver, { trackMessage: { value: () => resolver.trackMessage(threadId, messageId) } }) },
+      threadResolver: { value: Object.create(resolver, { trackMessage: { value: () => messageId && resolver.trackMessage(threadId, messageId) } }) },
     });
     const sent = await super.postMessage.call(receiver, threadId, message);
-    sent.raw.messageId = messageId;
-    sent.raw.headers = { ...sent.raw.headers, "Message-ID": messageId };
+    sent.raw.messageId = messageId ?? "";
+    sent.raw.headers = { ...sent.raw.headers, ...(parent && { "In-Reply-To": parent }), ...(messageId && { "Message-ID": messageId }) };
     return sent;
   }
 }

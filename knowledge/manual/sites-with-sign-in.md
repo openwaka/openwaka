@@ -21,7 +21,7 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 ## Availability and prerequisites
 
-- Sites with sign-in are available automatically for eligible teams (all teams or paid Team plans, depending on the deployment). If Waka says it cannot build one, check your plan in [Billing](credits-and-billing.md) or ask the person who runs your installation. Hosting and the site database are included without extra credit charges beyond the chat turns that build or update the site; operators may set a per-team site limit.
+- Availability depends on your installation and [plan](credits-and-billing.md) (all teams or paid Team plans). Ask your operator about team limits. Hosting and the database use no credits beyond the chat turns.
 - Ask in a direct chat with Waka or in a room only your team can read. Rooms with guests or other companies and automations cannot create or change these sites.
 - The person who created the site and team admins can change, restore, share or delete it, and manage its clients and data in chat.
 
@@ -32,6 +32,8 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 **Sign in.** Open the address, enter your email and type the code you receive. There is no password. Teammates use the email of their Waka account. Clients use the email you gave Waka and need no Waka account.
 
 **Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can belong to one account.
+
+**Upload files.** Ask Waka for an upload button. The limit is 20 MB, on the live site only. Clients can download files from their account, teammates with access all files. Ask Waka to let teammates delete files. One site can use a fifth of team storage.
 
 **Add or remove a client.** “Give leo@studio-b.example access for Studio B.” “Remove Ana from the client portal.” Waka asks for your approval. A removed person loses access at once, even while signed in. If an email is not on the client list, Waka tells you.
 
@@ -51,7 +53,7 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 **Restore an earlier version.** Open the site from the Docs page, choose one under **Version history**, then **Restore this version**. You can also ask Waka. Only the site itself goes back. Stored data stays as it is. This takes up to two minutes.
 
-**Delete it.** Deleting removes the site, all its versions and all data people entered. This is permanent.
+**Delete it.** Deleting removes the site, all its versions, data and files. This is permanent.
 
 ## Limits and boundaries
 

@@ -60,6 +60,7 @@ import {
   buildUnifiedGoals,
   evaluateCheckboxClick,
   filterTeamGoals,
+  resolveModalReturnRowKeys,
   teamOwners,
   type CheckboxClickRecord,
   type UnifiedGoalItem,
@@ -122,9 +123,13 @@ function UnifiedGoalsContent() {
   const [templateCategory, setTemplateCategory] = React.useState<AutomationTemplate["category"] | null>(null);
   const [handoverBusy, setHandoverBusy] = React.useState(false);
 
-  // Focus restoration when closing a modal (Esc / click outside / X).
+  // Focus restoration when closing a modal (Esc / click outside / X), including after reload or direct URL open.
   const lastRowRef = React.useRef<HTMLElement | null>(null);
   const lastRowKeyRef = React.useRef<string | null>(null);
+  const returnFocusRef = React.useRef<HTMLElement | null>(null);
+  const activeTabRef = React.useRef<HTMLButtonElement | null>(null);
+  const pendingFocusRef = React.useRef<{ trigger: HTMLElement | null; keys: string[] } | null>(null);
+  const wasModalOpenRef = React.useRef(false);
   // Prevent a rapid double-click on a checkbox from also toggling the next row that slides under the cursor.
   const lastCheckboxClickRef = React.useRef<CheckboxClickRecord>(null);
   const inFlightToggleKeysRef = React.useRef<Set<string>>(new Set());
@@ -210,9 +215,27 @@ function UnifiedGoalsContent() {
     [router, searchParams],
   );
 
+  const allUnifiedItems = React.useMemo(
+    () => [...lists.mine.active, ...lists.mine.completed, ...lists.team.active, ...lists.team.completed],
+    [lists],
+  );
+
+  const resolveFocusElement = React.useCallback(
+    (trigger: HTMLElement | null, keys: readonly string[]): HTMLElement | null => {
+      if (trigger && document.body.contains(trigger)) return trigger;
+      for (const key of keys) {
+        const row = document.querySelector<HTMLElement>(`[data-goal-row-key="${CSS.escape(key)}"]`);
+        if (row) return row;
+      }
+      return activeTabRef.current && document.body.contains(activeTabRef.current) ? activeTabRef.current : null;
+    },
+    [],
+  );
+
   const openModalForItem = (item: UnifiedGoalItem, trigger: HTMLElement | null) => {
     lastRowRef.current = trigger;
     lastRowKeyRef.current = item.key;
+    returnFocusRef.current = trigger;
     setUrlParams((params) => {
       params.delete("goal");
       params.delete("task");
@@ -223,20 +246,50 @@ function UnifiedGoalsContent() {
   };
 
   const closeModal = React.useCallback(() => {
+    const keys = resolveModalReturnRowKeys({
+      clickedKey: lastRowKeyRef.current,
+      openGoalId,
+      openTaskId,
+      items: allUnifiedItems,
+    });
+    const trigger = lastRowRef.current;
+    returnFocusRef.current = resolveFocusElement(trigger, keys);
+    pendingFocusRef.current = { trigger, keys };
+    lastRowRef.current = null;
+    lastRowKeyRef.current = null;
     setUrlParams((params) => {
       params.delete("goal");
       params.delete("task");
       params.delete("run");
     }, "replace");
-    const key = lastRowKeyRef.current;
-    window.requestAnimationFrame(() => {
-      if (lastRowRef.current && document.body.contains(lastRowRef.current)) {
-        lastRowRef.current.focus();
-      } else if (key) {
-        document.querySelector<HTMLElement>(`[data-goal-row-key="${CSS.escape(key)}"]`)?.focus();
+  }, [allUnifiedItems, openGoalId, openTaskId, resolveFocusElement, setUrlParams]);
+
+  // Keep modal return focus synced while open, and restore focus after the Dialog unmounts and clears inert.
+  React.useEffect(() => {
+    const isOpen = Boolean(openGoalId || openTaskId);
+    if (isOpen) {
+      const keys = resolveModalReturnRowKeys({
+        clickedKey: lastRowKeyRef.current,
+        openGoalId,
+        openTaskId,
+        items: allUnifiedItems,
+      });
+      const trigger = lastRowRef.current;
+      returnFocusRef.current = resolveFocusElement(trigger, keys);
+      pendingFocusRef.current = { trigger, keys };
+    } else if (wasModalOpenRef.current) {
+      const pending = pendingFocusRef.current;
+      pendingFocusRef.current = null;
+      lastRowRef.current = null;
+      lastRowKeyRef.current = null;
+      if (pending) {
+        window.requestAnimationFrame(() => {
+          resolveFocusElement(pending.trigger, pending.keys)?.focus();
+        });
       }
-    });
-  }, [setUrlParams]);
+    }
+    wasModalOpenRef.current = isOpen;
+  }, [allUnifiedItems, openGoalId, openTaskId, resolveFocusElement]);
 
   const switchTab = (tab: "mine" | "team") => {
     setUrlParams((params) => {
@@ -452,6 +505,7 @@ function UnifiedGoalsContent() {
             return (
               <button
                 key={tab}
+                ref={selected ? activeTabRef : undefined}
                 type="button"
                 role="tab"
                 aria-selected={selected}
@@ -770,7 +824,7 @@ function UnifiedGoalsContent() {
         <GoalDetailModal
           goalId={openGoalId}
           teamBalance={teamBalance}
-          finalFocus={lastRowRef}
+          finalFocus={returnFocusRef}
           onClose={closeModal}
           onListChanged={reloadAll}
           onReplaced={(newId) =>
@@ -792,7 +846,7 @@ function UnifiedGoalsContent() {
           eventsLoading={!orgId || (!eventList.data && !eventList.error)}
           eventsError={eventList.error}
           onRetryEvents={() => eventList.reload()}
-          finalFocus={lastRowRef}
+          finalFocus={returnFocusRef}
           onClose={closeModal}
           onEventChanged={() => eventList.reload()}
           onToggleReminder={mutateReminderCompletion}

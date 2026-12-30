@@ -466,14 +466,19 @@ test(
       t.assert.ok(dayHeadings.length >= 2 && dayHeadings[0] !== dayHeadings[1], "D4: renders multiple activity day groups");
       await saveProof(t, page, "05-after-goal-modal.png", "改后：有终点的目标弹层（进度条、等你回答、产出文档、自动任务、按天倒序动态）");
 
-      // Refresh restores the exact modal from URL
+      // Refresh restores the exact modal from URL, and closing via Esc returns focus to that goal row
       await page.reload();
       await page.getByRole("dialog").getByRole("heading", { name: "约 10 场客户访谈" }).waitFor({ timeout: 60_000 });
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "detached" });
       t.assert.equal(new URL(page.url()).searchParams.get("goal"), null, "Esc clears ?goal= param");
+      await page.waitForFunction(
+        (expectedKey) => document.activeElement?.getAttribute("data-goal-row-key") === expectedKey,
+        `goal:${ws.interviewGoalId}`,
+        { timeout: 10_000 },
+      );
 
-      // Modal 2: Recurring task modal (?task=) + duplicate menu screenshot + Esc focus return
+      // Modal 2: Recurring task modal (?task=) + duplicate menu screenshot + Esc focus return (without & with reload)
       const dailyBtn = page.locator(`button[data-goal-row-key="schedule:${ws.dailyTask.id}"]`);
       await dailyBtn.click();
       await page.waitForURL((u) => u.searchParams.get("task") === ws.dailyTask.id);
@@ -490,8 +495,36 @@ test(
       await page.keyboard.press("Escape"); // close dropdown menu
       await page.keyboard.press("Escape"); // close modal
       await page.getByRole("dialog").waitFor({ state: "detached" });
-      const focusedKey = await page.evaluate(() => document.activeElement?.getAttribute("data-goal-row-key"));
-      t.assert.equal(focusedKey, `schedule:${ws.dailyTask.id}`, "Closing modal restores focus to originating row");
+      await page.waitForFunction(
+        (expectedKey) => document.activeElement?.getAttribute("data-goal-row-key") === expectedKey,
+        `schedule:${ws.dailyTask.id}`,
+        { timeout: 10_000 },
+      );
+
+      // Refresh on ?task= and close via Esc -> focus returns to that recurring task row
+      await dailyBtn.click();
+      await page.waitForURL((u) => u.searchParams.get("task") === ws.dailyTask.id);
+      await page.reload();
+      await page.getByRole("dialog").getByRole("heading", { name: "行业新闻摘要" }).waitFor({ timeout: 60_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.waitForFunction(
+        (expectedKey) => document.activeElement?.getAttribute("data-goal-row-key") === expectedKey,
+        `schedule:${ws.dailyTask.id}`,
+        { timeout: 10_000 },
+      );
+
+      // Direct URL to a completed goal whose row is hidden inside collapsed "已完成": Esc does not expand Completed or drop focus to BODY
+      await page.goto(`${web.url}/goals?goal=${ws.doneGoalId}`);
+      await page.getByRole("dialog").getByRole("heading", { name: "回复 Q4 客户问卷" }).waitFor({ timeout: 60_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("role") === "tab" && document.activeElement?.getAttribute("aria-selected") === "true",
+        undefined,
+        { timeout: 10_000 },
+      );
+      t.assert.equal(await page.getByRole("button", { name: /已完成 2/ }).getAttribute("aria-expanded"), "false", "Hidden row fallback does not expand Completed");
 
       // Team tab: list, D7 colleague waiting copy, search & owner multi-select filter (T1–T3)
       // Captured BEFORE mutating tests so zero stale toasts appear and before/after use identical seed data.

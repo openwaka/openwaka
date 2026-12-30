@@ -759,6 +759,26 @@ export function isMissingSelectedRun(
   return !runs.some((run) => run.id === selectedRunId);
 }
 
+/**
+ * Resolve `data-goal-row-key` candidates for restoring focus when closing a URL-driven modal.
+ * Uses the explicitly clicked row key when available; after a page reload or direct URL open,
+ * falls back to the currently open `?goal=` or `?task=` item's key (supporting both schedule and event tasks).
+ */
+export function resolveModalReturnRowKeys(input: {
+  clickedKey: string | null;
+  openGoalId: string | null;
+  openTaskId: string | null;
+  items: readonly Pick<UnifiedGoalItem, "key" | "id" | "kind">[];
+}): string[] {
+  if (input.clickedKey) return [input.clickedKey];
+  if (input.openGoalId) return [`goal:${input.openGoalId}`];
+  if (input.openTaskId) {
+    const matched = input.items.find((item) => item.kind !== "goal" && item.id === input.openTaskId);
+    return matched ? [matched.key] : [`schedule:${input.openTaskId}`, `event:${input.openTaskId}`];
+  }
+  return [];
+}
+
 /** Fallback status label for a goal row in the Automations overview when `goal.progress` is empty. */
 export function overviewGoalFallbackResultKey(
   goal: Pick<GoalSummary, "state" | "pausedFor" | "takeOver">,

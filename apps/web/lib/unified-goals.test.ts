@@ -16,6 +16,7 @@ import {
   isMissingSelectedRun,
   overviewGoalFallbackResultKey,
   resolveCreditsPauseKind,
+  resolveModalReturnRowKeys,
   resolveRecurringTaskModalState,
   resolveTeamBalanceState,
   teamOwners,
@@ -741,5 +742,49 @@ describe("team balance load failure fallback", () => {
     });
     assert.equal(lists.mine.active.find((item) => item.id === "g_paused_team")?.waiting?.kind, "team_credits");
     assert.equal(lists.mine.active.find((item) => item.id === "g_running")?.waiting, null);
+  });
+});
+
+describe("resolveModalReturnRowKeys", () => {
+  it("keeps clicked key when present and resolves goal, schedule, and event row keys from URL params after reload", () => {
+    const items = [
+      { key: "goal:g1", id: "g1", kind: "goal" as const },
+      { key: "schedule:r1", id: "r1", kind: "schedule" as const },
+      { key: "event:e1", id: "e1", kind: "event" as const },
+    ];
+
+    // Normal click without refresh keeps the clicked key.
+    assert.deepEqual(
+      resolveModalReturnRowKeys({ clickedKey: "goal:g1", openGoalId: "g1", openTaskId: null, items }),
+      ["goal:g1"],
+    );
+
+    // After reload / direct URL open (?goal=g1), clickedKey is null -> resolves goal:g1.
+    assert.deepEqual(
+      resolveModalReturnRowKeys({ clickedKey: null, openGoalId: "g1", openTaskId: null, items }),
+      ["goal:g1"],
+    );
+
+    // After reload / direct URL open (?task=r1 or ?task=e1) -> resolves schedule or event key.
+    assert.deepEqual(
+      resolveModalReturnRowKeys({ clickedKey: null, openGoalId: null, openTaskId: "r1", items }),
+      ["schedule:r1"],
+    );
+    assert.deepEqual(
+      resolveModalReturnRowKeys({ clickedKey: null, openGoalId: null, openTaskId: "e1", items }),
+      ["event:e1"],
+    );
+
+    // When task is not yet in items (e.g. unloaded or missing), returns both schedule and event candidates cleanly.
+    assert.deepEqual(
+      resolveModalReturnRowKeys({ clickedKey: null, openGoalId: null, openTaskId: "unknown_task", items }),
+      ["schedule:unknown_task", "event:unknown_task"],
+    );
+
+    // Neither clicked nor URL param -> empty list (caller falls back safely without throwing).
+    assert.deepEqual(
+      resolveModalReturnRowKeys({ clickedKey: null, openGoalId: null, openTaskId: null, items }),
+      [],
+    );
   });
 });

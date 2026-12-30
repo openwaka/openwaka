@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { toast } from "sonner";
-import { ArrowUp, CalendarClock, Check, CircleAlert, Paperclip, Square, WifiOff, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, CalendarClock, Check, ChevronDown, CircleAlert, Paperclip, Square, WifiOff, X, type LucideIcon } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
@@ -36,6 +36,7 @@ import {
   SEND_MODE_KEY, activeProgress, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useComposerRoom } from "@/hooks/use-composer-room";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -53,7 +54,7 @@ import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import type { Locale } from "@/lib/locale";
 import { ChatStarterButton } from "@/components/chat-starter-button";
-import { featuredChatStarters, skillCommandText } from "@/lib/skill-showcase";
+import { featuredChatStarters, showcaseForSkill, skillCommandText } from "@/lib/skill-showcase";
 import { useDemo } from "@/lib/state";
 import { useSkillsList } from "@/lib/use-skills";
 import { cn } from "@/lib/utils";
@@ -475,7 +476,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   const input = React.useRef<HTMLTextAreaElement>(null);
   const mirror = React.useRef<HTMLDivElement>(null);
   const [dismissed, setDismissed] = React.useState(false);
-  const [selected, setSelected] = React.useState(-1);
+  /** The suggestion the arrow keys went to. Until then it is the first one. */
+  const [moved, setSelected] = React.useState<number | null>(null);
   const [caret, setCaret] = React.useState<number | null>(null);
   const prefix = !dismissed && caret !== null ? modelCommandPrefix(draft, caret) : null;
   const { settings } = useModelSettings(orgId, !!prefix);
@@ -512,13 +514,15 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     return () => observer.disconnect();
   }, [draft, showMirror, syncMirror]);
   const matches = !active ? [] : completing ? names.filter((name) => name.startsWith(draft.slice(1))) : modelMatches;
+  // What is written out in full needs no completing: Enter sends it.
+  const selected = moved ?? (completing && names.includes(draft.slice(1)) ? -1 : 0);
   function complete(name: string) {
     if (prefix && (name === "fast" || name === "deep")) {
       const token = `!${name} `;
       const position = prefix.start + token.length;
       setDraft(draft.slice(0, prefix.start) + token + draft.slice(prefix.end).replace(/^ /, ""));
       setCaret(null);
-      setSelected(-1);
+      setSelected(null);
       input.current?.focus();
       requestAnimationFrame(() => input.current?.setSelectionRange(position, position));
       trackProductEvent("waka_model_command", { org_id: orgId, command: name, stage: "selected" });
@@ -527,7 +531,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     if (name === "usage" && usage) trackProductEvent("waka_usage_command_selected", { org_id: orgId });
     else trackProductEvent("waka_skill_selected", { origin: "composer", org_id: orgId });
     setDraft(`/${name} `);
-    setSelected(-1);
+    setSelected(null);
     input.current?.focus();
   }
   const streaming = status === "submitted" || status === "streaming";
@@ -619,6 +623,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
+  /** What each command does, for the suggestions. */
+  const about = React.useMemo(() => new Map([
+    ["aisa", t("chatCommandAisa")], ["skill-creator", t("chatCommandSkill")], ["site-with-login", t("chatCommandSite")],
+    ...(skillsData?.managed ?? []).map((skill): [string, string] => [skill.name, showcaseForSkill({ ...skill, source: "managed", filesCount: skill.files.length }, locale).tagline]),
+    ...(skillsData?.skills ?? []).filter(({ enabled }) => enabled).map((skill): [string, string] => [skill.name, skill.description]),
+  ]), [skillsData, locale, t]);
   // A skill or a request that waits for this person needs the room.
   const starters = place || jobId || hasUserTurn || !skillsData || visibleItems.some((item) => isPostedCard(item.text))
     ? []
@@ -1021,7 +1031,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   // One line stands between the buttons. A longer text gets the whole width above them until it is gone, so the box does not jump back.
   const [wrapped, setWrapped] = React.useState(false);
   const tall = !!place || (wrapped && !!draft) || draft.includes("\n") || draft.length > 90 || (nextStep.text?.length ?? 0) > 60;
-  const crowded = !!tiers || (running && !activePromptId);
+  const crowded = !!tiers;
+  const unready = stopping || (!draft.trim() && !attachments.files.length) || attachments.blocked;
+  /** While Waka answers, a message can join in or wait for the end. */
+  const later = running && !activePromptId;
   const closed = place?.closed ?? (deleted ? t("chatGone") : null);
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
@@ -1055,7 +1068,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
         discard={discard} />
-      {main && !jobId && !running ? <ChatAppsHint chatApps={chatApps} /> : null}
+      {main && !jobId && !running && !hasUserTurn ? <ChatAppsHint chatApps={chatApps} /> : null}
       <ChatQueue items={queue} paused={paused} canSend={!stopping && !activePromptId} canEdit={emptyDraft}
         onAction={(action, item) => {
           setQueue(current => current.filter(entry => entry.id !== item.id));
@@ -1080,30 +1093,22 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
         {attached}
         {matches.length > 0 && (
           <ul id="skill-suggestions" role="listbox" aria-label={t(prefix ? "modelCommands" : "navSkills")}
-            className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-48 overflow-y-auto rounded-lg border bg-popover p-1 shadow-overlay">
+            className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-66 overflow-y-auto rounded-lg border bg-popover p-1 shadow-overlay">
             {matches.map((name, index) => (
               <li key={name} id={`skill-option-${index}`} role="option" aria-selected={selected === index}
-                className="cursor-pointer rounded-sm px-3 py-2 text-sm hover:bg-accent aria-selected:bg-accent"
-                onMouseDown={(event) => event.preventDefault()} onClick={() => complete(name)}>
-                {prefix && settings ? (
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="font-medium">!{name}</span>
-                    <span className="truncate text-[13px] text-muted-foreground">
-                      {modelDisplayName(name === "fast" ? settings.effectiveFastModel : settings.effectiveDeepModel)}
-                    </span>
-                  </span>
-                ) : name === "usage" && usage ? (
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="font-medium">/usage</span>
-                    <span className="text-right text-[13px] text-muted-foreground">{t("chatUsageCommand")}</span>
-                  </span>
-                ) : `/${name}`}
+                className="flex h-8 cursor-default items-center gap-4 rounded-sm px-2.5 text-sm aria-selected:bg-accent max-md:h-11"
+                onMouseDown={(event) => event.preventDefault()} onPointerMove={() => { if (index !== selected) setSelected(index); }} onClick={() => complete(name)}>
+                <span className="shrink-0 truncate font-medium @lg:w-48">{prefix ? "!" : "/"}{name}</span>
+                <span className="min-w-0 truncate text-2sm text-muted-foreground">
+                  {prefix ? settings && modelDisplayName(name === "fast" ? settings.effectiveFastModel : settings.effectiveDeepModel)
+                    : name === "usage" && usage ? t("chatUsageCommand") : about.get(name)}
+                </span>
               </li>
             ))}
           </ul>
         )}
         <div className={cn("flex flex-wrap gap-1.5 p-2", tall ? "items-center" : "items-end")}>
-        <div className={cn("min-w-0", tall ? "order-first -mb-1.5 basis-full px-2 pt-1" : "flex-1", !tall && crowded && "@max-lg:order-first @max-lg:-mb-1.5 @max-lg:basis-full @max-lg:px-2 @max-lg:pt-1")}>
+        <div className={cn("min-w-0", tall ? "order-first basis-full px-2 pt-1" : "flex-1", !tall && crowded && "@max-lg:order-first @max-lg:basis-full @max-lg:px-2 @max-lg:pt-1")}>
           <div className="relative min-w-0">
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
             {/* There before its text, because screen readers announce only what changes in it. */}
@@ -1144,7 +1149,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
                 setDraft(event.currentTarget.value);
                 setWrapped(!!event.currentTarget.value && (wrapped || event.currentTarget.scrollHeight > ONE_LINE));
                 setCaret(event.currentTarget.selectionStart);
-                setSelected(-1);
+                setSelected(null);
                 setDismissed(false);
               }}
               onKeyDown={(event) => {
@@ -1161,7 +1166,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
                   setDismissed(true);
                   return;
                 }
-                const choice = matches[selected] ?? (prefix ? matches[0] : undefined);
+                const choice = matches[selected];
                 if (choice && (event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
                   event.preventDefault();
                   complete(choice);
@@ -1212,28 +1217,14 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
           >
             <Paperclip aria-hidden className="size-[18px]" />
           </button>
+          {/* The switch stays beside Send, however tall the message gets. */}
+          {tall || crowded ? <div className={cn("flex-1", !tall && "hidden @max-lg:block")} /> : null}
           <ComposerModelPicker settings={settings} value={tier}
             steersCurrentReply={running && !activePromptId && mode === "steer"}
             onChange={next => {
               setTier(next);
               if (next === "smart") trackProductEvent("waka_model_command", { org_id: orgId, command: "deep", stage: "selected" });
             }} />
-          {tall || crowded ? <div className={cn("flex-1", !tall && "hidden @max-lg:block")} /> : null}
-          {running && !activePromptId && (
-            <div className="flex justify-end self-center @max-lg:order-last @max-lg:basis-full">
-              <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
-                {(["steer", "queue"] as const).map(value => (
-                  <button key={value} type="button" aria-pressed={mode === value}
-                    className="rounded-md px-2 py-1.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
-                    onClick={() => {
-                      setMode(value);
-                      try { localStorage.setItem(SEND_MODE_KEY, value); } catch { /* Private browsing can disable storage. */ }
-                      input.current?.focus();
-                    }}>{t(value === "queue" ? "chatQueue" : "chatSteer")}</button>
-                ))}
-              </div>
-            </div>
-          )}
           {stoppable && (
             <button
               type="button"
@@ -1248,14 +1239,23 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
             </button>
           )}
           {(!running || !emptyDraft) && (
-            <button
-              type="submit"
-              disabled={stopping || (!draft.trim() && !attachments.files.length) || attachments.blocked}
-              aria-label={running ? `${t("chatSend")} · ${t(mode === "queue" ? "chatQueue" : "chatSteer")}` : t("chatSend")}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:bg-muted disabled:text-subtle-foreground"
-            >
-              <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.25} />
-            </button>
+            <div className="flex shrink-0">
+              <button
+                type="submit"
+                disabled={unready}
+                aria-label={later ? `${t("chatSend")} · ${t(mode === "queue" ? "chatQueue" : "chatSteer")}` : t("chatSend")}
+                title={later ? t(mode === "queue" ? "chatQueue" : "chatSteer") : undefined}
+                className={cn(SEND_BUTTON, "w-9 rounded-full", later && "rounded-r-none")}
+              >
+                <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.25} />
+              </button>
+              {later ? <SendWhen mode={mode} disabled={unready} onChoose={(chosen) => {
+                setMode(chosen);
+                try { localStorage.setItem(SEND_MODE_KEY, chosen); } catch { /* Private browsing can disable storage. */ }
+                send(chosen !== mode);
+                input.current?.focus();
+              }} /> : null}
+            </div>
           )}
         </div>
       </form>
@@ -1342,7 +1342,7 @@ function MessageFoot({ text, at, own = false }: { text: string; at?: string; own
   return (
     <div className={cn(
       "absolute top-full z-10 flex h-7 items-center gap-1 text-xs text-muted-foreground transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-fine:opacity-0",
-      own ? "right-0 flex-row-reverse pointer-coarse:hidden" : "-left-1.5",
+      own ? "right-0 flex-row-reverse pointer-coarse:hidden" : "-left-1.5 pointer-coarse:static pointer-coarse:-mb-3 pointer-coarse:-ml-1.5",
     )}>
       <ChatCopy text={text} own={own} />
       {at ? <time dateTime={at} title={momentLabel(at, now, timeZone, locale)} className="pointer-coarse:hidden">{timeLabel(at, timeZone, locale)}</time> : null}
@@ -1448,6 +1448,33 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-background to-transparent" />
       <ConversationScrollButton aria-label={t("chatScrollToBottom")} className="bottom-3 size-8 border-border bg-card text-foreground shadow-overlay hover:bg-muted" variant="outline" />
     </Conversation>
+  );
+}
+
+const SEND_BUTTON = "flex h-9 items-center justify-center bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:bg-muted disabled:text-subtle-foreground";
+
+/** The other half of Send while Waka answers: what becomes of the message. Choosing sends it, and the next one goes the same way. */
+function SendWhen({ mode, disabled, onChoose }: { mode: SendMode; disabled: boolean; onChoose: (mode: SendMode) => void }) {
+  const { t } = useLocale();
+  const mac = typeof navigator !== "undefined" && /Mac|iP/.test(navigator.platform);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={t("chatSendWhen")} title={t("chatSendWhen")} disabled={disabled}
+        className={cn(SEND_BUTTON, "w-7 rounded-r-full border-l border-primary-foreground/25 pr-1 data-popup-open:bg-primary-hover")}>
+        <ChevronDown aria-hidden className="size-4" />
+      </DropdownMenuTrigger>
+      {/* The message box takes the focus back, also when nothing was chosen. */}
+      <DropdownMenuContent side="top" className="min-w-64" finalFocus={() => document.querySelector<HTMLElement>("[data-chat-pane]:not([hidden]) textarea[name=message], textarea[name=message]")}>
+        <DropdownMenuRadioGroup value={mode}>
+          {(["steer", "queue"] as const).map((value) => (
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick onClick={() => onChoose(value)}>
+              <span className="flex-1">{t(value === "queue" ? "chatQueue" : "chatSteer")}</span>
+              <kbd className="font-sans text-xs text-muted-foreground max-md:hidden">{value === mode ? "↵" : mac ? "⌘⇧↵" : "Ctrl ⇧ ↵"}</kbd>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

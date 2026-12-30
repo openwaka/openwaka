@@ -360,33 +360,10 @@ html[data-font="system"] {
   .auth-mode-in { animation: auth-mode-in 180ms ease; }
 }
 
-/* Markdown tables in chat. Streamdown nests two bordered boxes; keep one panel and let the actions sit above it. */
-[data-streamdown="table-wrapper"]:not([data-streamdown="table-fullscreen"] *) {
+/* Markdown tables in chat: one panel, with its actions above it. */
+[data-streamdown="table-wrapper"]:not([data-slot="dialog-content"]) {
   gap: 2px;
   margin-block: -4px 20px;
-  padding: 0;
-  border: 0;
-  background: none;
-
-  /* Streamdown wraps two of the three actions, which leaves their icons on different lines and sizes. */
-  > :first-child:not(:last-child) {
-    align-items: center;
-
-    > button,
-    > div > button {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 28px;
-      height: 28px;
-      padding: 0;
-
-      svg {
-        width: 15px;
-        height: 15px;
-      }
-    }
-  }
 
   > :last-child {
     overflow: auto hidden;
@@ -461,7 +438,7 @@ html[data-font="system"] {
 }
 
 @supports (animation-timeline: scroll(self inline)) {
-  [data-streamdown="table-wrapper"]:not([data-streamdown="table-fullscreen"] *) > :last-child {
+  [data-streamdown="table-wrapper"]:not([data-slot="dialog-content"]) > :last-child {
     mask-image: linear-gradient(to right, transparent, #000 var(--table-fade-start), #000 calc(100% - var(--table-fade-end)), transparent);
     animation: table-fade linear both;
     animation-timeline: scroll(self inline);

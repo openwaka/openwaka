@@ -366,7 +366,7 @@ describe("GoalPlanCard", () => {
 });
 
 describe("MessageResponse", () => {
-  it("renders same-origin links as native anchors while keeping Streamdown safety buttons for external links", async (t) => {
+  it("renders links as native anchors and asks only about a doubtful one", async (t) => {
     // tsx runs tests as CommonJS; @streamdown/* exposes only its import condition.
     const hook = registerHooks({
       resolve(specifier, context, next) {
@@ -400,7 +400,11 @@ describe("MessageResponse", () => {
         /<a[^>]*data-streamdown="link"[^>]*href="https:\/\/openwaka\.com\/api\/orgs\/org_1\/files\/abc\/report\.xlsx"[^>]*>report\.xlsx<\/a>/,
       );
       assert.match(html, /<a[^>]*data-streamdown="link"[^>]*href="\/billing"[^>]*>Billing<\/a>/);
-      assert.match(html, /<button[^>]*data-streamdown="link"[^>]*type="button"[^>]*>Example<\/button>/);
+      assert.match(html, /<a[^>]*data-streamdown="link"[^>]*href="https:\/\/example\.com\/docs"[^>]*rel="noreferrer"[^>]*target="_blank"[^>]*title="https:\/\/example\.com\/docs"[^>]*>Example<\/a>/);
+      const doubtful = renderToStaticMarkup(<MessageResponse mode="static">{`[paypal.com](https://evil.example/login) or [Results](https://example.com/?q=${"x".repeat(300)}) or [Script](javascript:alert(1))`}</MessageResponse>);
+      assert.match(doubtful, /<button[^>]*title="https:\/\/evil\.example\/login"[^>]*>paypal\.com<\/button>/);
+      assert.match(doubtful, /<button[^>]*>Results<\/button>/);
+      assert.doesNotMatch(doubtful, /<a |javascript:/);
 
       const id = "b8d32511-dac1-4fd1-b8c9-1722f14c41f5";
       const links = renderToStaticMarkup(
@@ -415,7 +419,7 @@ describe("MessageResponse", () => {
         </DocsPublicOriginProvider>,
       );
       assert.equal(links.split(`href="/api/sites/${id}/open?`).length, 3);
-      for (const label of ["Fake", "Suffix", "Prefix"]) assert.ok(links.includes(`>${label}</button>`));
+      for (const label of ["Fake", "Suffix", "Prefix"]) assert.match(links, new RegExp(`<a[^>]*href="https://[^"]*evil[^"]*"[^>]*>${label}</a>`));
 
       const help = "[Help and feedback](/api/community)";
       assert.doesNotMatch(renderToStaticMarkup(<MessageResponse mode="static">{help}</MessageResponse>), /Help and feedback|href=/);

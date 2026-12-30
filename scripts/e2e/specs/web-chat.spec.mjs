@@ -591,7 +591,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await disconnectNextChatStream(closingPage);
     await closingInput.fill(followUp);
     await t.screenshot(closingPage, "send-while-waiting", { caption: "上一轮在后台处理时，同一页面可停止它，也可以继续发送新消息。" });
-    await closingPage.getByRole("button", { name: "Send · Steer", exact: true }).click();
+    await closingPage.getByRole("button", { name: "Send · Add now", exact: true }).click();
     const joined = await waitFor(() => modelRequests.find(request => lastUserText(request.prompt).includes(followUp)),
       { message: "the follow-up to steer the blocked generation" });
     t.assert.ok(JSON.stringify(joined.prompt).includes("#e2e disconnect"));

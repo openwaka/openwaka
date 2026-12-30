@@ -31,7 +31,7 @@ async function fakeAsaas() {
     const send = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     const key = request.headers.access_token;
     if (key !== KEY && key !== BROAD) return send(401, { errors: [{ code: "invalid_access_token", description: "A chave de API fornecida é inválida" }] });
-    if (["/transfers", "/pix/transactions", "/bill"].includes(path)) {
+    if (["/transfers", "/pix/transactions", "/bill", "/mobilePhoneRecharges"].includes(path)) {
       return key === BROAD ? send(200, list([])) : send(403, { errors: [{ code: "insufficient_permission", description: "Sem permissão" }] });
     }
     if (path === "/myAccount/commercialInfo/") return send(200, { status: "APPROVED", companyName: "Loja Teste Ltda", cpfCnpj: "11222333000181" });

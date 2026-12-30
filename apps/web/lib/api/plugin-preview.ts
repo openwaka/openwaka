@@ -19,7 +19,11 @@ const metadata = z.object({
 });
 const portable = metadata.extend({ $schema: z.string(), extensions: extensions.optional() });
 const current = portable.extend({ displayName: text, privacyPolicyUrl: text, termsOfServiceUrl: text });
-const legacy = metadata.extend({ $schema: text, mcpServers: z.unknown().optional(), hooks: z.unknown().optional() });
+// Some alternate packages also publish these fields. Keep accepting older packages with other metadata types.
+const legacy = metadata.extend({
+  $schema: text, mcpServers: z.unknown().optional(), hooks: z.unknown().optional(),
+  displayName: text.catch(undefined), privacyPolicyUrl: text.catch(undefined), termsOfServiceUrl: text.catch(undefined),
+});
 
 type FileMap = Map<string, UploadFile>;
 type Issue = { name: string; reason: string };
@@ -31,6 +35,11 @@ async function document(file: UploadFile) {
   } catch {
     throw new Error("Cannot read " + file.path + " as a JSON object.");
   }
+}
+
+// Never request the policy document. Keep section anchors on valid publisher links.
+function policy(raw: unknown) {
+  return typeof raw === "string" && validateMcpUrl(raw).ok ? new URL(raw).href : undefined;
 }
 
 async function manifest(files: FileMap, useStandard: boolean) {
@@ -46,7 +55,9 @@ async function manifest(files: FileMap, useStandard: boolean) {
   const ignored = Object.keys(raw).filter(key => !Object.hasOwn(schema.shape, key));
   const { name, author, version, description, license } = result.data;
   const displayName = "displayName" in result.data && typeof result.data.displayName === "string" ? result.data.displayName : undefined;
-  return { spec, raw, info: { name, author: author?.name, version, description, displayName, license, ignored } };
+  const privacyPolicyUrl = policy("privacyPolicyUrl" in result.data && result.data.privacyPolicyUrl);
+  const termsOfServiceUrl = policy("termsOfServiceUrl" in result.data && result.data.termsOfServiceUrl);
+  return { spec, raw, info: { name, author: author?.name, version, description, displayName, license, ignored, privacyPolicyUrl, termsOfServiceUrl } };
 }
 
 // Preview describes endpoints. It never returns server configuration, sends headers or contacts the server.

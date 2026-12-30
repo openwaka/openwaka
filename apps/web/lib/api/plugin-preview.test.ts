@@ -17,6 +17,25 @@ const files = (entries: Record<string, unknown>) => zipUploadFiles(zipFixture(Ob
   ({ path, data: typeof data === "string" || data instanceof Uint8Array ? data : JSON.stringify(data) }))));
 const preview = (entries: Record<string, unknown>) => previewPlugins(files(entries));
 
+test("only supported manifests expose usable HTTPS links to the publisher's policies", async () => {
+  const privacyPolicyUrl = "https://publisher.example.org/privacy#rights";
+  const termsOfServiceUrl = "https://publisher.example.org/terms";
+  const policies = { privacyPolicyUrl, termsOfServiceUrl };
+  for (const [path, input, expected] of [
+    ["plugin.json", { ...manifest, ...policies }, policies],
+    ["plugin.json", { ...manifest, ...policies, $schema: version.replace("1.1", "1.0") + "plugin.schema.json" }, {}],
+    [".claude-plugin/plugin.json", { name: "alternate", ...policies }, policies],
+    [".claude-plugin/plugin.json", { name: "alternate", displayName: {}, privacyPolicyUrl: 42 }, {}],
+    ["plugin.json", { ...manifest, privacyPolicyUrl: "http://publisher.example.org", termsOfServiceUrl: "invalid" }, {}],
+    ["plugin.json", { ...manifest, privacyPolicyUrl: "https://name@publisher.example.org", termsOfServiceUrl }, { termsOfServiceUrl }],
+  ] as const) {
+    const { plugins: [item] } = await preview({ [path]: input, "skills/find-stuff/SKILL.md": skill });
+    assert.ok(item.ok);
+    const actual = Object.fromEntries(Object.entries(item).filter(([key, value]) => key in policies && value !== undefined));
+    assert.deepEqual(actual, expected);
+  }
+});
+
 test("an invalid standard package never falls back to an alternate manifest or stops a sibling", async () => {
   const icon = await sharp({ create: { width: 32, height: 32, channels: 3, background: "blue" } }).png().toBuffer();
   const result = await preview({
@@ -73,12 +92,13 @@ test("two supported contracts use version-specific rules, and errors are local",
 test("alternate package at depth keeps shared files, accepts inline and dotfile HTTP only once", async () => {
   const remote = { lookup: { type: "http", url: "https://example.org/api" } };
   const [pkg] = (await preview({
-    "repo/vendor/sub/.claude-plugin/plugin.json": { name: "shipping", version: "1.0", mcpServers: remote },
+    "repo/vendor/sub/.claude-plugin/plugin.json": { name: "shipping", displayName: "Shipping", version: "1.0", mcpServers: remote },
     "repo/vendor/sub/.mcp.json": { mcpServers: remote },
     "repo/vendor/sub/skills/find-stuff/SKILL.md": skill, "repo/vendor/sub/skills/shared/readme.md": "reference",
     "repo/vendor/sub/hooks/hooks.json": {}, "repo/elsewhere/SKILL.md": skill,
   })).plugins;
   assert.ok(pkg.ok && pkg.directory === "repo/vendor/sub" && pkg.fileCount === 5);
+  assert.equal(pkg.displayName, "Shipping");
   assert.deepEqual(pkg.connections, [{ name: "lookup", domain: "example.org" }]);
   assert.deepEqual(pkg.skipped.map(s => s.name), ["hooks/hooks.json"]);
 });

@@ -54,13 +54,15 @@ export function ChatApprovalChoices({
   className,
 }: ChatApprovalChoicesProps) {
   if (options.length === 0) return null;
+  // Answers that say what they mean stand below each other, so that their sentences can be compared.
+  const described = options.some(({ description }) => description);
 
   return (
     <div
       role="group"
       aria-label={groupLabel}
       data-slot="chat-approval-choices"
-      className={cn("mt-3 flex flex-wrap items-center gap-2", className)}
+      className={cn("mt-3 flex gap-2", described ? "max-w-[520px] flex-col" : "flex-wrap items-center", className)}
     >
       {options.map((option) => {
         const selected = disabled && selectedLabel === option.label;
@@ -68,6 +70,8 @@ export function ChatApprovalChoices({
           <button
             key={`${option.index}:${option.label}`}
             type="button"
+            aria-label={option.description ? option.label : undefined}
+            aria-description={option.description}
             disabled={disabled}
             data-option-index={option.index}
             data-option-tone={option.tone}
@@ -77,6 +81,7 @@ export function ChatApprovalChoices({
             }}
             className={cn(
               BASE_BUTTON,
+              described && "w-full justify-start gap-3 py-2 sm:min-h-10",
               disabled
                 ? selected
                   ? "cursor-default border-border bg-muted text-foreground"
@@ -84,8 +89,14 @@ export function ChatApprovalChoices({
                 : cn("cursor-pointer", ACTIVE_TONE[option.tone]),
             )}
           >
-            {selected ? <Check aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.25} /> : null}
-            <span>{option.label}</span>
+            {selected && !described ? <Check aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.25} /> : null}
+            {described ? (
+              <span className="min-w-0 flex-1">
+                <span className="block">{option.label}</span>
+                {option.description ? <span className={cn("block text-2sm leading-5 font-normal", disabled || option.tone !== "primary" ? "text-muted-foreground" : "text-primary-foreground/80")}>{option.description}</span> : null}
+              </span>
+            ) : <span>{option.label}</span>}
+            {selected && described ? <Check aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} /> : null}
           </button>
         );
       })}

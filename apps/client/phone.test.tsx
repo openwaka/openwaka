@@ -191,3 +191,34 @@ test("counts only those who were invited where it says how many of them came", a
   const app = await start({ [`GET ${ORG}/channels/slack`]: slack, [`GET ${ORG}/channels/slack/people`]: people("joined", "invited", "invited", "new") });
   await app.waitFor("text:1 joined out of 3 invited");
 });
+
+// The modules of the phone's own app are not in a headless run, so the camera is a stand-in and the rest is the app's.
+test("takes a photo for a message where the phone has a camera, and says what to do when it may not", async () => {
+  const app = await open("./camera.fixture.tsx", { platform: "ios", localeSettings: { languages: ["en"] } });
+  const take = async () => {
+    await app.press("id:attach");
+    await app.waitFor("role:menuitem[Take photo]");
+    await app.press("role:menuitem[Take photo]");
+  };
+  await app.press("id:attach");
+  await app.waitFor("role:menuitem[Files]");
+  const tops = ["Take photo", "Photos", "Files"].map((name) => top(app, `role:menuitem[${name}]`));
+  expect(tops).toEqual([...tops].sort((one, other) => one - other));
+  await app.press("role:menuitem[Take photo]");
+  await app.waitFor("text:Waka can't use the camera. Allow it in system settings.");
+  await take();
+  await app.waitFor("text:Couldn't take the photo");
+  expect(app.count("text:Waka can't use the camera. Allow it in system settings.")).toBe(0);
+  await app.press("role:button[Try again]");
+  await app.waitFor("id:upload >> text:photo.jpg");
+  expect(app.count("text:Couldn't take the photo")).toBe(0);
+});
+
+test("offers no camera where there is none", async () => {
+  const app = await start();
+  await app.press("id:ask");
+  await app.waitFor("id:attach");
+  await app.press("id:attach");
+  await app.waitFor("role:menuitem[Photos]");
+  expect(app.count("role:menuitem[Take photo]")).toBe(0);
+});

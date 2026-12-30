@@ -41,7 +41,7 @@ jobs:
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_RELEASE }}
-      # The app has nsh-ui in it, and on an iPhone nsh-extra, so nsh builds the programs that run the tests, which takes most of a first
+      # The app has nsh-ui in it, and on a phone nsh-extra, so nsh builds the programs that run the tests, which takes most of a first
       # run. The next one uses the finished programs: nsh does so while its records in `builds` match them. Cargo's own files stay out,
       # as they are large.
       - run: echo "RUST=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"

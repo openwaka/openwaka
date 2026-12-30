@@ -12,7 +12,7 @@
       ]
     },
     "apps/client": {
-      "entry": ["App.tsx", "*.test.tsx"],
+      "entry": ["App.tsx", "*.{test,fixture}.tsx"],
       "ignoreDependencies": ["nsh", "nsh-extra"]
     },
     "apps/web": {

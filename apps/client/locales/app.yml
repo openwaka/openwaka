@@ -2310,6 +2310,12 @@ chat.attach:
   pt-BR: "Adicionar imagens ou arquivos"
   de: "Bilder oder Dateien hinzufügen"
 
+chat.camera:
+  en: "Take photo"
+  zh: "拍照"
+  pt-BR: "Tirar foto"
+  de: "Foto aufnehmen"
+
 chat.photos:
   en: "Photos"
   zh: "照片"
@@ -2531,6 +2537,18 @@ upload.remove:
   zh: "移除 %{name}"
   pt-BR: "Remover %{name}"
   de: "%{name} entfernen"
+
+upload.camera_denied:
+  en: "Waka can't use the camera. Allow it in system settings."
+  zh: "用不了相机。请在系统设置里允许 Waka 使用。"
+  pt-BR: "A Waka não pode usar a câmera. Permita nos ajustes do sistema."
+  de: "Waka darf die Kamera nicht nutzen. Erlauben Sie es in den Systemeinstellungen."
+
+upload.camera_failed:
+  en: "Couldn't take the photo"
+  zh: "没拍成"
+  pt-BR: "Não foi possível tirar a foto"
+  de: "Das Foto hat nicht geklappt"
 
 upload.skipped:
   en: "A message takes %{most} files. Left out: %{count}."

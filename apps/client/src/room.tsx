@@ -28,7 +28,7 @@ import { Logo } from "./services";
 import { openLink, serverUrl } from "./session";
 import { android, barItem, barred, dense, Icon, IconButton, Idea, Mark, RIPPLE, RoundBack, TextButton, TOP, topSpace, updateReady, wide, type Mood } from "./ui";
 import { CodeBlock, Parts, partsOf, prose, proseParts, ReportCard, ReportFoot, roomyCell } from "./update";
-import { createUploads } from "./uploads";
+import { createUploads, type Source } from "./uploads";
 import { createVoice } from "./voice";
 import { AccessRequest, linkedDoc, type Doc } from "./docs";
 
@@ -237,7 +237,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     setTimeout(latest, 60);
   }
 
-  async function attach(kind: "photos" | "files") {
+  async function attach(kind: Source) {
     await uploads.pick(kind);
     if (platform.desktop) write();
   }

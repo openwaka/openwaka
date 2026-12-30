@@ -9,6 +9,7 @@ import {
 import arrowLeft from "../assets/arrow-left.svg";
 import arrowUpLeft from "../assets/arrow-up-left.svg";
 import arrowUp from "../assets/arrow-up.svg";
+import camera from "../assets/camera.svg";
 import check from "../assets/check.svg";
 import chevronDown from "../assets/chevron-down.svg";
 import chevronLeft from "../assets/chevron-left.svg";
@@ -22,6 +23,7 @@ import eyesWorking from "../assets/eyes-working.svg";
 import fileText from "../assets/file-text.svg";
 import folder from "../assets/folder.svg";
 import globe from "../assets/globe.svg";
+import image from "../assets/image.svg";
 import loader from "../assets/loader-circle.svg";
 import lock from "../assets/lock.svg";
 import mail from "../assets/mail.svg";
@@ -39,7 +41,7 @@ import userPlus from "../assets/user-plus.svg";
 import x from "../assets/x.svg";
 
 const ICONS = {
-  arrowLeft, arrowUp, arrowUpLeft, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, loader, lock, mail, messageCircle, mic, paperclip, plug, plus, retry, search, send, squarePen, stop,
+  arrowLeft, arrowUp, arrowUpLeft, camera, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, image, loader, lock, mail, messageCircle, mic, paperclip, plug, plus, retry, search, send, squarePen, stop,
   userPlus, x,
 };
 const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: eyesPaused, problem: eyesProblem };

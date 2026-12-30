@@ -188,20 +188,20 @@ export function SetupMeter(props: { setup: Setup; onPress: () => void }) {
   return (
     <If when={setup.meter()}>
       {(meter) => (
-        <View testID="setup-meter" class="mb-2.5 rounded-xl border border-border bg-card">
+        <View testID="setup-meter" class="mb-2 rounded-lg border border-border bg-card">
           <Press
             accessibilityLabel={[t("setup.meter"), `${meter().done}/${meter().all}`, left() && t("setup.left", { credits: left()! })].filter(Boolean).join(", ")}
             onPress={props.onPress}
-            class="gap-2 rounded-xl p-3 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link"
+            class="gap-1 rounded-lg px-2.5 pb-2 pt-1.5 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link"
           >
-            <View class="flex-row items-center justify-between gap-2 pr-6">
+            <View class="flex-row items-center justify-between gap-2 pr-5">
               <Text class="shrink truncate text-[13px] font-medium leading-5 text-foreground">{t("setup.meter")}</Text>
-              <Text class="text-[13px] leading-5 text-muted-foreground">{`${meter().done}/${meter().all}`}</Text>
+              <Text class="text-xs leading-5 text-muted-foreground">{`${meter().done}/${meter().all}`}</Text>
             </View>
-            <Progress accessibilityElementsHidden value={meter().done / meter().all * 100} trackClass="h-1" />
-            <If when={left()}>{(credits) => <Text class="text-xs font-medium leading-5 text-link">{t("setup.left", { credits: credits() })}</Text>}</If>
+            <If when={left()}>{(credits) => <Text class="truncate text-xs leading-4 text-link">{t("setup.left", { credits: credits() })}</Text>}</If>
+            <Progress accessibilityElementsHidden value={meter().done / meter().all * 100} class="mt-0.5" trackClass="h-[3px]" />
           </Press>
-          <Button variant="ghost" size="xs" iconOnly icon="x" accessibilityLabel={t("setup.hide")} onPress={setup.closeMeter} iconClass="size-3.5 text-muted-foreground" class="absolute right-2 top-2.5 h-6 w-6 rounded-sm" />
+          <Button variant="ghost" size="xs" iconOnly icon="x" accessibilityLabel={t("setup.hide")} onPress={setup.closeMeter} iconClass="size-3.5 text-muted-foreground" class="absolute right-1 top-1 h-6 w-6 rounded-sm" />
         </View>
       )}
     </If>

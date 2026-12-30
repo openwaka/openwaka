@@ -202,6 +202,57 @@ test("keeps the menu of a conversation open while the list is read again", async
   expect(app.count("role:menuitem[Delete]")).toBe(1);
 });
 
+test("keeps the menus of the team, the member and the open conversation open while the list is read again", async () => {
+  let more = false;
+  const app = await start({ [`GET ${ORG}/jobs`]: () => ({ body: { mine: [job("plan", "Weekly plan", { conversation: true }), ...(more ? [job("new", "Another")] : [])], team: [] } satisfies JobList }) });
+  await app.press("id:job-plan");
+  await app.waitFor("text:This is plan.");
+  for (const [trigger, item] of [["id:team-pill", "role:menuitem[Members and invitations]"], ["role:button[Your account]", "role:menuitem[Sign out]"], ["id:bar", "role:menuitem[Delete]"]]) {
+    more = false;
+    await app.wake();
+    await app.waitFor("id:job-new", { state: "gone" });
+    await app.press(trigger!);
+    await app.waitFor(item!);
+    more = true;
+    await app.wake();
+    await app.waitFor("id:job-new");
+    expect([trigger, app.count(item!)]).toEqual([trigger, 1]);
+    await app.keyboard.press("escape");
+    await app.waitFor(item!, { state: "gone" });
+  }
+});
+
+test("keeps the search in its place however far the conversations are scrolled, in a low window too", async () => {
+  const many = Array.from({ length: 40 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
+  for (const height of [800, 520]) {
+    const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } }, { ...COMPUTER, height });
+    await app.waitFor("id:job-j0");
+    await app.scroll("id:recent", 5000);
+    await app.waitUntil(() => top(app, "id:job-j39") < height);
+    expect(top(app, "id:job-j0")).toBeLessThan(0);
+    await app.press("id:find");
+    await app.waitFor("id:search");
+  }
+});
+
+test("marks where the member is in a new chat, which no list has yet", async () => {
+  const app = await start();
+  await app.press("id:job-plan");
+  await app.waitUntil(() => selected(app, "id:job-plan") && !selected(app, "id:ask"));
+  await app.keyboard.press("mod+n");
+  await app.waitUntil(() => selected(app, "id:ask") && !selected(app, "id:job-plan"));
+});
+
+test("says beside the pointer what the mark of a conversation means", async () => {
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: [job("calm", "Calm"), job("failed", "Prices", { state: "failed" }), job("paused", "Watch", { state: "paused" })], team: [] } satisfies JobList } });
+  for (const [id, says] of [["failed", "Didn't work"], ["paused", "Paused"]]) {
+    await app.hover(`id:job-${id}`);
+    await app.waitFor(`text:${says}`);
+  }
+  await app.hover("id:job-calm");
+  await app.waitFor("text:Paused", { state: "gone" });
+});
+
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
   const app = await start({ [`GET ${ORG}/jobs?q=*`]: { body: { items: [] } satisfies JobSearch } });
   const search = async (words: string) => {

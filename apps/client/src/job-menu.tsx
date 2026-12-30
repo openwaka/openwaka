@@ -1,10 +1,10 @@
-import { signal, type JSX } from "nsh";
+import { platform, signal, type JSX } from "nsh";
 import { t } from "nsh/i18n";
-import { Field, FieldLabel, Input } from "nsh-ui";
+import { ContextMenu, Field, FieldLabel, Input } from "nsh-ui";
 
 import type { Job } from "../../../packages/protocol/src/api";
 import { seenText, type Jobs } from "./jobs";
-import { Form, HoldMenu, lasting, type Choice } from "./page-parts";
+import { Choices, Form, HoldMenu, lasting, type Choice } from "./page-parts";
 import { dense, onOpening, Panel } from "./ui";
 
 /** The server cuts a longer title. */
@@ -28,10 +28,12 @@ export function jobChoices(job: Job, acts: JobActions): Choice[] {
   ];
 }
 
-/** Has them for a conversation in a list. */
-export const JobMenu = (props: { job: Job; acts: JobActions; children: JSX.Element }) => (
-  <HoldMenu title={props.job.title} note={seenText(props.job)} choices={jobChoices(props.job, props.acts)}>{props.children}</HoldMenu>
-);
+/** Has them for a conversation in a list: on a phone for a held finger, and on a computer under a right click, where `onOpen` hears that they show. */
+export function JobMenu(props: { job: Job; acts: JobActions; onOpen?: (open: boolean) => void; children: JSX.Element }) {
+  const choices = () => jobChoices(props.job, props.acts);
+  if (!platform.desktop) return <HoldMenu title={props.job.title} note={seenText(props.job)} choices={choices()}>{props.children}</HoldMenu>;
+  return <ContextMenu disabled={!choices().length} contentClass="min-w-44" trigger={props.children} onOpenChange={({ open }) => props.onOpen?.(open)}><Choices of={choices()} /></ContextMenu>;
+}
 
 /** Asks for another name of a conversation. Only the member sees it. */
 export function RenamePanel(props: { job: Job | null; onSave: (job: Job, title: string) => void; onClose: () => void }) {

@@ -130,6 +130,8 @@ function Shell() {
   const beside = () => nav.routes().length === 1 ? ASK : nav.routes().at(-1)!;
   const deep = () => nav.routes().length > (wide() ? 2 : 1);
   const back = (label = t("home.title")): Back | null => deep() ? { label, onPress: () => nav.pop() } : null;
+  /** What the sidebar marks. A new chat is in no list until its first message has made it. */
+  const marked = () => { const route = beside(); return route.name === "job" && route.job.start && !jobs.find(route.job.id) ? "new" : sideOf(route); };
   const pop = () => deep() ? () => nav.pop() : undefined;
   const ask = (text: string) => { nav.setRoutes([HOME, ASK]); room.write(text); };
   room.bindReader((doc) => nav.push({ name: "doc", doc }));
@@ -316,7 +318,7 @@ function Shell() {
             <View class="flex-1 flex-row bg-background">
               <View class="border-r border-border" style={{ width: SIDEBAR }}>
                 <Sidebar
-                  room={room} jobs={jobs} setup={setup} counts={counts()} at={sideOf(beside())} settings={inSettings(beside())}
+                  room={room} jobs={jobs} setup={setup} counts={counts()} at={marked()} settings={inSettings(beside())}
                   onOpen={(name) => name === "chat" && beside() === ASK ? room.follow() : go(name === "chat" ? ASK : { name })}
                   onSettings={settings} onBack={home} onJob={(job) => go({ name: "job", job })} onNew={newChat} onSearch={search} acts={acts} onSetup={() => go({ name: "setup" })}
                 />

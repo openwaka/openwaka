@@ -1,0 +1,95 @@
+diff --git a/dev/lib/syntax.js b/dev/lib/syntax.js
+index 904e27200ae4980183beda525d33feef70c2e7f7..31a77cc5567ba411b3a70fa5ce7756de685d337a 100644
+--- a/dev/lib/syntax.js
++++ b/dev/lib/syntax.js
+@@ -17,3 +17,22 @@ const domain = {tokenize: tokenizeDomain, partial: true}
+ const path = {tokenize: tokenizePath, partial: true}
+-const trail = {tokenize: tokenizeTrail, partial: true}
++// Within one domain or path, a failed trail check has already found
++// a continuation. Keep consuming its punctuation normally up to that
++// point, without scanning the same suffix on every character.
++function checkTrail(context, effects, ok, nok) {
++  let until = -1
++  const candidate = {
++    partial: true,
++    tokenize(inner, yes, no) {
++      return tokenizeTrail(inner, yes, function (code) {
++        until = context.now().offset
++        return no(code)
++      })
++    }
++  }
++  return function (code) {
++    return context.now().offset < until
++      ? nok(code)
++      : effects.check(candidate, ok, nok)(code)
++  }
++}
+ const emailDomainDotTrail = {
+@@ -504,2 +523,3 @@ function tokenizeWwwPrefix(effects, ok, nok) {
+ function tokenizeDomain(effects, ok, nok) {
++  const check = checkTrail(this, effects, domainAfter, domainAtPunctuation)
+   /** @type {boolean | undefined} */
+@@ -528,3 +548,3 @@ function tokenizeDomain(effects, ok, nok) {
+     if (code === codes.dot || code === codes.underscore) {
+-      return effects.check(trail, domainAfter, domainAtPunctuation)(code)
++      return check(code)
+     }
+@@ -609,2 +629,3 @@ function tokenizeDomain(effects, ok, nok) {
+ function tokenizePath(effects, ok) {
++  const check = checkTrail(this, effects, ok, pathAtPunctuation)
+   let sizeOpen = 0
+@@ -658,3 +679,3 @@ function tokenizePath(effects, ok) {
+     ) {
+-      return effects.check(trail, ok, pathAtPunctuation)(code)
++      return check(code)
+     }
+diff --git a/lib/syntax.js b/lib/syntax.js
+index dffbaf15146b34d3b3f634286629ccb148866f4c..c6aad2388d9d263b377fddf08d22de1465811209 100644
+--- a/lib/syntax.js
++++ b/lib/syntax.js
+@@ -17,6 +17,22 @@ const path = {
+ };
+-const trail = {
+-  tokenize: tokenizeTrail,
+-  partial: true
+-};
++// Within one domain or path, a failed trail check has already found
++// a continuation. Keep consuming its punctuation normally up to that
++// point, without scanning the same suffix on every character.
++function checkTrail(context, effects, ok, nok) {
++  let until = -1;
++  const candidate = {
++    partial: true,
++    tokenize(inner, yes, no) {
++      return tokenizeTrail(inner, yes, function (code) {
++        until = context.now().offset;
++        return no(code);
++      });
++    }
++  };
++  return function (code) {
++    return context.now().offset < until
++      ? nok(code)
++      : effects.check(candidate, ok, nok)(code);
++  };
++}
+ const emailDomainDotTrail = {
+@@ -456,2 +472,3 @@ function tokenizeWwwPrefix(effects, ok, nok) {
+ function tokenizeDomain(effects, ok, nok) {
++  const check = checkTrail(this, effects, domainAfter, domainAtPunctuation);
+   /** @type {boolean | undefined} */
+@@ -479,3 +496,3 @@ function tokenizeDomain(effects, ok, nok) {
+     if (code === 46 || code === 95) {
+-      return effects.check(trail, domainAfter, domainAtPunctuation)(code);
++      return check(code);
+     }
+@@ -552,2 +569,3 @@ function tokenizeDomain(effects, ok, nok) {
+ function tokenizePath(effects, ok) {
++  const check = checkTrail(this, effects, ok, pathAtPunctuation);
+   let sizeOpen = 0;
+@@ -584,3 +602,3 @@ function tokenizePath(effects, ok) {
+     if (code === 33 || code === 34 || code === 38 || code === 39 || code === 41 || code === 42 || code === 44 || code === 46 || code === 58 || code === 59 || code === 60 || code === 63 || code === 93 || code === 95 || code === 126) {
+-      return effects.check(trail, ok, pathAtPunctuation)(code);
++      return check(code);
+     }

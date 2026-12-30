@@ -1,9 +1,14 @@
 import { workspaceFileCall } from "../workspace-file.mjs";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 
 import { startFakeSlack } from "../fake-slack.mjs";
 import { seedDocPdf, test, waitFor } from "../harness.mjs";
+
+const eveSlack = createRequire(new URL("../../../apps/web/package.json", import.meta.url)).resolve("eve/channels/slack");
+const { answerFromSlackAction } = await import(pathToFileURL(eveSlack).href);
 
 const teamId = "TLOCAL";
 const appId = "ALOCAL";
@@ -1157,7 +1162,10 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     t.assert.equal(card.channel, dm);
     t.assert.equal(card.thread_ts, undefined);
     const button = findApproval(typeof card.blocks === "string" ? JSON.parse(card.blocks) : card.blocks);
-    t.assert.ok(button.action_id.startsWith(`eve_input:route:${shared}:${root}:`));
+    const [connection] = await t.query(`SELECT id FROM slack_connection WHERE "organizationId" = $1`, [team.id]);
+    t.assert.deepEqual(answerFromSlackAction({ actionId: button.action_id, value: button.value })?.route,
+      { channelId: shared, threadTs: root, continuationToken: JSON.stringify([`${shared}:${root}`, "team", connection.id]) },
+      "the button leads to the channel's thread and its session");
     await signedPost(new URLSearchParams({ payload: JSON.stringify({
       type: "block_actions", api_app_id: appId, user: { id: memberId }, team: { id: workspace }, channel: { id: dm },
       container: { type: "message", channel_id: dm, message_ts: card.ts }, message: { ts: card.ts },

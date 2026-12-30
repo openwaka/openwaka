@@ -12,7 +12,7 @@ import {
 const [a, b, c] = ["a", "b", "c"].map((letter) => letter.repeat(24)) as [string, string, string];
 const job = (id: string, over: Partial<Job> = {}): Job => ({
   id, title: id[0]!.toUpperCase(), service: null, state: "idle", at: "2026-12-20T08:00:00.000Z", from: null, task: null, conversation: true, cancels: 0,
-  reply: null, news: null, problem: null, ...over,
+  reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null, ...over,
 });
 const live = (entries: Record<string, Partial<LiveChat>>) => new Map(Object.entries(entries).map(([id, chat]) => [id, { running: false, held: false, ...chat }]));
 
@@ -32,7 +32,7 @@ test("an address names one conversation, and anything else is the main chat", ()
 });
 
 test("the list has the member's conversations and those about a teammate's task, but no task without one", () => {
-  const list = { mine: [job(a), job(b, { conversation: false })], team: [job(c, { at: "2026-12-21T08:00:00.000Z" })] };
+  const list = { mine: [job(a), job(b, { conversation: undefined })], team: [job(c, { at: "2026-12-21T08:00:00.000Z" })] };
   assert.deepEqual(chatRows(list, new Map()).map(({ id }) => id), [c, a]);
   assert.deepEqual(chatRows(undefined, new Map()), []);
 });

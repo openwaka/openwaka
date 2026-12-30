@@ -495,11 +495,11 @@ test("verified external participants use team capabilities and host credits with
   const instructions = (await dynamicEvaluate(externalSlack)(dyn)).content;
   assert.match(instructions, /directly in this thread/);
   assert.match(instructions, /shared Slack channel/);
-  const docs = await dynamicEvaluate(dynamicDocs)(dyn);
-  assert.ok(docs.publish_doc);
+  const tools = await dynamicEvaluate(dynamicDocs)(dyn);
+  assert.deepEqual(Object.keys(tools).sort(), ["export_doc_pdf", "publish_doc", "read_doc"]);
+  assert.match(instructions, /only.*this channel/i);
   await assertNoDocDeletion(dyn);
   await assertNoDocDeletion(makeContext("CPUBLIC") as unknown as DynamicContext);
-  assert.deepEqual((await docs.list_docs.execute({}, ctx)).items, []);
   const connectors = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture" })!;
   await db.insert(tables.connection).values({ organizationId: orgId, provider: "gmail", accountLabel: "Private",
     ownerMemberId: memberId, connectedByUserId: userId, connectedAccountId: "ca", providerConfigId: "pc",

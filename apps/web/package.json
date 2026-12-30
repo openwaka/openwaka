@@ -6,9 +6,9 @@
     "node": "26.x"
   },
   "scripts": {
-    "predev": "node scripts/build-managed-skills.mjs && node scripts/build-product-manual.mjs && node scripts/build-docs-locales.mjs && node scripts/build-docs-runtime.mjs && node scripts/build-docs-theme.mjs",
+    "predev": "node scripts/build-managed-skills.mjs && node scripts/build-product-manual.mjs && node scripts/build-docs-locales.mjs && node scripts/build-docs-runtime.mjs && node scripts/build-docs-theme.mjs && node scripts/build-docs-worker.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/build-managed-skills.mjs && node scripts/build-product-manual.mjs && node scripts/build-docs-locales.mjs && node scripts/build-docs-runtime.mjs && node scripts/build-docs-theme.mjs",
+    "prebuild": "node scripts/build-managed-skills.mjs && node scripts/build-product-manual.mjs && node scripts/build-docs-locales.mjs && node scripts/build-docs-runtime.mjs && node scripts/build-docs-theme.mjs && node scripts/build-docs-worker.mjs",
     "build": "next build",
     "postbuild": "node scripts/check-doc-pdf-trace.mjs",
     "start": "next start",
@@ -20,7 +20,7 @@
     "sign-in-code": "node ../../scripts/with-root-env.mjs tsx apps/web/scripts/sign-in-code.ts",
     "test": "node ../../scripts/test-db.mjs tsx --test \"{agent,app,components,evals,lib}/**/*.test.{ts,tsx}\"",
     "with-test-db": "node ../../scripts/test-db.mjs",
-    "postinstall": "node scripts/build-managed-skills.mjs && node scripts/build-product-manual.mjs && node scripts/build-docs-locales.mjs && node scripts/build-docs-theme.mjs"
+    "postinstall": "node scripts/build-managed-skills.mjs && node scripts/build-product-manual.mjs && node scripts/build-docs-locales.mjs && node scripts/build-docs-theme.mjs && node scripts/build-docs-worker.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.101",

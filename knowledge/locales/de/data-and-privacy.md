@@ -40,7 +40,7 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 - Automatisierungen abbrechen oder löschen, eigene Docs samt Website-Daten löschen (Admins alle), eigene Konten in Integrationen oder nach Bestätigung im Chat trennen. WhatsApp, Telegram und iMessage unter Chat-Apps oder im Einzelchat trennen.
 - Austritt im Profil oder Entfernung durch Admins unter Mitglieder löst diese drei Verknüpfungen fürs Team.
 - Als Admin unter Team Team löschen wählen, Namen eingeben und bestätigen. Slack wird deinstalliert. Ausschließlich diesem Team zugehörige reine Slack-Konten entfallen.
-- Im Profil Konto löschen wählen, Folgen prüfen und bestätigen. Verbleibende Teams löschen private Chats, Dateien, Erinnerungen, Automatisierungen, Verbindungen, offene Slack-Prüfungen und unveränderte Doc-Entwürfe. Geteilte Docs, Skills und Gruppenchats bleiben anonym. Teams ohne weiteres Konsolenmitglied werden gelöscht.
+- Im Profil Konto löschen wählen, Folgen prüfen und bestätigen. Verbleibende Teams und Teams, die Sie schon verlassen haben, löschen private Chats, Dateien, Erinnerungen, Automatisierungen, Verbindungen, offene Slack-Prüfungen und unveränderte Doc-Entwürfe. Geteilte Docs, Skills und Gruppenchats bleiben anonym. Teams ohne weiteres Konsolenmitglied werden gelöscht. Wenn Sie sich nicht anmelden können, hilft die Seite **Konto löschen** unten auf openwaka.com.
 - Das Konto oder Team wird sofort und endgültig gelöscht. Wenn sich Dateien oder Erinnerungen nicht sofort löschen lassen, versucht Waka es im Hintergrund erneut. Prüfung mit sechsstelligem E-Mail-Code (außer reinen WhatsApp-Konten), ohne Mail per hinterlegtem Passwort oder Anmeldung in den letzten 15 Minuten (bei Konten zusätzlich DELETE eingeben).
 
 ## Grenzen

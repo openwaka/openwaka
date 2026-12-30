@@ -93,6 +93,20 @@ describe("Brazilian Portuguese", () => {
     assert.equal(describeSchedule({ kind: "weekly", time: "09:00", weekdays: [1, 2, 3, 4, 5] }, "pt-BR"), "De segunda a sexta às 09:00");
   });
 
+  it("preserves tool arrays on import and describes the two supported formats", async () => {
+    const header = "---\nname: example\ndescription: Find a record.\nallowed-tools: ";
+    const content = header + '["Read", "Bash(curl *)"]\n---\nBody';
+    const bytes = new TextEncoder().encode(content);
+    const upload = await readSkillUpload({ files: [{ path: "SKILL.md", size: bytes.length, read: async () => bytes }] });
+    assert.ok(upload.ok);
+    assert.equal(new TextDecoder().decode(upload.upload.files[0].bytes), content);
+    const invalid = validateSkillFile(header + "[12]\n---\nBody", "example");
+    assert.ok(!invalid.ok);
+    assert.match(skillErrorText(invalid.reason, "zh"), /字符串数组/);
+    assert.match(skillErrorText(invalid.reason, "pt-BR"), /lista de textos/);
+    assert.match(skillErrorText(invalid.reason, "de"), /Liste von Zeichenketten/);
+  });
+
   it("translates actual skill validator and upload refusals", async () => {
     const invalid = validateSkillFile("---\nname: example\n---\nBody", "example");
     assert.equal(invalid.ok, false);

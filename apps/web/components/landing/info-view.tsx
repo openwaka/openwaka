@@ -49,7 +49,7 @@ function renderInlineLinks(text: string) {
   });
 }
 
-/** Shared layout for privacy, terms, security and support, with a separate mobile contents menu. */
+/** Shared layout for privacy, terms, security, support and account deletion, with a separate mobile contents menu. */
 export async function InfoDocumentView({ locale, page }: { locale: Locale; page: InfoPageId }) {
   const { landing, product } = await getLandingMessages();
   const doc = getInfoDocument(page, locale);
@@ -67,7 +67,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
             <p className={`mt-5 text-pretty text-[17px] leading-[1.7] ${MUTED}`}>{doc.subtitle}</p>
             {doc.updated ? <p className={`mt-4 text-xs ${MUTED}`}>{doc.updated}</p> : null}
           </div>
-          <Illustration scene={page === "privacy" || page === "terms" ? "legal" : page} eager className="mx-auto max-md:max-w-52" />
+          <Illustration scene={page === "support" || page === "security" ? page : "legal"} eager className="mx-auto max-md:max-w-52" />
         </header>
 
         {page === "support" && (

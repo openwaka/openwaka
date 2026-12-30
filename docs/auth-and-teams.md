@@ -100,7 +100,7 @@ Apple differs from the other providers in five ways, handled in [apple.ts](../ap
 
 Deleting the account also revokes the app at Apple with the stored token. This is best effort, after the deletion: a failure logs `waka.apple_revoke.failed`, and the person can still remove the app in their Apple Account settings.
 
-**Two accounts of one person.** Waka never merges accounts by itself. Someone signed in with a hidden address, without a team, may add Slack with an email that belongs to an account with a team. Slack is then not connected, and they are asked to sign in with that email, because they would otherwise get an empty second team. The Waka app shows this on its own page. A browser goes to `/onboarding/org?slack=sign_in_required`, the one page of the console that opens without a team and creates none by itself: it says so above the form, or above the notice that a new team needs an [approved application](#early-access-applications), and has **Sign out**. Signing in with a Slack or Microsoft login opens the account that owns it, and [linking one](#google-slack-apple-microsoft-teams-and-aisa) that belongs to another account is refused.
+**Two accounts of one person.** Waka never merges two accounts that people sign in to. It only merges a [Slack-only](#joining-a-team-by-signing-in-with-slack) or [Teams-only](#joining-a-team-by-signing-in-with-microsoft-teams) account into the web account of the same person. Someone signed in with a hidden address, without a team, may add Slack with an email that belongs to an account with a team. Slack is then not connected, and they are asked to sign in with that email, because they would otherwise get an empty second team. The Waka app shows this on its own page. A browser goes to `/onboarding/org?slack=sign_in_required`, the one page of the console that opens without a team and creates none by itself: it says so above the form, or above the notice that a new team needs an [approved application](#early-access-applications), and has **Sign out**. Signing in with a Slack or Microsoft login opens the account that owns it, and [linking one](#google-slack-apple-microsoft-teams-and-aisa) that belongs to another account is refused.
 
 ### Joining a team by signing in with Slack
 
@@ -112,7 +112,9 @@ Each Slack sign-in, by a new or a returning account, looks up the team [connecte
 - Neither the email nor the person's Slack-only address is in `slack_auto_join_block`, so someone who was removed or left stays out until an admin invites them or they use the join link.
 - The team has a free seat (see [Teams](#teams)).
 
-The membership is written under the team lock, which removals also take, and the block list and the seat count are read again inside it. Someone already on the team keeps their role, and Slack is not asked. In both cases the new session starts with the connected team active, so a team-only Doc link opened from Slack works right after sign-in.
+The membership is written under the team lock, which removals also take, and the block list and the seat count are read again inside it. Someone already on the team keeps their role, and Slack is asked only when there is a Slack-only account to merge. In both cases the new session starts with the connected team active, so a team-only Doc link opened from Slack works right after sign-in.
+
+**Merging.** Someone who used Waka in Slack before they had an account has a Slack-only account on the team. Once Slack confirms the person as above, the sign-in merges it into the web account, also for someone who is already on the team. Without this, Waka in Slack takes the person for the web account, and the tasks, triggers and Site notifications that the Slack-only account made stop with "Could not verify the creator’s Slack account". It moves the same things as [the Teams merge](#joining-a-team-by-signing-in-with-microsoft-teams), and a different file of the same name lands in `from-slack/`. Someone who joins by invitation or link may never sign in with Slack, so the join asks `users.lookupByEmail` who has the account's email and merges in the same way. A person who may not join, or for whom there is no free seat, keeps the Slack-only account as it is. A failed merge logs `waka.slack_merge.failed` and never blocks the sign-in or the join; the next Slack sign-in tries again.
 
 Someone can belong to several Slack workspaces with one email, and Slack picks one of them. A sign-in that returns to a Doc (`/p/{docId}`, directly or through `/login?next=`) therefore asks Slack for the workspace connected to the Doc's team. When a signed-in account cannot open a team Doc but the rules above would let it join, the Doc page names that Slack workspace and offers to open it. `GET /api/docs/{docId}/slack-workspace` decides this with `users.lookupByEmail`. Everyone else sees the same text whether the Doc exists or not, without a workspace name. Slack's sign-in address does show the workspace ID to anyone who holds the Doc link.
 
@@ -226,7 +228,7 @@ A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one te
 
 | | One team (default) | Several teams (`WAKA_MULTI_TEAM=1`) |
 | --- | --- | --- |
-| First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead, except on the way back to the native client, which asks where the team chats | Same |
+| First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead, except on the way to `/account`, which needs no team, and back to the native client, which asks where the team chats | Same |
 | Later self-registered account | Gets no team, unless signing in with [Slack](#joining-a-team-by-signing-in-with-slack) or [Microsoft Teams](#joining-a-team-by-signing-in-with-microsoft-teams) joins it. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Names its own team, or gets `Default` through a deep link, and becomes its admin |
 | Create team (account menu, `/orgs`, `/account`) | Hidden; creating a team answers `403 TEAM_LIMIT_REACHED` | Available below the account’s administered-team limit. At the limit the API returns `403 USER_TEAM_LIMIT_REACHED`. |
 
@@ -238,7 +240,7 @@ Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/
 
 After sign-in, a user with no team names one on `/onboarding/org` when the deployment accepts a new team. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google, Slack, Microsoft Teams and AIsa sign-ups. A Slack or Microsoft Teams sign-in may already have [joined the connected team](#joining-a-team-by-signing-in-with-slack) by this point, and then counts as a user with a team.
 
-After sign-in, a valid in-app `next` path takes priority. Its query may hold a prompt with encoded spaces, line breaks and percent signs, but no address of another site. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker, or straight to `/chat` when the session already has one of them open, as it does after a Slack or Microsoft sign-in opened the connected team. A user with no team goes to `/onboarding/org`. Most deep links, such as `/channels?connect=telegram` from an unlinked chat app's reply, create and activate a `Default` team so the link opens directly. Invitations and join links create no team. If the deployment accepts no new team, the user goes to `/onboarding/org`, which asks for an invitation. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts), [destination rules](../apps/web/lib/auth/post-auth-destination.ts)
+After sign-in, a valid in-app `next` path takes priority. Its query may hold a prompt with encoded spaces, line breaks and percent signs, but no address of another site. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker, or straight to `/chat` when the session already has one of them open, as it does after a Slack or Microsoft sign-in opened the connected team. A user with no team goes to `/onboarding/org`. Most deep links, such as `/channels?connect=telegram` from an unlinked chat app's reply, create and activate a `Default` team so the link opens directly. Invitations, join links and `/account` need no team and create none. For any other link, if the deployment accepts no new team, the user goes to `/onboarding/org`, which asks for an invitation. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts), [destination rules](../apps/web/lib/auth/post-auth-destination.ts)
 
 [Add to Slack](channels.md#slack) uses the exact destination `/channels?install=slack`. Signing in activates the sole team or opens the [team picker](../apps/web/app/(app)/orgs/page.tsx) for several teams. Creating a team from either this picker or a first sign-in asks for its name and opens the Slack card directly, skipping the setup steps shown on the form. The picker only forwards this specific destination. The creation form takes any safe in-app `next`: someone signed in without a team who opens a page is sent to `/onboarding/org?next=<page>`. `/setup?…` opens as soon as the team exists. Any other page is kept in that tab and opens when setup is finished.
 
@@ -348,7 +350,7 @@ Both pages work signed out. They show the team (name and avatar, plus inviter an
 | Signed-in devices | The [devices](#signed-in-devices) this account is signed in on, with **Sign out** for each other one and **Sign out all others**. |
 | Teams | Role in each team and a switcher. |
 | Leave team | Removes the user from the active team. |
-| Delete account | Permanently deletes the user's account and personal data (with secondary confirmation). |
+| Delete account | [Permanently deletes](#self-service-account-and-team-deletion) the user's account and personal data (with secondary confirmation). `/account#delete` opens the page at this section. |
 | Sign out | Ends the session. |
 
 ## Signed-in devices
@@ -383,9 +385,11 @@ The workbench supplies one member-picture directory to `PersonAvatar`; public Do
 
 Users can delete their own account from `/account`, and team admins can permanently delete an entire team from `/team`. The account or team is removed immediately and permanently once deletion is confirmed. Better Auth's direct `/organization/delete` endpoint is disabled so every deletion goes through the billing, confirmation and storage cleanup pipeline.
 
+The public page `/delete-account` tells people how to delete their account, what is erased and what stays, as the app stores require. It is static and deletes nothing. Its button leads to `/account#delete`, through sign-in when needed. [Its text](../apps/web/components/landing/delete-account-content.ts) describes the behavior below in four languages, so a change here changes it too.
+
 ### Endpoints
 
-- `GET /api/me/deletion-preview` (optional `?orgId=<id>` for team preview): returns `blockedOrgs`, `billingBlockedOrgs`, `orgsToDelete`, `orgsToLeave`, `verificationMode` (`email_otp` | `password` | `fresh_whatsapp_session`), and `sessionFresh`.
+- `GET /api/me/deletion-preview` (optional `?orgId=<id>` for team preview): returns `blockedOrgs`, `billingBlockedOrgs`, `orgsToDelete`, `orgsToLeave`, `verificationMode` (`email_otp` | `password` | `fresh_session` | `fresh_whatsapp_session`), and `sessionFresh`.
 - `POST /api/me/deletion-code`: emails a single-use 6-digit confirmation code (`scope: "account" | "org"`, bound to `orgId` for org deletion, 10-minute TTL, stored hashed in `verification`, rate-limited to 5 codes/hour per email with a 30-second per-scope resend cooldown).
 - `DELETE /api/me`: permanently deletes the caller's account after re-verifying all blockers, acknowledged `orgsToDelete`, and secondary confirmation, then clears session cookies and redirects the console to `/login?deleted=1`.
 - `DELETE /api/orgs/{orgId}`: permanently deletes the organization for a verified `admin` (regular members receive `403 forbidden_role`; non-members receive `404 not_found`).
@@ -395,6 +399,7 @@ Users can delete their own account from `/account`, and team admins can permanen
 - **Who can delete what**: Only an account holder can delete their own platform-wide account. Team admins cannot delete another user's platform-wide account; they can remove a member from their team in `/members` or delete the team in `/team`.
 - **Sole-admin matrix on account deletion**:
   - Regular member or team with another real admin: the team stays; only the user's private data in that team (`p2p` chats, personal scheduled tasks, the OOMOL connections they own, shared ones included, their access to teammates' connections, `{orgId}/member/{userId}/` files, and personal Eve memory) is deleted. Waka discards the user's pending [Slack reviews](channels.md#replies-files-and-approvals), including unchanged unapproved Docs and staged files, before removing their membership. Other team Docs, skills, and group chat messages remain (with `createdByUserId` anonymized to `NULL`).
+  - Team the user left or was removed from: their private data in it is deleted the same way. Leaving deletes none of it. See [teams left before](#teams-left-before).
   - Solo team (only this user) or sole real admin with only `@slack.invalid` or `@teams.invalid` placeholder members: clearly listed in the confirmation modal and permanently deleted together with the account (including Slack app uninstallation and cleanup of org-exclusive `@slack.invalid` placeholder users).
   - Sole real admin with at least one other real console member: blocked with `409 sole_admin_blocked` and a direct link to `/members` to promote another admin or `/team` to delete the team first.
 - **Billing block**: Deleting a team (or deleting an account that would delete a solo team) returns `409 active_subscription` while any Stripe subscription is still pending or active (including `incomplete` and cancellation at period end), or a Pix upgrade invoice is open. Confirmed deletion shares the first Checkout lock, expires open Checkout sessions, voids unpaid top-up invoices and rechecks Stripe before deleting the team. If Stripe cannot be checked for a linked customer, deletion returns 503.
@@ -411,6 +416,20 @@ Deleting a team stops active/paused reminders, calls `uninstallSlack` and clears
 
 Confirmed deletions [record the authorized storage prefixes and exact Eve memory keys](../packages/db/src/private-storage-cleanup.ts) in the same database transaction that removes their records. Waka tries to erase the objects after commit. The [reminder schedule](scheduled-tasks.md#how-runs-are-triggered) resumes incomplete batches, including after a storage outage or an interrupted request. The queue keeps each target until its cleanup succeeds.
 
+#### Teams left before
+
+Leaving a team removes the membership but keeps the private data in it. Account deletion therefore runs [the same cleanup](../packages/db/src/deletion.ts) there as in the teams the user is still in. The preview does not list these teams, because nothing changes for them.
+
+- **Which teams.** `formerTeamIds` collects the teams that still name the account: the auto-join block list, which every leave and removal writes to, and invitations, by email address; Docs, Doc versions and tasks by user ID. A team the user was never in does no harm there, because the cleanup only finds data by the user ID or by a proven membership.
+- **Which memberships.** Files and tasks carry the user ID. Private chats, web history and personal memory carry the ID of the ended membership, and coming back creates a new one. `pastMemberIds` reads it from the private chats that remain. It accepts an ID only when no current member has it, a message or task in those chats was made by this user, and none by anyone else.
+- **What cannot be matched stays** until the team is deleted. A private chat gets a record that names its user with the first charge or task in it. Without one, as with billing off, nothing links the ended membership to the user, so its web history and personal memory stay. The same goes for a team that nothing names anymore, for example after the user changed their email address.
+
+#### Chats that wait for an answer
+
+Eve keeps a session that waits for an approval or an answer open, and its host keeps what was said until the session is over. Deleting an account or a team therefore [queues the sessions](../packages/db/src/session-ends.ts) of the private chats it removes, in the same transaction. The [reminder schedule](scheduled-tasks.md#how-runs-are-triggered) ends them, ten per tick, and tries again after five minutes when Eve cannot be reached. The web channel writes nothing more to the chats of a deleted account or team.
+
+Waka finds these sessions in the web history, the record behind [a member's private chat](channels.md#continuing-from-another-chat-app) and the approval cards that wait in the user's private chats. An open question in another chat app is missed when the team has no such record, and so is a chat that cannot be matched as described above.
+
 Messages already delivered to external Slack, WhatsApp, Telegram, Linq or Photon (iMessage) servers and any telemetry forwarded to external services configured by the deployment operator (PostHog, OTLP) cannot be deleted retroactively by OpenWaka.
 
 ### Self-hosted operator fallback (CLI / SQL)
@@ -420,7 +439,7 @@ When a self-hosted user cannot sign in and submits a manual erasure ticket, an o
 1. Verify no active external billing/Slack integration remains (disconnect Slack or revoke the bot token if needed).
 2. Remove workspace objects from your S3 bucket or `WAKA_LOCAL_BLOB_DIR`:
    - For a team: delete prefix `{orgId}/` and its `_eve-memory/v1/` entries (or run `deletePrefixObjects` + `collectOrgMemoryKeys` from `@waka/db`).
-   - For a single user in a kept team: delete prefix `{orgId}/member/{userId}/` and their personal `_eve-memory/v1/` key.
+   - For a single user in a kept team or one they left: delete prefixes `{orgId}/member/{userId}/` and `{orgId}/uploads/{userId}/` and their personal `_eve-memory/v1/` keys.
 3. Run the corresponding cleanup in PostgreSQL (or invoke `deleteOrganizationDatabaseRecords` / `deleteUserDatabaseRecords` from `@waka/db`):
    ```sql
    -- Example: remove a team and its cascaded rows (triggers connector_revocation automatically)
@@ -433,6 +452,7 @@ When a self-hosted user cannot sign in and submits a manual erasure ticket, an o
    DELETE FROM "reminder" WHERE visibility = 'personal' AND "createdByUserId" = '<userId>';
    DELETE FROM "user" WHERE id = '<userId>';
    ```
+   The SQL finds private chats by current memberships only. For teams the user left, call `deleteUserDatabaseRecords` with `loadKeptMemberCleanupSnapshot(orgId, null, userId)` for each ID that `formerTeamIds` returns, before the user is deleted.
 
 ## Rate limiting and bot protection
 
@@ -480,4 +500,4 @@ Chat channels resolve the person behind a message to a member of a team. Setup p
 - **WhatsApp**: each member links their own number from Chat apps by sending a code to the team's business number ([`#whatsapp`](channels.md#whatsapp)).
 - **Telegram**: each member links from Chat apps by opening the bot and pressing Start ([`#telegram`](channels.md#telegram)).
 - **iMessage**: each member texts a code from Chat apps to the deployment's iMessage line (on Photon shared lines, to the number their admin gave them), then replies YES to confirm the team ([`#imessage`](channels.md#imessage)). There is no sign-in to the web with iMessage.
-- **Slack**. Workspace senders use their verified OpenWaka account if it is already on the connected team. Other full workspace members get a Slack-only membership for chat; Slack guests get none and cannot use Waka. Slack-only members appear on the Members page with a Slack label and have no web access or administrator role. They get an account on the team by [signing in with Slack](#joining-a-team-by-signing-in-with-slack). [Slack](channels.md#slack)
+- **Slack**. Workspace senders use their verified OpenWaka account if it is already on the connected team. Other full workspace members get a Slack-only membership for chat; Slack guests get none and cannot use Waka. Slack-only members appear on the Members page with a Slack label and have no web access or administrator role. They get an account on the team by [signing in with Slack](#joining-a-team-by-signing-in-with-slack), by invitation or by link, and what they made in Slack moves to it. [Slack](channels.md#slack)

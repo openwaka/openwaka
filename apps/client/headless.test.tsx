@@ -5,6 +5,7 @@ import type { ChatHistory, Job, JobDetail, JobList, MemberContext, MemberList, S
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
+import config from "./nsh.json";
 
 // Headless only: the platforms' test hosts take no links and cannot leave the app.
 const SERVER = "http://localhost:3000";
@@ -423,7 +424,7 @@ async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23
   const stock: Job = {
     id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
-    conversation: false, cancels: 1, reply: null, news: null, problem: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   };
   // Not localhost, which the app on Android calls 127.0.0.1.
   const host = "https://waka.test";
@@ -473,7 +474,7 @@ test("says where a run of a job asks, until the member has answered it there", a
   const digest = (): Job => ({
     id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
-    reply: null, news: null, problem: null,
+    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   });
   const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
     [CONTEXT]: context({ id: "org", name: "Green Foods" }),
@@ -496,7 +497,7 @@ test("answers on a job's page what its run asks in another app", async () => {
   const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
     id, title, service: null, state: "asks", at, from: null,
     task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
-    reply: null, news: null, problem: null,
+    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   });
   const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
   let waits = true, reads = 0;
@@ -721,7 +722,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
-  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, conversation: true, cancels: 0, reply: null, news: null, problem: null };
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, conversation: true, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null };
   const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false, unread: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
@@ -962,6 +963,64 @@ test("says that there is no internet before anything is read, and goes on when i
   down = false;
   await app.setNetworkState({ kind: "wifi" });
   await app.waitFor("text:Compare 2 competitors", { timeout: 2000 });
+});
+
+test("links the server's terms and privacy policy under the account, the ones it has, and none without a network", async () => {
+  const terms = "https://waka.test/terms", privacy = "https://waka.test/privacy";
+  for (const platform of ["ios", "android", "macos", "windows"] as const) {
+    for (const legal of [{ terms, privacy }, { terms: null, privacy }, { terms, privacy: null }, { terms: null, privacy: null }]) {
+      const network = {
+        [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+        [METHODS]: { body: { methods: ["email"], legal } satisfies SignInMethods },
+      };
+      const app = await open("./App.tsx", {
+        platform, storage: { token: TOKEN },
+        // The app on Android calls localhost 127.0.0.1.
+        network: { ...network, ...Object.fromEntries(Object.entries(network).map(([url, answer]) => [url.replace("localhost", "127.0.0.1"), answer])) },
+      });
+      await app.press("role:button[Your account]");
+      await app.waitFor("text:Delete account");
+      const last = app.layout("role:button[Delete account]") ?? app.layout("text:Delete account")!;
+      for (const [name, url] of [["Terms of Service", legal.terms], ["Privacy Policy", legal.privacy]] as const) {
+        if (!url) { expect(app.count(`text:${name}`)).toBe(0); continue; }
+        await app.waitFor(`text:${name}`);
+        const link = app.layout(`text:${name}`)!;
+        expect(link.y >= last.y + last.height).toBe(true);
+        expect(link.height >= 44).toBe(true);
+        await app.press(`text:${name}`);
+        expect(app.openedUrls().at(-1)).toBe(url);
+      }
+      expect(app.openedUrls().length).toBe([legal.terms, legal.privacy].filter(Boolean).length);
+    }
+  }
+});
+
+test("opens the account without a network, and shows the links the next time once it is back", async () => {
+  let down = true;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [METHODS]: () => down ? { error: "offline" } : offers("email")[METHODS]!,
+    },
+  });
+  await app.press("role:button[Your account]");
+  await app.waitFor("text:Delete account");
+  expect(app.count("text:Privacy Policy")).toBe(0);
+  const place = app.layout("text:Delete account")!.y;
+  await app.press("role:button[Close]");
+  await app.waitFor("text:Delete account", { state: "gone" });
+  down = false;
+  await app.press("role:button[Your account]");
+  await app.waitFor("text:Privacy Policy");
+  // The links take a place that was free, so nothing above them moves.
+  expect(app.layout("text:Delete account")!.y).toBe(place);
+});
+
+test("allows no plain HTTP in an Android package", async () => {
+  // nsh allows it for the local web app by itself, but only in `nsh run`. See docs/testing.md#native-client.
+  const android: { permissions: string[]; usesCleartextTraffic?: boolean } = config.android;
+  expect(android.usesCleartextTraffic ?? false).toBe(false);
 });
 
 test("signs out without a network, and has the server end the session as soon as there is one", async () => {

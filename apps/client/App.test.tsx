@@ -542,7 +542,7 @@ test("offers no choice where only the other app can answer", async () => {
 
 const task = (changes: Partial<JobTask> = {}): JobTask =>
   ({ id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null, ...changes });
-const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, conversation: true, cancels: 0, reply: null, news: null, problem: null, ...changes });
+const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, conversation: true, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null, ...changes });
 const jobs = (mine: Job[], team: Job[] = []) => ({ body: { mine, team } satisfies JobList });
 
 test("goes on with a job in a conversation of its own, which also holds what its task sent to the member's own chat", async () => {

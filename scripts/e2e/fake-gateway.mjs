@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
 
-export const modelId = "anthropic/claude-sonnet-5.5";
+const modelId = "anthropic/claude-sonnet-5.5";
 const INTRO = "Hi Ada, I'm Waka, your team's AI coworker. Ask me anything, or give me something to do.";
 
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;

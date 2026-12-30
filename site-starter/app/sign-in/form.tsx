@@ -36,7 +36,7 @@ export function SignInForm({ site, lang }: { site?: string; lang: keyof typeof c
     <main lang={lang} className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground sm:p-6">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-border bg-card p-6">
         <h1 className="font-heading text-xl font-semibold wrap-anywhere">{site ?? text.signIn}</h1>
-        <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">{sent ? `${text.sent} ${email.trim()}` : text.intro}</p>
+        <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">{sent ? text.sent.replace("{email}", () => email.trim()) : text.intro}</p>
         {sent
           ? <label className="mt-5 block text-sm font-medium">{text.code}<Input key="otp" className="mt-1.5 h-10 font-normal" value={otp} onChange={e => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus required /></label>
           : <label className="mt-5 block text-sm font-medium">{text.email}<Input key="email" className="mt-1.5 h-10 font-normal" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required /></label>}

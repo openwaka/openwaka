@@ -13,7 +13,7 @@ import {
   isValidDocAttachmentName,
   type DocAsset,
   type DocAttachmentDigest,
-} from "@waka/db";
+} from "@waka/db/doc-source";
 import { createHighlighterCore, type HighlighterCore } from "@shikijs/core";
 import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
 import bash from "@shikijs/langs/bash";
@@ -33,9 +33,10 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 
 import { endBareUrls } from "../bare-urls";
-import { escapeHtml } from "../email";
+import { escapeHtml } from "../escape-html";
 import docsTheme from "../generated/docs-theme.json";
 import { validateDocImageBytes } from "./image-meta";
+import { detectDocLocale } from "./locale";
 import { docBody, type DocLocale, type HastNode, type HastProperties, type RenderedAttachment, type TocEntry } from "./page-shell";
 
 const MAX_AST_NODES = 100_000;
@@ -44,7 +45,6 @@ const MAX_HIGHLIGHT_BLOCK_CHARS = 20_000;
 const MAX_HIGHLIGHT_TOTAL_CHARS = 80_000;
 const MAX_MERMAID_BLOCK_CHARS = 20_000;
 const MAX_MERMAID_TOTAL_CHARS = 200_000;
-const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 const CODE_THEME = {
   ...vitesseLight,
@@ -152,17 +152,6 @@ function classListOf(node: HastNode): string[] {
   return [];
 }
 
-/**
- * Pick UI chrome language ("Contents", "Copy", footnotes) from the document itself first so an English report
- * published by a Chinese-locale user still gets English reader chrome, while Portuguese users get pt-BR chrome.
- */
-export function detectDocLocale(title: string, markdown: string, fallbackLocale?: string | null): DocLocale {
-  if (CJK_RE.test(title) || CJK_RE.test(markdown)) return "zh";
-  if (fallbackLocale === "pt-BR") return "pt-BR";
-  if (fallbackLocale === "de") return "de";
-  return "en";
-}
-
 function normalizeRuntimeBaseUrl(runtimeBaseUrl?: string): string {
   const raw = runtimeBaseUrl?.trim() ? runtimeBaseUrl.trim().replace(/\/+$/, "") : "/docs-runtime";
   if (!/^(?:https?:\/\/[^\s"'<>]+|\/docs-runtime)$/i.test(raw)) {
@@ -196,7 +185,8 @@ function normalizeAttachments(rawAttachments?: DocAttachmentDigest[]): DocAttach
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-export async function renderDocMarkdown(input: {
+// Run only inside render-worker.ts. Callers use renderDocMarkdown from ./isolated.
+export async function renderMarkdown(input: {
   title: string;
   markdown: string;
   locale?: DocLocale;

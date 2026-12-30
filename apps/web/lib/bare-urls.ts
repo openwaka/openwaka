@@ -5,14 +5,29 @@ import { gfm } from "micromark-extension-gfm";
 const WIDE = "\\u2018-\\u201d\\u2026\\u3000-\\u3003\\u3008-\\u3020\\u3030\\uff01-\\uff0f\\uff1a-\\uff20\\uff3b-\\uff40\\uff5b-\\uff65";
 const WIDE_PUNCTUATION = new RegExp(`[${WIDE}]`);
 const NEXT_ADDRESS = new RegExp(`^[${WIDE}]+(?=https?://)`, "i");
-const CANDIDATE = new RegExp(`https?://[^\\s<]*[${WIDE}]`, "i");
+// Consume each possible address once, including any other URLs in its query string.
+function hasCandidate(source: string) {
+  for (const [address] of source.matchAll(/https?:\/\/[^\s<]*/gi)) {
+    if (WIDE_PUNCTUATION.test(address)) return true;
+  }
+  return false;
+}
 
 /** The address without the ASCII punctuation that GitHub's rules also leave out at its end. */
 function trimmed(address: string): string {
-  for (let url = address; ; url = url.slice(0, -1)) {
-    if (/[?!.,:;*_~'"]$/.test(url)) continue;
-    if (!url.endsWith(")") || url.split(")").length <= url.split("(").length) return url;
+  let extra = 0;
+  for (const char of address) {
+    if (char === ")") extra++;
+    if (char === "(") extra--;
   }
+  let end = address.length;
+  while (end > 0) {
+    const char = address[end - 1]!;
+    if (char === ")" && extra > 0) extra--;
+    else if (!/[?!.,:;*_~'"]/.test(char)) break;
+    end--;
+  }
+  return address.slice(0, end);
 }
 
 /**
@@ -24,7 +39,7 @@ export function endBareUrls(markdown: string): string {
   let source = markdown;
   // Another pass, because the text that the first address had swallowed can hold a second one. Each pass reads all of the text again,
   // so a long one gets fewer.
-  for (let pass = 0; pass < 20 && (!pass || pass * source.length < 500_000) && CANDIDATE.test(source); pass += 1) {
+  for (let pass = 0; pass < 20 && (!pass || pass * source.length < 500_000) && hasCandidate(source); pass += 1) {
     let next = "", from = 0;
     for (const [kind, token] of postprocess(parse({ extensions: [gfm()] }).document().write(preprocess()(source, undefined, true)))) {
       if (kind !== "enter" || (token.type as string) !== "literalAutolinkHttp") continue;

@@ -9,7 +9,8 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isLocale, type Locale } from "../../lib/locale";
 import { agentActor, approvalPresentation } from "../lib/product-events";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
-import { db, sharedThreadHasGoal, teamDocReader } from "@waka/db";
+import { slackGuestPublisher } from "../lib/slack-doc-owner";
+import { db, DocError, sharedThreadHasGoal, teamDocReader } from "@waka/db";
 import {
   answerFromSlackAction, postCompletedSlackReply, slackChannel, slackContinuationToken, slackModelTurn, type SlackUserInfo,
   type SlackChannelState, type SlackEventContext, type SlackHandle, type SlackThread, type SlackInboundMessageContext, type SlackMentionResult, type SlackMessage, type SlackRenderHandler,
@@ -178,7 +179,7 @@ import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
 import { SKILL_RETURN_VIEW } from "../lib/skill-review-cards";
 import { handleSkillAction, submitSkillReturn } from "../lib/skill-review-slack";
 import { DOC_ACCESS_ACTIONS, handleDocAccessAction } from "../lib/doc-access";
-import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, type MemberAuth } from "../lib/tool-support";
+import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, isSlackDocGuest, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 import { SLACK_FILE_LIMIT } from "../lib/whatsapp-files";
@@ -556,6 +557,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
 export const uploadDocPdf: SlackRenderHandler<"call.settled"> = async (event, ctx, next) => {
   const file = publishedDocPdf(event.data, call(ctx.view, event.data.callId)?.name);
   if (!file) return next();
+  const guest = isSlackDocGuest(ctx.session.auth);
   const { orgId, userId } = await requireMember({ current: ctx.session.auth.current });
   const principal = ctx.session.auth.current;
   const attrs = principal?.attributes;
@@ -564,16 +566,24 @@ export const uploadDocPdf: SlackRenderHandler<"call.settled"> = async (event, ct
   const canDeliver = async () => {
     const room = await chatAudience({ current: principal });
     if (attrs?.scheduledOccurrenceId) {
-      return teamAudience(room.audience) && !await requireScheduledSlackAudience({ current: principal }, room) &&
+      return (guest || teamAudience(room.audience)) && !await requireScheduledSlackAudience({ current: principal }, room) &&
         !await isExternalSlackTurn(orgId, ctx.session.id, ctx.session.turn.id);
     }
-    return !!(userId || isExternalSlackSender(ctx.session.auth)) && !slackNeedsReview(room);
+    return (guest || !!userId) && !slackNeedsReview(room);
   };
   if (!await canDeliver()) return next();
-  const { bytes } = await exportDocPdf({
-    docId: file.docId, ...(userId ? { organizationId: orgId, userId } : teamDocReader(orgId)), version: file.version, snapshot: file.snapshot, blobs: workspaceBlobStore(),
-  });
-  if (attrs?.scheduledOccurrenceId && !await canDeliver()) return next();
+  let bytes: Uint8Array;
+  try {
+    const actor = guest ? await slackGuestPublisher(ctx.session.auth, orgId)
+      : userId ? { organizationId: orgId, userId } : teamDocReader(orgId);
+    ({ bytes } = await exportDocPdf({
+      docId: file.docId, ...actor, version: file.version, snapshot: file.snapshot, blobs: workspaceBlobStore(),
+    }));
+  } catch (error) {
+    if (guest && error instanceof DocError && error.code === "not_found") return next();
+    throw error;
+  }
+  if ((guest || attrs?.scheduledOccurrenceId) && !await canDeliver()) return next();
   try {
     await ctx.channel.slack.uploadFiles([{ filename: file.filename, data: Buffer.from(bytes), mimeType: "application/pdf" }]);
   } catch {

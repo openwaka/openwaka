@@ -195,6 +195,7 @@ pnpmfileChecksum: sha256-ykIzg+7/vXeIf9cZLs82CokFplb5X4Gjqie5WddUjjs=
 patchedDependencies:
   '@chat-adapter/whatsapp@4.49.0': c7d7feb5c7442da7c537a8402a9625c184ac5a00fc12755120aa9c94858300fc
   eve@1.31.0: 15c9ad7eea158fc55f4d8909759ea2b9189276e9c1155838569c641e4e01841f
+  micromark-extension-gfm-autolink-literal@2.1.0: b50fd7eda746980ff44af72269fbf94f6fb24c8a2055465a0e576ca99f5bf274
 
 importers:
 
@@ -12694,7 +12695,7 @@ snapshots:
     optionalDependencies:
       micromark-util-types: 2.0.3
 
-  micromark-extension-gfm-autolink-literal@2.1.0:
+  micromark-extension-gfm-autolink-literal@2.1.0(patch_hash=b50fd7eda746980ff44af72269fbf94f6fb24c8a2055465a0e576ca99f5bf274):
     dependencies:
       micromark-util-character: 2.1.1
       micromark-util-sanitize-uri: 2.0.1
@@ -12743,7 +12744,7 @@ snapshots:
 
   micromark-extension-gfm@3.0.0:
     dependencies:
-      micromark-extension-gfm-autolink-literal: 2.1.0
+      micromark-extension-gfm-autolink-literal: 2.1.0(patch_hash=b50fd7eda746980ff44af72269fbf94f6fb24c8a2055465a0e576ca99f5bf274)
       micromark-extension-gfm-footnote: 2.1.0
       micromark-extension-gfm-strikethrough: 2.1.0
       micromark-extension-gfm-table: 2.1.2

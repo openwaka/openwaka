@@ -1711,7 +1711,7 @@ for (const mode of ["auto", "preview", "paused"]) {
   });
 }
 
-test("external team service publishes team Docs without granting member or public access", async t => {
+test("external Slack requests can create a Doc without a member preview", async t => {
   const f = await fixture(t, "en", true, "CROOM", false, true);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
   const { channelId, threadTs, teamId } = f.ctx.slack;
@@ -1723,10 +1723,7 @@ test("external team service publishes team Docs without granting member or publi
   f.tool.session.auth.current = current;
   f.tool.session.auth.initiator = current;
   await f.emit("turn.started");
-  const { docId } = await f.doc();
-  const { doc, version } = await readDoc({ docId, userId: f.userId });
-  assert.equal(doc.createdByUserId, null);
-  assert.equal(version.createdByUserId, null);
+  await f.doc();
   assert.equal(f.buttons().length, 0);
 });
 

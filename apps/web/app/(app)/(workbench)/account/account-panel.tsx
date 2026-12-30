@@ -18,6 +18,7 @@ import { MicrosoftAccount } from "@/components/microsoft-account";
 import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
+import { SignedInDevices } from "@/components/signed-in-devices";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { squareCanvas } from "@/lib/avatar-canvas";
 import { AVATAR_ACCEPT, AVATAR_INPUT_MAX_BYTES, AVATAR_REQUEST_MAX_BYTES, AVATAR_SIZE } from "@/lib/avatar-upload";
@@ -376,6 +377,8 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
       <AppearanceSettings />
 
       {workbench.orgId ? <BrowserSignIns key={workbench.orgId} orgId={workbench.orgId} /> : null}
+
+      <SignedInDevices />
 
       <Section title={t("accountOrganizations")}>
         {workbench.organizations.length === 0 ? (

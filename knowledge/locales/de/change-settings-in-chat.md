@@ -10,7 +10,7 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 
 | Wer | Worum Sie bitten können |
 | --- | --- |
-| Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) (falls freigeschaltet) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen |
+| Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) (falls freigeschaltet) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen und Ihre [angemeldeten Geräte](signed-in-devices.md) ansehen oder abmelden |
 | Alle, für das Team | Teameinstellungen, integrierte Skills, eigene APIs und MCP-Server ansehen. Automatisierungsvorlagen ansehen. Die Admins um mehr Guthaben bitten. [Einen Skill einreichen](skill-submissions.md) |
 | Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Team-Skills, integrierte Skills, die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen. |
 | Admins, für Personen | Mitglieder einladen. Offene Einladungen auflisten, erneut senden oder zurückziehen. Den Einladungslink ausschalten |

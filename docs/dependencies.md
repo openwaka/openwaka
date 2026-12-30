@@ -13,7 +13,7 @@
 
 ## npm advisories
 
-**⚪ Stale** · The lockfile changed. Last attempt 2026-12-28 12:00 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/setall-ai/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**⚪ Stale** · The lockfile changed. Last attempt 2026-12-28 12:00 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/setall-ai/setall/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 
 

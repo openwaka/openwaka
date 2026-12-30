@@ -32,7 +32,7 @@ if (vercel && Object.keys(storage).some((key) => missing.includes(key))) {
     console.log("hint: AWS_REGION is already set (for example by Neon); connect Amazon S3 with Connection Name WAKA to avoid variable name conflicts.");
   }
   console.log("hint: Fix in Vercel Dashboard -> Storage -> open your aws-s3-* store -> Connect Project -> set Connection Name to WAKA -> Redeploy.");
-  console.log("hint: Details: https://github.com/setall-ai/openwaka/blob/main/docs/deploy/self-host-on-vercel.md#recover-an-existing-s3-connection");
+  console.log("hint: Details: https://github.com/setall-ai/setall/blob/main/docs/deploy/self-host-on-vercel.md#recover-an-existing-s3-connection");
 }
 console.log(`optional set: ${optional.join(", ") || "(none)"}`);
 console.log(`result: ${missing.length ? "FAIL" : "OK"}`);

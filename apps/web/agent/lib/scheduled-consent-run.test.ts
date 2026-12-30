@@ -57,6 +57,23 @@ test("edits and resumes check the requested change and explain when a card is ne
   assert.equal(logs.length, 7, "execution reuses each decision");
 });
 
+test("a decision still holds when the minute changes before the change runs", async t => {
+  const s = await setup(t);
+  const { model, say, states, logs } = scriptedDecisions(t, s.f.userId);
+  const { id } = (await (await s.create(undefined)).unapproved()).task as { id: string };
+  say("Move the report to 10 every Tuesday");
+  model.asked = 1;
+  const minute = Math.ceil(Date.now() / 60_000) * 60_000;
+  t.mock.timers.enable({ apis: ["Date"], now: minute + 59_000 });
+  const edit = await s.update({ id, schedule: { kind: "weekly", time: "10:00", weekdays: [2] } });
+  assert.equal(await edit.request(), "approved");
+  t.mock.timers.setTime(minute + 61_000);
+  model.asked = 0;
+  assert.equal((await edit.unapproved()).ok, true);
+  assert.equal(logs.length, 1, "the next minute does not ask again");
+  assert.match(states[0], /"currentTime":/);
+});
+
 test("visibility, paid budgets, approved actions, a second speaker and cancellation never reach the check", async t => {
   const s = await setup(t);
   const { say, logs } = scriptedDecisions(t, s.f.userId);

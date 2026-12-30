@@ -136,7 +136,9 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
 export async function judgeCall(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, { allowed = false, inStep }: JudgeOptions = {}) {
   const turn = ctx.session.turn?.id;
   if (!turn) return review(ctx, call, catalog, rawId, target, allowed);
-  const keyFor = (allowed: boolean) => connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call, allowed],
+  // Waka's own tools tell the model the time. The minute may change between the check and the run, and that is still the same call.
+  const keyed = call.service === "waka" ? { ...call, input: { ...call.input, currentTime: null } } : call;
+  const keyFor = (allowed: boolean) => connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, keyed, allowed],
     "account" in target ? target.account : "server" in target ? target.server : "waka");
   const key = keyFor(allowed);
   // A workflow step cannot use Eve's state. It decides once, right before it runs the call.

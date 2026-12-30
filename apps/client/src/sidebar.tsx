@@ -2,7 +2,7 @@ import { Image, keymap, platform, Scroll, signal, Text, View, windowSize, type I
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import {
-  Avatar, Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
+  Badge, Button, ContextMenu, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
 } from "nsh-ui";
 
 import type { Job } from "../../../packages/protocol/src/api";
@@ -29,7 +29,7 @@ import { stateText, type Jobs, type OpenJob } from "./jobs";
 import type { Room } from "./room";
 import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
 import { SetupMeter, type Setup } from "./setup";
-import { Mark, TextButton } from "./ui";
+import { Face, Mark, TextButton } from "./ui";
 
 /** How wide the sidebar of a wide window is. */
 export const SIDEBAR = 248;
@@ -120,21 +120,6 @@ function TeamMenu(props: { onMembers: () => void }) {
   );
 }
 
-/** The colors that the console gives people without a picture (PersonAvatar in apps/web). */
-const PEOPLE = ["#1F8F63", "#7C5CFF", "#D9480F", "#0E7C66", "#C2410C", "#3370FF"];
-const colorOf = (name: string) => PEOPLE[Array.from(name).reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % PEOPLE.length]!;
-
-/** A member's picture, or their initial, beside their name. */
-export const Person = (props: { name: string; image?: string | null; size: number }) => (
-  <Avatar
-    src={props.image}
-    accessibilityLabel=""
-    style={{ width: props.size, height: props.size }}
-    fallbackStyle={{ backgroundColor: colorOf(props.name) }}
-    fallback={<Text maxFontSizeMultiplier={1} class="font-semibold text-white" style={{ fontSize: props.size * 0.42 }}>{Array.from(props.name.trim())[0]?.toUpperCase() ?? "?"}</Text>}
-  />
-);
-
 /** The member at the foot of the sidebar, and the way to the settings beside them. */
 function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) => void }) {
   const pictures = createPictures();
@@ -148,7 +133,7 @@ function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) =
           contentStyle={MENU}
           trigger={
             <View role="button" accessibilityLabel={t("account.title")} class={`h-11 flex-row items-center gap-2.5 rounded-md px-2 hover:bg-sidebar-accent/60 aria-expanded:bg-sidebar-accent/60 ${FOCUS}`}>
-              <Person name={name()} image={face()} size={28} />
+              <Face round name={name()} image={face()} size={28} />
               <Text maxFontSizeMultiplier={1.3} class="shrink truncate text-sm font-medium text-foreground">{name()}</Text>
             </View>
           }
@@ -305,7 +290,7 @@ export function Sidebar(props: {
             <If when={windowSize().height < LOW} else={<>{nav()}<Scroll class="-mx-3 flex-1" contentClass="px-3 pb-3">{recent()}</Scroll></>}>
               <Scroll class="-mx-3 flex-1" contentClass="px-3 pb-3">{nav()}{recent()}</Scroll>
             </If>
-            <View class="pt-2.5"><SetupMeter setup={setup} onPress={props.onSetup} /></View>
+            <View class="pt-2.5">{/* A low window keeps its room for the conversations. */}<If when={windowSize().height >= LOW}><SetupMeter setup={setup} onPress={props.onSetup} /></If></View>
           </>
         }
       >

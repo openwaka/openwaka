@@ -8,23 +8,38 @@ import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
 import { createPictures } from "./files";
 import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signInMethods, signOut } from "./session";
-import { Person } from "./sidebar";
 import { PAGES } from "./sign-in";
-import { Blank, Card, Cta, dense, divided, Field, onOpening, Option, Options, Page, Panel, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Cta, dense, divided, Face, Field, onOpening, Option, Options, Page, Panel, Trouble, Waiting, type Back } from "./ui";
 
 export type AccountPlace = "tools" | "apps" | "docs" | "computer";
+
+/** The operator's terms and privacy policy, as far as the server has them. */
+function createLegal() {
+  const links = signal<SignInMethods["legal"] | null>(null);
+  return { links, load: () => { if (!links()) void signInMethods().then(({ legal }) => links.set(legal)).catch(() => null); } };
+}
+
+/** Their place is kept until the server has answered, so that nothing above them moves under a finger. */
+const LegalLinks = (props: { legal: ReturnType<typeof createLegal>; class: string }) => {
+  const { links } = props.legal;
+  const pages = () => PAGES.filter((page) => links()?.[page]);
+  return (
+    <If when={!links() || pages().length}>
+      <View class={`min-h-[52px] flex-row flex-wrap gap-x-4 ${props.class}`}>
+        <Each of={pages()} key="index">
+          {(page) => <Text role="link" class="px-1 py-3 text-xs leading-5 text-muted-foreground hover:text-foreground" onPress={() => openLink(links()![page()]!)}>{t(`signin.${page()}`)}</Text>}
+        </Each>
+      </View>
+    </If>
+  );
+};
 
 /** What belongs to the member: their tools, the way out, and the end of their account. */
 export function AccountPanel(props: { open: boolean; connectors: ConnectorsState; apps: ChatAppsState; onOpen: (place: AccountPlace) => void; onClose: () => void }) {
   const { connectors, apps } = props;
   const deleting = signal(false);
-  const legal = signal<SignInMethods["legal"] | null>(null);
-  onOpening(() => props.open, () => {
-    void connectors.load();
-    void apps.load();
-    if (!legal()) void signInMethods().then((offer) => legal.set(offer.legal)).catch(() => null);
-  });
-  const pages = () => PAGES.filter((page) => legal()?.[page]);
+  const legal = createLegal();
+  onOpening(() => props.open, () => { void connectors.load(); void apps.load(); legal.load(); });
   const go = (place: AccountPlace) => { props.onClose(); props.onOpen(place); };
   const tools = () => connectors.mine().map(({ displayName }) => displayName).join(t("common.list")) || t("account.no_tools");
   const chats = () => [
@@ -47,14 +62,7 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
           <Option title={t("common.sign_out")} detail={t("account.sign_out")} onPress={() => { props.onClose(); void signOut(); }} />
           <Option look="danger" title={t("account.delete")} detail={t("account.delete_about")} onPress={() => { props.onClose(); deleting.set(true); }} />
         </Options>
-        {/* Its place is kept until the server has answered, so that no option moves under a finger. */}
-        <If when={!legal() || pages().length}>
-          <View class="min-h-[52px] flex-row flex-wrap justify-center gap-x-4 px-4 pt-2">
-            <Each of={pages()} key="index">
-              {(page) => <Text role="link" class="px-1 py-3 text-xs leading-5 text-muted-foreground" onPress={() => openLink(legal()![page()]!)}>{t(`signin.${page()}`)}</Text>}
-            </Each>
-          </View>
-        </If>
+        <LegalLinks legal={legal} class="justify-center px-4 pt-2" />
       </Panel>
       <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
     </>
@@ -65,6 +73,8 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
 export function AccountPage(props: { back: Back | null }) {
   const pictures = createPictures();
   const deleting = signal(false);
+  const legal = createLegal();
+  legal.load();
   const name = () => me()?.user?.name || t("account.title");
   const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
   const row = (index: number, title: string, about: string | undefined, action: JSX.Element, lead?: JSX.Element) => (
@@ -81,10 +91,11 @@ export function AccountPage(props: { back: Back | null }) {
     <Page testID="account" back={props.back} title={t("nav.account")}>
       <Card class="mt-6">
         {row(0, name(), myTeam() ? t(isAdmin() ? "account.admin" : "account.member", { team: myTeam()!.name }) : undefined,
-          <Button variant="outline" size="sm" accessibilityLabel={t("account.on_web")} onPress={() => openLink("/account")}>{t("account.edit")}</Button>, <Person name={name()} image={face()} size={36} />)}
+          <Button variant="outline" size="sm" accessibilityLabel={t("account.on_web")} onPress={() => openLink("/account")}>{t("account.edit")}</Button>, <Face round name={name()} image={face()} size={36} />)}
         {row(1, t("common.sign_out"), t("account.sign_out"), <Button variant="outline" size="sm" onPress={() => void signOut()}>{t("common.sign_out")}</Button>)}
         {row(2, t("account.delete"), t("account.delete_about"), <Button variant="outline" size="sm" labelClass="text-destructive" onPress={() => deleting.set(true)}>{t("account.delete")}</Button>)}
       </Card>
+      <LegalLinks legal={legal} class="pt-1" />
       <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
     </Page>
   );

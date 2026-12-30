@@ -1000,7 +1000,11 @@ test("links the server's terms and privacy policy under the account, the ones it
         // The app on Android calls localhost 127.0.0.1.
         network: { ...network, ...Object.fromEntries(Object.entries(network).map(([url, answer]) => [url.replace("localhost", "127.0.0.1"), answer])) },
       });
-      await app.press("role:button[Your account]");
+      // A computer's window has them on the page of the profile in its settings.
+      if (platform === "macos" || platform === "windows") {
+        await app.press("role:button[Settings]");
+        await app.press("id:settings-account");
+      } else await app.press("role:button[Your account]");
       await app.waitFor("text:Delete account");
       const last = app.layout("role:button[Delete account]") ?? app.layout("text:Delete account")!;
       for (const [name, url] of [["Terms of Service", legal.terms], ["Privacy Policy", legal.privacy]] as const) {

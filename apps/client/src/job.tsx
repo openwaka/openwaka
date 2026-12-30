@@ -226,7 +226,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; acts: JobActions; req
       >
         {/* Only what others can see needs a word there. */}
         <TopBar onBack={props.onBack} title={title()} about={live() && !isPrivate(live()!) ? seen() : place()} choices={choices()} onNew={live() || chat.items().length ? props.onNew : undefined}>
-          <If when={files().length}><IconButton below icon="folder" label={t("job.files")} onPress={() => panel.set("files")} /></If>
+          <If when={files().length}><IconButton below="end" testID="bar-files" icon="folder" label={t("job.files")} onPress={() => panel.set("files")} /></If>
         </TopBar>
       </If>
 

@@ -175,6 +175,23 @@ test("leaves out the pages that the team does not have, and asks the server noth
   await app.waitFor("id:nav-apps");
   await app.wait(300);
   expect([app.count("id:nav-activity"), app.count("id:nav-goals"), asked]).toEqual([0, 0, []]);
+test("cuts names that have no room, and keeps them within the buttons that open their menus", async () => {
+  const LONG = "Compare our blanket prices with Fernhill and Loomworks before the spring sale";
+  const TEAM = "Green Foods and Household Goods International Holdings", ANN = "Ann-Katharina Wilhelmina Leeuwenhoek-Schmidt";
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [job("plan", LONG)], team: [] } satisfies JobList },
+    [`GET ${SERVER}/api/me/context*`]: context({ organizations: [{ id: "org", name: TEAM, role: "admin" }], user: { name: ANN, image: null } }),
+  }, { ...COMPUTER, width: 680 });
+  await app.press("id:job-plan");
+  await app.waitFor("text:This is plan.");
+  for (const [button, name] of [["id:bar", LONG], ["id:team-pill", TEAM], ["role:button[Your account]", ANN]] as const) {
+    const [box, words] = [app.layout(button)!, app.layout(`${button} >> text:${name}`)!];
+    expect([name, words.x >= box.x, words.x + words.width <= box.x + box.width]).toEqual([name, true, true]);
+  }
+  const [bar, begin] = [app.layout("id:bar")!, app.layout("id:bar-new")!];
+  expect(bar.x + bar.width).toBeLessThanOrEqual(begin.x);
+});
+
 });
 
 test("lists the member's conversations in the server's order, and what teammates share under them", async () => {

@@ -150,7 +150,7 @@ function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) =
           trigger={
             <Button variant="ghost" accessibilityLabel={t("account.title")} class={`h-9 gap-2 px-1.5 ${OPENS}`}>
               <Face round name={name()} image={face()} size={24} />
-              <Text maxFontSizeMultiplier={1.3} class="shrink truncate text-sm font-medium text-foreground">{name()}</Text>
+              <View class="shrink"><Text maxFontSizeMultiplier={1.3} class="truncate text-sm font-medium text-foreground">{name()}</Text></View>
             </Button>
           }
         >

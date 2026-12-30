@@ -253,7 +253,6 @@ const headSpace = () => dense() ? 28 : barSpace() + (android() ? 14 : 0);
 /** How far above the composer messages begin to fade. The last one ends above that. */
 const FADE = 20;
 
-
 /** How wide a conversation gets: messages, cards and composer share one column, whose lines are still easy to read. */
 const COLUMN = 720;
 /** How far that column keeps from the sides, and at least `least`. */
@@ -328,14 +327,15 @@ export function TopBar(props: Omit<BarProps, "tile" | "room"> & { choices?: Choi
   const name = () => <Text role="header" class="shrink truncate text-sm font-medium leading-5 text-foreground">{props.title}</Text>;
   return (
     <View testID="top-bar" desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0 z-10 flex-row items-center gap-1 border-b border-border bg-background" style={{ height: TOP, paddingLeft: 12, paddingRight: right() }}>
-      <If when={props.onBack}>{(back) => <IconButton below icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
+      <If when={props.onBack}>{(back) => <IconButton below="center" icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
       <View class="shrink flex-1 flex-row items-center gap-2" style={{ pointerEvents: "box-none" }}>
         <If when={props.choices?.length} else={<View class="shrink px-2">{name()}</View>}>
           <DropdownMenu
             contentClass="min-w-52"
             trigger={
               <LibraryButton variant="ghost" testID="bar" accessibilityLabel={`${props.title}, ${t("job.options")}`} class="h-8 shrink gap-1 rounded-md px-2 hover:bg-row-hover active:bg-muted aria-expanded:bg-muted">
-                {name()}
+                {/* A text of its own in the button is never cut. */}
+                <View class="shrink">{name()}</View>
                 <Icon name="chevronDown" size={14} class="tint-muted-foreground" />
               </LibraryButton>
             }
@@ -346,7 +346,7 @@ export function TopBar(props: Omit<BarProps, "tile" | "room"> & { choices?: Choi
         <If when={props.about}><Text class="shrink truncate text-xs leading-4 text-muted-foreground">{props.about}</Text></If>
       </View>
       {props.children}
-      <If when={props.onNew}>{(begin) => <IconButton below testID="bar-new" icon="squarePen" label={t("chat.new")} keys="mod+n" onPress={() => begin()()} />}</If>
+      <If when={props.onNew}>{(begin) => <IconButton below="end" testID="bar-new" icon="squarePen" label={t("chat.new")} keys="mod+n" onPress={() => begin()()} />}</If>
     </View>
   );
 }

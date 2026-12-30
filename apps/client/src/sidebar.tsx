@@ -36,6 +36,8 @@ import { Face, Icon, Mark, TextButton, updateReady } from "./ui";
 
 /** A window lower than this has no room for a list of its own, so the navigation scrolls with it. */
 const LOW = 720;
+/** The room after the last conversation. */
+const END = 12;
 
 /** The pages that the sidebar leads to, in its order. */
 export type Place = "chat" | "activity" | "goals" | "apps" | "tasks" | "tools" | "docs" | "skills";
@@ -251,6 +253,24 @@ function Recent(props: { jobs: Jobs; at: string; acts: JobActions; onJob: (job: 
   );
 }
 
+/** A list that scrolls between the pages and the foot of the sidebar. A line shows at each end behind which it goes on. */
+function Edged(props: { children: JSX.Element }) {
+  const [at, height, content] = [signal(0), signal(0), signal(0)];
+  const edge = (testID: string, shown: () => boolean) => <View class="h-px"><If when={shown()}><View testID={testID} class="h-px bg-border" /></If></View>;
+  return (
+    <View class="mt-2 flex-1">
+      {edge("recent-over", () => at() > 0)}
+      <Scroll
+        testID="recent" class="-mx-3 flex-1" contentClass="px-3" contentStyle={{ paddingBottom: END }}
+        onScroll={({ offset }) => at.set(offset.y)} onLayout={({ bounds }) => height.set(bounds.size.height)}
+      >
+        <View onLayout={({ bounds }) => content.set(bounds.size.height)}>{props.children}</View>
+      </Scroll>
+      {edge("recent-under", () => content() - height() - at() > 0)}
+    </View>
+  );
+}
+
 /** What stands beside every page of a wide window: the team, the way to each page, the conversations, and the member. `at` is the open page or conversation. */
 export function Sidebar(props: {
   room: Room; jobs: Jobs; setup: Setup; at: string; counts: Partial<Record<Place, number>>; settings: boolean;
@@ -290,8 +310,6 @@ export function Sidebar(props: {
       </Each>
     </View>
   );
-  /** The list is scrolled, and a line keeps what goes under the pages apart from them. */
-  const under = signal(false);
   const recent = () => <Recent jobs={jobs} at={props.at} acts={props.acts} onJob={props.onJob} />;
   return (
     <View testID="sidebar" class="flex-1 bg-sidebar px-3 pb-2.5">
@@ -306,8 +324,7 @@ export function Sidebar(props: {
             <If when={windowSize().height < LOW} else={
               <>
                 {nav()}
-                <View class="mt-2 h-px"><If when={under()}><View testID="recent-edge" class="h-px bg-border" /></If></View>
-                <Scroll testID="recent" class="-mx-3 flex-1" contentClass="px-3 pb-3" onScroll={({ offset }) => under.set(offset.y > 0)}>{recent()}</Scroll>
+                <Edged>{recent()}</Edged>
               </>
             }>
               <Scroll class="-mx-3 flex-1" contentClass="px-3 pb-3">{nav()}{recent()}</Scroll>

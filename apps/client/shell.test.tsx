@@ -264,15 +264,20 @@ test("keeps the sidebar's setup away from members, who can do none of its steps"
   expect(app.count("id:setup-meter")).toBe(0);
 });
 
-test("draws a line over the conversations only while some of them are under the pages", async () => {
+test("draws a line at each end of the conversations behind which there are more", async () => {
   const many = Array.from({ length: 40 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
   const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } });
   await app.waitFor("id:job-j0");
-  expect(app.count("id:recent-edge")).toBe(0);
+  const lines = () => [app.count("id:recent-over"), app.count("id:recent-under")].join();
+  await app.waitUntil(() => lines() === "0,1");
   await app.scroll("id:recent", 300);
-  await app.waitFor("id:recent-edge");
-  await app.scroll("id:recent", -300);
-  await app.waitFor("id:recent-edge", { state: "gone" });
+  await app.waitUntil(() => lines() === "1,1");
+  await app.scroll("id:recent", 5000);
+  await app.waitUntil(() => lines() === "1,0");
+  const few = await start({});
+  await few.waitFor("id:job-stock");
+  await few.wait(300);
+  expect([few.count("id:recent-over"), few.count("id:recent-under")]).toEqual([0, 0]);
 });
 
 test("has one page over the other on a phone, whose home page takes a new job only in the panel for it", async () => {

@@ -10,6 +10,7 @@ import web from "../channels/web";
 import whatsapp from "../channels/whatsapp";
 import { checkAisaSignIns } from "../lib/aisa-sign-in";
 import { continueStoppedRequests } from "../lib/continue-stopped-requests";
+import { endDeletedChats } from "../lib/end-deleted-chats";
 import { noticePausedHandler } from "../lib/event-dispatch";
 import { expireFirstQuestions } from "../lib/first-question";
 import { checkPages } from "../lib/page-check";
@@ -50,6 +51,7 @@ export default defineSchedule({
         await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
         await pruneExpiredNextStepActions().catch(() => console.warn("Next-step action cleanup unavailable"));
         await continueStoppedRequests().catch(() => console.warn("Stopped requests could not be continued"));
+        await endDeletedChats().catch(() => console.warn("Sessions of deleted chats could not be ended"));
       }
     }).finally(flushPrivateStorageCleanup);
   },

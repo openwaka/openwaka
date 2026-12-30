@@ -7,9 +7,11 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { memberScope } from "./tool-support";
 import { memoryBackend } from "./memory-store";
 
-// Eve dev runs rebuilt code under different snapshot paths. The logical app stays the same.
+// The namespace is part of every memory's address, so nothing Eve may change belongs in it. Dev runs rebuilt code under
+// different snapshot paths, and Eve 1.31 renamed the main agent from `__root__` to `inline:web`. Only the main agent has
+// memory. My preferences and deletion compute the same address (personal-memory.ts, packages/db/src/deletion.ts).
 export function conversationNamespace(context: MemoryNamespaceContext) {
-  return defaultNamespace({ ...context, appRoot: "openwaka" });
+  return defaultNamespace({ ...context, appRoot: "openwaka", node: "__root__" });
 }
 
 /** More recall messages after the slot's own entries, for the same authorized scope. */

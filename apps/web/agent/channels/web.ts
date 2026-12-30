@@ -40,7 +40,7 @@ import { SessionNotActiveError, type Delivery } from "eve/sessions";
 import type { ChatHistory, NewJob, NextStepActionReply, NextStepReply, NextStepStateReply, NextStepUse, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
+import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord, type JobTurn } from "../../lib/jobs";
 import { appleKey, pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
@@ -292,7 +292,8 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (typeof attrs?.webThreadId !== "string") return;
   const shown = await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
-      promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
+      promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)),
+    undefined, { sessionId: session.id, turnId: session.turn.id });
   if (!shown) return;
   approvalShown(channelState, session, prompt.interactionId, locale);
   await track(session.auth, "asks");
@@ -403,7 +404,8 @@ const bridge = chatSdkChannel({
           const fresh = reply(ctx.view, turnId).filter(p => p.kind === "text" && !p.interrupted &&
             typeof p.value === "string" && !parts.includes(p.partId));
           const text = fresh.map(p => p.value).join("\n\n");
-          if (text.trim() && await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, "answer:" + prompt.interactionId), text)) {
+          if (text.trim() && await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, "answer:" + prompt.interactionId), text,
+            undefined, { sessionId: ctx.session.id, turnId })) {
             saved.postedAnswers = { turnId, parts: parts.concat(fresh.map(p => p.partId)) };
           }
         }
@@ -630,8 +632,10 @@ const bridge = chatSdkChannel({
             },
           }).catch(() => console.warn("Could not offer a next step"));
         }
-        await track(ctx.session.auth, unpaid || data.outcome === "failed" ? "failed" : "idle");
-        if (body) await appendReply(auth.attributes.webThreadId, id, body);
+        const failed = Boolean(unpaid) || data.outcome === "failed";
+        await track(ctx.session.auth, failed ? "failed" : "idle");
+        // The member has to see a failure, also in a conversation that they archived in this turn.
+        if (body) await appendReply(auth.attributes.webThreadId, id, body, undefined, failed ? undefined : { sessionId: ctx.session.id, turnId: data.turnId });
       } finally {
         await retire();
       }
@@ -1204,8 +1208,10 @@ export async function postWebGoalReply(threadId: string, id: string, text: strin
   await appendReply(threadId, id, text);
 }
 
-/** False when the thread was about a job that the member deleted meanwhile, so nothing was written. */
-export async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }) {
+/** `turn` is the one that says this. False when the thread was about a job that the member deleted meanwhile, so nothing was written. */
+export async function appendReply(
+  threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }, turn?: JobTurn,
+) {
   await bridge.bot.initialize();
   const history = bridge.bot.history.thread;
   // Eve serializes channel events for a turn. A replay after a successful append sees the same id.
@@ -1213,7 +1219,7 @@ export async function appendReply(threadId: string, id: string, text: string, sc
     if (prior.author.isMe && prior.id === id) return true;
   }
   const dateSent = new Date();
-  if (!await trackReply(threadId, dateSent)) return false;
+  if (!await trackReply(threadId, dateSent, turn)) return false;
   const formatted = scheduled && !scheduled.heading ? root([paragraph([textNode(text)])]) : parseMarkdown(text);
   if (scheduled?.heading) formatted.children.unshift(paragraph([textNode(scheduled.heading)]));
   if (scheduled?.link) {

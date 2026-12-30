@@ -8,6 +8,9 @@ import { and, eq, inArray, notExists, sql, type SQL } from "drizzle-orm";
 const cache = tables.chatStateCache;
 const TITLE_CHARS = 80;
 
+/** Eve counts turns within a session, so a turn's ID alone can come back in the conversation's next one. */
+export type JobTurn = { sessionId: string; turnId: string };
+
 /**
  * What Waka knows about a job's conversation besides its messages: one `chat_state_cache` row, which begins with the
  * conversation and is deleted with it. A conversation without this row does not exist.
@@ -19,6 +22,8 @@ export type JobRecord = {
   pinnedAt?: string | null;
   /** When the member archived it. `archivedSince` tells whether it still is. */
   archivedAt?: string | null;
+  /** The turn that archived it, when the member said so in the conversation. */
+  archivedIn?: JobTurn | null;
   service: string | null;
   /** The scheduled task that runs the job. */
   taskId: string | null;
@@ -64,7 +69,7 @@ export function conversationState({ state, at, repliedAt = "", openedAt = "" }: 
 export const shownTitle = (id: string, record: JobRecord | null, task: { id: string; title: string } | null) =>
   record && (record.renamed || task?.id !== id) ? record.title : task!.title;
 
-/** Since when the conversation is archived. It comes back by itself once Waka writes there. */
+/** Since when the conversation is archived. It comes back by itself once Waka writes there, in another turn than the one that archived it. */
 export const archivedSince = ({ archivedAt, repliedAt = "" }: JobRecord) => archivedAt && archivedAt >= repliedAt ? archivedAt : null;
 
 export async function readJob(memberId: string, jobId: string): Promise<JobRecord | null> {
@@ -147,13 +152,13 @@ export async function startJob(memberId: string, jobId: string, job: Pick<JobRec
   return created.length > 0;
 }
 
-/** The member renames, pins or archives the conversation, or takes that back. False when there is none. */
-export async function keepJob(memberId: string, jobId: string, { title, pinned, archived }: JobChange) {
+/** The member renames, pins or archives the conversation, or takes that back. `turn` is where they said so. False when there is none. */
+export async function keepJob(memberId: string, jobId: string, { title, pinned, archived }: JobChange, turn: JobTurn | null = null) {
   const now = new Date().toISOString();
   return change(memberId, jobId, fields({
     ...(title !== undefined && { title, renamed: true }),
     ...(pinned !== undefined && { pinnedAt: pinned ? now : null }),
-    ...(archived !== undefined && { archivedAt: archived ? now : null }),
+    ...(archived !== undefined && { archivedAt: archived ? now : null, archivedIn: archived ? turn : null }),
   }));
 }
 
@@ -209,13 +214,16 @@ export async function trackJob(threadId: unknown, state: JobRecord["state"], { r
 }
 
 /**
- * Note that Waka writes in a thread now. False when it was about a job that the member deleted meanwhile, so nothing may be
- * written there. Never throws.
+ * Note that Waka writes in a thread now. What it says in the turn that archived the conversation, such as that it did, leaves
+ * it archived. False when it was about a job that the member deleted meanwhile, so nothing may be written there. Never throws.
  */
-export async function trackReply(threadId: string, at: Date): Promise<boolean> {
+export async function trackReply(threadId: string, date: Date, turn?: JobTurn): Promise<boolean> {
   const job = jobOfThread(threadId);
   if (!job) return true;
-  return change(job.memberId, job.jobId, fields({ at: at.toISOString(), repliedAt: at.toISOString() })).catch(() => {
+  const at = date.toISOString(), written = fields({ at, repliedAt: at });
+  const stillArchived = sql`${current} ->> 'archivedAt' >= COALESCE(${current} ->> 'repliedAt', '')`;
+  return change(job.memberId, job.jobId, turn ? sql`${written} || CASE WHEN ${current} -> 'archivedIn' = ${JSON.stringify(turn)}::jsonb AND ${stillArchived}
+    THEN ${fields({ archivedAt: at })} ELSE '{}'::jsonb END` : written).catch(() => {
     console.warn("Could not update a job's record");
     return true;
   });

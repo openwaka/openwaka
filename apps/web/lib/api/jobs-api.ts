@@ -11,7 +11,7 @@ import { captureProductEvent } from "../analytics/product-server";
 import { searchMessages } from "../job-search";
 import {
   archivedSince, conversationPath, conversationState, historyStart, jobTitle, keepJob, mayStillWork, oneLine, readJob, readJobs, readNews, readReplies, shownTitle,
-  type JobRecord,
+  type JobRecord, type JobTurn,
 } from "../jobs";
 import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
 import { clearWaitingApprovals } from "../waiting-approvals";
@@ -222,12 +222,12 @@ const jobChange = z.strictObject({
   title: z.string().transform((title) => jobTitle(oneLine(title))).pipe(z.string().min(1)), pinned: z.boolean(), archived: z.boolean(),
 }).partial().refine((change) => Object.keys(change).length > 0) satisfies z.ZodType<JobChange>;
 
-/** Rename, pin or archive the member's conversation about a job. A task without one has nothing that the member could keep. */
-export async function changeJob(actor: OrgActor, jobId: string, body: unknown): Promise<{ ok: true; job: Job } | { ok: false; error: "invalid_input" | "not_found" }> {
+/** Rename, pin or archive the member's conversation about a job. A task without one has nothing that the member could keep. `turn` is where they said so. */
+export async function changeJob(actor: OrgActor, jobId: string, body: unknown, turn?: JobTurn): Promise<{ ok: true; job: Job } | { ok: false; error: "invalid_input" | "not_found" }> {
   const parsed = jobChange.safeParse(body);
   if (!parsed.success) return { ok: false, error: "invalid_input" };
   const memberId = isJobId(jobId) ? await memberIdOf(actor) : null;
-  const found = memberId && await keepJob(memberId, jobId, parsed.data) ? await findJob(actor, jobId) : null;
+  const found = memberId && await keepJob(memberId, jobId, parsed.data, turn) ? await findJob(actor, jobId) : null;
   if (!found) return { ok: false, error: "not_found" };
   const { title, pinned, archived } = parsed.data;
   for (const change of [title !== undefined && "rename", pinned !== undefined && (pinned ? "pin" : "unpin"), archived !== undefined && (archived ? "archive" : "restore")]) {

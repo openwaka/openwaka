@@ -289,6 +289,7 @@
   "slackChannelsConfirmAllow": "Erlauben",
   "slackChannelsConfirmPost": "Direkt posten",
   "whatsappMarketUnavailable": "Der KI-Chat in WhatsApp ist für diese Nummer nicht verfügbar. Nutzen Sie stattdessen Telegram, Slack oder den Webchat.",
+  "whatsappCountriesBlocked": "WhatsApp stellt unsere Antworten derzeit nicht an Nummern aus bestimmten Ländern zu ({countries}). Nutzen Sie stattdessen Telegram, Slack oder den Webchat.",
   "whatsappLinkedHint": "Schreiben Sie Waka, um eine Unterhaltung zu beginnen.",
   "whatsappUnavailable": "Wakas WhatsApp ist offline. Bitte versuchen Sie es später erneut.",
   "whatsappRegionsSummary": "Der KI-Chat ist regional begrenzt",

@@ -289,6 +289,7 @@
   "slackChannelsConfirmAllow": "Permitir",
   "slackChannelsConfirmPost": "Publicar diretamente",
   "whatsappMarketUnavailable": "O chat com IA está indisponível para este número. Use o Telegram, o Slack ou o chat na web.",
+  "whatsappCountriesBlocked": "No momento, o WhatsApp não está entregando nossas respostas a números de certos países ({countries}). Use o Telegram, o Slack ou o chat na web.",
   "whatsappLinkedHint": "Envie uma mensagem à Waka para começar a conversar.",
   "whatsappUnavailable": "O WhatsApp da Waka está offline. Tente novamente mais tarde.",
   "whatsappRegionsSummary": "Chat com IA disponível em algumas regiões",

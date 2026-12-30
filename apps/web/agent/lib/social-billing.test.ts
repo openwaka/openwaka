@@ -151,7 +151,7 @@ after(async () => {
   restore("WAKA_CREDIT_MARKUP", env.markup);
   restore("AISA_API_KEY", env.key);
   restore("AISA_API_URL", env.url);
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'social-execute-target'`);
+  // Other files still have approvals in flight. The test runner drops the shared database after all files finish.
   await db.$client.end();
 });
 
@@ -457,7 +457,12 @@ test("a post closes 7 days after it was due, and the 24-hour rule of other jobs 
 
 test("one run reads 20 posts at most", async (t) => {
   const a = await team(t);
-  const ids = await Promise.all(Array.from({ length: 23 }, () => a.create({ platforms: [a.linkedin] })));
+  // Finish every submission before the team is removed, even when one fails.
+  const submissions = await Promise.allSettled(Array.from({ length: 23 }, () => a.create({ platforms: [a.linkedin] })));
+  const ids = submissions.map(result => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  });
   for (const id of ids) await passed(id);
   assert.equal((await pollSocialPosts()).read, 20);
   assert.equal(ids.reduce((sum, id) => sum + reads(id), 0), 20);

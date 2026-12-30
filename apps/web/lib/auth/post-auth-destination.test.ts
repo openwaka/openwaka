@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { createTeamHref, loginHref, resolvePostAuthDestination, sanitizeNextPath } from "./post-auth-destination";
+import { createTeamHref, DELETE_ACCOUNT_SECTION, loginHref, resolvePostAuthDestination, sanitizeNextPath } from "./post-auth-destination";
 
 describe("sanitizeNextPath", () => {
   it("keeps same-origin paths and drops open redirects", () => {
@@ -129,14 +129,16 @@ describe("resolvePostAuthDestination", () => {
     });
   });
 
-  it("does not create a team when next joins or creates one", () => {
-    for (const next of ["/invite/inv-1", "/join/tok_abc?x=1", "/onboarding/org"]) {
+  it("does not create a team when next joins or creates one, or needs none", () => {
+    // Profile opens without a team, so nobody gets one on the way to deleting their account.
+    for (const next of ["/invite/inv-1", "/join/tok_abc?x=1", "/onboarding/org", "/account", DELETE_ACCOUNT_SECTION]) {
       assert.deepEqual(resolvePostAuthDestination({ next, organizations: [] }), {
         path: next,
         activateOrganizationId: null,
         createTeam: false,
       }, next);
     }
+    assert.equal(resolvePostAuthDestination({ next: DELETE_ACCOUNT_SECTION, organizations: [], allowCreateTeam: false }).path, DELETE_ACCOUNT_SECTION);
     // Only these prefixes qualify. Lookalike paths still trigger team creation.
     assert.equal(resolvePostAuthDestination({ next: "/invitee", organizations: [] }).createTeam, true);
     assert.equal(resolvePostAuthDestination({ next: "/join", organizations: [] }).createTeam, true);

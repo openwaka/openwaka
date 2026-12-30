@@ -122,6 +122,7 @@ test("public response hides internal metadata, requires consent and confines HTM
   await assert.rejects(docAttachmentResponse({ blobs, docId: id, userId: null, name: "商品底表 (Q4).CSV" }), /not_found/);
   assert.equal(await docFailure(new Error("secret connection string")).text(), '{"error":"doc_unavailable"}');
   assert.equal(docFailure(new DocError("visibility_conflict")).status, 409);
+  assert.equal(docFailure(new DocError("render_timeout")).status, 422);
   for (const value of ["0", "-1", "1x", "1.5"]) assert.throws(() => docVersionParam(new URL(`https://waka.test?version=${value}`)), /invalid_doc/);
 });
 

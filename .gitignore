@@ -68,6 +68,7 @@ __pycache__/
 /apps/web/lib/generated/product-manual.json
 /apps/web/lib/generated/docs-locales.json
 /apps/web/lib/generated/docs-theme.json
+/apps/web/lib/generated/docs-worker.json
 /apps/web/lib/generated/skill-solutions.json
 
 # Private eval cases (if mounted locally)

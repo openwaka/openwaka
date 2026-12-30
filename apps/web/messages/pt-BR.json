@@ -781,7 +781,8 @@
       "console": "Console",
       "support": "Suporte",
       "privacy": "Política de Privacidade",
-      "terms": "Termos de Serviço"
+      "terms": "Termos de Serviço",
+      "deleteAccount": "Excluir conta"
     }
   },
   "Channels": {
@@ -1611,6 +1612,10 @@
       "security": {
         "title": "Segurança e confiança · Waka",
         "description": "Saiba como a Waka separa os dados pessoais dos dados da equipe, controla o acesso às contas conectadas e pede autorização para ações sensíveis."
+      },
+      "delete-account": {
+        "title": "Excluir sua conta · Waka",
+        "description": "Como excluir sua conta da Waka na web, no app ou por e-mail, o que é apagado, o que permanece e como excluir só alguns dados."
       }
     },
     "teams": {

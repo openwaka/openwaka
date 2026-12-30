@@ -6,19 +6,20 @@ import { Switch } from "@/components/ui/switch";
 /** Settings panel with a white background, a 1px border and row dividers. */
 export const settingsPanel = "divide-y divide-border overflow-hidden rounded-xl border border-border bg-card";
 
-/** Settings section with a heading, optional grey text under it and actions beside it, and a panel. */
-export function SettingsSection({ title, hint, actions, children }: {
+/** Settings section with a heading, optional grey text under it and actions beside it, and a panel. A link can lead to its `id`. */
+export function SettingsSection({ id, title, hint, actions, children }: {
+  id?: string;
   title: string;
   hint?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const id = useId();
+  const headingId = useId();
   return (
-    <section aria-labelledby={id} className="space-y-3">
+    <section id={id} aria-labelledby={headingId} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 space-y-1">
-          <h2 id={id} className="text-base font-semibold text-foreground">
+          <h2 id={headingId} className="text-base font-semibold text-foreground">
             {title}
           </h2>
           {hint ? <div className="space-y-1 text-2sm text-muted-foreground">{hint}</div> : null}

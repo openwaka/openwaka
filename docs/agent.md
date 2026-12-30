@@ -185,9 +185,10 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `list_app_triggers`, `list_event_triggers`, `create_event_trigger`, `test_event_trigger`, `manage_event_trigger` | Yes, personal Slack and Teams listeners only in direct chats | — | — | — |
 | `list_team_members` | Yes | — | Yes | Yes |
 | `workspace_instructions`, `update_workspace_instructions` | Member read, admin update. Approval unless [asked for](integrations.md#when-a-tool-asks) | — | — | — |
-| `list_docs`, `read_doc`, `publish_doc` | Yes | Team access | Member rights | Team rights and [creator checks](scheduled-tasks.md#how-a-run-executes) |
+| `list_docs` | Yes | Members only | Member rights | Member-backed tasks only |
+| `read_doc`, `publish_doc` | Yes | Members or own Docs | Member rights | Team rights and [creator checks](scheduled-tasks.md#how-a-run-executes) |
 | `publish_site`, `site_preview`, `site_data`, `site_domain` | Enabled teams only, with approval for writes | — | — | — |
-| `export_doc_pdf` | Yes | Automatic replies | Yes | Yes |
+| `export_doc_pdf` | Yes | Automatic replies, own Docs for guests | Yes | Yes |
 | `delete_doc`, `manage_doc` | Creator or admin. Approval, except for a new name or team access they [asked for](#settings-from-chat) | — | — | — |
 | `goal` | Web chat, Slack DM and internal channel threads, private and internal Teams chats | — | Goal wakes only | Goal wakes only |
 | `reply_to_slack_goal_message` | — | — | Slack message wakes of goals only | Slack message wakes of goals only |
@@ -277,7 +278,7 @@ The working directory is `/member/workspace` for a direct member chat and `/team
 
 [`search_files`](../apps/web/agent/tools/search_files.ts) runs in the agent process. It lists the selected mount's `workspace/` prefix in S3, up to 1,000 keys per page and 10,000 keys per call. A subdirectory, filename glob and extensions narrow the listing. Name-only results include binary files and return path, size and last-modified time without downloading objects. Content searches return one excerpt per matching line of supported UTF-8 text files up to 256 KiB, using a literal or an RE2 expression. Reads reuse the file cache when the listed ETag matches. Cold reads run 32 at a time and skip versions replaced or deleted since listing. The default limits are 500 candidate files, 8 MiB and 30 matches. A truncated result includes a hint to narrow the search. Bash points recursive workspace searches and timed-out commands to this tool.
 
-**Enabled Slack Connect channels** use the team workspace. [Channel policies](channels.md#slack-connect-permissions) control external access and delivery. External participants can read and export team Docs and publish new Docs or revisions to Docs without a member creator. The service cannot change sharing settings.
+**Enabled Slack Connect channels** use the team workspace. [Channel policies](channels.md#slack-connect-permissions) control external access and delivery. External participants may create Docs. Reading, editing and exporting require the same Slack installation, channel and sender, across threads, and an active 180-day ownership record. Never list team Docs or identify denied Docs. A public reader link opens the current rendered page only. Scheduled requests without a verified creator can only create. Team files and memory follow the existing channel policy.
 
 **Other Slack rooms and Teams chats with external, guest or unverified listeners** use `/tmp/waka-scratch` on both providers after a live membership check. On Vercel, Waka stops the previous s3fs processes and removes all three workspace mounts under the mount lock without requesting AWS credentials. A failed teardown blocks the call. Members can read built-in skill references, run scripts and [send generated files](channels.md#replies-files-and-approvals). Large tool results stay in the sandbox. Waka omits stored file search, existing Doc exports and scheduling guidance. [External Slack instructions](../apps/web/agent/instructions/external-slack.ts) request a single final reply and suggest a new Doc or a generated PDF for long reports. The [Doc tool](../apps/web/agent/tools/docs.ts) stages new reader links for private review, even when a subsequent audience check succeeds.
 

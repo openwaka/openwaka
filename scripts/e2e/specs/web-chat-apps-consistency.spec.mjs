@@ -191,6 +191,8 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     t.assert.deepEqual(await channel.locator("[data-slot=dialog-footer] button").allTextContents(), ["Close"]);
     await who(/^\+ External/).click();
     t.assert.equal(await ask.getByRole("listitem").count(), 2, "it opens prompts and direct replies, not new posts");
+    await ask.getByText(/Guests can manage only Docs they create here/).waitFor();
+    await t.screenshot(page, "external-docs", { fullPage: false, caption: "The administrator sees who can use Docs before enabling external questions." });
     await ask.getByRole("button", { name: "Cancel", exact: true }).click();
     await ask.waitFor({ state: "detached" });
     t.assert.equal(await who(/^Members only/).isChecked(), true, "cancelling keeps the old choice");

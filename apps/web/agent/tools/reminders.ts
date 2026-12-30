@@ -79,6 +79,7 @@ import { checkSlackScheduledMember } from "../lib/slack-auth";
 import { currentImessageLink } from "../lib/imessage-auth";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { checkScheduledRecipient } from "../lib/whatsapp-auth";
+import { rememberSlackDocOwner } from "../lib/slack-doc-owner";
 import { verifiedExternalSlackRoom, isExternalSlackSender, memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 import {
   NEXT_STEP_ACTION_MEMBER_ATTR,
@@ -1288,6 +1289,7 @@ export async function reminderTools(ctx: DynamicContext) {
           const row = await createReminder({
             ...task, now, organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: actor.chatId,
           }, tx);
+          if (actor.userId === null && isExternalSlackSender(ctx.session.auth)) await rememberSlackDocOwner(tx, ctx.session.auth, row);
           if (consents.length) await replaceTaskConsents(row, consents, tx);
           let updatedAction: StoredNextStepActionSet | null = null;
           if (buttonSchedule && !buttonAlreadyCreated) {

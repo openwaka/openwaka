@@ -1,12 +1,13 @@
-import { signal, Text, View } from "nsh";
+import { Image, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Badge, Button as Do } from "nsh-ui";
 
 import type { SkillList } from "../../../packages/protocol/src/api";
+import arrowUpRight from "../assets/arrow-up-right.svg";
 import { named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
 import { get, openLink, teamPath } from "./session";
-import { Card, divided, Page, SearchField, type Back } from "./ui";
+import { Card, createPull, dense, divided, Page, RIPPLE, SearchField, type Back } from "./ui";
 
 type Skill = { name: string; description: string; enabled: boolean; managed: boolean };
 
@@ -29,7 +30,18 @@ function SkillRow(props: { skill: Skill; first: boolean; onAsk: (text: string) =
         </View>
         <Text class={`truncate text-muted-foreground ${small()}`}>{props.skill.description}</Text>
       </Button>
-      <View class="pr-2"><Do variant="ghost" size="sm" accessibilityLabel={`${t("skills.see")} ${nameText(props.skill.name)}`} onPress={see}>{t("skills.see")}</Do></View>
+      <If
+        when={dense()}
+        else={
+          // It leads out of the app, which the arrow says.
+          <Button accessibilityLabel={`${t("skills.see")} ${nameText(props.skill.name)}`} onPress={see} android={RIPPLE} class="min-h-12 flex-row items-center gap-1 self-stretch px-4 active:bg-muted focus-visible:ring-2 focus-visible:ring-link">
+            <Text class="text-[15px] font-semibold text-link">{t("skills.see")}</Text>
+            <Image src={arrowUpRight} class="tint-link" style={{ width: 16, height: 16 }} />
+          </Button>
+        }
+      >
+        <View class="pr-2"><Do variant="ghost" size="sm" accessibilityLabel={`${t("skills.see")} ${nameText(props.skill.name)}`} onPress={see}>{t("skills.see")}</Do></View>
+      </If>
     </View>
   );
 }
@@ -46,13 +58,14 @@ export function SkillsPage(props: { back?: Back | null; onAsk: (text: string) =>
     else failed.set(true);
   }
   void load();
+  const pull = createPull(load, () => failed() && Boolean(list()));
   const find = (skills: Skill[]) => skills.filter(({ name, description }) => [name, nameText(name), description].join(" ").toLowerCase().includes(query().trim().toLowerCase()));
   const team = () => find(list()?.skills.map((skill) => ({ ...skill, managed: false })) ?? []);
   // Waka uses the team's skill of the same name, which is in the list already.
   const provided = () => find(list()?.managed.filter(({ shadowed }) => !shadowed).map((skill) => ({ ...skill, managed: true })) ?? []);
   const rows = (skills: () => Skill[]) => <Card><Each of={skills()} key={(skill) => skill.name}>{(skill, index) => <SkillRow skill={skill()} first={!index()} onAsk={props.onAsk} />}</Each></Card>;
   return (
-    <Page testID="skills" back={props.back} title={t("skills.title")} note={t("skills.about")}>
+    <Page testID="skills" back={props.back} title={t("skills.title")} note={t("skills.about")} pull={pull}>
       <SearchField testID="skill-search" label={t("skills.search")} value={query()} onChange={query.set} class={roomy() ? "mt-7 w-full sm:w-80" : "mt-5"} />
       <If when={list()} else={<View class="pt-4"><If when={failed()} else={<WaitingRows />}><Nothing text={t("common.load_failed")} onRetry={() => void load()} /></If></View>}>
         <If when={team().length + provided().length} else={<View class="pt-4"><Nothing text={t(query().trim() ? "skills.no_match" : "skills.empty")} /></View>}>

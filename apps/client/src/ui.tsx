@@ -3,7 +3,7 @@ import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
-  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, Kbd, Skeleton, Tooltip,
+  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, InputGroupButton, Kbd, Skeleton, Tooltip,
 } from "nsh-ui";
 
 import arrowLeft from "../assets/arrow-left.svg";
@@ -284,7 +284,7 @@ export const divided = (index: number) => index ? "border-t border-divider" : ""
 /** The look of a tick box, for `Checkbox`. */
 export const tickBox = `${platform.desktop ? "h-[18px] w-[18px] rounded-xs border" : "h-6 w-6 rounded-[7px] border-2"} items-center justify-center border-muted-foreground/60 checked:border-primary checked:bg-primary indeterminate:border-primary indeterminate:bg-primary`;
 
-/** A field to search what a page or a sheet lists. */
+/** A field to search what a page or a sheet lists. On a phone, where deleting takes many presses, it can be emptied at once. */
 export function SearchField(props: { label: string; value: string; onChange: (value: string) => void; testID?: string; class?: string }) {
   return (
     <InputGroup class={dense() ? props.class : `h-11 rounded-[14px] ${props.class ?? ""}`}>
@@ -298,6 +298,9 @@ export function SearchField(props: { label: string; value: string; onChange: (va
         value={props.value}
         onChange={({ value }) => props.onChange(value)}
       />
+      <If when={!dense() && props.value}>
+        <InputGroupAddon align="inlineEnd"><InputGroupButton iconOnly icon="x" accessibilityLabel={t("common.clear")} onPress={() => props.onChange("")} /></InputGroupAddon>
+      </If>
     </InputGroup>
   );
 }
@@ -406,10 +409,10 @@ export function createPull(read: () => Promise<unknown>, missed: () => boolean) 
 }
 export type Pull = ReturnType<typeof createPull>;
 
-/** Says over the foot of a page that a pull brought nothing new. */
-export const PullNote = (props: { pull: Pull }) => (
+/** Says over the foot of a page, or `above` what stands there, that a pull brought nothing new. */
+export const PullNote = (props: { pull: Pull; above?: number }) => (
   <If when={props.pull.note()}>
-    <View class="pointer-events-none absolute inset-x-0 items-center px-5" style={{ bottom: Math.max(safeArea().bottom, 16) + 8 }}>
+    <View class="pointer-events-none absolute inset-x-0 items-center px-5" style={{ bottom: props.above ?? Math.max(safeArea().bottom, 16) + 8 }}>
       <View class="max-w-full rounded-full border border-border bg-popover px-4 py-2.5 shadow-lg shadow-black/10"><Text role="alert" class="text-center text-[15px] leading-5 text-foreground">{t("common.pull_failed")}</Text></View>
     </View>
   </If>

@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Goal, GoalList, Job, JobList, MemberContext } from "../../packages/protocol/src/api";
+import type { ChatHistory, ConnectorCatalog, ConnectorService, CustomApiList, Goal, GoalList, Job, JobList, McpServerList, MemberContext, SignedInSites, SkillList } from "../../packages/protocol/src/api";
 
 // Headless only: what a phone's pages have that a computer's do not.
 const SERVER = "https://waka.test";
@@ -80,4 +80,55 @@ test("reads a page again when it is pulled down, and keeps what it shows when th
   await app.waitFor("text:Couldn't refresh. Try again in a moment.");
   expect(app.count("id:job-plan")).toBe(1);
   await app.waitFor("text:Couldn't refresh. Try again in a moment.", { state: "gone" });
+});
+
+const none = { active: 0, reconnecting: 0, expired: 0 };
+const service = (name: string, active = 0): ConnectorService => ({
+  service: name.toLowerCase(), displayName: name, iconUrl: null, description: `About ${name}`, searchAliases: [], categoryIds: [],
+  accounts: { ...none, active, personal: { ...none, active }, team: none, shared: none },
+});
+/** Opens one of the pages behind the member's picture. */
+async function openPage(app: App, name: string, id: string) {
+  await app.press("role:button[Your account]");
+  await app.press(`id:account-panel >> text:${name}`);
+  await app.waitFor("text:Sign out", { state: "gone" });
+  await app.waitFor(`id:${id}`);
+}
+
+test("has a way on when the search finds no tool, and shows what was added that way", async () => {
+  let apis: CustomApiList["apis"] = [];
+  const saved: unknown[] = [];
+  const app = await start({
+    [`GET ${ORG}/connectors`]: { body: { runtime: "ready", canManage: true, categories: [], services: [service("Gmail", 1), service("Shopify")] } as unknown as ConnectorCatalog },
+    [`GET ${ORG}/browser-sign-ins`]: { body: { offered: true, available: true, signIns: [] } satisfies SignedInSites },
+    [`GET ${ORG}/mcp-servers`]: { body: { canManage: true, servers: [] } satisfies McpServerList },
+    [`GET ${ORG}/custom-apis`]: () => ({ body: { canManage: true, apis } satisfies CustomApiList }),
+    [`POST ${ORG}/custom-apis`]: ({ body }: { body?: string | null }) => { saved.push(JSON.parse(body!)); apis = [{ id: "erp", name: "Stock", baseUrl: "https://stock.green.test/v1" }]; return { status: 201, body: {} }; },
+  });
+  await openPage(app, "Tools", "tools");
+  // The logos make room for rows of the same services.
+  await app.waitFor("role:button[Gmail]");
+  await app.press("role:button[Connected]");
+  await app.waitFor("id:service-gmail");
+  expect([app.count("role:button[Gmail]"), app.accessibility("role:button[Connected]")?.expanded]).toEqual([0, true]);
+
+  await app.type("id:tool-search", "Stock");
+  await app.waitFor("text:No match for “Stock”");
+  await app.press("role:button[Connect it another way]");
+  await app.press("id:not-listed >> text:Use an API key");
+  await app.type("label:API address", "stock.green.test/v1");
+  await app.type("label:API key", "secret");
+  await app.press("id:not-listed >> role:button[Connect]");
+  await app.waitFor("id:tools >> text:stock.green.test");
+  expect([saved.length, app.value("id:tool-search"), app.count("role:button[APIs]")]).toEqual([1, "", 1]);
+});
+
+test("empties a search on a page at once", async () => {
+  const app = await start({ [`GET ${ORG}/skills`]: { body: { skills: [{ name: "weekly-report", description: "Sums up the week", enabled: true }], managed: [] } as unknown as SkillList } });
+  await openPage(app, "Skills", "skills");
+  await app.type("id:skill-search", "zebra");
+  await app.waitFor("text:Weekly report", { state: "gone" });
+  await app.press("role:button[Clear]");
+  await app.waitFor("text:Weekly report");
+  expect([app.value("id:skill-search"), app.count("role:button[Clear]")]).toEqual(["", 0]);
 });

@@ -1,4 +1,4 @@
-import { batch, cleanup, List, safeArea, Scroll, signal, Text, View, windowSize, type JSX } from "nsh";
+import { batch, cleanup, effect, List, safeArea, Scroll, signal, Text, View, windowSize, type JSX } from "nsh";
 import { Button, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -14,7 +14,7 @@ import { edge, FormPanel, inset, named, Nothing, roomy, small, Views } from "./p
 import { ServicePage } from "./service-page";
 import { Logo, ServiceTile } from "./services";
 import { api, get, teamPath } from "./session";
-import { android, Blank, Chip, Cta, dense, Field, Icon, IconButton, menuBox, menuRow, Page, Panel, RIPPLE, RoundBack, SearchField, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
+import { android, BackLink, Blank, Chip, createPull, Cta, dense, Field, Icon, IconButton, menuBox, menuRow, Page, Panel, PullNote, RIPPLE, SearchField, TextButton, Tile, topSpace, Trouble, Waiting, wide, type Back } from "./ui";
 
 /** Tools come from the catalog. The other kinds are what a team or a member adds by hand. */
 const KINDS = ["tools", "sites", "apis", "mcp"] as const;
@@ -47,16 +47,21 @@ const READ: Record<Exclude<Kind, "tools">, () => Promise<AddedList>> = {
   },
 };
 
+/** What this member may add by hand, as far as the server said. */
+const mayAdd = (lists: Partial<Record<Exclude<Kind, "tools">, AddedList | null>>): MayAdd =>
+  ({ sites: lists.sites?.offered ? lists.sites.canAdd : null, keys: lists.apis?.canAdd ?? false, mcp: lists.mcp?.canAdd ?? false });
+
+/** The name of the page, which is also the choice of what it lists. */
 function KindMenu(props: { kind: Kind; onChange: (kind: Kind) => void }) {
   return (
     <Menu
       presentation="popover"
-      align={android() ? "start" : "center"}
+      align="start"
       popupClass={menuBox()}
       trigger={
-        <View role="button" class="min-h-11 flex-row items-center gap-1.5 rounded-xl px-3 active:opacity-60">
-          <Text role="header" class={`font-semibold text-foreground ${android() ? "text-xl" : "text-lg"}`}>{t(`tools.${props.kind}`)}</Text>
-          <Icon name="chevronDown" size={18} class="tint-muted-foreground" />
+        <View role="button" class="min-h-12 flex-row items-center gap-2 self-start rounded-xl active:opacity-60">
+          <Text role="header" class="shrink text-[30px] font-bold leading-9 text-foreground">{t(`tools.${props.kind}`)}</Text>
+          <Icon name="chevronDown" size={22} class="tint-muted-foreground" />
         </View>
       }
     >
@@ -93,40 +98,43 @@ function ServiceRow(props: { service: ConnectorService; asked: boolean; onPress:
 
 const Heading = (props: { text: string }) => <Text role="header" class="px-1 pb-2 pt-6 text-[15px] font-semibold leading-5 text-muted-foreground">{props.text}</Text>;
 
-/** The logos of what is connected. A press opens one, and the line above them all. */
-function Connected(props: { of: ConnectorService[]; onOpen: (service: ConnectorService) => void; onAll: () => void }) {
+/** The logos of what is connected. A press opens one, and the line above them all, in rows that take the place of the logos. */
+function Connected(props: { of: ConnectorService[]; expanded: boolean; onOpen: (service: ConnectorService) => void; onAll: () => void }) {
   /** As many as fit beside the number of the others. */
   const fits = () => Math.max(3, Math.floor(((wide() ? 640 : windowSize().width) - 40 + 11) / 59));
   const shown = () => props.of.length > fits() ? props.of.slice(0, fits() - 1) : props.of;
   return (
     <View>
-      <Button onPress={props.onAll} android={RIPPLE} class="min-h-11 flex-row items-center gap-1 self-start rounded-lg px-1 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
+      <Button expanded={props.expanded} onPress={props.onAll} android={RIPPLE} class="min-h-11 flex-row items-center gap-1 self-start rounded-lg px-1 active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
         <Text class="text-[15px] font-semibold text-muted-foreground">{t("apps.connected")}</Text>
-        <Icon name="chevronRight" size={18} class="tint-muted-foreground" />
+        <Icon name={props.expanded ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
       </Button>
-      <View class="flex-row gap-[11px] px-1">
-        <Each of={shown()} key={(service) => service.service}>
-          {(service) => (
-            <Button accessibilityLabel={service().displayName} onPress={() => props.onOpen(service())} android={RIPPLE} class="rounded-[13px] active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
-              <ServiceTile service={service().service} size={48} url={service().iconUrl} name={service().displayName} />
-              <If when={!service().accounts.active && service().accounts.expired}><View class="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-background bg-destructive" /></If>
+      <If when={!props.expanded}>
+        <View class="flex-row gap-[11px] px-1">
+          <Each of={shown()} key={(service) => service.service}>
+            {(service) => (
+              <Button accessibilityLabel={service().displayName} onPress={() => props.onOpen(service())} android={RIPPLE} class="rounded-[13px] active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
+                <ServiceTile service={service().service} size={48} url={service().iconUrl} name={service().displayName} />
+                <If when={!service().accounts.active && service().accounts.expired}><View class="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-background bg-destructive" /></If>
+              </Button>
+            )}
+          </Each>
+          <If when={shown().length < props.of.length}>
+            <Button onPress={props.onAll} android={RIPPLE} class="rounded-[13px] active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
+              <Tile size={48} class="bg-accent"><Text class="text-[15px] font-semibold text-muted-foreground">{`+${props.of.length - shown().length}`}</Text></Tile>
             </Button>
-          )}
-        </Each>
-        <If when={shown().length < props.of.length}>
-          <Button onPress={props.onAll} android={RIPPLE} class="rounded-[13px] active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
-            <Tile size={48} class="bg-accent"><Text class="text-[15px] font-semibold text-muted-foreground">{`+${props.of.length - shown().length}`}</Text></Tile>
-          </Button>
-        </If>
-      </View>
+          </If>
+        </View>
+      </If>
     </View>
   );
 }
 
-function Catalog(props: { state: ConnectorsState; asked: string[]; query: string; foot: number }) {
+function Catalog(props: { state: ConnectorsState; asked: string[]; query: string; foot: number; onOther: () => void }) {
   const { state } = props;
   /** Everything that is connected, in rows. */
   const all = signal(false);
+  const pull = createPull(state.load, () => state.failed() && Boolean(state.catalog()));
   type Entry = { id: string; heading?: string; service?: ConnectorService };
   const rows = (services: ConnectorService[]): Entry[] => services.map((service) => ({ id: service.service, service }));
   const part = (id: string, heading: string, services: ConnectorService[]): Entry[] => services.length ? [{ id, heading }, ...rows(services)] : [];
@@ -137,19 +145,33 @@ function Catalog(props: { state: ConnectorsState; asked: string[]; query: string
     return [...(all() ? rows(state.mine()) : []), ...part(":popular", t("tools.popular"), others.slice(0, POPULAR)), ...part(":more", t("tools.more"), others.slice(POPULAR))];
   };
   return (
-    <List
-      each={entries()}
-      keyExtractor={(entry) => entry.id}
-      estimatedItemSize={70}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      class="flex-1"
-      contentStyle={{ paddingHorizontal: 20, paddingBottom: props.foot }}
-      header={<If when={!props.query.trim() && state.mine().length}><Connected of={state.mine()} onOpen={state.show} onAll={() => all.update((shown) => !shown)} /></If>}
-      empty={<Blank text={t("connectors.no_match")} />}
-    >
-      {(entry) => <If when={entry().service} else={<Heading text={entry().heading ?? ""} />}>{(service) => <ServiceRow service={service()} asked={props.asked.includes(service().service)} onPress={() => state.show(service())} />}</If>}
-    </List>
+    <>
+      <List
+        each={entries()}
+        keyExtractor={(entry) => entry.id}
+        estimatedItemSize={70}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        class="flex-1"
+        contentStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: props.foot }}
+        refreshing={pull.busy()}
+        onRefresh={pull.start}
+        header={<If when={!props.query.trim() && state.mine().length}><Connected of={state.mine()} expanded={all()} onOpen={state.show} onAll={() => all.update((shown) => !shown)} /></If>}
+        empty={
+          <If when={props.query.trim()} else={<Blank text={t("connectors.no_match")} />}>
+            {(name) => (
+              <View class="items-center gap-2 px-4 pt-14">
+                <Text class="text-pretty text-center text-base leading-6 text-muted-foreground">{t("tools.no_match", { name: name() })}</Text>
+                <Chip label={t("tools.other_way")} onPress={props.onOther} />
+              </View>
+            )}
+          </If>
+        }
+      >
+        {(entry) => <If when={entry().service} else={<Heading text={entry().heading ?? ""} />}>{(service) => <ServiceRow service={service()} asked={props.asked.includes(service().service)} onPress={() => state.show(service())} />}</If>}
+      </List>
+      <PullNote pull={pull} above={props.foot} />
+    </>
   );
 }
 
@@ -172,6 +194,7 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
     else failed.set(true);
   }
   void load();
+  const pull = createPull(load, () => failed() && Boolean(list()));
 
   const found = () => list()?.items.filter((item) => `${item.name} ${item.about}`.toLowerCase().includes(props.query.trim().toLowerCase())) ?? [];
 
@@ -198,45 +221,48 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
   }
 
   return (
-    <Scroll class="flex-1" contentStyle={{ paddingHorizontal: 20, paddingBottom: props.foot }} keyboardShouldPersistTaps="handled">
-      <If when={failed()}><Blank text={t("common.load_failed")} onRetry={() => void load()} /></If>
-      <If when={list()} else={<If when={!failed()}><Waiting class="py-6" /></If>}>
-        <If when={found().length}>
-          <Heading text={t("apps.connected")} />
-          <Each of={found()} key={(item) => item.id}>
-            {(item) => (
-              <View class="min-h-[70px] flex-row items-center gap-4 px-1 py-2">
-                <Tile size={48} class="border border-border bg-card"><Text maxFontSizeMultiplier={1} class="text-lg font-semibold text-foreground">{item().name.slice(0, 1).toUpperCase()}</Text></Tile>
-                <View class="shrink flex-1">
-                  <Text class="truncate text-[17px] font-medium leading-[22px] text-foreground">{item().name}</Text>
-                  <Text class="line-clamp-1 text-sm leading-5 text-muted-foreground">{item().about}</Text>
+    <>
+      <Scroll class="flex-1" contentStyle={{ paddingHorizontal: 20, paddingBottom: props.foot }} keyboardShouldPersistTaps="handled" refreshing={pull.busy()} onRefresh={pull.start}>
+        <If when={failed() && !list()}><Blank text={t("common.load_failed")} onRetry={() => void load()} /></If>
+        <If when={list()} else={<If when={!failed()}><Waiting class="py-6" /></If>}>
+          <If when={found().length}>
+            <Heading text={t("apps.connected")} />
+            <Each of={found()} key={(item) => item.id}>
+              {(item) => (
+                <View class="min-h-[70px] flex-row items-center gap-4 px-1 py-2">
+                  <Tile size={48} class="border border-border bg-card"><Text maxFontSizeMultiplier={1} class="text-lg font-semibold text-foreground">{item().name.slice(0, 1).toUpperCase()}</Text></Tile>
+                  <View class="shrink flex-1">
+                    <Text class="truncate text-[17px] font-medium leading-[22px] text-foreground">{item().name}</Text>
+                    <Text class="line-clamp-1 text-sm leading-5 text-muted-foreground">{item().about}</Text>
+                  </View>
+                  <If when={item().remove}><IconButton icon="x" size={18} tint="tint-muted-foreground" label={`${t("tools.remove")} ${item().name}`} onPress={() => void remove(item())} /></If>
                 </View>
-                <If when={item().remove}><IconButton icon="x" size={18} tint="tint-muted-foreground" label={`${t("tools.remove")} ${item().name}`} onPress={() => void remove(item())} /></If>
+              )}
+            </Each>
+          </If>
+          <If when={list()?.canAdd} else={<If when={!found().length}><Blank text={list()?.none ?? t("tools.admin_adds")} /></If>}>
+            <Heading text={t("tools.not_connected")} />
+            <Button onPress={add} android={RIPPLE} class="min-h-[70px] flex-row items-center gap-4 rounded-2xl px-1 py-2 active:opacity-60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link">
+              <Tile size={48} class="bg-pale"><Icon name="plus" size={22} class="tint-link" /></Tile>
+              <View class="shrink flex-1">
+                <Text class="text-[17px] font-medium leading-[22px] text-foreground">{t(`tools.${props.kind}_add`)}</Text>
+                <Text class="text-sm leading-5 text-muted-foreground">{t(`tools.${props.kind}_about`)}</Text>
               </View>
-            )}
-          </Each>
+            </Button>
+          </If>
         </If>
-        <If when={list()?.canAdd} else={<If when={!found().length}><Blank text={list()?.none ?? t("tools.admin_adds")} /></If>}>
-          <Heading text={t("tools.not_connected")} />
-          <Button onPress={add} android={RIPPLE} class="min-h-[70px] flex-row items-center gap-4 rounded-2xl px-1 py-2 active:opacity-60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link">
-            <Tile size={48} class="bg-pale"><Icon name="plus" size={22} class="tint-link" /></Tile>
-            <View class="shrink flex-1">
-              <Text class="text-[17px] font-medium leading-[22px] text-foreground">{t(`tools.${props.kind}_add`)}</Text>
-              <Text class="text-sm leading-5 text-muted-foreground">{t(`tools.${props.kind}_about`)}</Text>
-            </View>
-          </Button>
-        </If>
-      </If>
-      <NotListed open={keying()} only="key" may={{ sites: null, keys: list()?.canAdd ?? false, mcp: false }} onChat={props.onAsk} onSaved={() => void load()} onClose={() => keying.set(false)} />
-      <Panel open={adding()} title={t("tools.mcp_add")} onClose={() => adding.set(false)}>
-        <View class={`gap-4 pt-4 ${inset()}`}>
-          <Field label={t("tools.name")} value={name()} onChange={name.set} disabled={busy()} />
-          <Field label={t("tools.address")} placeholder="https://mcp.example.com" value={address()} onChange={address.set} disabled={busy()} onSubmit={() => void save()} />
-          <Trouble text={refused() && t("tools.mcp_refused")} />
-        </View>
-        <View class={`pt-4 ${edge()}`}><Cta label={t("apps.connect")} disabled={busy() || !ready()} onPress={() => void save()} /></View>
-      </Panel>
-    </Scroll>
+        <NotListed open={keying()} only="key" may={{ sites: null, keys: list()?.canAdd ?? false, mcp: false }} onChat={props.onAsk} onSaved={() => void load()} onClose={() => keying.set(false)} />
+        <Panel open={adding()} title={t("tools.mcp_add")} onClose={() => adding.set(false)}>
+          <View class={`gap-4 pt-4 ${inset()}`}>
+            <Field label={t("tools.name")} value={name()} onChange={name.set} disabled={busy()} />
+            <Field label={t("tools.address")} placeholder="https://mcp.example.com" value={address()} onChange={address.set} disabled={busy()} onSubmit={() => void save()} />
+            <Trouble text={refused() && t("tools.mcp_refused")} />
+          </View>
+          <View class={`pt-4 ${edge()}`}><Cta label={t("apps.connect")} disabled={busy() || !ready()} onPress={() => void save()} /></View>
+        </Panel>
+      </Scroll>
+      <PullNote pull={pull} above={props.foot} />
+    </>
   );
 }
 
@@ -323,7 +349,7 @@ function Integrations(props: { state: ConnectorsState; asked: string[]; back?: B
     state: { text: t(kind === "sites" ? "connectors.count_personal" : "connectors.count_team", { count: 1 }), look: "text-success" },
   })) ?? []);
   const customFailed = () => read() && Object.values(custom()).some((list) => !list);
-  const may = (): MayAdd => ({ sites: custom().sites?.offered ? custom().sites!.canAdd : null, keys: custom().apis?.canAdd ?? false, mcp: custom().mcp?.canAdd ?? false });
+  const may = () => mayAdd(custom());
 
   const asEntry = (service: ConnectorService): Entry => ({
     id: `service-${service.service}`, name: service.displayName, about: service.description, service,
@@ -445,27 +471,41 @@ function PhoneTools(props: { state: ConnectorsState; asked: string[]; onBack?: (
   const { state } = props;
   const kind = signal<Kind>("tools");
   const query = signal("");
+  const show = (next: Kind) => batch(() => { kind.set(next); query.set(""); });
+  /** The other ways to connect what the search did not find. What the member may add is read once they search, so that it is there by then. */
+  const may = signal<MayAdd | null>(null);
+  const adding = signal(false);
+  let asking = false;
+  const allowed = async () => {
+    const [sites, apis, mcp] = await Promise.all([READ.sites(), READ.apis(), READ.mcp()].map((list) => list.catch(() => null)));
+    may.set(mayAdd({ sites, apis, mcp }));
+    asking = Boolean(sites && apis && mcp);
+  };
+  effect(() => { if (query().trim() && !asking) { asking = true; void allowed(); } });
   /** The search floats over the end of the list, and on Android stands over its beginning. */
   const foot = () => (android() ? 8 : 50 + 24) + Math.max(safeArea().bottom, 16);
   const search = (look: string) => <SearchField testID="tool-search" label={t("tools.search")} value={query()} onChange={query.set} class={`rounded-full ${look}`} />;
   return (
     <View testID="tools" class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }}>
       <View class="w-full max-w-[760px] self-center px-4">
-        <View class={`h-[47px] justify-center ${android() ? "items-start pl-[37px]" : "items-center"}`}><KindMenu kind={kind()} onChange={(next) => batch(() => { kind.set(next); query.set(""); })} /></View>
-        <If when={props.onBack}>{(back) => <View class="absolute left-4 top-0"><RoundBack onPress={() => back()()} /></View>}</If>
+        <If when={props.onBack}>{(back) => <BackLink back={{ label: t("common.back"), onPress: back() }} />}</If>
+        <View class="px-1 pt-1"><KindMenu kind={kind()} onChange={show} /></View>
         <If when={android()}><View class="pt-2">{search("h-[52px] border-0 bg-bubble")}</View></If>
       </View>
-      <View class="w-full max-w-[760px] flex-1 self-center pt-2">
+      <View class="w-full max-w-[760px] flex-1 self-center">
         <If when={kind() === "tools"} else={<Each of={[kind() as Exclude<Kind, "tools">]} key={(only) => only}>{(only) => <Others kind={only()} query={query()} foot={foot()} onAsk={props.onAsk} />}</Each>}>
           <If when={state.catalog()} else={<If when={state.failed() && !state.open()} else={<Waiting class="px-5 py-8" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
-            {(catalog) => <If when={catalog().runtime === "ready"} else={<Blank text={t("connectors.none")} />}><Catalog state={state} asked={props.asked} query={query()} foot={foot()} /></If>}
+            {(catalog) => <If when={catalog().runtime === "ready"} else={<Blank text={t("connectors.none")} />}><Catalog state={state} asked={props.asked} query={query()} foot={foot()} onOther={() => adding.set(true)} /></If>}
           </If>
         </If>
+        <View class="pointer-events-none absolute inset-x-0 top-0 h-3 bg-linear-to-b from-background to-background/0" />
         <If when={!android()}>
           <View class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" style={{ height: foot() }} />
           <View class="absolute inset-x-5" style={{ bottom: Math.max(safeArea().bottom, 16) }}>{search("h-[50px] shadow-lg shadow-black/10")}</View>
         </If>
       </View>
+      {/* What was added is on the list of its kind. */}
+      <NotListed open={adding()} may={may() ?? { sites: null, keys: false, mcp: false }} name={query().trim()} onChat={props.onAsk} onSaved={(way) => show(way === "mcp" ? "mcp" : "apis")} onClose={() => adding.set(false)} />
     </View>
   );
 }

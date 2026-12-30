@@ -83,7 +83,7 @@ export function Choices<T extends string>(props: { label: string; options: { val
       <Each of={props.options} key={(option) => option.value}>
         {(option) => (
           <View class={beside() ? "w-1/2 p-1" : "w-full"}>
-            <FieldLabel>
+            <FieldLabel class={dense() ? "" : "rounded-[14px]"}>
               <Field orientation="horizontal">
                 <RadioGroupItem value={option().value} accessibilityLabel={option().title} />
                 <FieldContent>

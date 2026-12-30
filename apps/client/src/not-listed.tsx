@@ -15,8 +15,8 @@ export type MayAdd = { sites: boolean | null; keys: boolean; mcp: boolean };
 const withScheme = (text: string) => /^https?:\/\//.test(text.trim()) ? text.trim() : `https://${text.trim()}`;
 const isAddress = (text: string) => URL.canParse(withScheme(text)) && new URL(withScheme(text)).hostname.includes(".");
 
-/** Connects a tool that is not in the catalog: by its website, a key or an MCP server, or through the colleague who runs it. With `only` there is no choice of the way. `onChat` writes to Waka, which signs in to websites. */
-export function NotListed(props: { open: boolean; may: MayAdd; only?: Way; name?: string; onChat: (text: string) => void; onSaved: () => void; onClose: () => void }) {
+/** Connects a tool that is not in the catalog: by its website, a key or an MCP server, or through the colleague who runs it. With `only` there is no choice of the way. `onChat` writes to Waka, which signs in to websites, and `onSaved` hears which way it was. */
+export function NotListed(props: { open: boolean; may: MayAdd; only?: Way; name?: string; onChat: (text: string) => void; onSaved: (way: Way) => void; onClose: () => void }) {
   const way = signal<Way>("site");
   const name = signal("");
   const address = signal("");
@@ -57,7 +57,7 @@ export function NotListed(props: { open: boolean; may: MayAdd; only?: Way; name?
     busy.set(false);
     Haptics.notification(response?.ok ? "success" : "error");
     if (!response?.ok) return refused.set(t(error === "name_taken" ? "tools.name_taken" : "tools.mcp_refused"));
-    props.onSaved();
+    props.onSaved(way());
     props.onClose();
   }
 

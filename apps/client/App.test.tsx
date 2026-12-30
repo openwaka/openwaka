@@ -154,7 +154,7 @@ async function openPlace(place: "apps" | "tools" | "skills", name: string, netwo
   return app;
 }
 const openChatApps = (network: object) => openPlace("apps", "Chat apps", network);
-const openTools = (network: object, device?: object) => openPlace("tools", "Your tools", network, device);
+const openTools = (network: object, device?: object) => openPlace("tools", "Tools", network, device);
 
 /**
  * Presses Send. nsh measures a button and then taps that place. A phone's keyboard can rise in between, above all the first time, and take

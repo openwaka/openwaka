@@ -1,4 +1,5 @@
-import { batch, platform, Scroll, signal, Text, View, type JSX } from "nsh";
+import { batch, Image, platform, Scroll, signal, Text, View, windowSize, type ImageAsset, type JSX } from "nsh";
+import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import { Button } from "nsh-ui";
@@ -8,9 +9,9 @@ import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
 import { createPictures } from "./files";
 import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signInMethods, signOut } from "./session";
-import { has, placeName, type Place } from "./sidebar";
+import { has, placeName, PLACES, type Place } from "./sidebar";
 import { PAGES } from "./sign-in";
-import { Blank, Card, Cta, dense, divided, Face, Field, onOpening, Option, Options, Page, Panel, panelHeight, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Cta, dense, divided, Face, Field, Icon, onOpening, Option, Options, Page, Panel, panelHeight, RIPPLE, Trouble, Waiting, type Back } from "./ui";
 
 export type AccountPlace = "activity" | "goals" | "tasks" | "tools" | "apps" | "docs" | "skills" | "computer";
 
@@ -35,6 +36,27 @@ const LegalLinks = (props: { legal: ReturnType<typeof createLegal>; class: strin
   );
 };
 
+/** Rows of a phone's panel that belong together. */
+const Group = (props: { children: JSX.Element }) => <View class="overflow-hidden rounded-[20px] bg-muted">{props.children}</View>;
+
+/** A page that the panel leads to, with what is there for the member. */
+const PlaceRow = (props: { icon: ImageAsset; title: string; detail?: string; calls?: boolean; index: number; onPress: () => void }) => (
+  <Press onPress={props.onPress} android={RIPPLE} class={`min-h-[52px] flex-row items-center gap-3 px-4 py-2 active:bg-accent focus-visible:ring-2 focus-visible:ring-link ${props.index ? "border-t border-border" : ""}`}>
+    <Image src={props.icon} class="tint-foreground" style={{ width: 20, height: 20 }} />
+    <Text class="flex-1 text-base font-medium leading-[22px] text-foreground">{props.title}</Text>
+    <If when={props.detail}><Text class={`max-w-[50%] shrink truncate text-[15px] leading-5 ${props.calls ? "font-medium text-warning" : "text-muted-foreground"}`}>{props.detail}</Text></If>
+    <Icon name="chevronRight" size={18} class="tint-muted-foreground" />
+  </Press>
+);
+
+/** One of the ways out, with what it does. */
+const WayOut = (props: { title: string; about: string; danger?: boolean; index: number; onPress: () => void }) => (
+  <Press onPress={props.onPress} android={RIPPLE} class={`min-h-[60px] justify-center px-4 py-2 active:bg-accent focus-visible:ring-2 focus-visible:ring-link ${props.index ? "border-t border-border" : ""}`}>
+    <Text class={`text-base font-medium leading-[22px] ${props.danger ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
+    <Text class="text-sm leading-5 text-muted-foreground">{props.about}</Text>
+  </Press>
+);
+
 /** Where a phone leads to the pages that a wide window has in its sidebar, and what belongs to the member: the way out, and the end of their account. */
 export function AccountPanel(props: { open: boolean; connectors: ConnectorsState; apps: ChatAppsState; counts: Partial<Record<Place, number>>; onOpen: (place: AccountPlace) => void; onClose: () => void }) {
   const { connectors, apps } = props;
@@ -42,6 +64,8 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
   const legal = createLegal();
   onOpening(() => props.open, () => { void connectors.load(); void apps.load(); legal.load(); });
   const go = (place: AccountPlace) => { props.onClose(); props.onOpen(place); };
+  const leave = () => { props.onClose(); void signOut(); };
+  const end = () => { props.onClose(); deleting.set(true); };
   const tools = () => connectors.mine().map(({ displayName }) => displayName).join(t("common.list")) || t("account.no_tools");
   const chats = () => [
     ...(apps.slack()?.connected ? ["Slack"] : []), ...(apps.teams()?.installed ? ["Microsoft Teams"] : []),
@@ -55,22 +79,50 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
         note={myTeam() ? t(isAdmin() ? "account.admin" : "account.member", { team: myTeam()!.name }) : undefined}
         onClose={props.onClose}
       >
-        <Scroll contentClass="pb-1" style={{ maxHeight: panelHeight() }}>
-          <Options>
-            {/* Two in a row, so that the way out stays in sight. */}
-            <View class="flex-row flex-wrap gap-2.5">
-              <Each of={(["activity", "goals", "tasks", "docs", "skills"] as const).filter(has)} key={(place) => place}>
-                {(place) => <View class="grow basis-[45%]"><Option title={placeName(place())} detail={props.counts[place()] ? t("nav.waiting", { count: props.counts[place()]! }) : undefined} onPress={() => go(place())} /></View>}
-              </Each>
-            </View>
-            <Option title={t("account.tools")} detail={tools()} action={t("account.manage")} onPress={() => go("tools")} />
-            <Option title={t("apps.title")} detail={chats()} action={t("account.manage")} onPress={() => go("apps")} />
-            <If when={platform.desktop}><Option title={t("computer.title")} detail={t("computer.about")} onPress={() => go("computer")} /></If>
-            <Option title={t("common.sign_out")} detail={t("account.sign_out")} onPress={() => { props.onClose(); void signOut(); }} />
-            <Option look="danger" title={t("account.delete")} detail={t("account.delete_about")} onPress={() => { props.onClose(); deleting.set(true); }} />
-          </Options>
-          <LegalLinks legal={legal} class="justify-center px-4 pt-2" />
-        </Scroll>
+        <If
+          when={dense()}
+          else={
+            <Scroll testID="account-panel" contentClass="gap-3 px-4 pb-1 pt-4" style={{ maxHeight: windowSize().height - 220 }} fadingEdgeLength={28}>
+              <Group>
+                <Each of={PLACES.filter(({ name }) => name !== "chat" && has(name))} key={({ name }) => name}>
+                  {(place, index) => {
+                    const name = place().name as Exclude<Place, "chat">;
+                    const waiting = () => props.counts[name];
+                    return (
+                      <PlaceRow
+                        index={index()} icon={place().icon} title={name === "tools" ? t("account.tools") : placeName(name)} calls={Boolean(waiting())}
+                        detail={name === "tools" ? tools() : name === "apps" ? chats() : waiting() ? t("nav.waiting", { count: waiting()! }) : undefined}
+                        onPress={() => go(name)}
+                      />
+                    );
+                  }}
+                </Each>
+              </Group>
+              <Group>
+                <WayOut index={0} title={t("common.sign_out")} about={t("account.sign_out")} onPress={leave} />
+                <WayOut index={1} danger title={t("account.delete")} about={t("account.delete_about")} onPress={end} />
+              </Group>
+              <LegalLinks legal={legal} class="justify-center" />
+            </Scroll>
+          }
+        >
+          <Scroll contentClass="pb-1" style={{ maxHeight: panelHeight() }}>
+            <Options>
+              {/* Two in a row, so that the way out stays in sight. */}
+              <View class="flex-row flex-wrap gap-2.5">
+                <Each of={(["activity", "goals", "tasks", "docs", "skills"] as const).filter(has)} key={(place) => place}>
+                  {(place) => <View class="grow basis-[45%]"><Option title={placeName(place())} detail={props.counts[place()] ? t("nav.waiting", { count: props.counts[place()]! }) : undefined} onPress={() => go(place())} /></View>}
+                </Each>
+              </View>
+              <Option title={t("account.tools")} detail={tools()} action={t("account.manage")} onPress={() => go("tools")} />
+              <Option title={t("apps.title")} detail={chats()} action={t("account.manage")} onPress={() => go("apps")} />
+              <If when={platform.desktop}><Option title={t("computer.title")} detail={t("computer.about")} onPress={() => go("computer")} /></If>
+              <Option title={t("common.sign_out")} detail={t("account.sign_out")} onPress={leave} />
+              <Option look="danger" title={t("account.delete")} detail={t("account.delete_about")} onPress={end} />
+            </Options>
+            <LegalLinks legal={legal} class="justify-center px-4 pt-2" />
+          </Scroll>
+        </If>
       </Panel>
       <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
     </>

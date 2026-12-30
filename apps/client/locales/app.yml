@@ -3583,10 +3583,10 @@ account.member:
   de: "Mitglied von %{team}"
 
 account.tools:
-  en: "Your tools"
-  zh: "你的工具"
-  pt-BR: "Suas ferramentas"
-  de: "Ihre Tools"
+  en: "Tools"
+  zh: "工具"
+  pt-BR: "Ferramentas"
+  de: "Tools"
 
 account.no_tools:
   en: "None connected yet"

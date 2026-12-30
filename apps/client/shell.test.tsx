@@ -74,7 +74,7 @@ test("opens every page on a phone from the member's picture, and goes back home"
   const app = await start(EVERYTHING, { platform: "ios" });
   for (const [name, page] of PAGES) {
     await app.press("role:button[Your account]");
-    await app.press(`text:${page === "tools" ? "Your tools" : name}`);
+    await app.press(`text:${page === "tools" ? "Tools" : name}`);
     await app.waitFor("text:Sign out", { state: "gone" });
     await app.waitFor(`id:${page}`);
     await app.press(`role:button[${page === "tools" ? "Back" : "Home"}]`);

@@ -714,6 +714,24 @@ test("keeps the fill of Send under the pointer and while there is nothing to sen
   expect(fill()).toBe("#0c20b0ff");
 });
 
+test("draws the button that deletes an account in the full red of each theme, on which its label can be read", async () => {
+  for (const [colorScheme, red] of [["light", "#b42318ff"], ["dark", "#f97066ff"]] as const) {
+    const app = await open("./App.tsx", {
+      colorScheme, storage: { token: TOKEN },
+      network: {
+        [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+        [`GET ${SERVER}/api/me/deletion-preview`]: { body: { canDelete: true, blockedOrgs: [], billingBlockedOrgs: [], orgsToDelete: [], verificationMode: "email_otp", sessionFresh: false } },
+        [`POST ${SERVER}/api/me/deletion-code`]: { body: {} },
+      },
+    });
+    await app.press("role:button[Your account]");
+    await app.press("text:Delete account");
+    await app.press("role:button[Email me a code]");
+    await app.type("label:Code from your email", "123456");
+    expect(app.viewStyle("role:button[Delete for good]")!.backgroundColor).toBe(red);
+  }
+});
+
 test("takes files that are pasted or dropped on a computer, and leaves pasted text in the message", async () => {
   const sent: string[] = [];
   const file = new URL("./nsh.json", import.meta.url).href;

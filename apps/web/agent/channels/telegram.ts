@@ -112,7 +112,7 @@ export async function deliverScheduledTelegram(
   }
 }
 
-function postTelegramWelcome(telegram: TelegramHandle, text: string) {
+function postTelegramNotice(telegram: TelegramHandle, text: string) {
   return deliverFinalReply("telegram", () => telegram.post(text));
 }
 
@@ -143,8 +143,7 @@ const bridge = telegramChannel({
     const intake = await telegramIntake(message);
     if (!intake) return null;
     if ("reply" in intake) {
-      if (intake.welcome) await postLinkReply("telegram", intake.welcome, () => postTelegramWelcome(telegram, intake.reply));
-      else await telegram.post(intake.reply);
+      await postLinkReply("telegram", intake.welcome, () => postTelegramNotice(telegram, intake.reply));
       return null;
     }
     if (intake.wake) dispatch.getStore()!.wake = { turn: intake.wake, telegram };
@@ -279,7 +278,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
         const pending = current.wake;
         if (!pending) return;
         recordLinkWelcome("telegram", pending.turn.welcome, "failed");
-        await postTelegramWelcome(pending.telegram, pending.turn.fallback).catch(() => console.warn("Could not send the link fallback"));
+        await postTelegramNotice(pending.telegram, pending.turn.fallback).catch(() => console.warn("Could not send the link fallback"));
       }));
     },
     from(address) {
@@ -294,7 +293,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
               const destination = linkAddress(address, options.auth);
               const input = await applySkillCommand(turn.text, options.auth?.attributes.orgId, "telegram");
               return args.from(destination).send(input, { ...options, context: [turn.context], idempotencyKey });
-            }, text => postTelegramWelcome(telegram, text));
+            }, text => postTelegramNotice(telegram, text));
           }
           const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
           const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));

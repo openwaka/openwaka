@@ -377,6 +377,10 @@ The web channel reads the final Eve reply when the turn settles and adds a title
 
 **WhatsApp 24-hour window.** Meta allows free-form messages only within 24 hours of the person's last message. If Meta rejects the send with error 131047, either in the API response or in a later delivery status, a configured [utility template](deploy/self-host-on-vercel.md#automation-notices) asks the member to reply. The run waits with reason `whatsapp_awaiting_reply`. The member's next message to the same business number releases their pending results oldest first, each headed by its task title, before Waka handles the new message. Results expire seven days after the run started. Without a template, if the notice fails, or when the result expires, the run is recorded as failed with `whatsapp_window_closed`. Model costs still apply to the run. Failure notices follow the same 24-hour rule and can use the same template. OpenWaka keeps the original failure reason while the notice is pending, after it is delivered, or if it cannot be delivered.
 
+### Following up on a completed reminder
+
+In a private web, Telegram or WhatsApp chat, [recent reminders](../apps/web/agent/lib/recent-reminders.ts) provide up to three confirmed personal results from the previous 24 hours as untrusted background. Only the creator in the original chat receives this context. A receipt enters session history once, alongside an accepted message. Answers to cards do not consume it. A new session can pick it up again within that window. A changed account binding, moved or shared task, silent run, missing delivery receipt or incomplete result cannot supply it. The original task instructions, tools and approvals stay in the separate run. Slack DMs retain the original post in the thread.
+
 ### Continuing a stopped run
 
 The creator of a task can pick up a run that failed, was cancelled or reported unfinished work. The run is not held open or restarted. Continuing is an ordinary message from the creator, in web chat or [as a reply in the chat app](#replying-in-a-chat-app), with their normal permissions, approvals and cost.

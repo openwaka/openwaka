@@ -429,10 +429,10 @@ const bySequence = async (...people: Person[]) => (await Promise.all(people.map(
 /** Two main chats that were written in turns, as long as both have messages. */
 const inTurns = (chats: [Person, string, number][]) => Array.from({ length: Math.max(...chats.map(([, , count]) => count)) }, (_, index) =>
   chats.flatMap(([who, name, count]) => index < count ? [{ who, text: `${name} ${String(index + 1).padStart(4, "0")}` }] : [])).flat();
-const merge = (from: Person, to: Person, before = async (_: Tx) => {}, after = async (_: Tx) => {}) => transaction(async (tx) => {
-  await before(tx);
+const merge = (from: Person, to: Person, before?: (tx: Tx) => Promise<void>, after?: (tx: Tx) => Promise<void>) => transaction(async (tx) => {
+  await before?.(tx);
   await mergeChannelMember(tx, orgId, { id: from.memberId, userId: from.userId }, to);
-  await after(tx);
+  await after?.(tx);
 }, { timeout: 15_000 });
 
 /** These rows, unchanged, are all that is stored, and the page and the search show the same. `gone` is nowhere. */

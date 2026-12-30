@@ -12,9 +12,58 @@ class MovedRepository extends Error {
   constructor(readonly id: string) { super("The repository moved."); }
 }
 
-async function githubBytes(url: string, max: number, signal: AbortSignal, accept: string, allowMissing = false) {
+export class GitHubRateLimit extends Error {
+  constructor() { super("GitHub checks are temporarily limited."); }
+}
+
+function resumeTime(headers: Headers) {
+  const now = Date.now();
+  const delay = headers.get("retry-after");
+  const retry = delay && (/^\d+$/.test(delay) ? now + Number(delay) * 1000 : Date.parse(delay));
+  const reset = Number(headers.get("x-ratelimit-reset")) * 1000;
+  return Math.max(retry && Number.isFinite(retry) ? retry : 0, Number.isFinite(reset) ? reset : 0, now + 60_000);
+}
+
+/** One short scheduled pass. Never cache a response across passes or spend the last 15 API requests on polling. */
+export class GitHubCheckBatch {
+  readonly signal = AbortSignal.timeout(45_000);
+  private readonly reads = new Map<string, Promise<Buffer | null>>();
+  private requests = 0;
+  retryAt = 0;
+
+  get stopped() { return this.signal.aborted || !!this.retryAt || this.requests >= 12; }
+
+  read(url: string, max: number, accept: string, optional: boolean) {
+    this.signal.throwIfAborted();
+    if (this.retryAt) throw new GitHubRateLimit();
+    const key = JSON.stringify([url, max, accept, optional]);
+    const hit = this.reads.get(key);
+    if (hit) return hit;
+    if (url.startsWith("https://api.github.com/") && ++this.requests > 12) throw new Error("GitHub batch completed.");
+    const read = requestBytes(url, max, this.signal, accept, optional, this);
+    this.reads.set(key, read);
+    return read;
+  }
+}
+
+type RequestScope = AbortSignal | GitHubCheckBatch;
+function githubBytes(url: string, max: number, scope: RequestScope, accept: string, optional = false) {
+  return scope instanceof GitHubCheckBatch ? scope.read(url, max, accept, optional)
+    : requestBytes(url, max, scope, accept, optional);
+}
+
+async function requestBytes(url: string, max: number, signal: AbortSignal, accept: string, allowMissing: boolean, batch?: GitHubCheckBatch) {
   const discover = url.startsWith("https://api.github.com/repos/");
   const response = await fetch(url, { headers: { Accept: accept }, redirect: discover ? "manual" : "error", cache: "no-store", signal });
+  const limited = response.status === 403 || response.status === 429;
+  const remaining = response.headers.get("x-ratelimit-remaining");
+  if (batch && (limited || (remaining !== null && Number(remaining) <= 15))) {
+    batch.retryAt = Math.max(batch.retryAt, resumeTime(response.headers));
+  }
+  if (limited) {
+    await response.body?.cancel();
+    throw new GitHubRateLimit();
+  }
   if (discover && response.status === 301) {
     await response.body?.cancel();
     const location = response.headers.get("location") ?? "";
@@ -59,7 +108,7 @@ function parseRepository(url: string) {
 }
 
 /** A tree URL does not mark the end of a slash-containing branch or tag. Resolve prefixes only during discovery. */
-async function resolveRevision(api: string, segments: string[], signal: AbortSignal) {
+async function resolveRevision(api: string, segments: string[], signal: RequestScope) {
   for (let n = 1; n <= Math.min(Math.max(segments.length, 1), 16); n++) {
     const ref = segments.slice(0, n).join("/") || "HEAD";
     const bytes = await githubBytes(`${api}/commits/${encodeURIComponent(ref)}`, 64, signal, "application/vnd.github.sha", true);
@@ -81,7 +130,7 @@ async function githubTree(url: string, pinned?: string) {
   return withRepository(repository, signal, name => repositoryTree(name, segments, signal, pinned));
 }
 
-async function withRepository<T>(repository: string, signal: AbortSignal, read: (name: string) => Promise<T>): Promise<T> {
+async function withRepository<T>(repository: string, signal: RequestScope, read: (name: string) => Promise<T>): Promise<T> {
   try {
     return await read(repository);
   } catch (error) {
@@ -94,7 +143,7 @@ async function withRepository<T>(repository: string, signal: AbortSignal, read: 
   }
 }
 
-async function repositoryTree(repository: string, segments: string[], signal: AbortSignal, pinned?: string) {
+async function repositoryTree(repository: string, segments: string[], signal: RequestScope, pinned?: string) {
   const api = `https://api.github.com/repos/${repository}`;
   const { commit, root, ref } = pinned !== undefined
     ? { commit: pinned, ref: undefined, root: segments.slice(1).join("/") }
@@ -139,7 +188,7 @@ export function validBranch(name: unknown): name is string {
 }
 
 // Use the exact ref endpoint. A deleted branch must never fall back to a similarly named branch, tag or HEAD.
-async function branchHead(api: string, branch: string, signal: AbortSignal): Promise<string | null> {
+async function branchHead(api: string, branch: string, signal: RequestScope): Promise<string | null> {
   if (!validBranch(branch)) throw new Error("Invalid branch.");
   const bytes = await githubBytes(api + "/git/ref/heads/" + encodePath(branch), 16_384, signal, "application/vnd.github+json", true);
   if (!bytes) return null;
@@ -174,22 +223,27 @@ export async function pluginBranch(github: string, ref: string, commit: string) 
   throw new Error("Source moved during preview.");
 }
 
-/** Only the branch tip changes. Keep the repository and the selected directory from installation. */
-export async function pluginBranchFiles(github: string, branch: string, pinned?: string) {
+/** Resolve the tip separately so an unchanged branch costs just one shared lookup. */
+export async function pluginBranchTip(github: string, branch: string, scope: RequestScope = AbortSignal.timeout(20_000)) {
   const { repository, segments } = parseRepository(github);
   if (!SHA.test(segments[0])) throw new Error("Missing installed revision.");
-  if (pinned !== undefined) {
-    if (!SHA.test(pinned)) throw new Error("Invalid plugin revision.");
-    const path = encodePath([pinned, ...segments.slice(1)].join("/"));
-    return githubFiles("https://github.com/" + repository + "/tree/" + path, pinned);
-  }
-  const signal = AbortSignal.timeout(20_000);
-  const { name, commit } = await withRepository(repository, signal, async name => ({
-    name, commit: await branchHead("https://api.github.com/repos/" + name, branch, signal),
-  }));
-  if (!commit) throw new Error("Missing branch.");
-  const path = encodePath([commit, ...segments.slice(1)].join("/"));
-  return githubFiles("https://github.com/" + name + "/tree/" + path, commit);
+  return withRepository(repository, scope, async name => {
+    const commit = await branchHead("https://api.github.com/repos/" + name, branch, scope);
+    if (!commit) throw new Error("Missing branch.");
+    return { name, commit };
+  });
+}
+
+/** Only the branch tip changes. Keep the repository and the selected directory from installation. */
+export async function pluginBranchFiles(github: string, branch: string, pinned?: string, batch?: GitHubCheckBatch) {
+  const { repository, segments } = parseRepository(github);
+  if (!SHA.test(segments[0])) throw new Error("Missing installed revision.");
+  const { name, commit } = pinned !== undefined ? { name: repository, commit: pinned }
+    : await pluginBranchTip(github, branch, batch);
+  if (!SHA.test(commit)) throw new Error("Invalid plugin revision.");
+  const scope = batch ?? AbortSignal.timeout(90_000);
+  const tree = await withRepository(name, scope, repo => repositoryTree(repo, segments, scope, commit));
+  return { github: tree.github, commit, files: tree.entries.map(entry => tree.file(entry, entry.path)) };
 }
 
 /** Discover candidates and fetch only the selected skill, all from the same commit. */

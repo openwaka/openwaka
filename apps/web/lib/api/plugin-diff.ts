@@ -11,7 +11,7 @@ function difference(before: string[], after: string[]) {
 
 /** Only the admin web review gets text. Only valid SKILL.md entries can supply it. */
 async function skillChanges(names: string[], oldPaths: Map<string, string>, oldFiles: ReturnType<typeof zipUploadFiles>,
-  candidate: Package) {
+  candidate: Package, changedFiles: string[]) {
   const before = new Map(oldFiles.map(file => [file.path, file]));
   const after = new Map(candidate.contents.map(file => [file.path, file.bytes]));
   const paths = new Map(candidate.plugin.skills.map(skill => [skill.name, skill.path]));
@@ -36,7 +36,9 @@ async function skillChanges(names: string[], oldPaths: Map<string, string>, oldF
       size += line.length + 1;
     }
     remaining -= size;
-    result.push({ name, lines, truncated: large || lines.length < changes.length });
+    const otherFilesChanged = [oldPaths.get(name), paths.get(name)].some(path =>
+      path && changedFiles.some(file => file !== path && file.startsWith(path.slice(0, -"SKILL.md".length))));
+    result.push({ name, lines, truncated: large || lines.length < changes.length, ...(otherFilesChanged && { otherFilesChanged }) });
   }
   return result;
 }
@@ -77,7 +79,7 @@ export async function comparePlugin(installed: Package["plugin"], archive: Uint8
     : new Set<string>();
   const revised = plugin.connections.filter(c => updated.has(c.name) &&
     installed.connections.some(p => p.name === c.name && p.domain === c.domain)).map(c => c.name + " · " + c.domain);
-  const instructions = details ? await skillChanges([...skills.added, ...modified, ...skills.removed], before, oldFiles, candidate) : undefined;
+  const instructions = details ? await skillChanges([...skills.added, ...modified, ...skills.removed], before, oldFiles, candidate, paths) : undefined;
   return {
     ...(instructions && { instructions }),
     changed: changes.size > 0, files, version: plugin.version,

@@ -22,7 +22,7 @@ Für eine reine Anzeige genügt eine [Website mit Live-Daten](sites.md).
 
 **Website anfordern.** „Lass Kunden ihre Projekte sehen und Lieferungen freigeben. Ana gehört zu Studio A.“ Nennen Sie E-Mails und Rechte. Prüfen Sie Titel, Kunden und Zielchat auf der Karte. Erst nach Ihrer Freigabe geht die Website online.
 
-**Anmelden.** Geben Sie Ihre E-Mail-Adresse und den zugesandten Code ein. Für das Team gilt die Waka-Adresse, für Kunden die eingeladene Adresse.
+**Anmelden.** Wenn Sie mit bestätigter E-Mail-Adresse bei Waka angemeldet sind und Zugriff haben, gelangen Sie über den Standardlink im Webchat direkt auf die Website. Die Anmeldung gilt für jede Website einzeln. Ältere Websites müssen dafür einmal neu veröffentlicht werden. Falls ein Code nötig ist, verwenden Sie Ihre Waka-Adresse. Kunden erhalten den Code weiterhin an die eingeladene E-Mail-Adresse und brauchen kein Waka-Konto.
 
 **Zugriff.** Teammitglieder mit Zugriff sehen und ändern alle Daten. Kunden sehen und ändern nur Daten ihres Kundenkontos, das mehrere Personen teilen können.
 
@@ -53,7 +53,7 @@ Für eine reine Anzeige genügt eine [Website mit Live-Daten](sites.md).
 - Alle müssen sich anmelden, auch über eine eigene Domain. Für diese Websites gibt es keinen öffentlichen Link.
 - Sie lassen sich nicht als PDF oder HTML herunterladen.
 - Live-Daten aus verbundenen Konten sind auf der Website schreibgeschützt; Besucher können das verbundene Konto dort nicht ändern.
-- Pro Website gibt es jeweils nur eine Vorschau. Eine neue Vorschau ersetzt die vorherige, und eine Live-Veröffentlichung oder Wiederherstellung entfernt offene Vorschauen. Schlägt die Veröffentlichung fehl, bleibt die vorherige Version online.
+- Eine neue Vorschau ersetzt die alte. Veröffentlichen oder Wiederherstellen entfernt die Vorschau. Bei Fehlern bleibt die letzte Version online.
 - Frühere Versionen lassen sich nicht öffnen. Unter der Adresse läuft immer die neueste.
 - Ein Teammitglied ohne bestätigte E-Mail-Adresse in Waka kann sich nicht anmelden.
 

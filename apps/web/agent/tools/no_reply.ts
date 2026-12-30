@@ -24,11 +24,20 @@ const followUpsOnly: typeof noReply = {
 };
 
 // Someone who writes to Waka or answers it during a scheduled run gets a reply, even when the check itself finds nothing.
-const scheduled = (unresolved: boolean, answered: boolean): typeof noReply => ({
+const scheduled = (unresolved: boolean, answered: boolean, withdrawals: ReadonlySet<string>): typeof noReply => ({
   ...noReply,
   execute(input, ctx) {
     if (unresolved) throw new Error("You reported a problem that is not resolved. Explain it in your final reply.");
-    if (answered || ctx.session.auth.steeredBy?.some(({ attributes }) => attributes.slackFollow !== "true" && attributes.teamsFollow !== "true")) {
+    const { current, steeredBy } = ctx.session.auth;
+    if (answered || steeredBy?.some(({ authenticator, principalId, attributes }) => {
+      if (attributes.slackFollow === "true" || attributes.teamsFollow === "true") return false;
+      // Eve includes the check's own response in steeredBy. Only ignore a server withdrawal of this
+      // turn's exact question. A real message, even from the same person, still requires a reply.
+      const id = attributes.goalWithdrawalId;
+      return !(authenticator === "waka-web" && principalId === current?.principalId &&
+        attributes.webThreadId === current.attributes.webThreadId && !attributes.webMessageId &&
+        typeof id === "string" && withdrawals.has(id));
+    })) {
       throw new Error("Someone wrote to you during this run. Answer them in your final reply. Text sent alongside a tool call does not reach them.");
     }
     return noReply.execute!(input, ctx);
@@ -45,6 +54,8 @@ export default defineDynamic((ctx) => {
     .findLast(call => call.state === "completed");
   const input = report?.input;
   const unresolved = !!report && !(input && typeof input === "object" && "outcome" in input && input.outcome === "completed");
-  // In a web goal conversation words answer a request, which Eve does not count as a message in `steeredBy`.
-  return scheduled(unresolved, Boolean(attrs.webThreadId && isGoalWake(ctx.session.auth.current) && ctx.turn && ctx.view && interactions(ctx.view).some(item => item.turnId === ctx.turn!.id && item.answer && item.answer.text !== MESSAGE_FIRST)));
+  const answers = attrs.webThreadId && isGoalWake(ctx.session.auth.current) && ctx.turn && ctx.view
+    ? interactions(ctx.view).filter(item => item.turnId === ctx.turn!.id && item.answer) : [];
+  const withdrawals = new Set(answers.filter(item => item.answer?.text === MESSAGE_FIRST).map(item => item.interactionId));
+  return scheduled(unresolved, answers.some(item => item.answer?.text !== MESSAGE_FIRST), withdrawals);
 });

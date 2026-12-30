@@ -644,7 +644,8 @@ export async function deleteOrganizationDatabaseRecords(
     }
     const storageCleanupIds = input.storageCleanup ? await queuePrivateStorageCleanup(tx, input.storageCleanup) : [];
     return { deleted: true, storageCleanupIds };
-  }, { timeout: 15_000 });
+    // Each membership, also one that ended, takes a pass over the chat state of all teams.
+  }, { timeout: 60_000 });
 }
 
 /** The content-free rows that anchor the charges of these chats. */

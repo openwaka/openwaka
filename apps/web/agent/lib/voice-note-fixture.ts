@@ -10,14 +10,14 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/cha
 const { coalesceTurnInputs, createUserMessage, anchorToTurn } = requireEve("#harness/messages.js");
 
 type Delivery = {
-  file?: { filename: string; mediaType: string };
+  files?: { filename: string; mediaType: string; stagedType?: string; rejected?: boolean }[];
   caption?: string;
   metadata?: Record<string, unknown>;
   sender?: string;
 };
 
 export function voiceFixture(t: TestContext, current: unknown, file = { filename: "clip.m4a", mediaType: "audio/mp4" }, caption = "", metadata: Record<string, unknown> = {}) {
-  return mergedVoiceFixture(t, current, [{ file: metadata.missingVoice ? undefined : file, caption, metadata }]);
+  return mergedVoiceFixture(t, current, [{ files: metadata.missingVoice ? [] : [file], caption, metadata }]);
 }
 
 /** Use Eve's real queue merge and turn anchor. Each incoming delivery still gets its own event. */
@@ -26,18 +26,23 @@ export function mergedVoiceFixture(t: TestContext, current: unknown, entries: De
   const facts: { type: string; data: object }[] = [];
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
   const reads: string[] = [];
-  const inputs = entries.map(({ file, caption, metadata, sender }, index) => {
+  let position = 0;
+  const inputs = entries.map(({ files: attachments = [], caption, metadata, sender }, index) => {
     const deliveryId = randomUUID();
-    const parts = [...(caption ? [{ kind: "text", text: caption }] : []), ...(file ? [{ kind: "file", ...file }] : [])];
+    const parts = [...(caption ? [{ kind: "text", text: caption }] : []), ...attachments.map(({ filename, mediaType }) => ({ kind: "file", filename, mediaType }))];
     const principal = { type: "user", id: sender ?? (current as { principalId: string }).principalId };
     facts.push({ type: "delivery.admitted", data: { deliveryId, metadata, source: { channel: "app" }, principal } });
     if (!index) facts.push({ type: "turn.started", data: { turnId, follows: null, cause: { deliveryId } } });
     facts.push({ type: "delivery.consumed", data: { deliveryId, turnId, parts } });
-    if (!file) return { message: caption };
-    const bytes = Buffer.from("recording-" + index);
-    const filename = "/workspace/.eve/attachments/" + createHash("sha256").update(bytes).digest("hex").slice(0, 16) + "/" + file.filename;
-    files.set(filename, bytes);
-    return { message: [...(caption ? [{ type: "text", text: caption }] : []), { type: "file", filename, mediaType: file.mediaType, data: bytes }] };
+    if (!attachments.length) return { message: caption };
+    const staged = attachments.map(file => {
+      const bytes = Buffer.from("recording-" + position++);
+      if (file.rejected) return { type: "text", text: "Attachment unavailable" };
+      const filename = "/workspace/.eve/attachments/" + createHash("sha256").update(bytes).digest("hex").slice(0, 16) + "/" + file.filename;
+      files.set(filename, bytes);
+      return { type: "file", filename, mediaType: file.stagedType ?? file.mediaType, data: bytes };
+    });
+    return { message: [...(caption ? [{ type: "text", text: caption }] : []), ...staged] };
   });
   const merged = inputs.reduce(coalesceTurnInputs);
   const history = [anchorToTurn(createUserMessage("user", merged.message), turnId)];

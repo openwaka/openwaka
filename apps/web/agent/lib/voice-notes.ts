@@ -33,47 +33,55 @@ export async function voiceNote(ctx: DynamicContext, fallback: string) {
   const turnId = ctx.turn?.id;
   const channel = auth.current?.authenticator.replace(/^waka-/, "");
   if (!turnId || parent || !channel || !["slack", "teams", "telegram", "imessage"].includes(channel)) return;
-  let total = 0;
+  // A channel can label a recording audio/mp4 but serve it as video/mp4. Classify
+  // only the original parts and keep every file's slot, including skipped senders.
+  let totalFiles = 0;
   const messages = deliveries(ctx.view, { turnId }).flatMap(message => {
-    const count = message.parts?.filter(part => part.kind === "file" && audioFile(part)).length ?? 0;
-    const offset = total;
-    // Even a skipped sender occupies slots in the merged message.
-    total += count;
+    const positions = message.parts?.flatMap(part => {
+      if (part.kind !== "file") return [];
+      const position = totalFiles++;
+      return audioFile(part) ? [position] : [];
+    }) ?? [];
     const missing = channel === "teams" && message.metadata?.missingVoice === true;
-    if ((!count && !missing) || !message.source || !("channel" in message.source) ||
+    if ((!positions.length && !missing) || !message.source || !("channel" in message.source) ||
         message.source.hook || message.source.scheduleId || message.principal?.type !== "user" ||
         message.principal.id !== auth.current?.principalId || message.metadata?.slackHistoryFiles) return [];
-    return [{ message, count, offset, missing }];
+    return [{ message, positions, missing }];
   });
   if (!messages.length) return;
   // Eve anchors both the opening message and later steering messages to the same turn.
   const paths = (await ctx.messages()).flatMap(m =>
     m.role === "user" && m.kind === "user" && m.metadata?.["eve.turn"] === turnId &&
     !m.metadata["eve.imported"] && Array.isArray(m.content)
-      ? m.content.flatMap(part => part.type === "file" && audioFile(part) ? [part.filename] : []) : []);
+      ? m.content.flatMap(part => part.type === "file" ? [part.filename] : []) : []);
+  // Eve may replace a rejected file with text. Without all slots, no position is reliable.
+  const aligned = paths.length === totalFiles;
   const notes: string[] = [];
-  for (const { message, count, offset, missing } of messages) {
+  for (const { message, positions, missing } of messages) {
     const { deliveryId } = message;
     const note = await ctx.memo(["voice", turnId, deliveryId], async ({ abortSignal }) => {
       const actor = await verifiedChat(auth);
       if (!actor) return null;
       const sources = message.metadata?.voiceSources;
       const transcripts: string[] = [];
-      for (let i = 0; i < count; i++) {
-        // Never shift a recording onto another delivery when a staged part is missing.
-        const path = paths.length === total && paths[offset + i];
+      for (const [i, position] of positions.entries()) {
+        const path = aligned && paths[position];
         const bytes = path && await recording(ctx, path, abortSignal).catch(() => undefined);
         abortSignal.throwIfAborted();
         const chargeId = "model:voice:" + deliveryId + ":" + i;
         const result = bytes ? await transcribeRecording({
           orgId: actor.organizationId, bytes, signal: abortSignal, billing: { auth, sessionId, turnId, chargeId },
         }) : { outcome: "failed" as const };
+        if (result.outcome === "failed") {
+          const reason = !aligned ? "count_mismatch" : !bytes ? "missing_file" : "failed";
+          console.warn(JSON.stringify({ event: "waka.voice_note.unavailable", reason }));
+        }
         captureProductEvent("waka_voice_note_finished", {
           orgId: actor.organizationId, userId: actor.userId, source: "agent", key: JSON.stringify([sessionId, turnId, chargeId]),
         }, { channel, outcome: result.outcome });
         if ("text" in result && result.text) transcripts.push(describe(Array.isArray(sources) ? sources[i] : undefined, result.text));
       }
-      if (missing || transcripts.length < count) {
+      if (missing || transcripts.length < positions.length) {
         transcripts.push("A voice note was unclear. Say you couldn't hear it clearly and ask the sender to say it again or type it. Never guess what it said.");
       }
       return [`Received at ${message.startedAt}`, ...transcripts].join("\n");

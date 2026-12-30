@@ -10,7 +10,7 @@ import { linkedWelcome } from "./chat-link-copy";
 import { connectAuthKey, signInInstructions } from "./connector-sign-in";
 import { eveInteractions } from "./eve-interaction-fixture";
 import { imessageAuth } from "./imessage-auth";
-import { voiceFixture } from "./voice-note-fixture";
+import { mergedVoiceFixture } from "./voice-note-fixture";
 
 // A stand-in for Linq: it verifies nothing, records what Waka sends and serves the files members send.
 const sent: { path: string; body: { message?: { parts?: { value?: string }[]; idempotency_key?: string } } }[] = [];
@@ -240,7 +240,9 @@ describe("imessage channel", { concurrency: 1 }, () => {
     assert.ok(Array.isArray(turn.message));
     const file = turn.message.find(part => part.type === "file");
     assert.equal(file.mediaType, "audio/mp4");
-    const voice = voiceFixture(t, turn.options.auth, { filename: file.filename, mediaType: file.mediaType });
+    const voice = mergedVoiceFixture(t, turn.options.auth, [{
+      files: [{ filename: file.filename, mediaType: file.mediaType, stagedType: "video/mp4" }],
+    }]);
     const content = (await voice.run())?.content ?? "";
     assert.ok(content.includes(voice.gateway.text));
     assert.match(content, /Uncertain speaker.*answer questions.*confirm.*approvals/i);

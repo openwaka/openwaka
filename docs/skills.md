@@ -195,6 +195,8 @@ The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. Installing
 
 ### Plugin management in Integrations
 
+The [preview and detail views](../apps/web/components/plugin-catalog.tsx) label privacy and service terms as the publisher’s policies, with the destination domain. The [manifest reader](../apps/web/lib/api/plugin-preview.ts) accepts public HTTPS links from version 1.1.0 and the alternate dot-directory manifest and preserves their section anchors. No site is contacted automatically. Older installations without saved links omit them. See the [client checklist](https://agent-plugins.org/client-implementers/conformance).
+
 When the team's `plugin-preview` flag is on, **Integrations → Add Custom** lets an admin preview a ZIP or a public GitHub source. The existing API and MCP setup flows are unchanged. Skills without a plugin manifest still use the Skills importer. Preview shows skills, declared service domains and warnings without listing package files. It never connects an account.
 
 A single package needs explicit confirmation. A collection starts with nothing selected. More pages use the same revision. Each selected directory is installed separately, in preview order. If one fails, earlier successes remain installed and the remaining selection can be retried. Uninstall requires confirmation, removes the entire package and leaves scheduled tasks in place.
@@ -202,6 +204,8 @@ A single package needs explicit confirmation. A collection starts with nothing s
 On the plugin detail page an admin can turn the whole plugin off or on after confirming the effect on the team. The [chat action](agent.md#settings-from-chat) uses the same service. Disabling leaves the package installed but stops new loads of its skills on the next turn. It does not remove previous replies or stop scheduled tasks. Turning it on never connects accounts. An interrupted uninstall must finish before the plugin can be installed again.
 
 Team members can open `/connector?plugin=<id>` to inspect a package. The gated `GET /api/orgs/{orgId}/plugins/catalog` returns display metadata, skill summaries and service names and domains. Only admins see the GitHub revision and packages pending removal. Neither view includes archive contents, server configuration or fingerprints. The full package index and all writes still require an admin. With the flag off the UI has no plugin entry and the catalog endpoint returns 404 to team members.
+
+The list uses the display name when present and can be searched by author. The team catalog also includes the source type (ZIP or GitHub), installation date and [a summary of skipped components](../apps/web/lib/plugin-limitations.ts). The admin link opens the selected directory at the installed revision.
 
 ### Using plugin skills
 

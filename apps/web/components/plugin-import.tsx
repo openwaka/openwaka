@@ -10,7 +10,8 @@ import { inspectPluginSource } from "@/lib/api/real-client";
 import { Button, buttonVariants } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
-import { packageTitle, PluginContents, PluginSummary } from "./plugin-catalog";
+import { pluginLimitations } from "@/lib/plugin-limitations";
+import { packageTitle, PluginContents, PluginSummary, SkippedItems } from "./plugin-catalog";
 
 type Preview = Awaited<ReturnType<typeof previewPlugins>>;
 type Choice = Extract<Preview["plugins"][number], { ok: true }> & { fingerprint: string };
@@ -47,13 +48,8 @@ function invalidPackage(error: string): TranslationKey {
 
 function Warnings({ item }: { item: Choice }) {
   const { t } = useLocale();
-  const local = item.skipped.filter(s => s.reason === "local_program").length;
-  const hooks = item.skipped.filter(s => s.reason === "hooks").length;
-  const other = item.skipped.length - local - hooks;
   return <div className="space-y-1 text-2sm text-muted-foreground [overflow-wrap:anywhere]">
-    {local > 0 && <p>{t("pluginLocal", { n: local })}</p>}
-    {hooks > 0 && <p>{t("pluginHooks")}</p>}
-    {other > 0 && <p>{t("pluginSkipped", { n: other })}</p>}
+    <SkippedItems summary={pluginLimitations(item)} />
     {item.scripts.length > 0 && <p>{t("pluginScripts", { n: item.scripts.length })}</p>}
     {item.ignored.length > 0 && <p>{t("pluginIgnored", { fields: item.ignored.join(", ") })}</p>}
   </div>;

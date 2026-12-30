@@ -234,3 +234,11 @@ test("Slack OAuth and onboarding accept only closed categories and bounded durat
   assert.deepEqual(productProperties("waka_channel_opened", { channel: "slack", surface: "channels", href: "private" }),
     { channel: "slack", surface: "channels" });
 });
+
+test("plugin link intent keeps the destination kind, never the destination or package", () => {
+  const fields = { url: "https://example.org/terms", plugin: "example", filename: "setup.md" };
+  for (const destination of ["privacy", "terms", "repository"]) {
+    assert.deepEqual(productProperties("waka_plugin_link_clicked", { ...fields, destination }), { destination });
+  }
+  assert.deepEqual(productProperties("waka_plugin_link_clicked", { ...fields, destination: fields.url }), {});
+});

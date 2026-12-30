@@ -747,7 +747,9 @@ describe("previewing plugin packages", () => {
     const sha = "a".repeat(40), other = "b".repeat(40);
     const repo = "https://github.com/example/inventory";
     const input = new Map([
-      ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "inventory" })],
+      ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "inventory",
+        privacyPolicyUrl: "https://publisher.example.org/privacy#rights", termsOfServiceUrl: "https://publisher.example.org/terms" })],
+      ["hooks.json", "{}"],
       ["skills/count/SKILL.md", skillMd("count", "Count items.", "Look at the inventory.")],
     ]);
     let heads = 0;
@@ -785,7 +787,10 @@ describe("previewing plugin packages", () => {
     assert.equal(member.status, 200);
     assert.equal(member.headers.get("Cache-Control"), "private, no-store");
     assert.deepEqual((await member.json()).plugins, [{
-      id: saved.plugin.id, name: "inventory", enabled: true, skills: [{ name: "count", description: "Count items." }], connections: [],
+      id: saved.plugin.id, name: "inventory", enabled: true, source: "github", installedAt: saved.plugin.installedAt,
+      privacyPolicyUrl: "https://publisher.example.org/privacy#rights", termsOfServiceUrl: "https://publisher.example.org/terms",
+      unsupported: { local: 0, hooks: true, other: 0, ignored: 0 },
+      skills: [{ name: "count", description: "Count items." }], connections: [],
     }]);
     asUser(null);
     assert.equal((await catalog()).status, 401);

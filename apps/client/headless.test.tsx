@@ -694,6 +694,24 @@ test("signs in on a computer with the digits from the browser when its link open
   expect(entered).toEqual(["048214", "048213"]);
 });
 
+test("keeps the fill of Send under the pointer and while there is nothing to send", async () => {
+  const app = await open("./App.tsx", {
+    ...COMPUTER, colorScheme: "light", storage: { token: TOKEN },
+    network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+  });
+  await app.waitFor("text:Hi, I'm Waka.");
+  const send = "role:button[Send]", fill = () => app.viewStyle(send)!.backgroundColor;
+  const off = fill();
+  await app.hover(send);
+  expect(fill()).toBe(off);
+  await app.type("id:composer", "Compare the offers");
+  await app.hover("text:Hi, I'm Waka.");
+  expect(fill()).toBe("#1029d6ff");
+  await app.hover(send);
+  await app.wait(400);
+  expect(fill()).toBe("#0c20b0ff");
+});
+
 test("takes files that are pasted or dropped on a computer, and leaves pasted text in the message", async () => {
   const sent: string[] = [];
   const file = new URL("./nsh.json", import.meta.url).href;

@@ -102,7 +102,7 @@ describe("app shell landmarks", () => {
 
   it("keeps the navigation beside the settings with icons only, with full names for screen readers", () => {
     const { html, hrefs, open } = sidebar("/members", "icons");
-    assert.deepEqual(hrefs.slice(0, 9), ["/chat", "/activity", "/goals", "/pages", "/files", "/channels", "/reminders", "/connector", "/skills"]);
+    assert.deepEqual(hrefs.slice(0, 9), ["/chat", "/activity", "/goals", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"]);
     assert.match(html, /<span class="sr-only">Automatisierungen<\/span>/);
     assert.deepEqual(open, ["/account", "/members"]);
   });

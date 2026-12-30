@@ -26,6 +26,7 @@ import { useDemo } from "@/lib/state";
 import {
   buildAutomationsOverview,
   filterOverviewRows,
+  overviewEventResult,
   overviewGoalFallbackResultKey,
   resolveCreditsPauseKind,
   resolveTaskPauseState,
@@ -146,12 +147,8 @@ function AutomationsOverviewContent() {
       }
       if (row.event.lastError) return { text: row.event.lastError, time, isError: true };
       if (!row.event.lastRunAt) return { text: t("unifiedGoalsNoRunsYet"), time: null, isError: false };
-      const summary = row.event.lastRun?.output
-        ? plain(row.event.lastRun.output)
-        : row.event.lastRun?.status === "skipped"
-          ? t("eventNothingToSend")
-          : t("remindersRunStatusCompleted");
-      return { text: summary, time, isError: false };
+      const { output, key, isError } = overviewEventResult(row.event);
+      return { text: output ? plain(output) : t(key), time, isError };
     }
     if (row.goal) {
       if (row.goal.takeOver === "left") return { text: t("unifiedGoalsWaitTakeover"), time: null, isError: true };

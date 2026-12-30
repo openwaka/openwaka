@@ -14,6 +14,7 @@ import {
   groupGoalActivityByDay,
   isDeliveryFailureReason,
   isMissingSelectedRun,
+  overviewEventResult,
   overviewGoalFallbackResultKey,
   resolveCreditsPauseKind,
   resolveModalReturnRowKeys,
@@ -807,6 +808,15 @@ describe("resolveCreditsPauseKind on active goals when team balance is depleted"
     assert.equal(resolveCreditsPauseKind({ state: "waiting", pausedFor: null }, "depleted"), null);
     assert.equal(resolveCreditsPauseKind({ state: "paused", pausedFor: "owner" }, "depleted"), null);
     assert.equal(resolveCreditsPauseKind({ state: "paused", pausedFor: "access" }, "depleted"), null);
+  });
+});
+
+describe("overviewEventResult", () => {
+  it("shows a failed last run as failed after resuming cleared its error", () => {
+    assert.deepEqual(overviewEventResult({ lastRun: { status: "failed", output: null } }), { output: null, key: "remindersRunStatusFailed", isError: true });
+    assert.deepEqual(overviewEventResult({ lastRun: { status: "skipped", output: null } }), { output: null, key: "eventNothingToSend", isError: false });
+    assert.deepEqual(overviewEventResult({ lastRun: { status: "completed", output: "3 orders" } }), { output: "3 orders", key: "remindersRunStatusCompleted", isError: false });
+    assert.equal(overviewEventResult({ lastRun: null }).key, "remindersRunStatusCompleted");
   });
 });
 

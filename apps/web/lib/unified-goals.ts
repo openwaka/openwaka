@@ -901,6 +901,19 @@ export function resolveModalReturnRowKeys(input: {
   return [];
 }
 
+/** How the last run of an event automation ended, worded the same in the task dialog and the overview. */
+export const EVENT_RUN_LABELS = {
+  completed: "remindersRunStatusCompleted",
+  failed: "remindersRunStatusFailed",
+  skipped: "eventNothingToSend",
+} as const;
+
+/** Last result of an event automation in the overview. Resuming clears `lastError`, so a run without one can still have failed. */
+export function overviewEventResult({ lastRun }: Pick<EventItem, "lastRun">) {
+  const status = lastRun?.status ?? "completed", isError = status === "failed";
+  return { output: isError ? null : lastRun?.output ?? null, key: EVENT_RUN_LABELS[status], isError };
+}
+
 /** Fallback status label for a goal row in the Automations overview when `goal.progress` is empty. */
 export function overviewGoalFallbackResultKey(
   goal: Pick<GoalSummary, "state" | "pausedFor" | "takeOver">,

@@ -77,6 +77,7 @@ import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/or
 import { formatDuration, isChannelProblem } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
 import {
+  EVENT_RUN_LABELS,
   extractGoalDocLinks,
   groupGoalActivityByDay,
   isMissingSelectedRun,
@@ -98,12 +99,6 @@ const WATCH_KEYS: Record<GoalWatch["on"], TranslationKey> = {
   message: "goalsWatchMessage",
   event: "goalsWatchEvent",
 };
-
-const EVENT_RUN_LABELS = {
-  completed: "remindersRunStatusCompleted",
-  failed: "remindersRunStatusFailed",
-  skipped: "eventNothingToSend",
-} as const;
 
 function watchIcon(on: GoalWatch["on"]) {
   if (on === "email") return Mail;

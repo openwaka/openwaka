@@ -63,5 +63,5 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Ein Lauf, der nichts zu berichten hat, sendet möglicherweise keine Nachricht. Schweigen ist kein Fehler.
 - Ein Lauf, der etwas nicht prüfen konnte (eine Quelle ist ausgefallen, ein Konto ist abgelaufen), sagt, welche Prüfungen er nicht durchführen konnte. Er meldet das nie als „nichts geändert“.
 - Waka denkt nicht von selbst daran, „später nachzusehen“, es sei denn, er hat ein Nachfassen geplant.
-- Eine Antwort auf ein getrennt ausgeführtes Ergebnis setzt Ihren normalen Chat fort, der diesen Lauf nicht gesehen hat.
+- Im Webchat, in WhatsApp und in Telegram können Sie im selben Chat zu den letzten drei Ergebnissen Ihrer separat ausgeführten persönlichen Aufgaben aus den vergangenen 24 Stunden nachfragen.
 - Wenn Sie Ihre Zeitzone ändern, werden bestehende Automatisierungen nicht verschoben.

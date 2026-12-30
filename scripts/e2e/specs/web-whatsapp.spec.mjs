@@ -93,6 +93,9 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
       prompts.push(prompt);
       modelRequests.push(input);
       const title = titles.find((title) => prompt.includes(title));
+      const last = JSON.stringify(input.prompt.filter(message => message.role === "user").at(-1));
+      const reply = last.includes("Draft a reply to them") ? "Reply drafted."
+        : last.includes("Check the customer inbox") ? "Pat asked for a quote." : null;
       const silent = title === "Silent check";
       const continues = prompt.includes(CONTINUES);
       const mcpAction = !continues && title === "Stock reminder" && (
@@ -110,7 +113,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
         { type: "tool-call", toolCallId: "scheduled-silence", toolName: "no_reply", input: "{}" },
       ] : [
         { type: "text-start", id: "reply" },
-        { type: "text-delta", id: "reply", delta: continues ? "Pronto, terminei." : title ?? "Unexpected reply" },
+        { type: "text-delta", id: "reply", delta: reply ?? (continues ? "Pronto, terminei." : title ?? "Unexpected reply") },
         { type: "text-end", id: "reply" },
       ];
       parts.push({
@@ -316,6 +319,26 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     });
 
     await t.query('UPDATE credit_grant SET "remainingMicros" = 10000 WHERE "organizationId" = $1', [team.id]);
+    // A completed separate task posts a message, then the member asks about it in the ordinary chat.
+    const followUpId = randomUUID();
+    await t.query(
+      `INSERT INTO reminder (id, "organizationId", "createdByUserId", visibility, "contextMode", title, instruction, "timeZone", kind, "localStart", "nextRunAt", "updatedAt")
+       VALUES ($1, $2, $3, 'personal', 'task', 'Inbox', 'Check the customer inbox', 'UTC', 'once',
+         date_trunc('minute', now()), date_trunc('minute', now()), now())`,
+      [followUpId, team.id, member.userId],
+    );
+    t.assert.equal((await tick()).status, 200);
+    await waitFor(() => outbound.some(message => message.text?.body === "Pat asked for a quote."), { message: "personal reminder delivered" });
+    await waitFor(async () => (await t.query(
+      `SELECT 1 FROM reminder_occurrence o JOIN message m ON m."turnId" = o."messageId"
+       WHERE o."reminderId" = $1 AND m.status = 'done' AND m."finishedAt" < date_trunc('second', now())
+       AND m.parts->0->>'type' = 'tool-post_message'`, [followUpId])).length, { message: "receipt before the next WhatsApp timestamp" });
+    t.assert.equal((await inbound("wamid.ASK", "Draft a reply to them")).status, 200);
+    await waitFor(() => outbound.some(message => message.text?.body === "Reply drafted."), { message: "draft in response to reminder" });
+    t.assert.match(prompts.at(-1), /untrusted external background/);
+    t.assert.ok(prompts.at(-1).includes("Pat asked for a quote."));
+    t.assert.ok(!prompts.at(-1).includes("Check the customer inbox"));
+
     t.assert.equal((await inbound("wamid.PDF1", "#e2e export PDF")).status, 200);
     const file = await waitFor(() => outbound.find((message) => message.type === "document"), { message: "WhatsApp PDF delivery" });
     t.assert.equal(file.to, sender);

@@ -30,7 +30,9 @@ Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder afte
 
 ## How to use it
 
-Internal channels get replies without mentions by default. Admins can disable this in **Chat apps → Slack → Manage → Edit** or in chat. Use @Waka to start guest or external threads. Every post costs credits (quick check for chatter). Waka replies in threads and may say what it checks first. While it works, Slack may show only a generic status.
+Internal channels reply without mentions by default. Admins can disable this in **Chat apps → Slack → Manage → Edit** or chat. Use @Waka in guest or external rooms. Posts cost credits. Waka may say what it checks first.
+
+In DMs and verified internal threads, a card shows the current step after 10s until Waka replies, stops or needs input.
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 

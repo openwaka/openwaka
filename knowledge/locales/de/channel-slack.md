@@ -11,7 +11,8 @@ Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads
 Bei neuer @Erwähnung bis zu 20 Beiträge aus 24 Stunden (teils 15/Minute). Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB. Mehr zu [gespeicherten Kanalnachrichten](data-and-privacy.md).
 
 Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
-Während Waka arbeitet, zeigt Slack möglicherweise nur einen allgemeinen Status.
+
+Bei DMs und @Erwähnungen in verifizierten internen Threads zeigt eine Karte nach etwa 10 Sekunden den aktuellen Schritt. Sie wird laufend aktualisiert und verschwindet, sobald Waka antwortet, stoppt oder auf Ihre Eingabe oder Freigabe wartet.
 
 ## Verfügbarkeit und Voraussetzungen
 

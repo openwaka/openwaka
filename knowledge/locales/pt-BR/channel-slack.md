@@ -11,7 +11,8 @@ Envie DM, mencione a Waka ou responda na conversa. Canais e DMs de grupo compart
 Uma menção inclui até 20 posts das últimas 24 horas (às vezes 15/minuto). Peça mensagens antigas, imagens ou arquivos de até 100 MB. Veja [quais mensagens são guardadas](data-and-privacy.md).
 
 A Waka saúda canais e lista ferramentas em canais internos verificados. Quem instala ou abre uma DM vazia recebe boas-vindas. Idioma de quem convidou ou do membro, depois do admin e inglês. Saudações, acenos, `help` em DM, `!stop` e `!mute` são grátis. No canal, `help` custa créditos.
-Enquanto o Waka trabalha, o Slack pode mostrar apenas um status genérico.
+
+Em DMs e ao mencionar a Waka em conversas internas verificadas, você vê a etapa atual em um cartão após cerca de 10 segundos. A Waka atualiza o mesmo cartão e o remove quando responde, para ou aguarda uma resposta ou aprovação sua.
 
 ## Disponibilidade e pré-requisitos
 

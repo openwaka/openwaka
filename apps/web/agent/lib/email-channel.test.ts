@@ -19,7 +19,7 @@ import { getAuth } from "../../lib/auth/auth";
 import { mintSignInCode } from "../../lib/auth/sign-in-code";
 import waitingApprovals from "../hooks/waiting-approvals";
 import { changeActivityItem, getActivityHistory } from "../../lib/api/activity-api";
-import { answersEmailApproval, createEmailApproval, readEmailApproval } from "./email-approval";
+import { createEmailApproval, matchEmailApproval, readEmailApproval } from "./email-approval";
 import { listWaitingApprovals } from "../../lib/waiting-approvals";
 import { currentEmailLink, deleteDefaultEmailOrg, emailAuth, resolveEmailMember, saveDefaultEmailOrg } from "./email-auth";
 import { claimInboundEmailDedup, extractTopReplyForApproval, formatInboundEmailPrompt, isAutomatedEmail, shouldSendUnknownSenderNotice, hasProviderDmarcPass } from "./email-intake";
@@ -114,7 +114,10 @@ const inbox = new Map<string, ReturnType<typeof incoming>>();
 type Outbound = { to: string[]; from: string; reply_to: string; subject: string; text: string; html: string;
   cc?: string[]; bcc?: string[]; headers: Record<string, string>; attachments?: { filename: string; content: string }[] };
 const sent: Outbound[] = [];
+const deliveredIds = new Map<Outbound, string>();
+const sentEmails = new Map<string, string>();
 const notices: Outbound[] = [];
+let hideSentId = false;
 let unavailablePath: string | undefined;
 const turns: string[] = [], executed: string[] = [];
 const selections: unknown[] = [];
@@ -153,8 +156,16 @@ async function resend(input: RequestInfo | URL, init?: RequestInit) {
   }
   assert.equal(req.headers.get("authorization"), "Bearer " + config.RESEND_API_KEY);
   if (req.method === "POST" && url.pathname === "/emails") {
-    sent.push(await req.json());
-    return Response.json({ id: randomUUID() });
+    const outgoing = await req.json(), id = randomUUID();
+    const mid = `<${id}@email.amazonses.com>`;
+    sent.push(outgoing);
+    deliveredIds.set(outgoing, mid);
+    sentEmails.set(id, mid);
+    return Response.json({ id });
+  }
+  if (req.method === "GET" && /^\/emails\/[^/]+$/.test(url.pathname)) {
+    const id = url.pathname.split("/")[2]!;
+    return Response.json({ id, message_id: hideSentId ? null : sentEmails.get(id) });
   }
   const row = inbox.get(url.pathname.split("/")[3]!);
   assert.ok(row);
@@ -341,8 +352,8 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.match(reply.html, /<strong>done<\/strong>/);
     assert.equal(reply.headers["In-Reply-To"], mail.message_id);
     assert.equal(reply.headers.References, mail.message_id);
-    const mid = reply.headers["Message-ID"]!;
-    assert.match(mid, /^<.+@example.com>$/);
+    const mid = deliveredIds.get(reply)!;
+    assert.equal(reply.subject, "Re: " + mail.subject);
     await deliver(incoming(ana.email, "continue", { "In-Reply-To": mid }));
     await waitFor(start + 2);
     assert.match(sent.at(-1)!.text, /Turn 2/);
@@ -371,6 +382,26 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.equal(files.length, 2);
     assert.deepEqual(files.map(file => file.filename), ["v1.txt", "v2.txt"]);
     assert.deepEqual(fileBytes(), ["bytes of v1.txt", "bytes of v2.txt"]);
+  });
+
+  it("restores the original subject and parent in a fresh worker for attachments", async () => {
+    const mail = incoming(ana.email, "run tool confirm");
+    const start = sent.length;
+    await deliver(mail);
+    await waitFor(start + 1);
+    const token = /\/approvals\/([\w-]+)/.exec(sent[start]!.text)![1]!;
+    const record = await readEmailApproval(token);
+    const thread = record!.emailThreadId!;
+    // A restored thread can post in an Eve worker that never handled a webhook.
+    const { WakaEmailAdapter } = await import("./email-adapter");
+    const { createPostgresState } = await import("@chat-adapter/state-pg");
+    const state = createPostgresState({ client: db.$client, autoCreateSchema: false, keyPrefix: "openwaka:email" });
+    const cold = new WakaEmailAdapter(readEmailChannelSettings(config)!, state, resend);
+    await cold.postMessage(thread, { markdown: "report", files: [{ filename: "report.txt", data: Buffer.from("data") }] });
+    const file = sent.at(-1)!;
+    assert.equal(file.subject, "Re: " + mail.subject);
+    assert.equal(file.headers["In-Reply-To"], mail.message_id);
+    assert.ok(file.headers.References?.includes(mail.message_id));
   });
 
   it("sends a file only to the thread bound to the verified sender", async () => {
@@ -408,6 +439,10 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.equal((await (await put(orgId)).json()).defaultOrgId, orgId);
   });
 
+  const post = (token: string, cookie: string, optionId: string) => handler(new Request("https://example.com/eve/v1/email/approvals", {
+    method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ token, optionId }),
+  }));
+
   it("hides expired links and rejects a replacement membership or changed address", async () => {
     const routes = await import("../../app/api/approvals/[token]/route");
     const cookie = await signIn(ben.email);
@@ -419,10 +454,14 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     const request = new Request("https://example.com/api/approvals/" + token, { headers: { cookie } });
     const params = (token: string) => ({ params: Promise.resolve({ token }) });
     assert.equal((await routes.GET(request, params(stale.token))).status, 404);
-    assert.equal((await routes.POST(new Request(request, { method: "POST", body: JSON.stringify({ optionId: "approve" }) }), params(changed.token))).status, 404);
+    assert.equal((await routes.GET(request, params(changed.token))).status, 404);
+    assert.equal((await post(changed.token, cookie, "approve")).status, 404);
+    assert.equal((await post(stale.token, cookie, "approve")).status, 404);
+    assert.equal((await post(token, "", "approve")).status, 404);
     assert.equal((await routes.GET(request, params(token))).status, 200);
     await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = 'openwaka:email-approval' AND cache_key = ${token}`);
     assert.equal((await routes.GET(request, params(token))).status, 404);
+    assert.equal((await post(token, cookie, "approve")).status, 404);
   });
 
   for (const choice of ["web", "reply", "deny", "concurrent clicks", "batch reply", "batch web", "deny reply"]) {
@@ -434,6 +473,9 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       await deliver(mail);
       await waitFor(start + 1);
       const card = sent[start]!;
+      assert.equal(card.subject, "Re: " + mail.subject);
+      assert.equal(card.headers["In-Reply-To"], mail.message_id);
+      assert.equal(card.headers.References, mail.message_id);
       assert.match(card.text, batch ? /1\. First/ : /1\. Approve/);
       assert.match(card.text, batch ? /ALL \/ NONE/ : /2\. Deny/);
       const token = /\/approvals\/([\w-]+)/.exec(card.text)?.[1];
@@ -441,8 +483,8 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       assert.ok(card.html.includes('href="https://example.com/approvals/' + token + '"'));
       const record = await readEmailApproval(token);
       assert.ok(record);
-      assert.equal(await answersEmailApproval(ana.memberId, record.emailThreadId!, "3"), batch);
-      assert.equal(await answersEmailApproval(ana.memberId, record.emailThreadId!, "99"), false);
+      assert.equal(Boolean(await matchEmailApproval(ana.memberId, record.emailThreadId!, "3", new Date())), batch);
+      assert.equal(Boolean(await matchEmailApproval(ana.memberId, record.emailThreadId!, "99", new Date())), false);
       if (batch) assert.equal(record.options.find(option => option.id === "approve")?.label, "Approve all");
       const waiting = (await listWaitingApprovals(orgId, ana.userId)).find(row => row.interactionId === record.interactionId);
       assert.equal(waiting?.channel, "email");
@@ -454,26 +496,23 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       const params = { params: Promise.resolve({ token }) };
       const url = "https://example.com/api/approvals/" + token;
       const get = (cookie: string) => routes.GET(new Request(url, { headers: { cookie } }), params);
-      const post = (cookie: string, optionId: string) => routes.POST(new Request(url, {
-        method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ optionId }),
-      }), params);
       const user = await signIn(ana.email), other = await signIn(ben.email);
       assert.equal((await get(other)).status, 404);
-      assert.equal((await post(other, "approve")).status, 404);
+      assert.equal((await post(token, other, "approve")).status, 404);
       const waitingBody = await (await get(user)).json();
       assert.deepEqual([waitingBody.status, waitingBody.outcome, waitingBody.batchSize], ["pending", null, batch ? 3 : null]);
-      assert.equal((await post(user, "other")).status, 400);
+      assert.equal((await post(token, user, "other")).status, 400);
       process.env.WAKA_EMAIL_ORGS = secondOrg;
-      assert.equal((await post(user, "approve")).status, 404);
+      assert.equal((await post(token, user, "approve")).status, 404);
       process.env.WAKA_EMAIL_ORGS = "*";
       if (choice.endsWith("reply")) {
-        const text = choice === "deny reply" ? "2\n\n在 周二 写道：" : (batch ? "1,3" : "1") + "\n\nOn Tue Waka wrote:";
-        await deliver(incoming(ana.email, text + "\n> " + card.text, { "In-Reply-To": card.headers["Message-ID"]! }));
+        const text = choice === "deny reply" ? "deny\n\n在 周二 写道：" : (batch ? "1,3" : "approve") + "\n\nOn Tue Waka wrote:";
+        await deliver(incoming(ana.email, text + "\n> " + card.text, { "In-Reply-To": deliveredIds.get(card)! }));
       } else if (choice === "concurrent clicks") {
-        const results = await Promise.all([post(user, "approve"), post(user, "approve")]);
+        const results = await Promise.all([post(token, user, "approve"), post(token, user, "approve")]);
         assert.deepEqual(results.map(response => response.status).sort(), [200, 409]);
       } else {
-        const response = await post(user, choice === "deny" ? "deny" : "approve");
+        const response = await post(token, user, choice === "deny" ? "deny" : "approve");
         assert.deepEqual(await response.json(), { ok: true, outcome: choice === "deny" ? "denied" : "approved" });
       }
       await waitFor(start + 2);
@@ -481,7 +520,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       assert.match(sent.at(-1)!.text, /done/);
       const settledBody = await (await get(user)).json();
       assert.deepEqual([settledBody.status, settledBody.outcome], ["settled", choice.startsWith("deny") ? "denied" : "approved"]);
-      assert.equal((await post(user, "approve")).status, 409);
+      assert.equal((await post(token, user, "approve")).status, 409);
       assert.equal(executed.length, prior + (choice.startsWith("deny") ? 0 : 1));
       if (batch) assert.equal(selections.at(-1), choice === "batch web" ? "ALL" : "1,3");
       assert.equal((await listWaitingApprovals(orgId, ana.userId)).some(row => row.interactionId === record.interactionId), false);
@@ -509,7 +548,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       const card = sent[start]!;
       const token = /\/approvals\/([\w-]+)/.exec(card.text)?.[1];
       assert.ok(token, item.name);
-      const reply = incoming(ana.email, item.body + card.text, { "In-Reply-To": card.headers["Message-ID"]! });
+      const reply = incoming(ana.email, item.body + card.text, { "In-Reply-To": deliveredIds.get(card)! });
       if (item.logo) {
         reply.attachments = [{ filename: "logo.png", content_type: "image/png", download_url: origin + "/files/logo.png" }];
       }
@@ -525,7 +564,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     await waitFor(start + 1);
     const card = sent[start]!;
     await deliver(incoming(ana.email, "1, but change the recipient\n\nOn Tue Waka wrote:\n> " + card.text, {
-      "In-Reply-To": card.headers["Message-ID"]!,
+      "In-Reply-To": deliveredIds.get(card)!,
     }));
     await waitFor(start + 2);
     assert.equal(executed.length, prior);
@@ -548,7 +587,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       FROM chat_state_cache WHERE key_prefix = 'openwaka:email' AND cache_key = ${cacheKey}
     `);
     assert.equal(row?.long_ttl, true);
-    await deliver(incoming(ana.email, "2\n\nSent from my iPhone", { "In-Reply-To": card.headers["Message-ID"]! }));
+    await deliver(incoming(ana.email, "2\n\nSent from my iPhone", { "In-Reply-To": deliveredIds.get(card)! }));
     await waitFor(start + 2);
     assert.equal(executed.length, prior + 1);
     assert.equal(selections.at(-1), "5000000");
@@ -596,6 +635,79 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
   const decide = (cookie: string, token: string, action = "confirm", team = orgId) => handler(new Request("https://example.com/eve/v1/email/confirm", {
     method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ token, action, orgId: team }),
   }));
+
+  for (const via of ["web", "reply"]) {
+    for (const option of ["approve", "deny"]) {
+      it(`handles a confirmed request once by ${via} ${option}`, async () => {
+        const cookie = await signIn(ana.email);
+        const start = sent.length, prior = executed.length;
+        const confirm = async (mail: ReturnType<typeof incoming>) => {
+          mail.authentication.dmarc = "fail";
+          await deliver(mail);
+          const [held] = await listHeldEmails(ana.userId, orgId, ana.email);
+          assert.ok(held);
+          assert.equal((await decide(cookie, held.token)).status, 200);
+          assert.equal((await decide(cookie, held.token)).status, 410);
+          while (pending.length) await Promise.all(pending.splice(0));
+        };
+        const mail = incoming(ana.email, "run tool confirm");
+        await confirm(mail);
+        await waitFor(start + 1);
+        const card = sent[start]!;
+        assert.equal(card.subject, "Re: " + mail.subject);
+        assert.equal(card.headers["In-Reply-To"], mail.message_id);
+        assert.equal(card.headers.References, mail.message_id);
+        const token = /\/approvals\/([\w-]+)/.exec(card.text)![1]!;
+        const reply = incoming(ana.email, option, { "In-Reply-To": deliveredIds.get(card)! });
+        if (via === "reply") await confirm(reply);
+        else assert.equal((await post(token, cookie, option)).status, 200);
+        await waitFor(start + 2);
+        const result = sent.at(-1)!;
+        assert.equal(result.subject, "Re: " + mail.subject);
+        assert.equal(result.headers["In-Reply-To"], via === "reply" ? reply.message_id : mail.message_id);
+        assert.ok(result.headers.References?.includes(mail.message_id));
+        assert.equal((await readEmailApproval(token))?.outcome, option === "approve" ? "approved" : "denied");
+        assert.equal(executed.length, prior + Number(option === "approve"));
+        // Isolate the independent cases from the five-in-ten-minutes intake limit.
+        await db.execute(sql`UPDATE chat_state_cache SET updated_at = now() - interval '11 minutes'
+          WHERE key_prefix = ${"openwaka:email-confirm:" + ana.userId}`);
+      });
+    }
+  }
+
+  it("executes only once when a reply races a click and the webhook repeats", async () => {
+    const start = sent.length, prior = executed.length;
+    const cookie = await signIn(ana.email);
+    const mail = incoming(ana.email, "run tool confirm");
+    await deliver(mail);
+    await waitFor(start + 1);
+    const card = sent[start]!;
+    const token = /\/approvals\/([\w-]+)/.exec(card.text)![1]!;
+    const reply = incoming(ana.email, "approve", { "In-Reply-To": deliveredIds.get(card)!, References: mail.message_id });
+    const [response] = await Promise.all([post(token, cookie, "approve"), deliver(reply), deliver(reply)]);
+    assert.ok([200, 409].includes(response.status), response.status + " " + await response.text());
+    await waitFor(start + 2);
+    assert.equal((await readEmailApproval(token))?.outcome, "approved");
+    assert.equal(executed.length, prior + 1);
+  });
+
+  it("uses References if the provider has no sent Message-ID yet", async () => {
+    const start = sent.length, prior = executed.length;
+    const mail = incoming(ana.email, "run tool confirm");
+    try {
+      hideSentId = true;
+      await deliver(mail);
+      await waitFor(start + 1);
+    } finally {
+      hideSentId = false;
+    }
+    const card = sent[start]!;
+    const mid = deliveredIds.get(card)!;
+    await deliver(incoming(ana.email, "approve", { "In-Reply-To": mid, References: mail.message_id + " " + mid }));
+    await waitFor(start + 2);
+    assert.equal(executed.length, prior + 1);
+    assert.equal(sent.at(-1)!.subject, "Re: " + mail.subject);
+  });
 
   it("confirms five held messages without another notice until new mail arrives", async () => {
     const cookie = await signIn(reader.email);

@@ -45,7 +45,7 @@ Só quem criou a automação pode escolher **Continuar** por mais um período co
 Só quem pediu decide. Qualquer admin pode decidir sobre uma [habilidade enviada](skill-submissions.md). Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo.
 
 - Na web, os botões sob a resposta travam após a escolha ou nova mensagem e voltam ao reconectar se pendentes. Cartões de [comentários do Google](google-comments.md) continuam abertos e só aceitam clique.
-- O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista. No [e-mail](channel-email.md), responda com números ou abra o link.
+- O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista. No [e-mail](channel-email.md), responda com um número, `approve` ou `deny`, ou abra o link.
 - No Telegram, os botões só valem no chat privado da conta vinculada e para o pedido original.
 - Slack: inclusive para externos autorizados. Dirija a resposta só à Waka. Sem envio automático, respostas e posts no [Slack Connect](channel-slack.md) passam por revisão, na conversa interna em que você pediu ou [na sua DM](slack-notices.md) em até 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
 

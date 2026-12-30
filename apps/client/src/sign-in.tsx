@@ -201,7 +201,7 @@ function Wide(props: { method?: SignInMethod; label: string; onPress: () => void
 }
 
 /** A page of a computer that has one thing to say: Waka's mark, a title and what to press, on blue. The window can be as narrow as a phone. */
-export function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
+function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
   return (
     <View testID={props.testID} desktop={{ windowDrag: true }} class="flex-1 items-center justify-center bg-[#1029d6] px-6">
       {/* The picture of the mark has a wide margin, which would push the title away. */}

@@ -13,9 +13,9 @@ ownerDoc: docs/skills.md
 
 ## What it does
 
-A skill is a short written procedure, with optional scripts and reference files, that tells Waka how to do one kind of work. When your request matches a skill, Waka loads it first.
+A skill gives Waka a procedure, sometimes with scripts and references. Waka loads matching skills first.
 
-Waka comes with these built-in skills, all on by default:
+Built-in skills start on by default.
 
 - Word documents: create, read and edit Word files and templates.
 - [Brand kit](personalization-and-brand-kit.md) helps you set up reusable brand guidelines and assets from Team settings.
@@ -38,17 +38,19 @@ Waka comes with these built-in skills, all on by default:
 
 ## Availability and prerequisites
 
-The research skills use Waka's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
+Research requires Waka's paid web data service. With email connected, the lead finder and influencer skills can draft outreach and send it after confirmation.
 
 Anyone can browse and download ZIPs on Skills. Only admins can manage team skills or switch built-ins on or off there or [in chat](change-settings-in-chat.md). At the file limit, free a slot before turning a skill off.
 
 ## How to use it
 
+Open a skill, including one you just imported. Under **Accounts for this skill**, choose **Connect** now or later. Only accounts you can use show as connected. Ask an admin for ad or social accounts. Unknown names have no link.
+
 Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. Waka may silently shorten long notes and active team skills overnight, using credits if billing is on.
 
 Only you can see **Skills → My preferences** for your team. Ask Waka privately to forget a [personal memory](memory.md). Choose **Edit** to change profile notes in Profile → Personal context.
 
-Waka picks a skill for your request. To choose one, start with its slash command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Waka first.
+To choose a skill, start with its command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Waka first.
 
 Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
 

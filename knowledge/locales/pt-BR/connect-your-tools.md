@@ -18,6 +18,8 @@ Qualquer membro pode conectar uma conta privada ou uma para toda a equipe, e com
 
 ## Como usar
 
+Se a [habilidade](skills.md) listar o serviço, você também pode selecionar **Conectar** nos detalhes dela.
+
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 
 1. Em Integrações no console, busque por nome ou filtre por categoria. Populares mostra primeiro os serviços mais usados; também dá para ordenar por nome. Role a página para ver mais. Serviços em uso ficam em Conectados.

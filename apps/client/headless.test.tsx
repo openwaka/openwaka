@@ -729,6 +729,8 @@ test("keeps the fill of Send under the pointer and while there is nothing to sen
   await app.waitFor("text:Hi, I'm Waka.");
   const send = "role:button[Send]", fill = () => app.viewStyle(send)!.backgroundColor;
   const off = fill();
+  // Its arrow is white, and could not be seen without one.
+  expect(off ?? null).not.toBe(null);
   await app.hover(send);
   expect(fill()).toBe(off);
   await app.type("id:composer", "Compare the offers");

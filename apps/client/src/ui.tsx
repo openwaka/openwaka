@@ -154,7 +154,7 @@ const LOOKS = {
   /** The one way on. */
   solid: { variant: "default", class: "", label: "" },
   /** The other way on. */
-  pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80 active:bg-pale/80", label: "text-link" },
+  pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80 active:bg-pale/80 disabled:bg-pale", label: "text-link" },
   /** An answer that changes nothing. */
   quiet: { variant: "outline", class: "", label: "" },
   /** The way past. */
@@ -225,12 +225,12 @@ export const Idea = (props: { text: string; onPress: () => void }) => (
   </Press>
 );
 
-/** The fills of an icon button. Each says what it is under the pointer too, or the library's own fill for that would take its place. */
+/** The fills of an icon button, which is round with one. Each says what it is under the pointer and while disabled too, or the library's own fill for that would take its place. */
 const FILLS = {
-  primary: "bg-primary hover:bg-primary-deep active:bg-primary-deep",
+  primary: "bg-primary hover:bg-primary-deep active:bg-primary-deep disabled:bg-primary",
   dark: "bg-foreground hover:bg-foreground/90 active:bg-foreground/90",
   /** For a disabled one, which hears no pointer. */
-  off: "bg-foreground/40",
+  off: "bg-foreground/40 disabled:bg-foreground/40 disabled:opacity-100",
 };
 
 /** A button with only an icon. `label` is its name, which a computer also shows under the pointer. */
@@ -243,7 +243,7 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
       accessibilityLabel={props.label}
       disabled={props.disabled}
       onPress={() => props.onPress()}
-      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.fill ? FILLS[props.fill] : ""} ${props.class ?? ""}`}
+      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.fill ? `rounded-full ${FILLS[props.fill]}` : ""} ${props.class ?? ""}`}
     >
       <Icon name={props.icon} size={props.size ? dense() ? Math.min(props.size, 18) : props.size : dense() ? 18 : 22} class={props.tint ?? "tint-foreground"} />
     </Button>

@@ -19,7 +19,7 @@ function makeTinyPng(): Buffer {
   return Buffer.concat([sig, chunk("IHDR", ihdr), chunk("IEND", Buffer.alloc(0))]);
 }
 
-test("renders Craft/Notion theme, GFM tables, footnotes, TOC, anchors, callouts and Shiki code cards", async () => {
+test("renders the console theme with inline Inter, GFM tables, footnotes, TOC, anchors, callouts and Shiki code cards", async () => {
   const markdown = [
     "# 经营分析报告",
     "",
@@ -57,7 +57,11 @@ test("renders Craft/Notion theme, GFM tables, footnotes, TOC, anchors, callouts 
     '<html lang="zh">',
     '<meta name="waka-renderer" content="markdown-v2">',
     '<title>经营分析报告</title>',
-    '--doc-accent: #2945db',
+    '--doc-accent: #1029d6',
+    '--doc-desk: #fbfbfb',
+    '--doc-font: Inter, ',
+    '@font-face{font-family:Inter;',
+    'src:url(data:font/woff2;base64,',
     'class="doc doc-has-toc"',
     'class="doc-toc-desktop"',
     '>目录<',
@@ -76,12 +80,12 @@ test("renders Craft/Notion theme, GFM tables, footnotes, TOC, anchors, callouts 
     'id="user-content-fn-a"',
     'href="#user-content-fn-a"',
     'target="_blank"',
-    'src="https://waka.test/docs-runtime/v1/ui.js"',
+    'src="https://waka.test/docs-runtime/v2/ui.js"',
   ]) {
     assert.ok(html.includes(expected), `expected rendered HTML to include: ${expected}`);
   }
 
-  assert.doesNotMatch(html, /user-content-user-content|mermaid\.min\.js|<del>3|@import/);
+  assert.doesNotMatch(html, /user-content-user-content|mermaid\.min\.js|<del>3|@import|#2945db|url\(https?:/);
   assert.equal(result.warnings.length, 0);
   validateDocHtml(result.bytes, { allowedRuntimeOrigin: "https://waka.test" });
 });
@@ -124,7 +128,7 @@ test("renders Mermaid diagrams with interactive controls and loads mermaid.min.j
     'data-diagram-action="in"',
     'class="doc-mermaid-source"',
     'src="https://waka.test/docs-runtime/v1/mermaid.min.js"',
-    'src="https://waka.test/docs-runtime/v1/ui.js"',
+    'src="https://waka.test/docs-runtime/v2/ui.js"',
     ">Contents<",
   ]) {
     assert.ok(html.includes(expected), `expected rendered HTML to include: ${expected}`);

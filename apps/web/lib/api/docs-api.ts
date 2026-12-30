@@ -7,7 +7,7 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, siteUrl, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, siteUrl, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_RUNTIME_PATHS, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
 import type { Doc, DocList, Sent } from "@waka/protocol/api";
@@ -32,12 +32,12 @@ export type DocFileMode = "frame" | "inline" | "attachment";
 
 export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), frame = false) {
   const sources = new Set<string>();
-  // Older snapshots can pin the former app host, now the public reader, for the same two runtime scripts.
+  // Older snapshots can pin the former app host, now the public reader, for the same runtime scripts.
   for (const candidate of [origin, publishingOrigin, docsPublicOrigin()]) {
     if (!candidate || !URL.canParse(candidate)) continue;
     const url = new URL(candidate);
     if (!["http:", "https:"].includes(url.protocol)) continue;
-    for (const file of ["ui.js", "mermaid.min.js"]) sources.add(`${url.origin}/docs-runtime/v1/${file}`);
+    for (const path of DOC_RUNTIME_PATHS) sources.add(url.origin + path);
     if (frame && candidate === origin) sources.add(`${url.origin}${DOC_FRAME_SCRIPT_PATH}`);
   }
   const scriptSrc = [...sources].join(" ") || "'none'";

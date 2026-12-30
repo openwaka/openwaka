@@ -138,6 +138,7 @@ export {
   teamDocReader,
   teamDocPublisher,
   DOC_MAX_BYTES,
+  DOC_RUNTIME_PATHS,
   DocError,
   validateDocHtml,
   requireDocDataConfirmed,

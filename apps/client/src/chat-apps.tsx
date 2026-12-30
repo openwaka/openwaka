@@ -15,7 +15,7 @@ import { confirm } from "./confirm";
 import { dayText, edge, FormPanel, inset, named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
 import { api, get, myTeam, openLink, serverUrl, teamPath as path } from "./session";
 import { createSlackVisit, setAskedAdmin } from "./slack";
-import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, Page, Panel, panelHeight, tickBox, Tile, Trouble, type Back } from "./ui";
+import { Blank, Card, Chip, createPull, Cta, dense, divided, Icon, Mark, Page, Panel, panelHeight, tickBox, Tile, Trouble, type Back } from "./ui";
 
 type Body = Record<string, unknown>;
 type LinkStatus = { available: boolean; linked: boolean; openUrl: string | null; pendingUntil: string | null; handle?: string | null; regions?: boolean; blocked?: boolean };
@@ -91,14 +91,14 @@ export function createChatApps() {
   async function load() {
     failed.set(false);
     problem.set(null);
-    // One app that cannot be read does not hide the others.
+    // One app that cannot be read does not hide the others, and what was read of it before stays.
     const [personal, nextSlack, nextTeams] = await Promise.all([
       Promise.all(PERSONAL_IDS.map((id) => readLink(id).catch(() => null))), readSlack().catch(() => null), readTeams().catch(() => null),
     ]);
     batch(() => {
-      links.set(Object.fromEntries(PERSONAL_IDS.flatMap((id, index) => personal[index] ? [[id, personal[index]]] : [])));
-      slack.set(nextSlack);
-      teams.set(nextTeams);
+      links.update((all) => ({ ...all, ...Object.fromEntries(PERSONAL_IDS.flatMap((id, index) => personal[index] ? [[id, personal[index]]] : [])) }));
+      if (nextSlack) slack.set(nextSlack);
+      if (nextTeams) teams.set(nextTeams);
       if (nextSlack?.connected) setAskedAdmin(false);
       failed.set(!nextSlack || !nextTeams || personal.includes(null));
       loaded.set(true);
@@ -443,12 +443,14 @@ export function ChatAppsPage(props: { back: Back | null; apps: ChatAppsState }) 
     ...PERSONAL_IDS.filter((id) => apps.links()[id]?.available === false).map((id) => ({ id, name: PERSONAL[id].name, logo: PERSONAL[id].logo })),
   ];
   void apps.load();
+  // The page says by itself which app it could not read.
+  const pull = createPull(apps.load, () => false);
   apps.watch();
   // Leaving the page puts the channel list away.
   cleanup(() => apps.channels.set(null));
   const managing = signal(false);
   return (
-    <Page narrow="table" testID="chat-apps" back={props.back} title={t("apps.title")}>
+    <Page narrow="table" testID="chat-apps" back={props.back} title={t("apps.title")} pull={pull}>
       <If when={apps.loaded()} else={<WaitingRows rows={3} class="mt-7" />}>
         <If when={slack() || teams()}>
           <Section title={t("apps.team")} note={t("apps.team_about", { team: myTeam()?.name ?? "" })}>

@@ -6,7 +6,7 @@ import type { Goal, GoalList } from "../../../packages/protocol/src/api";
 import { momentText } from "./clock";
 import { Nothing, State, WaitingRows, type Tone } from "./page-parts";
 import { get, me, openLink, teamPath, whileOpen } from "./session";
-import { Blank, Card, dense, divided, Icon, Page, RIPPLE, type Back } from "./ui";
+import { Blank, Card, createPull, dense, divided, Icon, Page, RIPPLE, type Back } from "./ui";
 
 const REFRESH_MS = 60_000;
 
@@ -33,6 +33,7 @@ const TONES: Record<Goal["state"], Tone> = { active: "good", waiting: "calls", p
 export function GoalsPage(props: { back: Back | null; goals: Goals }) {
   const { goals } = props;
   whileOpen(REFRESH_MS, () => void goals.load());
+  const pull = createPull(goals.load, () => goals.failed() && Boolean(goals.list()));
   const about = (goal: Goal) => [
     goal.mine ? null : t("goals.owner", { name: goal.owner.name }),
     goal.steps.total ? t("goals.steps", goal.steps) : null,
@@ -42,7 +43,7 @@ export function GoalsPage(props: { back: Back | null; goals: Goals }) {
   const open = (goal: Goal) => openLink(`/goals/${goal.id}?${new URLSearchParams({ org: me()?.orgId ?? "" })}`);
   const small = (color: string) => `${dense() ? "text-[13px]" : "text-sm"} leading-5 ${color}`;
   return (
-    <Page testID="goals" title={t("goals.title")} back={props.back}>
+    <Page testID="goals" title={t("goals.title")} back={props.back} pull={pull}>
       <View class={dense() ? "pt-7" : "pt-4"}>
         <If when={goals.list()} else={<If when={goals.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void goals.load()} /></If>}>
           {(list) => (

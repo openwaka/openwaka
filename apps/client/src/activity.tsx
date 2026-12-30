@@ -16,7 +16,7 @@ import { Nothing, PartIcon, WaitingRows, type PartIconName } from "./page-parts"
 import { Logo } from "./services";
 import { api, get, language, me, openLink, teamPath, whileOpen } from "./session";
 import type { Tasks } from "./tasks";
-import { Blank, Card, Chip, dense, divided, Mark, Page, RIPPLE, SectionTitle, Trouble, wide, type Back } from "./ui";
+import { Blank, Card, Chip, createPull, dense, divided, Mark, Page, RIPPLE, SectionTitle, Trouble, wide, type Back } from "./ui";
 
 const REFRESH_MS = 30_000;
 /** How long the member can take back what they put away. */
@@ -121,6 +121,7 @@ export function ActivityPage(props: {
   void connectors.load();
   // Which service a task works in stands in the task.
   if (!untracked(props.tasks.list)) void props.tasks.load();
+  const pull = createPull(activity.load, () => activity.failed() && Boolean(activity.feed()));
 
   const of = (kind: WaitingItem["kind"]) => activity.feed()?.waiting.filter((item) => item.kind === kind) ?? [];
 
@@ -225,7 +226,7 @@ export function ActivityPage(props: {
   const copy = () => DOC_ACCESS_COPY[t("common.language") as Locale];
 
   return (
-    <Page testID="activity" title={t("activity.title")} note={t("activity.about")} back={props.back}>
+    <Page testID="activity" title={t("activity.title")} note={t("activity.about")} back={props.back} pull={pull}>
       <If
         when={activity.feed()}
         else={<View class="pt-8"><If when={activity.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void activity.load()} /></If></View>}

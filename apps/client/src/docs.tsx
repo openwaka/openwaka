@@ -10,7 +10,7 @@ import type { Locale } from "../../../packages/protocol/src/locale";
 import type { DocAccessRequest } from "../../../packages/protocol/src/web-chat";
 import { dateText, named, Nothing, roomy, small, WaitingRows } from "./places-ui";
 import { api, get, language, loadUrl, openLink, serverUrl, teamPath, token, whileOpen } from "./session";
-import { BackLink, Blank, Card, Chip, Cta, dense, divided, Icon, Page, SearchField, TextButton, topSpace, Trouble, type Back } from "./ui";
+import { BackLink, Blank, Card, Chip, createPull, Cta, dense, divided, Icon, Page, SearchField, TextButton, topSpace, Trouble, type Back } from "./ui";
 
 /** `pinned` is the version a link names. */
 export type Doc = DocList["items"][number] & { pinned?: string | null };
@@ -40,20 +40,24 @@ export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void
   /** Reads the docs after those that are shown. */
   const more = signal(false);
   let reading = 0;
-  async function read(offset = 0) {
+  /** Gives whether the docs came. With `quiet` the page does not say that they did not. */
+  async function read(offset = 0, quiet = false): Promise<boolean> {
     const mine = ++reading;
     const words = query().trim();
     batch(() => { failed.set(false); more.set(offset > 0); });
     const params = new URLSearchParams({ sort: "updated", limit: String(AT_ONCE), ...(words ? { query: words } : {}), ...(offset ? { offset: String(offset) } : {}) });
     const page = await teamPath(`docs?${params}`).then((path) => get<DocList>(path)).catch(() => null);
     // The member has typed on since.
-    if (mine !== reading) return;
-    more.set(false);
-    if (!page) return failed.set(true);
+    if (mine !== reading) return true;
+    batch(() => { more.set(false); failed.set(!page && !quiet); });
+    if (!page) return false;
     const before = offset ? list()?.docs ?? [] : [];
     list.set({ query: words, docs: [...before, ...page.items.filter(({ id }) => !before.some((doc) => doc.id === id))], next: page.nextOffset ?? null });
+    return true;
   }
   void read();
+  let missed = false;
+  const pull = createPull(async () => { missed = !await read(0, Boolean(list())) && Boolean(list()); }, () => missed);
   let typed: ReturnType<typeof setTimeout> | undefined;
   cleanup(() => clearTimeout(typed));
   const search = (text: string) => {
@@ -64,7 +68,7 @@ export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void
   // A site shows live data only in the web reader, so it opens in the browser.
   const open = (doc: Doc) => doc.kind === "site" ? openLink(`/p/${doc.id}`) : props.onOpen(doc);
   return (
-    <Page testID="docs" back={props.back} title={t("docs.title")}>
+    <Page testID="docs" back={props.back} title={t("docs.title")} pull={pull}>
       <SearchField testID="doc-search" label={t("docs.search")} value={query()} onChange={search} class={roomy() ? "mb-4 mt-7 w-full sm:w-80" : "mb-4 mt-5"} />
       <If when={list()} else={<If when={!failed()}><WaitingRows /></If>}>
         {(now) => (

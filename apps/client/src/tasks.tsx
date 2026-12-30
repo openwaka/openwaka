@@ -16,7 +16,7 @@ import { Form, HoldMenu, IconAct, lasting, MoreMenu, Nothing, PartIcon, Segments
 import { asSchedule, asWhen, EVERY_DAY, TimeInput, TouchTime, WhenPanel, WherePanel } from "./schedule";
 import { Logo } from "./services";
 import { api, get, language, myTeam, teamPath, whileOpen } from "./session";
-import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, IconButton, onOpening, Page, Panel, RIPPLE, SearchField, Trouble, wide, type Back } from "./ui";
+import { Blank, Card, Chip, createPull, Cta, dense, divided, Face, Icon, IconButton, onOpening, Page, Panel, RIPPLE, SearchField, Trouble, wide, type Back } from "./ui";
 import { PickDialog } from "./updates";
 
 const REFRESH_MS = 30_000;
@@ -167,6 +167,7 @@ export function TasksPage(props: {
   const asked = lasting(asking);
   const busy = signal(false);
   whileOpen(REFRESH_MS, () => void tasks.load());
+  const pull = createPull(tasks.load, () => tasks.failed() && Boolean(tasks.list()));
   // Nobody needs the runs of a week that no calendar shows.
   cleanup(() => tasks.week.set(null));
 
@@ -258,7 +259,7 @@ export function TasksPage(props: {
     </If>
   );
   return (
-    <Page testID="tasks" title={t("tasks.title")} back={props.back} actions={actions()}>
+    <Page testID="tasks" title={t("tasks.title")} back={props.back} actions={actions()} pull={pull}>
       <If when={!wide()}><View class="flex-row flex-wrap items-center gap-2 pt-4">{views()}{browse()}</View></If>
       <If
         when={tasks.week()}

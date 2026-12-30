@@ -80,6 +80,37 @@ test("reads a page again when it is pulled down, and keeps what it shows when th
   await app.waitFor("text:Couldn't refresh. Try again in a moment.");
   expect(app.count("id:job-plan")).toBe(1);
   await app.waitFor("text:Couldn't refresh. Try again in a moment.", { state: "gone" });
+
+  down = false;
+  await openPage(app, "Goals", "goals");
+  await app.waitFor("id:goals >> text:No goals yet");
+  goals.push({ id: "g", title: "Fill the launch week", state: "active", mine: true, owner: { name: "Ann Lee" }, steps: { done: 0, total: 0 }, nextCheckAt: null, endedAt: null });
+  await pull(app, "text:No goals yet");
+  await app.waitFor("text:Fill the launch week");
+});
+
+test("keeps the docs and the chat apps on the screen when they cannot be read again", async () => {
+  let down = false;
+  const or = (answer: object) => () => down ? { status: 503 } : answer;
+  const app = await start({
+    [`GET ${ORG}/docs*`]: or({ body: { items: [{ id: "plan", title: "Q3 plan", kind: "doc", creatorName: "Ann", version: { createdAt: "2026-12-20T08:00:00Z" } }], nextOffset: null, total: 1 } }),
+    [`GET ${ORG}/channels/telegram`]: or({ body: { available: true, linked: false, openUrl: null, pendingUntil: null } }),
+  } as Routes);
+  await openPage(app, "Docs", "docs");
+  await app.waitFor("text:Q3 plan");
+  down = true;
+  await pull(app, "text:Q3 plan");
+  await app.waitFor("text:Couldn't refresh. Try again in a moment.");
+  expect([app.count("text:Q3 plan"), app.count("text:Couldn't load this")]).toEqual([1, 0]);
+  down = false;
+  await app.press("role:button[Home]");
+  await app.waitFor("id:docs", { state: "gone" });
+  await openPage(app, "Chat apps", "chat-apps");
+  await app.waitFor("text:Telegram");
+  down = true;
+  await pull(app, "text:Telegram");
+  await app.waitFor("text:Couldn't load this");
+  expect(app.count("text:Telegram")).toBe(1);
 });
 
 const none = { active: 0, reconnecting: 0, expired: 0 };

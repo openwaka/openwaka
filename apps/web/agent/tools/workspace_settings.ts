@@ -299,8 +299,9 @@ async function checkPlugin(actor: Actor, { plugin }: Input) {
   const { checkPluginUpdate } = await import("../../lib/api/plugin-update");
   const result = await checkPluginUpdate(actor, item.id);
   if (!result.ok) throw new Error("Could not compare this plugin. Try again in Integrations.");
-  const { services, ...diff } = result.diff;
-  return { plugin, installedVersion: item.version, ...diff,
+  const { services, version, ...diff } = result.diff;
+  const label = (value?: string) => value && value.length > 80 ? value.slice(0, 79).toWellFormed() + "…" : value;
+  return { plugin, installedVersion: label(item.version), version: label(version), ...diff,
     services: { added: services.added.length, removed: services.removed.length }, installedFilesChanged: false };
 }
 

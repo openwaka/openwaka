@@ -18,7 +18,7 @@ async function githubBytes(url: string, max: number, signal: AbortSignal, accept
   if (discover && response.status === 301) {
     await response.body?.cancel();
     const location = response.headers.get("location") ?? "";
-    const id = /^https:\/\/api\.github\.com\/repositories\/(\d+)\/(?:commits|git\/trees)\//.exec(location)?.[1];
+    const id = /^https:\/\/api\.github\.com\/repositories\/(\d+)\/(?:commits|git\/trees|git\/ref\/heads)\//.exec(location)?.[1];
     if (!id) throw new Error("Unexpected GitHub repository redirect.");
     throw new MovedRepository(id);
   }
@@ -78,15 +78,19 @@ async function githubTree(url: string, pinned?: string) {
   if (pinned !== undefined && (!SHA.test(pinned) || (segments.length && segments[0] !== pinned))) {
     throw new Error("Use the commit and repository URL returned by the preview.");
   }
+  return withRepository(repository, signal, name => repositoryTree(name, segments, signal, pinned));
+}
+
+async function withRepository<T>(repository: string, signal: AbortSignal, read: (name: string) => Promise<T>): Promise<T> {
   try {
-    return await repositoryTree(repository, segments, signal, pinned);
+    return await read(repository);
   } catch (error) {
     if (!(error instanceof MovedRepository)) throw error;
     // Look up the numeric repository id once. Never forward a request to a supplied redirect URL.
     const meta = await githubBytes(`https://api.github.com/repositories/${error.id}`, 256_000, signal, "application/vnd.github+json");
     const name = JSON.parse(meta!.toString()).full_name;
     if (typeof name !== "string" || parseRepository("https://github.com/" + name).repository !== name) throw new Error("Invalid repository.");
-    return repositoryTree(name, segments, signal, pinned);
+    return read(name);
   }
 }
 
@@ -146,7 +150,7 @@ async function branchHead(api: string, branch: string, signal: AbortSignal): Pro
 
 /** Resolve the tracking source at discovery only. The preview itself always stays on its original commit. */
 export async function pluginBranch(github: string, ref: string, commit: string) {
-  if (SHA.test(ref) && commit === ref.toLowerCase()) return null;
+  if (SHA.test(ref.toLowerCase()) && commit === ref.toLowerCase()) return null;
   const api = "https://api.github.com/repos/" + parseRepository(github).repository;
   const signal = AbortSignal.timeout(20_000);
   let branch = ref;
@@ -158,8 +162,14 @@ export async function pluginBranch(github: string, ref: string, commit: string) 
   if (head === commit) return branch;
   if (!head && /^[a-f0-9]{4,39}$/i.test(ref) && commit.startsWith(ref.toLowerCase())) return null;
   if (ref !== "HEAD") {
-    const tag = await githubBytes(api + "/git/ref/tags/" + encodePath(ref), 16_384, signal, "application/vnd.github+json", true);
-    if (tag && JSON.parse(tag.toString()).ref === "refs/tags/" + ref) return null;
+    // A branch can literally be named heads/x or tags/x. Strip a qualifier only when that lookup missed.
+    const qualified = !head && /^(?:refs\/)?(heads|tags)\/(.+)$/.exec(ref);
+    if (qualified && qualified[1] === "heads" && await branchHead(api, qualified[2], signal) === commit) return qualified[2];
+    const tags = qualified && qualified[1] === "tags" ? [ref, qualified[2]] : [ref];
+    for (const name of tags) {
+      const tag = await githubBytes(api + "/git/ref/tags/" + encodePath(name), 16_384, signal, "application/vnd.github+json", true);
+      if (tag && JSON.parse(tag.toString()).ref === "refs/tags/" + name) return null;
+    }
   }
   throw new Error("Source moved during preview.");
 }
@@ -168,10 +178,13 @@ export async function pluginBranch(github: string, ref: string, commit: string) 
 export async function pluginBranchFiles(github: string, branch: string) {
   const { repository, segments } = parseRepository(github);
   if (!SHA.test(segments[0])) throw new Error("Missing installed revision.");
-  const commit = await branchHead("https://api.github.com/repos/" + repository, branch, AbortSignal.timeout(20_000));
+  const signal = AbortSignal.timeout(20_000);
+  const { name, commit } = await withRepository(repository, signal, async name => ({
+    name, commit: await branchHead("https://api.github.com/repos/" + name, branch, signal),
+  }));
   if (!commit) throw new Error("Missing branch.");
   const path = encodePath([commit, ...segments.slice(1)].join("/"));
-  return githubFiles("https://github.com/" + repository + "/tree/" + path, commit);
+  return githubFiles("https://github.com/" + name + "/tree/" + path, commit);
 }
 
 /** Discover candidates and fetch only the selected skill, all from the same commit. */

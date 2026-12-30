@@ -152,6 +152,51 @@ test("an explicit branch wins over a short SHA prefix, other commit links stay f
   assert.equal(calls.length, 2);
 });
 
+test("qualified branch and tag links keep their meaning without overriding literal branch names", async t => {
+  const commit = "1".repeat(40), repo = "https://github.com/example/store/tree/" + commit;
+  const api = "https://api.github.com/repos/example/store/git/ref/";
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const ref = url.slice(api.length);
+    if (["heads/release/v1", "heads/heads/literal", "heads/tags/literal", "tags/v1", "tags/tags/old"].includes(ref)) {
+      return Response.json({ ref: "refs/" + ref, object: { type: "commit", sha: commit } });
+    }
+    return new Response(null, { status: 404 });
+  });
+  for (const prefix of ["refs/", ""]) {
+    assert.equal(await pluginBranch(repo, prefix + "heads/release/v1", commit), "release/v1");
+    assert.equal(await pluginBranch(repo, prefix + "tags/v1", commit), null);
+  }
+  assert.equal(await pluginBranch(repo, "tags/old", commit), null);
+  for (const branch of ["heads/literal", "tags/literal"]) assert.equal(await pluginBranch(repo, branch, commit), branch);
+  await assert.rejects(pluginBranch(repo, "refs/heads/release/v1", "2".repeat(40)));
+  await assert.rejects(pluginBranch(repo, "refs/heads/gone", commit));
+  await assert.rejects(pluginBranch(repo, "refs/tags/gone", commit));
+});
+
+test("update checks resolve a moved repository by ID and keep the saved branch and directory", async t => {
+  const api = "https://api.github.com", sha = "2".repeat(40);
+  const repo = "https://github.com/old/store/tree/" + "1".repeat(40) + "/sample";
+  const seen: string[] = [];
+  let target = api + "/repositories/42/git/ref/heads/team/live";
+  t.mock.method(globalThis, "fetch", async (url: string, opts: RequestInit) => {
+    seen.push(url);
+    if (url === api + "/repos/old/store/git/ref/heads/team/live") {
+      assert.equal(opts.redirect, "manual");
+      return Response.redirect(target, 301);
+    }
+    if (url === api + "/repositories/42") return Response.json({ full_name: "new/store" });
+    if (url === api + "/repos/new/store/git/ref/heads/team/live") return Response.json({ ref: "refs/heads/team/live", object: { type: "commit", sha } });
+    if (url === api + "/repos/new/store/git/trees/" + sha + "%3Asample?recursive=1") return Response.json({ tree: [] });
+    throw new Error("Unexpected URL");
+  });
+  const result = await pluginBranchFiles(repo, "team/live");
+  assert.equal(result.github, "https://github.com/new/store/tree/" + sha + "/sample");
+  assert.equal(seen.length, 4);
+  target = "https://example.org/repositories/42/git/ref/heads/team/live";
+  await assert.rejects(pluginBranchFiles(repo, "team/live"), /Unexpected GitHub repository redirect/);
+  assert.equal(seen.length, 5);
+});
+
 test("a branch check preserves path boundaries and cannot resolve a deleted branch via HEAD or tags", async t => {
   const installed = "https://github.com/example/plugins/tree/" + "1".repeat(40) + "/a%20b/sample";
   const sha = "2".repeat(40), calls: string[] = [];

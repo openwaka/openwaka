@@ -843,7 +843,7 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   const sha = "a".repeat(40), tip = "b".repeat(40);
   const source = { github: "https://github.com/sample/catalog/tree/" + sha, commit: sha };
   const entries = [
-    { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: input.plugin, version: "1" }) },
+    { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: input.plugin, version: "1." + "a".repeat(400) }) },
     { path: "skills/count/SKILL.md", data: "---\nname: count\ndescription: Count items.\n---\nCount." },
   ];
   const selected = await selectPlugin(zipUploadFiles(zipFixture(entries)), "");
@@ -891,10 +891,15 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   await setRole("admin");
   assert.equal(calls.length, 0);
   const events = captureProductEvents(t);
+  entries[0].data = JSON.stringify({ name: input.plugin, version: "2." + "b".repeat(400) });
   entries[1].data += " New unpublished instructions.";
   const result = await tool.execute(input, ctx);
   assert.equal(result.changed, true);
   assert.doesNotMatch(JSON.stringify(result), /unpublished|SKILL\.md|github\.com|team\/stable/);
+  assert.equal(result.installedVersion.length, 80);
+  assert.match(result.installedVersion, /^1\.a+…$/);
+  assert.equal(result.version.length, 80);
+  assert.match(result.version, /^2\.b+…$/);
   assert.deepEqual(result.skills.modified, ["count"]);
   assert.deepEqual(await read(), installed);
   assert.equal(ownProperties(await events.next()).source, "agent");

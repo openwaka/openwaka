@@ -100,34 +100,43 @@ test("live-data auto-refresh computes server-relative delays and schedules visib
   // Clamps past or imminent timestamps to MIN_WAIT_MS.
   assert.equal(nextRefreshDelayMs("2026-12-30T11:59:00.000Z", now), MIN_WAIT_MS);
 
-  // Fake clock + visibility target for deterministic controller tests.
-  const makeHarness = (initialVisibility: DocumentVisibilityState = "visible") => {
+  // Fake clock + visibility + network target for deterministic controller tests.
+  const makeHarness = (initialVisibility: DocumentVisibilityState = "visible", initialOnline = true) => {
     let clock = 1_000;
     let nextId = 1;
     let visibilityState = initialVisibility;
+    let onLine = initialOnline;
     const listeners = new Set<() => void>();
+    const onlineListeners = new Set<() => void>();
     const pending = new Map<number, { at: number; fn: () => void }>();
     const target = {
       get visibilityState() { return visibilityState; },
       addEventListener(_: "visibilitychange", fn: () => void) { listeners.add(fn); },
       removeEventListener(_: "visibilitychange", fn: () => void) { listeners.delete(fn); },
     };
+    const network = {
+      get onLine() { return onLine; },
+      addEventListener(_: "online", fn: () => void) { onlineListeners.add(fn); },
+      removeEventListener(_: "online", fn: () => void) { onlineListeners.delete(fn); },
+    };
     const timers = {
       now: () => clock,
-      setTimeout: ((fn: () => void, ms: number) => {
+      setTimeout: (fn: () => void, ms: number) => {
         const id = nextId++;
         pending.set(id, { at: clock + ms, fn });
         return id as unknown as ReturnType<typeof setTimeout>;
-      }) as typeof setTimeout,
-      clearTimeout: ((id: ReturnType<typeof setTimeout>) => {
+      },
+      clearTimeout: (id: ReturnType<typeof setTimeout>) => {
         pending.delete(id as unknown as number);
-      }) as typeof clearTimeout,
+      },
     };
     return {
       target,
+      network,
       timers,
       pending,
       listeners,
+      onlineListeners,
       advance(ms: number) {
         clock += ms;
         for (const [id, entry] of [...pending.entries()]) {
@@ -141,14 +150,18 @@ test("live-data auto-refresh computes server-relative delays and schedules visib
         visibilityState = next;
         for (const fn of [...listeners]) fn();
       },
+      setOnline(next: boolean) {
+        onLine = next;
+        if (next) for (const fn of [...onlineListeners]) fn();
+      },
     };
   };
 
   // Visible tab fires once after waitMs and never loops on its own (expired session / failed refresh).
   {
-    const h = makeHarness("visible");
+    const h = makeHarness("visible", true);
     let refreshes = 0;
-    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers);
+    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers, h.network);
     h.advance(299_999);
     assert.equal(refreshes, 0);
     h.advance(1);
@@ -158,13 +171,14 @@ test("live-data auto-refresh computes server-relative delays and schedules visib
     assert.equal(refreshes, 1);
     stop();
     assert.equal(h.listeners.size, 0);
+    assert.equal(h.onlineListeners.size, 0);
   }
 
   // Hidden tab makes zero requests while hidden, then refreshes once when visible again.
   {
-    const h = makeHarness("hidden");
+    const h = makeHarness("hidden", true);
     let refreshes = 0;
-    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers);
+    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers, h.network);
     h.advance(300_000);
     assert.equal(refreshes, 0);
     h.setVisibility("visible");
@@ -176,14 +190,74 @@ test("live-data auto-refresh computes server-relative delays and schedules visib
     stop();
   }
 
+  // Offline tab stays on the current page when due, then refreshes once after reconnecting.
+  {
+    const h = makeHarness("visible", false);
+    let refreshes = 0;
+    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers, h.network);
+    h.advance(300_000);
+    assert.equal(refreshes, 0);
+    h.setOnline(true);
+    assert.equal(refreshes, 1);
+    // Subsequent offline/online cycles do not re-trigger the same one-shot refresh.
+    h.setOnline(false);
+    h.setOnline(true);
+    assert.equal(refreshes, 1);
+    stop();
+    assert.equal(h.onlineListeners.size, 0);
+  }
+
+  // Offline + hidden tab waits until both online and visible before refreshing.
+  {
+    const h = makeHarness("hidden", false);
+    let refreshes = 0;
+    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers, h.network);
+    h.advance(300_000);
+    assert.equal(refreshes, 0);
+    h.setOnline(true);
+    assert.equal(refreshes, 0);
+    h.setVisibility("visible");
+    assert.equal(refreshes, 1);
+    stop();
+  }
+
+  // Default timers invoke global setTimeout/clearTimeout without binding `this` to a wrapper object (browser Illegal invocation check).
+  {
+    const origSetTimeout = globalThis.setTimeout;
+    const origClearTimeout = globalThis.clearTimeout;
+    let calledSet = false;
+    let calledClear = false;
+    try {
+      globalThis.setTimeout = function (this: unknown, fn: (...args: unknown[]) => void, ms?: number) {
+        if (this !== globalThis && this !== undefined) throw new TypeError("Illegal invocation");
+        calledSet = true;
+        return origSetTimeout(fn, ms);
+      } as typeof globalThis.setTimeout;
+      globalThis.clearTimeout = function (this: unknown, id?: ReturnType<typeof globalThis.setTimeout>) {
+        if (this !== globalThis && this !== undefined) throw new TypeError("Illegal invocation");
+        calledClear = true;
+        return origClearTimeout(id);
+      } as typeof globalThis.clearTimeout;
+      const h = makeHarness("visible", true);
+      const stop = scheduleLiveDataRefresh(60_000, () => {}, h.target);
+      stop();
+      assert.equal(calledSet, true);
+      assert.equal(calledClear, true);
+    } finally {
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
+    }
+  }
+
   // Unmount cleanup cancels pending timers and removes listeners (e.g., redirect to /sign-in).
   {
-    const h = makeHarness("visible");
+    const h = makeHarness("visible", true);
     let refreshes = 0;
-    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers);
+    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers, h.network);
     stop();
     assert.equal(h.pending.size, 0);
     assert.equal(h.listeners.size, 0);
+    assert.equal(h.onlineListeners.size, 0);
     h.advance(500_000);
     assert.equal(refreshes, 0);
   }

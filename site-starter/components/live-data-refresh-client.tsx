@@ -17,6 +17,14 @@ export function LiveDataRefreshClient({ waitMs, checkedAt }: { waitMs: number; c
         });
       },
       document,
+      undefined,
+      {
+        get onLine() {
+          return navigator.onLine;
+        },
+        addEventListener: (type, listener) => window.addEventListener(type, listener),
+        removeEventListener: (type, listener) => window.removeEventListener(type, listener),
+      },
     );
   }, [waitMs, checkedAt, router]);
 

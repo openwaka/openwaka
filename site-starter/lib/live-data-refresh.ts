@@ -28,22 +28,36 @@ export type VisibilityTarget = {
   removeEventListener(type: "visibilitychange", listener: () => void): void;
 };
 
+export type OnlineTarget = {
+  readonly onLine: boolean;
+  addEventListener(type: "online", listener: () => void): void;
+  removeEventListener(type: "online", listener: () => void): void;
+};
+
 export type RefreshTimers = {
-  setTimeout: typeof globalThis.setTimeout;
-  clearTimeout: typeof globalThis.clearTimeout;
+  setTimeout: (fn: () => void, ms: number) => ReturnType<typeof globalThis.setTimeout>;
+  clearTimeout: (id: ReturnType<typeof globalThis.setTimeout>) => void;
   now: () => number;
 };
 
+/** Wrap browser globals so invoking them via an object property never triggers `Illegal invocation`. */
+const DEFAULT_TIMERS: RefreshTimers = {
+  setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+  clearTimeout: (id) => globalThis.clearTimeout(id),
+  now: () => Date.now(),
+};
+
 /**
- * Schedules a single soft refresh after `waitMs` while the document is visible.
- * If the tab is hidden when due, waits until it becomes visible again.
+ * Schedules a single soft refresh after `waitMs` while the document is visible and the browser is online.
+ * If the tab is hidden or offline when due, waits until it is both visible and online again.
  * Never schedules a second refresh on its own, so an expired session or failed refresh cannot loop.
  */
 export function scheduleLiveDataRefresh(
   waitMs: number,
   refresh: () => void,
   target: VisibilityTarget,
-  timers: RefreshTimers = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, now: Date.now },
+  timers: RefreshTimers = DEFAULT_TIMERS,
+  network?: OnlineTarget,
 ): () => void {
   if (!Number.isFinite(waitMs) || waitMs < 0) return () => {};
   const deadline = timers.now() + waitMs;
@@ -59,6 +73,8 @@ export function scheduleLiveDataRefresh(
     }
   };
 
+  const canRefreshNow = () => target.visibilityState === "visible" && (network ? network.onLine : true);
+
   const triggerOnce = () => {
     if (!active || fired) return;
     fired = true;
@@ -67,26 +83,28 @@ export function scheduleLiveDataRefresh(
     refresh();
   };
 
-  const onVisible = () => {
-    if (!active || fired || target.visibilityState !== "visible") return;
+  const onReady = () => {
+    if (!active || fired || !canRefreshNow()) return;
     if (due || timers.now() >= deadline) triggerOnce();
   };
 
   timer = timers.setTimeout(() => {
     timer = undefined;
     if (!active || fired) return;
-    if (target.visibilityState === "hidden") {
+    if (!canRefreshNow()) {
       due = true;
       return;
     }
     triggerOnce();
   }, waitMs);
 
-  target.addEventListener("visibilitychange", onVisible);
+  target.addEventListener("visibilitychange", onReady);
+  network?.addEventListener("online", onReady);
 
   return () => {
     active = false;
     clear();
-    target.removeEventListener("visibilitychange", onVisible);
+    target.removeEventListener("visibilitychange", onReady);
+    network?.removeEventListener("online", onReady);
   };
 }

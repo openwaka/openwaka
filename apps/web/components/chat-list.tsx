@@ -99,6 +99,9 @@ function ChatNavRow({ icon, name, row, surface = "sidebar", onNavigate, here = f
   );
 }
 
+/** A list fades out where it goes on. At its end the fade covers only the room below the last row. */
+export const LIST_END = "[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)] [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]";
+
 /** The member's other conversations, the latest first. Reads the address, so it must sit inside a Suspense boundary. */
 export function RecentChats({ surface, className, onNavigate }: { surface: "sidebar" | "sheet"; className?: string; onNavigate?: () => void }) {
   const { t } = useLocale();
@@ -127,16 +130,16 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
     <section aria-labelledby={label} className={cn("flex min-h-0 flex-col", className)}>
       <h2 id={label} className="flex h-8 shrink-0 items-center px-2 text-2sm font-medium text-muted-foreground">{t("chatRecent")}</h2>
       {failed ? (
-        <div role="alert" className="flex flex-col items-start gap-2 px-2 py-1 text-2sm text-muted-foreground">
+        <div role="alert" className="flex flex-col items-start gap-2 px-2 pt-1 pb-5 text-2sm text-muted-foreground">
           {t("chatListError")}
           <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>{t("retry")}</Button>
         </div>
       ) : !jobs && !rows.length ? (
-        <div aria-busy="true" className="flex flex-col gap-0.5">
+        <div aria-busy="true" className="flex flex-col gap-0.5 pb-5">
           {["w-36", "w-44", "w-28"].map((width) => <div key={width} className="flex h-9 items-center px-2"><Skeleton className={cn("h-3.5", width)} /></div>)}
         </div>
       ) : rows.length ? (
-        <ul ref={list} onKeyDown={onKeyDown} className="-mx-3 flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]">
+        <ul ref={list} onKeyDown={onKeyDown} className={cn("-mx-3 flex min-h-0 flex-col gap-0.5 overflow-y-auto px-3 pb-5", LIST_END)}>
           {rows.map((row) => (
             <Row key={row.id} row={row} current={row.id === open?.id} stop={row.id === tabStop} onFocus={() => setStop(row.id)}
               onDelete={() => setDeleting(row)}
@@ -148,7 +151,7 @@ export function RecentChats({ surface, className, onNavigate }: { surface: "side
               }} />
           ))}
         </ul>
-      ) : <p className="px-2 py-1 text-2sm text-muted-foreground">{t("chatListEmpty")}</p>}
+      ) : <p className="px-2 pt-1 pb-5 text-2sm text-muted-foreground">{t("chatListEmpty")}</p>}
       <DeleteChat chats={chats} row={deleting} onClose={() => setDeleting(null)} onDeleted={(row) => track("delete", "other", row.mark)}
         focusAfter={() => list.current?.querySelector<HTMLElement>("a[data-chat]") ?? null} />
     </section>
@@ -160,8 +163,17 @@ function Row({ row, current, stop, onFocus, onOpen, onDelete }: {
 }) {
   const { t } = useLocale();
   const link = React.useRef<HTMLAnchorElement>(null);
-  // Opened from elsewhere, such as a link or the Back button, the row can be further down.
-  React.useEffect(() => { if (current) link.current?.scrollIntoView({ block: "nearest" }); }, [current]);
+  // Opened from elsewhere, such as a link or the Back button, the row can be further down. The setup card below may take room later.
+  React.useEffect(() => {
+    const row = link.current, room = row?.closest("[data-sidebar=content]");
+    if (!current || !row) return;
+    const show = () => row.scrollIntoView({ block: "nearest" });
+    show();
+    if (!room) return;
+    const resized = new ResizeObserver(show);
+    resized.observe(room);
+    return () => resized.disconnect();
+  }, [current]);
   // A click goes on in the message box. With the keyboard the focus stays in the list, and on a touch screen no keyboard opens.
   const clicked = React.useRef(false);
   return (
@@ -171,7 +183,7 @@ function Row({ row, current, stop, onFocus, onOpen, onDelete }: {
         onClick={(event) => { clicked.current = event.detail > 0 && window.matchMedia("(pointer: fine)").matches; }}
         onNavigate={(event) => onOpen(event, clicked.current)}
         className={cn(
-          "flex min-h-9 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-has-data-popup-open/chat:bg-accent max-md:min-h-11",
+          "flex min-h-9 scroll-mb-5 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-has-data-popup-open/chat:bg-accent max-md:min-h-11",
           (row.mark === "unread" || current) && "font-medium text-foreground",
           current && "bg-sidebar-accent hover:bg-sidebar-accent group-has-data-popup-open/chat:bg-sidebar-accent",
           // The menu takes the place of the mark, and room from the title, only while it shows. A touch screen shows both.
@@ -279,7 +291,7 @@ export function ChatBar({ menu }: { menu: React.ReactNode }) {
         <SheetContent side="left" showCloseButton={false} finalFocus={afterSheet} className="w-72 gap-0 bg-sidebar px-3 pt-3 pb-0 text-sidebar-foreground data-[side=left]:w-72">
           <SheetTitle className="flex h-10 shrink-0 items-center px-2 text-md font-semibold">{t("chatListTitle")}</SheetTitle>
           <SidebarMenu><ChatNavItem icon={<MessageCircle />} name={t("chatMain")} row="h-9 px-2" surface="sheet" onNavigate={close} /></SidebarMenu>
-          <RecentChats surface="sheet" className="mt-4 flex-1 pb-3" onNavigate={close} />
+          <RecentChats surface="sheet" className="mt-4 flex-1" onNavigate={close} />
         </SheetContent>
       </Sheet>
     </header>

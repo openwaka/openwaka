@@ -10,7 +10,7 @@ import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
-import { ChatBar, ChatNavItem, RecentChats } from "@/components/chat-list";
+import { ChatBar, ChatNavItem, LIST_END, RecentChats } from "@/components/chat-list";
 import { ChatWorkspaceProvider, useChatWorkspace } from "@/components/chat-workspace";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
@@ -475,10 +475,10 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
             </SidebarHeader>
             <RowsLandmark aria-label={t(skillsNav ? "skillsTitle" : settings ? "navSettings" : "navLabel")} className="flex min-h-0 flex-1 flex-col">
               {skillsNav ? <SidebarContent className="[scrollbar-width:thin]">{skillsList}</SidebarContent> : (
-                // The conversations scroll by themselves in the room that is left. On a short screen everything scrolls together.
-                <SidebarContent className="px-3 pt-2.5 pb-3">
-                  <div className="shrink-0">{settings ? settingsNav : mainNav}</div>
-                  {settings || setupRequired ? null : <React.Suspense fallback={null}><RecentChats surface="sidebar" className="mt-4 min-h-40 flex-1" /></React.Suspense>}
+                // The conversations scroll by themselves where there is room for a few of them. Otherwise everything scrolls together.
+                <SidebarContent className={cn("px-3 pt-2.5", LIST_END)}>
+                  <div className={cn("shrink-0", (settings || setupRequired) && "pb-5")}>{settings ? settingsNav : mainNav}</div>
+                  {settings || setupRequired ? null : <React.Suspense fallback={null}><RecentChats surface="sidebar" className={cn("mt-4 shrink-0", !isMobile && "[@media(min-height:45rem)]:flex-1")} /></React.Suspense>}
                 </SidebarContent>
               )}
             </RowsLandmark>

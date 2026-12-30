@@ -307,6 +307,16 @@ test("web chat keeps several conversations apart, on a wide screen, a narrow one
       t.assert.deepEqual(zh.errors, []);
     }
 
+    // In a short window the navigation and the list scroll together, down to the conversation that is open.
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await page.reload();
+    await nav.locator("a[data-chat][aria-current=page]").waitFor();
+    await page.getByRole("link", { name: /^Set up Waka/ }).waitFor();
+    await t.waitFor(async () => {
+      const [open, card] = await Promise.all([nav.locator("a[data-chat][aria-current=page]"), page.getByRole("link", { name: /^Set up Waka/ })].map((part) => part.boundingBox()));
+      return open.y > 0 && open.y + open.height <= card.y;
+    }, { message: "the open conversation to be above the setup card" });
+
     // Beside the narrow sidebar a button in the bar opens the list.
     await page.setViewportSize({ width: 900, height: 800 });
     await page.getByRole("button", { name: "Chats" }).click();

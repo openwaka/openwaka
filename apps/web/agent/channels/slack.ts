@@ -175,11 +175,11 @@ import {
 import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, postSlackNotice, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackChannelMentionLookup, slackMentionLookup } from "../lib/team-directory";
-import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
+import { applySkillCommand, slackSkillNames } from "../lib/skill-command";
 import { SKILL_RETURN_VIEW } from "../lib/skill-review-cards";
 import { handleSkillAction, submitSkillReturn } from "../lib/skill-review-slack";
 import { DOC_ACCESS_ACTIONS, handleDocAccessAction } from "../lib/doc-access";
-import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, isSlackDocGuest, type MemberAuth } from "../lib/tool-support";
+import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, isSlackGuest, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 import { audioFile } from "../lib/audio-file";
@@ -560,7 +560,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
 export const uploadDocPdf: SlackRenderHandler<"call.settled"> = async (event, ctx, next) => {
   const file = publishedDocPdf(event.data, call(ctx.view, event.data.callId)?.name);
   if (!file) return next();
-  const guest = isSlackDocGuest(ctx.session.auth);
+  const guest = isSlackGuest(ctx.session.auth);
   const { orgId, userId } = await requireMember({ current: ctx.session.auth.current });
   const principal = ctx.session.auth.current;
   const attrs = principal?.attributes;
@@ -2024,9 +2024,8 @@ const routes = slack.routes.map((route) => {
                     ? { wakaKeepInteractionOpen: store?.keepInteractionOpen }
                     : store?.typedText && { wakaTypedText: store.typedText, wakaIsDm: store.isDirectMessage };
                   const input = await applySkillCommand(message, options.auth?.attributes.orgId, "slack", async orgId => {
-                    const room = await chatAudience({ current: options.auth });
-                    const names = await availableSkillNames(orgId, undefined, room.teamAllowed);
-                    return room.audience === "external" ? names.filter(name => name !== "site-with-login") : names;
+                    const auth = { current: options.auth };
+                    return slackSkillNames(orgId, await chatAudience(auth), isSlackGuest(auth));
                   });
                   // A workflow question can be interrupted before Eve calls deliver. Recheck after file and profile lookups.
                   if (follow && store?.keepInteractionOpen) {

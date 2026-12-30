@@ -14,9 +14,12 @@ import { uploadDocPdf } from "../channels/slack";
 import { mcpForTurn } from "../integrations/turn-fixture";
 import docs, { exportDocPdfTool, publishDocTool } from "../tools/docs";
 import teamMembers from "../tools/team_members";
+import teamSkills from "../skills/team";
+import managedSkills from "../skills/managed";
 import { receiveSlackMessage } from "./event-dispatch";
 import { dispatchDueReminders } from "./scheduled-run";
 import { memoryGrant } from "./memory-scope";
+import { sandboxSpace, SCRATCH_WORKSPACE, workspaceDirectory } from "./workspace";
 import { rememberSlackDocOwner } from "./slack-doc-owner";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { markExternalSlackTurn } from "./slack-external-review";
@@ -225,6 +228,10 @@ test("Slack installation tasks without an identified creator only create, even a
   for (const external of [true, false]) {
     f.room.external = external;
     ctx.turn.id = randomUUID();
+    assert.equal(await dynamicEvaluate(teamSkills)(ctx), null);
+    const official = await dynamicEvaluate(managedSkills)(ctx);
+    assert.ok(official.docx);
+    assert.equal(official["brand-kit"], undefined);
     assert.deepEqual(Object.keys(await dynamicEvaluate(docs)(ctx)).sort(), ["export_doc_pdf", "publish_doc", "read_doc"]);
     const denied = /not_found/;
     await assert.rejects(tools.list_docs.execute({}, ctx), denied);
@@ -251,8 +258,15 @@ test("a Slack task retains only its external creator's Doc access in that channe
   });
   const tools = await dynamicEvaluate(docs)(visitor);
   const { docId } = await tools.publish_doc.execute({ title: "Digest", markdown: "First" }, visitor);
+  const { ctx: internal } = await scheduledToolsContext(f, "CROOM:123.456");
+  assert.equal(await workspaceDirectory(internal), "/team/workspace");
+  assert.equal((await memoryGrant("organization", internal.session.auth, internal.abortSignal))?.writable, false);
   const { ctx, task } = await scheduledToolsContext(f, "CROOM:456.789", "org", true);
   await rememberSlackDocOwner(db, visitor.session.auth, task);
+  assert.equal(await memoryGrant("organization", ctx.session.auth, ctx.abortSignal), undefined);
+  assert.equal((await memoryGrant("task", ctx.session.auth, ctx.abortSignal))?.writable, true);
+  await assert.rejects(sandboxSpace(ctx.session.auth), /unavailable/);
+  assert.equal(await workspaceDirectory(ctx), SCRATCH_WORKSPACE);
   const change = { docId, expectedVersion: 1, markdown: "Second" };
   const updated = await tools.publish_doc.execute(change, ctx);
   assert.equal(updated.version, 2);
@@ -323,10 +337,10 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     "create_slack_list", "read_slack_list", "edit_slack_list", "search_slack"];
   const run = [...internal, ...slack, "no_reply", "report_problem"];
   const all = new Set<string>();
-  async function check(ctx: Context, expected: string[], memory: string[], documents = documentTools) {
+  async function check(ctx: Context, expected: string[], memory: string[], documents = documentTools, common = base) {
     process.env.VERCEL = "1";
     const actual: string[] = await contextStorage.run(new ContextContainer(), () => available(ctx));
-    assert.deepEqual(actual, [...base, ...documents, ...expected].sort());
+    assert.deepEqual(actual, [...common, ...documents, ...expected].sort());
     actual.forEach(name => all.add(name));
     assert.deepEqual((await mcpForTurn(ctx)).ids, [server.id]);
     process.env.VERCEL = "";
@@ -382,7 +396,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   external.session.auth.current = external.session.auth.initiator = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
     slackTeamId, slackThreadId: "CROOM:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
   });
-  await check(external, [...chat, ...history, "post_to_slack_channel", "send_slack_chart", "publish_doc", "read_doc", "export_doc_pdf"], ["organization+", "channel+"], []);
+  await check(external, [...chat, ...history, "post_to_slack_channel", "send_slack_chart", "publish_doc", "read_doc", "export_doc_pdf"], ["channel+"], [], base.filter(name => name !== "search_files"));
 
   const page = await readFile(new URL("../../../../docs/agent.md", import.meta.url), "utf8");
   const matrix = page.split("## Tool × Context Availability Matrix")[1]?.split("\n## ")[0];

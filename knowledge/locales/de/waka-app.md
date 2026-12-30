@@ -39,7 +39,7 @@ In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Si
 - Waka speichert Ihre Aufnahme nicht. Das Umwandeln in Text verbraucht eine kleine Menge [Credits](credits-and-billing.md).
 - Android-Smartphones erhalten keine Mitteilungen. Ein iPhone erhält sie nur, wenn Ihr Waka dafür eingerichtet ist. Sonst fragt die App nicht danach. Ihr Text läuft über Apple und kann auf dem Sperrbildschirm stehen. Waka meldet sich weiterhin in Ihren Chat-Apps.
 - Die Web-Konsole hat keine Liste aller Aufträge. Wiederkehrende stehen dort auf der Seite **Automatisierungen**. Den Chat zu einem Auftrag öffnen Sie dort über eine Ergebnis-E-Mail, eine Karte unter Aktivität oder die Details einer Ausführung.
-- Abrechnung, Rollen, Team-Einstellungen, Tool-Berechtigungen, eigene APIs und das Veröffentlichen von Skills bleiben in der Web-Konsole.
+- Abrechnung, Rollen, Team-Einstellungen, Tool-Berechtigungen und das Veröffentlichen von Skills bleiben in der Web-Konsole. Siehe auch [Tools und Personen in der App](waka-app-tools.md).
 
 ## Häufige Irrtümer
 

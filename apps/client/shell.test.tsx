@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Job, JobList, MemberContext, SetupState } from "../../packages/protocol/src/api";
+import type { ChatHistory, DocRequests, Goal, GoalList, Job, JobList, MemberContext, SetupState, Waiting } from "../../packages/protocol/src/api";
 
 // Headless only: the platforms' test hosts have no size of their own to change.
 const SERVER = "https://waka.test";
@@ -13,20 +13,21 @@ const job = (id: string, title: string, changes: Partial<Job> = {}): Job =>
   ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, ...changes });
 const context = (changes: object = {}, role: "admin" | "member" = "admin") =>
   ({ body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role }], user: { name: "Ann Lee", image: null }, ...changes } satisfies MemberContext });
+const goal = (id: string, mine: boolean, state: Goal["state"]): Goal => ({ id, title: id, state, mine, owner: { name: "Ann Lee" }, steps: { done: 0, total: 0 }, nextCheckAt: null, endedAt: null });
 const BEN = { from: { name: "Ben Ode", image: null } };
 
 /** A wide window of a member who has jobs. A route of `network` answers before the usual one. */
-async function start(network: Routes = {}, options: { platform?: "macos" | "ios"; width?: number; height?: number } = COMPUTER) {
+async function start(network: Routes = {}, options: { platform?: "macos" | "ios"; width?: number; height?: number } = COMPUTER, storage: Record<string, string> = { "welcomed:org": "1" }) {
   const app = await open("./App.tsx", {
-    ...options, storage: { server: SERVER, token: "session.signature", "welcomed:org": "1" }, localeSettings: { languages: ["en"] },
+    ...options, storage: { server: SERVER, token: "session.signature", ...storage }, localeSettings: { languages: ["en"] },
     network: {
       ...network,
       [`GET ${SERVER}/api/me/context*`]: network[`GET ${SERVER}/api/me/context*`] ?? context(),
       [`GET ${ORG}/jobs`]: network[`GET ${ORG}/jobs`] ?? { body: { mine: [job("plan", "Weekly plan"), job("stock", "Stock check", { state: "asks" })], team: [job("ads", "Ad spend", BEN)] } satisfies JobList },
-      [`GET ${SERVER}/eve/v1/web*`]: ({ url }) => {
+      [`GET ${SERVER}/eve/v1/web*`]: network[`GET ${SERVER}/eve/v1/web*`] ?? (({ url }) => {
         const id = new URL(url).searchParams.get("conversation") ?? "chat";
         return { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: `This is ${id}.` }] }], pending: [], handled: ["hello"] } satisfies ChatHistory };
-      },
+      }),
     },
   });
   await app.waitFor("id:ask");
@@ -38,8 +39,9 @@ const selected = (app: App, selector: string) => app.accessibility(selector)?.se
 test("shows the pages that the team has beside every page of a wide window, and how much waits on them", async () => {
   const app = await start({
     [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }),
-    [`GET ${ORG}/activity`]: { body: { waiting: [{ unread: true }, { unread: false }], openRequests: 2 } },
-    [`GET ${ORG}/goals`]: { body: { goals: [{ mine: true, state: "waiting" }, { mine: false, state: "waiting" }, { mine: true, state: "active" }] } },
+    [`GET ${ORG}/activity`]: { body: { waiting: [{ id: "a", kind: "approval", source: "web", title: "Reorder it?", at: "2026-12-20T08:00:00Z", url: null, href: null, room: null, question: null, run: null }], openRequests: 2 } satisfies Waiting },
+    [`GET ${ORG}/activity/requests`]: { body: { received: ["plan", "sales"].map((docId) => ({ docId, memberId: "ben", title: docId, name: "Ben", state: "open", at: "2026-12-20T08:00:00Z" })) } satisfies DocRequests },
+    [`GET ${ORG}/goals`]: { body: { goals: [goal("a", true, "waiting"), goal("b", false, "waiting"), goal("c", true, "active")] } satisfies GoalList },
   });
   await app.waitUntil(() => app.accessibility("id:nav-activity")?.name === "Activity, 3 waiting");
   expect(app.accessibility("id:nav-goals")?.name).toBe("Goals, 1 waiting");
@@ -52,6 +54,50 @@ test("shows the pages that the team has beside every page of a wide window, and 
   }
   await app.press("id:ask");
   await app.waitFor("text:This is chat.");
+});
+
+/** The pages by their names in the sidebar. */
+const PAGES = [["Activity", "activity"], ["Goals", "goals"], ["Chat apps", "chat-apps"], ["Scheduled tasks", "tasks"], ["Integrations", "tools"], ["Docs", "docs"], ["Skills", "skills"]] as const;
+const EVERYTHING: Routes = {
+  [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }), [`GET ${ORG}/activity`]: { body: { waiting: [] } }, [`GET ${ORG}/goals`]: { body: { goals: [] } },
+};
+
+test("opens every page of the sidebar by its name", async () => {
+  const app = await start(EVERYTHING);
+  for (const [name, page] of PAGES) {
+    await app.press(`id:sidebar >> role:button[${name}]`);
+    await app.waitFor(`id:${page} >> role:header[${name}]`);
+  }
+});
+
+test("opens every page on a phone from the member's picture, and goes back home", async () => {
+  const app = await start(EVERYTHING, { platform: "ios" });
+  for (const [name, page] of PAGES) {
+    await app.press("role:button[Your account]");
+    await app.press(`text:${page === "tools" ? "Your tools" : name}`);
+    await app.waitFor("text:Sign out", { state: "gone" });
+    await app.waitFor(`id:${page}`);
+    await app.press(`role:button[${page === "tools" ? "Back" : "Home"}]`);
+    await app.waitFor(`id:${page}`, { state: "gone" });
+  }
+});
+
+test("leads a new member who looks at the tools first back to the choice of their first update", async () => {
+  const none = { active: 0, reconnecting: 0, expired: 0 }, one = { ...none, active: 1 };
+  const app = await start({
+    [`GET ${ORG}/jobs`]: { body: { mine: [], team: [] } satisfies JobList },
+    [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [], pending: [], handled: [] } satisfies ChatHistory },
+    [`GET ${ORG}/connectors`]: { body: { runtime: "ready", canManage: true, categories: [], services: [{ service: "gmail", displayName: "Gmail", iconUrl: null, description: "Mail", searchAliases: [], categoryIds: [], accounts: { ...one, personal: one, shared: none, team: none } }] } },
+  }, COMPUTER, {});
+  await app.waitFor("id:updates");
+  await app.press("role:button[Integrations]");
+  await app.waitFor("id:first-update-row >> text:1 tool connected so far");
+  await app.press("role:button[Show my first update]");
+  await app.press("role:button[Skip for now]");
+  await app.waitFor("id:updates", { state: "gone" });
+  await app.press("role:button[Integrations]");
+  await app.waitFor("id:tools");
+  expect(app.count("id:first-update-row")).toBe(0);
 });
 
 test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {

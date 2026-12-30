@@ -25,8 +25,9 @@ const task = (id: string, title: string, changes: Partial<ScheduledTask> = {}): 
   id, title, instruction: `Do ${title}`, status: "active", visibility: "personal", canManage: true, schedule: { ...EVERY_DAY, weekdays: [...EVERY_DAY.weekdays] }, timeZone: ZONE,
   channel: "slack", chatId: "D1", chatType: "p2p", mine: true, createdBy: ANN, nextRunAt: at(1), runs: [], ...changes,
 });
+const NONE = { active: 0, reconnecting: 0, expired: 0 };
 const service = (id: string, displayName: string, accounts = {}): ConnectorService =>
-  ({ service: id, displayName, iconUrl: null, description: displayName, searchAliases: [], accounts: { active: 0, reconnecting: 0, expired: 0, ...accounts } });
+  ({ service: id, displayName, iconUrl: null, description: displayName, searchAliases: [], categoryIds: [], accounts: { ...NONE, personal: NONE, shared: NONE, team: NONE, ...accounts } });
 const job = (id: string, title: string, own: ScheduledTask, room: string | null = null): Job => ({
   id, title, service: null, state: "idle", at: at(0), from: null, reply: null, news: null, problem: null,
   task: { id: own.id, status: own.status, visibility: own.visibility, canManage: own.canManage, schedule: own.schedule, channel: own.channel, room },
@@ -38,9 +39,9 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
   const server = {
     items, services, calls, refuses: null as string | null,
     network: {
-      [`GET ${SERVER}/api/me/context?user`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Northshore", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+      [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", goals: true, activity: true, organizations: [{ id: "org", name: "Northshore", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
       [`GET ${ORG}/jobs`]: { body: { mine: jobs, team: [] } satisfies JobList },
-      [`GET ${ORG}/channels/slack`]: { body: { configured: true, connected: slack, workspaceName: "Northshore", canManage: true, installUrl: null, openUrl: null } satisfies SlackStatus },
+      [`GET ${ORG}/channels/slack`]: { body: { configured: true, connected: slack, workspaceName: "Northshore", canManage: true, installUrl: null, openUrl: null, connectedAt: null } satisfies SlackStatus },
       [`GET ${ORG}/channels/slack/join`]: { body: { channels: [{ id: "C1", name: "sales", isMember: true, isExternal: false, people: 7 }], missingScope: false } satisfies SlackChannels },
       [`GET ${ORG}/channels/*`]: { status: 404 },
       [`GET ${ORG}/connectors`]: () => ({ body: { runtime: "ready", canManage: true, services: server.services } }),
@@ -77,11 +78,25 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
   return server;
 }
 
+const NAMES = { tasks: "Scheduled tasks", activity: "Activity", goals: "Goals" };
+/** Goes to a page: with the sidebar of a wide window, or behind the member's picture on a phone. */
+async function visit(app: App, page: keyof typeof NAMES) {
+  if (app.count("id:sidebar")) return app.press(`id:nav-${page}`);
+  await app.press("role:button[Your account]");
+  await app.press(`text:${NAMES[page]}`);
+  // The panel covers the page that it opened until it has slid away.
+  await app.waitFor("text:Sign out", { state: "gone" });
+}
 /** Opens one page as a member who reads English with American hours. */
-const show = (page: string, network: Network, device: object = COMPUTER) => open("./pages.harness.tsx", {
-  storage: { server: SERVER, token: "session.signature", page }, locale: "en-US", localeSettings: { languages: ["en"], hourCycle: "h12" }, clock: { time: NOW },
-  ...device, network: { [`GET ${ORG}/activity`]: { body: { waiting: [] } satisfies Waiting }, ...network } as never,
-});
+async function show(page: keyof typeof NAMES, network: Network, device: object = COMPUTER) {
+  const app = await open("./App.tsx", {
+    storage: { server: SERVER, token: "session.signature", "welcomed:org": "1" }, locale: "en-US", localeSettings: { languages: ["en"], hourCycle: "h12" }, clock: { time: NOW },
+    ...device, network: { [`GET ${ORG}/activity`]: { body: { waiting: [] } satisfies Waiting }, ...network } as never,
+  });
+  await app.waitFor("id:ask");
+  await visit(app, page);
+  return app;
+}
 const inside = (app: App, scope: string) => app.texts(scope).join(" ");
 /** What a row says, in one string as nsh gives it. */
 const line = (...texts: string[]) => texts.join("");
@@ -94,7 +109,7 @@ const DAYS = [
 ];
 
 test("lists the tasks that still run, with their state, time and place", async () => {
-  const app = await show("tasks", team(DAYS, { jobs: [job("j", "Ad spend", DAYS[2]!, "ads")] }).network);
+  const app = await show("tasks", team(DAYS, { jobs: [job("j", "Ad spend", DAYS[2]!, "ads"), job("s", "Store sales", DAYS[0]!)] }).network);
   await app.waitFor("id:task-list");
   expect(app.count("id:task")).toBe(3);
   expect(inside(app, "id:task >> nth=0")).toContain(line("Store sales", "Active", "Every day at 8:30 AM", "Slack, only you", "Next run tomorrow, 8:30 AM"));
@@ -103,8 +118,8 @@ test("lists the tasks that still run, with their state, time and place", async (
   // A paused task cannot run now.
   expect(app.count("role:button[Run now Store sales]")).toBe(1);
   expect(app.count("role:button[Run now Stock check]")).toBe(0);
-  await app.press("role:button[Store sales]");
-  expect(app.storage().opened).toBe("task sales");
+  await app.press("id:task-list >> role:button[Store sales]");
+  await app.waitUntil(() => app.accessibility("id:job-s")?.selected === true);
 });
 
 test("filters by state, by words, and shows the finished ones on their own", async () => {
@@ -285,14 +300,17 @@ test("fits a phone, where templates have their own page", async () => {
   expect(app.count("role:button[Run now Store sales]")).toBe(0);
   await app.press("role:button[More Store sales]");
   await app.waitFor("role:menuitem[Run now]");
+  // The app does not have its conversation, so the console shows the task.
   await app.press("role:menuitem[Open]");
-  await app.press("role:button[Browse templates]");
-  expect(app.storage().opened).toBe("updates");
+  await app.waitUntil(() => app.openedUrls().length > 0);
+  expect(app.openedUrls()).toEqual([`${SERVER}/reminders/sales?org=org`]);
   await app.press("role:button[New task]");
   await app.type("id:title", "Stock check");
   await app.type("id:instruction", "Count the shelves");
   await app.press("role:button[Create task]");
   await app.waitFor("text:Stock check");
+  await app.press("role:button[Browse templates]");
+  await app.waitFor("id:updates");
 });
 
 test("says when the tasks did not load, and tries again", async () => {
@@ -313,7 +331,7 @@ const run = (id: string, title: string, taskId: string, status: string, reason: 
 
 test("shows what waits for the member, and leads to where it is handled", async () => {
   const app = await show("activity", {
-    ...team([]).network,
+    ...team([], { jobs: [job("throw", "Reorders", task("reorders", "Reorders"))] }).network,
     [`GET ${ORG}/activity`]: { body: { waiting: [
       waits("a1", "approval", "The grey throw runs out in 3 days. Ask Mia to reorder it?", { href: "/chat?job=throw" }),
       waits("a2", "approval", "Post the weekly numbers?", { source: "slack", room: "sales", url: "https://slack.test/m" }),
@@ -325,12 +343,12 @@ test("shows what waits for the member, and leads to where it is handled", async 
   expect(app.texts("id:waiting")).toEqual([
     line("The grey throw runs out in 3 days. Ask Mia to reorder it?", "Web chat", "Open chat"), line("Post the weekly numbers?", "Slack #sales", "Open Slack"), line("Is 14 days too long?", "Find a new supplier", "Answer"),
   ]);
-  await app.press("text:Open chat");
-  expect(app.storage().opened).toBe("chat throw");
   await app.press("text:Open Slack");
   await app.press("text:Answer");
   expect(app.openedUrls()).toEqual(["https://slack.test/m", `${SERVER}/goals/g1?org=org`]);
   expect(app.count("text:Scheduled tasks that did not finish")).toBe(0);
+  await app.press("text:Open chat");
+  await app.waitUntil(() => app.accessibility("id:job-throw")?.selected === true);
 });
 
 test("says why a task did not finish, puts it away and takes it back, and has a sign-in renewed", async () => {
@@ -357,7 +375,8 @@ test("says why a task did not finish, puts it away and takes it back, and has a 
   await app.waitFor("text:Google Ads sign-in expired, today at 8:30 AM");
   await app.waitFor("text:Today at 8:30 AM. Waka was offline at that time.");
   await app.press("role:button[Reconnect Stock check]");
-  expect(app.storage().opened).toBe("apps");
+  await app.waitFor("id:chat-apps");
+  await visit(app, "activity");
   await app.press("role:button[Dismiss Store sales]");
   await app.waitFor("text:Dismissed: Store sales");
   await app.waitUntil(() => app.count("id:waiting") === 2);

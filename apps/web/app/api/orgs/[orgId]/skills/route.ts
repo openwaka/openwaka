@@ -1,3 +1,4 @@
+import type { SkillList } from "@waka/protocol/api";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { managedSkillNames, managedPackage, disabledManagedSkills } from "@/lib/api/managed-skills";
@@ -22,7 +23,7 @@ export async function GET(request: Request, { params }: Params) {
     return { name, description: pkg.description, files: Object.keys(pkg.files), enabled: !disabled.includes(name),
       shadowed: skills.some((skill) => skill.name === name && skill.enabled) };
   });
-  const response = json({ skills, managed, recent });
+  const response = json({ skills, managed, recent } satisfies SkillList & { recent: unknown });
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }

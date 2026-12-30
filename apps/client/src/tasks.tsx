@@ -9,9 +9,10 @@ import type { Locale } from "../../../packages/protocol/src/locale";
 import { MORNING, updateOf } from "../../../packages/protocol/src/morning-updates";
 import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-problem";
 import { dayStart, momentText } from "./clock";
+import { confirm } from "./confirm";
 import type { ConnectorsState } from "./connectors";
 import { dayName, refusalText, scheduleText, timeText, type Jobs } from "./jobs";
-import { Choices, Confirm, Form, IconAct, lasting, MoreMenu, Nothing, PartIcon, Segments, State, WaitingRows, type Choice, type Tone } from "./page-parts";
+import { Choices, Form, IconAct, lasting, MoreMenu, Nothing, PartIcon, Segments, State, WaitingRows, type Choice, type Tone } from "./page-parts";
 import { asSchedule, asWhen, EVERY_DAY, TimeInput, TouchTime, WhenPanel, WherePanel } from "./schedule";
 import { Logo } from "./services";
 import { api, get, language, myTeam, teamPath, whileOpen } from "./session";
@@ -144,7 +145,7 @@ function whereText(task: ScheduledTask, room: string | null) {
 }
 
 /** The dialogs of one task. */
-type Asking = { task: ScheduledTask; about: "when" | "where" | "who" | "pause" | "delete" };
+type Asking = { task: ScheduledTask; about: "when" | "where" | "who" };
 
 /**
  * The tasks that Waka does by itself at their times. `onTemplates` opens the page of morning updates, which a wide window shows
@@ -177,7 +178,13 @@ export function TasksPage(props: {
       && [task.title, task.instruction, task.createdBy?.name ?? "", whereText(task, room(task))].some((text) => text.toLowerCase().includes(words)));
   };
   /** A member may pause a team's task, but only its creator or an admin may turn it on again. So the app asks first. */
-  const flip = (task: ScheduledTask) => task.status === "active" && !task.canManage ? asking.set({ task, about: "pause" }) : void tasks.save(task, { status: task.status === "active" ? "paused" : "active" });
+  async function flip(task: ScheduledTask) {
+    if (task.status === "active" && !task.canManage && !await confirm({ title: t("job.pause_title", { title: task.title }), about: t("job.pause_body"), yes: t("job.pause"), mild: true })) return;
+    void tasks.save(task, { status: task.status === "active" ? "paused" : "active" });
+  }
+  async function remove(task: ScheduledTask) {
+    if (await confirm({ title: t("job.delete_title", { title: task.title }), about: t("tasks.delete_body"), yes: t("tasks.delete") })) void tasks.save(task);
+  }
   const clear = () => batch(() => { query.set(""); status.set("all"); });
   const templates = () => wide() ? dialog.set("updates") : props.onTemplates();
   const added = (id: string) => all().some((task) => task.mine && lives(task) && updateOf(task.instruction)?.id === id);
@@ -191,12 +198,12 @@ export function TasksPage(props: {
   const choices = (task: ScheduledTask): Choice[] => [
     { id: "open", label: t("tasks.open"), onPress: () => props.onOpenTask(task.id) },
     ...(canRun(task) ? [{ id: "run", label: t("tasks.run"), onPress: () => void tasks.run(task) }] : []),
-    ...(canSwitch(task) ? [{ id: "switch", label: t(task.status === "active" ? "job.pause" : "job.resume"), onPress: () => flip(task) }] : []),
+    ...(canSwitch(task) ? [{ id: "switch", label: t(task.status === "active" ? "job.pause" : "job.resume"), onPress: () => void flip(task) }] : []),
     // Days of the month and hours change in words, in the task's own conversation.
     ...(task.canManage && lives(task) ? [{ id: "when", label: t("tasks.when"), onPress: () => asWhen(task.schedule) ? asking.set({ task, about: "when" }) : props.onOpenTask(task.id) }] : []),
     ...(canMove(task) ? [{ id: "where", label: t("tasks.where"), onPress: () => asking.set({ task, about: "where" }) }] : []),
     ...(canShare(task) ? [{ id: "who", label: t("tasks.who"), onPress: () => asking.set({ task, about: "who" }) }] : []),
-    ...(task.canManage && lives(task) ? [{ id: "delete", label: t("tasks.delete"), danger: true, onPress: () => asking.set({ task, about: "delete" }) }] : []),
+    ...(task.canManage && lives(task) ? [{ id: "delete", label: t("tasks.delete"), danger: true, onPress: () => void remove(task) }] : []),
   ];
 
   /** Saves what a dialog asked. The dialog goes either way, and the row says what went wrong. */
@@ -308,14 +315,6 @@ export function TasksPage(props: {
         onClose={() => asking.set(null)} onPick={(channel) => void save({ platform: "slack", channelId: channel?.id })}
       />
       <WhoPanel open={asking()?.about === "who"} task={asked()?.task ?? null} busy={busy()} onClose={() => asking.set(null)} onSave={(body) => void save(body)} />
-      <Confirm
-        open={asking()?.about === "pause"} title={t("job.pause_title", { title: asked()?.task.title ?? "" })} text={t("job.pause_body")} action={t("job.pause")}
-        onConfirm={() => void tasks.save(asked()!.task, { status: "paused" })} onClose={() => asking.set(null)}
-      />
-      <Confirm
-        danger open={asking()?.about === "delete"} title={t("job.delete_title", { title: asked()?.task.title ?? "" })} text={t("tasks.delete_body")} action={t("tasks.delete")}
-        onConfirm={() => void tasks.save(asked()!.task)} onClose={() => asking.set(null)}
-      />
     </Page>
   );
 }

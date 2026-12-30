@@ -1,4 +1,4 @@
-import { batch, cleanup, effect, signal, Text, untracked, View, type JSX } from "nsh";
+import { batch, cleanup, computed, effect, signal, Text, untracked, View, type JSX } from "nsh";
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -91,7 +91,9 @@ export function createActivity() {
     });
   }
 
-  whileOpen(REFRESH_MS, () => void load());
+  // The app says so only once it has read who the member is, and not every team has the page.
+  const has = computed(() => Boolean(me()?.activity));
+  effect(() => { if (has()) whileOpen(REFRESH_MS, () => void load()); });
   cleanup(() => { closed = true; });
 
   /** How many things wait. */

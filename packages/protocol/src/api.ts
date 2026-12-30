@@ -252,8 +252,8 @@ export type Goal = {
   endedAt: string | null;
 };
 
-/** `GET /api/orgs/{orgId}/docs`: the docs the member can open. */
-export type DocList = { items: (Doc & { creatorName: string | null })[] };
+/** `GET /api/orgs/{orgId}/docs`: the docs the member can open, whose title has `query`. More of them follow from `nextOffset`. */
+export type DocList = { items: (Doc & { creatorName: string | null })[]; nextOffset: number | null; total: number };
 /** `GET /api/docs/{docId}` */
 export type Doc = { id: string; title: string; kind: "doc" | "site"; version: { createdAt: string } | null };
 /**
@@ -264,8 +264,16 @@ export type DocRequest = DocRequestNames & { state: DocRequestState };
 /** What came of that answer. */
 export type DocRequestReply = { state: DocRequestAnswer };
 
+/**
+ * `GET /api/orgs/{orgId}/skills`: the team's own skills, and those that come with Waka. `shadowed` says that Waka uses a team skill of
+ * the same name instead.
+ */
+export type SkillList = {
+  skills: { name: string; description: string; enabled: boolean }[];
+  managed: { name: string; description: string; enabled: boolean; shadowed: boolean }[];
+};
 /** `GET /api/orgs/{orgId}/members` */
-export type MemberList = { members: { id: string; role: string; user: { name: string } }[] };
+export type MemberList = { members: { id: string; userId: string; role: string; createdAt: string; user: { name: string; email: string; image: string | null } }[] };
 
 /** `GET /api/orgs/{orgId}/invite-link`, and `POST` for a new one: what follows `/join/`, null while there is no link. For admins. */
 export type InviteLink = { token: string | null };
@@ -275,6 +283,7 @@ export type SlackStatus = {
   configured: boolean;
   connected: boolean;
   workspaceName: string | null;
+  connectedAt: string | null;
   canManage: boolean;
   /** Where an admin connects the workspace, a path on this server. */
   installUrl: string | null;
@@ -308,14 +317,24 @@ export type WhatsappLinkStatus = {
 export type WhatsappLink = { link: string; qrImage: string; expiresAt: string };
 
 /** `GET /api/orgs/{orgId}/connectors`: the services Waka can work in. */
-export type ConnectorCatalog = { runtime: "ready" | "unconfigured"; canManage: boolean; services: ConnectorService[] };
+export type ConnectorCatalog = {
+  runtime: "ready" | "unconfigured";
+  canManage: boolean;
+  /** In the order to show them. */
+  categories: { id: string; displayName: string; count: number }[];
+  /** The most used first. */
+  services: ConnectorService[];
+};
+export type ConnectorCounts = { active: number; reconnecting: number; expired: number };
 export type ConnectorService = {
   service: string;
   displayName: string;
   iconUrl: string | null;
   description: string | null;
   searchAliases: string[];
-  accounts: { active: number; reconnecting: number; expired: number };
+  categoryIds: string[];
+  /** All of them, then the same by who can use the account. */
+  accounts: ConnectorCounts & Record<ConnectorAccount["accessScope"], ConnectorCounts>;
 };
 /** `GET /api/orgs/{orgId}/connectors/{service}/accounts`: how to connect a service, and the accounts the member can use. */
 export type ConnectorDetail = {
@@ -340,6 +359,9 @@ export type ConnectorAccount = {
   sharedBy: { name: string } | null;
   canManage: boolean;
   status: "active" | "reconnecting" | "expired";
+  /** Null once that person's account is gone. */
+  addedBy: { id: string; name: string } | null;
+  addedAt: string;
 };
 /** `POST /api/orgs/{orgId}/connectors/{service}/oauth`: the sign-in to open in the browser. */
 export type ConnectorSignIn = { authorizationUrl: string; connectionId: string };

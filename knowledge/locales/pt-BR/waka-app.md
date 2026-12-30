@@ -39,7 +39,7 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 - A Waka não guarda a sua gravação. Transformá-la em texto gasta uma pequena quantidade de [créditos](credits-and-billing.md).
 - Celulares Android não recebem notificações. O iPhone só recebe se a sua Waka estiver configurada para isso; caso contrário, o app não pergunta. O texto delas passa pela Apple e pode aparecer na tela bloqueada. A Waka continua escrevendo para você nos seus apps de mensagens.
 - O console web não tem uma lista de todas as suas tarefas. As que se repetem ficam na página **Automações**. Lá, a conversa de uma tarefa abre a partir de um e-mail de resultado, de um cartão em Atividade ou dos detalhes de uma execução.
-- Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web.
+- Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas e publicação de habilidades continuam no console web. Veja também [ferramentas e pessoas no app](waka-app-tools.md).
 
 ## Equívocos comuns
 

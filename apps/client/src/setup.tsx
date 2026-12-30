@@ -294,3 +294,15 @@ export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () =
     </Page>
   );
 }
+
+/** Over the tools, for a member who left the choice of their first update to connect some. It leads back to that choice. */
+export const FirstUpdateRow = (props: { tools: number; onPress: () => void }) => (
+  <View testID="first-update-row" class="min-h-16 flex-row items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+    <Mark size={28} round />
+    <View class="shrink flex-1">
+      <Text class="text-sm font-medium leading-5 text-foreground">{t("setup.running")}</Text>
+      <If when={props.tools}><Text class="text-[13px] leading-5 text-muted-foreground">{props.tools === 1 ? t("setup.tools_one") : t("setup.tools", { count: props.tools })}</Text></If>
+    </View>
+    <Button onPress={() => props.onPress()}>{t("setup.first_update")}</Button>
+  </View>
+);

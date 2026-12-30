@@ -1,8 +1,7 @@
 import { computed, Image, keyboardFrame, Scroll, View, windowSize, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Badge, Button, DropdownMenu, DropdownMenuItem,
-  DropdownMenuSeparator, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle, Tabs, TabsList, TabsTrigger, Tooltip,
+  Badge, Button, DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle, Tabs, TabsList, TabsTrigger, Tooltip,
 } from "nsh-ui";
 
 import calendarDays from "../assets/calendar-days.svg";
@@ -135,23 +134,5 @@ export function Form(props: {
         </View>
       </If>
     </>
-  );
-}
-
-/** Asks before something that the member cannot simply take back. */
-export function Confirm(props: { open: boolean; title: string; text: string; action: string; danger?: boolean; onConfirm: () => void; onClose: () => void }) {
-  return (
-    <AlertDialog open={props.open} onOpenChange={({ open }) => { if (!open) props.onClose(); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{props.title}</AlertDialogTitle>
-          <AlertDialogDescription>{props.text}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant={props.danger ? "destructive" : "default"} onPress={props.onConfirm}>{props.action}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }

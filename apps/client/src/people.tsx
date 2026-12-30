@@ -5,6 +5,8 @@ import { Haptics } from "nsh/mobile";
 
 import type { InviteLink, MemberList, SlackInvitations, SlackPeople, SlackPerson } from "../../../packages/protocol/src/api";
 import slackLogo from "../assets/slack.svg";
+import { MembersPage } from "./members";
+import { roomy } from "./places-ui";
 import { Logo } from "./services";
 import { api, get, isAdmin, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
@@ -43,7 +45,7 @@ export function createPeople(hasSlack: () => boolean) {
 
   const at = (state: SlackPerson["state"]) => slack()?.people.filter((person) => person.state === state) ?? [];
   /** Everyone on the team, the member included. */
-  const here = (): Person[] => members()?.map(({ id, user }) => ({ id, name: user.name, image: null })) ?? [];
+  const here = (): Person[] => members()?.map(({ id, user }) => ({ id, name: user.name, image: user.image })) ?? [];
 
   /** Has Waka write to people: an invitation, or once a reminder of it. Counts whom that reached. */
   async function write(ids: string[]) {
@@ -161,8 +163,13 @@ function MessagePanel(props: { open: boolean; text: string; onClose: () => void 
 /** What Waka does for parts of a team, each with the service it works in. */
 const WORK = [["ads", "googleads"], ["deals", "hubspot"], ["reviews", "github"], ["meetings", "googlecalendar"]] as const;
 
-/** Invites people of the Slack workspace. `begins` says that it follows the member's first report. Everyone is chosen at first, and the admin can leave people out. */
+/** Invites people. A computer has a dialog for it over the members, and a page only after the member's first report. */
 export function InvitePage(props: { back?: Back | null; people: People; begins?: boolean; onDone: () => void }) {
+  return <If when={roomy() && !props.begins} else={<SlackInvitePage {...props} />}><MembersPage inviting back={props.back} people={props.people} /></If>;
+}
+
+/** Invites people of the Slack workspace. `begins` says that it follows the member's first report. Everyone is chosen at first, and the admin can leave people out. */
+function SlackInvitePage(props: { back?: Back | null; people: People; begins?: boolean; onDone: () => void }) {
   const { people } = props;
   const fresh = () => people.at("new");
   const joined = () => people.at("joined");
@@ -304,8 +311,12 @@ function Group(props: { color: string; title: string; people: Person[]; first?: 
   );
 }
 
-/** Who is on the team, and who of its Slack workspace is not yet. */
+/** Who is on the team, and who is not yet: a table on a computer, and the team at a glance on a phone. */
 export function TeamPage(props: { back?: Back | null; people: People; onInvite: () => void }) {
+  return <If when={roomy()} else={<PhoneTeam {...props} />}><MembersPage back={props.back} people={props.people} /></If>;
+}
+
+function PhoneTeam(props: { back?: Back | null; people: People; onInvite: () => void }) {
   const { people } = props;
   const all = signal<{ title: string; people: Person[] } | null>(null);
   const invited = () => people.at("invited");

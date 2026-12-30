@@ -23,3 +23,5 @@ Após cinco entregas com uso de ferramentas e pelo menos sete dias sem reação,
 ## Equívocos comuns
 
 Após cinco falhas seguidas por destino inválido ou acesso revogado, a tarefa só pausa após dois avisos entregues e duas semanas sem ação. Falta de créditos e falhas temporárias não contam. Se quem criou a tarefa sair ou for removido da equipe, as tarefas pessoais são pausadas em silêncio. Elas só são excluídas ao apagar a conta. Os administradores recebem um único aviso sobre as tarefas da equipe pausadas e podem recriá-las se necessário.
+
+Se você pausar de novo uma tarefa que já foi pausada automaticamente, ela continuará pausada e o motivo original será removido. Retomar a tarefa também apaga o motivo. Alterar só o título mantém o motivo.

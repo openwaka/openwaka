@@ -19,6 +19,7 @@ import {
   ensureOccurrence,
   failPendingOccurrence,
   skipPendingOccurrence,
+  taskPauseBoard,
 } from "./reminder";
 import { scheduleFromColumns, slotsBetween } from "./reminder-schedule";
 import { telegramThreadId } from "./telegram-binding";
@@ -255,7 +256,7 @@ async function prepareReminderOccurrence(input: {
     });
     if (!stillMember) {
       const paused = await db.update(tables.reminder)
-        .set({ status: "paused", nextRunAt: null, scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1` })
+        .set({ status: "paused", board: taskPauseBoard("creator_left"), nextRunAt: null, scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1` })
         .where(and(eq(tables.reminder.id, reminder.id), eq(tables.reminder.status, "active")))
         .returning({ id: tables.reminder.id });
       await skipPendingOccurrence(occurrence.id);
@@ -497,7 +498,8 @@ export async function pauseDepartedCreatorReminders(organizationIds: string[], l
   if (!organizationIds.length) return [];
   const rows = await db.execute<DepartedCreatorPausedTask>(sql`
     UPDATE reminder r
-    SET status = 'paused', "nextRunAt" = NULL, "scheduleVersion" = r."scheduleVersion" + 1, "updatedAt" = now()
+    SET status = 'paused', board = ${JSON.stringify(taskPauseBoard("creator_left"))}::jsonb,
+        "nextRunAt" = NULL, "scheduleVersion" = r."scheduleVersion" + 1, "updatedAt" = now()
     WHERE r.status = 'active' AND r.id IN (
       SELECT r2.id FROM reminder r2
       WHERE r2.status = 'active'

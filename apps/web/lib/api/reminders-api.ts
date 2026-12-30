@@ -340,6 +340,7 @@ export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: Remin
     title: row.title,
     instruction: row.instruction,
     status: row.status,
+    pausedFor: row.status === "paused" && row.capMicros === null ? row.board?.taskPausedFor ?? null : null,
     schedule: schedule ? scheduleToInput(schedule) : null,
     timeZone: row.timeZone,
     channel: reminderChannel(row.chat?.platform),

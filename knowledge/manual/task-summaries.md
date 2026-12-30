@@ -30,3 +30,5 @@ After five delivered reports that used tools and at least seven days without rea
 ## Common misconceptions
 
 Five consecutive failures due to a broken destination or revoked access can pause a task after two delivered warnings and two weeks without action. Temporary outages and low credits do not count. If the creator leaves or is removed, personal tasks pause privately. Deleting the account removes them. Admins get one combined notice about paused team tasks and can recreate any still needed.
+
+If you pause a task that already paused automatically, it stays paused and the original reason clears. Resuming also clears the reason. Editing the title alone keeps it.

@@ -31,7 +31,7 @@ export function captureReminderCreated(row: Row, channel: string | undefined, so
 }
 
 export async function editTrackedReminder(
-  actor: Actor, source: Source, channel: string | undefined, ...[id, patch, now, guard]: Parameters<typeof editReminder>
+  actor: Actor, source: Source, channel: string | undefined, ...[id, patch, now, guard, automaticPause]: Parameters<typeof editReminder>
 ) {
   let before: Row | undefined;
   let approvals: [before: TaskConsent[], after: TaskConsent[]] = [[], []];
@@ -42,7 +42,7 @@ export async function editTrackedReminder(
     if (held.length && endsConsents(locked, patch, held.map(consent => consent.approvedByUserId), actor.userId)) await clearTaskConsents(id, tx);
     await guard?.(locked, tx);
     approvals = [held, await readTaskConsents(id, tx)];
-  });
+  }, automaticPause);
   if (!before || !after) return after;
   const changes = [];
   if (before.title !== after.title || before.instruction !== after.instruction) changes.push("content");

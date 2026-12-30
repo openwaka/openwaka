@@ -8,6 +8,8 @@ import {
   grantManualCredits,
   QUIET_TASK_PREFIX,
   scheduleFromColumns,
+  startGoal,
+  webConversationThreadId,
   tables,
   TASK_SUMMARY_CHARGE_CHANNEL,
   TASK_SUMMARY_FAIL_PREFIX,
@@ -279,6 +281,7 @@ test("a tick checks each eligible team once in parallel and bills and pauses onl
     assert.equal(usage.recentActivity.filter(row => row.kind === "summary").length, enabled ? 1 : 0);
     const left = await db.query.reminder.findFirst({ where: { id: item.departed.id } });
     assert.equal(left?.status, enabled ? "paused" : "active");
+    assert.equal(left?.board?.taskPausedFor, enabled ? "creator_left" : undefined);
     assert.equal(Boolean(await readFailureNoticeState(item.task.id, now)), enabled);
     const claimed = await db.query.chatStateCache.findFirst({ where: { keyPrefix: TASK_SUMMARY_STATE_PREFIX, cacheKey: organizationId + ":" + userId } });
     assert.equal(Boolean(claimed), enabled);
@@ -589,7 +592,8 @@ test("deterministic failure auto-pause requires 5 consecutive deterministic fail
   // Day 22 (14 days after Notice #1 + 2 delivered notices) → auto-paused!
   const pauseRes = await runScheduledTaskSummaries({ now: new Date("2026-09-22T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });
   assert.equal(pauseRes.autoPausedFailing, 1);
-  assert.equal((await db.query.reminder.findFirst({ where: { id: broken.id } }))!.status, "paused");
+  const paused = await db.query.reminder.findFirst({ where: { id: broken.id } });
+  assert.deepEqual([paused!.status, paused!.board?.taskPausedFor], ["paused", "delivery_failed"]);
   assert.equal((await db.query.reminder.findFirst({ where: { id: outOfCredits.id } }))!.status, "active");
   assert.match(posts.at(-1)!.text, /was paused automatically after repeated failures/);
 });
@@ -618,6 +622,11 @@ test("creator leaving pauses personal tasks silently and pauses team tasks with 
     title: "Weekly sales board", instruction: "Share sales numbers", timeZone: "UTC", schedule: DAILY_9AM, now: created,
   });
 
+  const goal = await startGoal({
+    app: "web", organizationId: orgId, userId: leaverId, memberId: leaverMemberId,
+    threadId: webConversationThreadId(leaverMemberId, "goal-" + randomUUID()),
+  }, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+
   // Member leaves the team.
   await db.delete(tables.member).where(eq(tables.member.id, leaverMemberId));
 
@@ -635,11 +644,14 @@ test("creator leaving pauses personal tasks silently and pauses team tasks with 
   await dispatchDueReminders(async () => { throw new Error("should not dispatch"); }, now, {
     reminderIds: [personalTask.id, teamTask.id], summaryTeams, departedIds,
   });
-  assert.equal((await db.query.reminder.findFirst({ where: { id: personalTask.id } }))!.status, "paused");
+  const due = await db.query.reminder.findFirst({ where: { id: personalTask.id } });
+  assert.deepEqual([due!.status, due!.board?.taskPausedFor], ["paused", "creator_left"]);
   assert.equal((await db.query.reminder.findFirst({ where: { id: teamTask.id } }))!.status, "paused");
   assert.equal(posts.length, 0);
   const combined = await runScheduledTaskSummaries({ now, summaryTeams, departedIds });
   assert.equal(combined.departedPaused, 51);
+  const untouched = await db.query.reminder.findFirst({ where: { id: goal.id } });
+  assert.deepEqual([untouched?.status, untouched?.board], ["active", goal.board]);
   assert.equal(posts.length, 1);
   assert.match(posts[0]!.text, /52 team automations/);
   assert.match(posts[0]!.text, /Weekly sales board/);

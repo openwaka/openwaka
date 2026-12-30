@@ -15,6 +15,11 @@ import {
 
 export type ReminderRow = typeof tables.reminder.$inferSelect;
 
+// Keep the shared board shape without giving a scheduled task a goal or any approved steps.
+export function taskPauseBoard(taskPausedFor: "creator_left" | "delivery_failed") {
+  return { taskPausedFor, plan: [], log: [] };
+}
+
 /** The time zone new tasks snapshot for this member (see resolveTimeZone). */
 export async function memberTimeZone(organizationId: string, userId: string): Promise<string> {
   const [user, team] = await Promise.all([
@@ -124,6 +129,8 @@ export async function editReminder(
   now = new Date(),
   /** Runs on the locked row before the write, so its checks see the state the edit applies to. Throw to reject. */
   guard?: (existing: ReminderRow, tx: Database) => void | Promise<void>,
+  /** Set by the summary worker only. Never read from the caller's patch. */
+  automaticPause?: "delivery_failed",
 ) {
   return transaction(async (tx) => {
     const existing = await lockReminder(tx, reminderId);
@@ -156,6 +163,10 @@ export async function editReminder(
         ...(patch.aisaBudgetMicros !== undefined ? { aisaBudgetMicros: patch.aisaBudgetMicros } : {}),
         ...(columns ?? {}),
         status,
+        ...(existing.capMicros === null && existing.executionMode === "turn" &&
+          (patch.status !== undefined || status !== existing.status) && {
+            board: status === "paused" && automaticPause ? taskPauseBoard(automaticPause) : null,
+          }),
         ...(scheduleTouched ? { scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1`, nextRunAt } : {}),
       }).where(eq(tables.reminder.id, reminderId)).returning().then(([row]) => requireRow(row));
   });

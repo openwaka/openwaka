@@ -746,6 +746,7 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
                     locked.createdByUserId !== userId || locked.capMicros !== null) throw new Error("automation_changed");
                 await assertLockedReminderUpdateAllowed(tx, actor, locked, { status: "paused" });
               },
+              "delivery_failed",
             );
             if (paused) {
               await clearFailureNoticeState(reminder.id).catch(() => {});

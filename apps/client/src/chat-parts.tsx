@@ -1,4 +1,4 @@
-import { Clipboard, cleanup, createAnimatedValue, effect, Image, platform, signal, Text, View, type ImageAsset, type JSX } from "nsh";
+import { Clipboard, cleanup, createAnimatedValue, effect, Image, platform, signal, Text, View, windowSize, type ImageAsset, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import { Button, Shimmer, Skeleton, toast, Tooltip } from "nsh-ui";
@@ -19,6 +19,8 @@ const GLYPHS: Record<"arrowDown" | "arrowUpRight", ImageAsset> = { arrowDown, ar
 export const Glyph = (props: { name: keyof typeof GLYPHS; size: number; class: string }) =>
   <Image src={GLYPHS[props.name]} class={props.class} style={{ width: props.size, height: props.size }} />;
 
+/** How wide the sidebar is. A narrow window keeps more of its width for the page. */
+export const sidebarWidth = () => windowSize().width < 960 ? 216 : 248;
 /** How wide the column of Waka's mark is, so that everything it says shares one line at the left. */
 export const GUTTER = 42;
 /** Waka's mark beside a message. */

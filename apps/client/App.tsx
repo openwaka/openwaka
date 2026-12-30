@@ -2,7 +2,7 @@ import { cleanup, colorScheme, computed, effect, keymap, mount, Notifications, p
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { setTranslator, Toaster } from "nsh-ui";
+import { setTranslator, ThemeScope, Toaster } from "nsh-ui";
 
 import "./assets/fonts/Inter-Bold.woff2";
 import "./assets/fonts/Inter-Medium.woff2";
@@ -15,6 +15,7 @@ import { AccountPage, AccountPanel } from "./src/account";
 import { ActivityPage, createActivity } from "./src/activity";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
 import { createChat, type Kept } from "./src/chat";
+import { sidebarWidth } from "./src/chat-parts";
 import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, stays, UpdateBar } from "./src/computer";
 import { ConfirmDialog, report } from "./src/confirm";
 import { createConnectors, ServicePanel } from "./src/connectors";
@@ -31,7 +32,7 @@ import { OfferSheet } from "./src/page-parts";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
-import { createRoom, SIDEBAR } from "./src/room";
+import { createRoom } from "./src/room";
 import { SearchPanel } from "./src/search";
 import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token, whileOpen } from "./src/session";
 import { createSetup, FirstUpdateRow, SetupPage } from "./src/setup";
@@ -101,13 +102,16 @@ function Shell() {
   const settings = (name: SettingsPlace = platform.desktop ? "computer" : "account") => go({ name });
   const search = () => sheet.set("search");
   const closeWindow = () => stays() ? hideWindow() : Window.get("main")?.close();
+  /** The member's main chat, and the conversations under it in the order of the sidebar, by the digit that opens each. */
+  const goTo = (digit: number) => { const job = jobs.all()[digit - 2]; if (digit === 1) go(ASK); else if (job) go({ name: "job", job }); };
+  /** One string, so that the menu is not made again each time the list is read. */
+  const numbered = computed(() => JSON.stringify([t("nav.chat"), ...jobs.all().slice(0, 8).map(({ title }) => title.length > 48 ? `${title.slice(0, 47)}…` : title)]));
   if (platform.desktop) {
     keymap.bind("mod+n", newChat);
     keymap.bind("mod+k", search);
     keymap.bind("mod+,", () => settings());
-    keymap.bind("mod+1", () => go(ASK));
-    // The conversations under it, in the order of the sidebar.
-    for (let at = 2; at <= 9; at++) keymap.bind(`mod+${at}`, () => { const job = jobs.all()[at - 2]; if (job) go({ name: "job", job }); });
+    // On a Mac the Window menu has them.
+    if (platform.os !== "macos") for (let at = 1; at <= 9; at++) keymap.bind(`mod+${at}`, () => goTo(at));
   }
   if (platform.os === "macos") {
     effect(() => Menu.setApplicationMenu([
@@ -120,7 +124,10 @@ function Shell() {
         { type: "separator" }, { label: t("common.close"), shortcut: "mod+w", onSelect: closeWindow },
       ] },
       { label: t("menu.edit"), submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
-      { label: t("menu.window"), submenu: [{ role: "minimize" }, { role: "zoom" }, { role: "toggleFullScreen" }] },
+      { label: t("menu.window"), submenu: [
+        { role: "minimize" }, { role: "zoom" }, { role: "toggleFullScreen" }, { type: "separator" },
+        ...(JSON.parse(numbered()) as string[]).map((label, at) => ({ label, shortcut: `mod+${at + 1}`, onSelect: () => { showWindow(); goTo(at + 1); } })),
+      ] },
     ]));
     cleanup(() => Menu.setApplicationMenu(null));
   }
@@ -316,7 +323,7 @@ function Shell() {
             }
           >
             <View class="flex-1 flex-row bg-background">
-              <View class="border-r border-border" style={{ width: SIDEBAR }}>
+              <View class="border-r border-border" style={{ width: sidebarWidth() }}>
                 <Sidebar
                   room={room} jobs={jobs} setup={setup} counts={counts()} at={marked()} settings={inSettings(beside())}
                   onOpen={(name) => name === "chat" && beside() === ASK ? room.follow() : go(name === "chat" ? ASK : { name })}
@@ -367,6 +374,17 @@ const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", upd
 const sideOf = (route: Route) => route.name === "job" ? route.job.id : PARENT[route.name] ?? route.name;
 const inSettings = (route: Route) => route.name === "invite" ? !route.begins : ["team", "account", "computer"].includes(route.name);
 
+/** How far the notes of a computer are from the foot of its window: over the member's name and the settings, where they cover the setup's card. */
+const NOTES = 54;
+/** What the app says in passing. On a computer it stands at the foot of the sidebar, where it covers nothing that the member reads or writes. */
+const Notes = () => (
+  <If when={platform.desktop} else={<Toaster offset={wide() ? { bottom: 104 } : {}} />}>
+    <ThemeScope tokens={{ "toast-placement": 3, "toast-fit": 0, "toast-width": `${sidebarWidth() - 24}px`, "toast-max-width": `${sidebarWidth() - 24}px`, "toast-padding-x": "12px" }}>
+      <Toaster offset={{ left: 12, bottom: NOTES }} timer={false} toastClass="min-h-16" titleClass="line-clamp-3" actionClass="bg-transparent px-1.5 text-link hover:bg-row-hover hover:text-link active:bg-muted active:text-link" />
+    </ThemeScope>
+  </If>
+);
+
 function App() {
   void restoreSession();
   startOnComputer();
@@ -391,8 +409,7 @@ function App() {
       <If when={inside()}><Each of={[moves()]}>{() => <Shell />}</Each></If>
       <ConfirmDialog />
       <OfferSheet />
-      {/* Over the place to write, which a note with an Undo would cover for some seconds. */}
-      <Toaster offset={wide() ? { bottom: 104 } : {}} />
+      <Notes />
       {/* The window has no title bar. What is above the first line of every page moves it. */}
       <If when={titleBar().height && !updateReady() && !barred()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
     </View>
@@ -400,7 +417,7 @@ function App() {
 }
 
 mount(() => (
-  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: TOP, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 17 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
+  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 680, height: 520 }} restoreBounds titleBar={{ style: "hidden", height: TOP, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 17 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
     {App}
   </Window>
 ));

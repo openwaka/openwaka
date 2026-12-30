@@ -19,7 +19,7 @@ import type { Chat, ChatMessage, OpenPrompt, Unsent } from "./chat";
 import { Decision, Question, questionOf, Settled, Waits } from "./chat-cards";
 import { Composer } from "./chat-composer";
 import { Ideas } from "./chat-ideas";
-import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, rowsOf, ToLatest, Working, type ChatRow } from "./chat-parts";
+import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, rowsOf, sidebarWidth, ToLatest, Working, type ChatRow } from "./chat-parts";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { NextStepController } from "./next-step";
 import { Choices, type Choice } from "./page-parts";
@@ -280,13 +280,11 @@ const headSpace = () => dense() ? 28 : barSpace() + (android() ? 14 : 0);
 /** How far above the composer messages begin to fade. The last one ends above that. */
 const FADE = 20;
 
-/** How wide the sidebar of a desktop window is. */
-export const SIDEBAR = 248;
 
 /** How wide a conversation gets: messages, cards and composer share one column, whose lines are still easy to read. */
 const COLUMN = 720;
 /** How far that column keeps from the sides, and at least `least`. */
-const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? SIDEBAR : 0) - COLUMN) / 2);
+const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? sidebarWidth() : 0) - COLUMN) / 2);
 /** Room for Waka's mark beside its words. A phone has its mark in the bar. */
 const gutter = () => wide() ? GUTTER : 0;
 
@@ -347,27 +345,26 @@ export function Bar(props: BarProps & { opens?: { label: string; onPress: () => 
 }
 
 /**
- * The same at the top of a computer's window, on one line with the window's own buttons, which it keeps clear of. Its name opens
+ * The same at the top of a computer's window, on one line with the buttons of Windows, which it keeps clear of. Its name opens
  * what can be done with the conversation. News stands over the composer there. `onNew` begins another conversation.
  */
 export function TopBar(props: Omit<BarProps, "tile" | "room"> & { choices?: Choice[]; onNew?: () => void }) {
   barred.update((bars) => bars + 1);
   cleanup(() => barred.update((bars) => bars - 1));
-  const left = () => wide() ? 12 : (updateReady() ? 0 : titleBar().left) + 8;
   const right = () => (updateReady() ? 0 : titleBar().right) + 12;
   const name = () => <Text role="header" class="shrink truncate text-sm font-medium leading-5 text-foreground">{props.title}</Text>;
   return (
-    <View testID="top-bar" desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0 z-10 flex-row items-center gap-1 border-b border-border bg-background" style={{ height: TOP, paddingLeft: left(), paddingRight: right() }}>
-      <If when={props.onBack}>{(back) => <IconButton icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
+    <View testID="top-bar" desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0 z-10 flex-row items-center gap-1 border-b border-border bg-background" style={{ height: TOP, paddingLeft: 12, paddingRight: right() }}>
+      <If when={props.onBack}>{(back) => <IconButton below icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
       <View class="shrink flex-1 flex-row items-center gap-2" style={{ pointerEvents: "box-none" }}>
         <If when={props.choices?.length} else={<View class="shrink px-2">{name()}</View>}>
           <DropdownMenu
             contentClass="min-w-52"
             trigger={
-              <View testID="bar" role="button" accessibilityLabel={`${props.title}, ${t("job.options")}`} class="h-8 shrink flex-row items-center gap-1 rounded-md px-2 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link aria-expanded:bg-muted">
+              <LibraryButton variant="ghost" testID="bar" accessibilityLabel={`${props.title}, ${t("job.options")}`} class="h-8 shrink gap-1 rounded-md px-2 hover:bg-row-hover active:bg-muted aria-expanded:bg-muted">
                 {name()}
                 <Icon name="chevronDown" size={14} class="tint-muted-foreground" />
-              </View>
+              </LibraryButton>
             }
           >
             <Choices of={props.choices ?? []} />
@@ -376,7 +373,7 @@ export function TopBar(props: Omit<BarProps, "tile" | "room"> & { choices?: Choi
         <If when={props.about}><Text class="shrink truncate text-xs leading-4 text-muted-foreground">{props.about}</Text></If>
       </View>
       {props.children}
-      <If when={props.onNew}>{(begin) => <IconButton testID="bar-new" icon="squarePen" label={t("chat.new")} keys="mod+n" onPress={() => begin()()} />}</If>
+      <If when={props.onNew}>{(begin) => <IconButton below testID="bar-new" icon="squarePen" label={t("chat.new")} keys="mod+n" onPress={() => begin()()} />}</If>
     </View>
   );
 }
@@ -698,7 +695,7 @@ export function Stream(props: {
           estimatedItemSize={24}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
-          class={rows().length || asked() || chat.place !== "chat" ? "flex-1" : "h-0"}
+          class={rows().length || asked() || !chat.begins ? "flex-1" : "h-0"}
           contentStyle={{ paddingTop: headSpace(), paddingBottom: FADE, paddingHorizontal: side(20) }}
           // What waits stands at the end. Unlike a row, the footer is never reused, so what was unticked stays so when it scrolls away.
           // Next-step schedule status stays visible outside `!chat.sending()` and `asked()` so "setting" and "waiting_confirmation" are never hidden.

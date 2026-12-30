@@ -915,24 +915,6 @@ test("sends the first message of a job once when the window becomes narrow and w
   }
 });
 
-test("starts a job with Enter from the panel of a narrow window on a computer", async () => {
-  const titles: unknown[] = [];
-  const app = await open("./App.tsx", {
-    platform: "macos", width: 700, height: 800, storage: { token: TOKEN, "welcomed:org": "1" },
-    network: {
-      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [], team: [] } satisfies JobList }, [`GET ${SERVER}/eve/v1/web*`]: hello(),
-      [`GET ${SERVER}/api/orgs/org/automation-templates`]: { body: { items: [] } },
-      [`POST ${SERVER}/eve/v1/web`]: ({ body }: { body?: string | null }) => { titles.push((JSON.parse(body!) as { messages: { parts: { text: string }[] }[] }).messages[0]!.parts[0]!.text); return { error: "connection lost" }; },
-    },
-  });
-  await app.press("role:button[New job]");
-  await app.type("id:new-job", "Compare prices and shipping");
-  await app.keyboard.press("enter");
-  await app.waitFor("id:job");
-  await app.waitUntil(() => titles.length > 0);
-  expect(titles).toEqual(["Compare prices and shipping"]);
-});
-
 test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
   const buttons = { height: 48, left: 0, right: 138 };
   const app = await open("./App.tsx", {

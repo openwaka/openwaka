@@ -47,8 +47,8 @@ const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: e
 export type IconName = keyof typeof ICONS;
 export type Mood = keyof typeof EYES;
 
-/** The desktop layout: the sidebar beside a page. */
-export const wide = () => windowSize().width >= 960;
+/** The sidebar beside a page. A computer always has it, however narrow its window, and a tablet once there is room for both. */
+export const wide = () => platform.desktop || windowSize().width >= 960;
 
 /**
  * A computer, whose parts are small and close together. A phone has room for a finger. Both follow the interaction design, and
@@ -226,8 +226,8 @@ export const Idea = (props: { text: string; onPress: () => void }) => (
   </Press>
 );
 
-/** A button with only an icon. `label` is its name, which a computer also shows beside the pointer, with the `keys` that do the same. */
-export function IconButton(props: { testID?: string; icon: IconName; label: string; keys?: string; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
+/** A button with only an icon. `label` is its name, which a computer also shows beside the pointer, with the `keys` that do the same. `below` is for one at the top of the window, over which there is no room for that. */
+export function IconButton(props: { testID?: string; icon: IconName; label: string; keys?: string; below?: boolean; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
   return (
     <Button
       testID={props.testID}
@@ -235,7 +235,7 @@ export function IconButton(props: { testID?: string; icon: IconName; label: stri
       iconOnly
       size="sm"
       accessibilityLabel={props.label}
-      tooltip={platform.desktop ? <Tooltip>{props.label}<If when={props.keys}>{(keys) => <Kbd>{keymap.label(keys())}</Kbd>}</If></Tooltip> : undefined}
+      tooltip={platform.desktop ? <Tooltip placement={props.below ? "bottom" : "top"}>{props.label}<If when={props.keys}>{(keys) => <Kbd>{keymap.label(keys())}</Kbd>}</If></Tooltip> : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
       class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}

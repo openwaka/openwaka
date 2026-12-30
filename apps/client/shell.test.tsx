@@ -253,6 +253,48 @@ test("says beside the pointer what the mark of a conversation means", async () =
   await app.waitFor("text:Paused", { state: "gone" });
 });
 
+test("lists the first conversations in the Window menu, with the digits that open them", async () => {
+  const many = Array.from({ length: 12 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } });
+  await app.waitFor("id:job-j7");
+  // On a Mac the digits belong to the items of the menu alone, so each of these is there.
+  for (const [digit, id] of [[9, "job-j7"], [2, "job-j0"], [1, "ask"]]) {
+    await app.keyboard.press(`mod+${digit}`);
+    await app.waitUntil(() => selected(app, `id:${id}`));
+  }
+});
+
+test("says what it did in the sidebar, over neither the page nor the member's row", async () => {
+  for (const [width, sidebar] of [[1280, 248], [960, 248], [680, 216]]) {
+    const stock = job("stock", "Stock check", { conversation: true });
+    const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: [stock], team: [] } satisfies JobList }, [`PATCH ${ORG}/jobs/stock`]: { body: { ...stock, archivedAt: "2026-12-21T08:00:00Z" } } }, { ...COMPUTER, width });
+    await app.rightClick("id:job-stock");
+    await app.press("role:menuitem[Archive]");
+    await app.waitFor("role:alert >> text:Archived “Stock check”");
+    await app.wait(500);
+    const note = app.layout("role:alert")!;
+    expect(app.layout("id:sidebar")!.width).toBe(sidebar! - 1);
+    expect([note.x >= 0, note.x + note.width < sidebar!, note.y + note.height <= top(app, "role:button[Your account]")]).toEqual([true, true, true]);
+  }
+});
+
+test("keeps the sidebar in the narrowest window of a computer", async () => {
+  const app = await start({ [`GET ${ORG}/automation-templates`]: { body: { items: [] } } }, { platform: "macos", width: 680, height: 520 });
+  await app.press("id:job-stock");
+  await app.waitFor("text:This is stock.");
+  await app.press("id:nav-docs");
+  await app.waitUntil(() => selected(app, "id:nav-docs"));
+  // The ideas of a new chat stand under each other, where two in a row would show the start of their names.
+  await app.keyboard.press("mod+n");
+  const [one, other] = ["What can you do?", "Compare 2 competitors"].map((name) => `id:ideas >> text:${name}`);
+  await app.waitFor(other!);
+  expect(app.layout(one!)!.x).toBe(app.layout(other!)!.x);
+  // A system may still make the window narrower than the app allows.
+  await app.setViewport(500, 520);
+  await app.wait(200);
+  expect(app.count("id:sidebar")).toBe(1);
+});
+
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
   const app = await start({ [`GET ${ORG}/jobs?q=*`]: { body: { items: [] } satisfies JobSearch } });
   const search = async (words: string) => {

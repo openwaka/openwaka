@@ -43,7 +43,7 @@ async function setup(t: TestContext, { summaries = true, schedule = EVERY_DAY, t
     const body = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
     if (url.pathname.endsWith("/conversations.open")) return Response.json({ ok: true, channel: { id: "DCREATOR" } });
     if (url.pathname.endsWith("/chat.postMessage")) {
-      if (slack.refuse) return Response.json({ ok: false, error: "channel_not_found" });
+      if (slack.refuse) throw new DOMException("Request timed out", "TimeoutError");
       posts.push({ ...body, blocks: typeof body.blocks === "string" ? JSON.parse(body.blocks) : body.blocks });
       return Response.json({ ok: true, channel: "DCREATOR", ts: "1.1" });
     }

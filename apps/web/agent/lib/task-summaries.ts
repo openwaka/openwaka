@@ -17,7 +17,7 @@ import { formatClock, wallClock } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
-import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { isPlaceholderEmail, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { formatCredits } from "../../lib/credits";
 import { emailLocale, shortDay, type Locale } from "../../lib/locale";
 import { bestEffortNotice, sendNotice } from "../../lib/notification-emails";
@@ -97,6 +97,7 @@ type Copy = {
   unreadNote: (by: string) => string;
   failingWarn: string;
   recommendation: (text: string) => string;
+  more: (count: number) => string;
   otherNormal: (count: number) => string;
   btnWeekly: (slot: string) => string;
   btnPause: string;
@@ -124,6 +125,7 @@ const copy: Record<Locale, Copy> = {
     unreadNote: (by) => `No recent signs anyone reads this. If I don’t hear back by ${by}, I’ll run it once a week.`,
     failingWarn: "Repeated target or permission failures. After two unanswered summaries over two weeks, it will pause automatically.",
     recommendation: (text) => `Suggestion: ${text}`,
+    more: (count) => `${count} more ${count === 1 ? "needs" : "need"} attention. See all automations.`,
     otherNormal: (count) => `${count} other recurring automation${count === 1 ? "" : "s"} did not need a suggestion.`,
     btnWeekly: (slot) => `Switch to ${slot}`,
     btnPause: "Pause",
@@ -149,6 +151,7 @@ const copy: Record<Locale, Copy> = {
     unreadNote: (by) => `近期未检测到有人查看或互动。如果到 ${by} 未收到答复，我会临时降为每周运行一次。`,
     failingWarn: "任务目标或权限持续失效；经两次送达小结且满两周未处理后将自动暂停。",
     recommendation: (text) => `建议：${text}`,
+    more: (count) => `另有 ${count} 个任务需要处理，请到控制台查看。`,
     otherNormal: (count) => `其余 ${count} 个重复任务本周没有建议。`,
     btnWeekly: (slot) => `改为${slot}`,
     btnPause: "暂停",
@@ -174,6 +177,7 @@ const copy: Record<Locale, Copy> = {
     unreadNote: (by) => `Sem sinais recentes de leitura. Se eu não tiver resposta até ${by}, vou executá-la uma vez por semana.`,
     failingWarn: "Falhas repetidas de destino ou permissão. Após dois resumos sem resposta em duas semanas, ela será pausada automaticamente.",
     recommendation: (text) => `Sugestão: ${text}`,
+    more: (count) => `Há mais ${count} para revisar. Veja todas as automações.`,
     otherNormal: (count) => `${count} outra${count === 1 ? "" : "s"} automaç${count === 1 ? "ão recorrente ficou" : "ões recorrentes ficaram"} sem sugestões.`,
     btnWeekly: (slot) => `Mudar para ${slot}`,
     btnPause: "Pausar",
@@ -199,6 +203,7 @@ const copy: Record<Locale, Copy> = {
     unreadNote: (by) => `Keine Hinweise darauf, dass jemand die Ergebnisse liest. Wenn ich bis zum ${by} nichts höre, führe ich sie einmal pro Woche aus.`,
     failingWarn: "Wiederholte Ziel- oder Berechtigungsfehler. Nach zwei unbeantworteten Zusammenfassungen innerhalb von zwei Wochen wird sie automatisch pausiert.",
     recommendation: (text) => `Empfehlung: ${text}`,
+    more: (count) => `Weitere ${count} erfordern Ihre Aufmerksamkeit. Öffnen Sie die Übersicht der Automatisierungen.`,
     otherNormal: (count) => `${count} weitere wiederkehrende Automatisierung${count === 1 ? "" : "en"} ohne Empfehlung.`,
     btnWeekly: (slot) => `Auf ${slot} umstellen`,
     btnPause: "Pausieren",
@@ -359,6 +364,11 @@ function buildSlackDigest(input: {
   }
 
   const footerParts: string[] = [];
+  if (input.flagged.length > shown.length) {
+    const more = labels.more(input.flagged.length - shown.length);
+    footerParts.push(escapeSlackTextChunk(more));
+    plainLines.push(more);
+  }
   if (normalCount > 0) footerParts.push(escapeSlackTextChunk(labels.otherNormal(normalCount)));
   if (input.linked) {
     const allUrl = consoleUrl("/reminders", input.organizationId);
@@ -419,6 +429,11 @@ function buildMarkdownDigest(input: {
     paragraphs.push([`${title} — ${stats}`, ...notes, labels.recommendation(rec)].join(" "));
   }
 
+  if (input.flagged.length > shown.length) {
+    const more = labels.more(input.flagged.length - shown.length);
+    mdLines.push("", more);
+    paragraphs.push(more);
+  }
   if (normalCount > 0) {
     mdLines.push("", labels.otherNormal(normalCount));
     paragraphs.push(labels.otherNormal(normalCount));
@@ -430,11 +445,39 @@ function buildMarkdownDigest(input: {
   return { subject: header, markdown: mdLines.join("\n"), paragraphs };
 }
 
+// Fall back only for a missing destination or an explicit refusal. A timeout
+// or transport error can mean the first message already reached the creator.
+const PRIVATE_DELIVERY_REFUSALS = new Set([
+  "slack_not_configured", "slack_member_unavailable", "slack_dm_unavailable", "slack_send_failed",
+  "teams_recipient_unavailable", "telegram_not_linked", "imessage_not_linked", "imessage_not_configured",
+]);
+const ADAPTER_REFUSALS = new Set(["AuthenticationError", "ResourceNotFoundError", "PermissionError", "ValidationError", "AdapterRateLimitError"]);
+
+async function deliverToCreator(
+  channel: DeliveryChannel,
+  user: { email: string; emailVerified: boolean },
+  sendDirect: (channel: Exclude<DeliveryChannel, "web">) => Promise<unknown>,
+  sendWeb: () => Promise<void>,
+): Promise<DeliveryChannel> {
+  if (channel !== "web") {
+    try {
+      await sendDirect(channel);
+      return channel;
+    } catch (error) {
+      if (!(error instanceof Error) || !(PRIVATE_DELIVERY_REFUSALS.has(error.message) || ADAPTER_REFUSALS.has(error.name))) throw error;
+      // A channel-only identity cannot open the web inbox.
+      if (isPlaceholderEmail(user.email)) throw error;
+    }
+  }
+  await sendWeb();
+  return "web";
+}
+
 async function deliverAutoPausedNotice(input: {
   reminder: ReminderRow;
   chat: ChatRow | null;
   member: { id: string; userId: string };
-  user: { email: string; locale: string | null };
+  user: { email: string; emailVerified: boolean; locale: string | null };
   reason: string;
   now: Date;
 }) {
@@ -445,26 +488,21 @@ async function deliverAutoPausedNotice(input: {
   const url = consoleUrl(path, input.reminder.organizationId);
   const to = { organizationId: input.reminder.organizationId, memberId: input.member.id, userId: input.member.userId };
 
-  if (input.chat?.platform === "slack") {
+  const platform = input.chat?.platform;
+  const channel = platform === "slack" || platform === "teams" || platform === "telegram" || platform === "imessage" ? platform : "web";
+  const markdown = `${text}\n\n[${copy[locale].btnConsole}](${url})`;
+  await deliverToCreator(channel, input.user, async direct => {
+    if (direct !== "slack") return deliverPrivately(direct, to, markdown);
     const linked = !isSlackPlaceholderEmail(input.user.email);
     const body = linked ? `${escapeSlackTextChunk(text)}\n\n<${url}|${escapeSlackTextChunk(copy[locale].btnConsole)}>` : escapeSlackTextChunk(text);
     await postMemberDm(to, { text, blocks: [{ type: "section", text: { type: "mrkdwn", text: body, verbatim: true } }] });
-    return;
-  }
-  const markdown = `${text}\n\n[${copy[locale].btnConsole}](${url})`;
-  if (input.chat && (input.chat.platform === "teams" || input.chat.platform === "telegram" || input.chat.platform === "imessage")) {
-    await deliverPrivately(input.chat.platform, to, markdown);
-    return;
-  }
-  const { deliverNotice } = await import("../channels/web");
-  await deliverNotice(input.member.id, `task-auto-paused:${input.reminder.id}:${input.now.toISOString()}`, markdown);
-  await bestEffortNotice(() => sendNotice(input.user, {
-    kind: "task_auto_paused",
-    organizationId: input.reminder.organizationId,
-    task: title,
-    detail: text,
-    path,
-  }));
+  }, async () => {
+    const { deliverNotice } = await import("../channels/web");
+    await deliverNotice(input.member.id, `task-auto-paused:${input.reminder.id}:${input.now.toISOString()}`, markdown);
+    if (input.user.emailVerified) await bestEffortNotice(() => sendNotice(input.user, {
+      kind: "task_auto_paused", organizationId: input.reminder.organizationId, task: title, detail: text, path,
+    }));
+  });
 }
 
 async function claimLeftAdminNotice(reminderId: string, scheduleVersion: number, now: Date): Promise<boolean> {
@@ -622,7 +660,7 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
       const member = await db.query.member.findFirst({
         where: { organizationId, userId },
         columns: { id: true, userId: true },
-        with: { user: { columns: { id: true, email: true, locale: true, timeZone: true } } },
+        with: { user: { columns: { id: true, email: true, emailVerified: true, locale: true, timeZone: true } } },
       });
       if (!member) continue;
       if (!await claimSummaryCheckSlot(organizationId, userId, timeZone, now, { force: options.force })) continue;
@@ -781,54 +819,23 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
       const fromLabel = shortDay(from, timeZone, locale);
       const toLabel = shortDay(now, timeZone, locale);
       const totalCredits = billingEnabled() ? formatCredits(totalMicros, locale, readCreditUsd(), { rounding: "nearest" }) : null;
-      const channel = await chooseDeliveryChannel(organizationId, shown);
+      const preferred = await chooseDeliveryChannel(organizationId, shown);
       const to = { organizationId, memberId: member.id, userId };
-
-      // Deliver digest; only advance unread / failure auto-pause countdowns AFTER confirmed delivery!
-      if (channel === "slack") {
-        const linked = !isSlackPlaceholderEmail(member.user.email);
-        const payload = buildSlackDigest({
-          organizationId,
-          locale,
-          linked,
-          fromLabel,
-          toLabel,
-          totalTasks: reminders.length,
-          totalRuns,
-          totalCredits,
-          flagged,
-          recommendations,
-          now,
-          timeZone,
-        });
-        await postMemberDm(to, payload);
-      } else {
-        const { subject, markdown, paragraphs } = buildMarkdownDigest({
-          organizationId,
-          locale,
-          fromLabel,
-          toLabel,
-          totalTasks: reminders.length,
-          totalRuns,
-          totalCredits,
-          flagged,
-          recommendations,
-          now,
-        });
-        if (channel === "web") {
-          const { deliverNotice } = await import("../channels/web");
-          await deliverNotice(member.id, `task-summary:${digestId}`, markdown);
-          await bestEffortNotice(() => sendNotice(member.user, {
-            kind: "task_summary",
-            organizationId,
-            subject,
-            paragraphs,
-            path: "/reminders",
-          }));
-        } else {
-          await deliverPrivately(channel, to, markdown);
+      const digest = { organizationId, locale, fromLabel, toLabel, totalTasks: reminders.length, totalRuns, totalCredits, flagged, recommendations, now };
+      const channel = await deliverToCreator(preferred, member.user, async direct => {
+        if (direct === "slack") {
+          const linked = !isSlackPlaceholderEmail(member.user.email);
+          return postMemberDm(to, buildSlackDigest({ ...digest, linked, timeZone }));
         }
-      }
+        return deliverPrivately(direct, to, buildMarkdownDigest(digest).markdown);
+      }, async () => {
+        const { subject, markdown, paragraphs } = buildMarkdownDigest(digest);
+        const { deliverNotice } = await import("../channels/web");
+        await deliverNotice(member.id, `task-summary:${digestId}`, markdown);
+        if (member.user.emailVerified) await bestEffortNotice(() => sendNotice(member.user, {
+          kind: "task_summary", organizationId, subject, paragraphs, path: "/reminders",
+        }));
+      });
 
       // Confirmed delivery: open quiet-task timers & record failure notices ONLY for tasks shown in this digest.
       await recordSummarySent(organizationId, userId, now);

@@ -60,14 +60,20 @@ type PostedSlack = { channel: string; text: string; blocks?: Record<string, unkn
 
 function mockSlackPosts(t: TestContext, opts: { refuse?: boolean; emoji?: Map<string, string[]> } = {}) {
   const posts: PostedSlack[] = [];
-  const state = { refuse: opts.refuse ?? false, emoji: opts.emoji ?? new Map<string, string[]>() };
+  const emails: { to: string[]; text: string }[] = [];
+  const state = { timeout: false, refuse: opts.refuse ?? false, emoji: opts.emoji ?? new Map<string, string[]>() };
   const { fetch } = globalThis;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const raw = String(init?.body ?? "");
     const body = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
+    if (url.hostname === "api.resend.com") {
+      emails.push(body);
+      return Response.json({ id: "email" });
+    }
     if (url.pathname.endsWith("/conversations.open")) return Response.json({ ok: true, channel: { id: "DCREATOR" } });
     if (url.pathname.endsWith("/chat.postMessage")) {
+      if (state.timeout) throw new DOMException("Request timed out", "TimeoutError");
       if (state.refuse) return Response.json({ ok: false, error: "channel_not_found" });
       posts.push({
         channel: String(body.channel),
@@ -81,7 +87,7 @@ function mockSlackPosts(t: TestContext, opts: { refuse?: boolean; emoji?: Map<st
     }
     return fetch(input, init);
   });
-  return { posts, state };
+  return { posts, state, emails };
 }
 
 async function seedOccurrence(input: {
@@ -90,7 +96,7 @@ async function seedOccurrence(input: {
   chatId: string;
   userId: string;
   scheduledAt: Date;
-  status: "delivered" | "completed" | "failed";
+  status: "delivered" | "completed" | "failed" | "running";
   error?: string | null;
   usedTool?: boolean;
   costMicrosUsd?: number;
@@ -125,11 +131,11 @@ async function seedOccurrence(input: {
     organizationId: input.organizationId,
     chatId: input.chatId,
     role: "assistant",
-    status: input.status === "failed" ? "failed" : "done",
+    status: input.status === "failed" || input.status === "running" ? input.status : "done",
     error: input.status === "failed" ? (input.error ?? "model_error") : null,
     parts: input.status === "delivered" ? scheduledDeliveryParts(ts, "Report ready", []) : [],
     createdAt: input.scheduledAt,
-    finishedAt: input.scheduledAt,
+    finishedAt: input.status === "running" ? null : input.scheduledAt,
   });
   await db.insert(tables.reminderOccurrence).values({
     id: occId,
@@ -400,6 +406,51 @@ test("empty team credits or AI errors fall back to deterministic recommendations
   );
 });
 
+test("a rejected Slack DM falls back to private web and verified email, including the pause notice", async t => {
+  await loadWebChannel();
+  const { orgId, userId, memberId } = await slackWorkspace(t);
+  Object.assign(process.env, { RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example" });
+  const { posts, emails } = mockSlackPosts(t, { refuse: true });
+  const chat = await ensureChat({ organizationId: orgId, platform: "slack", channelId: "CROOM", threadRootId: memberId, chatType: "group" });
+  const created = new Date("2026-09-01T00:00:00Z");
+  const task = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
+    title: "Broken destination", instruction: "Post report", timeZone: "UTC", schedule: DAILY_9AM, now: created,
+  });
+  await db.update(tables.reminder).set({ updatedAt: created }).where(eq(tables.reminder.id, task.id));
+  for (let d = 2; d <= 6; d++) {
+    await seedOccurrence({
+      reminderId: task.id, organizationId: orgId, chatId: chat.id, userId,
+      scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "failed", error: "slack_send_failed token_revoked",
+    });
+  }
+  let calls = 0;
+  const check = (day: string) => runScheduledTaskSummaries({
+    now: new Date(`2026-09-${day}T10:00:00Z`), force: true, scope: { organizationId: orgId, userId },
+    callModel: async () => {
+      calls++;
+      return { text: JSON.stringify({ recommendations: { [task.id]: "Reconnect Slack." } }),
+        finishReason: "stop", costMicrosUsd: 0, modelId: "fast", inputTokens: 10, outputTokens: 10, cachedInputTokens: 0 };
+    },
+  });
+  const inbox = async () => (await db.query.chatStateLists.findMany({ columns: { listKey: true, value: true } }))
+    .filter(row => row.listKey.includes(memberId)).map(row => row.value);
+  assert.equal((await check("08")).digestsSent, 1);
+  assert.equal(calls, 1);
+  assert.equal(posts.length, 0);
+  assert.equal((await inbox()).length, 1);
+  assert.match((await inbox())[0]!, /Broken destination/);
+  assert.equal(emails.length, 1);
+  assert.equal(emails[0]!.to[0], userId + "@example.test");
+  assert.match(emails[0]!.text, /Reconnect Slack/);
+  assert.equal((await readFailureNoticeState(task.id, new Date("2026-09-08T10:00:00Z")))?.notices.length, 1);
+  await check("15");
+  assert.equal((await check("22")).autoPausedFailing, 1);
+  assert.equal(calls, 2);
+  assert.match((await inbox()).join(" "), /was paused automatically/);
+  assert.match(emails[2]!.text, /was paused automatically/);
+});
+
 test("deterministic failure auto-pause requires 5 consecutive deterministic failures and 2 delivered notices over 14 days, and excludes credits_exhausted", async (t) => {
   const { orgId, userId, memberId } = await slackWorkspace(t);
   const { posts, state } = mockSlackPosts(t);
@@ -431,16 +482,26 @@ test("deterministic failure auto-pause requires 5 consecutive deterministic fail
     finishReason: "stop", costMicrosUsd: 0, modelId: "fast", inputTokens: 10, outputTokens: 10, cachedInputTokens: 0,
   });
 
-  // Delivery failure does NOT record a warning notice.
-  state.refuse = true;
+  // Uncertain delivery must not cause a duplicate or a confirmed warning.
+  state.timeout = true;
   await runScheduledTaskSummaries({ now: new Date("2026-09-07T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });
   assert.equal(await readFailureNoticeState(broken.id, new Date("2026-09-07T10:00:00Z")), null);
 
   // Notice #1 delivered on Day 8.
-  state.refuse = false;
+  state.timeout = false;
   await runScheduledTaskSummaries({ now: new Date("2026-09-08T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });
   assert.equal((await readFailureNoticeState(broken.id, new Date("2026-09-08T10:00:00Z")))?.notices.length, 1);
   assert.doesNotMatch(posts[0]!.text, /Credit blocked/, "credits_exhausted is excluded");
+
+  // The scheduler dispatched today's run just before the check. No outcome yet.
+  await seedOccurrence({
+    reminderId: broken.id, organizationId: orgId, chatId: chat.id, userId,
+    scheduledAt: new Date("2026-09-15T09:00:00Z"), status: "running",
+  });
+  const current = (await readReminderWindowStats([broken.id], created, new Date("2026-09-15T10:00:00Z"))).get(broken.id)!;
+  assert.equal(current.deterministicFailStreak, 5);
+  assert.equal(current.windowRuns, 5);
+  assert.equal(current.latestNonFailedAt, null);
 
   // Notice #2 delivered on Day 15 (only 7 days elapsed — not auto-paused yet).
   await runScheduledTaskSummaries({ now: new Date("2026-09-15T10:00:00Z"), force: true, scope: { organizationId: orgId, userId }, callModel: fakeModel });

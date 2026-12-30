@@ -231,8 +231,7 @@ export async function readReminderWindowStats(
         const rows = (message?.turnRows ?? []).map(row => ({ ...row, parts: readParts(row.parts) }));
         const { status, reason } = runOf(occ, rows.length ? summarizeTurn(rows) : null);
         if (status === "running" || status === "pending" || status === "awaiting_continuation" || status === "unknown" || status === "missed" || status === "skipped") {
-          streakOpen = false;
-          stat.latestNonFailedAt ??= occ.scheduledAt;
+          // A run in flight is neither a recovery nor a failed attempt.
           continue;
         }
         const inWindow = occ.scheduledAt >= from && occ.scheduledAt < to;

@@ -337,6 +337,8 @@ html[data-font="system"] {
 @media (min-width: 601px) {
   .toaster[data-sonner-toaster][data-x-position="center"] { left: var(--composer-center, 50%); }
 }
+/* A menu that was just opened is in front of a toast. Menus have z-50. */
+body:has([data-slot="dropdown-menu-content"], [data-slot="select-content"]) .toaster[data-sonner-toaster] { z-index: 40; }
 
 /* Landing page: dual-row opposing marquee for the integrations wall; pauses on hover and stays still under reduced motion. */
 @keyframes landing-marquee {

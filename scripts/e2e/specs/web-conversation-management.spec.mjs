@@ -349,6 +349,32 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await page.locator("main header").getByText("Blanket prices").waitFor();
     await dialog.waitFor({ state: "detached" });
     await t.screenshot(page, "narrow", { caption: "In a narrower window the bar has the title and the menu.", fullPage: false });
+    // The note about an archived one never covers what the member has just opened.
+    await page.locator("main header").getByRole("button", { name: "Options for Blanket prices" }).click();
+    await item("Archive").click();
+    const said = note.filter({ hasText: "Archived “Blanket prices”" });
+    await said.waitFor();
+    await said.hover();
+    await box.fill("/");
+    const commands = page.getByRole("listbox", { name: "Skills" });
+    await commands.waitFor();
+    await t.waitFor(async () => {
+      const above = await said.boundingBox(), list = await commands.boundingBox();
+      return above.y + above.height <= list.y;
+    }, { message: "the note to stand above the list of commands" });
+    await box.fill("");
+    await commands.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await dialog.locator("a[data-chat]").first().hover();
+    await dialog.getByRole("button", { name: /^Options for / }).first().click();
+    await item("Rename").waitFor();
+    t.assert.ok(await page.locator("[data-sonner-toaster]").evaluate((toaster) => Number(getComputedStyle(toaster).zIndex) < 50), "a menu is in front of the note");
+    await page.keyboard.press("Escape");
+    await item("Rename").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await said.getByRole("button", { name: "Undo" }).click();
+    await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "Undo in a narrow window" });
 
     // In German, with its longer words, and in the dark.
     const jonas = await t.member(ada, team, "Jonas Weber");

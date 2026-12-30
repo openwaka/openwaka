@@ -1052,7 +1052,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       }}
       onRemove={attachments.remove} onRetry={attachments.retry} />
   );
-  const room = useComposerRoom(active);
+  const room = useComposerRoom(active, matches.length > 0);
   // The text is back in the box. One that the member had begun there meanwhile is another one, and what was not sent stands above it.
   const retry = !running && !stopping && !attachments.blocked && !rejected.length && (draft.trim() || attachments.files.length) ? () => send() : undefined;
   const composer = closed ? (

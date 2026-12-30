@@ -1361,6 +1361,8 @@ test("the check keeps what a person wrote in Eve's state, as the recorded sessio
   };
   await contextStorage.run(new ContextContainer(), async () => {
     const turn = (id: string, speaker = f.userId, text = "Turn " + id) => { say(text, speaker, id); return text; };
+    // The hook and replay both see the session start, but only replay sees delivery.admitted.
+    fact("session.started", {});
     const own = Array.from({ length: 8 }, (_, i) => turn(String(i)));
     for (let i = 0; i < 40; i++) turn("other" + i, randomUUID());
     const last = turn("last");
@@ -1373,6 +1375,7 @@ test("the check keeps what a person wrote in Eve's state, as the recorded sessio
       assert.deepEqual(kept(), replay(facts));
     });
     // A session older than this record cannot show that nothing was said since the goal was approved.
+    facts.shift();
     began.from = undefined;
     assert.deepEqual([await seen(goal), logs.at(-1)!.outcome], ["user-approval", "ask"]);
     assert.deepEqual(await seen(), [...own.slice(-5), last]);

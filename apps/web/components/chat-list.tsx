@@ -333,7 +333,8 @@ export function ChatBar({ menu, listed }: { menu: React.ReactNode; listed: boole
   const bar = React.useRef<HTMLElement>(null);
   const actions = useChatActions({
     onDeleted: (gone) => track("delete", { row: gone }),
-    focus: (id) => document.querySelector<HTMLElement>(`[data-undo="${id}"]`) ?? bar.current?.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]") ?? bar.current?.querySelector<HTMLElement>("a"),
+    focus: (id) => document.querySelector<HTMLElement>(`[data-undo="${id}"]`) ?? bar.current?.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]")
+      ?? document.querySelector<HTMLElement>(`[data-chat-list] a[data-chat="${id}"]`) ?? bar.current?.querySelector<HTMLElement>("a"),
   });
   const waiting = waitingMark([useMainMark(!open?.id), ...[...groups.pinned, ...groups.recent].map(({ mark }) => mark)]);
   const icon = cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-foreground/80 max-md:size-11 md:size-8 [&_svg]:size-[18px]! [&_svg]:stroke-[1.7] max-md:[&_svg]:size-5!");

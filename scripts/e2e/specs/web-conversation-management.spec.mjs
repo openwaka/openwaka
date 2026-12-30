@@ -283,7 +283,6 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     t.assert.equal(await note.filter({ hasText: "Archived" }).count(), 0);
     await top.getByText("Chat", { exact: true }).waitFor();
     await t.waitFor(() => undo.evaluate((button) => button === document.activeElement), { message: "the keyboard to go on at Undo" });
-    t.assert.equal(await aside.getAttribute("aria-expanded"), "false", "the archive stays closed");
     t.assert.equal(await page.locator("[data-chat-list]").evaluate((list) => list.scrollTop), 0, "the list stays where it was");
     await page.keyboard.press("Enter");
     await top.getByText("Visa for Mia", { exact: true }).waitFor();

@@ -4,7 +4,7 @@
 /* Sites are light. Components keep their `dark:` styles, which must not follow the visitor's device. */
 @custom-variant dark (&:is(.dark *));
 
-/* The console theme (apps/web/app/globals.css). Waka replaces this file on publication; change a Site's look in brand.css. */
+/* The console theme (apps/web/app/globals.css). Setall replaces this file on publication; change a Site's look in brand.css. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -78,7 +78,7 @@
 }
 
 :root {
-  /* Inter for Latin text and the system font for Chinese, as in the OpenWaka console. */
+  /* Inter for Latin text and the system font for Chinese, as in the Setall console. */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-heading: var(--font-sans);
   --background: #fbfbfb;

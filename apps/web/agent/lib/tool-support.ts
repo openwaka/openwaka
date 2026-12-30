@@ -37,8 +37,8 @@ export function isExternalSlackSender(auth: MemberAuth) {
     principal.attributes.slackExternalSender === "true";
 }
 
-/** An installation-owned Slack task has no team member's Doc access, even after the audience changes. */
-export function isSlackDocGuest(auth: MemberAuth) {
+/** A Slack task without a bound member retains guest access even after the audience changes. */
+export function isSlackGuest(auth: MemberAuth) {
   const current = auth.current;
   return isExternalSlackSender(auth) || (current?.authenticator === "waka-slack" &&
     current.principalType === "service" && !!current.attributes.scheduledOccurrenceId &&

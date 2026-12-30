@@ -63,5 +63,5 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Uma execução sem nada a relatar pode não mandar mensagem. Silêncio não é falha.
 - Uma execução que não conseguiu verificar algo (uma fonte falhou, uma conta expirou) diz quais verificações não fez; ela nunca trata isso como se nada tivesse mudado.
 - A Waka não "lembra de checar depois" a menos que tenha agendado um follow-up.
-- Responder a um resultado de execução separada continua o seu chat normal, que não viu essa execução.
+- No chat da web, no WhatsApp e no Telegram, você pode perguntar na mesma conversa sobre os três últimos resultados pessoais de execuções separadas recebidos nas últimas 24 horas.
 - Mudar o seu fuso horário não muda o horário das automações existentes.

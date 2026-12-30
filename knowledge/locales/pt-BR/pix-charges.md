@@ -18,7 +18,7 @@ Este é um teste limitado. Se o Asaas não aparece em Integrações, sua instala
 
 ## Como usar
 
-1. Um administrador cria no Asaas uma chave de API só para a Waka, com os saques via API desativados. Se o Asaas mostrar uma lista de permissões, a chave precisa ler e alterar clientes e cobranças e ler os dados da conta, sem transferências, pagamento de contas nem transações Pix.
+1. Um administrador cria no Asaas uma chave de API só para a Waka, com os saques via API desativados. Se o Asaas mostrar uma lista de permissões, a chave precisa ler e alterar clientes e cobranças e ler os dados da conta, sem transferências, pagamento de contas, transações Pix nem recargas de celular.
 2. O administrador abre **Integrações → Asaas → Conectar o Asaas**, escolhe o ambiente e informa a chave. Nunca cole uma chave no chat.
 3. Peça no chat, por exemplo: “Cobre R$ 350 da Maria por Pix pelo pedido 1042, com vencimento na sexta”. Informe o CPF ou CNPJ se for um pagador novo.
 4. Confira o cartão e aprove. Ele mostra a conta que recebe, o pagador, o valor, o vencimento e a finalidade. Depois a Waka entrega o QR code e o código copia e cola.

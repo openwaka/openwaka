@@ -59,7 +59,7 @@ export type KeyProblem = "asaas_wrong_environment" | "asaas_invalid_key" | "asaa
 
 const any = z.unknown();
 /** Lists that only a key with a right to move money out, or one without any restriction, can read. */
-const MONEY_OUT = ["/transfers", "/pix/transactions", "/bill"];
+const MONEY_OUT = ["/transfers", "/pix/transactions", "/bill", "/mobilePhoneRecharges"];
 
 /** Reads only. Asaas has no call that lists what a key may do, so the ones that must fail are tried too. */
 export async function checkAsaasKey(access: AsaasAccess, signal?: AbortSignal): Promise<{ account: string } | { problem: KeyProblem }> {

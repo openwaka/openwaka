@@ -18,7 +18,7 @@ Dies ist ein begrenzter Test. Wenn Asaas unter Integrationen fehlt, bietet Ihre 
 
 ## Verwendung
 
-1. Ein Admin erstellt in Asaas einen API-Schlüssel nur für Waka, bei dem Auszahlungen über die API ausgeschaltet sind. Wenn Asaas einzelne Berechtigungen anzeigt, muss der Schlüssel Kunden und Zahlungsanforderungen lesen und ändern sowie Kontodaten lesen dürfen, aber keine Überweisungen, Rechnungszahlungen oder Pix-Transaktionen.
+1. Ein Admin erstellt in Asaas einen API-Schlüssel nur für Waka, bei dem Auszahlungen über die API ausgeschaltet sind. Wenn Asaas einzelne Berechtigungen anzeigt, muss der Schlüssel Kunden und Zahlungsanforderungen lesen und ändern sowie Kontodaten lesen dürfen, aber keine Überweisungen, Rechnungszahlungen, Pix-Transaktionen oder Handy-Aufladungen.
 2. Der Admin öffnet **Integrationen → Asaas → Asaas verbinden**, wählt die Umgebung und gibt den Schlüssel ein. Fügen Sie nie einen Schlüssel in den Chat ein.
 3. Schreiben Sie im Chat zum Beispiel: „Fordere von Maria 350 R$ per Pix für Bestellung 1042 an, fällig am Freitag.“ Nennen Sie bei einem neuen Zahler die CPF oder CNPJ.
 4. Prüfen Sie die Karte und geben Sie sie frei. Sie zeigt Empfängerkonto, Zahler, Betrag, Fälligkeit und Verwendungszweck. Danach gibt Waka Ihnen den QR-Code und den Code zum Kopieren.

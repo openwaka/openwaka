@@ -12,7 +12,7 @@ import * as integrations from "../../app/api/orgs/[orgId]/integrations/route";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { beginAttempt, clearAttempt, earlierAttempt, finishAttempt } from "./attempts";
-import { FAKE_KEY, fakeAsaas } from "./asaas-fixture";
+import { FAKE_KEY, FAKE_MONEY_OUT, fakeAsaas } from "./asaas-fixture";
 import { asaasConnection, openAsaas, setAsaasLimit } from "./connection";
 
 after(() => db.$client.end());
@@ -94,8 +94,8 @@ test("a key that is wrong, too weak or able to move money out is refused and not
   for (const key of ["not-a-key", "chave ç".repeat(5), "x".repeat(40)]) assert.equal(await refused({ key }), "asaas_invalid_key");
   assert.equal(fake.requests.length, 0);
   assert.equal(await refused({ key: "$aact_hmlg_" + randomUUID() }), "asaas_invalid_key");
-  for (const path of ["/transfers", "/pix/transactions", "/bill"]) {
-    fake.state.forbidden = ["/transfers", "/pix/transactions", "/bill"].filter(item => item !== path);
+  for (const path of FAKE_MONEY_OUT) {
+    fake.state.forbidden = FAKE_MONEY_OUT.filter(item => item !== path);
     assert.equal(await refused(), "asaas_key_too_broad", path);
   }
   fake.state.forbidden = ["/payments"];

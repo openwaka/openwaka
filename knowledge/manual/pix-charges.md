@@ -25,7 +25,7 @@ This is a limited trial. If you do not see Asaas in Integrations, your installat
 
 ## How to use it
 
-1. An admin creates an API key in Asaas for Waka alone, with withdrawals through the API off. If Asaas lists permissions, the key needs to read and change customers and payments and read account information, without transfers, bill payments or Pix transactions.
+1. An admin creates an API key in Asaas for Waka alone, with withdrawals through the API off. If Asaas lists permissions, the key needs to read and change customers and payments and read account information, without transfers, bill payments, Pix transactions or mobile phone recharges.
 2. The admin opens **Integrations → Asaas → Connect Asaas**, chooses the environment and enters the key. Never paste a key in chat.
 3. Ask in chat, for example “Charge Maria R$ 350 by Pix for order 1042, due Friday.” Give the CPF or CNPJ if she is a new payer.
 4. Check the card and approve it. It shows the receiving account, payer, amount, due date and purpose. Waka then gives you the QR code and the copy-and-paste code.

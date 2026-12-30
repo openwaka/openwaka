@@ -17,7 +17,10 @@ type Row = Record<string, unknown> & { id: string; deleted: boolean };
 type Fault = "drop_before" | "drop_after" | "error_after" | "reject" | "slow_index";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-export async function fakeAsaas({ key = FAKE_KEY, forbidden = ["/transfers", "/pix/transactions", "/bill"] }: { key?: string; forbidden?: string[] } = {}) {
+/** Lists that a key made with withdrawals off may not read. */
+export const FAKE_MONEY_OUT = ["/transfers", "/pix/transactions", "/bill", "/mobilePhoneRecharges"];
+
+export async function fakeAsaas({ key = FAKE_KEY, forbidden = FAKE_MONEY_OUT }: { key?: string; forbidden?: string[] } = {}) {
   const customers: Row[] = [];
   const payments: Row[] = [];
   const requests: { method: string; path: string; query: URLSearchParams; body?: Record<string, unknown> }[] = [];
@@ -48,7 +51,7 @@ export async function fakeAsaas({ key = FAKE_KEY, forbidden = ["/transfers", "/p
     if (state.forbidden.some(prefix => path.startsWith(prefix))) return failure(403, "insufficient_permission", "A chave de API fornecida não possui permissão para realizar essa operação.");
     if (method === "GET" && body) return failure(403, "forbidden", "GET com body");
     if (path === "/myAccount/commercialInfo/") return { status: 200, body: state.account };
-    if (["/transfers", "/pix/transactions", "/bill"].includes(path)) return { status: 200, body: { object: "list", hasMore: false, data: [] } };
+    if (FAKE_MONEY_OUT.includes(path)) return { status: 200, body: { object: "list", hasMore: false, data: [] } };
     const [, resource, id, action] = path.split("/");
     if (resource === "customers") {
       if (method === "GET") {

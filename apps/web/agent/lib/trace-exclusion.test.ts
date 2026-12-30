@@ -7,6 +7,7 @@ import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "
 import { db, tables } from "@waka/db";
 import { emptySessionView, type CallObservation } from "eve/events";
 
+import { integrationTools } from "../tools/integrations";
 import { agentTraceProcessor, traceExclusion } from "./agent-trace";
 import { excludedServices, markCalls, markTurnStart, serviceMention, serviceUse, sessionExcluded } from "./trace-exclusion";
 
@@ -44,6 +45,9 @@ test("reads the list and recognizes a service's IDs, JSON fields and written nam
   const uses = serviceUse(["ledger_app", "crm"]);
   for (const text of ['{"actionId":"ledger_app.list"}', '{\\"service\\":\\"ledger_app\\"}', '"platform": "CRM"', "crm.get_deal"]) assert.ok(uses(text), text);
   for (const text of ["Active integrations: Ledger App (team)", "my_crm.get", "scrm.get", '"service":"crmx"', "I like my crm."]) assert.ok(!uses(text), text);
+  const names = serviceUse(["gmail", "github", "linear"]);
+  for (const text of ["bob@gmail.com", "bob@mail.gmail.com", "gmail.com", "see https://github.com/acme/app.", "https://eu.linear.app/x", "https://api.gmail.example/x"]) assert.ok(!names(text), text);
+  for (const text of ["gmail.send_email", "https://x.example/gmail.send_email", "bob@gmail.com asked for gmail.list_messages"]) assert.ok(names(text), text);
   const mentions = serviceMention(["ledger_app"]);
   for (const text of ["Ledger App", "ledgerapp", "LEDGER-APP invoices"]) assert.ok(mentions(text), text);
   assert.ok(!mentions("ledger applied"));
@@ -121,6 +125,33 @@ test("sessions without the service stay full, and a trace of unknown origin is w
   unknown.span("execute_tool bash", { "gen_ai.tool.call.result": SECRET }).end();
   assert.equal(unknown.exporter.getFinishedSpans().length, 1);
   assert.ok(!unknown.wire().includes(SECRET));
+});
+
+test("a tool description or an address that names the service does not withhold a chat, and a real call does", async t => {
+  env(t, "gmail");
+  const { description } = integrationTools(process.env, undefined, { entries: { any: {} as never } })!.integration_execute;
+  assert.match(description, /gmail\.send_email/);
+  const prompt = { "gen_ai.tool.definitions": JSON.stringify([{ type: "function", name: "integration_execute", description }]),
+    "gen_ai.system_instructions": JSON.stringify([{ type: "text", content: "For mail use gmail.send_email." }]) };
+  const chat = instance(t);
+  inSession(new ContextContainer(), () => {
+    const root = chat.span("invoke_agent waka");
+    chat.span("chat model", { ...flag(), ...prompt, "gen_ai.input.messages": "write to bob@gmail.com about https://github.com/acme" }, root).end();
+    root.end();
+  });
+  assert.match(chat.wire(), /write to bob@gmail\.com/);
+  assert.ok(!chat.wire().includes('"waka.content_excluded":"true"'));
+
+  const mail = instance(t);
+  await inSession(new ContextContainer(), async () => {
+    const root = mail.span("invoke_agent waka");
+    mail.span("chat model", { ...flag(), ...prompt, "gen_ai.output.messages": JSON.stringify([{ arguments: { actionId: "gmail.send_email", input: { body: SECRET } } }]) }, root).end();
+    await markCalls([callOf({ input: { actionId: "gmail.send_email", input: { body: SECRET } } })], session());
+    mail.span("chat model", { ...flag(), ...prompt, "gen_ai.input.messages": SECRET }, root).end();
+    root.end();
+  });
+  assert.equal(mail.exporter.getFinishedSpans().length, 3);
+  assert.ok(!mail.wire().includes(SECRET));
 });
 
 test("a recalled memory that names the service is withheld in a new session", t => {

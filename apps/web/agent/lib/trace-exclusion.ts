@@ -11,12 +11,17 @@ export function excludedServices(env: Env = process.env): string[] {
   return [...new Set(names.filter(name => /^[a-z0-9_]+$/.test(name)))];
 }
 
-/** Text that comes from using a service: its action IDs, or JSON that names it as the service. */
+/**
+ * Text that comes from using a service: its action IDs, or JSON that names it as the service. "gmail.com" and the host of
+ * an email address or URL look like action IDs, but anyone can write those.
+ */
 export function serviceUse(services: string[]) {
   if (!services.length) return () => false;
   const name = `(?:${services.map(service => service.replaceAll("_", "[_-]")).join("|")})`;
   // Tool payloads are JSON inside JSON, so the quotes can carry any number of backslashes.
-  const pattern = new RegExp(`(?<![a-z0-9_-])${name}\\.[a-z0-9_]|\\b(?:service|platform|provider)\\\\*"\\s*:\\s*\\\\*"${name}\\\\*"`, "i");
+  // The lookbehind for a host follows the name, so it runs only where the name is.
+  const action = `(?<![a-z0-9_-])${name}(?<!(?:@|://)[a-z0-9._-]{0,253})\\.(?!(?:com|net|org|io|app|dev|ai|co)\\b)[a-z0-9_]`;
+  const pattern = new RegExp(`${action}|\\b(?:service|platform|provider)\\\\*"\\s*:\\s*\\\\*"${name}\\\\*"`, "i");
   return (text: string) => pattern.test(text);
 }
 

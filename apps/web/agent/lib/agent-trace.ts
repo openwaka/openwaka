@@ -267,13 +267,17 @@ function searchOnlySpanName(span: ReadableSpan, attrs: Attributes) {
   return "operation";
 }
 
+/** Every model call carries these. They name services as examples or as connected, whatever the conversation is about. */
+const PROMPT_ATTRIBUTES = new Set(["gen_ai.tool.definitions", "gen_ai.system_instructions"]);
+
 /** Whether one span shows use of an excluded service by itself: in its attributes, its events or an error message. */
 function spanUses(span: ReadableSpan, services: string[]) {
   const used = serviceUse(services);
   const mentioned = serviceMention(services);
   const strings = (attributes: Attributes) => Object.values(attributes).flatMap(value =>
     typeof value === "string" ? [value] : Array.isArray(value) ? value.filter(item => typeof item === "string") : []);
-  return [span.name, span.status.message ?? "", ...strings(span.attributes),
+  const written = Object.fromEntries(Object.entries(span.attributes).filter(([key]) => !PROMPT_ATTRIBUTES.has(key)));
+  return [span.name, span.status.message ?? "", ...strings(written),
     ...span.events.flatMap(event => [event.name, ...strings(event.attributes ?? {})])].some(used)
     // A saved memory is prose. It names the service at most.
     || strings({ records: span.attributes["gen_ai.memory.records"] }).some(mentioned);

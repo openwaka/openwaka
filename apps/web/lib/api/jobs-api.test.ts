@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test, type TestContext } from "node:test";
-import { createReminder, db, ensureChat, eveMemoryObjectKey, tables, webThreadId } from "@waka/db";
+import { createReminder, db, ensureChat, eveMemoryObjectKey, LocalDirObjectStore, retryPrivateStorageCleanup, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, seedWebConversation, webConversation } from "@waka/db/testing";
 import type { Job, JobDetail, JobList } from "@waka/protocol/api";
 import { promptAnswers } from "@waka/protocol/web-chat";
@@ -405,12 +405,21 @@ test("deleting a job takes its conversation, its task and what that remembers, a
 
   assert.deepEqual([await w.remove(lea, job), await w.remove(ana, newId()), await w.remove(ana, "chat")], [404, 404, 404]);
   assert.equal(await w.remove(lea, linked.id), 403, "a colleague's task is not hers to cancel");
+  const deleteMany = t.mock.method(LocalDirObjectStore.prototype, "deleteMany", async () => { throw new Error("Storage unavailable"); });
   assert.equal(await w.remove(ana, job), 200);
+  assert.equal(deleteMany.mock.callCount(), 1);
+  deleteMany.mock.restore();
   assert.deepEqual(await webConversation(ana.memberId, job), []);
   assert.deepEqual(await others(), before);
   assert.deepEqual([(await taskOf(here.id))?.status, (await taskOf(linked.id))?.status, (await taskOf(own.id))?.status], ["cancelled", "cancelled", "active"]);
-  assert.deepEqual([await objects.head(memory[0]!), Boolean(await objects.head(memory[1]!))], [null, true]);
   assert.equal(await w.remove(ana, job), 404);
+  assert.ok(await objects.head(memory[0]!));
+  const queued = await db.query.chatStateCache.findMany({ where: { keyPrefix: "openwaka:private-storage-cleanup" } });
+  const pending = queued.find(({ value }) => value.includes(JSON.stringify(memory[0])));
+  assert.ok(pending);
+  await retryPrivateStorageCleanup(() => workspaceBlobStore().objects(), { ids: [pending.cacheKey], now: pending.updatedAt });
+  assert.deepEqual([await objects.head(memory[0]!), Boolean(await objects.head(memory[1]!))], [null, true]);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: pending.keyPrefix, cacheKey: pending.cacheKey } }), undefined);
 
   // Deleting a question about a colleague's task leaves the task to them, also for an admin. Without a question, an admin cancels it.
   const shared = await w.task(ana, { visibility: "org", contextMode: "task" });

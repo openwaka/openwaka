@@ -818,7 +818,7 @@
   "accountDelete": "Konto löschen",
   "accountDeleteHint": "Löscht Ihr Konto und Ihre persönlichen Daten dauerhaft (private Chats, persönliche Dateien, persönliches Gedächtnis, persönliche Automatisierungen und persönliche Integrationen). Das lässt sich nicht rückgängig machen.",
   "accountDeleteTitle": "Konto löschen?",
-  "accountDeleteBody": "Ihr Konto, Ihre Sitzungen, privaten Chats, persönlichen Dateien, Ihr persönliches Gedächtnis, Ihre persönlichen Automatisierungen und persönlichen Integrationen werden sofort und dauerhaft gelöscht.",
+  "accountDeleteBody": "Waka löscht Ihr Konto, Ihre Sitzungen, privaten Chats, persönlichen Dateien, Erinnerungen, Automatisierungen und Integrationen endgültig. Die Löschung von Dateien und Erinnerungen kann im Hintergrund weiterlaufen.",
   "accountDeleteExternalNote": "Hinweis: Nachrichten, die bereits an Server von Slack, WhatsApp oder Telegram gesendet wurden, sowie Telemetrie an externe Dienste, die der Betreiber konfiguriert hat, kann OpenWaka nicht nachträglich löschen.",
   "accountDeleteLoading": "Auswirkungen auf das Konto werden geprüft…",
   "accountDeleteLoadError": "Die Löschvorschau konnte nicht geladen werden. Bitte versuchen Sie es erneut.",

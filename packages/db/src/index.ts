@@ -100,7 +100,7 @@ export {
 } from "./chat";
 export type { ChatType } from "./chat";
 export { MAX_SEGMENT as MAX_FILE_SEGMENT_LENGTH } from "./fs/path";
-export { MAX_KEY_BYTES as MAX_FILE_KEY_BYTES, ObjectFileSystem, fileScopePrefix } from "./fs/object-fs";
+export { MAX_KEY_BYTES as MAX_FILE_KEY_BYTES, ObjectFileSystem, conversationFilePrefix, fileScopePrefix } from "./fs/object-fs";
 export type { FileScope } from "./fs/scope";
 export { LocalDirObjectStore, ObjectTooLargeError } from "./object-store";
 export { readListedObject } from "./fs/object-cache";
@@ -232,6 +232,8 @@ export type { ImessageMember } from "./imessage-binding";
 export { imessageProvidersConflict, readImessageSettings } from "./imessage-settings";
 export type { ImessageSettings, LinqSettings, PhotonSettings } from "./imessage-settings";
 
+export { queuePrivateStorageCleanup, retryPrivateStorageCleanup } from "./private-storage-cleanup";
+
 export {
   cancelOrgReminders,
   collectMemberMemoryKeys,
@@ -246,7 +248,6 @@ export {
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
-  formerTeamGoalChats,
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
@@ -263,7 +264,6 @@ export {
   withDeletionLock,
   withDeletionLocks,
   withSiteLock,
-  type EveMemorySlot,
   type SlackPurgeJob,
 } from "./deletion";
 

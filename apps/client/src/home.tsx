@@ -8,6 +8,7 @@ import slackLogo from "../assets/slack.svg";
 import type { ChatAppsState } from "./chat-apps";
 import { Round } from "./chat-parts";
 import { report } from "./confirm";
+import type { Left } from "./drafts";
 import { createPictures } from "./files";
 import { JobMenu, type JobActions } from "./job-menu";
 import { agoText, isPrivate, newJob, seenText, stateText, type Jobs, type OpenJob } from "./jobs";
@@ -303,12 +304,14 @@ export function Home(props: {
 /** The connector service of a template's first tool, for the job's logo. */
 const SERVICE: Record<string, string> = { google_calendar: "googlecalendar" };
 
-/** Gives Waka something new: work it knows how to do, or what the member writes. */
-export function NewJobPanel(props: { open: boolean; onUpdate: () => void; onJob: (job: OpenJob) => void; onClose: () => void }) {
+/** Gives Waka something new: work it knows how to do, or what the member writes. What they wrote for one that did not begin stands first, because no list has it. */
+export function NewJobPanel(props: { open: boolean; left: () => Left[]; onUpdate: () => void; onJob: (job: OpenJob) => void; onClose: () => void }) {
   const templates = signal<TemplateList["items"] | null>(null);
   const text = signal("");
+  const left = signal<Left[]>([]);
   onOpening(() => props.open, () => {
     text.set("");
+    left.set(props.left());
     if (!templates()) void teamPath("automation-templates").then((path) => get<TemplateList>(path)).then(({ items }) => templates.set(items)).catch(() => templates.set([]));
   });
   const begin = (job: OpenJob) => { props.onClose(); props.onJob(job); };
@@ -316,6 +319,7 @@ export function NewJobPanel(props: { open: boolean; onUpdate: () => void; onJob:
     <Panel open={props.open} title={t("job.new")} onClose={props.onClose}>
       <Scroll style={{ maxHeight: panelHeight() }} contentClass="pb-1" keyboardShouldPersistTaps="handled">
         <Options>
+          <Each of={left()} key={({ job }) => job.id}>{(one) => <Option title={one().words} detail={t("face.failed")} onPress={() => begin(one().job)} />}</Each>
           <Option title={t("update.kind")} detail={t("update.kind_about")} onPress={() => { props.onClose(); props.onUpdate(); }} />
           <Each of={templates() ?? []} key={(item) => item.id}>
             {(item) => (

@@ -53,7 +53,7 @@ export type PendingFollow = { id: string; text: string; at: number };
  * `job` is there for a conversation that its first message makes, and `room` while its page is open.
  */
 export type Kept = Map<string, KeptChat>;
-type KeptChat = {
+export type KeptChat = {
   messages: ChatMessage[] | null;
   written: Set<string>;
   step: Signal<NextStep | null>;
@@ -362,12 +362,12 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     await send(chosen ? clickMessage(chosen.interactionId, option.label) : option.label, { ...terms, ...(chosen && { answer: chosen }) });
   }
 
-  /** The job's first message, which also makes the job. Again when it did not go through. A start without words waits for the member's. */
+  /** The job's first message, which also makes the job. Again when it did not go through, unless it stands there for the member to send. A start without words waits for theirs. */
   function begin() {
     if (!job?.start || messages().length || sending()) return;
     const { text, ...start } = job.start;
     loaded.set(true);
-    if (text) void send(text, { job: start });
+    if (text && !record.unsent().length) void send(text, { job: start });
   }
 
   /** Follows a next-step button click already accepted by the server. `own: false` keeps button text out of the composer on failure. */

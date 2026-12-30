@@ -11,9 +11,9 @@ const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
 type Post = { id: string; text: string; files: string[]; job: unknown };
 const row = (id: string, title: string, at = "2026-12-20T08:00:00Z"): Job => ({ id, title, service: null, state: "idle", at, from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null });
 
-/** A server with conversations that are made by their first message, as the real one makes them. `down` refuses every message. */
+/** A server with conversations that are made by their first message, as the real one makes them. `down` refuses every message, after `slow` milliseconds. */
 async function start(options: { platform?: "macos" | "ios"; width?: number; height?: number } = COMPUTER) {
-  const server = { down: false, lost: false, posts: [] as Post[], unknown: [] as string[], talks: new Map<string, ChatHistory["messages"]>([["chat", []], ["stock", []], ["plan", []]]), titles: new Map([["stock", "Stock check"], ["plan", "Weekly plan"]]) };
+  const server = { down: false, lost: false, slow: 0, posts: [] as Post[], unknown: [] as string[], talks: new Map<string, ChatHistory["messages"]>([["chat", []], ["stock", []], ["plan", []]]), titles: new Map([["stock", "Stock check"], ["plan", "Weekly plan"]]) };
   const say = (id: string, role: "user" | "assistant", text: string) => ({ id, role, parts: [{ type: "text" as const, text }] });
   server.talks.get("chat")!.push(say("hello", "assistant", "Hi, I'm Waka."));
   server.talks.get("stock")!.push(say("stock-1", "assistant", "12 blankets are left."));
@@ -36,7 +36,7 @@ async function start(options: { platform?: "macos" | "ios"; width?: number; heig
           const { id, messages: [message] } = JSON.parse(body!) as { id: string; messages: [{ id: string; parts: { text?: string; filename?: string }[]; metadata?: { job?: object } }] };
           const text = message.parts.map((part) => part.text ?? "").join("");
           server.posts.push({ id, text, files: message.parts.flatMap((part) => part.filename ?? []), job: message.metadata?.job });
-          if (server.down) return { status: 503 };
+          if (server.down) return { status: 503, delay: server.slow };
           // The app never hears of it, as when it is closed before the server has answered.
           if (server.lost) return { status: 200, delay: 60_000 };
           if (!server.talks.has(id) && !message.metadata?.job) return { status: 404 };
@@ -242,6 +242,65 @@ test("finds out what became of a message that was on its way when the app was cl
     expect([arrived, later.count("id:own"), later.count("id:unsent"), server.posts.length]).toEqual([arrived, 1, arrived ? 0 : 1, 1]);
     if (arrived) await later.waitUntil(() => !kept(later));
   }
+});
+
+test("finds the first message of a new chat again that was on its way when the app was closed", async () => {
+  const { app, server, begin } = await start();
+  server.lost = true;
+  await app.keyboard.press("mod+n");
+  await app.type("id:composer", "Compare prices");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => kept(app).includes("Compare prices") && server.posts.length === 1);
+
+  const later = await begin(app.storage());
+  await later.keyboard.press("mod+n");
+  await later.waitFor("text:Compare prices");
+  await later.waitFor("id:unsent", { timeout: 10_000 });
+  await later.waitFor("text:Not sent");
+  expect(server.posts.length).toBe(1);
+  server.lost = false;
+  await later.press("role:button[Try again Compare prices]");
+  await later.waitFor("text:About Compare prices");
+  expect(server.posts.map(({ id, job }) => [id === server.posts[0]!.id, job])).toEqual([[true, {}], [true, {}]]);
+});
+
+test("finds the first message of a new chat again that was refused after the member had begun another one", async () => {
+  const { app, server } = await start();
+  Object.assign(server, { down: true, slow: 1_500 });
+  await app.keyboard.press("mod+n");
+  await app.type("id:composer", "Compare prices");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => server.posts.length === 1);
+  await app.press("id:job-stock");
+  await app.waitFor("text:12 blankets are left.");
+  // It may still arrive, so a new chat is another one.
+  await app.keyboard.press("mod+n");
+  await app.waitFor("id:ideas");
+  expect(app.count("text:Compare prices")).toBe(0);
+  await app.wait(2_000);
+  await app.keyboard.press("mod+n");
+  await app.waitFor("text:Compare prices");
+  await app.waitFor("id:unsent", { timeout: 10_000 });
+  expect(server.posts.length).toBe(1);
+});
+
+test("offers on a phone what did not begin, where a job begins", async () => {
+  const { app, server, begin } = await start({ platform: "ios", width: 390, height: 844 });
+  server.lost = true;
+  await app.press("role:button[New job]");
+  await app.type("id:new-job", "Compare prices\nin euros");
+  await app.press("role:button[Give Waka a job]");
+  await app.waitUntil(() => kept(app).includes("Compare prices") && server.posts.length === 1);
+
+  const later = await begin(app.storage());
+  await later.press("role:button[New job]");
+  await later.press("text:Compare prices");
+  await later.waitFor("id:unsent", { timeout: 10_000 });
+  expect(server.posts.length).toBe(1);
+  server.lost = false;
+  await later.press("id:unsent >> text:Try again");
+  await later.waitFor("text:About Compare prices in euros", { timeout: 10_000 });
+  expect(server.posts[1]!.id).toBe(server.posts[0]!.id);
 });
 
 test("leaves nothing of what the member wrote on the device when they sign out", async () => {

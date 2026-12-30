@@ -72,13 +72,14 @@ test("reads a page again when it is pulled down, and keeps what it shows when th
   const goals: Goal[] = [];
   const app = await start({ [`GET ${ORG}/jobs`]: () => down ? { status: 503 } : list(...jobs), [`GET ${ORG}/goals`]: () => ({ body: { goals } satisfies GoalList }) });
   await app.waitFor("id:job-plan");
+  // Not from a row: on a slow machine its finger would rest there for long enough to open the menu of the row.
   jobs.unshift(talk("stock", "Stock check"));
-  await pull(app, "id:job-plan");
+  await pull(app, "text:Jobs from me");
   await app.waitFor("id:job-stock");
   // Until the sign of the first pull is gone, another one does nothing.
   await app.wait(700);
   down = true;
-  await pull(app, "id:job-plan");
+  await pull(app, "text:Jobs from me");
   await app.waitFor("text:Couldn't refresh. Try again in a moment.");
   expect(app.count("id:job-plan")).toBe(1);
   await app.waitFor("text:Couldn't refresh. Try again in a moment.", { state: "gone" });

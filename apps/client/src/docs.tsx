@@ -34,15 +34,19 @@ const AT_ONCE = 50;
 const TYPED_MS = 250;
 
 type Found = { query: string; docs: Doc[]; next: number | null };
-/** What the list showed when a doc was opened, for whoever comes back from it. */
-let left: { query: string; list: Found; at: number } | null = null;
+/** What the list showed when the doc `opened` was opened there, for whoever comes back from it. */
+let left: { opened: string; query: string; list: Found; at: number } | null = null;
 let returns = false;
+/** The next team, or the next member, has other docs. */
+export function forgetDocs() {
+  left = null;
+  returns = false;
+}
 
 /** The team's docs that the member can open, the latest first. */
 export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void }) {
   const kept = returns ? left : null;
-  left = null;
-  returns = false;
+  forgetDocs();
   const query = signal(kept?.query ?? "");
   const list = signal<Found | null>(kept?.list ?? null);
   let at = kept?.at ?? 0;
@@ -80,7 +84,7 @@ export function DocsPage(props: { back?: Back | null; onOpen: (doc: Doc) => void
   function open(doc: Doc) {
     if (doc.kind === "site") return openLink(`/p/${doc.id}`);
     const now = list();
-    left = now && { query: query(), list: now, at };
+    left = now && { opened: doc.id, query: query(), list: now, at };
     props.onOpen(doc);
   }
   const field = (look: string) => <SearchField testID="doc-search" label={t("docs.search")} value={query()} onChange={search} class={look} />;
@@ -141,7 +145,7 @@ export function DocPage(props: { doc: Doc; back: Back; onAsk: () => void }) {
         {/* As the head of every other page has it. */}
         <View class="border-b border-border pb-4" style={{ paddingTop: topSpace() }}>
           <View class="w-full max-w-[1016px] self-center px-5">
-            <BackLink back={{ ...props.back, onPress: () => { returns = true; props.back.onPress(); } }} />
+            <BackLink back={{ ...props.back, onPress: () => { returns = left?.opened === props.doc.id; props.back.onPress(); } }} />
             <View class="pt-2"><PageHeader title={props.doc.title} note={about(props.doc) || undefined}><Chip label={t("docs.ask")} onPress={props.onAsk} /></PageHeader></View>
           </View>
         </View>

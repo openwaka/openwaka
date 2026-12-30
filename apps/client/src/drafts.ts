@@ -1,7 +1,7 @@
 import { batch, cleanup, effect } from "nsh";
 
-import type { Kept } from "./chat";
-import { emptyJob, type OpenJob } from "./jobs";
+import type { Kept, KeptChat } from "./chat";
+import { emptyJob } from "./jobs";
 import type { Room } from "./room";
 import type { Upload } from "./uploads";
 import { wrote } from "./written";
@@ -40,19 +40,22 @@ export function keepDraft(room: Room, kept: Kept, drafts: Drafts) {
 }
 
 /**
- * The conversation that a new chat opens. The same one comes back until its first message is on its way, so that what the member
- * began to write is still there, and leaving it leaves nothing behind.
+ * The conversations that only this app knows, because the server does not have their first message: it is not written yet, it did not
+ * go out, or nobody knows what became of it. They are in no list. `listed` tells those that are by now.
  */
-export function createNewChat(kept: Kept) {
-  const waiting: OpenJob[] = [];
-  const begun = ({ id }: OpenJob) => { const record = kept.get(id); return Boolean(record?.messages?.length || record?.unsettled.length); };
+export function createNewChat(kept: Kept, drafts: Drafts, listed: (id: string) => boolean) {
+  const begun = ({ messages, unsettled }: KeptChat) => Boolean(messages?.length) || unsettled.some(({ known, posting }) => known || posting);
+  const alone = () => [...kept.values()].flatMap((record) => record.job && !listed(record.job.id) && !begun(record) ? [{ job: record.job, record }] : []);
+  /** Those in which the member has written something, with their first words. */
+  const left = () => alone().flatMap(({ job, record }) => {
+    const first = record.unsent()[0] ?? record.unsettled.find(({ own }) => own) ?? drafts.get(job.id);
+    const words = first && (first.text.trim().split("\n")[0] || first.files[0]?.name);
+    return words ? [{ job, words }] : [];
+  });
   return {
-    open() {
-      while (waiting[0] && begun(waiting[0])) waiting.shift();
-      if (!waiting[0]) waiting.push(emptyJob());
-      return waiting[0]!;
-    },
-    /** Those that the member began before the app was closed. They are in no list, so a new chat brings them back one after another. */
-    found: (jobs: OpenJob[]) => { waiting.push(...jobs); },
+    left,
+    /** What a new chat opens: one of those with the member's words, so that they are still there, or else an empty one. One that Waka gave words to would send them. */
+    open: () => (left()[0] ?? alone().find(({ job }) => !job.start?.text))?.job ?? emptyJob(),
   };
 }
+export type Left = ReturnType<ReturnType<typeof createNewChat>["left"]>[number];

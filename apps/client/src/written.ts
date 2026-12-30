@@ -32,9 +32,8 @@ const unsaid = (job: OpenJob): OpenJob => ({ ...job, start: { ...job.start!, tex
 /**
  * Keeps on this device what the member wrote and Waka does not have: the drafts, and what did not go out or was on its way. When
  * the app knows the team, each conversation gets back what is its own: at once where its page is open, or else for when it opens.
- * `onBegun` gets those that no list has.
  */
-export function keepWritten(kept: Kept, drafts: Drafts, onBegun: (jobs: OpenJob[]) => void) {
+export function keepWritten(kept: Kept, drafts: Drafts) {
   /** The team whose words these are, once they are read. */
   let team: string | null = null;
   let begun = false;
@@ -72,8 +71,7 @@ export function keepWritten(kept: Kept, drafts: Drafts, onBegun: (jobs: OpenJob[
     cleanup(() => { gone = true; });
     void readTeams().then((all) => {
       if (gone) return;
-      const found = Object.entries(all[id] ?? {});
-      for (const [place, { job, draft, unsent, unsettled }] of found) {
+      for (const [place, { job, draft, unsent, unsettled }] of Object.entries(all[id] ?? {})) {
         const record = kept.get(place) ?? newRecord();
         kept.set(place, record);
         record.job ??= job;
@@ -86,7 +84,6 @@ export function keepWritten(kept: Kept, drafts: Drafts, onBegun: (jobs: OpenJob[
         else drafts.set(place, words);
       }
       team = id;
-      onBegun(found.flatMap(([, { job }]) => job ?? []));
       wrote();
     });
   });

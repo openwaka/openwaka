@@ -317,17 +317,15 @@ test("keeps the menus of the team, the member and the open conversation open whi
   }
 });
 
-test("keeps the search in its place however far the conversations are scrolled, in a low window too", async () => {
+for (const [window, height] of [["a window", 800], ["a low window", 520]] as const) test(`keeps the search in its place however far the conversations are scrolled in ${window}`, async () => {
   const many = Array.from({ length: 40 }, (_, index) => job(`j${index}`, `Conversation ${index}`));
-  for (const height of [800, 520]) {
-    const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } }, { ...COMPUTER, height });
-    await app.waitFor("id:job-j0");
-    await app.scroll("id:recent", 5000);
-    await app.waitUntil(() => top(app, "id:job-j39") < height);
-    expect(top(app, "id:job-j0")).toBeLessThan(0);
-    await app.press("id:find");
-    await app.waitFor("id:search");
-  }
+  const app = await start({ [`GET ${ORG}/jobs`]: { body: { mine: many, team: [] } satisfies JobList } }, { ...COMPUTER, height });
+  await app.waitFor("id:job-j0");
+  await app.scroll("id:recent", 5000);
+  await app.waitUntil(() => top(app, "id:job-j39") < height);
+  expect(top(app, "id:job-j0")).toBeLessThan(0);
+  await app.press("id:find");
+  await app.waitFor("id:search");
 });
 
 test("marks where the member is in a new chat, which no list has yet", async () => {
@@ -577,6 +575,27 @@ test("comes back from a doc to the place in the list, with the search and what w
   expect(app.layout("id:doc-row >> nth=20")!.y).toBe(y);
   // Whoever comes from the sidebar starts anew.
   await app.press("id:nav-skills");
+  await app.press("id:nav-docs");
+  await app.waitFor("id:docs");
+  expect(app.value("id:doc-search")).toBe("");
+});
+
+test("starts the docs anew after a doc that a conversation led to", async () => {
+  const doc = (id: string, title: string) => ({ id, title, kind: "doc" as const, creatorName: "Ann Lee", version: { createdAt: "2026-12-20T08:00:00Z" } });
+  const app = await start({
+    [`GET ${ORG}/docs*`]: { body: { items: [doc("d1", "Report 1")], nextOffset: null, total: 1 } satisfies DocList },
+    [`GET ${SERVER}/api/docs/week51`]: { body: { ...doc("week51", "Week 51 sales"), versions: [] } },
+    [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: `Here is [Week 51](${SERVER}/p/week51).` }] }], pending: [], handled: ["hello"] } satisfies ChatHistory },
+  });
+  await app.press("id:nav-docs");
+  await app.type("id:doc-search", "Report");
+  await app.wait(600);
+  await app.press("id:doc-row");
+  await app.waitFor("id:doc >> text:Report 1");
+  await app.press("id:job-plan");
+  await app.press("text:Week 51 >> nth=0");
+  await app.waitFor("id:doc >> text:Week 51 sales");
+  await app.press("id:doc >> role:button[Back]");
   await app.press("id:nav-docs");
   await app.waitFor("id:docs");
   expect(app.value("id:doc-search")).toBe("");

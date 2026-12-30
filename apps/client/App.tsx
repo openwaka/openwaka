@@ -19,7 +19,7 @@ import { sidebarWidth } from "./src/chat-parts";
 import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, stays, UpdateBar } from "./src/computer";
 import { ConfirmDialog, report } from "./src/confirm";
 import { createConnectors, ServicePanel } from "./src/connectors";
-import { DocPage, DocsPage, type Doc } from "./src/docs";
+import { DocPage, DocsPage, forgetDocs, type Doc } from "./src/docs";
 import { createNewChat, keepDraft, type Drafts } from "./src/drafts";
 import { createGoals, GoalsPage } from "./src/goals";
 import { Home, NewJobPanel } from "./src/home";
@@ -67,8 +67,8 @@ const welcomed = (orgId: string) => `welcomed:${orgId}`;
 function Shell() {
   const kept: Kept = new Map();
   const drafts: Drafts = new Map();
-  const emptyChat = createNewChat(kept);
   const jobs = createJobs();
+  const begins = createNewChat(kept, drafts, (id) => jobs.find(id) !== null);
   const connectors = createConnectors();
   const apps = createChatApps();
   const people = createPeople(() => Boolean(apps.slack()?.connected));
@@ -81,8 +81,9 @@ function Shell() {
   const requests = createRequests(() => void jobs.load());
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
   keepDraft(room, kept, drafts);
-  keepWritten(kept, drafts, emptyChat.found);
+  keepWritten(kept, drafts);
   const nav = createNavStack<Route>([HOME]);
+  cleanup(forgetDocs);
   const sheet = signal<"new" | "account" | "search" | null>(null);
   void apps.load();
   void connectors.load();
@@ -92,7 +93,7 @@ function Shell() {
   /** Opens a page from the home page. */
   const open = (route: Route) => wide() ? nav.setRoutes([HOME, route]) : nav.push(route);
   function newChat() {
-    const job = emptyChat.open();
+    const job = begins.open();
     sheet.set(null);
     if (wide()) nav.setRoutes([HOME, { name: "job", job }]);
     else if (sideOf(beside()) !== job.id) nav.routes().length === 1 ? nav.push({ name: "job", job }) : nav.setRoutes([HOME, { name: "job", job }]);
@@ -358,7 +359,7 @@ function Shell() {
           <Offline onRetry={again} />
         </If>
       </If>
-      <NewJobPanel open={sheet() === "new"} onClose={() => sheet.set(null)} onUpdate={() => open({ name: "updates" })} onJob={(job) => { open({ name: "job", job }); }} />
+      <NewJobPanel open={sheet() === "new"} left={begins.left} onClose={() => sheet.set(null)} onUpdate={() => open({ name: "updates" })} onJob={(job) => { open({ name: "job", job }); }} />
       <SearchPanel open={sheet() === "search"} jobs={jobs} onJob={(job) => go({ name: "job", job })} onOpen={(name) => go(name === "chat" ? ASK : { name })} onNew={newChat} onUpdates={() => go({ name: "updates" })} onSettings={() => settings()} onClose={() => sheet.set(null)} />
       <AccountPanel open={sheet() === "account"} connectors={connectors} apps={apps} counts={counts()} onOpen={(name) => open({ name })} onClose={() => sheet.set(null)} />
       <ServicePanel state={connectors} onAsk={beside().name === "updates" && canInvite() ? () => nav.push({ name: "invite" }) : undefined} />

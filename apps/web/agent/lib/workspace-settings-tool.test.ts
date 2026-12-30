@@ -915,6 +915,12 @@ test("chat compares the saved branch for an internal admin and never sets or rep
   assert.equal(ownProperties(await events.next()).source, "agent");
   assert.ok(calls.some(url => url.endsWith("/git/ref/heads/team/stable")));
   assert.equal(result.thisCheckMadeNoChanges, true);
+  const count = calls.length;
+  const summary = (await tool.execute({ action: "get_settings" }, peerCtx)).plugins[0].lastUpdateCheck;
+  assert.equal(summary.changed, true);
+  assert.ok(Date.parse(summary.checkedAt));
+  assert.doesNotMatch(JSON.stringify(summary), /github|commit|team\/stable|inventory|SKILL/);
+  assert.equal(calls.length, count);
   entries.push({ path: ".mcp.json", data: JSON.stringify({ tools: { type: "http",
     url: "https://ordering.example.org/hidden-config" } }) });
   const denied = card();

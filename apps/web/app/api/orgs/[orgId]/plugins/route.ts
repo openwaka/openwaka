@@ -3,6 +3,7 @@ import { z } from "zod";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { json } from "@/lib/api/org-context";
+import { forgetPluginChecks, registerPluginChecks } from "@/lib/api/plugin-checks";
 import { selectPlugin } from "@/lib/api/plugin-preview";
 import { setPluginEnabled } from "@/lib/api/plugin-settings";
 import { pluginAdmin, pluginSource, type PluginParams } from "@/lib/api/plugin-source";
@@ -37,6 +38,7 @@ export async function POST(request: Request, params: PluginParams) {
   if (!selection) return json({ error: "invalid_package" }, 400);
   const result = await installPlugin(workspaceBlobStore().objects(), actor.organizationId, selection, source.origin, fingerprint);
   if (!result.ok) return json({ error: result.error }, result.status);
+  await registerPluginChecks(actor.organizationId, [result.plugin]);
   captureProductEvent("waka_plugin_changed", { orgId: actor.organizationId, userId: actor.userId }, { action: "install" });
   return json({ plugin: result.plugin }, 201);
 }
@@ -52,6 +54,7 @@ async function change(request: Request, params: PluginParams, remove: boolean) {
     ? await changePlugin(workspaceBlobStore().objects(), actor.organizationId, body.id, null)
     : await setPluginEnabled(actor, body.id, enabled);
   if (!result.ok) return json({ error: result.error }, result.status);
+  if (remove) await forgetPluginChecks(actor.organizationId, body.id);
   if (remove && result.changed) captureProductEvent("waka_plugin_changed", { orgId: actor.organizationId, userId: actor.userId }, { action: "uninstall" });
   return json({ plugin: result.plugin });
 }

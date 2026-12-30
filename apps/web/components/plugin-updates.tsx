@@ -5,12 +5,31 @@ import { ChevronDown, GraduationCap, Loader2, RefreshCw, Upload } from "lucide-r
 import { toast } from "sonner";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { comparePluginSource } from "@/lib/api/real-client";
+import { localeTag } from "@/lib/locale";
+import type { PluginCheck } from "@/lib/api/plugin-checks";
 import type { PluginComparison } from "@/lib/api/plugin-update";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 
-type Installed = { id: string; name: string; displayName?: string; source: "zip" | "github"; version?: string; branch?: string | null };
+export type { PluginCheck };
+
+export function PluginStatus({ check, compact }: { check: PluginCheck; compact?: boolean }) {
+  const { t, locale } = useLocale();
+  const time = (stamp: string) => new Date(stamp).toLocaleString(localeTag(locale), { dateStyle: "short", timeStyle: "short" });
+  return <span className="block space-y-1 text-2sm text-muted-foreground">
+    {!compact && <span className="block">{t("pluginDaily")}</span>}
+    {check.changed && <span className="block font-medium text-primary">
+      {check.version ? t("pluginNewVersion", { version: check.version }) : t("pluginFilesChanged")}
+    </span>}
+    {!compact && check.changed === false && !check.failedAt && <span role="status" className="block">{t("pluginSame")}</span>}
+    {check.checkedAt && <span className="block">{t("pluginLastCheck", { time: time(check.checkedAt) })}</span>}
+    {check.failedAt && <span className="block text-destructive">{t("pluginFailedCheck", { time: time(check.failedAt) })}</span>}
+    {!compact && !check.failedAt && !check.checkedAt && <span className="block">{t("pluginWaiting")}</span>}
+  </span>;
+}
+
+type Installed = { update?: PluginCheck; id: string; name: string; displayName?: string; source: "zip" | "github"; version?: string; branch?: string | null };
 type Review = PluginComparison & {
   review?: string; enabled?: boolean; installedVersion?: string; installedSkills?: string[]; commit?: string; zip?: File;
 };
@@ -87,11 +106,11 @@ export function PluginUpdates({ item, orgId, reload }: { item: Installed; orgId:
     const { status, body } = await comparePluginSource(orgId, form);
     setBusy(false);
     if (status !== 200) {
-      if (status === 404 || status === 409) reload();
-      return setError(body.error === "too_large" ? "pluginZipLimit"
+      if (item.update || status === 404 || status === 409) reload();
+      return setError(status === 429 ? "pluginGitHubBusy" : body.error === "too_large" ? "pluginZipLimit"
         : zip && body.error === "invalid_package" ? "pluginWrongZip" : "pluginUpdateUnavailable");
     }
-    if (legacy) reload();
+    if (!zip) reload();
     setResult({ ...body as unknown as Review, zip: body.changed ? file : undefined });
     setOpen(!!body.changed);
   }
@@ -118,6 +137,7 @@ export function PluginUpdates({ item, orgId, reload }: { item: Installed; orgId:
     <h3 className="font-semibold">{t("pluginUpdates")}</h3>
     <p className="text-2sm text-muted-foreground">{zip ? t("pluginZipHelp") : fixed ? t("pluginPinned")
       : legacy ? t("pluginBranchHelp") : t("pluginBranch", { name: item.branch! })}</p>
+    {item.update && <PluginStatus check={item.update} />}
     {zip && <input ref={input} type="file" accept=".zip" hidden onChange={e => {
       const file = e.target.files?.[0];
       e.target.value = "";
@@ -130,7 +150,7 @@ export function PluginUpdates({ item, orgId, reload }: { item: Installed; orgId:
       {busy ? <Loader2 className="animate-spin" /> : zip ? <Upload /> : <RefreshCw />}{t(label)}
     </Button>}
     {error && <p role="alert" className="text-2sm text-destructive">{t(error)}</p>}
-    {result && !result.changed && <p role="status" className="text-2sm">{t("pluginSame")}</p>}
+    {zip && result && !result.changed && <p role="status" className="text-2sm">{t("pluginSame")}</p>}
     {result?.changed && <>
       <div><Button size="sm" variant="link" className="px-0" onClick={() => setOpen(true)}>{t("pluginViewChanges")}</Button></div>
       <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>

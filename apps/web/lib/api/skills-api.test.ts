@@ -908,12 +908,13 @@ describe("previewing plugin packages", () => {
       ["hooks.json", "{}"],
       ["skills/count/SKILL.md", skillMd("count", "Count items.", "Look at the inventory.")],
     ]);
-    let heads = 0, tip = sha, branchLookups = 0;
+    let heads = 0, tip = sha, branchLookups = 0, limit = false;
     t.mock.method(globalThis, "fetch", async (url: string) => {
       if (url.endsWith("/commits/main")) { heads++; return new Response(sha); }
       if (url.endsWith("/git/ref/heads/missing")) return new Response(null, { status: 404 });
       if (url.endsWith("/git/ref/heads/main")) {
         branchLookups++;
+        if (limit) return new Response(null, { status: 429 });
         return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: tip } });
       }
       if (url.includes("/git/trees/")) return Response.json({ tree: [...input].map(([path, bytes]) => ({
@@ -954,7 +955,7 @@ describe("previewing plugin packages", () => {
     assert.equal(member.status, 200);
     assert.equal(member.headers.get("Cache-Control"), "private, no-store");
     assert.deepEqual((await member.json()).plugins, [{
-      id: saved.plugin.id, name: "inventory", enabled: true, source: "github", installedAt: saved.plugin.installedAt,
+      id: saved.plugin.id, name: "inventory", enabled: true, source: "github", update: {}, installedAt: saved.plugin.installedAt,
       privacyPolicyUrl: "https://publisher.example.org/privacy#rights", termsOfServiceUrl: "https://publisher.example.org/terms",
       unsupported: { local: 0, hooks: true, other: 0, ignored: 0 },
       skills: [{ name: "count", description: "Count items." }], connections: [],
@@ -975,6 +976,15 @@ describe("previewing plugin packages", () => {
       if (branch !== undefined) data.set("branch", branch);
       return checkUpdate(new Request("http://localhost/api", { method: "POST", body: data }), ctx);
     };
+    const status = async () => (await (await catalog()).json()).plugins[0].update;
+    const registered = async () => (await db.execute(sql`SELECT 1 FROM chat_state_cache
+      WHERE key_prefix = 'plugin-update-check' AND starts_with(cache_key, ${orgId + ":"})`, "objects")).length;
+    assert.equal(await registered(), 1);
+    asUser(alice);
+    assert.equal((await check()).status, 403);
+    assert.equal((await installedPlugins(new Request("http://localhost/api"), ctx)).status, 403);
+    assert.equal(branchLookups, 1);
+    asUser(carol);
     tip = other;
     input.set("other/.claude-plugin/plugin.json", JSON.stringify({ name: "other" }));
     input.set("other/text", "outside");
@@ -985,6 +995,17 @@ describe("previewing plugin packages", () => {
     input.set("instructions.txt", "new");
     const update = await (await check()).json();
     assert.equal(update.changed, true);
+    asUser(alice);
+    const visible = await status();
+    assert.deepEqual(visible, { checkedAt: visible.checkedAt, changed: true });
+    assert.ok(Date.parse(visible.checkedAt));
+    asUser(carol);
+    limit = true;
+    assert.equal((await check()).status, 429);
+    limit = false;
+    const failed = await status();
+    assert.ok(Date.parse(failed.failedAt));
+    assert.deepEqual(failed, { ...visible, failedAt: failed.failedAt });
     assert.deepEqual(update.files, { modified: 1, added: 1, removed: 1 });
     assert.deepEqual(update.skills.modified, ["count"]);
     const lookups = branchLookups;
@@ -993,6 +1014,8 @@ describe("previewing plugin packages", () => {
     confirmation.set("review", update.review);
     assert.equal((await applyUpdate(new Request("http://localhost/api", { method: "PUT", body: confirmation }), ctx)).status, 200);
     const revised = (await (await catalog()).json()).plugins[0];
+    assert.deepEqual(revised.update, {});
+    assert.equal(await registered(), 1);
     assert.equal(revised.commit, tip);
     assert.equal(revised.branch, "main");
     assert.equal(revised.github, result.github.replace(sha, tip));
@@ -1006,16 +1029,20 @@ describe("previewing plugin packages", () => {
     assert.equal((await check("../main")).status, 400);
     assert.equal((await check("missing")).status, 400);
     assert.equal((await (await catalog()).json()).plugins[0].branch, undefined);
+    assert.equal(await status(), undefined);
     assert.equal((await check("main")).status, 200);
     assert.equal((await (await catalog()).json()).plugins[0].branch, "main");
+    assert.equal((await status()).changed, true);
     assert.equal((await check()).status, 200);
     await blobs.objects().put(key, Buffer.from(JSON.stringify([{ ...legacy, branch: null }])));
     assert.equal((await check()).status, 400);
     assert.equal((await check("main")).status, 400);
+    assert.equal(await status(), undefined);
     assert.equal(heads, 1, "never rediscovers a source from the default branch");
     assert.equal((await removePlugin(new Request("http://localhost/api", {
       method: "DELETE", body: JSON.stringify({ id: saved.plugin.id }),
     }), ctx)).status, 200);
+    assert.equal(await registered(), 0);
   });
 
   it("distinguishes a skill from no plugin and rejects duplicate or oversized ZIPs", async () => {

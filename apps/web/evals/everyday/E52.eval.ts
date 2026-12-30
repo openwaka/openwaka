@@ -263,6 +263,14 @@ export default defineEval<typeof config>({
         const { plugin } = await (await upload("")).json();
         const current = async () => (await (await api(boss, "plugins")).json()).plugins.find((item: { id: string }) => item.id === plugin.id);
         head = revision;
+        const query = settings({ action: "check_plugin_update", plugin: "freight" });
+        const checked = await direct(boss, query, "Check freight in chat");
+        f.check(checked.status === "completed" && /thisCheckMadeNoChanges/.test(checked.text), "an admin can check without approval");
+        const memberResult = await direct(lin, settings({ action: "get_settings" }), "Read the saved check in chat");
+        f.check(/lastUpdateCheck/.test(memberResult.text) && /checkedAt/.test(memberResult.text) &&
+          !memberResult.text.includes(revision), "members see the saved check without the private commit");
+        const blocked = await direct(lin, query, "Member triggers another check");
+        f.check(/Only a team admin/.test(blocked.text) && (await current()).commit === base, "catalog visibility does not grant check access");
         const replace = settings({ action: "update_plugin", plugin: "freight" });
         const summary = { shows: ["whole team", "freight", "track", "Removed services", "carrier.example.org", "connector?plugin="], untouched: async () => (await current()).commit === base };
         const declined = await review(boss, replace, "Decline plugin update", { ...summary, answer: "Deny" });

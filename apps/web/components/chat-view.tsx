@@ -7,18 +7,17 @@ import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { toast } from "sonner";
-import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, CalendarClock, Check, CircleAlert, Paperclip, Square, X, type LucideIcon } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { MessageResponse } from "@/components/ai-elements/message";
-import { useAppearance } from "@/components/appearance";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { NextStepActions, NextStepSend, NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
-import { ChatCopyReply } from "@/components/chat-reply-parts";
+import { ChatCopy } from "@/components/chat-reply-parts";
 import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { SkillSubmissionCard } from "@/components/skill-submission";
@@ -29,7 +28,7 @@ import { useModelSettings } from "@/components/model-picker";
 import { PageLoadError } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { WakaMark } from "@/components/waka-mark";
-import { CHAT_HEIGHT, ChatSkeleton } from "@/components/workbench-loading";
+import { CHAT_HEIGHT, ChatSkeleton, useChatColumn } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
 import { ChatQueue } from "@/components/chat-queue";
 import { CHAT_UPLOAD_MAX_FILES } from "@waka/protocol/chat-upload-limits";
@@ -38,8 +37,11 @@ import {
   type QueuedMessage, type SendMode,
 } from "@/lib/web-chat-queue";
 import { useWorkbenchOrg } from "@/components/workbench-state";
+import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { useNow } from "@/hooks/use-now";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
+import { momentLabel, pauses, timeLabel } from "@/lib/chat-times";
 import { useLocale } from "@/lib/i18n";
 import { jobTitle } from "@/lib/job-title";
 import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
@@ -88,6 +90,8 @@ const CHAT_API = "/eve/v1/web";
 /** How often an open, visible chat page rereads the history for scheduled results that arrived in the background. */
 const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
+/** The height of a message box with one line, and a little more. */
+const ONE_LINE = 40;
 /** How many times, a second apart, the page rereads a history that lacks the reply it just streamed. */
 const REPLY_SAVE_READS = 5;
 
@@ -255,7 +259,7 @@ export function ChatView({ chatApps, jobId, place, pane }: { chatApps: ChatAppId
   if (history === "error") {
     const retry = () => { setHistory(null); setAttempt((n) => n + 1); };
     if (place) return place.failed(retry);
-    return <PageLoadError message={t("chatLoadError")} onRetry={retry} />;
+    return <div className="mx-auto w-full max-w-[784px] px-4 pt-8 sm:px-8"><PageLoadError message={t("chatLoadError")} onRetry={retry} /></div>;
   }
   if (history === "gone") {
     return (
@@ -291,7 +295,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   }, []);
   /** Its stream was given up here, and the history tells the rest. */
   const detached = React.useRef(false);
-  const { appearance } = useAppearance();
+  const column = useChatColumn();
   const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [nextStepSend] = React.useState(() => new NextStepSend());
@@ -700,11 +704,16 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     }
   }
 
+  /** When a message went out, until the history says it. */
+  const [sentAt, setSentAt] = React.useState<Readonly<Record<string, string>>>({});
+  const noteSent = (id: string) => setSentAt(current => ({ ...current, [id]: new Date().toISOString() }));
+
   function submit(message: UIMessage) {
     const user = jobId && !saved ? { ...message, metadata: { ...message.metadata as object, job: {} } } : message;
     setSendFailed(false);
     setStopFailed(false);
     setBegun(true);
+    noteSent(user.id);
     unlisted.current = true;
     pane?.onSend(begun ? undefined : jobTitle(textOf(user), fileParts(user)[0]?.filename));
     if (streaming || steers.length) void steer(user);
@@ -941,6 +950,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     const timer = window.setTimeout(() => detach());
     return () => window.clearTimeout(timer);
   }, [mayStream, status]);
+  // One line stands between the buttons. A longer text gets the whole width above them until it is gone, so the box does not jump back.
+  const [wrapped, setWrapped] = React.useState(false);
+  const tall = !!place || (wrapped && !!draft) || draft.includes("\n") || draft.length > 90 || (nextStep.text?.length ?? 0) > 60;
+  const crowded = !!tiers || (running && !activePromptId);
   const closed = place?.closed ?? (deleted ? t("chatGone") : null);
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
@@ -969,7 +982,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
         discard={discard} />
-      {main && !running ? <ChatAppsHint chatApps={chatApps} /> : null}
+      {main && !jobId && !running ? <ChatAppsHint chatApps={chatApps} /> : null}
       <ChatQueue items={queue} paused={paused} canSend={!stopping && !activePromptId} canEdit={emptyDraft}
         onAction={(action, item) => {
           setQueue(current => current.filter(entry => entry.id !== item.id));
@@ -1016,7 +1029,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
             ))}
           </ul>
         )}
-        <div className="px-4 pt-3">
+        <div className={cn("flex flex-wrap gap-1.5 p-2", tall ? "items-center" : "items-end")}>
+        <div className={cn("min-w-0", tall ? "order-first -mb-1.5 basis-full px-2 pt-1" : "flex-1", !tall && crowded && "@max-lg:order-first @max-lg:-mb-1.5 @max-lg:basis-full @max-lg:px-2 @max-lg:pt-1")}>
           <div className="relative min-w-0">
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
             {/* There before its text, because screen readers announce only what changes in it. */}
@@ -1055,6 +1069,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
               onChange={(event) => {
                 nextStepSend.change(event.currentTarget.value);
                 setDraft(event.currentTarget.value);
+                setWrapped(!!event.currentTarget.value && (wrapped || event.currentTarget.scrollHeight > ONE_LINE));
                 setCaret(event.currentTarget.selectionStart);
                 setSelected(-1);
                 setDismissed(false);
@@ -1102,7 +1117,6 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
           <input
             ref={filePicker}
             className="hidden"
@@ -1120,7 +1134,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
             onClick={() => filePicker.current?.click()}
             aria-label={t("chatAttach")}
             title={t("chatAttach")}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className={cn("flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              !tall && "order-first", !tall && crowded && "@max-lg:order-none")}
           >
             <Paperclip aria-hidden className="size-[18px]" />
           </button>
@@ -1130,9 +1145,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
               setTier(next);
               if (next === "smart") trackProductEvent("waka_model_command", { org_id: orgId, command: "deep", stage: "selected" });
             }} />
-          <div className="flex-1" />
+          {tall || crowded ? <div className={cn("flex-1", !tall && "hidden @max-lg:block")} /> : null}
           {running && !activePromptId && (
-            <div className="flex justify-end @max-lg:order-last @max-lg:basis-full">
+            <div className="flex justify-end self-center @max-lg:order-last @max-lg:basis-full">
               <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
                 {(["steer", "queue"] as const).map(value => (
                   <button key={value} type="button" aria-pressed={mode === value}
@@ -1172,6 +1187,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     </>
   );
 
+  // The text is back in the box, unless the member had begun another one there.
+  const retry = sendFailed && !running && !stopping && !attachments.blocked && (draft.trim() || attachments.files.length) ? () => send() : undefined;
   const parts = {
     messages: visible, prompts: resolvedPrompts, waiting, progress, pending: !!pending, failed: sendFailed, browser,
     writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
@@ -1184,19 +1201,17 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   }
 
   return (
-    <div className={cn("relative mx-auto flex w-full flex-col", CHAT_HEIGHT, appearance.chatWidth === "standard" && "max-w-3xl")}
-      {...drop}
-    >
+    <div className={cn("relative flex flex-col", CHAT_HEIGHT)} {...drop}>
       {dropping}
       <h1 className="sr-only">{pane?.title ?? t("navChat")}</h1>
       {visible.length === 0 && !waiting ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center">
+        <div className={cn(column, "flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center")}>
           <span aria-hidden><WakaMark className="size-11" /></span>
           <p className="text-lg font-medium text-foreground">{t("chatEmptyTitle")}</p>
-          {sendFailed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
+          {sendFailed ? <SendFailed onRetry={retry} /> : null}
         </div>
       ) : (
-        <ChatMessages {...parts} surface="chat">
+        <ChatMessages {...parts} surface="chat" column={column} sentAt={sentAt} onRetry={retry}>
           {main ? (
             <NextStepActions
               actionSet={nextStep.actionSet}
@@ -1209,14 +1224,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
           ) : null}
         </ChatMessages>
       )}
+      <div className={cn(column, "pb-5")}>
       {!hasUserTurn && !busy && !draft.trim() && starters.length > 0 ? (
-        <section aria-label={t("chatStartersTitle")} className="mb-3 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
-            <span className="font-medium">{t("chatStartersTitle")}</span>
-            <Link href="/skills" className="inline-flex items-center gap-0.5 font-medium text-foreground/80 hover:text-primary">
-              {t("chatStartersBrowseAll")}
-              <ArrowUpRight className="size-3" aria-hidden />
-            </Link>
+        <section aria-label={t("chatStartersTitle")} className="mb-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3 text-2sm">
+            <span className="text-muted-foreground">{t("chatStartersTitle")}</span>
+            <Link href="/skills" className="shrink-0 font-medium text-primary hover:underline">{t("chatStartersBrowseAll")}</Link>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {starters.map((card, index) => (
@@ -1233,6 +1246,33 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
         </section>
       ) : null}
       {composer}
+      </div>
+    </div>
+  );
+}
+
+/** The message is back in the box below, so one click sends it once more. */
+function SendFailed({ onRetry, className }: { onRetry?: () => void; className?: string }) {
+  const { t } = useLocale();
+  return (
+    <div role="alert" className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-destructive", className)}>
+      <span className="flex items-center gap-1.5"><CircleAlert aria-hidden className="size-4 shrink-0" />{t("chatSendError")}</span>
+      {onRetry ? <Button type="button" variant="outline" size="sm" onClick={onRetry}>{t("retry")}</Button> : null}
+    </div>
+  );
+}
+
+/** Under a message while the pointer or the focus is on it: copy, and when it was written. A touch screen shows copy under Waka's words. */
+function MessageFoot({ text, at, own = false }: { text: string; at?: string; own?: boolean }) {
+  const { locale } = useLocale();
+  const timeZone = useMemberTimeZone(), now = useNow();
+  return (
+    <div className={cn(
+      "absolute top-full z-10 flex h-7 items-center gap-1 text-xs text-muted-foreground transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-fine:opacity-0",
+      own ? "right-0 flex-row-reverse pointer-coarse:hidden" : "-left-1.5",
+    )}>
+      <ChatCopy text={text} own={own} />
+      {at ? <time dateTime={at} title={momentLabel(at, now, timeZone, locale)} className="pointer-coarse:hidden">{timeLabel(at, timeZone, locale)}</time> : null}
     </div>
   );
 }
@@ -1241,9 +1281,15 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
  * The conversation itself, drawn the same wherever one stands: Waka's words and cards, what people wrote and clicked, and what
  * Waka does right now.
  */
-export function ChatMessages({ surface, label, messages, prompts, waiting, progress, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
+export function ChatMessages({ surface, column, sentAt, label, messages, prompts, waiting, progress, pending, writing, failed, browser, track, choose, bubble, before, onRetry, onScroll, children }:
   Partial<ChatParts> & Pick<ChatParts, "messages" | "prompts"> & {
     surface: "chat" | "goal";
+    /** The classes of the column the messages stand in, when the whole width scrolls. */
+    column?: string;
+    /** When the messages went out whose time the history has not said yet, by ID. */
+    sentAt?: Readonly<Record<string, string>>;
+    /** Sends once more what was not sent. */
+    onRetry?: () => void;
     /** Names a conversation that takes the focus once what had it is gone. */
     label?: string;
     /** What stands above the message at this index. One index further, what follows the last. */
@@ -1252,13 +1298,20 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, progr
     /** What stands below everything else, in line with Waka's words. */
     children?: React.ReactNode;
   }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
+  const timeZone = useMemberTimeZone(), now = useNow();
+  const chat = surface === "chat";
+  const times = messages.map((message) => timeOf(message) ?? sentAt?.[message.id]);
+  const paused = chat ? pauses(times, now, timeZone) : [];
   return (
-    <Conversation className="min-h-0 flex-1 outline-hidden" aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
-      <ConversationContent className="gap-7 px-0 pt-4 pb-10 md:px-2">
+    <Conversation className="min-h-0 flex-1 outline-hidden" initial={chat ? "instant" : "smooth"} aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
+      <ConversationContent className={cn("gap-7 pb-10", chat ? "pt-8" : "px-0 pt-4 md:px-2", column)}>
         {messages.map((message, index) => {
-          const above = before?.(index);
+          const at = times[index];
+          const above = before?.(index) ?? (paused[index] && at ? (
+            <p className="text-center text-xs text-muted-foreground"><time dateTime={at}>{momentLabel(at, now, timeZone, locale)}</time></p>
+          ) : null);
           const prompt = prompts[index] ?? null;
           const author = authorOf(message);
           const click = message.role === "user" ? parseClickMessage(textOf(message)) : null;
@@ -1268,8 +1321,8 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, progr
             <React.Fragment key={message.id}>
               {above}
               {message.role === "assistant" ? (
-                <div className="is-assistant flex gap-3.5" ref={track?.(message.id)}>
-                  <AssistantAvatar />
+                <div className={cn("is-assistant flex gap-3.5", chat && "group/message")} ref={track?.(message.id)}>
+                  <AssistantAvatar className={chat ? "flex size-7" : undefined} />
                   <AssistantText
                     messageId={message.id}
                     orgId={orgId}
@@ -1279,16 +1332,18 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, progr
                     optionsGroupLabel={t("chatResponseOptions")}
                     onSelectOption={(option) => choose?.(message.id, option)}
                     surface={surface}
+                    at={at}
                   />
                 </div>
               ) : click ? card && !(author && card.prompt.kind === "choice") ? null : (
                 <ChatLine>{author ? `${author.name}: ` : null}{click.label}</ChatLine>
               ) : (
-                <div className={cn("is-user flex flex-col gap-1.5", author ? "items-start" : "items-end")}>
+                <div className={cn("is-user flex flex-col gap-1.5", author ? "items-start" : "items-end", chat && "group/message relative")}>
                   {author ? (
                     <p className={cn("max-w-[85%] text-[13px] break-words text-muted-foreground", !above && authorOf(messages[index - 1])?.memberId === author.memberId && "sr-only")}>{author.name}</p>
                   ) : null}
                   {bubble?.(message)}
+                  {chat && textOf(message) ? <MessageFoot text={textOf(message)} at={at} own /> : null}
                 </div>
               )}
             </React.Fragment>
@@ -1301,7 +1356,7 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, progr
             <span aria-hidden className="flex h-7 items-center gap-1">
               {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
             </span>
-            <span className={pending || progress ? "truncate text-sm text-muted-foreground" : "sr-only"}>{progress ?? t(pending ? "chatStillWorking" : "chatWorking")}</span>
+            <span className={chat || pending || progress ? "truncate text-sm text-muted-foreground" : "sr-only"}>{progress ?? t(pending ? "chatStillWorking" : "chatWorking")}</span>
           </div>
         ) : null}
         {browser ? (
@@ -1309,7 +1364,7 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, progr
             {t("browserWatch")}
           </a>
         ) : null}
-        {failed ? <p role="alert" className="pl-[42px] text-sm text-destructive">{t("chatSendError")}</p> : null}
+        {failed ? <SendFailed onRetry={onRetry} className="pl-[42px]" /> : null}
         {children ? <div data-chat-end tabIndex={-1} className="flex flex-col gap-5 pl-[42px] text-[15px] leading-6 break-words outline-hidden">{children}</div> : null}
       </ConversationContent>
       {/* Replies scroll away under a short fade instead of being cut off at the composer. */}
@@ -1424,7 +1479,9 @@ function AssistantText({
   optionsGroupLabel,
   onSelectOption,
   surface,
+  at,
 }: {
+  at?: string;
   surface: "chat" | "goal";
   messageId: string;
   orgId?: string | null;
@@ -1449,7 +1506,7 @@ function AssistantText({
     : null;
   const prose = batch ? batch.intro : approvalCard ? approvalCard.intro : markdown;
   return (
-    <div className="min-w-0 flex-1 pt-[3px] text-[15px] leading-7 text-foreground">
+    <div className={cn("min-w-0 flex-1 text-[15px] text-foreground", surface === "chat" ? "relative pt-0.5 leading-6" : "pt-[3px] leading-7")}>
       {scheduled ? (
         <p className="mb-1 flex items-center gap-1.5 text-[13px] leading-6 text-muted-foreground">
           <CalendarClock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.7} />
@@ -1457,7 +1514,7 @@ function AssistantText({
         </p>
       ) : null}
       {prose ? (
-        <MessageResponse animated caret="block" isAnimating={isAnimating}>{prose}</MessageResponse>
+        <MessageResponse animated caret="block" isAnimating={isAnimating} className={surface === "chat" ? "[&>*:last-child]:mb-0!" : undefined}>{prose}</MessageResponse>
       ) : null}
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
       {access?.request ? <DocAccessCard request={access.request} /> : null}
@@ -1490,7 +1547,9 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
-      {prose && !isAnimating && !signIn && !resolvedPrompt && !card ? <ChatCopyReply text={prose} /> : null}
+      {prose && !isAnimating && !signIn && !resolvedPrompt && !card
+        ? surface === "chat" ? <MessageFoot text={prose} at={at} /> : <ChatCopy text={prose} className="mt-1.5 -ml-1.5" />
+        : null}
     </div>
   );
 }
@@ -1577,9 +1636,9 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
   }, [conversation, interval, streaming, interrupted, elsewhere, replied, approvalFollowUp, begun, active, listed]);
 }
 
-function AssistantAvatar() {
+function AssistantAvatar({ className }: { className?: string }) {
   return (
-    <span aria-hidden className="shrink-0">
+    <span aria-hidden className={cn("shrink-0", className)}>
       <WakaMark className="size-7" />
     </span>
   );
@@ -1630,7 +1689,7 @@ function ChatAppsHint({ chatApps }: { chatApps: ChatAppId[] }) {
       <span aria-hidden className="flex shrink-0 items-center gap-1">
         {unlinked.map((app) => <ChannelLogo key={app} id={app} className="size-4" />)}
       </span>
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1">
         {t("chatAppsHint", { apps: listApps(unlinked, locale) })}{" "}
         <Link
           href={unlinked.length === 1 && unlinked[0] === "whatsapp" ? "/channels?connect=whatsapp" : "/channels"}

@@ -2,8 +2,6 @@ import type { UIMessage } from "ai";
 import type { Job, JobList } from "@waka/protocol/api";
 import { resolveChatMessagePrompt } from "@waka/protocol/web-chat";
 
-import { daysBetween } from "./goal-days";
-
 /** As the server names a job. This file runs in the browser, so it cannot read the pattern from `@waka/db`; a test compares them. */
 export const CONVERSATION_ID = "^[a-z0-9]{20,40}$";
 const isConversationId = (value: unknown): value is string => typeof value === "string" && new RegExp(CONVERSATION_ID).test(value);
@@ -41,20 +39,6 @@ export function chatRows(list: JobList | undefined, live: ReadonlyMap<string, Li
   const started = [...live].flatMap(([id, { title, at, running }]): ChatRow[] =>
     title && at && !known.has(id) ? [{ id, title, at, mark: running ? "working" : null, job: null }] : []);
   return [...listed, ...started].sort((a, b) => b.at.localeCompare(a.at));
-}
-
-export type ChatGroup = { name: "today" | "yesterday" | "week" | "older"; rows: ChatRow[] };
-
-/** The rows, the latest first, by the member's calendar days. Groups without a row are left out. */
-export function chatGroups(rows: readonly ChatRow[], now: number, timeZone: string): ChatGroup[] {
-  const groups: ChatGroup[] = [];
-  for (const row of rows) {
-    const days = daysBetween(row.at, now, timeZone);
-    const name = days < 1 ? "today" : days === 1 ? "yesterday" : days <= 7 ? "week" : "older";
-    if (groups.at(-1)?.name === name) groups.at(-1)!.rows.push(row);
-    else groups.push({ name, rows: [row] });
-  }
-  return groups;
 }
 
 /** What the button of a closed list tells: that something behind it waits for the member. */

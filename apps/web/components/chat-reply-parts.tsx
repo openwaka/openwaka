@@ -154,8 +154,8 @@ export function mailtoAddress(href: string | undefined): string | null {
   }
 }
 
-/** Copies a whole reply as Markdown. The icon turns into a check for a moment. */
-export function ChatCopyReply({ text }: { text: string }) {
+/** Copies a whole reply as Markdown, or the member's own message. The icon turns into a check for a moment. */
+export function ChatCopy({ text, own = false, className }: { text: string; own?: boolean; className?: string }) {
   const t = useReplyCopy();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -165,13 +165,13 @@ export function ChatCopyReply({ text }: { text: string }) {
   }, [copied]);
   const label = t(copied ? "chatCopied" : "chatCopyReply");
   return (
-    <div className="mt-1.5 -ml-1.5 flex items-center">
+    <div className={cn("flex items-center", className)}>
       <button
         aria-label={label}
         className={COPY_BUTTON}
         onClick={async () => {
           const copied = await copyText(text);
-          trackProductEvent("waka_result_action", { action: "copy", object_kind: "reply", surface: "chat", evidence: "clipboard", outcome: copied ? "success" : "failure" });
+          if (!own) trackProductEvent("waka_result_action", { action: "copy", object_kind: "reply", surface: "chat", evidence: "clipboard", outcome: copied ? "success" : "failure" });
           if (copied) setCopied(true);
           else toast.error(t("chatCopyFailed"));
         }}

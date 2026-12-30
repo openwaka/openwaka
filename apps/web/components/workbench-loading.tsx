@@ -23,23 +23,32 @@ export function WorkbenchLoading() {
   );
 }
 
-/** The height of a conversation. The shell sets `--chat-around`, what stands above and below it. */
-export const CHAT_HEIGHT = "h-[calc(100svh-var(--chat-around,7.5rem))]";
+/** The height of the chat page: the window without the bar that the shell puts over it (`--chat-bar`). */
+export const CHAT_HEIGHT = "h-[calc(100svh-var(--chat-bar,0px))]";
 
-/** Web chat before its history arrives: one assistant turn and the composer. */
+/** The column of the conversation in the full width that scrolls: 720px, or as wide as the other pages when the member chose that. */
+export function useChatColumn() {
+  const wide = useAppearance().appearance.chatWidth === "wide";
+  return cn("mx-auto w-full px-4 sm:px-8", wide ? "max-w-[1040px]" : "max-w-[784px]");
+}
+
+/** The conversation's history before it arrives, at its end like the history itself, and the message box. */
 export function ChatSkeleton() {
-  const { appearance } = useAppearance();
+  const column = useChatColumn();
+  const reply = (lines: string[]) => (
+    <div className="flex gap-3.5">
+      <Skeleton className="size-7 shrink-0 rounded-full" />
+      <div className="flex-1 space-y-2.5 pt-1.5">{lines.map((width) => <Skeleton key={width} className={cn("h-3.5", width)} />)}</div>
+    </div>
+  );
   return (
-    <div aria-hidden className={cn("mx-auto flex w-full flex-col", CHAT_HEIGHT, appearance.chatWidth === "standard" && "max-w-3xl")}>
-      <div className="flex flex-1 gap-3.5 pt-4 md:px-2">
-        <Skeleton className="size-7 shrink-0 rounded-full" />
-        <div className="flex-1 space-y-2.5 pt-1.5">
-          <Skeleton className="h-3.5 w-3/5" />
-          <Skeleton className="h-3.5 w-4/5" />
-          <Skeleton className="h-3.5 w-2/5" />
-        </div>
+    <div aria-hidden className={cn("flex flex-col", CHAT_HEIGHT)}>
+      <div className={cn(column, "flex min-h-0 flex-1 flex-col gap-7 overflow-hidden pt-8")}>
+        {reply(["w-3/5", "w-4/5", "w-2/5"])}
+        <Skeleton className="h-11 w-2/5 shrink-0 self-end rounded-2xl rounded-br-xs" />
+        {reply(["w-4/5", "w-1/2"])}
       </div>
-      <div className="h-[54px] rounded-2xl border border-border bg-card" />
+      <div className={cn(column, "pb-5")}><div className="h-[54px] rounded-2xl border border-input bg-card dark:bg-input/30" /></div>
     </div>
   );
 }

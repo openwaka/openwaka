@@ -30,7 +30,8 @@ function Conversations({ orgId, chatApps }: { orgId: string; chatApps: ChatAppId
   const { t } = useLocale();
   const workspace = useChatWorkspace();
   const { live, gone, draftId, keepDraft, report, retract, show, focus, takeFocus } = workspace;
-  const { open, title, jobs, reload, update } = useChats();
+  const { open: named, title, jobs, reload, update } = useChats();
+  const open = named ?? { fresh: false };
   const current = open.id ?? MAIN_CHAT;
   const [panes, setPanes] = React.useState<ChatPanes>({ order: [current], recent: [current] });
   if (panes.recent[0] !== current) setPanes(showPane(panes, current, live));
@@ -83,7 +84,7 @@ function Conversations({ orgId, chatApps }: { orgId: string; chatApps: ChatAppId
     };
   };
   return panes.order.map((chat) => chat === current || !gone.has(chat) ? (
-    <div key={chat} data-chat-pane hidden={chat !== current}>
+    <div key={chat} data-chat-pane={chat} hidden={chat !== current}>
       <ChatView chatApps={chatApps} jobId={chat === MAIN_CHAT ? undefined : chat} pane={pane(chat)} />
     </div>
   ) : null);

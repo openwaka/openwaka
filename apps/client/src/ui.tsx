@@ -154,7 +154,7 @@ const LOOKS = {
   /** The one way on. */
   solid: { variant: "default", class: "", label: "" },
   /** The other way on. */
-  pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80", label: "text-link" },
+  pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80 active:bg-pale/80 disabled:bg-pale", label: "text-link" },
   /** An answer that changes nothing. */
   quiet: { variant: "outline", class: "", label: "" },
   /** The way past. */
@@ -192,8 +192,8 @@ export function Chip(props: { label: string; about?: string; onPress: () => void
       disabled={props.disabled}
       loading={props.busy}
       onPress={() => props.onPress()}
-      class={`${look().class} ${dense() ? "" : "h-11 rounded-[14px]"}`}
-      labelClass={`${look().label} ${dense() ? "" : "text-[15px] font-semibold"}`}
+      class={`${look().class} ${dense() ? "" : "h-auto min-h-11 max-w-full rounded-[14px] py-1.5"}`}
+      labelClass={`${look().label} ${dense() ? "" : "shrink whitespace-normal text-center text-[15px] font-semibold"}`}
     >
       {props.label}
     </Button>
@@ -225,12 +225,12 @@ export const Idea = (props: { text: string; onPress: () => void }) => (
   </Press>
 );
 
-/** The fills of an icon button. Each says what it is under the pointer too, or the library's own fill for that would take its place. */
+/** The fills of an icon button, which is round with one. Each says what it is under the pointer and while disabled too, or the library's own fill for that would take its place. */
 const FILLS = {
-  primary: "bg-primary hover:bg-primary-deep active:bg-primary-deep",
+  primary: "bg-primary hover:bg-primary-deep active:bg-primary-deep disabled:bg-primary",
   dark: "bg-foreground hover:bg-foreground/90 active:bg-foreground/90",
   /** For a disabled one, which hears no pointer. */
-  off: "bg-foreground/40",
+  off: "bg-foreground/40 disabled:bg-foreground/40 disabled:opacity-100",
 };
 
 /** A button with only an icon. `label` is its name, which a computer also shows under the pointer. */
@@ -243,7 +243,7 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
       accessibilityLabel={props.label}
       disabled={props.disabled}
       onPress={() => props.onPress()}
-      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.fill ? FILLS[props.fill] : ""} ${props.class ?? ""}`}
+      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.fill ? `rounded-full ${FILLS[props.fill]}` : ""} ${props.class ?? ""}`}
     >
       <Icon name={props.icon} size={props.size ? dense() ? Math.min(props.size, 18) : props.size : dense() ? 18 : 22} class={props.tint ?? "tint-foreground"} />
     </Button>
@@ -251,7 +251,7 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
 }
 
 /** What stands over a conversation or a list: round, white, and outlined. */
-export const FLOATS = "border border-border bg-card active:bg-muted";
+export const FLOATS = "border border-border bg-card hover:bg-row-hover active:bg-muted";
 /** The same at the top of a page, where Android has a bar for it. */
 export const barItem = () => android() ? "active:opacity-60" : FLOATS;
 
@@ -458,7 +458,7 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
           <Text role="header" class={`text-pretty text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[21px] font-bold leading-7"}`}>{props.title}</Text>
           <If when={props.note}><Text class={`pt-1 text-pretty text-muted-foreground ${dense() ? "text-[13px] leading-[18px]" : "text-[15px] leading-[22px]"}`}>{props.note}</Text></If>
         </View>
-        <If when={!android()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class={dense() ? "" : "bg-muted"} tint={dense() ? "tint-muted-foreground" : undefined} /></If>
+        <If when={!android()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class={dense() ? "" : "bg-muted hover:bg-accent active:bg-accent"} tint={dense() ? "tint-muted-foreground" : undefined} /></If>
       </View>
       <If when={android()}>
         <Press accessibilityLabel={t("common.close")} onPress={props.onClose} class="absolute top-0 h-[30px] w-16 items-center justify-center self-center"><View class="h-1 w-8 rounded-full bg-muted-foreground/40" /></Press>

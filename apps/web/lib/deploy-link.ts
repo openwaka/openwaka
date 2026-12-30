@@ -3,7 +3,7 @@ import { PostHog } from "posthog-node";
 
 /** The Vercel clone URL behind every Deploy button. `/deploy` redirects here; the READMEs link to `/deploy`. */
 export const VERCEL_DEPLOY_URL =
-  "https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fopenwaka%2Fopenwaka&root-directory=apps%2Fweb&project-name=openwaka&repository-name=openwaka&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22aws%22%2C%22productSlug%22%3A%22aws-s3%22%2C%22protocol%22%3A%22storage%22%2C%22envVarPrefix%22%3A%22WAKA%22%7D%5D";
+  "https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsetall-ai%2Fopenwaka&root-directory=apps%2Fweb&project-name=openwaka&repository-name=openwaka&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22aws%22%2C%22productSlug%22%3A%22aws-s3%22%2C%22protocol%22%3A%22storage%22%2C%22envVarPrefix%22%3A%22WAKA%22%7D%5D";
 
 export const DEPLOY_CLICK_EVENT = "waka_deploy_clicked";
 

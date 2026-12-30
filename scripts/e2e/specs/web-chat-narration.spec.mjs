@@ -39,7 +39,10 @@ const QUIET_REPLY = "手册里没有视频生成的说明。";
 
 test("web chat keeps the acknowledgment and drops later narration before tool calls", async (t) => {
   const owner = await t.user("Narration Reader");
-  await t.team(owner, "Narration Team");
+  const team = await t.team(owner, "Narration Team");
+  const release = Promise.withResolvers(), finishReply = Promise.withResolvers();
+  const answerText = "最近有 1 笔订单。";
+  t.connector.actionHolds.set(team.id, () => release.promise);
 
   const gateway = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models/catalog") {
@@ -63,6 +66,13 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
         return void res.end(narrateAndCall("q1", QUIET_NARRATION, "quiet-get", "manual", { action: "get", topics: ["web-chat"] }));
       }
       return void res.end(reply("quiet-final", QUIET_REPLY));
+    }
+    if (said.includes("最近有几笔订单")) {
+      if (!answered(input.prompt, "orders")) return void res.end(toolCall("orders", "integration_execute", {
+        actionId: "e2e_shop.list_orders", scope: "team", language: "zh", input: {},
+      }));
+      await finishReply.promise;
+      return void res.end(reply("orders-final", answerText));
     }
     if (!said.includes("#e2e narration")) return void res.end(reply("other", "OK."));
     // Two tool steps: the acknowledgment before the first call, narration before the second, then the reply.
@@ -142,9 +152,47 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
     const quietText = await quiet.innerText();
     t.assert.ok(!quietText.includes(QUIET_NARRATION), `narration after a tool call is dropped: ${quietText}`);
     await t.screenshot(page, "narration-after-tool", { caption: "第一步直接调用工具、没有开场白时，工具返回后的过程说明也被收掉。" });
+
+    await t.api(owner, `/api/orgs/${team.id}/connectors/e2e_shop/api-key`, {
+      method: "POST", body: { scope: "team", apiKey: "fixture", label: "Main shop" },
+    });
+    await t.api(owner, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
+    const zh = await t.page(owner, { locale: "zh", viewport: { width: 1280, height: 880 } });
+    await zh.goto(web.url + "/chat");
+    const composer = zh.getByRole("textbox", { name: "给 Waka 发消息" });
+    await composer.fill("最近有几笔订单？");
+    await composer.press("Enter");
+    async function capture(step, caption) {
+      for (const width of [1280, 390]) {
+        await zh.setViewportSize({ width, height: 844 });
+        await t.screenshot(zh, `progress-${step}-${width}`, { caption });
+      }
+    }
+    const step = zh.getByRole("status").filter({ hasText: "正在使用已连接的服务…" });
+    await step.waitFor();
+    t.assert.equal(await step.count(), 1);
+    const line = await step.elementHandle();
+    await capture("read", "Waiting for the connected shop to return orders.");
+    release.resolve();
+    await zh.getByRole("status").filter({ hasText: "思考中…" }).waitFor();
+    t.assert.equal(await line.innerText(), "思考中…");
+    await capture("compose", "Preparing the answer after the shop responds.");
+    finishReply.resolve();
+    await zh.getByText(answerText).waitFor();
+    await zh.getByRole("button", { name: "发送", exact: true }).waitFor();
+    t.assert.equal(await line.evaluate(node => node.isConnected), false);
+    await capture("reply", "Only the answer remains.");
+    await zh.reload();
+    await zh.getByText(answerText).waitFor();
+    t.assert.equal(await zh.getByText(/正在使用已连接的服务|思考中|integration_execute|e2e_shop/).count(), 0);
+    t.assert.equal(t.connector.executions.filter(e => e.userId === team.id && e.actionId === "e2e_shop.list_orders").length, 1);
+    t.assert.deepEqual(zh.errors, []);
   } finally {
+    release.resolve();
+    finishReply.resolve();
+    t.connector.actionHolds.delete(team.id);
     await web?.stop();
     gateway.closeAllConnections();
     await new Promise((resolve) => gateway.close(resolve));
   }
-}, { timeout: 180_000 });
+}, { timeout: 360_000 });

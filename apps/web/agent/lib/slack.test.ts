@@ -2938,13 +2938,16 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   assert.equal(await count(), seats);
 });
 
-test("Composed Slack adapter deduplicates Eve and Waka agent session status calls and preserves title ordering", async () => {
+test("Composed Slack adapter deduplicates Eve and Waka agent session status calls and preserves title ordering", async (t) => {
   const adapter = Reflect.get(slack, "adapter") as Record<string, (...args: unknown[]) => Promise<unknown>> & { state: SlackChannelState };
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
   const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
 
+  const clock = Date.now;
+  let elapsed = 0;
+  t.mock.method(Date, "now", () => clock() + elapsed);
   const runLifecycle = async (opts: {
     channelId: string;
     threadTs: string;
@@ -2953,6 +2956,7 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     deliverQuiet?: boolean;
     withPauseResume?: boolean;
     withToolCall?: boolean;
+    internal?: boolean;
   }) => {
     const timeline: [string, unknown][] = [];
     const view = emptySessionView();
@@ -2989,7 +2993,7 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
     const emit = async (type: string, data: object = {}) => {
       const baseData = type === "turn.started" ? { turnId: "turn-1", cause: { deliveryId: "d1" }, ...data } : { turnId: "turn-1", ...data };
       const event = { type, data: baseData, scope: { turnId: "turn-1" } };
-      if (type === "interaction.opened" || type === "call.requested") {
+      if (["turn.started", "model.started", "interaction.opened", "call.requested", "call.settled"].includes(type)) {
         foldLine(view, { facts: [event] }, view.position, { retention: "operational" });
       }
       await contextStorage.run(context, () => adapter[type](event, ctx));
@@ -2998,9 +3002,17 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
       await adapter.deliver({ message: "casual reply", state: { quiet: true }, auth: opts.auth }, ctx);
     }
     await emit("turn.started");
+    if (opts.internal !== undefined) contextStorage.run(context, () => turnModel.update(() => ({
+      turnId: "turn-1", internal: opts.internal!, command: null, commandApplied: false, modelId: "model", displayName: "Model", locale: "zh",
+    })));
+    foldLine(view, { facts: [{ type: "model.requested", data: { runId: "r1", owner: { turnId: "turn-1" } } }] },
+      view.position, { retention: "operational" });
     await emit("model.started", { runId: "r1" });
     if (opts.withToolCall) {
-      await emit("call.requested", { callId: "c1", owner: { runId: "r1" }, capability: { kind: "tool", name: "read_file" }, input: {} });
+      // Eve coalesces short-lived status changes. Exercise a slow step beyond its hold window.
+      elapsed += 5_000;
+      await emit("call.requested", { callId: "c1", owner: { runId: "r1" }, capability: { kind: "tool", name: "read_file", label: "SECRET" }, input: {} });
+      elapsed += 5_000;
       await emit("call.settled", { callId: "c1", outcome: "completed", label: "Read file" });
       await emit("model.started", { runId: "r2" });
     }
@@ -3040,6 +3052,22 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
   const firstTypingIdx = dmTimeline.findIndex(([op]) => op === "thread.startTyping");
   assert.ok(firstSetStatusIdx >= 0 && firstRenameIdx > firstSetStatusIdx && firstTypingIdx > firstRenameIdx,
     `Expected setStatus -> rename -> startTyping ordering, got: ${JSON.stringify(dmTimeline.map(([op]) => op))}`);
+
+  const workspace = await slackWorkspace(t);
+  for (const internal of [true, false]) {
+    workspace.room.external = !internal;
+    const channelId = internal ? "CPUBLIC" : "CSHARED";
+    const { session, channel } = workspace.makeContext(channelId);
+    const auth = session.auth.current;
+    const timeline = await runLifecycle({ channelId, threadTs: "123.456", auth, internal, withToolCall: true,
+      extraState: { installationTeamId: channel.metadata.teamId, triggeringUserId: "USENDER" } });
+    const typing = timeline.filter(([op]) => op === "thread.startTyping").map(([, text]) => text);
+    assert.equal(typing.includes("正在读取文件…"), internal, JSON.stringify(typing));
+    assert.ok(!JSON.stringify(typing).includes("SECRET"));
+    if (!internal) assert.ok(typing.includes("处理中…"), JSON.stringify(typing));
+    assert.equal(typing.at(-1), "");
+    assert.equal(timeline.some(([op]) => op === "thread.post" || op.startsWith("chat.")), false);
+  }
 
   // 2. Scheduled turn (even across tool calls) never calls agents.sessions.setStatus.
   const scheduledAuth = {

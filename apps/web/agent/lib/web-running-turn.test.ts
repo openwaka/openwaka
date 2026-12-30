@@ -49,7 +49,39 @@ test("history names the message Waka is working on, until its turn waits, ends o
     },
   });
   t.after(() => hook.deregister());
-  const { default: web } = await import("../channels/web");
+  const { default: web, replyText } = await import("../channels/web");
+  await t.test("live steps share one part, ignore nested calls and end before text or on cancellation", async () => {
+    const request = (callId: string, name: string, extra = {}) => ({
+      type: "call.requested", scope: { turnId },
+      data: { callId, capability: { kind: "tool", name, label: "SECRET" }, owner: { runId: "run" }, ...extra },
+    });
+    const settle = (callId: string, outcome = "completed") => ({ type: "call.settled", scope: { turnId }, data: { callId, outcome } });
+    const render = async (...events: object[]) => {
+      const delivery = { sessionId, deliveryId: "sent", async *stream() {
+        yield { type: "delivery.consumed", data: { deliveryId: "sent", turnId } };
+        yield* events;
+      } };
+      return Array.fromAsync(replyText(delivery as never, { ...member, name: "Member", role: "member", locale: "zh" }));
+    };
+    const start = request("a", "publish_site");
+    const chunks = await render(start,
+      request("b", "private_agent", { capability: { name: "private_agent", kind: "agent" } }),
+      request("nested", "read_file", { owner: { callId: "b" } }),
+      request("hidden", "read_file", { capability: { name: "read_file", kind: "tool", hidden: true } }),
+      request("control", "wait", { capability: { name: "wait", kind: "control" } }),
+      settle("nested"), settle("b", "failed"), settle("a"),
+      { type: "content.delta", scope: { turnId }, data: { kind: "text", partId: "answer", delta: "Done" } });
+    const steps = chunks.filter(chunk => typeof chunk !== "string");
+    assert.deepEqual(steps.map(step => step.title), ["正在搭建网站…", "正在处理子任务…", "正在搭建网站…", "思考中…", ""]);
+    assert.ok(steps.every(step => step.type === "task_update" && step.id === "progress"));
+    assert.equal(steps.at(-1)?.status, "complete");
+    assert.equal(chunks.at(-1), "Done");
+    assert.ok(!JSON.stringify(chunks).includes("SECRET"));
+    for (const outcome of ["failed", "cancelled"]) {
+      const stopped = await render(start, { type: "turn.settled", data: { turnId, outcome } });
+      assert.deepEqual(stopped.filter(chunk => typeof chunk !== "string"), [steps[0], steps.at(-1)]);
+    }
+  });
   const call = (method: string, query = "", args = {}) => Reflect.get(web.routes.find(route => route.method === method)!, "handler")(
     new Request(`https://waka.example/eve/v1/web${query}`, { method }), args as never) as Promise<Response>;
   const read = async () => (await call("GET")).json() as Promise<{

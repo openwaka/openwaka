@@ -7,6 +7,7 @@ summary: Chatten Sie mit Waka auf der Seite Chat: ein privater Hauptchat pro Tea
 ## Überblick
 
 Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung zwischen Ihnen und dem Waka Ihres Teams. Sie nutzt dieselben Skills, Dateien und Verbindungen wie WhatsApp, Telegram, iMessage und Slack. Antworten erscheinen laufend, während Waka sie schreibt, und die Ergebnisse von Automatisierungen, die Sie hier erstellt haben, erscheinen in derselben Unterhaltung.
+Eine Zeile im Chat zeigt den aktuellen Schritt, etwa „Erstellt ein Bild…“. Sie verschwindet, sobald die Antwort beginnt.
 
 ## Verfügbarkeit und Voraussetzungen
 

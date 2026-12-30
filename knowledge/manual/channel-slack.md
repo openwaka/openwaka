@@ -23,14 +23,14 @@ Waka greets channels, listing internal team tools, and welcomes installers and m
 
 Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder after 1d, 7d reset, no retry on uncertain sends, no console toggle).
 
-- Chat apps shows availability. Admins need Slack install rights.
+- Check Chat apps. Admins need Slack install rights.
 - One team per workspace and vice versa. Disconnect to switch.
 - Verified emails match accounts. Other full members join on first DM, mention, form reply or eligible post.
 - Reconnect older Slack installs in **Manage**.
 
 ## How to use it
 
-In verified internal channels, including new ones, Waka replies without mentions by default. Admins can disable this in **Chat apps → Slack → Manage → Edit** or in chat. Start new threads in guest or external rooms with @Waka. Every post uses credits (chatter: quick check). Waka answers in threads and notes what it checks first.
+Internal channels get replies without mentions by default. Admins can disable this in **Chat apps → Slack → Manage → Edit** or in chat. Use @Waka to start guest or external threads. Every post costs credits (quick check for chatter). Waka replies in threads and may say what it checks first. DMs and internal threads can show live steps.
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 

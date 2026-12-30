@@ -10,7 +10,7 @@ import { WEB_SERVICE_NAME } from "./telemetry";
 export type EventName =
   | "turn.completed" | "turn.failed" | "agent.report" | "channel.send_failed" | "webhook.failed" | "channel.health" | "http.failed"
   | "slack.inbound" | "slack.history_read"
-  | "billing.failed" | "email.send_failed" | "sandbox.failed" | "storage.failed" | "upstream.failed" | "model.failed" | "trace.export_failed";
+  | "billing.failed" | "email.inbound_rejected" | "email.send_failed" | "sandbox.failed" | "storage.failed" | "upstream.failed" | "model.failed" | "trace.export_failed";
 export type EventAttributes = Partial<Record<(typeof KEYS)[number], string | number | boolean | null | undefined>>;
 type Severity = "INFO" | "WARN" | "ERROR";
 type EventRecord = {
@@ -28,6 +28,7 @@ const KEYS = [
 // Failure records accept only these operational codes and the dimensions selected below.
 const FAILURE_REASONS: Partial<Record<EventName, readonly string[]>> = {
   "billing.failed": ["stripe_invoice_failed", "stripe_dispute", "webhook_error", "auto_top_up_failed", "credit_charge_failed", "starter_hourly_cap_reached"],
+  "email.inbound_rejected": ["dmarc_failed"],
   "email.send_failed": ["network", "timeout"],
   "trace.export_failed": ["network", "timeout"],
   "sandbox.failed": ["prepare_failed", "open_failed", "mount_failed", "live_view_failed", "sign_in_not_kept"],
@@ -60,7 +61,7 @@ export function eventAttributes(name: EventName, attributes: EventAttributes): R
     if (!httpReason && typeof org_id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(org_id)) fields.org_id = org_id;
     if (name === "upstream.failed" && (provider === "oomol" || provider === "aisa" || provider === "plaid")) fields.provider = provider;
     if (name === "model.failed") {
-      if (typeof platform === "string" && ["web", "whatsapp", "slack", "telegram", "imessage", "teams"].includes(platform)) fields.platform = platform;
+      if (typeof platform === "string" && ["web", "whatsapp", "slack", "telegram", "imessage", "email", "teams"].includes(platform)) fields.platform = platform;
       if (trigger === "scheduled" || trigger === "message") fields.trigger = trigger;
     }
     return fields;

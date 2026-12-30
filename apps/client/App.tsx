@@ -19,7 +19,7 @@ import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
 import { createRoom, SIDEBAR } from "./src/room";
-import { isAdmin, me, moves, online, restoreSession, saveDefaults, signedOut, token } from "./src/session";
+import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token } from "./src/session";
 import { createSetup } from "./src/setup";
 import { NoTeam, SignIn } from "./src/sign-in";
 import { AskAdmin, SlackTrouble } from "./src/slack";
@@ -55,6 +55,8 @@ function Shell() {
   const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
   const nav = createNavStack<Route>([HOME]);
   const sheet = signal<"new" | "account" | null>(null);
+  /** The new job that the member writes on the home page, which is made again when the window becomes wide or narrow. */
+  const draft = signal("");
   void apps.load();
   void connectors.load();
   void saveDefaults().catch(() => null);
@@ -131,6 +133,19 @@ function Shell() {
   });
   if (platform.desktop) cleanup(Notifications.on("press", ({ id }) => { showWindow(); call(id); }));
 
+  /** Opens a scheduled task natively inside the app when listed in jobs, falling back to its web console page. */
+  async function openTask(taskId: string) {
+    const match = () => jobs.all().find((job) => job.id === taskId || job.task?.id === taskId) ?? null;
+    let found = match();
+    if (!found) {
+      await jobs.load();
+      found = match() ?? await jobs.read(taskId);
+    }
+    if (found) return open({ name: "job", job: found });
+    const orgId = me()?.orgId;
+    openLink(orgId ? `/reminders/${taskId}?org=${encodeURIComponent(orgId)}` : `/reminders/${taskId}`);
+  }
+
   /** Colleagues come after a first report, as long as none of them has heard from Waka. */
   const next = () => canInvite() && !people.at("invited").length && !people.at("joined").length ? nav.setRoutes([HOME, { name: "invite", begins: true }]) : home();
 
@@ -138,7 +153,7 @@ function Shell() {
     switch (route.name) {
       case "home": return (
         <Home
-          room={room} jobs={jobs} apps={apps} people={people} setup={setup}
+          room={room} jobs={jobs} apps={apps} people={people} setup={setup} draft={draft}
           at={wide() ? sideOf(beside()) : undefined}
           onOpen={(name) => name !== "chat" ? open({ name }) : wide() && beside() === ASK ? room.follow() : open(ASK)}
           onJob={(job) => open({ name: "job", job })}
@@ -146,8 +161,8 @@ function Shell() {
           onAccount={() => sheet.set("account")}
         />
       );
-      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} onBack={pop()} onTools={() => nav.push({ name: "tools" })} />;
-      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onGone={home} />;
+      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} onBack={pop()} onTools={() => nav.push({ name: "tools" })} onOpenTask={(taskId) => void openTask(taskId)} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onGone={home} />;
       case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
       case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} />;

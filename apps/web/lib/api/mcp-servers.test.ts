@@ -189,7 +189,7 @@ describe("mcp server api", () => {
   it("lets admins toggle allowExternalChannels and exposes externalPermissionsEnabled from the feature flag", async () => {
     const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
     try {
-      delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
       const added = await addMcpServer(asAdmin, { name: "Partner Desk", url: "https://partner.example.com/mcp" });
       assert.ok(added.ok);
       assert.equal(added.server.allowExternalChannels, false);

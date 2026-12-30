@@ -70,6 +70,47 @@ test("quiet rules depend on the plan, the workspace size and an earlier resume",
   assert.equal(await decide(0, { lastActivityAt: null, state: { createdAt: ago(30), pausedAt: null } }), "wait");
 });
 
+test("an admin can pause Heartbeat before it ever ran", async t => {
+  const orgId = await makeTestOrg(), userId = await makeTestUser();
+  t.after(async () => {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
+  });
+  const now = at("2026-12-22T08:00:00Z");
+  const change = (paused: boolean) => setRoutinePaused({ organizationId: orgId, userId, kind: "heartbeat", paused, now });
+  assert.equal((await Promise.all([change(true), change(true)])).filter(Boolean).length, 1);
+  await db.insert(tables.slackConnection).values({
+    organizationId: orgId, slackTeamId: "T" + orgId, slackTeamName: "Paper Kite", appId: "A", botUserId: "U", botTokenSealed: "unused",
+  });
+  await recordHumanActivity(orgId, now);
+  await planRoutines(now);
+  const [row] = (await routineTeam(orgId))!.proactiveRoutines;
+  assert.deepEqual([row!.status, row!.pauseReason, row!.pausedByUserId, row!.nextEligibleAt], ["paused", "manual", userId, null], "connecting Slack later does not start it");
+  assert.equal((await change(false))!.status, "active");
+});
+
+test("Heartbeat starts only once a time zone is known: the team's, or that of the person who connected Slack", async t => {
+  const orgId = await makeTestOrg(), userId = await makeTestUser();
+  t.after(async () => {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
+  });
+  const now = at("2026-12-22T08:00:00Z");
+  await db.insert(tables.slackConnection).values({
+    organizationId: orgId, slackTeamId: "T" + orgId, slackTeamName: "Paper Kite", appId: "A", botUserId: "U", botTokenSealed: "unused", createdById: userId,
+  });
+  await recordHumanActivity(orgId, now);
+  const next = async () => {
+    await planRoutines(now);
+    return (await routineTeam(orgId))!.proactiveRoutines[0]?.nextEligibleAt?.toISOString();
+  };
+  assert.equal(await next(), undefined);
+  await db.update(tables.user).set({ timeZone: "America/Los_Angeles" }).where(eq(tables.user.id, userId));
+  assert.equal(await next(), "2026-12-22T17:00:00.000Z", "9:00 in San Francisco, not 9:00 UTC");
+  await db.update(tables.organization).set({ timeZone: "Asia/Shanghai" }).where(eq(tables.organization.id, orgId));
+  assert.equal((await routineTeam(orgId))!.timeZone, "Asia/Shanghai", "the team's own setting wins");
+});
+
 test("planning, claiming, backoff and pauses in the database", async t => {
   const orgId = await makeTestOrg(), bare = await makeTestOrg(), userId = await makeTestUser();
   t.after(async () => {
@@ -82,18 +123,25 @@ test("planning, claiming, backoff and pauses in the database", async t => {
     createdAt: at("2026-12-21T12:00:00Z"),
   });
   const rows = async () => Object.fromEntries((await db.query.proactiveRoutineState.findMany({ where: { organizationId: orgId } })).map(row => [row.kind, row]));
+  const wrote = (id: string, days: number) => db.update(tables.organization).set({ lastHumanActivityAt: new Date(now.getTime() - days * DAY) }).where(eq(tables.organization.id, id));
   await planRoutines(now);
-  assert.deepEqual(await rows(), {}, "both are off until an admin turns them on");
-  assert.equal(await setRoutinePaused({ organizationId: orgId, userId, kind: "heartbeat", paused: true, now }), null, "already off");
+  await wrote(orgId, 1.1);
+  await db.update(tables.organization).set({ timeZone: "UTC" }).where(eq(tables.organization.id, orgId));
+  await planRoutines(now);
+  assert.deepEqual(await rows(), {}, "nothing starts for a team where nobody writes");
+  await Promise.all([wrote(orgId, 0.9), wrote(bare, 0.9)]);
+  await Promise.all([planRoutines(now), planRoutines(now)]);
+  assert.deepEqual(Object.keys(await rows()), ["heartbeat"], "Heartbeat starts by itself, Workflow Discovery does not");
+  assert.deepEqual((await routineTeam(bare))!.proactiveRoutines, [], "a team without Slack gets nothing");
   const start = (kind: "heartbeat" | "workflow_discovery") => setRoutinePaused({ organizationId: orgId, userId, kind, paused: false, now });
-  assert.equal((await Promise.all([start("heartbeat"), start("heartbeat")])).filter(Boolean).length, 1, "two admins start it once");
-  assert.deepEqual(Object.keys(await rows()), ["heartbeat"], "each routine is turned on by itself");
-  await start("workflow_discovery");
+  assert.equal(await start("heartbeat"), null, "already on");
+  assert.equal(await setRoutinePaused({ organizationId: orgId, userId, kind: "workflow_discovery", paused: true, now }), null, "already off");
+  assert.equal((await Promise.all([start("workflow_discovery"), start("workflow_discovery")])).filter(Boolean).length, 1, "two admins start it once");
   let { heartbeat, workflow_discovery: discovery } = await rows();
-  assert.equal(heartbeat!.pausedAt, null, "turning it on does not count as resuming it");
+  assert.deepEqual([heartbeat!.pausedAt, discovery!.pausedAt], [null, null], "turning it on does not count as resuming it");
   assert.equal(heartbeat!.nextEligibleAt?.toISOString(), "2026-12-22T09:00:00.000Z");
   assert.equal(discovery!.nextEligibleAt?.toISOString(), "2026-12-23T10:00:00.000Z");
-  await setRoutinePaused({ organizationId: bare, userId, kind: "heartbeat", paused: false, now });
+  await setRoutinePaused({ organizationId: bare, userId, kind: "workflow_discovery", paused: false, now });
   await planRoutines(now);
   assert.equal((await routineTeam(bare))!.proactiveRoutines[0]!.nextEligibleAt, null, "nothing is planned without Slack");
 

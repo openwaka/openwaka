@@ -1,6 +1,6 @@
 import { alwaysApproved, offeredAlwaysApprove } from "./connector-always-approve";
 import { APPROVAL_COPY, inferApprovalLocale, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
-import { webBatchCard } from "./batch-selection";
+import { ROW_BREAK, webBatchCard } from "./batch-selection";
 import { goalPlan, type GoalPlan } from "./goal-plan";
 import { LOCALES, type Locale } from "./locale";
 
@@ -286,12 +286,53 @@ const QUESTION_ENDING = /[?？]["'”’）)\]]*$/;
 const RECOMMENDED_MARKER = /(?:\((?:recommended|recomendado|推荐)\)|（(?:推荐|recommended)）)\s*$/i;
 const DISALLOWED_OPTION_MARKDOWN = /\]\(|`{3}|~~|\*\*|__|^#+\s/;
 
+function isEscaped(text: string, index: number) {
+  let slashes = 0;
+  for (let i = index - 1; i >= 0 && text[i] === "\\"; i -= 1) slashes += 1;
+  return slashes % 2 === 1;
+}
+
+function splitRowBreaks(line: string) {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < line.length;) {
+    const idx = line.indexOf(ROW_BREAK, i);
+    if (idx === -1) break;
+    if (!isEscaped(line, idx)) {
+      parts.push(line.slice(start, idx));
+      start = idx + ROW_BREAK.length;
+      i = start;
+    } else {
+      i = idx + ROW_BREAK.length;
+    }
+  }
+  parts.push(line.slice(start));
+  return parts;
+}
+
+function stripAutolinks(value: string) {
+  return value
+    .replace(/<((?:https?:\/\/|mailto:)[^\s<>]+|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/gi, (match, inner: string, offset: number) =>
+      isEscaped(value, offset) ? match : inner,
+    )
+    .replace(/(?<!!)\[(www\.[^[\]\s]+)\]\(http:\/\/\1\)/g, (match, inner: string, offset: number, source: string) =>
+      isEscaped(source, offset) ? match : inner,
+    );
+}
+
 function unescapeMarkdownPunctuation(value: string) {
   return value.replace(/\\([!-/:-@[-`{-~])/g, "$1");
 }
 
 function stripMarkdownHardBreak(line: string) {
-  return line.replace(/(?:(?<!\\)\\| {2,})$/, "").trim();
+  if (/ {2,}$/.test(line)) return line.replace(/ {2,}$/, "").trimEnd();
+  return (isEscaped(line, line.length) ? line.slice(0, -1) : line).trimEnd();
+}
+
+function decodeApprovalCardLine(line: string) {
+  return splitRowBreaks(stripMarkdownHardBreak(line))
+    .map((part) => unescapeMarkdownPunctuation(stripAutolinks(part)))
+    .join("\n");
 }
 
 /**
@@ -307,10 +348,10 @@ export function parseApprovalCardContent(body: string): ApprovalCardContent {
   const intro = split === -1 ? "" : normalized.slice(0, split).trim();
   const lines = cardBlock
     .split("\n")
-    .map((line) => unescapeMarkdownPunctuation(stripMarkdownHardBreak(line)))
-    .filter(Boolean);
-  const [heading = unescapeMarkdownPunctuation(stripMarkdownHardBreak(cardBlock)), ...details] = lines;
-  return { intro, heading, details };
+    .map((line) => decodeApprovalCardLine(line))
+    .filter((line) => line.trim().length > 0);
+  const [first = decodeApprovalCardLine(cardBlock), ...details] = lines;
+  return { intro, heading: first.trim(), details };
 }
 
 /** Keep live and reloaded continuation prompts in the same numbered format as other binary approvals. */

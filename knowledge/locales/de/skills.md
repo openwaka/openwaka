@@ -27,6 +27,7 @@ Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 - Recherche in chinesischen Social-Media-Apps: ein Thema auf Xiaohongshu, bei offiziellen WeChat-Konten, auf Zhihu, Weibo und Bilibili suchen, die Kommentare unter den Top-Beiträgen lesen und die Themen, die Konten dahinter und eine Excel-Arbeitsmappe erhalten, auf Wunsch wöchentlich.
 - Nachfrage auf Reddit und X untersuchen. Zitate, Preise, Alternativen und Links als Excel-Bericht oder regelmäßige Übersicht erhalten.
 - Bewertungen und Kommentare aus Shops und sozialen Medien nach Lob und Kritik gruppieren. Excel-Bericht mit Häufigkeiten, Prioritäten und Links, auch regelmäßig.
+- [Werbekonto-Skills](ad-campaigns.md): Wochen- oder Monatsberichte für Kunden und Briefings für die nächsten Werbemittel, aus verbundenen Meta-/Google-Konten oder Tabellen. Nur lesend.
 
 ## Verfügbarkeit und Voraussetzungen
 

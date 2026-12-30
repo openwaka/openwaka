@@ -9,9 +9,10 @@ import { eq } from "drizzle-orm";
 import teamMembers from "../tools/team_members";
 import { setTeamsFollow, teamsChannelHost } from "./teams-history";
 import { isPublicToolName } from "./agent-telemetry";
+import { linkifySlackMarkdown } from "./slack-markdown";
 import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
-import { slackMentionLookup } from "./team-directory";
+import { slackChannelMentionLookup, slackMentionLookup } from "./team-directory";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -183,6 +184,62 @@ test("bounded Slack pages expire and never survive token rotation or disconnect"
   assert.equal(disconnected.slackDirectory, "not_connected");
   assert.equal(disconnected.totalMatched, 1);
   assert.equal(cursors.length, 7);
+});
+
+test("slackChannelMentionLookup resolves only internal full members in the target channel and fails closed", async t => {
+  const workspace = await slackWorkspace(t);
+  const team = workspace.makeContext("CEXTERNAL").channel.metadata.teamId;
+  const full = { team_id: team, is_restricted: false };
+  let membersResponse: () => Response = () => Response.json({
+    ok: true, members: ["UBOT", "UINROOM", "UEXTERNAL", "UGUEST", "UALEX1"],
+  });
+  let listResponse: () => Response = () => Response.json({
+    ok: true, members: [
+      { ...full, id: "UINROOM", profile: { display_name: "Sam InRoom" } },
+      { ...full, id: "UOUTROOM", profile: { display_name: "Maya OutRoom" } },
+      { ...full, id: "UALEX1", profile: { display_name: "Alex" } },
+      { ...full, id: "UALEX2", profile: { display_name: "Alex" } },
+      { id: "UGUEST", team_id: team, is_restricted: true, profile: { display_name: "Guest User" } },
+      { id: "UEXTERNAL", team_id: "TOTHER", is_restricted: false, is_external: true, profile: { display_name: "Partner User" } },
+      { id: "UBOT", team_id: team, is_bot: true, profile: { display_name: "Waka Bot" } },
+    ],
+  });
+  const previous = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.pathname === "/api/users.list") return listResponse();
+    if (url.pathname === "/api/conversations.members") return membersResponse();
+    return previous(input, init);
+  });
+
+  const mentions = await slackChannelMentionLookup(workspace.orgId, team, "CEXTERNAL");
+  assert.ok(mentions);
+  assert.equal(
+    linkifySlackMarkdown("Hi @Sam InRoom, @Alex, @Maya OutRoom, @Guest User, @Partner User, @Waka Bot", { mentions }),
+    "Hi <@UINROOM>, <@UALEX1>, @Maya OutRoom, @Guest User, @Partner User, @Waka Bot",
+  );
+
+  // Two internal members in the same channel sharing a name stay ambiguous.
+  membersResponse = () => Response.json({ ok: true, members: ["UBOT", "UINROOM", "UALEX1", "UALEX2"] });
+  const ambiguous = await slackChannelMentionLookup(workspace.orgId, team, "CEXTERNAL");
+  assert.ok(ambiguous);
+  assert.equal(linkifySlackMarkdown("@Sam InRoom and @Alex", { mentions: ambiguous }), "<@UINROOM> and @Alex");
+
+  // DM IDs and incomplete/failing roster lookups fail closed.
+  assert.equal(await slackChannelMentionLookup(workspace.orgId, team, "DDIRECT"), undefined);
+  membersResponse = () => Response.json({ ok: false, error: "missing_scope" });
+  assert.equal(await slackChannelMentionLookup(workspace.orgId, team, "CEXTERNAL"), undefined);
+
+  // Truncated workspace directory fails closed.
+  membersResponse = () => Response.json({ ok: true, members: ["UBOT", "UINROOM"] });
+  await db.update(tables.slackConnection).set({ botTokenSealed: sealChannelSecret(randomUUID()) })
+    .where(eq(tables.slackConnection.organizationId, workspace.orgId));
+  listResponse = () => Response.json({
+    ok: true,
+    members: [{ ...full, id: "UINROOM", profile: { display_name: "Sam InRoom" } }],
+    response_metadata: { next_cursor: "more" },
+  });
+  assert.equal(await slackChannelMentionLookup(workspace.orgId, team, "CEXTERNAL"), undefined);
 });
 
 test("ambiguous verified accounts do not claim Slack identities and another team stays private", async t => {

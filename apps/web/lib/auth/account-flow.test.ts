@@ -168,7 +168,7 @@ describe("email code sign-in", () => {
   it("tells the Waka app which ways to sign in the login page offers and what the person agrees to, without a session", async (t) => {
     const legal = { terms: "https://example.com/terms", privacy: null };
     const env: NodeJS.ProcessEnv = {
-      ...process.env, SLACK_CLIENT_ID: "", GOOGLE_CLIENT_ID: "", AISA_OAUTH_CLIENT_ID: "", TEAMS_SIGN_IN: "", WAKA_TERMS_URL: legal.terms, WAKA_PRIVACY_URL: "",
+      ...process.env, SLACK_CLIENT_ID: "", GOOGLE_CLIENT_ID: "", AISA_OAUTH_CLIENT_ID: "", TEAMS_SIGN_IN: "", APPLE_CLIENT_ID: "", WAKA_TERMS_URL: legal.terms, WAKA_PRIVACY_URL: "",
     };
     t.mock.property(process, "env", env);
     const methods = async () => {
@@ -184,7 +184,7 @@ describe("email code sign-in", () => {
     // The login page starts what the address names. What this list leaves out has nowhere to send the browser.
     resetAuthForTests();
     t.after(resetAuthForTests);
-    for (const [provider, status] of [["slack", 200], ["google", 404], ["microsoft", 404], ["aisa", 404]] as const) {
+    for (const [provider, status] of [["slack", 200], ["google", 404], ["apple", 404], ["microsoft", 404], ["aisa", 404]] as const) {
       const started = await post("/sign-in/social", { provider, callbackURL: "/login", errorCallbackURL: "/login" });
       assert.equal(started.status, status, `${provider}: ${await started.clone().text()}`);
       assert.equal("url" in await started.json(), status === 200, provider);
@@ -360,6 +360,10 @@ describe("email code sign-in", () => {
       assert.deepEqual(await finishSignIn(cookie, null), { ok: true, path: "/onboarding/org" });
       const before = await meContext(new Request(`${BASE}/api/me/context`, { headers: { cookie } }));
       assert.deepEqual((await before.json()).organizations, []);
+      // The Waka app asks where the team chats, so signing in to it makes no team either.
+      const toApp = "/native-sign-in?challenge=c&state=s";
+      assert.deepEqual(await finishSignIn(cookie, toApp), { ok: true, path: toApp });
+      assert.deepEqual(await memberships(email), []);
       // A deep link still opens at once, in a Default team.
       assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
       const context = await meContext(new Request(`${BASE}/api/me/context`, { headers: { cookie } }));

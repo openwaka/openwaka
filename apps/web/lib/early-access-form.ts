@@ -5,7 +5,7 @@ export const APPLICATION_ROLES = ["founder", "marketing", "sales", "operations",
 export const APPLICATION_SIZES = ["1-10", "11-50", "51-100", "101-500", "over-500"] as const;
 export const APPLICATION_KINDS = ["saas", "ecommerce", "agency", "other-tech", "other"] as const;
 export const APPLICATION_CHATS = ["Slack", "Microsoft Teams", "WhatsApp", "Telegram", "other"] as const;
-export const APPLICATION_SOURCES = ["home", "pricing", "product", "solutions", "integrations", "templates", "playbooks", "slack", "teams", "docs", "store", "agency", "saas", "direct", "other"] as const;
+export const APPLICATION_SOURCES = ["home", "pricing", "product", "solutions", "integrations", "templates", "playbooks", "slack", "teams", "docs", "store", "agency", "saas", "console", "direct", "other"] as const;
 export const applicationSourcePage = z.string().transform(value => /^[a-z0-9-]{1,40}$/.test(value) ? value : "direct");
 const COMMON_TOOLS = ["Gmail", "Google Calendar", "Outlook", "Google Drive", "Google Sheets", "Notion"];
 const ROLE_TOOLS = {
@@ -17,12 +17,13 @@ const ROLE_TOOLS = {
   other: ["Stripe", "QuickBooks", "Shopify", "HubSpot", "Airtable", "ClickUp"],
 } satisfies Record<typeof APPLICATION_ROLES[number], string[]>;
 const tools = new Set([...COMMON_TOOLS, ...Object.values(ROLE_TOOLS).flat(), "other"]);
-const singleLine = z.string().refine(value => !/\p{Cc}/u.test(value), "Control characters are not allowed")
+/** One line of typed text, without control characters. */
+export const applicationLine = z.string().refine(value => !/\p{Cc}/u.test(value), "Control characters are not allowed")
   .transform(value => value.replace(/\s+/gu, " ").trim()).pipe(z.string().max(200));
-const other = singleLine.default("");
+const other = applicationLine.default("");
 export const applicationIdentitySchema = z.object({
   email: z.email().max(254).transform(value => value.toLowerCase()),
-  company: singleLine.pipe(z.string().min(1)),
+  company: applicationLine.pipe(z.string().min(1)),
   role: z.enum(APPLICATION_ROLES), roleOther: other,
 }).superRefine((value, ctx) => {
   if (value.role === "other" && !value.roleOther) ctx.addIssue({ code: "custom", path: ["roleOther"], message: "Required" });

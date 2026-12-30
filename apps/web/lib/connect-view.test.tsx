@@ -8,7 +8,7 @@ import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
 import { LOCALES, type Locale } from "@/lib/locale";
 
 const request: ConnectRequest = {
-  token: "token", kind: "connector", scope: "personal", chooseScope: true, memberName: "Mia", orgName: "Acme", serviceName: "Linear",
+  token: "token", kind: "connector", scope: "personal", chooseScope: true, memberName: "Mia", orgName: "Acme", service: "linear", serviceName: "Linear",
   iconUrl: null, account: null, usable: [], takenNames: [], mode: "oauth", adminRequired: false,
 };
 
@@ -26,6 +26,18 @@ test("a link from a Slack channel says above its sign-in button that everyone th
     assert.ok(notice > html.indexOf(`name="scope"`) && notice < html.indexOf(`type="submit"`), locale);
     assert.ok(render(locale, { inRoom: true, chooseScope: false }).includes(copy.connectRoomResults));
     assert.ok(!render(locale, {}).includes(copy.connectRoomResults));
+  }
+});
+
+test("connecting an account for the whole team says teammates can see everything in it, and names codes and resets for a mailbox", () => {
+  for (const locale of LOCALES) {
+    const { connectorAccessSeesAll: all, connectorAccessSeesAllMail: mail } = DICTIONARY[locale];
+    for (const chooseScope of [true, false]) {
+      assert.ok(render(locale, { scope: "team", chooseScope }).includes(all), locale);
+      const gmail = render(locale, { scope: "team", chooseScope, service: "gmail", serviceName: "Gmail" });
+      assert.ok(gmail.includes(mail), locale);
+    }
+    for (const service of ["linear", "gmail"]) for (const text of [all, mail]) assert.ok(!render(locale, { service }).includes(text), locale);
   }
 });
 

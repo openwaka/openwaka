@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { db, tables } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { db, starterClaimHashes, tables } from "@waka/db";
+import { eq, inArray } from "drizzle-orm";
 import { getPlatformEarlyAccess, listPlatformEarlyAccess, reviewPlatformEarlyAccess } from "./platform-early-access";
 import { GetPlatformEarlyAccessResponseSchema, ListPlatformEarlyAccessResponseSchema, ReviewPlatformEarlyAccessResponseSchema } from "../contracts/platform";
 import { earlyAccessWelcome } from "../early-access-welcome";
@@ -234,4 +234,42 @@ test("a new application replaces an unused one whose time is up, before the clea
     assert.equal(await earlyAccessWelcome(link), null);
     assert.equal(await hasEarlyAccess({ email: row.email, emailVerified: true, createdAt: new Date("2030-02-01T00:00:00Z") }), false);
   }
+});
+
+test("reviewers see earlier credits and other applications of a tagged address, on any domain", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2030-01-01T00:00:00Z", WAKA_PLATFORM_API_TOKEN: token });
+  const ids: string[] = [], claims: string[] = [];
+  t.after(async () => {
+    await db.delete(tables.earlyAccessApplication).where(inArray(tables.earlyAccessApplication.id, ids));
+    await db.delete(tables.starterCreditClaim).where(inArray(tables.starterCreditClaim.identityHash, claims));
+  });
+  const apply = async (email: string, used = false) => {
+    const row = await application();
+    ids.push(row.id);
+    await db.update(tables.earlyAccessApplication).set({ email, ...(used && { status: "approved" as const, reviewedAt: new Date(), claimedAt: new Date() }) })
+      .where(eq(tables.earlyAccessApplication.id, row.id));
+    return async () => {
+      const item = GetPlatformEarlyAccessResponseSchema.parse(await (await getPlatformEarlyAccess(request(), row.id)).json()).application;
+      return [item.hadCredits, item.sameAddressApplied];
+    };
+  };
+  const name = randomUUID();
+  // The plain address had the starter offer: its tags show it, other people and other domains do not.
+  claims.push(...starterClaimHashes({ email: `${name}@example.test`, emailVerified: true, accounts: [] }).primaryHashes);
+  await db.insert(tables.starterCreditClaim).values(claims.map(identityHash => ({ identityHash })));
+  assert.deepEqual(await (await apply(`${name}+two@example.test`))(), [true, false]);
+  assert.deepEqual(await (await apply(`${name}+a+b@example.test`))(), [true, true]);
+  assert.deepEqual(await (await apply(`${name}x+two@example.test`))(), [false, false]);
+  assert.deepEqual(await (await apply(`${name}+two@other.test`))(), [false, false]);
+
+  // Applications that wait at the same time show each other. Only a used one says that there were credits.
+  const other = randomUUID();
+  const plain = await apply(`${other}@example.test`);
+  assert.deepEqual(await plain(), [false, false]);
+  const second = await apply(`${other}+two@example.test`);
+  assert.deepEqual([await plain(), await second()], [[false, true], [false, true]]);
+  await apply(`${other}+one+more@example.test`, true);
+  assert.deepEqual([await plain(), await second()], [[true, true], [true, true]]);
+  // An address that starts with + has no name to fall back to.
+  assert.deepEqual(await (await apply(`+${other}@example.test`))(), [false, false]);
 });

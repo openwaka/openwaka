@@ -611,7 +611,7 @@ test("makes a job of what the member asks for", async () => {
   await app.type("id:new-job", "Compare Prices");
   await app.waitFor("text:Channel digest");
   // The suggestions that came meanwhile leave the words alone.
-  await app.press("role:button[Send]");
+  await app.press("role:button[Give Waka a job]");
   await app.waitFor("id:bar >> text:Compare Prices");
   await app.waitFor("text:Fernhill is cheaper.");
   // The first message makes the job on the server, under an ID that nobody can guess.
@@ -623,6 +623,64 @@ test("makes a job of what the member asks for", async () => {
   await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Fernhill is cheaper.`, { timeout: 2000 });
   await app.waitFor("id:job-stock >> text:Done");
 });
+
+/** Goes back to the home page, which a wide window shows all the time. */
+const goHome = async (app: App) => {
+  if (app.count("role:button[Back]")) await app.press("role:button[Back]");
+  await app.waitFor("id:ask");
+};
+
+test("takes a job in the field at the bottom of the home page", async () => {
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."] });
+  const app = await openHome({ ...server.network, [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Compare Prices", { reply: "Fernhill is cheaper." }))) });
+  expect(app.enabled("id:home >> role:button[Give Waka a job]")).toBe(false);
+  await app.type("id:give-job", "Compare Prices");
+  await app.press("id:home >> role:button[Give Waka a job]");
+  await app.waitFor("id:bar >> text:Compare Prices");
+  await app.waitFor("text:Fernhill is cheaper.");
+  // It is a job of its own, and nothing of it is said in the member's own chat.
+  expect(server.metadata).toEqual([{ job: {} }]);
+  expect(server.history.length).toBe(1);
+  await goHome(app);
+  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Fernhill is cheaper.`, { timeout: 2000 });
+  expect(app.value("id:give-job")).toBe("");
+});
+
+test("shows which job waits for the member's yes when they come back, and does nothing before that", async () => {
+  const approve = clickMessage("mail", "Approve");
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], {
+    "Remind Mia": ["I'll write to Mia.\n\n", approval("mail", "Send an email?", "To: mia@example.test")], [approve]: ["Mia has the email."],
+  }, { delay: 4000 });
+  let state: Job["state"] = "working";
+  const stock = job("stock", "Stock check");
+  const app = await openHome({
+    ...server.network,
+    [`GET ${ORG}/jobs`]: () => jobs([...Object.keys(server.jobs).map((id) => job(id, "Remind Mia", { state })), stock]),
+  });
+  await app.type("id:give-job", "Remind Mia");
+  await app.press("id:home >> role:button[Give Waka a job]");
+  await app.waitFor("text:I'll write to Mia.");
+  // The member leaves while Waka works.
+  const [id] = Object.keys(server.jobs);
+  await goHome(app);
+  if (app.count("id:job")) await app.press("id:ask");
+  await app.waitFor("id:job", { state: "gone" });
+  await app.waitFor(`id:job-${id} >> text:Working on it`, { timeout: 25_000 });
+  state = "asks";
+  await app.waitFor(`id:job-${id} >> text:Needs your answer`, { timeout: 25_000 });
+  expect(app.count("text:Needs your answer")).toBe(1);
+  expect(server.sent).toEqual(["Remind Mia"]);
+
+  await app.press(`id:job-${id}`);
+  await app.waitFor("text:To: mia@example.test");
+  expect(server.sent).toEqual(["Remind Mia"]);
+  await app.press("role:button[Approve]");
+  await app.waitFor("text:Mia has the email.");
+  state = "idle";
+  expect(server.sent).toEqual(["Remind Mia", approve]);
+  await goHome(app);
+  await app.waitFor("text:Needs your answer", { state: "gone", timeout: 25_000 });
+}, 90_000);
 
 test("changes the days of a job, pauses it, and says when the server refuses", async () => {
   let stock = job("stock", "Stock check", { task: task() });
@@ -835,6 +893,87 @@ test("goes on in the job's conversation when Waka has a question instead of a re
   expect(server.asked).toEqual([]);
   expect(app.texts()).not.toContain(server.sent[0]);
 });
+
+test("has the job of the tool that a new member just connected first on the home page", async () => {
+  const server = updates("Yesterday\n\n# $9,480\n\n12% more than last Wednesday");
+  let accounts: ConnectorAccount[] = [];
+  const ads = () => service("googleads", "Google Ads", { active: accounts.length });
+  const older = job("team", "Weekly plan", { from: { name: "Ben Ode", image: null }, task: task({ visibility: "org" }) });
+  const app = await openHome({
+    ...server.network,
+    [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Ad spend", { service: "googleads", at: new Date().toISOString() })), [older]),
+    [`GET ${ORG}/connectors`]: () => catalog([ads()]),
+    [`GET ${ORG}/connectors/googleads/accounts`]: () => ({ body: { canManage: true, service: { displayName: "Google Ads", modes: ["oauth"], apiKeyLabel: null, apiKeyFields: [], customFields: [] }, accounts } }),
+    [`POST ${ORG}/connectors/googleads/oauth?from=app`]: { body: { authorizationUrl: "https://connector.test/sign-in", connectionId: "conn" } },
+  }, {});
+  await app.press("text:Ad spend");
+  await app.press("role:button[Continue to Google Ads]");
+  await app.waitFor("text:Finish in your browser, then come back");
+  expect(server.sent).toEqual([]);
+  accounts = [{ id: "conn", label: "Ann's ads", accessScope: "personal", sharedBy: null, canManage: true, status: "active" }];
+  // The report follows by itself once the server has the account.
+  await app.waitFor("text:$9,480", { timeout: 10_000 });
+  await app.waitFor("text:Finish in your browser, then come back", { state: "gone" });
+  // The panel covers the page until it has faded.
+  await app.wait(1000);
+  expect(server.metadata).toEqual([{ job: { title: "Ad spend", service: "googleads", quiet: true } }]);
+  await app.press("role:button[Get it in this app]");
+  await app.waitFor("id:ask");
+  const [id] = Object.keys(server.jobs);
+  await app.waitFor(`id:job-${id} >> text:Ad spend`);
+  expect(app.count("text:Compare 2 competitors")).toBe(0);
+  expect(app.layout(`id:job-${id}`)!.y).toBeLessThan(app.layout("id:job-team")!.y);
+}, 60_000);
+
+test("offers a new member without tools or colleagues something to try, and what they skipped later on", async () => {
+  const server = waka([], { "*": ["What do you sell?"] });
+  let people = [person(0, "new"), person(1, "new")];
+  const app = await openHome({
+    ...server.network,
+    [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Compare 2 competitors", { state: "ready" }))),
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Waka." } satisfies SlackPeople }),
+    [`POST ${SLACK}/people`]: (request: Request) => { people = people.map((one) => ({ ...one, state: "invited" })); return { body: { sent: bodyOf(request).ids as string[], failed: [] } }; },
+    [`GET ${ORG}/setup`]: { body: { tools: false, teammates: false, rewards: [] } satisfies SetupState },
+  }, {});
+  await app.press("role:button[Skip for now]");
+  await app.waitFor("id:ask");
+  // On a small phone the card, which loads by itself, moves the list below it out of sight. The member scrolls to it: a press
+  // that has to scroll first can land on the card on Android.
+  await app.waitFor("id:setup >> text:Invite your team");
+  if (app.layout("text:Compare 2 competitors")!.clipped) await app.scroll("id:home", 300);
+  await app.press("text:Compare 2 competitors");
+  await app.waitFor("id:job");
+  await app.waitFor("text:What do you sell?");
+  expect(server.metadata.filter((one) => (one as { job?: object } | undefined)?.job)).toEqual([{ job: { title: "Compare 2 competitors", quiet: true } }]);
+  await goHome(app);
+  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]}`);
+
+  // The invitations stay on the home page, also for those who close the card about them.
+  await app.waitFor("id:setup >> text:Invite your team");
+  await app.press("id:setup >> role:button[Close]");
+  await app.waitFor("id:setup", { state: "gone" });
+  await app.press("text:Invite your team");
+  await app.press("role:button[Invite all 2 people]");
+  await app.waitFor("text:Sent to 2 people");
+}, 60_000);
+
+test("keeps the way to the invitations on the home page for whoever skipped them after the first update", async () => {
+  const server = updates(REPORT);
+  const app = await openHome({
+    ...server.network,
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/people`]: { body: { people: [person(1, "new")], message: "Hi Person, I'm Waka." } satisfies SlackPeople },
+  }, {});
+  await app.press("text:Competitor prices");
+  await app.waitFor("text:Sent to you in Slack");
+  await app.press("role:button[Continue]");
+  await app.press("role:button[Skip, invite later]");
+  await app.waitFor("id:ask");
+  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Competitor prices`);
+  await app.press("text:Invite your team");
+  await app.waitFor("role:button[Invite 1 person]");
+}, 60_000);
 
 test("invites whom the admin chooses, and reminds once those who have not come", async () => {
   let people: SlackPerson[] = Array.from({ length: 7 }, (_, index) => person(index, "new"));

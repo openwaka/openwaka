@@ -138,6 +138,7 @@ for (const { name, app, shared, disconnected } of destinations) {
 
 test("a manual run is refused in a Slack channel that outsiders joined without permission", async t => {
   const { f, add, tick, run, lastRun } = await setup(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   const task = await add("slack", true);
   f.room.external = true;
   assert.ok((await run(task.id)).ok);

@@ -209,3 +209,37 @@ test("join link: a signed-out visitor sees the team, signs in on the page and jo
   t.assert.deepEqual(lateTeams, [{ name: "Late Team", role: "admin" }]);
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
 }, { timeout: 180_000 });
+
+test("Setup stops prompting for a first task after a retained web chat message", async (t) => {
+  const owner = await t.user("Setup Owner");
+  const team = await t.team(owner, "Studio");
+  const [{ id: memberId }] = await t.query(
+    'SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2',
+    [team.id, owner.userId],
+  );
+  const page = await t.page(owner);
+  const prompt = page.getByText("Have Waka do one thing", { exact: true });
+  const finish = page.getByRole("button", { name: "Finish setup", exact: true });
+  await page.goto("/setup");
+  await prompt.waitFor({ timeout: 60_000 });
+  await t.screenshot(page, "first-task-visible");
+
+  await t.query(`INSERT INTO chat_state_lists (key_prefix, list_key, value) VALUES ('web', $1, $2)`, [
+    `msg-history:web:${memberId}:chat`,
+    JSON.stringify({
+      id: "setup-e2e-first-message",
+      author: { userId: memberId, isMe: false },
+      text: "Show me this week's orders.",
+      metadata: { dateSent: new Date().toISOString() },
+    }),
+  ]);
+  await page.goto("/account");
+  await page.goto("/setup");
+  await finish.waitFor({ timeout: 60_000 });
+  t.assert.equal(await prompt.count(), 0);
+  await page.reload();
+  await finish.waitFor({ timeout: 60_000 });
+  t.assert.equal(await prompt.count(), 0);
+  t.assert.deepEqual(page.errors, []);
+  await t.screenshot(page, "first-task-cleared-after-reload");
+}, { timeout: 120_000 });

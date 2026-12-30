@@ -37,7 +37,7 @@ const stored = z.object({
 /** The other chat app and the member, when they write to Waka in their own private chat there. Null for scheduled and event runs. */
 function ownPrivateChat(auth: SessionAuthContext | null | undefined) {
   const chat = auth?.principalType === "user" ? reminderChatOf(auth) : null;
-  if (!auth || chat?.chatType !== "p2p" || chat.platform === "web") return null;
+  if (!auth || chat?.chatType !== "p2p" || chat.platform === "web" || chat.platform === "email") return null;
   const { orgId, memberId, userId, scheduledOccurrenceId, scheduledSegmentId, eventRunId } = auth.attributes;
   if (typeof orgId !== "string" || typeof memberId !== "string" || !memberId || userId !== auth.principalId ||
       scheduledOccurrenceId || scheduledSegmentId || eventRunId) return null;

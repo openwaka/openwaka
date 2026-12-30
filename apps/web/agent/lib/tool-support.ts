@@ -11,6 +11,7 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { readSlackRoom } from "./slack-channel-meta";
 import { goalWakeIssuerPrefix, isGoalWake } from "./goal-auth";
 import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
+import { currentEmailLink } from "./email-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { APPROVAL_UNATTENDED } from "./step-answers";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
@@ -63,7 +64,7 @@ export async function verifiedExternalSlackRoom(auth: MemberAuth, signal?: Abort
   if (!policy.enabled || !policy.workspaceAllowExternal || !policy.allowExternalPrompt) return;
   const room = await readSlackRoom(connection.botToken, channelId, signal);
   if (room.audience !== "external") return;
-  return { room: [slackTeamId, channelId] as [string, string], channelName: room.channelName, policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
+  return { room: [slackTeamId, channelId] as [string, string], channelName: room.channelName, policy, personalAccountsOnly: false };
 }
 
 export async function requireMember(auth: MemberAuth) {
@@ -125,6 +126,8 @@ export async function requireMember(auth: MemberAuth) {
       throw new Error("This scheduled run has no verified WhatsApp recipient.");
     }
     await verifyScheduledRun(scope, attrs.scheduledSegmentId, attrs.waUserId, attrs.threadId);
+  } else if (auth.current?.authenticator === "waka-email") {
+    if (!await currentEmailLink(auth.current)) throw new Error("Your email is no longer linked to this team.");
   } else if (auth.current?.authenticator === "waka-whatsapp") {
     // The binding lookup joins the current membership.
     await verifyInteractiveWhatsapp(auth.current);

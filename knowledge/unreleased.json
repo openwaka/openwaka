@@ -10,6 +10,11 @@
     "terms": ["the Waka app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
   },
   {
+    "id": "phone-onboarding",
+    "reason": "The first steps on a phone are awaiting release.",
+    "terms": ["**Get started**", "Stop messages from Waka", "Send every weekday", "one of our ads"]
+  },
+  {
     "id": "bank-accounts",
     "reason": "Reading US bank accounts is offered to selected teams only.",
     "terms": ["Plaid", "bank balance", "bank transactions"]

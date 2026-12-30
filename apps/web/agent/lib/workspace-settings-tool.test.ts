@@ -128,7 +128,7 @@ test("a setting an admin asked for changes without a card, except when it reache
     assert.equal(await card({ action: "update_org", name: "Other" }).request(), "user-approval", "without the model, a setting waits");
     model.error = false;
     model.asked = 0.64;
-    const extra = card({ action: "toggle_system_routine", routine: "heartbeat", enabled: true, language: "en" });
+    const extra = card({ action: "toggle_system_routine", routine: "workflow_discovery", enabled: true, language: "en" });
     assert.equal(await extra.request(), "user-approval");
     assert.ok(extra.prompt().endsWith("\n\n" + reasonCopy.unrequested.en));
   });
@@ -196,7 +196,7 @@ test("an admin turns on cover and a routine only by approving the exact change",
   const events = captureProductEvents(t);
   const settings = await tool.execute({ action: "get_settings" }, peerCtx);
   assert.equal(settings.coverOutOfOffice, false);
-  assert.deepEqual(settings.systemRoutines.map((item: { routine: string; enabled: boolean }) => [item.routine, item.enabled]), [["heartbeat", false], ["workflow_discovery", false]]);
+  assert.deepEqual(settings.systemRoutines.map((item: { routine: string; enabled: boolean }) => [item.routine, item.enabled]), [["heartbeat", true], ["workflow_discovery", false]]);
 
   const cover = card({ action: "update_org", coverOutOfOffice: true, language: "en" });
   assert.equal(await cover.approve(), "Change settings for the whole team?\nCover for out-of-office teammates · Off → On");
@@ -204,12 +204,12 @@ test("an admin turns on cover and a routine only by approving the exact change",
   assert.equal((await cover.execute()).coverOutOfOffice, true);
   assert.equal((await org()).coverOutOfOffice, true);
 
-  const start = { action: "toggle_system_routine", routine: "heartbeat", enabled: true };
+  const start = { action: "toggle_system_routine", routine: "workflow_discovery", enabled: true };
   const review = card({ ...start, language: "de" });
-  assert.match(await review.approve(), /Heartbeat · Deaktiviert → Aktiviert$/);
-  assert.deepEqual(await review.execute(), { ok: true, routine: "heartbeat", enabled: true });
+  assert.match(await review.approve(), /Wiederkehrende Arbeit erkennen · Deaktiviert → Aktiviert$/);
+  assert.deepEqual(await review.execute(), { ok: true, routine: "workflow_discovery", enabled: true });
   const rows = await db.query.proactiveRoutineState.findMany({ where: { organizationId: f.orgId }, orderBy: { kind: "asc" } });
-  assert.deepEqual(rows.map(row => [row.kind, row.status]), [["heartbeat", "active"]]);
+  assert.deepEqual(rows.map(row => [row.kind, row.status]), [["workflow_discovery", "active"]]);
   const sent = [await events.next(), await events.next()].map(ownProperties);
   assert.deepEqual(sent.map(item => [item.source, item.enabled ?? item.action]), [["agent", true], ["agent", "resume"]]);
 
@@ -483,6 +483,7 @@ test("custom APIs are renamed, turned off and reviewed for external access", asy
   const { source, external_access, kind } = ownProperties(await events.next());
   assert.deepEqual([source, external_access, kind], ["agent", false, "custom_api"]);
 
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   for (const [input, reason] of [
     [{ api: "Nope", enabled: false }, /No custom API named/], [{ api: undefined, enabled: false }, /Name the custom API/], [{ api: "Orders", newName: "reports" }, /already taken/],
     [{ api: "Orders", newName: "x".repeat(61) }, /1–60 characters/], [{ api: "Orders", allowExternalChannels: false }, /Nothing changed/], [{ api: "Orders", enabled: true }, /Nothing changed/],

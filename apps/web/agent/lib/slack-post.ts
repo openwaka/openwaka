@@ -14,7 +14,7 @@ import { directPostingOffer, postSlackChannelMessage, reviewSlackPost } from "./
 import { linkifySlackMarkdown } from "./slack-markdown";
 import { scheduledSlackMember } from "./slack-member";
 import { slackPermalink } from "./slack-webhook";
-import { slackMentionLookup } from "./team-directory";
+import { slackChannelMentionLookup, slackMentionLookup } from "./team-directory";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
 import { isExternalSlackSender, memberScope, type MemberAuth } from "./tool-support";
@@ -144,6 +144,7 @@ export async function resolveJoinedChannel(
     internal: (!source || teamAudience(source)) && teamAudience(audience),
     review: audience !== "public" && audience !== "private" && !automatic,
     external: audience === "external",
+    externalTeamAllowed: audience === "external" && Boolean(policy?.enabled && policy.workspaceAllowExternal),
     schedulable: audience === "public" || audience === "private" || !!policy?.enabled,
   };
 }
@@ -274,8 +275,12 @@ export async function postToSlackChannel(auth: MemberAuth, input: SlackPostInput
     return { ok: true, status: "pending_review", ...destination,
       message: "Sent a preview to your DM for review before posting to the channel." };
   }
-  if (target.internal && !isExternalSlackSender(auth) && scope?.orgId && text.includes("@")) {
-    const mentions = await slackMentionLookup(scope.orgId, connection.slackTeamId);
+  if (scope?.orgId && text.includes("@")) {
+    const mentions = target.internal && !isExternalSlackSender(auth)
+      ? await slackMentionLookup(scope.orgId, connection.slackTeamId)
+      : target.externalTeamAllowed
+        ? await slackChannelMentionLookup(scope.orgId, connection.slackTeamId, channelId)
+        : undefined;
     if (mentions) {
       const body = footer ? text.slice(0, -footer.length) : text;
       text = linkifySlackMarkdown(body, { mentions }) + (footer ?? "");

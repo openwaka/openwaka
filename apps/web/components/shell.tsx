@@ -12,7 +12,7 @@ import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
-import { RAIL_INSET, RailLink } from "@/components/sidebar-rail";
+import { RAIL_INSET, RailLink, useRail } from "@/components/sidebar-rail";
 import { SkillsSidebarContent } from "@/components/skills-sidebar";
 import { SkillsWorkspaceProvider, useSkillsWorkspace } from "@/components/skills-workspace";
 import { RewardToasts } from "@/components/starter-reward";
@@ -24,6 +24,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { takeFirstVisit } from "@/lib/first-visit";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { openDuringSetup } from "@/lib/setup-progress";
+import { START_UPDATES, UPDATE_TITLE, updateHref } from "@/lib/start-updates";
 import { isSkillsPath } from "@/lib/use-skills";
 import { communityLabels } from "@/lib/community";
 import { CommunityUrl } from "./community-url";
@@ -55,6 +56,8 @@ function isStandaloneAuthPath(pathname: string): boolean {
     pathname.startsWith("/connect/") ||
     pathname.startsWith("/browser/") ||
     pathname === "/orgs" ||
+    pathname === "/start" ||
+    pathname.startsWith("/start/") ||
     pathname.startsWith("/onboarding") ||
     pathname.startsWith("/invite") ||
     pathname.startsWith("/join/")
@@ -68,6 +71,10 @@ function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): 
   if (pathname === "/checkout") return `Waka Team · ${t("navBilling")}`;
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
+  if (pathname === "/start/invite") return `${t("startInvite")} · ${t("appName")}`;
+  if (pathname === "/start") return `${t("startPick")} · ${t("appName")}`;
+  const update = START_UPDATES.find(({ id }) => pathname === updateHref(id));
+  if (update) return `${t(UPDATE_TITLE[update.id])} · ${t("appName")}`;
   if (pathname.startsWith("/invite") || pathname.startsWith("/join/")) return `${t("inviteTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/teams/upload/")) return `${t("teamsUploadTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/browser/")) return `${t("browserTitle")} · ${t("appName")}`;
@@ -363,6 +370,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
+  const rail = useRail();
   const standalone = isStandaloneAuthPath(pathname);
 
   const announceJoin = React.useEffectEvent((team: string) => toast.success(t("joinedToast", { org: team })));
@@ -398,7 +406,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
       <title>{pageTitle}</title>
       <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
         <SkillsWorkspaceProvider>
-          <SidebarProvider>
+          <SidebarProvider style={{ "--sidebar-width": rail.width } as React.CSSProperties}>
             <ShellFrame pathname={pathname} settings={settings} billing={billing} communityUrl={communityUrl}>
               {children}
             </ShellFrame>

@@ -22,3 +22,4 @@ async function loadChannel<T>(load: () => Promise<T>) {
 export const loadWebChannel = () => loadChannel(async () => (await import("../channels/web")).default);
 export const loadWhatsappChannel = () => loadChannel(() => import("../channels/whatsapp"));
 export const loadImessageChannel = () => loadChannel(() => import("../channels/imessage"));
+export const loadEmailChannel = () => loadChannel(() => import("../channels/email"));

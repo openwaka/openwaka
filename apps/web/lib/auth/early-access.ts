@@ -1,6 +1,6 @@
 import { db, starterClaimHashes, tables, type Database } from "@waka/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { applicationRequired, earlyAccessSince } from "../early-access-config";
+import { applicationRequired, earlyAccessGateSince, earlyAccessSince } from "../early-access-config";
 
 const EARLY_ACCESS_GRANT_MICROS = BigInt(200_000_000);
 const EARLY_ACCESS_PENDING_RETENTION_DAYS = 90;
@@ -43,8 +43,8 @@ export async function pruneEarlyAccessApplications(now = new Date()) {
 export async function hasEarlyAccess(
   user: { email: string; emailVerified: boolean; createdAt: Date }, database: Database = db, lock = false,
 ): Promise<boolean> {
-  const since = earlyAccessSince();
-  if (!since || !applicationRequired() || user.createdAt < since) return true;
+  const gate = earlyAccessGateSince();
+  if (!gate || !applicationRequired() || user.createdAt < gate) return true;
   if (!user.emailVerified) return false;
   const query = database.select().from(tables.earlyAccessApplication).where(and(
     eq(tables.earlyAccessApplication.email, user.email.toLowerCase()),

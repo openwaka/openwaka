@@ -1,4 +1,4 @@
-import { db, fileScopePrefix, mayTakeOver, ObjectTooLargeError, sha256Hex, tables } from "@waka/db";
+import { db, conversationFilePrefix, fileScopePrefix, mayTakeOver, ObjectTooLargeError, sha256Hex, tables } from "@waka/db";
 import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { authBaseURL } from "../auth/origin";
@@ -21,11 +21,6 @@ export async function shareChatFile(orgId: string, userId: string, file: { filen
   const hash = sha256Hex(file.data);
   await workspaceBlobStore().objects().put(chatFileKey(orgId, userId, hash, filename), file.data);
   return { filename, url: chatFileUrl(orgId, hash, filename).href };
-}
-
-// Immutable copies outside both sandbox mounts. Never grant access to an uploader's folder.
-export function conversationFilePrefix(orgId: string, chatId: string) {
-  return `${orgId}/chat-files/${chatId}/`;
 }
 
 export async function shareConversationFile(orgId: string, chatId: string, file: { filename: string; data: Uint8Array }) {

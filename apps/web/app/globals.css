@@ -14,6 +14,8 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  /* The accent as text. A button's blue is too dark to read on a dark panel. */
+  --text-color-primary: var(--primary-text);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -90,6 +92,7 @@
   --popover: #ffffff;
   --popover-foreground: #111111;
   --primary: #1029d6;
+  --primary-text: #1029d6;
   --primary-foreground: #ffffff;
   --primary-hover: #0c20b0;
   --secondary: #f4f4f4;
@@ -166,7 +169,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* The device's own font instead of Inter. */
+html[data-font="system"] {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
 .dark {
+  color-scheme: dark;
   --background: #111111;
   --foreground: #f4f4f4;
   --card: #1a1a1a;
@@ -174,8 +183,9 @@ body {
   --popover: #1f1f1f;
   --popover-foreground: #f4f4f4;
   --primary: #4a5ff0;
+  --primary-text: #8c9bff;
   --primary-foreground: #ffffff;
-  --primary-hover: #6375f3;
+  --primary-hover: #5869e5;
   --secondary: #262626;
   --secondary-foreground: #f4f4f4;
   --muted: #262626;

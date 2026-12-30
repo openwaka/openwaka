@@ -54,6 +54,9 @@ export function sanitizeNextPath(value: string | null | undefined): string | nul
 /** Console landing route. The public product page is at /. */
 export const CONSOLE_HOME = "/chat";
 
+/** Where someone who comes from an ad picks their first update. */
+export const START_PATH = "/start";
+
 export const SLACK_INSTALL_PATH = "/channels?install=slack";
 /** Public Slack install for visitors without a team yet (app/api/slack/install). Works only when the deployment has a Slack app. */
 export const SLACK_DIRECT_INSTALL_PATH = "/api/slack/install";
@@ -69,18 +72,18 @@ export type PostAuthDestination = {
 };
 
 /**
- * Skip automatic team creation if the destination is an email invite, a reusable join link or the team creation
- * page.
+ * Skip automatic team creation if the destination is an email invite, a reusable join link, the team creation page or the
+ * way back to the Waka app, which asks where the team chats.
  */
 function joinsOrCreatesTeam(path: string): boolean {
   const bare = pathOnly(path);
-  return bare.startsWith("/invite/") || bare.startsWith("/join/") || bare.startsWith("/welcome/") || bare === "/onboarding/org";
+  return bare.startsWith("/invite/") || bare.startsWith("/join/") || bare.startsWith("/welcome/") || bare === "/onboarding/org" || bare === "/native-sign-in";
 }
 
 /**
  * If no team exists, a plain sign-in opens the team creation page, which asks for the team's name and where the team
  * talks to Waka. Other deep links get a Default team so they open at once, except for invitations, join links,
- * team creation and Slack installation. Prefer a valid next. Otherwise activate the sole team and open the
+ * team creation, Slack installation and the Waka app. Prefer a valid next. Otherwise activate the sole team and open the
  * workbench, keep the team the session has open, or show the picker for multiple teams.
  */
 export function resolvePostAuthDestination(input: {

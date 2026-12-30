@@ -182,8 +182,8 @@ export function ChatApprovalCard({
               <p
                 key={`${index}:${line}`}
                 className={cn(
-                  "break-words",
-                  index === 0 && details.length > 1 && !line.startsWith("• ")
+                  "break-words whitespace-pre-wrap",
+                  index === 0 && details.length > 1 && !line.startsWith("• ") && !line.includes("\n")
                     ? "text-[13px] leading-5 text-muted-foreground tabular-nums"
                     : "text-sm leading-6 text-foreground",
                 )}

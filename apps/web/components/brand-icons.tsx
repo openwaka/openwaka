@@ -1,13 +1,15 @@
 import { useId } from "react";
+import { Mail } from "lucide-react";
 
 // Official chat-app logos in their brand colours. Trademarks belong to their owners; used here only to name the chat app.
 // WhatsApp: OOMOL's integration catalog file (static.oomol.com/logo/third-party/whatsapp.svg).
 // Telegram: Telegram's own logo (telegram.org/img/t_logo.svg).
 // Slack: OOMOL's integration catalog file (static.oomol.com/logo/third-party/).
+// Email: a plain envelope, because the channel belongs to no mail provider.
 // iMessage: our own generic mark (a white speech bubble on a green tile), not Apple's artwork.
 
 /** Chat apps with a logo here. */
-export type BrandChannelId = "whatsapp" | "telegram" | "imessage" | "slack" | "teams";
+export type BrandChannelId = "whatsapp" | "telegram" | "imessage" | "slack" | "teams" | "email";
 
 /** The channel's logo; className sets the size (for example h-5 w-5). */
 export function ChannelLogo({ id, className }: { id: BrandChannelId; className?: string }) {
@@ -15,6 +17,7 @@ export function ChannelLogo({ id, className }: { id: BrandChannelId; className?:
   if (id === "teams") return <TeamsLogo className={className} />;
   if (id === "slack") return <SlackLogo className={className} />;
   if (id === "imessage") return <ImessageLogo className={className} />;
+  if (id === "email") return <Mail aria-hidden strokeWidth={1.7} className={className} />;
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" className={className}>
       <path

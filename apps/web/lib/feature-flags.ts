@@ -58,7 +58,7 @@ export function isSlackExternalUxEnabled(entities?: FlagEntities): Promise<boole
 const SLACK_EXTERNAL_PERMISSIONS_FLAG = "slack-external-permissions";
 
 export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Promise<boolean> {
-  return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
+  return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, true, entities);
 }
 
 /** Lets a team start goals in Slack. Goals that already run continue while this is off. */
@@ -83,6 +83,15 @@ export function isGoogleCommentsEnabled(organizationId: string): Promise<boolean
 /** Lets members submit a skill draft to the team's admins. Drafts that already wait can still be decided while this is off. */
 export function isSkillSubmissionsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("skill-submissions", false, { team: { id: organizationId } });
+}
+
+/**
+ * Offers the first steps on a phone: the tools page behind a Slack invitation, and the pages after an ad. A visitor from an
+ * ad has no team yet, so without one this is on only when it is on for everyone. While it is off, links that were already
+ * sent still connect tools, and whoever asked for no messages still gets none.
+ */
+export function isPhoneOnboardingEnabled(organizationId?: string): Promise<boolean> {
+  return evaluateBooleanFlag("phone-onboarding", false, organizationId ? { team: { id: organizationId } } : undefined);
 }
 
 /**

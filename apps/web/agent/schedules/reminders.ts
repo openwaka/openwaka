@@ -21,6 +21,7 @@ import { slackThreadTarget } from "../lib/slack-auth";
 import { expireAllSlackReviews } from "../lib/slack-external-review";
 import { teamsRun } from "../lib/teams-scheduled";
 import { checkWaitingApprovals } from "../lib/waiting-approvals";
+import { flushPrivateStorageCleanup } from "../../lib/api/blob-runtime";
 import { retryPlaidRemovals } from "../../lib/plaid/connector";
 import { purgeDueSlackData } from "../../lib/slack-purge";
 
@@ -48,7 +49,7 @@ export default defineSchedule({
         await pruneExpiredNextStepActions().catch(() => console.warn("Next-step action cleanup unavailable"));
         await continueStoppedRequests().catch(() => console.warn("Stopped requests could not be continued"));
       }
-    });
+    }).finally(flushPrivateStorageCleanup);
   },
 });
 

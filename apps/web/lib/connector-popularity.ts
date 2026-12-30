@@ -7,11 +7,11 @@
  * longer has is skipped.
  */
 export const POPULAR_SERVICES: readonly string[] = [
-  "gmail", "googlesheets", "slack", "googlecalendar", "googledrive", "notion", "hubspot", "github", "shopify", "outlook",
-  "googledocs", "salesforce", "stripe", "google_analytics", "airtable", "linear", "meta", "microsoft_teams", "jira", "mailchimp",
+  "gmail", "googlesheets", "googlecalendar", "googledrive", "notion", "hubspot", "github", "shopify", "outlook",
+  "googledocs", "salesforce", "stripe", "google_analytics", "airtable", "linear", "meta", "jira", "mailchimp",
   "googleads", "trello", "asana", "google_search_console", "linkedin", "calendly", "zoom", "figma", "dropbox", "clickup",
   "monday", "instagram", "quickbooks", "one_drive", "typeform", "youtube", "twitter", "excel", "zendesk", "intercom",
-  "klaviyo", "woocommerce", "amazon_sp_api", "wordpress", "posthog", "supabase", "tiktok_shop", "whatsapp", "telegram", "discord",
+  "klaviyo", "woocommerce", "amazon_sp_api", "wordpress", "posthog", "supabase", "tiktok_shop", "discord",
   "canva", "googleforms", "paypal", "tiktok_business", "outlook_calendar", "confluence", "xero", "reddit", "googlemeet", "googleslides",
   "ebay", "etsy", "pipedrive", "attio", "webflow", "googletasks", "microsoft_todo", "todoist", "square", "jotform",
   "box", "twilio", "sendgrid", "apollo", "ahrefs", "semrush", "openai", "gemini", "anthropic", "perplexity",

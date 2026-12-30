@@ -206,7 +206,7 @@ export function useNextStep({ orgId, conversation, answered, lastReplyId, stream
       const res = await fetch("/eve/v1/web/next-step/action", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token: actionSet.token, index, ...(conversation && { conversation }) }),
+        body: JSON.stringify({ token: actionSet.token, index, client: "web", ...(conversation && { conversation }) }),
       });
       if (res.status === 410) {
         setActionSet(null);
@@ -258,7 +258,7 @@ export function useNextStep({ orgId, conversation, answered, lastReplyId, stream
     fetch("/eve/v1/web/next-step/shown", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token, ...(conversation && { conversation }) }),
+      body: JSON.stringify({ token, client: "web", ...(conversation && { conversation }) }),
       keepalive: true,
     }).then(res => {
       if (!res.ok) {

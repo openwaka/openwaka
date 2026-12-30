@@ -8,6 +8,8 @@ summary: O que colegas e admins podem ver na Waka, como equipes e espaços pesso
 
 Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham histórico da conversa e resultados por padrão. Cartões são visíveis, mas só quem pediu aprova. Posts em outro lugar incluem seu nome se conhecido. Silenciar mantém histórico. Se você pedir, em uma conversa de canal, que a Waka pergunte algo a um colega por DM, ela guarda a pergunta, os dois nomes e o local da conversa por até 30 dias ou até a resposta. A resposta só é enviada quando o colega decide.
 
+Mesmo sem menção, a Waka pode guardar até 20 mensagens principais por canal do Slack de que participa. Em canais internos públicos, pode guardar mais 20 respostas por canal, no máximo 3 por tópico, inclusive em tópicos antigos. Essas cópias ficam criptografadas e são apagadas após 24 horas.
+
 Privados até para admins:
 
 - Seu departamento opcional em cada equipe, consultável em Perfil ou na conversa individual. Não definido limpa o campo. Sair, ser removido ou excluir a conta ou a equipe também apaga essa informação. A análise conta salvamentos e remoções, nunca o departamento escolhido.
@@ -39,7 +41,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - Sair pelo Perfil ou ser removido por admin em Membros desfaz esses três vínculos na equipe.
 - Para excluir a equipe, um admin escolhe Excluir equipe em Equipe, digita o nome e verifica. Isso desinstala o Slack e remove contas só do Slack exclusivas da equipe.
 - Em Perfil, escolha Excluir conta, confira e verifique. Equipes mantidas apagam seus chats privados, arquivos, memória, automações, conexões, revisões pendentes do Slack e rascunhos de Docs intactos. Docs compartilhados, habilidades e conversas em grupo ficam com autoria anônima. Equipes sem outro membro com console são excluídas.
-- Exclusão imediata e definitiva. Verificação por código de 6 dígitos por e-mail (exceto contas só do WhatsApp), senha cadastrada sem e-mail ou login nos últimos 15 minutos (para contas digite também DELETE).
+- A conta ou equipe é excluída imediatamente e de forma definitiva. Se arquivos ou memórias não puderem ser apagados na hora, a Waka tenta novamente em segundo plano. Verificação por código de 6 dígitos por e-mail (exceto contas só do WhatsApp), senha cadastrada sem e-mail ou login nos últimos 15 minutos (para contas digite também DELETE).
 
 ## Limites
 
@@ -49,7 +51,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - Histórico público do Slack pode aparecer em chat interno ou relatório agendado. Canais privados e compartilhados ficam ali ou na sua DM. Histórico nunca dá aprovação.
 - A IA vê nomes de remetentes do Slack. E-mails de membros só em consultas ao diretório. Os de admins também em perguntas sobre ajuda, permissões ou contato.
 - Canais do Slack não usam memória pessoal. [Slack Connect](channel-slack.md) habilitado usa recursos da equipe e lê e altera sua memória. Chats internos também leem memória da equipe. Não guarde dados privados ali. Automações da equipe rodam sem arquivos ou contas pessoais.
-- As [Rotinas do sistema](proactive-updates.md) leem só automações da equipe por horário, Docs da equipe e canais públicos do Slack em que a Waka entrou. A cobertura de ausências também pode ler o canal privado em que responde.
+- As [Rotinas do sistema](proactive-updates.md) leem só automações da equipe por horário, Docs da equipe e canais públicos do Slack ou canais padrão do Teams em que a Waka entrou. A cobertura de ausências também pode ler o canal privado em que responde. O Heartbeat também lê a web e envia os termos de busca a um serviço de pesquisa.
 - Desconectar ou mover WhatsApp ou iMessage apaga o histórico. Desconectar Slack remove acesso agora e [dados](channel-slack.md) em até 14 dias úteis.
 - [Teams](channel-teams.md) registra organização, instalador e data. A Waka confere membros do canal na equipe instalada. Leitura direta exige consentimento da organização. Arquivos de DM não são salvos automaticamente. Uploads vão à caixa de entrada, arquivos aceitos ao OneDrive. Downloads exigem login e rascunhos externos revisão privada. Desconectar o Teams ou excluir a equipe limpa vínculos, listas de acesso, trechos e acompanhamentos. Desinstale no Teams.
 - Admin único com outros membros no console deve promover outro ou excluir a equipe antes de excluir a conta.

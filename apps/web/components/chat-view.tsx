@@ -13,6 +13,7 @@ import "streamdown/styles.css";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { useAppearance } from "@/components/appearance";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
@@ -248,6 +249,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const conversation = place?.conversation ?? jobId;
   const thread = conversation ?? "chat";
   const main = !place;
+  const { appearance } = useAppearance();
   const { t, locale } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [nextStepSend] = React.useState(() => new NextStepSend());
@@ -285,6 +287,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const timedOut = React.useRef(false);
   /** The message whose whole reply was just streamed. The server saves that reply a moment later. */
   const replied = React.useRef<string | null>(null);
+  const approvalFollowUp = React.useRef<string | null>(null);
   const refused = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
@@ -451,7 +454,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
@@ -636,6 +639,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
     else {
       // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
       setRequest({ id: user.id, started: performance.now() });
+      approvalFollowUp.current = activePromptId && activePromptId === approvalId ? user.id : null;
       void sendMessage(user);
     }
   }
@@ -790,6 +794,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   );
   const [loaded] = React.useState(() => new Set(initialMessages.map(message => message.id)));
   const suggestionId = React.useId();
+  const warningId = React.useId();
+  // The web adapter consumes exact options as answers. A free-form follow-up
+  // supersedes the open card, even when the same action is offered again later.
+  const approval = activePromptId && activePromptId === approvalId ? resolvedPrompts[lastIndex]?.prompt : null;
+  const withdrawsApproval = approval && !running && !stopping && !attachments.blocked &&
+    (attachments.files.length > 0 || (!!draft.trim() && (!!webBatchCard(approval.body) || !answersPrompt(draft, approval.options))));
   const [actionPollTick, setActionPollTick] = React.useState(0);
   const lastAssistantId = messages.at(-1)?.role === "assistant" ? messages.at(-1)!.id : null;
   const nextStep = useNextStep({
@@ -863,7 +873,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
         discard={discard} />
-      {main ? <ChatAppsHint chatApps={chatApps} /> : null}
+      {main && !running ? <ChatAppsHint chatApps={chatApps} /> : null}
       <ChatQueue items={queue} paused={paused} canSend={!stopping && !activePromptId} canEdit={emptyDraft}
         onAction={(action, item) => {
           setQueue(current => current.filter(entry => entry.id !== item.id));
@@ -910,45 +920,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
             ))}
           </ul>
         )}
-        {running && !activePromptId && (
-          <div className="flex justify-end px-2 pt-2">
-            <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
-              {(["steer", "queue"] as const).map(value => (
-                <button key={value} type="button" aria-pressed={mode === value}
-                  className="rounded-md px-3 py-1.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
-                  onClick={() => {
-                    setMode(value);
-                    try { localStorage.setItem(SEND_MODE_KEY, value); } catch { /* Private browsing can disable storage. */ }
-                    input.current?.focus();
-                  }}>{t(value === "queue" ? "chatQueue" : "chatSteer")}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        {/* With the model picker, a narrow box gives the text a line of its own above the controls. */}
-        <div className={cn("flex items-end gap-1.5 py-2 pr-2 pl-2.5", tiers && "@max-lg:flex-wrap")}>
-          <input
-            ref={filePicker}
-            className="hidden"
-            multiple
-            onChange={(event) => {
-              attachments.add(event.currentTarget.files ?? [], "picker");
-              event.currentTarget.value = "";
-              input.current?.focus();
-            }}
-            tabIndex={-1}
-            type="file"
-          />
-          <button
-            type="button"
-            onClick={() => filePicker.current?.click()}
-            aria-label={t("chatAttach")}
-            title={t("chatAttach")}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <Paperclip aria-hidden className="size-[18px]" />
-          </button>
-          <div className={cn("relative min-w-0 flex-1", tiers && "@max-lg:order-first @max-lg:basis-full")}>
+        <div className="px-4 pt-3">
+          <div className="relative min-w-0">
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
             {/* There before its text, because screen readers announce only what changes in it. */}
             {main ? <span id={suggestionId} role="status" className="sr-only">{nextStep.text ? t("chatNextStep", { text: nextStep.text }) : null}</span> : null}
@@ -1018,21 +991,65 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
               }}
               placeholder={nextStep.text ? "" : placeholder}
               aria-label={placeholder}
-              aria-describedby={nextStep.text ? suggestionId : undefined}
+              aria-describedby={withdrawsApproval ? warningId : nextStep.text ? suggestionId : undefined}
               className={cn(
-                "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
+                "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-muted-foreground",
                 nextStep.text ? "absolute inset-0 h-full" : "relative max-h-52",
                 COMPOSER_FIELD_CLASSES,
                 showMirror ? "text-transparent caret-foreground selection:bg-primary/20 selection:text-transparent dark:selection:bg-primary/35" : "text-foreground",
               )}
             />
           </div>
-          <ComposerModelPicker settings={settings} value={tier} className="@max-lg:mr-auto"
+          {withdrawsApproval && (
+            <p id={warningId} role="status" className="pb-2 text-sm text-amber-800 dark:text-amber-300">
+              {t("chatWithdrawApproval")}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
+          <input
+            ref={filePicker}
+            className="hidden"
+            multiple
+            onChange={(event) => {
+              attachments.add(event.currentTarget.files ?? [], "picker");
+              event.currentTarget.value = "";
+              input.current?.focus();
+            }}
+            tabIndex={-1}
+            type="file"
+          />
+          <button
+            type="button"
+            onClick={() => filePicker.current?.click()}
+            aria-label={t("chatAttach")}
+            title={t("chatAttach")}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <Paperclip aria-hidden className="size-[18px]" />
+          </button>
+          <ComposerModelPicker settings={settings} value={tier}
             steersCurrentReply={running && !activePromptId && mode === "steer"}
             onChange={next => {
               setTier(next);
               if (next === "smart") trackProductEvent("waka_model_command", { org_id: orgId, command: "deep", stage: "selected" });
             }} />
+          <div className="flex-1" />
+          {running && !activePromptId && (
+            <div className="flex justify-end @max-lg:order-last @max-lg:basis-full">
+              <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
+                {(["steer", "queue"] as const).map(value => (
+                  <button key={value} type="button" aria-pressed={mode === value}
+                    className="rounded-md px-2 py-1.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+                    onClick={() => {
+                      setMode(value);
+                      try { localStorage.setItem(SEND_MODE_KEY, value); } catch { /* Private browsing can disable storage. */ }
+                      input.current?.focus();
+                    }}>{t(value === "queue" ? "chatQueue" : "chatSteer")}</button>
+                ))}
+              </div>
+            </div>
+          )}
           {stoppable && (
             <button
               type="button"
@@ -1071,7 +1088,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   }
 
   return (
-    <div className="relative mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col md:h-[calc(100svh-6rem)]"
+    <div className={cn("relative mx-auto flex h-[calc(100svh-7.5rem)] w-full flex-col md:h-[calc(100svh-6rem)]", appearance.chatWidth === "standard" && "max-w-3xl")}
       {...drop}
     >
       {dropping}
@@ -1388,17 +1405,18 @@ function AssistantText({
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
 function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  replied: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
+  replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
+  const wasStreaming = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
-    // A streamed answer can be followed by an approval that only arrives in history.
-    const finished = deferred.current && !streaming;
-    deferred.current = streaming;
+    // Only an approval follow-up needs an immediate read. History omits the live acknowledgment.
+    const finishedFollowUp = wasStreaming.current && !streaming && approvalFollowUp.current && approvalFollowUp.current === replied.current;
+    wasStreaming.current = streaming;
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
@@ -1425,7 +1443,8 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || finished) void refresh();
+    if (interrupted.length || deferred.current || finishedFollowUp) void refresh();
+    deferred.current = streaming;
     let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
     // A sign-in link the person ignores stays the last reply.
     const slowDown = window.setTimeout(() => {
@@ -1443,7 +1462,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, streaming, interrupted, elsewhere, replied]);
+  }, [conversation, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
 }
 
 function AssistantAvatar() {

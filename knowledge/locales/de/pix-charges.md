@@ -13,7 +13,7 @@ Waka erstellt Pix-Zahlungsanforderungen im eigenen Asaas-Konto Ihrer Firma in Br
 Dies ist ein begrenzter Test. Wenn Asaas unter Integrationen fehlt, bietet Ihre Installation es Ihrem Team noch nicht an.
 
 - Ihre Firma braucht ein eigenes, freigeschaltetes Asaas-Konto mit einem registrierten Pix-Schlüssel.
-- Ein Team-Admin verbindet es einmal. Danach kann das ganze Team es im Webchat, in WhatsApp, Telegram, iMessage und internen Slack-Chats nutzen. In Microsoft Teams und in Slack-Kanälen mit externen Personen ist es nicht verfügbar.
+- Ein Team-Admin verbindet es einmal. Danach kann das ganze Team es im Webchat, in WhatsApp, Telegram, iMessage und internen Slack-Chats nutzen. Per E-Mail, in Microsoft Teams und in Slack-Kanälen mit externen Personen ist es nicht verfügbar.
 - Asaas verlangt für jeden Zahler den Namen und die CPF oder CNPJ.
 
 ## Verwendung

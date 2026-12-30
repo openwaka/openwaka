@@ -1,28 +1,47 @@
 import {
   type ConnectionAccount, listSkillFolders, ObjectFileSystem, SKILLS_DIR, SKILL_FILE, validateSkillFile, type BlobStore,
 } from "@waka/db";
+import { preferredPlatform } from "../../lib/integration-platforms";
 import { chatConnectionAccounts } from "./connector-accounts";
 
 export function requiredToolGuidance(tools: string[]): string {
   return tools.length ? "\n\nThis skill requires: " + tools.join(", ") + ". If a required tool is unavailable, explain the gap." : "";
 }
 
+// Account hints are optional. A failed lookup does not mean the user needs to connect.
+export async function skillConnectionAccounts(orgId: string, userId: string | null, personalOnly: boolean, externalOnly: boolean) {
+  try {
+    return await chatConnectionAccounts(orgId, userId, personalOnly, undefined, externalOnly);
+  } catch {
+    console.warn("Could not read connected accounts for skill guidance");
+    return null;
+  }
+}
+
 export function connectorGuidance(
   providers: string[],
-  accounts: (Pick<ConnectionAccount, "provider" | "status"> & { sharedBy?: string | null })[],
+  accounts: (Pick<ConnectionAccount, "provider" | "status"> & { sharedBy?: string | null })[] | null | undefined,
   externalOnly = false,
 ): string {
+  if (!accounts) return "";
   const messages: string[] = [];
   for (const provider of providers) {
     // Only its owner can reconnect an account a teammate shares, so until then this person needs one of their own.
     const matches = accounts.filter((account) => account.provider === provider && (account.status === "active" || !account.sharedBy));
     if (matches.some(({ status }) => status === "active")) continue;
+    const route = preferredPlatform(provider);
     if (externalOnly) {
-      messages.push(`This skill needs ${provider}, which is not enabled for external Slack channels.`);
+      messages.push(
+        route.source === "ads" || route.source === "social"
+          ? `This skill uses ${provider}, which is not available in external Slack channels.`
+          : `This skill needs ${provider}, which is not enabled for external Slack channels.`,
+      );
       continue;
     }
     if (matches.some(({ status }) => status === "reconnecting")) messages.push("Finish reconnecting " + provider + " in Integrations.");
     else if (matches.length) messages.push(provider + " authorization expired. integration_connect, when available, sends the user a link to reconnect it.");
+    else if (route.source === "ads") messages.push(`This skill can use ${provider}. Check connected ad accounts with integration_search (source "ads") first; if none is connected and no files were provided, state which platform to connect and use integration_connect when available.`);
+    else if (route.source === "social") messages.push(`This skill can use ${provider}. Check connected social accounts with integration_search (source "social") first; if none is connected and no files were provided, state which platform to connect and use integration_connect when available.`);
     else messages.push("This skill needs " + provider + ". integration_connect, when available, sends the user a link to add it.");
   }
   return messages.length ? "\n\n" + messages.join("\n") : "";
@@ -42,7 +61,7 @@ async function readSkillIndex(
   personalOnly: boolean,
   externalOnly: boolean,
 ): Promise<SkillIndex> {
-  let accounts: ConnectionAccount[] | undefined;
+  let accounts: ConnectionAccount[] | null | undefined;
   const skills: SkillIndex = [];
   for (const folder of await listSkillFolders(fs, { includeEtags: true })) {
     if (!folder.valid || !folder.enabled) continue;
@@ -52,11 +71,11 @@ async function readSkillIndex(
       if (!bytes) continue;
       const skill = validateSkillFile(Buffer.from(bytes).toString("utf8"), folder.name);
       if (!skill.ok) continue;
-      if (skill.connectors.length) accounts ??= await chatConnectionAccounts(orgId, userId, personalOnly, undefined, externalOnly);
+      if (skill.connectors.length && accounts === undefined) accounts = await skillConnectionAccounts(orgId, userId, personalOnly, externalOnly);
       skills.push({
         name: skill.name,
         description: skill.description,
-        content: skill.body + requiredToolGuidance(skill.allowedTools) + connectorGuidance(skill.connectors, accounts ?? [], externalOnly),
+        content: skill.body + requiredToolGuidance(skill.allowedTools) + connectorGuidance(skill.connectors, accounts, externalOnly),
         files: folder.files.filter((file) => file.path !== SKILL_FILE).map(({ path, etag }) => ({ path, etag })),
       });
     } catch (error) {

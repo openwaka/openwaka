@@ -7,7 +7,7 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, siteUrl, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, siteUrl, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_RUNTIME_PATHS, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
 import type { Doc, DocList, Sent } from "@waka/protocol/api";
@@ -32,12 +32,12 @@ export type DocFileMode = "frame" | "inline" | "attachment";
 
 export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), frame = false) {
   const sources = new Set<string>();
-  // Older snapshots can pin the former app host, now the public reader, for the same two runtime scripts.
+  // Older snapshots can pin the former app host, now the public reader, for the same runtime scripts.
   for (const candidate of [origin, publishingOrigin, docsPublicOrigin()]) {
     if (!candidate || !URL.canParse(candidate)) continue;
     const url = new URL(candidate);
     if (!["http:", "https:"].includes(url.protocol)) continue;
-    for (const file of ["ui.js", "mermaid.min.js"]) sources.add(`${url.origin}/docs-runtime/v1/${file}`);
+    for (const path of DOC_RUNTIME_PATHS) sources.add(url.origin + path);
     if (frame && candidate === origin) sources.add(`${url.origin}${DOC_FRAME_SCRIPT_PATH}`);
   }
   const scriptSrc = [...sources].join(" ") || "'none'";
@@ -97,7 +97,7 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   const live = await liveDocVersions([f.version.id, f.currentVersionId]);
   const detail = { id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
     siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null,
-    sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
+    sitePreview: preview ? { previewUrl: preview.previewUrl, baseVersion: preview.baseVersion, changes: preview.changes, ...(preview.title ? { title: preview.title } : {}), sourceSha256: preview.sourceSha256, createdAt: preview.createdAt } : null,
     live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,

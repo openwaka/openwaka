@@ -17,32 +17,44 @@ type Application = typeof tables.earlyAccessApplication.$inferSelect & { deletes
 const table = tables.earlyAccessApplication;
 const columns = { ...getTableColumns(table), deletesAt: earlyAccessDeletesAt().mapWith(table.createdAt) };
 
+/** `ann+waka@example.com` is `ann@example.com`. Only the hints for reviewers use this: a tag never changes who gets credits. */
+const withoutTag = (email: string) => email.replace(/^([^@+]+)\+[^@]*@/, "$1@");
+const untaggedEmail = sql<string>`regexp_replace(${table.email}, '^([^@+]+)[+][^@]*@', '\\1@')`;
+
 async function serializeApplications(rows: Application[]): Promise<PlatformEarlyAccessApplication[]> {
   if (!rows.length) return [];
-  const hashes = new Map(rows.map(row => [row.id, starterClaimHashes({ email: row.email, emailVerified: true, accounts: [] }).lookupHashes]));
+  const hashes = new Map(rows.map(row => [row.id, [row.email, withoutTag(row.email)]
+    .flatMap(email => starterClaimHashes({ email, emailVerified: true, accounts: [] }).lookupHashes)]));
   const allHashes = [...hashes.values()].flat();
   const organizationIds = rows.flatMap(row => row.organizationId ? [row.organizationId] : []);
-  const [prior, claims, organizations] = await Promise.all([
+  const [prior, claims, related, organizations] = await Promise.all([
     db.select({ email: sql<string>`lower(${tables.user.email})` }).from(tables.user).where(and(
       inArray(sql`lower(${tables.user.email})`, rows.map(row => row.email)), sql`${tables.user.createdAt} < ${earlyAccessSince()}`,
     )),
     allHashes.length ? db.select({ hash: tables.starterCreditClaim.identityHash }).from(tables.starterCreditClaim)
       .where(inArray(tables.starterCreditClaim.identityHash, allHashes)) : [],
+    // Claims store the exact address, so one tag cannot be found from another. Applications still have theirs.
+    db.select({ id: table.id, email: untaggedEmail, claimedAt: table.claimedAt }).from(table)
+      .where(inArray(untaggedEmail, rows.map(row => withoutTag(row.email)))),
     organizationIds.length ? db.select({ id: tables.organization.id, name: tables.organization.name }).from(tables.organization)
       .where(inArray(tables.organization.id, organizationIds)) : [],
   ]);
   const oldEmails = new Set(prior.map(row => row.email));
+  const sameAddress = (row: Application) => related.filter(other => other.id !== row.id && other.email === withoutTag(row.email));
   const claimedHashes = new Set(claims.map(row => row.hash));
   const teams = new Map(organizations.map(row => [row.id, row]));
   return rows.map(row => ({
     id: row.id, email: row.email, company: row.company, role: row.role, companySize: row.companySize, companyKind: row.companyKind,
     chatApps: row.chatApps, tools: row.tools, firstTask: row.firstTask, locale: row.locale, sourcePage: row.sourcePage,
+    contactApp: row.contactApp, contactHandle: row.contactHandle, website: row.website,
     status: row.status, createdAt: row.createdAt.toISOString(), reviewedAt: row.reviewedAt?.toISOString() ?? null,
     approvalEmailSentAt: row.approvalEmailSentAt?.toISOString() ?? null, claimedAt: row.claimedAt?.toISOString() ?? null,
     expiresAt: row.status === "approved" && !row.claimedAt ? earlyAccessExpiresAt(row)?.toISOString() ?? null : null,
     deletesAt: row.deletesAt?.toISOString() ?? null,
     organization: row.organizationId ? teams.get(row.organizationId) ?? null : null,
-    existingAccount: oldEmails.has(row.email), hadCredits: hashes.get(row.id)!.some(hash => claimedHashes.has(hash)),
+    existingAccount: oldEmails.has(row.email),
+    hadCredits: sameAddress(row).some(other => other.claimedAt) || hashes.get(row.id)!.some(hash => claimedHashes.has(hash)),
+    sameAddressApplied: sameAddress(row).length > 0,
   }));
 }
 

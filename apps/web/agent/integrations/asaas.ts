@@ -105,9 +105,11 @@ type Team = { orgId: string; userId: string | null; connection: AsaasConnection;
 /** Reads and repeats are answered at once. A change is what the card shows, a pin of everything it promises, and the write. */
 type Plan = { answer: () => Promise<Result> } | { card: AsaasCard; pin: unknown[]; run: () => Promise<Result> };
 
-/** Like the team's social accounts: internal chats only, and not in Teams, where these cards are untested. */
+/** Like the team's social accounts: internal chats only, and not in Teams or email, where these cards are untested. */
+const UNTESTED_CHATS = new Set(["waka-teams", "waka-email"]);
+
 export function asaasAudience(auth: MemberAuth, room: Awaited<ReturnType<typeof chatAudience>>) {
-  return auth.current?.authenticator !== "waka-teams" && room.teamAllowed && !room.personalAccountsOnly && room.audience !== "external";
+  return !UNTESTED_CHATS.has(auth.current?.authenticator ?? "") && room.teamAllowed && !room.personalAccountsOnly && room.audience !== "external";
 }
 
 const payerName = (payer: AsaasPayer) => oneLine(payer.name ?? "") || payer.id;

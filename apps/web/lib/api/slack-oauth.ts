@@ -15,10 +15,10 @@ import { authBaseURL } from "../auth/origin";
 import { hasEarlyAccess } from "../auth/early-access";
 import { APPLY_PATH } from "../early-access-config";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
-import { loginHref, SLACK_INSTALL_PATH, START_PATH } from "../auth/post-auth-destination";
+import { createTeamHref, loginHref, SLACK_INSTALL_PATH, START_PATH } from "../auth/post-auth-destination";
 import { resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
 import {
-  createInstallerTeam, findInstallerAccount, installerCanCreateTeam, isTeamAdmin, signInInstaller, soleTeamWithoutSlack,
+  createInstallerTeam, findInstallerAccount, hasTeamElsewhere, installerCanCreateTeam, isTeamAdmin, signInInstaller, soleTeamWithoutSlack,
   type SlackInstaller,
 } from "../auth/slack-installer";
 import { deliverChatConnectCallback } from "../chat-connect-callback";
@@ -245,10 +245,14 @@ export async function startSlackOAuth(
 /**
  * Where an install that started outside a team ends: in Chat apps, or on the page where someone who came from an ad picks
  * their first update. Signed-out visitors return to sign-in, which continues to the install or to that page when signing
- * in or trying again can fix the problem.
+ * in or trying again can fix the problem. Someone signed in to the wrong account has no team, so the pages of one would
+ * make them another: the team creation page tells them, and signs them out.
  */
 function directResultUrl(base: string, result: DirectResult, signedIn: boolean, fromStart = false) {
   if (result === "early_access_required") return new URL(APPLY_PATH, base).href;
+  if (signedIn && result === "sign_in_required") {
+    return new URL(`${createTeamHref(fromStart ? START_PATH : SLACK_INSTALL_PATH)}&slack=${result}`, base).href;
+  }
   if (signedIn || result === "connected") return new URL(resultPath(result, { fromStart }), base).href;
   const final = result === "workspace_taken" || result === "team_limit" || result === "not_configured";
   return new URL(`/login?${new URLSearchParams({ ...(final ? {} : { next: fromStart ? START_PATH : SLACK_INSTALL_PATH }), slack: result })}`, base).href;
@@ -401,7 +405,7 @@ async function saveSlackConnection(
       // A new installation ID also retires the old workspace's sessions, pending reviews and cache writes still in flight.
       // Replies without a mention were allowed for the old workspace's channels, like the policies cleared below.
       const [current] = await tx.insert(connection).values({ ...data, organizationId })
-        .onConflictDoUpdate({ target: connection.organizationId, set: { ...data, ...(swapped && { id: randomUUID(), replyWithoutMention: false }) } })
+        .onConflictDoUpdate({ target: connection.organizationId, set: { ...data, ...(swapped && { id: randomUUID(), replyWithoutMention: false, defaultAllowExternalPrompt: false }) } })
         .returning({ id: connection.id });
       if (swapped) await forgetSlackWorkspace(swapped, tx);
       return [requireRow(current).id, swapped] as const;
@@ -454,6 +458,9 @@ async function connectInstaller(
     return { result: "sign_in_required" };
   }
   const teamId = existing?.organizationId ?? (account && await soleTeamWithoutSlack(account.id));
+  // Someone signed in with another address, such as the one Apple gives them, would get a second team here and never see
+  // the first. Signing in to the account with their Slack address brings them to it.
+  if (!teamId && pending.userId && await hasTeamElsewhere(pending.userId, installer.email)) return { result: "sign_in_required" };
   if (!teamId) {
     const user = account ? await db.query.user.findFirst({ where: { id: account.id } })
       : { email: installer.email, emailVerified: true, createdAt: new Date() };

@@ -38,7 +38,7 @@ async function shop(t: TestContext, options: { maxCents?: number } = {}) {
   const connect = () => saveAsaas({ organizationId: orgId, userId }, { environment: "sandbox", key: FAKE_KEY, account: "Loja Teste", maxCents: options.maxCents ?? null });
   await connect();
   const files: { path: string; content: Uint8Array }[] = [];
-  const context = (attributes: Record<string, string> = {}, authenticator: "waka-web" | "waka-whatsapp" | "waka-teams" = "waka-web") => {
+  const context = (attributes: Record<string, string> = {}, authenticator: "waka-web" | "waka-whatsapp" | "waka-teams" | "waka-email" = "waka-web") => {
     const principal = memberAuth(authenticator as "waka-web", { orgId, userId, memberId }, { webThreadId: webThreadId(memberId), ...attributes });
     return {
       session: { id: randomUUID(), auth: { current: principal, initiator: principal } }, abortSignal: new AbortController().signal, callId: randomUUID(),
@@ -178,6 +178,7 @@ test("only current members can use Asaas, and only in the team's internal chats"
   const inside = { audience: "private", teamAllowed: true } as const;
   assert.equal(asaasAudience(ctx.session.auth, inside), true);
   assert.equal(asaasAudience(context({}, "waka-teams").session.auth, inside), false);
+  assert.equal(asaasAudience(context({}, "waka-email").session.auth, { audience: "direct", teamAllowed: true }), false);
   assert.equal(asaasAudience(ctx.session.auth, { audience: "external", teamAllowed: true }), false);
   assert.equal(asaasAudience(ctx.session.auth, { ...inside, personalAccountsOnly: true }), false);
 

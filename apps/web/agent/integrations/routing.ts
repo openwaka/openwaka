@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HIDDEN_CHAT_APP_EXPIRED_MESSAGE, HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService } from "../../lib/connector-connect-mode";
 import { preferredPlatform } from "../../lib/integration-platforms";
 import { draftSchema } from "../../lib/api/custom-api-config";
 import { connectorBatch, integrationActionId } from "../lib/connector-batch";
@@ -122,6 +123,9 @@ export function connection(raw: unknown, available: ConnectionAvailability = { a
   }
   const disconnect = action === "disconnect";
   if (provider === "oomol") {
+    if (!disconnect && isHiddenCatalogService(id)) {
+      throw new Error(action === "reconnect" ? HIDDEN_CHAT_APP_EXPIRED_MESSAGE : HIDDEN_CHAT_APP_MESSAGE);
+    }
     if (targetId || reconnectAccountId) throw new Error("Pass an account label and scope.");
     if (action === "reconnect" && (!args.account || args.another)) throw new Error("Reconnect by the existing app account label.");
     return { name: disconnect ? "connector_disconnect" : "connector_connect", input: { ...args, service: id } };

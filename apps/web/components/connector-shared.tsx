@@ -24,6 +24,7 @@ import {
 import type { AdminApproval } from "@/lib/microsoft-approval";
 import { OAUTH_RETURN_KEY, receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { accountContentNotice } from "@/lib/mailbox-services";
 import { visibleEmail } from "@/lib/utils";
 
 type CatalogMode = "oauth" | "api_key" | "custom" | "setup_required" | "unavailable";
@@ -192,7 +193,7 @@ export function ServiceIcon({ name, url, className = "size-[38px]" }: { name: st
     <img
       src={url}
       alt=""
-      className={`shrink-0 object-contain [color-scheme:light] ${className}`}
+      className={`shrink-0 object-contain [color-scheme:light] dark:rounded-md dark:bg-white dark:p-1 ${className}`}
       onError={() => setFailed(true)}
       onLoad={(event) => {
         const image = event.currentTarget;
@@ -565,6 +566,7 @@ export function ConnectDialog({
       </div>
       <ConnectorScopePicker value={draftScope} onChange={(next) => { setDraftScope(next); setTakenName(null); }}
         scopes={["personal", "team"]} organizationName={organizationName} />
+      {draftScope === "team" ? <p role="status" className="rounded-lg bg-muted px-4 py-3 text-sm">{t(accountContentNotice(card.service))}</p> : null}
     </div>
   ) : connecting ? (
     <div className="flex items-center justify-center gap-3 py-2">

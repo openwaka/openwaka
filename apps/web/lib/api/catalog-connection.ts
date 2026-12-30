@@ -63,6 +63,7 @@ import {
   appClientConfigFields,
   canConfigureOAuth,
   connectModes,
+  isHiddenCatalogService,
   normalizeOAuthFields,
   oauthClientReady,
   readClientConfigFields,
@@ -402,6 +403,7 @@ async function computeConnectable(client: CatalogTeamClient, catalog: ServiceSum
   const connectable: string[] = [];
   const needsDetail: string[] = [];
   for (const item of catalog) {
+    if (isHiddenCatalogService(item.service)) continue;
     if (item.authTypes.includes("api_key") || item.authTypes.includes("custom_credential")) connectable.push(item.service);
     else if (item.authTypes.includes("oauth2")) needsDetail.push(item.service);
   }
@@ -505,6 +507,7 @@ function oauthApplicationSettings(detail: ServiceDetail, configured: boolean, un
 export async function saveOAuthApplication(actor: OrgActor, service: string, raw: unknown, mode: "create" | "replace" = "create"): Promise<{ ok: true } | Failure> {
   if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
   if (!parseServiceId(service) || !raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, status: 400, error: "invalid_input" };
+  if (isHiddenCatalogService(service)) return { ok: false, status: 404, error: "not_found" };
   const body = raw as Record<string, unknown>;
   const clientId = typeof body.clientId === "string" ? body.clientId.trim() : "";
   const clientSecret = typeof body.clientSecret === "string" ? body.clientSecret.trim() : "";
@@ -670,7 +673,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     await confirmPending(actor, (service) => client.getService(service, { locale: "en" }));
     const { catalog, key } = await cachedCatalog(client, config);
     const [connectableIds, rows] = await Promise.all([
-      cachedCatalogValue("oomol-catalog-connectable-v2", key, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
+      cachedCatalogValue("oomol-catalog-connectable-v3", key, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
       db.query.connection.findMany({ where: accountWhere(actor), with: { memberAccess: { columns: { memberId: true }, limit: 1 } } }),
     ]);
     const connectable = new Set(connectableIds);
@@ -710,7 +713,7 @@ export async function listSignInServices(organizationId: string, actor: OrgActor
     // A sign-in that came back in another browser is settled here.
     if (actor) await confirmPending(actor, (service) => client.getService(service, { locale: "en" }));
     const { catalog, key } = await cachedCatalog(client, config);
-    const oauth = catalog.filter(({ authTypes }) => authTypes.includes("oauth2"));
+    const oauth = catalog.filter(({ service, authTypes }) => !isHiddenCatalogService(service) && authTypes.includes("oauth2"));
     const [hosted, configs, rows] = await Promise.all([
       cachedCatalogValue("oomol-catalog-sign-in-v1", key, signInInflight, () =>
         filterByDetail(client, oauth.map(({ service }) => service), organizationId, (detail) => connectModes(detail).includes("oauth"))),
@@ -817,7 +820,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
   if (!client) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
   try {
     await confirmPending(actor, (provider) => cachedDetail(client, provider));
-    const detail = await cachedDetail(client, service, locale);
+    const hidden = isHiddenCatalogService(service);
     const rows = await db.query.connection.findMany({
       where: { ...accountWhere(actor), provider: service, accountLabel: { isNotNull: true } },
       orderBy: { createdAt: "desc", id: "desc" },
@@ -831,19 +834,24 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
         },
       },
     });
+    if (hidden && rows.length === 0) return { ok: false, status: 404, error: "not_found" };
+    const detail = await cachedDetail(client, service, locale);
     const now = new Date();
     const [{ configs, unavailable }, externalPermissionsEnabled, commentAccounts] = await Promise.all([
       readOAuthApplications(actor.organizationId),
       externalChannelsOffered(actor.organizationId),
       service === GOOGLE_COMMENTS_SERVICE && await isGoogleCommentsEnabled(actor.organizationId) ? googleCommentAccounts(rows.map(row => row.id)) : null,
     ]);
-    const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, configs, actor.organizationId, unavailable, locale);
+    const baseCard = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, configs, actor.organizationId, unavailable, locale);
+    const card = hidden
+      ? { ...baseCard, modes: ["unavailable" as const], oauthSetup: { configurable: false, unavailable: false } }
+      : baseCard;
     return {
       canManage: isOrgAdminRole(actor.role),
       externalPermissionsEnabled,
       appEventsAvailable: appEventsAvailable(),
       service: card,
-      oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
+      oauthSettings: !hidden && isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
       accounts: rows.map((row) => {
         const isOwner = isAccountOwner(actor, row);
         return {
@@ -1136,6 +1144,7 @@ export async function startCatalogOAuth(
   options: { fromChat?: boolean; fromApp?: boolean; /** One of our pages, which it goes back to. */ fromPage?: "tools_page" | "start" } = {},
 ): Promise<{ ok: true; authorizationUrl: string; connectionRequestId: string; connectionId: string; attemptId: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  if (isHiddenCatalogService(service)) return { ok: false, status: 404, error: "not_found" };
   const checked = await checkTarget(actor, service, target);
   if (!checked.ok) return checked;
   const origin = canonicalConnectorReturnUri(options.fromChat || options.fromPage ? "/connect/callback" : options.fromApp ? "/connect/app" : "/connector/callback");
@@ -1240,6 +1249,7 @@ async function saveCredential(
   options: { fromChat?: boolean; fromApp?: boolean },
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
+  if (isHiddenCatalogService(service)) return { ok: false, status: 404, error: "not_found" };
   const checked = await checkTarget(actor, service, credential);
   if (!checked.ok) return checked;
   const externalName = orgConnectionExternalName(actor.organizationId, service);
@@ -1346,6 +1356,7 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
   const providerConfigId = row.providerConfigId;
   const remoteProjectId = row.remoteProjectId;
   if (!requestId || !attemptId || !providerConfigId || !remoteProjectId) return "failed";
+  const blockedNewHidden = isHiddenCatalogService(row.provider) && !row.accountLabel;
   try {
     const remote = await project.getConnectionRequest(requestId, {
       id: requestId,
@@ -1361,6 +1372,31 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
       remote.projectId === remoteProjectId &&
       remote.providerConfigId === providerConfigId &&
       remote.externalUserId === row.remoteUserId;
+    if (blockedNewHidden) {
+      // Never activate a pre-rollout unnamed hidden-service attempt. Named in-flight reconnects
+      // (row.accountLabel !== null) stay allowed to finish because claimAttempt already revoked the old grant.
+      if (matches && accountId) {
+        const failed = await failAttempt(row.id, attemptId, requestId);
+        await forgetAccount(project, { userId: row.remoteUserId, providerConfigId, connectedAccountId: accountId });
+        if (failed) {
+          captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+            kind: "connector", provider_class: "catalog", phase: "exchange", reason: stale ? "expired" : "provider",
+          });
+        }
+        return "failed";
+      }
+      if (remote.status === "failed" || remote.status === "expired" || remote.status === "connected" || stale) {
+        if (await failAttempt(row.id, attemptId, requestId)) {
+          captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+            kind: "connector", provider_class: "catalog", phase: "exchange", reason: remote.status === "expired" || stale ? "expired" : remote.status === "connected" ? "identity" : "provider",
+          });
+        }
+        return "failed";
+      }
+      // Still awaiting provider consent within ATTEMPT_TTL_MS: keep the unnamed pending row so a later
+      // consent can still be caught and revoked via forgetAccount instead of leaking an orphan grant.
+      return "pending";
+    }
     if (matches && accountId) {
       const activated = await activateAttempt(row, attemptId, {
         connectedAccountId: accountId,
@@ -1750,7 +1786,7 @@ export async function connectServiceLook(service: string): Promise<{ name: strin
  */
 /** `bothScopes`: the person picks who the new account is for, so their own and the team's accounts are offered. */
 export async function chatConnectSummary(request: ChatConnectRequest, bothScopes = false): Promise<ChatConnectSummary | null> {
-  if (!parseServiceId(request.service)) return null;
+  if (!parseServiceId(request.service) || isHiddenCatalogService(request.service)) return null;
   const member = await db.query.member.findFirst({
     where: { id: request.memberId, organizationId: request.orgId, userId: request.userId },
     columns: { role: true },

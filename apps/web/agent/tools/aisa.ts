@@ -417,6 +417,7 @@ export function aisaTools(
   }
 
   function logUnreconciledAisaCall(entry: {
+    reason?: "conversation_budget";
     callId: string | null;
     upstreamRequestId: string | null;
     cfRay: string | null;
@@ -428,6 +429,7 @@ export function aisaTools(
     console.warn(JSON.stringify({
       event: "waka.billing.aisa_unreconciled",
       orgId: orgId ?? null,
+      reason: entry.reason,
       callId: entry.callId,
       upstreamRequestId: entry.upstreamRequestId,
       cfRay: entry.cfRay,
@@ -1030,13 +1032,30 @@ export function aisaTools(
           if (key && !conversationSettled) {
             conversationSettled = true;
             await marked;
-            await updateConversation(key, state => {
+            // Retry only the cache write. A lost commit response must not count this batch twice.
+            let before: string | undefined;
+            let after: string | undefined;
+            const save = () => updateConversation(key, state => {
+              const current = JSON.stringify(state);
+              if (current === after) return;
+              if (before !== undefined && current !== before) throw new Error("Conversation budget changed during recovery");
+              before = current;
               state.settling = state.settling?.filter(item => item.callId !== batchId);
               state.reserved = Math.max(0, state.reserved - total);
               state.spent += output.spentMicros;
               state.unknown.push(...unknown.map(ref => ref.similar));
               state.unbounded += unbounded;
+              after = JSON.stringify(state);
             });
+            try {
+              await save().catch(save);
+            } catch {
+              // Keep the result so call.settled can charge confirmed costs even when the budget is unavailable.
+              logUnreconciledAisaCall({
+                reason: "conversation_budget", callId, upstreamRequestId, cfRay,
+                quotedMicros: total, reportedMicros: output.billedMicros ?? 0, unknownCount: unknownCharges,
+              });
+            }
           }
           return output;
         }
@@ -1049,6 +1068,7 @@ export function aisaTools(
           ctx.abortSignal.removeEventListener("abort", markSettling);
           inFlight -= total;
         }
+        const { upstreamRequestId, cfRay } = result;
         if ("error" in result && result.error === "aborted_before_send") {
           await releaseHold();
           if (key && !conversationSettled) {

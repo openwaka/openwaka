@@ -7,10 +7,12 @@ import { eq } from "drizzle-orm";
 import { PATCH as toggle } from "../../app/api/orgs/[orgId]/proactive-routines/[kind]/route";
 import { GET as list } from "../../app/api/orgs/[orgId]/proactive-routines/route";
 import { GET as readTeam, PATCH as writeTeam } from "../../app/api/orgs/[orgId]/team/route";
+import { leaveOpenChannels, proactiveTeam } from "../../agent/lib/proactive-fixture";
 import { PROACTIVE_PROMPTS } from "../../agent/lib/proactive-prompts";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import type { RoutinesView } from "./proactive-routines";
+import type { OrgActor } from "./org-context";
+import { routinesPage, type RoutinesView } from "./proactive-routines";
 
 after(() => db.$client.end());
 
@@ -37,16 +39,19 @@ test("members read routines and team settings; only admins change them", async t
 
   assert.deepEqual([(await routines(null)).status, (await routines(outsider)).status], [401, 404]);
   const before = await read(await routines(member));
-  assert.deepEqual([before.canManage, before.slackConnected, before.items.map(item => [item.kind, item.status, item.pauseReason, item.nextEligibleAt])],
-    [false, false, [["heartbeat", "paused", "not_enabled", null], ["workflow_discovery", "paused", "not_enabled", null]]]);
+  assert.deepEqual([before.canManage, before.chatConnected, before.items.map(item => [item.kind, item.status, item.pauseReason, item.nextEligibleAt])],
+    [false, false, [["heartbeat", "active", null, null], ["workflow_discovery", "paused", "not_enabled", null]]]);
   assert.equal(await db.$count(tables.proactiveRoutineState, eq(tables.proactiveRoutineState.organizationId, orgId)), 0, "reading creates nothing");
   assert.match((await read(await routines(member, "zh"))).items[0]!.title, /\p{Script=Han}/u);
 
   await db.insert(tables.slackConnection).values({
     organizationId: orgId, slackTeamId: "T" + orgId, slackTeamName: "Paper Kite", appId: "A", botUserId: "U", botTokenSealed: "unused",
   });
+  assert.equal((await read(await routines(admin))).items[0]!.nextEligibleAt, null, "no time is promised before a time zone is known");
+  await db.update(tables.organization).set({ timeZone: "Europe/Berlin" }).where(eq(tables.organization.id, orgId));
   const connected = await routines(admin), text = await connected.clone().text();
-  assert.ok((await read(connected)).items.every(item => item.pauseReason === "not_enabled" && !item.nextEligibleAt), "connecting Slack starts nothing");
+  assert.deepEqual((await read(connected)).items.map(item => [item.status, item.pauseReason, !!item.nextEligibleAt]), [["active", null, true], ["paused", "not_enabled", false]],
+    "connecting Slack starts Heartbeat only");
   for (const prompt of Object.values(PROACTIVE_PROMPTS)) assert.ok(!text.includes(prompt.slice(0, 60)), "instructions stay on the server");
 
   const events = captureProductEvents(t);
@@ -55,10 +60,11 @@ test("members read routines and team settings; only admins change them", async t
   for (const body of [{}, { action: "delete" }, { action: "pause", instructions: "Do more" }, null]) assert.equal((await change(admin, body)).status, 400);
   await events.none();
 
-  assert.equal((await change(admin, { action: "pause" })).status, 200);
+  assert.equal((await change(admin, { action: "resume" })).status, 200);
+  assert.equal((await change(admin, { action: "pause" }, "workflow_discovery")).status, 200);
   await events.none();
-  const started = (await read(await change(admin, { action: "resume" }))).items;
-  assert.deepEqual(started.map(item => [item.status, item.pauseReason, !!item.nextEligibleAt]), [["active", null, true], ["paused", "not_enabled", false]]);
+  const started = (await read(await change(admin, { action: "resume" }, "workflow_discovery"))).items;
+  assert.deepEqual(started.map(item => [item.status, item.pauseReason, !!item.nextEligibleAt]), [["active", null, true], ["active", null, true]]);
   assert.equal((await events.next()).properties.previous, "not_enabled");
   const paused = (await read(await change(admin, { action: "pause" }))).items[0]!;
   assert.deepEqual([paused.status, paused.pauseReason, paused.nextEligibleAt], ["paused", "manual", null]);
@@ -100,4 +106,19 @@ test("members read routines and team settings; only admins change them", async t
     assert.equal((await (await settings(member)).json()).nextStepSuggestions, true, String(value));
     assert.equal((await (await settings(admin, { nextStepSuggestions: false })).json()).nextStepSuggestions, false, String(value));
   }
+});
+
+test("the page says when the checks have no Slack channel to read, and not when Slack does not answer", async t => {
+  const { orgId, adminId, slack } = await proactiveTeam(t);
+  await db.update(tables.organization).set({ timeZone: "Europe/Berlin" }).where(eq(tables.organization.id, orgId));
+  const page = async () => (await routinesPage({ organizationId: orgId, userId: adminId, role: "admin" } as OrgActor, "en"))!.noSlackChannels;
+  assert.equal(await page(), false);
+  leaveOpenChannels(slack);
+  assert.equal(await page(), true, "private and shared channels do not count");
+  const [row] = await db.insert(tables.proactiveRoutineState).values({ organizationId: orgId, kind: "heartbeat", status: "paused", pauseReason: "manual" }).returning();
+  assert.equal(await page(), false, "nothing runs, so nothing is missing");
+  await db.delete(tables.proactiveRoutineState).where(eq(tables.proactiveRoutineState.id, row!.id));
+  slack.channels.clear();
+  t.mock.method(slack, "handle", async (...args: Parameters<typeof slack.handle>) => void args[1].writeHead(500).end());
+  assert.equal(await page(), false);
 });

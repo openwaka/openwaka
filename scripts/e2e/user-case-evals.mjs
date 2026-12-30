@@ -247,7 +247,9 @@ export async function startUserCaseEvals() {
         if (response.ok && action === "gmail.create_draft") drafts.push({ connectedAccountId, ...args });
         return response;
       }
-      if (mode === "live" && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model"))
+      // fetch-redirect.mjs answers next step suggestions locally, so they are no Gateway inference.
+      const suggestion = process.env.WAKA_E2E_NEXT_STEP !== "1" && typeof init?.body === "string" && init.body.includes('"tags":["next-step"]');
+      if (mode === "live" && !suggestion && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model"))
       {
         const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
         if (extended && ![process.env.WAKA_MODEL, JUDGE_MODEL].includes(headers.get("ai-language-model-id")))

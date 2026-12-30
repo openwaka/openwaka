@@ -13,7 +13,7 @@ A Waka cria cobranças Pix na conta Asaas da sua própria empresa. Você recebe 
 Este é um teste limitado. Se o Asaas não aparece em Integrações, sua instalação ainda não o oferece à sua equipe.
 
 - Sua empresa precisa ter uma conta Asaas própria e aprovada, com uma chave Pix cadastrada.
-- Um administrador da equipe faz a conexão uma vez. Depois, toda a equipe pode usar no chat da web, no WhatsApp, no Telegram, no iMessage e em conversas internas do Slack. Não funciona no Microsoft Teams nem em canais do Slack com pessoas de fora.
+- Um administrador da equipe faz a conexão uma vez. Depois, toda a equipe pode usar no chat da web, no WhatsApp, no Telegram, no iMessage e em conversas internas do Slack. Não funciona por e-mail, no Microsoft Teams nem em canais do Slack com pessoas de fora.
 - O Asaas exige o nome e o CPF ou CNPJ de cada pagador.
 
 ## Como usar

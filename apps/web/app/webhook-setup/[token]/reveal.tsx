@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Webhook } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n";
+import { WebhookGuide } from "@/components/webhook-guide";
 import { useCopy } from "@/lib/use-copy";
 
 type Credential = { url: string; secret?: string };
@@ -20,7 +21,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
   </div>;
 }
 
-export function Reveal({ token, initial }: { token: string; initial: "ready" | "expired" | "missing" | "login" }) {
+export function Reveal({ token, initial }: { token: string; initial: "ready" | "expired" | "missing" | "login" | "used" }) {
   const { t } = useLocale();
   const [state, setState] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -52,7 +53,7 @@ export function Reveal({ token, initial }: { token: string; initial: "ready" | "
   return <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 py-10">
     <div className="space-y-5 rounded-xl border border-border bg-card p-6 sm:p-8">
       <Webhook className="size-6 text-muted-foreground" />
-      <h1 className="text-xl font-semibold">{t(state === "expired" ? "eventExpired" : state === "missing" ? "eventNotFound" : "eventSetup")}</h1>
+      <h1 className="text-xl font-semibold">{t(state === "used" ? "eventUsed" : state === "expired" ? "eventExpired" : state === "missing" ? "eventNotFound" : "eventSetup")}</h1>
       {state === "login" ? <a className="text-primary underline" href="/login" target="_blank" rel="noreferrer">{t("signedOutCta")}</a>
         : state !== "ready" ? <p>{t("eventRefresh")}</p> : credential ? <>
           <p className="text-sm text-muted-foreground">{t("eventPrivate")}</p>
@@ -61,6 +62,8 @@ export function Reveal({ token, initial }: { token: string; initial: "ready" | "
             <CopyField label={t("eventSignature")} value="X-Waka-Signature: sha256=<hex>" />
             <CopyField label={t("eventSecret")} value={credential.secret} />
           </>}
+          <WebhookGuide url={credential.url} shared={!credential.secret}
+            credential={credential.secret ?? new URL(credential.url).searchParams.get("token") ?? undefined} />
         </> : <>
           <p className="text-sm text-muted-foreground">{t("eventOnce")}</p>
           <Button disabled={busy} onClick={reveal}>{t("eventReveal")}</Button>

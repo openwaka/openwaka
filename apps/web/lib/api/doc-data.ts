@@ -76,7 +76,8 @@ async function readConnector({ account }: Extract<DocDataAccess, { kind: "connec
   const action = isRecord(payload) ? payload.action : undefined;
   // Only the catalog's own "read" counts. A missing or unknown type is not a read. Tool permissions are kept under the
   // official ID, so another name for the same action would read past them.
-  if (!isRecord(action) || action.actionId !== source.operation || action.service !== account.provider || action.operationType !== "read") {
+  const officialId = isRecord(action) ? (action.actionId ?? action.id) : undefined;
+  if (!isRecord(action) || typeof officialId !== "string" || !officialId || officialId !== source.operation || action.service !== account.provider || action.operationType !== "read") {
     throw new DocDataFailure("not_allowed");
   }
   const input = connectorInput(action, source.input);

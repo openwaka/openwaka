@@ -14,7 +14,7 @@ export {
 } from "./credits";
 export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, isPaidOrganization, listActiveCreditGrants, lockStarterHourlyCap, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, restartUsageAlerts, revokePlatformCredits, starterHourlyCapReached, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export * from "./aisa-async-jobs";
-export { isBlockedStarterEmailDomain, starterClaimHashes, starterSubjectHashes } from "./starter-claim";
+export { APPLE_RELAY_DOMAINS, isBlockedStarterEmailDomain, starterClaimHashes, starterSubjectHashes } from "./starter-claim";
 
 export {
   cancelReminder,
@@ -95,12 +95,12 @@ export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
+  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, asyncChargeId, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
   webThreadId,
 } from "./chat";
 export type { ChatType } from "./chat";
 export { MAX_SEGMENT as MAX_FILE_SEGMENT_LENGTH } from "./fs/path";
-export { MAX_KEY_BYTES as MAX_FILE_KEY_BYTES, ObjectFileSystem, fileScopePrefix } from "./fs/object-fs";
+export { MAX_KEY_BYTES as MAX_FILE_KEY_BYTES, ObjectFileSystem, conversationFilePrefix, fileScopePrefix } from "./fs/object-fs";
 export type { FileScope } from "./fs/scope";
 export { LocalDirObjectStore, ObjectTooLargeError } from "./object-store";
 export { readListedObject } from "./fs/object-cache";
@@ -138,6 +138,7 @@ export {
   teamDocReader,
   teamDocPublisher,
   DOC_MAX_BYTES,
+  DOC_RUNTIME_PATHS,
   DocError,
   validateDocHtml,
   requireDocDataConfirmed,
@@ -232,21 +233,27 @@ export type { ImessageMember } from "./imessage-binding";
 export { imessageProvidersConflict, readImessageSettings } from "./imessage-settings";
 export type { ImessageSettings, LinqSettings, PhotonSettings } from "./imessage-settings";
 
+export { queuePrivateStorageCleanup, retryPrivateStorageCleanup } from "./private-storage-cleanup";
+
 export {
   cancelOrgReminders,
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
   collectScopedMemoryKeys,
+  webhookTargets,
+  webhookMemoryKeys,
+  deleteEmailMemberState,
   deleteJobConversations,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
-  formerTeamGoalChats,
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  GOAL_PLAN_PREFIX,
+  GOAL_START_PREFIX,
   SLACK_INVITATION_PREFIX,
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,
@@ -258,7 +265,6 @@ export {
   withDeletionLock,
   withDeletionLocks,
   withSiteLock,
-  type EveMemorySlot,
   type SlackPurgeJob,
 } from "./deletion";
 

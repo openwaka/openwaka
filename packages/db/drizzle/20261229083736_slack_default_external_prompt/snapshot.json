@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "17467cda-af45-4100-91a3-0882eb8abbc1",
+  "prevIds": [
+    "97d886b9-7fc4-40f9-ba87-9dc2c43beba3"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "slack_channel_policy",
+        "allow_external_prompt_override"
+      ],
+      "writes": [
+        "s|col|public.slack_channel_policy.allow_external_prompt_override",
+        "n|col|public.slack_channel_policy.allow_external_prompt_override",
+        "e|col|public.slack_channel_policy.allow_external_prompt_override"
+      ],
+      "reads": [
+        "n|tbl|public.slack_channel_policy",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "slack_connection",
+        "default_allow_external_prompt"
+      ],
+      "writes": [
+        "s|col|public.slack_connection.default_allow_external_prompt",
+        "n|col|public.slack_connection.default_allow_external_prompt",
+        "e|col|public.slack_connection.default_allow_external_prompt"
+      ],
+      "reads": [
+        "n|tbl|public.slack_connection",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_channel_policy",
+        "name": "allow_external_prompt_override",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_connection",
+        "name": "default_allow_external_prompt",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

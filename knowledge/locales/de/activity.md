@@ -10,7 +10,7 @@ summary: Sehen Sie auf einer Seite, welche Freigaben, Fragen zu Zielen und gepla
 
 Unter **Wartet auf Sie** stehen:
 
-- Karten zur Freigabe, die Waka Ihnen im Webchat, in Slack, Teams, WhatsApp, Telegram oder iMessage geschickt hat.
+- Karten zur Freigabe, die Waka Ihnen im Webchat, in Slack, Teams, WhatsApp, Telegram, iMessage oder per [E-Mail](channel-email.md) geschickt hat.
 - Fragen, die Waka stellt, während es an einem von Ihnen gestarteten Ziel arbeitet.
 - Ihre eigenen geplanten Automatisierungen, deren letzter Durchlauf fehlgeschlagen ist, verpasst wurde, blockiert ist oder fragt, ob es weitergehen soll.
 - Dokument-Zugriffsanfragen von Teammitgliedern für eingeschränkte Dokumente, die Sie erstellt haben (oder deren Ersteller das Team verlassen hat, wenn Sie Admin sind). Sie können dort direkt **Ansehen erlauben** oder **Nicht erlauben** wählen. Nur wer Zugriff erhält, wird benachrichtigt.
@@ -26,7 +26,7 @@ Alle Mitglieder haben die Seite. Wenn Sie sie nicht sehen, ist sie in Ihrer Inst
 ## Verwendung
 
 1. Öffnen Sie **Aktivität**. Um nur eine Art zu sehen, wählen Sie oben eine App, **Ziele**, **Automatisierungen** oder **Anfragen**.
-2. Wählen Sie einen Eintrag. Eine Freigabe öffnet die Nachricht in Slack oder Teams, Ihre Anfrage im Gruppenchat oder Kanal in Teams oder den zugehörigen Chat. Ein Ziel öffnet seine Seite. Eine Automatisierung öffnet diesen Durchlauf. Bei einer erhaltenen Dokumentanfrage können Sie direkt in der Zeile **Ansehen erlauben** oder **Nicht erlauben** wählen oder den Dokument-Link öffnen.
+2. Wählen Sie einen Eintrag. Eine Freigabe öffnet die Nachricht in Slack oder Teams, Ihre Anfrage im Gruppenchat oder Kanal in Teams oder den zugehörigen Chat. Eine Freigabe aus einer E-Mail öffnet eine Seite mit **Freigeben** und **Ablehnen**. Ein Ziel öffnet seine Seite. Eine Automatisierung öffnet diesen Durchlauf. Bei einer erhaltenen Dokumentanfrage können Sie direkt in der Zeile **Ansehen erlauben** oder **Nicht erlauben** wählen oder den Dokument-Link öffnen.
 3. Erledigen Sie es dort. Der Eintrag wechselt von selbst zu **Erledigt**.
 4. Einen wartenden Eintrag legen Sie mit **Ausblenden** beiseite. Einen erledigten nehmen Sie auf einem breiten Bildschirm mit **Entfernen** von der Seite. **Rückgängig** in der Meldung nimmt beides zurück.
 
@@ -35,7 +35,7 @@ Alle Mitglieder haben die Seite. Wenn Sie sie nicht sehen, ist sie in Ihrer Inst
 - Freigabekarten können auf dieser Seite nicht freigegeben werden; nutzen Sie die Schaltflächen der Karte oder antworten Sie im jeweiligen Chat. Siehe [Freigaben](approvals.md). Erhaltene Dokument-Zugriffsanfragen können direkt auf dieser Seite entschieden werden.
 - Anfragen bleiben 14 Tage erhalten, laufen danach ab und verschwinden aus der Liste. Unter **Von Ihnen gesendet** wird nie bestätigt, ob ein Dokument existiert oder abgelehnt wurde.
 - Nur Sie sehen Ihre Seite. Auch Admins können sie nicht öffnen.
-- Eine Freigabe wartet, bis sie beantwortet, zurückgezogen oder ungültig ist. Eine Teams-Karte, ein [Schritt einer geplanten Automatisierung](automation-approvals.md) und die Vorschau für einen externen Slack-Kanal laufen nach 24 Stunden ab.
+- Eine Freigabe wartet, bis sie beantwortet, zurückgezogen oder ungültig ist. Eine Teams-Karte, ein [Schritt einer geplanten Automatisierung](automation-approvals.md), eine Anfrage per E-Mail und die Vorschau für einen externen Slack-Kanal laufen nach 24 Stunden ab.
 - Ein Durchlauf wartet 7 Tage oder bis die Automatisierung erneut läuft. Danach steht er unter **Erledigt**. Ein Durchlauf, der nur einen Teil erledigt hat, steht sofort dort.
 - **Erledigt** reicht 12 Monate zurück. Freigaben und Fragen aus der Zeit, bevor die Seite sie behielt, fehlen.
 - Von einer Freigabe behält die Seite die erste Zeile der Karte und ihren Ort. Den Text eines Ergebnisses zeigt sie nie.

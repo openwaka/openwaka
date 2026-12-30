@@ -28,8 +28,8 @@ export async function listReadyMcpServers(orgId: string, options?: { externalOnl
 export const mcpServerPath = (id: string) => `/connector/mcp/${encodeURIComponent(id)}`;
 
 /** The enabled servers that work now, and those that wait for an admin to sign in to them. */
-export async function mcpServersByReadiness(orgId: string) {
-  const servers = await listEnabledMcpServers(orgId);
+export async function mcpServersByReadiness(orgId: string, options?: { externalOnly?: boolean }) {
+  const servers = await listEnabledMcpServers(orgId, options);
   const waiting = servers.filter(server => !mcpReady(server));
   // An access token that ran out with no refresh token is lost the same way as a refused refresh. Dropping it here lets the
   // admins hear about it once, although nothing calls a server that is no longer offered.

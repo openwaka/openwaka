@@ -20,7 +20,7 @@ Waka creates Pix charges in your company's own Asaas account in Brazil. You get 
 This is a limited trial. If you do not see Asaas in Integrations, your installation does not offer it to your team yet.
 
 - Your company needs its own approved Asaas account with a registered Pix key.
-- A team admin connects it once. Everyone in the team can then use it in web chat, WhatsApp, Telegram, iMessage and internal Slack chats. It is not available in Microsoft Teams or in Slack channels with people from outside.
+- A team admin connects it once. Everyone in the team can then use it in web chat, WhatsApp, Telegram, iMessage and internal Slack chats. It is not available by email, in Microsoft Teams or in Slack channels with people from outside.
 - Asaas requires each payer's name and CPF or CNPJ.
 
 ## How to use it

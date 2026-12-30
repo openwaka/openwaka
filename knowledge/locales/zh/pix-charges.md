@@ -13,7 +13,7 @@ Waka 可以在你公司自己的巴西 Asaas 账户里创建 Pix 收款。你会
 目前是小范围试用。如果集成页面里没有 Asaas，说明你使用的 Waka 还没有向你的团队开放。
 
 - 公司需要有自己的、已通过审核的 Asaas 账户，并登记了 Pix 密钥。
-- 由团队管理员连接一次，之后团队成员都可以在网页聊天、WhatsApp、Telegram、iMessage 和内部 Slack 聊天中使用。Microsoft Teams 和有外部人员的 Slack 频道不支持。
+- 由团队管理员连接一次，之后团队成员都可以在网页聊天、WhatsApp、Telegram、iMessage 和内部 Slack 聊天中使用。邮件、Microsoft Teams 和有外部人员的 Slack 频道不支持。
 - Asaas 要求提供每位付款人的姓名和 CPF 或 CNPJ。
 
 ## 使用方法

@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, closeAisaAsyncJob, ensureChat, holdSocialPost, lockAisaAsyncJob,
+  UNATTRIBUTED_CHARGE_CHANNEL, asyncChargeId, billingEnabled, closeAisaAsyncJob, ensureChat, holdSocialPost, lockAisaAsyncJob,
   readCreditMarkup, recordAisaAsyncJob, transaction, type AisaAsyncReadCall,
 } from "@waka/db";
 
@@ -175,15 +174,14 @@ export async function settleAisaAsyncJob(input: {
 }
 
 async function chargeJob(tx: Parameters<typeof writeChargeRow>[0], job: { jobId: string; organizationId: string; anchorMessageId: string | null }, costMicrosUsd: number) {
-  const key = (kind: string) => CHARGE_ROW_ID_PREFIX + createHash("sha256").update(JSON.stringify([job.organizationId, kind, job.jobId])).digest("hex");
   const anchor = job.anchorMessageId
     ? await tx.query.message.findFirst({ where: { id: job.anchorMessageId, organizationId: job.organizationId }, columns: { id: true, chatId: true } })
     : undefined;
   // The submitting turn's anchor went with its chat: bill the team on an unattributed chat rather than skip the charge.
   const target = anchor
     ? { anchorId: anchor.id, chatId: anchor.chatId }
-    : { anchorId: key("aisa-job-anchor"), chatId: (await ensureChat({ organizationId: job.organizationId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, chatType: "p2p" }, tx)).id };
-  return writeChargeRow(tx, { organizationId: job.organizationId, ...target, id: key("aisa-job"), costMicrosUsd, markup: readCreditMarkup() });
+    : { anchorId: asyncChargeId(job.organizationId, job.jobId, "aisa-job-anchor"), chatId: (await ensureChat({ organizationId: job.organizationId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, chatType: "p2p" }, tx)).id };
+  return writeChargeRow(tx, { organizationId: job.organizationId, ...target, id: asyncChargeId(job.organizationId, job.jobId), costMicrosUsd, markup: readCreditMarkup() });
 }
 
 /** Report a job that closed without a final cost. Its hold is released; the charge needs manual reconciliation. */

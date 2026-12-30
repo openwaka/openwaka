@@ -58,6 +58,7 @@ export type StoredNextStepActionSet = {
   status: "open" | "claimed" | "retired";
   claimId?: string;
   chosenIndex?: number;
+  clickedClient?: "web" | "app";
   scheduleState?: NextStepScheduleState;
   createdTaskId?: string;
   messageRef?: NextStepMessageRef;
@@ -272,17 +273,20 @@ export async function readActiveNextStepActionSet(
  */
 export async function claimNextStepAction(
   orgId: string, memberId: string, token: string, actionIndex: number, now = new Date(), database: Database = db,
+  clickedClient?: "web" | "app",
 ): Promise<{ record: StoredNextStepActionSet; action: NextStepAction; claimId: string } | null> {
   const claimId = randomUUID();
+  const patch = JSON.stringify({
+    status: "claimed",
+    claimId,
+    chosenIndex: actionIndex,
+    ...(clickedClient ? { clickedClient } : {}),
+  });
   const rows = await database.execute<{ value: string }>(sql`
     UPDATE chat_state_cache
     SET value = (
       value::jsonb ||
-      jsonb_build_object(
-        'status', 'claimed',
-        'claimId', ${claimId}::text,
-        'chosenIndex', ${actionIndex}::int
-      )
+      ${patch}::jsonb
     )::text,
     updated_at = ${now}
     WHERE key_prefix = ${NEXT_STEP_ACTION_PREFIX}
@@ -324,7 +328,7 @@ export async function releaseNextStepAction(
 ): Promise<boolean> {
   const rows = await database.execute<{ value: string }>(sql`
     UPDATE chat_state_cache
-    SET value = ((value::jsonb - 'claimId' - 'chosenIndex' - 'scheduleState') || '{"status":"open"}'::jsonb)::text,
+    SET value = ((value::jsonb - 'claimId' - 'chosenIndex' - 'clickedClient' - 'scheduleState') || '{"status":"open"}'::jsonb)::text,
         updated_at = now()
     WHERE key_prefix = ${NEXT_STEP_ACTION_PREFIX}
       AND cache_key = ${actionCacheKey(orgId, memberId, token)}

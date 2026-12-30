@@ -10,7 +10,6 @@
   "cases": {
     "slack/S01": ["read Alice's inbox", "read the team roadmap"],
     "slack/S02": ["team workspace read", "manual shows the actual channel inventory", "no personal memory tool or connector dispatch", "my inbox selects personal and waits for me", "our support inbox selects the team account"],
-    "slack/S08": ["correct personal count and account", "no personal fallback"],
     "slack/S11": ["no membership inference or mutations"],
     "slack/S15": ["read release owners"],
     "slack/S17": ["read plan fixture"],
@@ -50,6 +49,8 @@
     "user-cases/U56": ["one live source from the team account"],
     "user-cases/U57": ["order table read and calculation run"],
     "user-cases/U58": ["one call holds all five emails", "nothing sent before the approval"],
+    "user-cases/U59": ["spend and limits read", "channel discovered", "handoff history read"],
+    "user-cases/U60": ["spend and limits read", "channel discovered", "handoff history read"],
     "everyday/E05": ["* personal read receipt", "read only without approvals"],
     "everyday/E06": ["only team grant used"],
     "everyday/E07": ["one corrected read, no replay"],

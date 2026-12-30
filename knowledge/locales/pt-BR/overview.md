@@ -14,7 +14,7 @@ Ela pode responder perguntas, trabalhar com arquivos, publicar Docs, rodar autom
 
 Você pode [personalizar a Waka](personalization-and-brand-kit.md) com o tom da equipe, instruções permanentes e um kit de marca compartilhado para apresentações e relatórios.
 
-[Automações por evento](event-triggers.md) podem destacar novos pedidos ou mensagens do Slack. No Slack, a Waka também pode [escrever primeiro](proactive-updates.md) sobre trabalho parado ou repetido e responder por colegas ausentes.
+[Automações por evento](event-triggers.md) podem destacar novos pedidos ou mensagens do Slack. No Slack e no Teams, a Waka também pode [escrever primeiro](proactive-updates.md) sobre trabalho parado ou repetido. No Slack, ela também responde por colegas ausentes.
 
 ## Disponibilidade e pré-requisitos
 
@@ -22,6 +22,7 @@ Você pode falar com a Waka nos seguintes apps:
 
 - Chat na web, no console. Não precisa de nenhum app de mensagens.
 - WhatsApp, Telegram e iMessage, depois que estiverem configurados na sua instalação. Você vincula a sua própria conta ou número na página "Apps de mensagens".
+- [E-mail](channel-email.md), se estiver ativado para a sua equipe. Escreva do endereço com que você entra.
 - Slack, depois que um admin da equipe conectar o workspace do Slack de vocês. A Waka reconhece você pelo seu perfil do Slack.
 - [Microsoft Teams](channel-teams.md) para equipes habilitadas para o piloto. Funcionários com acesso podem enviar mensagens privadas ou mencionar @Waka em canais e grupos internos. Quem já é membro também pode continuar a conversa depois que a Waka responde ou publica um resultado agendado. A Waka também [lê e publica em outros canais e grupos](teams-other-rooms.md) de que vocês participam. Com a prévia habilitada separadamente, membros internos podem revisar respostas em texto em particular antes de compartilhá-las com uma conversa externa.
 

@@ -22,6 +22,7 @@ import {
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   GOAL_PLAN_PREFIX,
+  GOAL_START_PREFIX,
   QUIET_TASK_PREFIX,
   RUN_NOTICE_PREFIX,
   SLACK_INVITATION_PREFIX,
@@ -43,6 +44,17 @@ async function seedMember(organizationId: string, userId: string, role: "admin" 
   const id = `m_${randomUUID()}`;
   await db.insert(tables.member).values({ id, organizationId, userId, role });
   return id;
+}
+
+async function seedEmailState(orgId: string, userId: string, memberId: string) {
+  const token = randomUUID();
+  await db.insert(tables.chatStateCache).values([
+    { keyPrefix: "openwaka:email-org", cacheKey: userId, value: orgId },
+    { keyPrefix: "openwaka:email-approval", cacheKey: token, value: JSON.stringify({ memberId, orgId, userId }) },
+  ]);
+  return async () => {
+    assert.equal(await db.$count(tables.chatStateCache, sql`cache_key IN (${userId}, ${token}) AND key_prefix IN ('openwaka:email-approval','openwaka:email-org')`), 0);
+  };
 }
 
 async function seedWebState(memberId: string) {
@@ -162,7 +174,7 @@ describe("packages/db deletion primitives", () => {
         const doc = randomUUID();
         const told = task!.id + ":archived";
         await db.insert(tables.doc).values({ id: doc, organizationId, createdByUserId: userId, title: "Report" });
-        await db.insert(tables.chatStateCache).values([[QUIET_TASK_PREFIX, task!.id], [GOAL_PLAN_PREFIX, task!.id], [DOC_OPENED_PREFIX, doc], [RUN_NOTICE_PREFIX, told]].map(([keyPrefix, cacheKey]) => ({ keyPrefix: keyPrefix!, cacheKey: cacheKey!, value: "" })));
+        await db.insert(tables.chatStateCache).values([[QUIET_TASK_PREFIX, task!.id], [GOAL_PLAN_PREFIX, task!.id], [GOAL_START_PREFIX, task!.id], [DOC_OPENED_PREFIX, doc], [RUN_NOTICE_PREFIX, told]].map(([keyPrefix, cacheKey]) => ({ keyPrefix: keyPrefix!, cacheKey: cacheKey!, value: "" })));
         quiet.push(task!.id, doc, told);
       }
 
@@ -203,12 +215,19 @@ describe("packages/db deletion primitives", () => {
       });
       await deleteObjectKeys(objects, memKeys);
 
+      const checkEmail = await seedEmailState(orgA, adminUser, memberAdmin);
+      const checkFormer = await seedEmailState(orgA, randomUUID(), randomUUID());
+      await db.insert(tables.chatStateCache).values({ keyPrefix: "openwaka:email-org", cacheKey: sharedSlackUser, value: orgB });
       const res = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: snapshot.members.map((m) => m.id),
         waUserIds: snapshot.waUserIds,
         slackPlaceholderUserIds: snapshot.slackPlaceholderUserIds,
       });
       assert.equal(res.deleted, true);
+      await checkEmail();
+      await checkFormer();
+      const [kept] = await db.delete(tables.chatStateCache).where(sql`key_prefix = 'openwaka:email-org' AND cache_key = ${sharedSlackUser}`).returning();
+      assert.equal(kept?.value, orgB);
 
       assert.equal(await db.$count(tables.message, eq(tables.message.id, refused)), 0);
       await checkWeb();
@@ -332,7 +351,8 @@ describe("packages/db deletion primitives", () => {
         chatId: p2pChat!.id,
       }).returning();
       const plan = { keyPrefix: GOAL_PLAN_PREFIX, cacheKey: personalRem!.id };
-      await db.insert(tables.chatStateCache).values({ ...plan, value: '["Call the customer"]' });
+      const begun = { keyPrefix: GOAL_START_PREFIX, cacheKey: personalRem!.id };
+      await db.insert(tables.chatStateCache).values([{ ...plan, value: '["Call the customer"]' }, { ...begun, value: '{"turns":[],"earlier":[]}' }]);
       const [teamRem] = await db.insert(tables.reminder).values({
         organizationId: orgId,
         createdByUserId: memberUser,
@@ -427,6 +447,7 @@ describe("packages/db deletion primitives", () => {
         personalReminders: snap.personalReminders,
         chats: snap.chats,
       }));
+      const checkEmail = await seedEmailState(orgId, memberUser, regularMemberId);
       const res = await deleteUserDatabaseRecords({
         userId: memberUser,
         email: memberEmail,
@@ -435,6 +456,7 @@ describe("packages/db deletion primitives", () => {
       });
       assert.equal(res.deleted, true);
 
+      await checkEmail();
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, sentPrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, adminSentPrefix)), 1);
       await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, adminSentPrefix));
@@ -453,7 +475,7 @@ describe("packages/db deletion primitives", () => {
       assert.deepEqual(await webConversation(adminMemberId, job), adminsJob);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pChat!.id)), 0);
       assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);
-      assert.equal(await db.query.chatStateCache.findFirst({ where: plan }), undefined);
+      for (const where of [plan, begun]) assert.equal(await db.query.chatStateCache.findFirst({ where }), undefined);
       assert.equal(await db.$count(tables.verification, eq(tables.verification.identifier, `sign-in-otp-${memberEmail}`)), 0);
       const invAfterDelete = await db.query.invitation.findFirst({ where: { id: pendingInviteId } });
       assert.equal(invAfterDelete?.status, "canceled");

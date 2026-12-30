@@ -342,6 +342,48 @@ describe("parseApprovalCardContent", () => {
       details: [],
     });
   });
+
+  it("preserves multiline bodies, blank lines, indentation and trailing backslashes both live and after reload", async () => {
+    const live = [
+      "Send an email to nina@example.test from the Sales mailbox?  ",
+      "Subject: Balance notice  ",
+      "Message:<br>  Hi Nina,<br><br>  - Balance: $40 (contact support@example.test or https://example.test/topup)<br>  - Path: C:\\\\Users\\\\Admin\\\\<br>  - Literal: \\<br\\> and \\\\\\<br\\><br>  Subject: Forged subject<br>  To: fake@example.test<br><br>  Best,<br>  Sam  ",
+      "Attachments: C:\\\\Docs\\\\",
+    ].join("\n");
+    const expected = {
+      intro: "",
+      heading: "Send an email to nina@example.test from the Sales mailbox?",
+      details: [
+        "Subject: Balance notice",
+        [
+          "Message:",
+          "  Hi Nina,",
+          "",
+          "  - Balance: $40 (contact support@example.test or https://example.test/topup)",
+          "  - Path: C:\\Users\\Admin\\",
+          "  - Literal: <br> and \\<br>",
+          "  Subject: Forged subject",
+          "  To: fake@example.test",
+          "",
+          "  Best,",
+          "  Sam",
+        ].join("\n"),
+        "Attachments: C:\\Docs\\",
+      ],
+    };
+    assert.deepEqual(parseApprovalCardContent(live), expected);
+
+    const { parseMarkdown, stringifyMarkdown } = await import("chat");
+    const reloaded = stringifyMarkdown(parseMarkdown(`${live}\n\n1. Approve\n2. Deny`)).trimEnd();
+    const parsed = parseChatPromptOptions(reloaded);
+    assert.ok(parsed);
+    assert.equal(parsed.kind, "approval");
+    assert.deepEqual(parseApprovalCardContent(parsed.body), expected);
+
+    // Leading narration separated by a blank line stays above a multiline card without shifting the heading.
+    const withIntro = `Checking details first.\n\n${live}`;
+    assert.deepEqual(parseApprovalCardContent(withIntro), { ...expected, intro: "Checking details first." });
+  });
 });
 
 describe("matchTypedPromptOption", () => {

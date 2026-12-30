@@ -293,3 +293,80 @@ export async function claimTeamsQuestion(room: TeamsRoom, sender: string, messag
     eq(cache.cacheKey, questionKey(room, sender, messageId)), gt(cache.expiresAt, sql`now()`))).returning({ value: cache.value });
   return row && openChannelSecret(row.value);
 }
+
+type RoutineKind = "heartbeat" | "workflow_discovery";
+type Installation = Pick<TeamsRoom, "orgId" | "connectionId">;
+/** One Teams team, by the ID of its General channel, with the times (ms) people last wrote there and a routine last ran there. */
+type Place = { team: string; heardAt?: number; checkedAt?: Partial<Record<RoutineKind, number>> };
+/** Stands for the Slack workspace of a team that uses both apps. */
+export const SLACK_PLACE = "slack";
+
+async function changePlace({ orgId, connectionId }: Installation, team: string, change: (place: Place) => Place) {
+  const room = { orgId, connectionId, room: team };
+  const keyPrefix = prefix(room), cacheKey = "place:" + digest(connectionId, team);
+  // `write` locks the installation, so two changes of one place cannot overwrite each other.
+  await write(room, async tx => {
+    const [row] = await tx.select({ value: cache.value }).from(cache).where(and(eq(cache.keyPrefix, keyPrefix), eq(cache.cacheKey, cacheKey)));
+    const value = JSON.stringify(change(row ? JSON.parse(row.value) as Place : { team })), expiresAt = sql`now() + interval '30 days'`;
+    await tx.insert(cache).values({ keyPrefix, cacheKey, value, expiresAt })
+      .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { value, expiresAt } });
+  });
+}
+
+/** Someone wrote in a channel of this Teams team, to Waka or not. */
+export function noteTeamsActivity(installed: Installation, team: string, at = Date.now()) {
+  return changePlace(installed, team, place => ({ ...place, heardAt: at }));
+}
+
+export function markTeamsPlaceChecked(installed: Installation, team: string, kind: RoutineKind, at = Date.now()) {
+  return changePlace(installed, team, place => ({ ...place, checkedAt: { ...place.checkedAt, [kind]: at } }));
+}
+
+/**
+ * Where the next run of a routine may work, best first: the Teams team it has not visited for longest, among those where
+ * people wrote since. With Slack also connected, Slack takes its turn too. Empty when nobody wrote since the last visits.
+ */
+export async function nextTeamsPlaces({ orgId, connectionId }: Installation, kind: RoutineKind, withSlack: boolean): Promise<string[]> {
+  const [rows, rooms] = await Promise.all([
+    db.select({ value: cache.value }).from(cache).where(and(eq(cache.keyPrefix, prefix({ orgId, connectionId, room: "" })),
+      like(cache.cacheKey, "place:%"), gt(cache.expiresAt, sql`now()`))),
+    db.selectDistinct({ team: tables.teamsRoom.teamId }).from(tables.teamsRoom).where(eq(tables.teamsRoom.connectionId, connectionId)),
+  ]);
+  const places = rows.map(row => JSON.parse(row.value) as Place);
+  const checkedAt = (place: Place | undefined) => place?.checkedAt?.[kind] ?? 0;
+  const open = places.filter(place => (place.heardAt ?? 0) > checkedAt(place) && rooms.some(room => room.team === place.team))
+    .map(place => ({ team: place.team, checkedAt: checkedAt(place) }));
+  if (withSlack) open.unshift({ team: SLACK_PLACE, checkedAt: checkedAt(places.find(place => place.team === SLACK_PLACE)) });
+  return open.sort((a, b) => a.checkedAt - b.checkedAt).map(place => place.team);
+}
+
+/** What Waka wrote on its own in a Teams team, or privately to someone about it. `to` is that person's name. */
+export type TeamsProactivePost = { kind: RoutineKind; text: string; team: string; to?: string };
+
+const postsPrefix = ({ connectionId, room }: Omit<TeamsRoom, "orgId">) => "proactive:" + digest(connectionId, room) + ":";
+
+/** Kept for 30 days, by its thread, so a later reply can be understood and a later run does not say it again. */
+export async function rememberTeamsProactivePost(room: TeamsRoom, root: string, post: TeamsProactivePost) {
+  const cacheKey = postsPrefix(room) + digest(root), value = sealChannelSecret(JSON.stringify(post));
+  const expiresAt = sql`now() + interval '30 days'`, updatedAt = sql`now()`;
+  await write(room, tx => tx.insert(cache).values({ keyPrefix: prefix(room), cacheKey, value, expiresAt })
+    .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { value, expiresAt, updatedAt } }));
+}
+
+async function proactivePosts(room: TeamsRoom, keys: string, limit: number) {
+  const rows = await db.select({ value: cache.value, at: cache.updatedAt }).from(cache).innerJoin(connection, installation(room))
+    .where(and(eq(cache.keyPrefix, prefix(room)), like(cache.cacheKey, keys), gt(cache.expiresAt, sql`now()`)))
+    .orderBy(desc(cache.updatedAt)).limit(limit);
+  return rows.map(({ value, at }) => ({ ...JSON.parse(openChannelSecret(value)) as TeamsProactivePost, at }));
+}
+
+/** The post a reply answers: the one in its thread or, without a thread in a private chat, the newest one there. */
+export async function readTeamsProactivePost(room: TeamsRoom, root?: string) {
+  return (await proactivePosts(room, postsPrefix(room) + (root ? digest(root) : "%"), 1))[0] ?? null;
+}
+
+/** What earlier runs of this routine sent about one Teams team, newest first. Other teams must not learn of it. */
+export async function recentTeamsProactivePosts(installed: Installation, team: string, kind: RoutineKind) {
+  const posts = await proactivePosts({ ...installed, room: "" }, "proactive:%", 200);
+  return posts.filter(post => post.team === team && post.kind === kind).slice(0, 30);
+}

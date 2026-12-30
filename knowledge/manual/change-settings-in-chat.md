@@ -22,7 +22,7 @@ Read or change settings with the console's permissions.
 | Admins, for the team | Change the team's name, picture, reply language, time zone, default model and Waka's name. Turn a team or built-in skill, [out-of-office cover](proactive-updates.md) or [using websites](use-websites.md) on or off. Turn on, pause or resume Waka's own checks |
 | Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |
 | Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Allow or block external use of an API, MCP server or [team account](connected-accounts.md) |
-| Admins, for chat apps | Check or change [Slack](channel-slack.md) models, replies without an @mention, team accounts and, where available, outside access and posting rules. Choose Microsoft Teams channel models and who may use Waka there |
+| Admins, for chat apps | Check or change [Slack](channel-slack.md) models, replies without an @mention and, where available, outside access and posting rules. Choose Microsoft Teams channel models and who may use Waka there |
 
 Also see [connected accounts](connected-accounts.md), [Docs](online-docs.md), [automations](scheduled-tasks.md), [Slack channels](channel-slack.md) and [team instructions](personalization-and-brand-kit.md).
 
@@ -54,9 +54,8 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Who hasn’t accepted our invitation?” or “Revoke the invitation for leo@example.com.”
 - “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams; a Teams channel lists only its own team.
 - “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
-- “Which automation templates suit us?”
 
-If settings change after the card appears, ask again; the old approval no longer counts.
+If settings change after the card appears, ask again.
 
 In direct chat, disconnect your app or change its sharing. Admins can change outside access or API permissions and install [outside skills](skills.md) in verified internal chats, always after preview and approval.
 
@@ -70,6 +69,7 @@ These stay in the web console:
 - Creating, resetting or viewing the invite link.
 - Opening Waka in Teams to everyone again after limiting it.
 - Deleting your account or team.
+- The [console's appearance](console-overview.md), set in each browser.
 
 Waka never shows an API's or server's address or keys in chat. Without email on your installation, an admin copies the invitation links from Members, and credit requests are unavailable.
 

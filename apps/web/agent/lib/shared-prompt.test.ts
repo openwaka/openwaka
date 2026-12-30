@@ -227,3 +227,32 @@ test("a member's web conversations have the same system prompt and tools, whatev
   await db.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, task.id));
   assert.deepEqual(await promptPrefix(conversation(job)), own);
 });
+
+test("the web introduction has the same system prompt and tools as the first message, but its tools refuse to run", async t => {
+  const f = await workspace(t);
+  const turn = (attributes: Record<string, string> = {}) => {
+    const context = f.makeContext("");
+    const auth = memberAuth("waka-web", { orgId: f.orgId, userId: f.userId, memberId: f.memberId }, { webThreadId: webThreadId(f.memberId), ...attributes });
+    return { ...context, channel: { metadata: {} }, session: { ...context.session, auth: { current: auth, initiator: auth } } };
+  };
+  const introduction = turn({ webIntroduction: "true" });
+  const first = await promptPrefix(turn());
+  assert.ok(first["user_settings.ts:user_settings"] && first["usage_balance.ts:usage_balance"] && first["sites.ts:publish_site"]);
+  assert.deepEqual(await promptPrefix(introduction), first);
+  const docId = randomUUID();
+  for (const [file, name, input] of [
+    ["user_settings", "user_settings", { action: "get" }],
+    ["user_settings", "user_settings", { action: "update", name: "Changed" }],
+    ["user_settings", "user_settings", { action: "remember_context", preference: "Prefer bullets." }],
+    ["user_settings", "user_settings", { action: "remove_signed_in_website", website: "example.com" }],
+    ["usage_balance", "usage_balance", {}],
+    ["sites", "publish_site", { path: "site", title: "Portal" }],
+    ["sites", "site_preview", { action: "discard", docId }],
+    ["sites", "site_data", { action: "query", docId, statement: "select 1" }],
+    ["sites", "site_domain", { action: "list", docId }],
+  ] as const) {
+    const tools = await contextStorage.run(new ContextContainer(), async () =>
+      dynamicEvaluate((await import(`../tools/${file}.ts`)).default)({ ...introduction, view: emptySessionView() }));
+    await assert.rejects(tools[name].execute(input, introduction), /verified (interactive )?internal chat/, `${name} ${JSON.stringify(input)}`);
+  }
+});

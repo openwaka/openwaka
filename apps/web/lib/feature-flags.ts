@@ -58,7 +58,7 @@ export function isSlackExternalUxEnabled(entities?: FlagEntities): Promise<boole
 const SLACK_EXTERNAL_PERMISSIONS_FLAG = "slack-external-permissions";
 
 export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Promise<boolean> {
-  return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
+  return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, true, entities);
 }
 
 /** Lets a team start goals in Slack. Goals that already run continue while this is off. */

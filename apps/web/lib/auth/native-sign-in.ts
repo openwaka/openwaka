@@ -6,12 +6,18 @@ import type { SocialProviders } from "./social-providers";
 
 const NATIVE_SIGN_IN = "/native-sign-in";
 /** In the order in which the Waka app shows them. */
-const METHODS = ["slack", "google", "microsoft", "aisa", "email"] as const satisfies readonly SignInMethod[];
+const METHODS = ["slack", "google", "apple", "microsoft", "aisa", "email"] as const satisfies readonly SignInMethod[];
 
 /** The ways to sign in that the login page offers with these providers. The email form is always there. */
 export function offeredMethods(providers: SocialProviders): SignInMethod[] {
   return METHODS.filter((method) => method === "email" || providers[method]);
 }
+
+/** Brings the Waka app back with the ways to sign in on its first screen (followLink in apps/client/src/session.ts). */
+export const NATIVE_START_LINK = "waka://sign-in";
+
+/** Whether the login page was opened to sign in to the Waka app. */
+export const leadsToNativeSignIn = (query: URLSearchParams) => sanitizeNextPath(query.get("next"))?.split(/[?#]/)[0] === NATIVE_SIGN_IN;
 
 /** Leads through the login page and back to the app's page. `method` stays out of `next`, so the way back does not carry it. */
 export function nativeLoginHref({ challenge, state, method }: { challenge: string; state: string; method: string | null }): string {
@@ -25,7 +31,7 @@ export function nativeLoginHref({ challenge, state, method }: { challenge: strin
  * to a provider. After a sign-in that came back with an error, the person chooses again.
  */
 export function chosenMethod(query: URLSearchParams): SignInMethod | null {
-  if (query.has("error") || sanitizeNextPath(query.get("next"))?.split(/[?#]/)[0] !== NATIVE_SIGN_IN) return null;
+  if (query.has("error") || !leadsToNativeSignIn(query)) return null;
   return METHODS.find((method) => method === query.get("method")) ?? null;
 }
 

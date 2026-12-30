@@ -16,6 +16,8 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 
 ## Verwendung
 
+Schreiben Sie über der Symbolleiste. Wenn eine Rückfrage die aktuelle Genehmigungskarte zurückziehen würde, erscheint vor dem Senden ein Hinweis. Nutzen Sie die Schaltflächen der Karte zum Genehmigen oder Ablehnen.
+
 Bei freigeschalteter Modellwahl wählen Sie im Nachrichtenfeld **Ausgewogen** oder **Smart** für Ihre nächste Nachricht. Oder geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modellen anzuzeigen. Klicken Sie auf einen Befehl oder wählen Sie ihn mit den Pfeiltasten und Enter oder Tab. Esc schließt das Menü. Erkannte Befehle erscheinen bei der Eingabe und in der gesendeten Nachricht hervorgehoben.
 
 - Öffnen Sie Chat und tippen Sie Ihre Anfrage. In einer neuen, leeren Unterhaltung beginnt Waka mit einer kurzen Vorstellung in Ihrer Sprache: ein paar Dinge, die er mit den Skills und Verbindungen Ihres Teams tun kann, und welche Chat-Apps verfügbar sind. Diese erste Antwort zählt als normale Anfrage.

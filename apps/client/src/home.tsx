@@ -1,4 +1,4 @@
-import { Image, safeArea, Scroll, signal, Text, View, type JSX } from "nsh";
+import { Image, keyboardFrame, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX, type Signal } from "nsh";
 import { AlertDialog, Button, Input, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 
@@ -13,7 +13,7 @@ import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { SetupCard, type Setup } from "./setup";
 import { askedAdmin } from "./slack";
-import { android, Blank, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, RIPPLE_ON_BLUE, Tile, topSpace, updateReady, Waiting, wide } from "./ui";
+import { android, Blank, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, updateReady, Waiting, wide } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite" | "tools";
@@ -164,9 +164,41 @@ function TeamSection(props: { jobs: Job[]; row: (job: () => Job) => JSX.Element;
   );
 }
 
+/** Where the member writes a new job. On a computer Enter sends it, as in a conversation. */
+function NewJobField(props: { testID: string; text: Signal<string>; class: string; onJob: (job: OpenJob) => void }) {
+  const { text } = props;
+  let input: InputRef | undefined;
+  const send = () => {
+    const words = text().trim();
+    if (!words) return;
+    // The keyboard would stay with this field, under the job's page.
+    input?.blur();
+    text.set("");
+    props.onJob(newJob({ text: words }));
+  };
+  return (
+    <View class={`min-h-[56px] flex-row items-end rounded-[28px] border border-border bg-card p-[5px] pl-5 ${props.class}`}>
+      <Input
+        ref={(ref) => { input = ref; }}
+        testID={props.testID}
+        accessibilityLabel={t("job.give")}
+        placeholder={t("job.give")}
+        multiline
+        submitBehavior={platform.desktop ? "submit" : "newline"}
+        onSubmit={send}
+        value={text()}
+        onChange={({ value }) => text.set(value)}
+        class="max-h-28 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
+      />
+      {/* A wide window shows the conversation and its Send beside this. */}
+      <IconButton icon="arrowUp" label={t("job.give")} disabled={!text().trim()} onPress={send} tint="tint-white" class={`h-[46px] w-[46px] ${text().trim() ? "bg-primary" : "bg-foreground/40"}`} />
+    </View>
+  );
+}
+
 /** Everything Waka does for the member, on a phone's first page and in the sidebar of a wide window. `at` is the open page beside that sidebar. */
 export function Home(props: {
-  room: Room; jobs: Jobs; apps: ChatAppsState; people: People; setup: Setup; at?: string;
+  room: Room; jobs: Jobs; apps: ChatAppsState; people: People; setup: Setup; at?: string; draft: Signal<string>;
   onOpen: (place: HomePlace) => void; onJob: (job: OpenJob) => void; onNew: () => void; onAccount: () => void;
 }) {
   const { room, jobs, setup } = props;
@@ -175,12 +207,12 @@ export function Home(props: {
   const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
   const row = (job: () => Job) => <JobLine job={job()} selected={props.at === job().id} onPress={() => props.onJob(job())} />;
   return (
-    <View testID="home" class={`flex-1 ${wide() ? "bg-sidebar" : "bg-background"}`} desktop={{ windowDrag: true }} style={{ paddingTop: wide() && !updateReady() ? 44 : wide() ? 8 : topSpace() }}>
+    <View testID="home" class={`flex-1 pb-[env(keyboard-inset-height)] ${wide() ? "bg-sidebar" : "bg-background"}`} desktop={{ windowDrag: true }} style={{ paddingTop: wide() && !updateReady() ? 44 : wide() ? 8 : topSpace() }}>
       <View class={`flex-row items-center justify-between gap-3 pb-1 ${wide() ? "px-3" : "px-4"}`}>
         <TeamPill onOpen={() => props.onOpen("team")} />
         <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={face()} size={wide() ? 40 : 46} /></Button>
       </View>
-      <Scroll class="flex-1" contentClass={wide() ? "px-3 pt-3" : "px-2 pt-3"} contentStyle={{ paddingBottom: Math.max(safeArea().bottom, 16) + (android() ? 88 : 16) }}>
+      <Scroll class="flex-1" contentClass={wide() ? "px-3 pb-4 pt-3" : "px-2 pb-4 pt-3"} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
         <Line
           testID="ask"
           tile={
@@ -198,7 +230,7 @@ export function Home(props: {
         <If when={setup.need()}>
           {(need) => <SetupCard setup={setup} need={need()} onTools={() => props.onOpen("tools")} onInvite={() => props.onOpen(setup.fresh() ? "invite" : "team")} />}
         </If>
-        <Section title={t("home.mine")} count={mine().length} action={<If when={!android()}><IconButton icon="plus" size={24} label={t("job.new")} onPress={props.onNew} /></If>}>
+        <Section title={t("home.mine")} count={mine().length} action={<IconButton icon="plus" size={24} label={t("job.new")} onPress={props.onNew} />}>
           <If when={jobs.list()} else={<If when={jobs.failed()} else={<Waiting class="px-3 py-3" />}><Blank text={t("common.load_failed")} onRetry={() => void jobs.load()} /></If>}>
             <Each of={mine()} key={(job) => job.id}>{row}</Each>
             <If when={!mine().length}><View class={`flex-row ${wide() ? "pl-2.5" : "pl-3"}`}><Idea text={t("job.idea")} onPress={() => props.onJob(newJob({ title: t("job.idea"), quiet: true, text: t("job.idea_ask") }))} /></View></If>
@@ -206,12 +238,9 @@ export function Home(props: {
         </Section>
         <TeamSection jobs={jobs.list()?.team ?? []} row={row} apps={props.apps} people={props.people} setup={setup} onInvite={() => props.onOpen("invite")} onTeam={() => props.onOpen("team")} />
       </Scroll>
-      <If when={android()}>
-        <Button onPress={props.onNew} android={RIPPLE_ON_BLUE} class="absolute right-4 h-14 flex-row items-center gap-3 rounded-2xl bg-primary px-5 shadow-lg shadow-black/25 active:bg-primary-deep" style={{ bottom: safeArea().bottom + 16 }}>
-          <Icon name="plus" size={22} class="tint-white" />
-          <Text maxFontSizeMultiplier={1.3} class="text-base font-semibold text-primary-foreground">{t("job.new")}</Text>
-        </Button>
-      </If>
+      <View class={`pt-1 ${wide() ? "px-2.5" : "px-3"}`} style={{ paddingBottom: keyboardFrame().height ? 10 : Math.max(safeArea().bottom + (android() ? 10 : 0), 14) }}>
+        <NewJobField testID="give-job" text={props.draft} class="shadow-lg shadow-black/5" onJob={props.onJob} />
+      </View>
     </View>
   );
 }
@@ -228,7 +257,6 @@ export function NewJobPanel(props: { open: boolean; onUpdate: () => void; onJob:
     if (!templates()) void teamPath("automation-templates").then((path) => get<TemplateList>(path)).then(({ items }) => templates.set(items)).catch(() => templates.set([]));
   });
   const begin = (job: OpenJob) => { props.onClose(); props.onJob(job); };
-  const send = () => { if (text().trim()) begin(newJob({ text: text().trim() })); };
   return (
     <Panel open={props.open} title={t("job.new")} onClose={props.onClose}>
       <Scroll style={{ maxHeight: panelHeight() }} contentClass="pb-1" keyboardShouldPersistTaps="handled">
@@ -245,18 +273,7 @@ export function NewJobPanel(props: { open: boolean; onUpdate: () => void; onJob:
           </Each>
         </Options>
       </Scroll>
-      <View class="mx-4 mt-4 min-h-[56px] flex-row items-end rounded-[28px] border border-border bg-card p-[5px] pl-5">
-        <Input
-          testID="new-job"
-          accessibilityLabel={t("job.give")}
-          placeholder={t("job.give")}
-          multiline
-          value={text()}
-          onChange={({ value }) => text.set(value)}
-          class="max-h-28 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
-        />
-        <IconButton icon="arrowUp" label={t("chat.send")} disabled={!text().trim()} onPress={send} tint="tint-white" class={`h-[46px] w-[46px] ${text().trim() ? "bg-primary" : "bg-foreground/40"}`} />
-      </View>
+      <NewJobField testID="new-job" text={text} class="mx-4 mt-4" onJob={begin} />
     </Panel>
   );
 }

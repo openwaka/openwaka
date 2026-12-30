@@ -7,7 +7,7 @@ visibility: internal
 status: shipped
 coversTools: [manual]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
+coversChannels: [web, whatsapp, telegram, imessage, email, slack, teams]
 ownerDoc: null
 ---
 
@@ -23,7 +23,7 @@ Chat apps need setup, Slack a workspace, connected services the catalog, and liv
 
 Give the limit and alternative in 1–2 sentences.
 
-- WhatsApp, Telegram and iMessage are one-to-one only. Mention Waka in a joined Slack channel. Admins can [enable replies without mentions](channel-slack.md) in internal channels. Teams pilot users can @Waka in internal groups or channels.
+- WhatsApp, Telegram and iMessage are one-to-one only. Mention Waka in a joined Slack channel. [No mention needed](channel-slack.md) by default in verified internal channels unless disabled by admins. Teams pilot users can @Waka in internal groups or channels.
 - No cross-app broadcasts or scheduled DMs to others. From Slack DMs or verified internal chats, full members can ask for DMs to any full workspace member. Recipients decide what goes back. Ask for a post, a linked thread reply or a scheduled team report in a joined channel. Creators can approve moving schedules to Slack channel posts. External participants can switch only in that channel with automatic posting. For DMs or other apps, recreate and cancel the old schedule.
 - Full members can stop a Slack reply with `!stop`, in a DM only its owner. Use `!mute` in a channel thread to pause automatic replies for 7 days. A new @mention by a member resumes them. These are free and do not cancel automations.
 - You can list accessible channels and read earlier messages and files in a joined [Slack channel](channel-slack.md) from a DM or verified internal chat. Private and shared channels can be listed or read only inside them or in a one-to-one DM, by someone who belongs. Scheduled automations follow the same rule and need a verified creator to use channels beyond their destination. They cannot read DMs or group DMs. You cannot read another DM, list channel members or search other channels from a Slack Connect, guest or unverified room.
@@ -32,6 +32,7 @@ Give the limit and alternative in 1–2 sentences.
 - Waka [uses websites](use-websites.md) only after an admin turns it on.
 - WhatsApp AI replies work in supported regions by default. The installation’s admin can exempt a team or turn this off.
 - In iMessage, Waka cannot yet save attachments to private files or transcribe voice notes. Suggest WhatsApp for both if set up. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
+- [Email](channel-email.md), where it is on, answers only the sender. It cannot create automations, receive their results or connect accounts. Suggest web chat or Integrations. No answer at all usually means another sender address or a mail domain without DMARC protection.
 
 ## Limits and boundaries
 

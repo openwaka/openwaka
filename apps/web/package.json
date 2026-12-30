@@ -52,6 +52,7 @@
     "@opentelemetry/sdk-metrics": "2.12.0",
     "@opentelemetry/sdk-trace-base": "2.12.0",
     "@photon-ai/chat-adapter": "0.5.1",
+    "@resend/chat-sdk-adapter": "0.6.1",
     "@shikijs/core": "^4.6.0",
     "@shikijs/engine-javascript": "^4.6.0",
     "@shikijs/langs": "^4.6.0",

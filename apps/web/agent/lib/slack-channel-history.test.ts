@@ -12,6 +12,7 @@ import historyTool from "../tools/slack_channel_history";
 import {
   loadTopLevelSlackChannelContext, readCurrentSlackChannelFile, readCurrentSlackChannelHistory, slackChannelFileInput, slackHistoryInput,
 } from "./slack-channel-history";
+import { clearSlackChannelCache, recordSlackInboundEvent } from "./slack-thread-cache";
 import { slackWebhookContext } from "./slack-webhook";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -467,4 +468,70 @@ test("cancelling the turn aborts the Slack download before the sandbox write", a
   assert.deepEqual(await load({}, undefined, controller.signal), { error: "Slack channel file is unavailable." });
   assert.ok(signal?.aborted);
   assert.equal(getSandbox.mock.callCount(), 0);
+});
+
+test("rate-limited channel reads fall back to cached live events without bypassing permission errors or beforeTs pagination", async t => {
+  const row = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });
+  assert.ok(row);
+  const chan = "CCANVASFALLBACK";
+  t.after(() => clearSlackChannelCache(row.id, chan));
+  const nowSec = Math.floor(Date.now() / 1000);
+  const liveTriggerTs = `${nowSec}.000001`;
+  const canvasTs = `${nowSec - 42}.000001`;
+  const replyTs = `${nowSec - 40}.000001`;
+  const app = { id: row.id, botUserId: "UBOT", appId: "AAPP" };
+  await recordSlackInboundEvent(app, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      subtype: "canvas_sharing_message",
+      channel: chan,
+      channel_type: "channel",
+      ts: canvasTs,
+      user: "UROBIN",
+      text: "Shared this canvas: FCANVAS9",
+      files: [{ id: "FCANVAS9", mimetype: "application/vnd.slack-docs" }],
+    },
+  });
+  await recordSlackInboundEvent(app, {
+    type: "event_callback",
+    event: {
+      type: "message",
+      channel: chan,
+      channel_type: "channel",
+      ts: replyTs,
+      thread_ts: canvasTs,
+      user: "UBOT",
+      text: "Already replied",
+    },
+  });
+  const cachedSource = { ...source, channelId: chan, triggerTs: liveTriggerTs, connectionId: row.id, orgId };
+  const fallback = await loadTopLevelSlackChannelContext({
+    ...cachedSource,
+    request: async ({ operation }) => operation === "users.info"
+      ? { ok: true, user: { id: "UROBIN", profile: { display_name: "Robin" } } }
+      : { ok: false, error: "ratelimited" },
+  });
+  assert.ok(fallback);
+  assert.match(fallback, /^<slack_channel_context>/);
+  assert.match(fallback, /Slack rate limited full channel history, so only recent messages observed directly by Waka are shown/);
+  assert.match(fallback, new RegExp(`Robin \\(UROBIN\\) \\[thread: 1 replies, thread_ts=${canvasTs.replace(".", "\\.")}\\]: Shared this canvas: FCANVAS9 \\[files: canvas \\(id=FCANVAS9, application/vnd\\.slack-docs\\)\\]`));
+  assert.deepEqual(fallback.match(/<[^>]+>/g), ["<slack_channel_context>", "</slack_channel_context>"]);
+
+  // Permission and membership errors must NEVER fall back to cached messages.
+  for (const error of ["missing_scope", "not_in_channel", "channel_not_found"] as const) {
+    const denied = await loadTopLevelSlackChannelContext({ ...cachedSource, request: async () => ({ ok: false, error }) });
+    const reason = error === "missing_scope" ? "missing_scope" : "read_failed";
+    assert.match(denied ?? "", new RegExp(`^<channel-context-unavailable reason="${reason}">`));
+    assert.doesNotMatch(denied ?? "", /FCANVAS9/);
+  }
+
+  // Paginated beforeTs tool reads must not return top-of-channel cache when rate limited.
+  const pagedCurrent = memberAuth("waka-slack", { orgId, userId, memberId: `m-${orgId}-${userId}` }, {
+    slackTeamId, slackUserId: "USENDER", slackThreadId: slackContinuationToken({ channelId: chan, threadTs: `${nowSec - 100}.000001` }),
+  });
+  const paged = await slackWebhookContext.run({ connection }, () =>
+    readCurrentSlackChannelHistory(pagedCurrent, { beforeTs: `${nowSec - 50}.000001` }, liveTriggerTs, async () => ({ ok: false, error: "ratelimited" })),
+  );
+  assert.deepEqual(paged, { error: "ratelimited" });
 });

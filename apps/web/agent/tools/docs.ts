@@ -79,6 +79,8 @@ const PUBLISH_DOC_DESCRIPTION =
   "HTML Docs come with a built-in light UI kit. Wrap the page in .waka-doc and prefer its classes over custom resets, card CSS or loud solid badges: .waka-header, .waka-grid with .cols-2/.cols-3/.cols-4, .waka-card (.waka-card-header, .waka-card-title), .waka-kpi (.waka-kpi-value, .waka-kpi-meta), .waka-toolbar, " +
   ".waka-tabs/.waka-tab (aria-selected), .waka-pills/.waka-pill (aria-pressed), .waka-input, .waka-btn with -primary/-ghost, .waka-badge with -success/-warning/-danger/-info/-neutral and an optional .waka-dot, .waka-table-wrap > .waka-table (.num, th[data-sort]), .waka-bar-row, .waka-progress > .waka-progress-bar and .waka-callout (both take .is-success/.is-warning/.is-danger), .waka-empty. " +
   "Use a plain labeled <select> for dropdowns; it becomes a styled menu and still fires change. Color charts with var(--chart-1) to var(--chart-5) and accents with var(--waka-accent). The kit styles tabs, pills and sortable headers; your script handles their clicks. " +
+  "Keep tables readable at phone width (390px) without horizontal scrolling while keeping all columns on desktop: show the item name, primary amounts or metrics, and status directly on phones, folding secondary columns into muted subtext under the name or hiding them only on narrow screens (<=640px) with those details still shown under the name or expandable so no data disappears; keep numbers and units on one line (white-space: nowrap) while allowing long strings like emails to wrap (overflow-wrap: anywhere). " +
+  "Page-level filters at the top must update every summary total, callout, caption/explanatory note and table together; place a filter that only affects one table inside that table's header. " +
   "Live data: first run the same read in chat to learn its result and field names, then list it in data. The page calls waka.data(\"name\", ({ rows, updatedAt, stale }) => render(rows)) for each source; the callback runs again after every refresh. updatedAt is null when there is no data to show: draw dashes then, not zeros or an empty result. Each row keeps the selected fields with their nesting (row.owner.name). Aggregate in the page. Every refresh repeats the same input, so do not put today's dates in it: read recent items and filter by date in the page. " +
   "Only free reads that run without asking work, through a team account, team REST API (GET), read-only team MCP tool or, in a direct chat, the person's own account. A new Doc that reads a personal account must be private. The requester confirms the accounts, fields and viewers before anything is published. " +
   "On update omit data to keep the sources (read_doc returns them), pass the complete new list to change them, or [] to remove them. Scheduled runs can update the page but not its sources. " +
@@ -1160,8 +1162,11 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     }
     const actor = await managingActor(session, "Changing a Doc");
     if (action !== "rename" && action !== "restore") return { actor, ...await planSharing(input, actor, session) };
-    const { doc, currentVersion, currentVersionId, canManage } = await readDoc({ ...actor, docId });
+    const { doc, currentVersion, currentVersionId, canManage, sourceFormat } = await readDoc({ ...actor, docId });
     if (!canManage) throw new DocError("forbidden");
+    if (action === "rename" && sourceFormat === "app") {
+      throw new Error("Sites with sign-in cannot be renamed with manage_doc. Pass the new title to publish_site or site_preview (action='create') along with docId, expectedVersion, path and changes so the live Site updates in one step.");
+    }
     if (title === doc.title) throw new Error("The Doc already has this title. Nothing changed.");
     if (version !== undefined) {
       if (version === currentVersion) throw new Error(`Version ${version} is already the current version. Nothing changed.`);
@@ -1195,7 +1200,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     description: "Rename a published Doc, restore one of its earlier versions as the new current version, or change who can open it, only when explicitly asked. " +
       "make_private leaves the creator and workspace admins. share_only_with replaces the list of people, add_people and remove_people change it. turn_off_public_link leaves the whole team. " +
       "share_team grants team access and make_public grants anyone with the link access (in a shared room, only for team or public Docs without personal live data sources). " +
-      "Uses the docId from /p/{id} or list_docs. When it needs approval, the requester sees a card by itself, including any live data others will see. To change content or live data, use publish_doc.",
+      "Uses the docId from /p/{id} or list_docs. When it needs approval, the requester sees a card by itself, including any live data others will see. To change content or live data, use publish_doc. To rename a Site with sign-in, pass the new title to publish_site or site_preview instead.",
     inputSchema: manageInputSchema,
     availableInSubagents: false,
     approval: reviewedApproval("doc-change-target", async (toolInput, { session }) => {

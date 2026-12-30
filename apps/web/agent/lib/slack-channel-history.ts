@@ -11,7 +11,10 @@ import { MissingScope, requireScopes } from "./slack-channel-manage";
 import { parseSlackMessageRef, resolveSlackChannelTarget } from "./slack-post";
 import { slackThreadTarget } from "./slack-auth";
 import { logSlackHistoryRead } from "./slack-timing";
-import { claimSlackHistoryRead, compactSlackMessage, type CachedSlackMessage } from "./slack-thread-cache";
+import {
+  claimSlackHistoryRead, compactSlackMessage, hydrateSlackChannelCache, readSlackChannelCache, savedSlackChannelForADay,
+  MAX_CHANNEL_MESSAGES, type CachedSlackChannel, type CachedSlackChannelMessage, type CachedSlackMessage,
+} from "./slack-thread-cache";
 import { isSlackFileUrl, requestSlack } from "./slack-webhook";
 import { isExternalSlackSender, memberScope, record, requireMember, type MemberAuth } from "./tool-support";
 import { chatFileSize, SLACK_FILE_LIMIT } from "./whatsapp-files";
@@ -60,6 +63,7 @@ export const joinedFileInput = slackChannelFileInput.extend({ channel });
 
 type Source = {
   label?: string; direct?: boolean; botToken: string; slackTeamId: string; channelId: string;
+  connectionId?: string; orgId?: string;
   request?: typeof callSlackApi; nowMs?: number; internal?: boolean; onCachedThread?: () => void;
 };
 type Reaction = { name: string; count: number; users: string[] };
@@ -160,12 +164,12 @@ function tableText(blocks: unknown[]) {
   return text.trim();
 }
 
-function formatMessage(message: Message, labels: Map<string, string>, lines = false) {
+function formatMessage(message: Message, labels: Map<string, string>, lines = false, markReplies = false) {
   const utc = new Date(Number(message.ts.split(".")[0]) * 1_000).toISOString().slice(0, 16).replace("T", " ") + "Z";
   const id = plain(message.user || message.bot_id || message.app_id, 80) || "unknown";
   const name = message.user && labels.get(message.user);
   const root = message.thread_ts && SLACK_TS.test(message.thread_ts) ? message.thread_ts : message.ts;
-  const thread = message.replies > 0 ? ` [thread: ${message.replies} replies, thread_ts=${root}]` : "";
+  const thread = message.replies > 0 ? ` [thread: ${message.replies} replies, thread_ts=${root}]` : markReplies && root !== message.ts ? ` [reply in thread_ts=${root}]` : "";
   const reactions = message.reactions?.map(({ name, count, users }) => {
     const people = users.map(user => labels.get(user) ? `${labels.get(user)} (${user})` : user);
     if (count > users.length) people.push("list incomplete");
@@ -186,58 +190,27 @@ type HistoryOptions = {
   beforeTs?: string;
   oldest?: string;
   threadTs?: string;
+  useHydratedCache?: boolean;
+  /**
+   * Until Slack lists the app, answer from saved messages first and ask Slack only for a channel without any. A turn
+   * that looks around a whole team would otherwise get one channel a minute.
+   */
+  savedFirst?: boolean;
 };
 
-/** The newest messages that fit the budget: the escaped text for the model, and the messages in it. */
-export async function readHistory(source: Source, options: HistoryOptions) {
+const PARTIAL_CACHE_NOTE = "Slack rate limited full channel history, so only recent messages observed directly by Waka are shown. Earlier messages may be missing.";
+const SAVED_NOTE = `These are messages Waka saved: only the last 24 hours, and at most ${MAX_CHANNEL_MESSAGES}, plus the newest replies in older threads. Earlier ones are not shown. Read them with beforeTs, set to the oldest ts here. Read the thread of a reply with threadTs.`;
+const QUIET_NOTE = "Nobody wrote in this channel or its threads in the last 24 hours: Waka saved every message in that time, and there are none. Read earlier ones with beforeTs, set to the current time.";
+const WINDOW_CACHE_NOTE = "Slack rate limited full channel history, so only cached messages from the last 24 hours are shown. Older channel history could not be loaded.";
+
+async function formatHistoryResult(
+  source: Source,
+  fetched: unknown[],
+  options: HistoryOptions,
+  extra: { hasMoreUpstream: boolean; newerMessagesUnread: boolean; cacheNote?: string; cacheHasMore?: boolean },
+) {
   const { triggerTs, beforeTs, oldest, threadTs, reactionsTs, limit, budget } = options;
-  const channel = source.channelId;
   const wholeThread = source.direct && !!threadTs;
-  let response: SlackApiResponse;
-  let newerMessagesUnread = false;
-  const started = performance.now();
-  const threadPage = {
-    channel, ts: threadTs, limit: wholeThread && !historyLimits.unlisted ? DM_THREAD_PAGE_SIZE : limit,
-    ...(beforeTs && { latest: beforeTs, inclusive: false }), ...(oldest && { oldest, inclusive: false }),
-  };
-  try {
-    if (reactionsTs) {
-      const item = await requestSlack(source, "reactions.get", { channel, timestamp: reactionsTs, full: true });
-      if (item.ok && (item.type !== "message" || item.channel !== channel || record(item.message)?.ts !== reactionsTs)) {
-        return { error: "invalid_response" };
-      }
-      response = item.ok ? { ok: true, messages: [item.message] } : item;
-    } else if (threadTs) {
-      response = await requestSlack(source, "conversations.replies", threadPage);
-    } else {
-      if (historyLimits.unlisted && !await claimSlackHistoryRead(source.slackTeamId)) {
-        logSlackHistoryRead({ kind: "channel", source: "cooldown", started, error: "ratelimited" });
-        return { error: "ratelimited" };
-      }
-      response = await requestSlack(source, "conversations.history", {
-        channel, limit, ...(beforeTs && { latest: beforeTs, inclusive: false }), ...(oldest && { oldest }),
-      });
-    }
-  } catch (error) {
-    return { error: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "request_failed" };
-  }
-  if (response?.ok !== true || !Array.isArray(response.messages)) {
-    return { error: response?.error && HISTORY_ERRORS.has(response.error) ? response.error : "invalid_response" };
-  }
-
-  const fetched: unknown[] = [...response.messages];
-  if (wholeThread) {
-    let cursor = response.response_metadata?.next_cursor;
-    // Unlisted apps may read one page a minute, so the model continues from newestTs instead.
-    for (let page = 1; cursor && page < DM_THREAD_PAGES && !historyLimits.unlisted; page++) {
-      const next: SlackApiResponse | null = await requestSlack(source, "conversations.replies", { ...threadPage, cursor }).catch(() => null);
-      if (next?.ok !== true || !Array.isArray(next.messages)) break;
-      fetched.push(...next.messages);
-      cursor = next.response_metadata?.next_cursor;
-    }
-    newerMessagesUnread = !!cursor;
-  }
-
   const messages: Message[] = [];
   const seen = new Set<string>();
   for (const raw of fetched) {
@@ -251,34 +224,170 @@ export async function readHistory(source: Source, options: HistoryOptions) {
     // Slack repeats the thread root on later pages.
     if (seen.has(message.ts)) continue;
     seen.add(message.ts);
-    const replies = record(raw)?.reply_count;
-    messages.push({ ...message, replies: typeof replies === "number" && Number.isSafeInteger(replies) ? replies : 0,
-      ...(options.reactions && { reactions: readReactions(record(raw)?.reactions) }) });
+    const rawRecord = record(raw);
+    const rawReplies = rawRecord?.reply_count ?? rawRecord?.replies;
+    const replyTs = Array.isArray(rawRecord?.replyTs) ? rawRecord.replyTs.length : 0;
+    const replies = Math.max(typeof rawReplies === "number" && Number.isSafeInteger(rawReplies) ? rawReplies : 0, replyTs);
+    messages.push({ ...message, replies,
+      ...(options.reactions && { reactions: readReactions(rawRecord?.reactions) }) });
   }
   messages.sort((a, b) => Number(b.ts) - Number(a.ts));
   const newest = messages.slice(0, limit);
   const labels = await senderNames(source, newest);
   const tag = threadTs ? "slack_thread_context" : "slack_channel_context";
   const origin = source.label ? `Source: ${plain(source.label, 100)}\n` : "";
-  const header = `<${tag}>\n${WARNING}\n${origin}`;
+  const cacheNoteLine = extra.cacheNote ? `${extra.cacheNote}\n` : "";
+  const header = `<${tag}>\n${WARNING}\n${origin}${cacheNoteLine}`;
   const footer = `</${tag}>`;
   let text = "";
   let count = 0;
   for (const message of newest) {
-    const line = formatMessage(message, labels, wholeThread) + (reactionsTs && !message.reactions?.length ? " [reactions: none]" : "") + "\n";
+    const line = formatMessage(message, labels, wholeThread, options.savedFirst && !threadTs) + (reactionsTs && !message.reactions?.length ? " [reactions: none]" : "") + "\n";
     if (header.length + text.length + line.length + footer.length > budget) break;
     text = line + text;
     count++;
   }
+  const notes = [
+    extra.newerMessagesUnread
+      ? "This thread continues after newestTs. Read on with afterTs before treating any version here as the last one." : undefined,
+    extra.cacheNote,
+  ].filter(Boolean);
   return {
     context: header + text + footer, count,
-    hasMore: count < messages.length || response.has_more === true || !!response.response_metadata?.next_cursor,
+    hasMore: count < messages.length || extra.hasMoreUpstream || !!extra.cacheHasMore,
     oldestTs: newest[count - 1]?.ts ?? null, newestTs: count ? newest[0].ts : null,
-    newerMessagesUnread: newerMessagesUnread || undefined,
-    note: newerMessagesUnread
-      ? "This thread continues after newestTs. Read on with afterTs before treating any version here as the last one." : undefined,
+    newerMessagesUnread: extra.newerMessagesUnread || undefined,
+    note: notes.length ? notes.join(" ") : undefined,
     messages: newest.slice(0, count),
+    saved: !!extra.cacheNote,
   };
+}
+
+/** Slack's channel history leaves out replies. A thread whose first message is not saved would look silent. */
+function withLooseReplies(cached: CachedSlackChannel): CachedSlackChannel {
+  const roots = new Set(cached.messages.map(message => message.ts));
+  return { ...cached, messages: [...cached.messages, ...cached.threadReplies?.filter(reply => !roots.has(reply.thread_ts!)) ?? []] };
+}
+
+function cachedChannelFallback(
+  source: Source,
+  cached: { hydrated: boolean; messages: CachedSlackChannelMessage[] } | null,
+  options: HistoryOptions,
+) {
+  if (!cached) return null;
+  const toolRead = !options.useHydratedCache;
+  const cacheNote = options.savedFirst ? SAVED_NOTE : !cached.hydrated ? PARTIAL_CACHE_NOTE : toolRead ? WINDOW_CACHE_NOTE : undefined;
+  const cacheHasMore = !cached.hydrated || toolRead;
+  return formatHistoryResult(source, cached.messages, options, {
+    hasMoreUpstream: false,
+    newerMessagesUnread: false,
+    cacheNote,
+    cacheHasMore,
+  }).then(result => (result.count > 0 || (!toolRead && cached.hydrated) ? result : null));
+}
+
+/** The newest messages that fit the budget: the escaped text for the model, and the messages in it. */
+export async function readHistory(source: Source, options: HistoryOptions) {
+  const { triggerTs, beforeTs, oldest, threadTs, reactionsTs, limit, useHydratedCache } = options;
+  const channel = source.channelId;
+  const wholeThread = source.direct && !!threadTs;
+  const canUseChannelCache = Boolean(
+    source.connectionId && !reactionsTs && !threadTs && !source.direct && !channel.startsWith("D") &&
+    (!beforeTs || beforeTs === triggerTs),
+  );
+  let response: SlackApiResponse;
+  let newerMessagesUnread = false;
+  const started = performance.now();
+  const threadPage = {
+    channel, ts: threadTs, limit: wholeThread && !historyLimits.unlisted ? DM_THREAD_PAGE_SIZE : limit,
+    ...(beforeTs && { latest: beforeTs, inclusive: false }), ...(oldest && { oldest, inclusive: false }),
+  };
+
+  if (canUseChannelCache && historyLimits.unlisted && useHydratedCache && !options.reactions) {
+    const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => null);
+    if (cached?.hydrated) {
+      logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cache", started });
+      return formatHistoryResult(source, cached.messages, options, { hasMoreUpstream: false, newerMessagesUnread: false });
+    }
+  }
+
+  if (canUseChannelCache && historyLimits.unlisted && options.savedFirst) {
+    const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => undefined);
+    const all = cached && withLooseReplies(cached);
+    const saved = await cachedChannelFallback(source, all ?? null, { ...options, limit: 2 * MAX_CHANNEL_MESSAGES }) ??
+      (cached !== undefined && !all?.messages.length && await savedSlackChannelForADay(source.connectionId!, channel, source.nowMs).catch(() => false)
+        ? await formatHistoryResult(source, [], options, { hasMoreUpstream: false, newerMessagesUnread: false, cacheNote: QUIET_NOTE, cacheHasMore: true })
+        : null);
+    if (saved) {
+      logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cache", started });
+      return saved;
+    }
+  }
+
+  try {
+    if (reactionsTs) {
+      const item = await requestSlack(source, "reactions.get", { channel, timestamp: reactionsTs, full: true });
+      if (item.ok && (item.type !== "message" || item.channel !== channel || record(item.message)?.ts !== reactionsTs)) {
+        return { error: "invalid_response" };
+      }
+      response = item.ok ? { ok: true, messages: [item.message] } : item;
+    } else if (threadTs) {
+      response = await requestSlack(source, "conversations.replies", threadPage);
+    } else {
+      if (historyLimits.unlisted && !await claimSlackHistoryRead(source.slackTeamId)) {
+        if (canUseChannelCache) {
+          const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => null);
+          const fallback = await cachedChannelFallback(source, cached, options);
+          if (fallback) {
+            if (options.reactions) source.onCachedThread?.();
+            logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cooldown", started, limited: true });
+            return fallback;
+          }
+        }
+        logSlackHistoryRead({ orgId: source.orgId, kind: "channel", source: "cooldown", started, error: "ratelimited" });
+        return { error: "ratelimited" };
+      }
+      response = await requestSlack(source, "conversations.history", {
+        channel, limit, ...(beforeTs && { latest: beforeTs, inclusive: false }), ...(oldest && { oldest }),
+      });
+    }
+  } catch (error) {
+    return { error: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "request_failed" };
+  }
+  if (response?.ok !== true || !Array.isArray(response.messages)) {
+    const error = response?.error && HISTORY_ERRORS.has(response.error) ? response.error : "invalid_response";
+    if (error === "ratelimited" && canUseChannelCache) {
+      const cached = await readSlackChannelCache(source.connectionId!, channel, source.nowMs).catch(() => null);
+      const fallback = await cachedChannelFallback(source, cached, options);
+      if (fallback) {
+        if (options.reactions) source.onCachedThread?.();
+        return fallback;
+      }
+    }
+    return { error };
+  }
+
+  const fetched: unknown[] = [...response.messages];
+  if (canUseChannelCache) {
+    const complete = limit >= historyLimits.defaultLimit || (response.has_more !== true && !response.response_metadata?.next_cursor);
+    await hydrateSlackChannelCache(source.connectionId!, channel, fetched, complete, source.nowMs).catch(() => {});
+  }
+  if (wholeThread) {
+    let cursor = response.response_metadata?.next_cursor;
+    // Unlisted apps may read one page a minute, so the model continues from newestTs instead.
+    for (let page = 1; cursor && page < DM_THREAD_PAGES && !historyLimits.unlisted; page++) {
+      const next: SlackApiResponse | null = await requestSlack(source, "conversations.replies", { ...threadPage, cursor }).catch(() => null);
+      if (next?.ok !== true || !Array.isArray(next.messages)) break;
+      fetched.push(...next.messages);
+      cursor = next.response_metadata?.next_cursor;
+    }
+    newerMessagesUnread = !!cursor;
+  }
+
+  return formatHistoryResult(source, fetched, options, {
+    hasMoreUpstream: response.has_more === true || !!response.response_metadata?.next_cursor,
+    newerMessagesUnread,
+  });
 }
 
 async function loadHistory(source: Source, options: HistoryOptions) {
@@ -293,7 +402,9 @@ export async function loadTopLevelSlackChannelContext(source: Source & { trigger
   if (!SLACK_TS.test(triggerTs)) return null;
   const [seconds, fraction] = triggerTs.split(".");
   const oldest = Number(seconds) >= 86_400 ? `${Number(seconds) - 86_400}.${fraction}` : "0.0";
-  const result = await loadHistory(source, { triggerTs, beforeTs: triggerTs, oldest, limit: historyLimits.defaultLimit, budget: CHANNEL_BUDGET });
+  const result = await loadHistory(source, {
+    triggerTs, beforeTs: triggerTs, oldest, limit: historyLimits.defaultLimit, budget: CHANNEL_BUDGET, useHydratedCache: true,
+  });
   if ("error" in result) {
     console.warn(`Slack channel history unavailable (${result.error})`);
     // Only fixed values reach the XML. Never echo Slack response bodies or exception text.
@@ -359,7 +470,10 @@ async function channelSource(
   }
   const connection = await slackConnectionForTeam(channel.slackTeamId, true);
   if (connection?.organizationId !== scope.orgId) return { error: "Slack channel access is no longer available." };
-  return { channelId, slackTeamId: channel.slackTeamId, botToken: connection.botToken, label, direct, request, internal };
+  return {
+    channelId, slackTeamId: channel.slackTeamId, botToken: connection.botToken,
+    connectionId: connection.id, orgId: scope.orgId, label, direct, request, internal,
+  };
 }
 
 export async function readCurrentSlackChannelHistory(
@@ -394,7 +508,7 @@ export async function readSlackChannelHistory(
           return false;
         });
       if (!reactions) note ??= "Reaction access could not be verified. Do not infer who reacted.";
-      else if (threadTs) source.onCachedThread = () => { note = "Cached messages omit reactions. Do not infer who reacted."; };
+      else source.onCachedThread = () => { note = "Cached messages omit reactions. Do not infer who reacted."; };
     }
     if (target.messageTs) {
       if (!reactions) return { error: note ?? "Reactions are unavailable in this chat." };

@@ -24,6 +24,7 @@ import { ACCOUNT_NAME_MAX, suggestAccountName } from "@/lib/connector-account-na
 import type { ConnectKind } from "@/lib/connect-link";
 import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { accountContentNotice } from "@/lib/mailbox-services";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { AdminApproval } from "@/lib/microsoft-approval";
 import { slackResultNotice } from "@/lib/slack-connection-view";
@@ -38,6 +39,7 @@ export type ConnectRequest = {
   inRoom?: boolean;
   memberName: string;
   orgName: string;
+  service: string;
   serviceName: string;
   iconUrl: string | null;
   account: string | null;
@@ -247,11 +249,13 @@ function AccountFields({ request, refused, onScope }: {
     taken: request.takenNames,
   });
   const scope = request.scope;
+  const [forTeam, setForTeam] = useState(scope === "team");
   const given = request.givenName && !request.takenNames.includes(request.givenName) ? request.givenName : null;
   // A name the person has not touched follows the choice.
   const pick = (next: "personal" | "team") => {
     const field = name.current;
     if (field && [suggest("personal"), suggest("team")].includes(field.value)) field.value = suggest(next);
+    setForTeam(next === "team");
     onScope?.(next);
   };
   // A choice made before the page's script ran.
@@ -297,6 +301,7 @@ function AccountFields({ request, refused, onScope }: {
           </div>
         </fieldset>
       ) : null}
+      {forTeam ? <p role="status" className="rounded-lg bg-muted px-4 py-3 text-[14px] leading-relaxed">{t(accountContentNotice(request.service))}</p> : null}
       {request.inRoom ? <p className="text-[13px] leading-relaxed text-muted-foreground">{t("connectRoomResults")}</p> : null}
     </>
   );

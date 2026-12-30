@@ -268,7 +268,7 @@ test("the history has cards and runs in one order, without a gap or a repeat bet
   const { id: taskId } = await w.task("Report", []);
   await db.insert(tables.reminderOccurrence).values(Array.from({ length: 40 }, (_, i) => ({ reminderId: taskId, scheduledAt: new Date(at.getTime() - i * 1000), executedAt: i < 30 ? at : new Date(at.getTime() - i * 1000), status: "executed" as const })));
   for (let i = 0; i < 40; i++) {
-    const card = await w.card({ channel: i % 2 ? "web" : "slack" });
+    const card = await w.card(i % 4 === 1 ? { channel: "email", url: "/approvals/" + randomUUID() } : { channel: i % 2 ? "web" : "slack" });
     await settleWaitingApproval(card.sessionId, card.interactionId, "approved", i < 30 ? at : new Date(at.getTime() - i * 1000 - 500));
   }
   const walk = async (query: string) => {
@@ -288,10 +288,10 @@ test("the history has cards and runs in one order, without a gap or a repeat bet
   // Seeing a run moves it from one source to the other, and not in the list.
   await w.change(all.find(item => item.kind === "run")!.id, "seen");
   assert.deepEqual((await walk("")).flat().map(key), all.map(key));
-  for (const [source, count] of [["task", 40], ["slack", 20], ["web", 20], ["goal", 0]] as const) {
+  for (const [source, count] of [["task", 40], ["slack", 20], ["web", 10], ["email", 10], ["goal", 0]] as const) {
     assert.deepEqual((await walk("source=" + source)).flat().map(item => item.source), Array(count).fill(source));
   }
-  for (const query of ["source=email", "before=yesterday", "before=2026-01-01T00:00:00.000Z"]) assert.equal((await w.page(query)).status, 400);
+  for (const query of ["source=unknown", "before=yesterday", "before=2026-01-01T00:00:00.000Z"]) assert.equal((await w.page(query)).status, 400);
 });
 
 test("only recent results are new, one without anything to say never is, and nothing older than 12 months is listed", async t => {

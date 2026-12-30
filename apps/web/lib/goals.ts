@@ -62,5 +62,11 @@ export type GoalDetail = GoalSummary & {
   /** For a goal in Slack: its thread, or Waka in Slack when the thread's link is unavailable. Null without Slack. */
   slackUrl?: string | null;
   /** Whole credits. Left out while billing is off: no cap applies then. */
-  credits?: { used: number; cap: number };
+  credits?: {
+    used: number; cap: number;
+    /** About how many more checks fit below the cap, while the goal still has any. */
+    checksLeft?: number;
+    /** What the reader's own talk with Waka in a web goal cost outside the cap. Left out for a goal from before this was recorded. */
+    talk?: number;
+  };
 };

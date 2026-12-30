@@ -12,7 +12,7 @@ Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), me
 
 Automações pessoais são o padrão em conversas diretas e só você as vê. Em conversas compartilhadas do Slack e do Teams, o padrão é a automação da equipe, visível a todos os membros e limitada aos recursos da equipe. Automações pessoais podem usar suas contas e seus arquivos privados. Em conversas internas verificadas, automações da equipe podem [atualizar Docs da equipe](online-docs.md) e, fora do Teams, consultar colegas.
 
-Uma automação pessoal pode continuar a conversa ou rodar separadamente. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Os [modelos de automação](automation-templates.md) orientam a configuração no chat. Automações criadas em Personalizar são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
+No chat da web, nas mensagens diretas do Slack, no WhatsApp e no Telegram, novas automações pessoais, avulsas ou recorrentes, rodam sem o histórico por padrão. Você pode pedir para continuar a conversa. As automações existentes não mudam. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Os [modelos de automação](automation-templates.md) orientam a configuração no chat. Automações criadas em Personalizar são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
 
 No Slack interno, as automações podem [resumir mensagens e arquivos de canais](channel-slack.md). Para incluir outro canal privado ou compartilhado, crie a automação na sua DM. Se faltar um relatório ou uma resposta, a Waka pode agendar uma nova consulta e avisar quando.
 
@@ -63,5 +63,5 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Uma execução sem nada a relatar pode não mandar mensagem. Silêncio não é falha.
 - Uma execução que não conseguiu verificar algo (uma fonte falhou, uma conta expirou) diz quais verificações não fez; ela nunca trata isso como se nada tivesse mudado.
 - A Waka não "lembra de checar depois" a menos que tenha agendado um follow-up.
-- Responder a um resultado de execução separada continua o seu chat normal, que não viu essa execução.
+- No chat da web, no WhatsApp e no Telegram, você pode perguntar na mesma conversa sobre os três últimos resultados pessoais de execuções separadas recebidos nas últimas 24 horas.
 - Mudar o seu fuso horário não muda o horário das automações existentes.

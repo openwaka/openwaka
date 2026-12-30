@@ -12,7 +12,7 @@ Zeitpläne sind einmalig, wöchentlich (an gewählten Tagen oder jeden Tag), mon
 
 In Direktchats sind persönliche Automatisierungen voreingestellt. Nur Sie sehen sie. Gemeinsame Chats in Slack und Teams verwenden standardmäßig Team-Automatisierungen. Alle Mitglieder sehen sie und sie nutzen nur Teamressourcen. Persönliche Automatisierungen können Ihre Konten und Ihre privaten Dateien nutzen. Team-Automatisierungen können in verifizierten internen Chats [Team-Docs aktualisieren](online-docs.md) und außerhalb von Teams auch Kollegen suchen.
 
-Persönliche Automatisierungen können den Chat fortsetzen oder separat laufen. Team-Automatisierungen laufen immer separat. Ein separater Lauf beginnt mit der Anweisung, dem Aufgabengedächtnis und den letzten drei Ergebnissen. [Automatisierungsvorlagen](automation-templates.md) führen durch die Einrichtung im Chat. Mit „Eigene Automatisierung“ erstellte Automatisierungen sind persönlich und laufen separat. Die Ergebnisse gehen an den Web-Chat oder auf Wunsch an Ihr verknüpftes WhatsApp-, Telegram- oder iMessage-Konto.
+Im Webchat, in Slack-Direktnachrichten, WhatsApp und Telegram laufen neue persönliche Automatisierungen einmalig oder regelmäßig ohne Chatverlauf. Auf Wunsch können sie den Chat fortsetzen. Bestehende Einstellungen bleiben erhalten. Team-Automatisierungen laufen immer separat. Ein separater Lauf beginnt mit der Anweisung, dem Aufgabengedächtnis und den letzten drei Ergebnissen. [Automatisierungsvorlagen](automation-templates.md) führen durch die Einrichtung im Chat. Mit „Eigene Automatisierung“ erstellte Automatisierungen sind persönlich und laufen separat. Die Ergebnisse gehen an den Web-Chat oder auf Wunsch an Ihr verknüpftes WhatsApp-, Telegram- oder iMessage-Konto.
 
 Interne Slack-Automatisierungen können [Kanalnachrichten und Dateien zusammenfassen](channel-slack.md). Für einen anderen privaten oder geteilten Kanal erstellen Sie die Automatisierung in Ihrer Direktnachricht. Steht ein Bericht oder eine Antwort noch aus, kann Waka nachfassen und Ihnen den Zeitpunkt nennen.
 
@@ -63,5 +63,5 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Ein Lauf, der nichts zu berichten hat, sendet möglicherweise keine Nachricht. Schweigen ist kein Fehler.
 - Ein Lauf, der etwas nicht prüfen konnte (eine Quelle ist ausgefallen, ein Konto ist abgelaufen), sagt, welche Prüfungen er nicht durchführen konnte. Er meldet das nie als „nichts geändert“.
 - Waka denkt nicht von selbst daran, „später nachzusehen“, es sei denn, er hat ein Nachfassen geplant.
-- Eine Antwort auf ein getrennt ausgeführtes Ergebnis setzt Ihren normalen Chat fort, der diesen Lauf nicht gesehen hat.
+- Im Webchat, in WhatsApp und in Telegram können Sie im selben Chat zu den letzten drei Ergebnissen Ihrer separat ausgeführten persönlichen Aufgaben aus den vergangenen 24 Stunden nachfragen.
 - Wenn Sie Ihre Zeitzone ändern, werden bestehende Automatisierungen nicht verschoben.

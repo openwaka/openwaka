@@ -11,7 +11,7 @@ Quando o e-mail está configurado na instalação, a Waka envia e-mails curtos s
 E-mails para você:
 
 - Códigos de acesso e códigos de verificação adicional.
-- Quando um [e-mail para a Waka](channel-email.md) precisa de confirmação, a Waka envia um aviso separado ao seu endereço de login verificado. Mesmo que alguém use seu endereço sem permissão, você recebe no máximo um aviso a cada 24 horas. Ele não inclui o conteúdo original e só abre Apps de mensagens. Se não foi você, ignore o aviso.
+- Quando um [e-mail para a Waka](channel-email.md) precisa de confirmação, a Waka envia um aviso separado ao seu endereço de login verificado. Ele não inclui o conteúdo original e só abre Apps de mensagens. Se não foi você, ignore o aviso. Você recebe no máximo um aviso por conta a cada 24 horas, a menos que confirme com sucesso que enviou uma mensagem. Nesse caso, a Waka envia um único aviso para todas as mensagens pendentes ou, se não houver nenhuma, para a próxima que precisar de confirmação. O limite continua valendo se você ignorar o aviso, escolher **Não fui eu** ou se a confirmação falhar.
 - Onde há [acesso antecipado](early-access.md), aprovação no idioma da solicitação, com data de validade. Ative a conta e crie a equipe elegível antes dessa data para receber US$ 200. Reenviar substitui o link sem estender o prazo. Recusar não envia e-mail.
 - Um e-mail de boas-vindas quando você cria uma conta. Contas criadas com "Continuar com o Slack" ou "Adicionar ao Slack" não recebem esse e-mail.
 - Uma confirmação depois que sua conta é excluída.

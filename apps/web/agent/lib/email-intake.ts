@@ -59,10 +59,6 @@ export function shouldSendUnknownSenderNotice(senderEmail: string) {
   return claim("openwaka:email-unknown", [hash(mailbox(senderEmail))], 1);
 }
 
-export function shouldSendHeldEmailNotice(userId: string) {
-  return claim("openwaka:email-confirm-notice", [userId], 1);
-}
-
 const REPLY_CUTOFFS = [
   /^On\s+[^\n]+(?:\n[^\n]*)?\bwrote\s*:\s*$/im,
   /^(?:在\s+[^\n]+|[^\n]+于\s*[^\n]+)(?:\n[^\n]*)?写道\s*[:：]\s*$/im,

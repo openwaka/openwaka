@@ -140,6 +140,7 @@ export class WakaEmailAdapter extends ResendAdapter {
       }
       if (!await held.consume()) return unavailable();
       if (!await this.dispatch(email, options, { memberId: held.mail.memberId, prepared })) return unavailable();
+      await held.afterConfirmation();
     }
     captureProductEvent("waka_email_confirmation", { orgId, userId }, { outcome: action === "confirm" ? "confirmed" : "dismissed" });
     return Response.json({ ok: true });

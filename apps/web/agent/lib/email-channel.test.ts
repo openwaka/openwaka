@@ -597,7 +597,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ token, action, orgId: team }),
   }));
 
-  it("holds failed member mail privately and runs the original only on the first signed-in confirmation", async t => {
+  it("runs the original and sends one notice for remaining mail on concurrent confirmations", async t => {
     const cookie = await signIn(ben.email), other = await signIn(ana.email);
     const start = sent.length, prior = executed.length, before = turns.length, files = downloads.length;
     const mail = incoming(ben.email, "run tool once", {
@@ -646,10 +646,24 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     while (pending.length) await Promise.all(pending.splice(0));
     inbox.set(original.id, original);
     assert.deepEqual([sent.length, executed.length, turns.length, downloads.length], [start, prior, before, files]);
+    // A duplicate can also return 410 after the held row was consumed.
+    const duplicate = { ...incoming(ben.email, "duplicate"), authentication: { dmarc: "fail" } };
+    await deliver(duplicate);
+    assert.equal((await events.next()).properties.outcome, "held");
+    assert.ok(await claimInboundEmailDedup(duplicate.id, duplicate.message_id));
+    const duplicateRow = (await list()).find(row => row.preview === "duplicate")!;
+    assert.equal((await decide(cookie, duplicateRow.token)).status, 410);
+    for (const text of ["waiting", "also waiting"]) {
+      await deliver({ ...incoming(ben.email, text), authentication: { dmarc: "fail" } });
+      assert.equal((await events.next()).properties.outcome, "held");
+    }
+    assert.equal(notices.length, noticeCount + 1);
     const results = await Promise.all([decide(cookie, token), decide(cookie, token)]);
     assert.deepEqual(results.map(r => r.status).sort(), [200, 410]);
     while (pending.length) await Promise.all(pending.splice(0));
     await waitFor(start + 1);
+    assert.equal(notices.length, noticeCount + 2);
+    assert.deepEqual(notices.at(-1), notice);
     assert.equal(executed.length, prior + 1);
     assert.equal(turns.length, before + 2);
     assert.match(turns.at(-1)!, /run tool once/);
@@ -661,8 +675,11 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.deepEqual(sent.at(-1)?.to, [ben.email]);
     assert.equal((await events.next()).properties.outcome, "confirmed");
     await deliver(mail);
-    assert.deepEqual(await list(), []);
+    assert.deepEqual((await list()).map(row => row.preview).sort(), ["also waiting", "waiting"]);
     assert.equal((await decide(cookie, token)).status, 410);
+    await deliver({ ...incoming(ben.email, "later"), authentication: { dmarc: "fail" } });
+    assert.equal((await list()).length, 3);
+    assert.equal(notices.length, noticeCount + 2);
     assert.equal(executed.length, prior + 1);
   });
 
@@ -691,6 +708,10 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       assert.deepEqual([sent.length, executed.length, turns.length], [start, prior, before]);
     }
     unavailablePath = undefined;
+    await deliver({ ...incoming(reviewer.email, "during retry"), authentication: { dmarc: "fail" } });
+    assert.equal(notices.length, count + 1);
+    const extra = (await list()).find(row => row.token !== held.token)!;
+    assert.equal((await decide(cookie, extra.token, "dismiss")).status, 200);
     assert.equal((await decide(cookie, held.token)).status, 200);
     assert.equal((await decide(cookie, held.token)).status, 410);
     while (pending.length) await Promise.all(pending.splice(0));
@@ -698,8 +719,9 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.equal(executed.length, prior + 1);
     assert.equal(downloads.length, files + 1);
     assert.deepEqual(await list(), []);
-    await deliver({ ...incoming(reviewer.email, "another"), authentication: { dmarc: "fail" } });
     assert.equal(notices.length, count + 1);
+    await deliver({ ...incoming(reviewer.email, "another"), authentication: { dmarc: "fail" } });
+    assert.equal(notices.length, count + 2);
     const { rows } = await db.execute<{ hours: number }>(sql`
       SELECT round(extract(epoch from (expires_at - updated_at))/3600)::int as hours
       FROM chat_state_cache WHERE key_prefix = 'openwaka:email-confirm-notice' AND cache_key = ${reviewer.userId}
@@ -708,7 +730,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     await db.execute(sql`UPDATE chat_state_cache SET expires_at = now()
       WHERE key_prefix = 'openwaka:email-confirm-notice' AND cache_key = ${reviewer.userId}`);
     await deliver({ ...incoming(reviewer.email, "after expiry"), authentication: { dmarc: "fail" } });
-    assert.equal(notices.length, count + 2);
+    assert.equal(notices.length, count + 3);
   });
 
   it("limits bursts per member, allows dismissal and expires without a turn or reply", async () => {
@@ -734,6 +756,9 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = ${"openwaka:email-confirm:" + ana.userId}`);
     assert.equal((await decide(cookie, rows[1]!.token)).status, 410);
     assert.deepEqual(await list(), []);
+    await deliver({ ...incoming(ana.email, "still limited"), authentication: { dmarc: "fail" } });
+    assert.equal((await list()).length, 1);
+    assert.equal(notices.length, noticeCount + 1);
     assert.deepEqual([sent.length, turns.length], [start, before]);
   });
 

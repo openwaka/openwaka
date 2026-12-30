@@ -16,7 +16,7 @@ Não é preciso vincular nada. A Waka reconhece você pelo e-mail com que você 
 - Escreva do endereço com que você entra na Waka. "Apps de mensagens" o mostra em "Enviando de". Aliases e outros endereços não valem.
 - Esse endereço precisa estar verificado. Se não estiver, saia e entre de novo com o código enviado para ele.
 - Se a Waka não conseguir verificar a mensagem, entre na equipe que cuida dos seus e-mails em até 24 horas. Abra **Apps de mensagens → E-mail → Gerenciar** e compare a prévia com a pasta Enviados. Escolha **Eu enviei** somente se você enviou toda a mensagem e os anexos. Caso contrário, escolha **Não fui eu**. Até a confirmação, a Waka não executa o pedido nem responde. Se a Waka não conseguir baixar o e-mail ou um anexo, você pode tentar confirmar de novo antes do prazo.
-- A Waka envia um [aviso separado](email-notifications.md) ao seu endereço de login verificado no máximo uma vez a cada 24 horas, mesmo que alguém use seu endereço sem permissão. O link abre Apps de mensagens. Se não foi você, ignore o aviso.
+- A Waka envia um [aviso separado](email-notifications.md) ao seu endereço de login verificado. O link abre Apps de mensagens. Se não foi você, ignore o aviso. Você recebe no máximo um aviso por conta a cada 24 horas, a menos que confirme com sucesso que enviou uma mensagem. Nesse caso, a Waka envia um único aviso para todas as mensagens pendentes ou, se não houver nenhuma, para a próxima que precisar de confirmação. O limite continua valendo se você ignorar o aviso, escolher **Não fui eu** ou se a confirmação falhar.
 
 ## Como usar
 

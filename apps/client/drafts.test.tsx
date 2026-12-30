@@ -57,7 +57,7 @@ test("opens a new chat that no list has before its first message, which then mak
   await app.waitFor("id:composer");
   // Nobody has made it yet, so there is nothing to read and nothing to list.
   await app.wait(300);
-  expect([server.unknown.filter((url) => !url.includes("next-step")), server.posts, rows(app)]).toEqual([[], [], 2]);
+  expect([server.unknown, server.posts, rows(app)]).toEqual([[], [], 2]);
   await app.type("id:composer", "Compare prices");
   await app.keyboard.press("enter");
   await app.waitFor("text:About Compare prices");

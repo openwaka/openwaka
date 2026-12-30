@@ -66,14 +66,15 @@ test("site_data returns Postgres rows that Eve accepts as JSON", async t => {
       '-Infinity', 'Infinity', 'NaN', '{"values":[1,true,null]}', ARRAY['a','b'], 123456789012345678.90, 9007199254740993
     )`) }]);
   const result = await siteDataTool.execute({
-    docId: doc.id, action: "query", statement: "SELECT *, ARRAY[taken_at, NULL] AS times FROM readings",
+    docId: doc.id, action: "query",
+    statement: "SELECT *, ARRAY[taken_at, NULL] AS times, ARRAY[day, NULL]::date[] AS days FROM readings",
   }, makeContext("DDM") as unknown as ToolContext);
   const taken = "2025-04-03T08:20:30.000Z";
   assert.deepEqual(parseJsonValue(result), { untrusted: true, count: 1, rows: [{
-    taken_at: taken, local_time: new Date(2025, 3, 3, 10, 20, 30).toISOString(), day: new Date(2025, 3, 3).toISOString(),
+    taken_at: taken, local_time: new Date(2025, 3, 3, 10, 20, 30).toISOString(), day: "2025-04-03",
     duration: "2 days", payload: "\\x00ff", low: "-Infinity", high: "Infinity", missing: "NaN",
     details: { values: [1, true, null] }, labels: ["a", "b"], amount: "123456789012345678.90",
-    sequence_id: "9007199254740993", times: [taken, null],
+    sequence_id: "9007199254740993", times: [taken, null], days: ["2025-04-03", null],
   }] });
 });
 

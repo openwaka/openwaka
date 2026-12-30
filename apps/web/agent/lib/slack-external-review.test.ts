@@ -619,7 +619,17 @@ async function progressFixture(t: TestContext, channel = "CROOM", attrs: Record<
     await t.waitFor(() => assert.ok(f.all(name).length > 0), { timeout: 2000 });
     return f.all(name)[0];
   }
-  return { ...f, advance, sent };
+  /** The first card, once its write has finished and the update window has started. */
+  async function posted() {
+    const card = await sent("chat.postMessage");
+    await t.waitFor(async () => {
+      const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_PROGRESS_PREFIX, cacheKey: f.ctx.state.wakaProgress.key } });
+      assert.ok(row && JSON.parse(row.value).ts);
+    }, { timeout: 2000 });
+    await advance(0);
+    return card;
+  }
+  return { ...f, advance, sent, posted };
 }
 
 test("short Slack turns never post a progress card", async t => {
@@ -677,7 +687,7 @@ test("Slack restarts the ten-second delay for an approved call without a second 
   await f.advance(9_999);
   assert.deepEqual(f.writes(), []);
   await f.advance(1);
-  assert.equal((await f.sent("chat.postMessage")).text, "正在写入文件…");
+  assert.equal((await f.posted()).text, "正在写入文件…");
   await callTool(f, "web_search");
   await f.advance(3_000);
   assert.equal((await f.sent("chat.update")).text, "正在搜索网页…");
@@ -775,6 +785,30 @@ test("Stop removes the Slack card after approval", async t => {
   assert.equal(f.all("chat.delete").length, 1);
 });
 
+test("a slow first Slack progress write still leads to the next step", async t => {
+  const f = await progressFixture(t);
+  const gate = Promise.withResolvers<void>();
+  await callTool(f, "read_file");
+  f.delayVerification(gate.promise);
+  await f.advance(10_000);
+  // The lookups before the write take 800 ms, so it lands later than planned.
+  await f.advance(800);
+  assert.deepEqual(f.writes(), []);
+  gate.resolve();
+  assert.equal((await f.posted()).text, "正在读取文件…");
+  await callTool(f, "web_search");
+  // An update timed from the planned write would run now, and the three-second guard would drop it for good.
+  await f.advance(2_200);
+  await db.execute(sql`SELECT pg_sleep(0.2)`);
+  assert.deepEqual(f.all("chat.update"), []);
+  await f.advance(800);
+  assert.equal((await f.sent("chat.update")).text, "正在搜索网页…");
+  await f.reply("Answer");
+  await f.settle();
+  assert.equal(f.writes().length, 1);
+  assert.equal(f.all("chat.delete").length, 1);
+});
+
 test("Slack edits one localized card after ten seconds, then deletes it on reply", async t => {
   const f = await progressFixture(t);
   await note(f, "I’ll check the file.");
@@ -784,7 +818,7 @@ test("Slack edits one localized card after ten seconds, then deletes it on reply
   await f.advance(9999);
   assert.deepEqual(f.writes(), []);
   await f.advance(1);
-  const post = await f.sent("chat.postMessage");
+  const post = await f.posted();
   assert.equal(post.thread_ts, "123.456");
   assert.equal(post.text, "正在读取文件…");
   assert.equal(post.reply_broadcast, "false");
@@ -952,7 +986,7 @@ for (const operation of ["chat.postMessage", "chat.update"]) {
     f.failNext(operation);
     await callTool(f, "bash");
     await f.advance(10_000);
-    await f.sent("chat.postMessage");
+    await (operation === "chat.update" ? f.posted() : f.sent("chat.postMessage"));
     await callTool(f, "web_search");
     await f.advance(3_000);
     if (operation === "chat.update") await f.sent("chat.update");

@@ -92,8 +92,13 @@ export function refreshSlackProgress(ctx: Context, turnId: string, requested?: C
       if (snapshot.limited) {
         // Suppress further writes until settlement, with a fallback for abandoned turns.
         task.timer = setTimeout(() => pending.delete(key), (readTurnLimits().minutes || 25) * 60_000).unref();
-      } else if (sent !== task.step) task.timer = setTimeout(write, UPDATE_MS).unref();
-      else pending.delete(key);
+      } else {
+        // The database guard counts from the actual write, which can land later than planned.
+        task.timer = setTimeout(() => {
+          if (sent !== task.step) void write();
+          else pending.delete(key);
+        }, UPDATE_MS).unref();
+      }
     });
     return task.writing;
   };

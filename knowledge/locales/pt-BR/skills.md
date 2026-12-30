@@ -43,6 +43,8 @@ Abra **Habilidades → Minhas preferências** para ver suas [memórias pessoais]
 
 A Waka escolhe a habilidade. Você também pode começar com “/xlsx limpe esta planilha”. No Slack, mencione a Waka primeiro, mesmo em mensagens diretas.
 
+Plugins ativos adicionam comandos de equipe como `/shop--count`. Se você desativar um plugin, os comandos dele deixam de funcionar a partir da próxima mensagem.
+
 Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
 
 Você também pode ensinar a Waka com uma gravação de tela. No chat na web, em uma DM do Slack ou em uma conversa de canal que mencione a Waka, anexe um vídeo seu fazendo o trabalho e escreva “Aprenda como eu faço isto e salve como habilidade”. A Waka escreve um rascunho da habilidade para você conferir. Ele fica nos seus arquivos privados. Para que apareça na página Habilidades para todos, peça à Waka para [enviá-lo](skill-submissions.md) aos admins. Se você só disser que faz isso toda semana, ela pode oferecer uma automação. Antes de gravar, esconda senhas e dados pessoais: a Waka vê tudo o que aparece na tela.

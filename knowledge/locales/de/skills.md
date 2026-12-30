@@ -43,6 +43,8 @@ Unter **Skills → Meine Präferenzen** sehen Sie Ihre [persönlichen Erinnerung
 
 Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese Tabelle“. In Slack erwähnen Sie Waka zuerst, auch in Direktnachrichten.
 
+Aktive Plugins fügen Teambefehle wie `/shop--count` hinzu. Wenn Sie ein Plugin deaktivieren, stehen seine Befehle ab der nächsten Nachricht nicht mehr zur Verfügung.
+
 Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
 Sie können Waka auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat, in einer Slack-Direktnachricht oder in einem Slack-Kanal-Thread, der Waka erwähnt, ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Waka schreibt einen Entwurf des Skills, den Sie prüfen können. Er bleibt in Ihren privaten Dateien. Soll er für alle auf der Seite „Skills“ erscheinen, bitten Sie Waka, ihn bei den Admins [einzureichen](skill-submissions.md). Sagen Sie nur, dass Sie das jede Woche machen, bietet Waka eventuell eine Automatisierung an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Waka sieht alles auf dem Bildschirm.

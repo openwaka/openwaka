@@ -138,10 +138,13 @@ export const Section = (props: { children: JSX.Element }) => <View class={dense(
 
 /** The space around the lines of a card. */
 export const lines = () => dense() ? "gap-2.5 px-4 py-3.5" : "";
-/** What something is, and a line about it. `index` is its place in the card: a phone draws a line over all but the first. */
+/**
+ * What something is, and a line about it. `index` is its place in the card: a phone draws a line over all but the first. Without
+ * one it stands in something that a press answers, where an iPhone would give the press to words that can be selected.
+ */
 export const Pair = (props: { title: string; index?: number; children?: JSX.Element }) => (
   <View class={dense() || props.index === undefined ? "" : `gap-0.5 px-4 py-3 ${divided(props.index)}`}>
-    <Text class={`select-text text-foreground ${named()}`}>{props.title}</Text>
+    <Text class={`text-foreground ${props.index === undefined ? "" : "select-text"} ${named()}`}>{props.title}</Text>
     {props.children}
   </View>
 );

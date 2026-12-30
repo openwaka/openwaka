@@ -294,6 +294,30 @@ test("shows a week with what ran and what will run", async () => {
   await app.waitFor("id:task-list");
 });
 
+test("shows the next run of each task with a server that does not say what else a week has", async () => {
+  const past = { ...DAYS[0]!, nextRunAt: at(1), runs: [{ id: "r", status: "delivered", reason: null, trigger: "schedule" as const, runAt: at(-1) }] };
+  const paused = task("paused", "Queue check", { status: "paused", nextRunAt: null });
+  const { network } = team([past, paused]);
+  const list = network[`GET ${ORG}/reminders*`] as (request: Request) => { body: TaskList };
+  const asked: string[] = [];
+  const older = (request: Request) => { asked.push(new URL(request.url).search); return { body: { ...list(request).body, upcoming: undefined } }; };
+  for (const device of [COMPUTER, PHONE]) {
+    asked.length = 0;
+    const app = await show("tasks", { ...network, [`GET ${ORG}/reminders*`]: older }, device);
+    await app.waitFor("id:task-list");
+    await app.press("role:radio[Calendar]");
+    await app.waitFor("id:week");
+    expect(app.texts("id:slot")).toEqual(["8:30 AMStore sales", "8:30 AMStore sales"]);
+    expect(app.count("text:Only the next run of each task is shown.")).toBe(1);
+    await app.press("role:button[Next week]");
+    await app.waitFor("text:Jan 4 – Jan 10, 2027");
+    // It does not claim that nothing runs then.
+    await app.waitUntil(() => !app.count("id:slot") && app.count("text:Only the next run of each task is shown.") === 1);
+    expect(app.count("text:Nothing runs this week.")).toBe(0);
+    expect(asked.filter((query) => query.includes("from=") && query.includes("to=")).length).toBe(2);
+  }
+});
+
 test("fits a phone, where templates have their own page", async () => {
   const app = await show("tasks", team(DAYS).network, PHONE);
   await app.waitFor("id:task-list");

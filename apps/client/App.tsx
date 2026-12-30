@@ -1,4 +1,4 @@
-import { cleanup, colorScheme, computed, effect, keymap, mount, Notifications, platform, signal, Storage, Text, untracked, View, wakeCount, type JSX } from "nsh";
+import { cleanup, colorScheme, computed, effect, keymap, mount, Notifications, platform, signal, Storage, untracked, View, wakeCount, type JSX } from "nsh";
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -40,7 +40,7 @@ import { SkillsPage } from "./src/skills";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
-import { Cta, Mark, NoInternet, topSpace, updateReady, wide, type Back } from "./src/ui";
+import { Cta, Mark, NoInternet, buttonsOverPage, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
 
 type Route =
@@ -320,7 +320,11 @@ function Shell() {
                   onSettings={settings} onBack={home} onJob={(job) => go({ name: "job", job })} onNew={newChat} acts={acts} onSetup={() => go({ name: "setup" })}
                 />
               </View>
-              <View class="flex-1"><Each of={[beside()]}>{(route) => page(route())}</Each></View>
+              <View class="flex-1">
+                {/* The buttons of Windows stand at the right, over the page. It begins under them, so that nothing scrolls behind them. */}
+                <If when={buttonsOverPage()}><View testID="under-buttons" desktop={{ windowDrag: true }} style={{ height: titleBar().height }} /></If>
+                <Each of={[beside()]}>{(route) => page(route())}</Each>
+              </View>
             </View>
           </If>
         }
@@ -360,13 +364,6 @@ const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", upd
 const sideOf = (route: Route) => route.name === "job" ? route.job.id : PARENT[route.name] ?? route.name;
 const inSettings = (route: Route) => route.name === "invite" ? !route.begins : ["team", "account", "computer"].includes(route.name);
 
-/** The bar of a wide window on a computer, with the system's own buttons on it. A phone-sized window has them over its page. */
-const TitleBar = () => (
-  <View desktop={{ windowDrag: true }} testID="title-bar" class="items-center justify-center bg-titlebar" style={{ height: titleBar().height }}>
-    <Text accessibilityElementsHidden class="text-[13px] font-medium text-foreground/80">Waka</Text>
-  </View>
-);
-
 function App() {
   void restoreSession();
   startOnComputer();
@@ -378,7 +375,6 @@ function App() {
   if (platform.desktop) effect(() => { if (signedOut()) cleanup(Notifications.on("press", showWindow)); });
   return (
     <View class="flex-1 bg-background">
-      <If when={wide() && titleBar().height}><TitleBar /></If>
       <If when={token() !== undefined && !inside()}>
         <NavStack state={createNavStack([0])} class="flex-1">
           {() => (
@@ -393,14 +389,14 @@ function App() {
       <ConfirmDialog />
       {/* Over the place to write, which a note with an Undo would cover for some seconds. */}
       <Toaster offset={wide() ? { bottom: 104 } : {}} />
-      {/* A narrow window has no title bar. What is above the first line of every page moves it. */}
-      <If when={!wide() && titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
+      {/* The window has no title bar. What is above the first line of every page moves it. */}
+      <If when={titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
     </View>
   );
 }
 
 mount(() => (
-  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: 38 }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
+  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: 40, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 13 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
     {App}
   </Window>
 ));

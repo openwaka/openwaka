@@ -4284,6 +4284,12 @@ tasks.week_empty:
   pt-BR: "Nenhuma execução nesta semana."
   de: "In dieser Woche läuft nichts."
 
+tasks.week_next:
+  en: "Only the next run of each task is shown."
+  zh: "这里只显示每个任务的下一次运行。"
+  pt-BR: "Só a próxima execução de cada tarefa aparece aqui."
+  de: "Hier steht nur der nächste Lauf jeder Aufgabe."
+
 tasks.week_runs:
   en: "%{count} runs"
   zh: "%{count} 次"

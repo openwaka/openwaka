@@ -1,5 +1,6 @@
 import { Image, keymap, platform, Scroll, signal, Text, View, windowSize, type ImageAsset, type JSX } from "nsh";
 import { Button as Press } from "nsh/base";
+import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
   Badge, Button, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
@@ -31,7 +32,7 @@ import { Choices } from "./page-parts";
 import type { Room } from "./room";
 import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
 import { SetupMeter, type Setup } from "./setup";
-import { Face, Icon, Mark, TextButton } from "./ui";
+import { Face, Icon, Mark, TextButton, updateReady } from "./ui";
 
 /** A window lower than this has no room for a list of its own, so the navigation scrolls with it. */
 const LOW = 720;
@@ -292,6 +293,8 @@ export function Sidebar(props: {
   const recent = () => <Recent jobs={jobs} at={props.at} acts={props.acts} onJob={props.onJob} />;
   return (
     <View testID="sidebar" class="flex-1 bg-sidebar px-3 pb-2.5">
+      {/* The buttons of macOS stand here, unless a newer version waits: its bar is over the sidebar then. */}
+      <View desktop={{ windowDrag: true }} style={{ height: titleBar().left && !updateReady() ? titleBar().height : 8 }} />
       <If
         when={props.settings}
         else={

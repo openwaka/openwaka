@@ -153,6 +153,9 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     onChange();
   }
 
+  /** The server knows this conversation. A new one is made by its first message. */
+  const begun = () => !job?.start || messages().length > 0;
+
   /** Nobody has said anything yet. Skills that wait for an admin and requests to open a doc come by themselves. */
   const untouched = () => messages().every(({ text }) => isPostedCard(text));
 
@@ -440,7 +443,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     });
   });
   // How a job stands comes with the list of jobs, so out of sight only the member's own conversation is read.
-  whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); }, () => !job && notifies());
+  whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && begun()) void refresh(); }, () => !job && notifies());
   cleanup(() => { closed = true; });
 
   return {
@@ -449,6 +452,6 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     place, step: record.step, actions: record.actions, actionError: record.actionError, submittingAction: record.submittingAction,
     shownActionTokens: record.shownActionTokens, pendingFollow: record.pendingFollow, notifyJobs: onChange,
     doing, unsent: record.unsent, again, drop, caughtUp, wrote: (id: string) => record.written.has(id), items, shown, results, loaded, failed, sending, greeting, streamed,
-    since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begin, refresh, send, stop, answer, promptOf, followDispatched,
+    since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begun, begin, refresh, send, stop, answer, promptOf, followDispatched,
   };
 }

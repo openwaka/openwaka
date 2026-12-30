@@ -1671,6 +1671,7 @@ test("shows a member who is no admin the team, without the invitations", async (
 test("invites from Slack with everyone chosen, by email, and with a link", async () => {
   let people = [person(1, "new"), person(2, "new"), person(3, "new")];
   let token: string | null = null;
+  let down = true;
   const written: unknown[] = [];
   const app = await openMembers({
     [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi" } satisfies SlackPeople }),
@@ -1686,12 +1687,18 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
       written.push(body);
       return body.email === "eve@green.test" ? { status: 400, body: { code: "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION" } } : { body: {} };
     },
-    [`GET ${ORG}/invite-link`]: () => ({ body: { token } }),
+    [`GET ${ORG}/invite-link`]: () => down ? { status: 500, body: {} } : { body: { token } },
     [`POST ${ORG}/invite-link`]: () => { token = "green-1"; return { body: { token } }; },
   });
   if (!app) return;
   await app.press("role:button[Invite people]");
   await app.waitFor("id:invite-dialog >> text:Everyone, 3 people");
+  // The link did not load. Only its own part says so.
+  await app.press("role:radio[Invite link]");
+  await app.waitFor("id:invite-dialog >> text:Couldn't load this");
+  await app.press("role:radio[From Slack]");
+  await app.waitFor("id:invite-dialog >> text:Everyone, 3 people");
+  expect(app.count("text:Couldn't load this")).toBe(0);
   await app.press("role:button[Clear]");
   expect(app.enabled("role:button[Choose people]")).toBe(false);
   await app.press("role:button[Select all]");
@@ -1712,6 +1719,9 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   expect(app.value("label:Emails")).toBe("eve@green.test");
 
   await app.press("role:radio[Invite link]");
+  await app.waitFor("id:invite-dialog >> text:Couldn't load this");
+  down = false;
+  await app.press("role:button[Try again]");
   await app.press("role:button[Create link]");
   await app.press("role:button[Copy link]");
   await app.waitFor("role:button[Copied]");

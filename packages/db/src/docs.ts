@@ -57,6 +57,9 @@ export class DocError extends Error {
   constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry") { super(code); }
 }
 export const DOC_MAX_BYTES = 20 * 1024 * 1024;
+/** The reader scripts a Markdown snapshot may load. Published snapshots keep the version they were rendered with. */
+export const DOC_RUNTIME_PATHS = ["/docs-runtime/v1/ui.js", "/docs-runtime/v1/mermaid.min.js", "/docs-runtime/v2/ui.js"] as const;
+const DOC_RUNTIME_FILES = new Set<string>(DOC_RUNTIME_PATHS);
 
 async function authority(actor: Publisher, db: Database = database) {
   if (actor.userId === null) {
@@ -108,9 +111,8 @@ export function validateDocHtml(bytes: Uint8Array, options?: { allowedRuntimeOri
   const allowedOrigin = options?.allowedRuntimeOrigin?.replace(/\/+$/, "");
   const trustedRuntimeScript = (value: string) => {
     const trimmed = value.trim();
-    if (/^\/docs-runtime\/v1\/(?:mermaid\.min|ui)\.js$/.test(trimmed)) return true;
-    if (allowedOrigin && (trimmed === `${allowedOrigin}/docs-runtime/v1/mermaid.min.js` || trimmed === `${allowedOrigin}/docs-runtime/v1/ui.js`)) return true;
-    return false;
+    if (DOC_RUNTIME_FILES.has(trimmed)) return true;
+    return !!allowedOrigin && trimmed.startsWith(`${allowedOrigin}/`) && DOC_RUNTIME_FILES.has(trimmed.slice(allowedOrigin.length));
   };
   // Parse HTML rather than scanning strings: comments and script text are not markup.
   const root = parse(html);

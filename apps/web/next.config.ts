@@ -70,7 +70,7 @@ const nextConfig: NextConfig = {
     const frameSelf = [{ key: "Content-Security-Policy", value: "frame-src 'self'" }];
     return [
       { source: "/((?!api/docs/|p/[^/]+/raw).*)", headers: frameSelf },
-      { source: "/docs-runtime/v1/:file", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/docs-runtime/:version/:file", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Email clients load the public site's fonts from another origin (see lib/email-layout.ts).
       { source: "/editorial/fonts/:file", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
       { source: "/webhook-setup/:path*", headers: [...docRobots, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }] },
@@ -104,7 +104,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@sparticuz/chromium", "@fontsource-variable/noto-sans-sc", "playwright-core"],
   outputFileTracingIncludes: {
     "/api/docs/\\[docId\\]/pdf": [
-      "./public/docs-runtime/v1/*.js",
+      "./public/docs-runtime/*/*.js",
       // Playwright resolves its browser manifest dynamically at runtime.
       "./node_modules/playwright-core/browsers.json",
       "./node_modules/@sparticuz/chromium/bin/*.br",

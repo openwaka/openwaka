@@ -1,6 +1,8 @@
 /*
- * Waka Markdown document theme — Direction 3 (Craft / Notion soft card-on-desk) with indigo-slate accents.
- * Compiled at build time; the compiled bytes are embedded in every rendered snapshot and hashed into the theme ID.
+ * Waka Markdown document theme: a white page on the console canvas. Colors, radii and type follow the light console
+ * theme (app/globals.css, DESIGN.md).
+ * Compiled at build time with the console's Inter inlined (scripts/build-docs-theme.mjs); the compiled bytes are
+ * embedded in every rendered snapshot and hashed into the theme ID.
  * source(none): only the classes listed in @source inline are generated, so app classes never leak into snapshots.
  * Custom rules below are unlayered on purpose: they override Typography (layered, :where()) without !important.
  */
@@ -10,34 +12,35 @@
 
 :root {
   color-scheme: light;
-  --doc-desk: #f6f6f8;
+  --doc-desk: #fbfbfb;
   --doc-paper: #ffffff;
-  --doc-surface: #fafafb;
-  --doc-muted: #f3f4f6;
-  --doc-ink: #0f172a;
-  --doc-text: #1e293b;
-  --doc-secondary: #475569;
-  --doc-subtle: #64748b;
-  --doc-faint: #94a3b8;
+  --doc-surface: #f7f7f7;
+  --doc-muted: #f4f4f4;
+  --doc-ink: #111111;
+  --doc-text: #1a1a1a;
+  --doc-secondary: #5e5e5e;
+  --doc-subtle: #8a8a8a;
 
-  /* Indigo-slate accent palette */
-  --doc-accent: #2945db;
-  --doc-accent-strong: #1e36b0;
-  --doc-accent-soft: #f5f7ff;
-  --doc-accent-tint: #eaeeff;
-  --doc-accent-border: #c7d2fe;
+  /* The console's one accent */
+  --doc-accent: #1029d6;
+  --doc-accent-strong: #0c20b0;
+  --doc-accent-soft: #f3f4fe;
+  --doc-accent-tint: #e6eafd;
+  --doc-accent-border: #c9d0f8;
 
-  --doc-border: #e6e7eb;
-  --doc-border-subtle: #eff0f3;
-  --doc-shadow-card: 0 1px 3px rgb(15 18 24 / 0.03), 0 10px 32px rgb(15 18 24 / 0.035);
-  --doc-shadow-inner: 0 1px 2px rgb(15 18 24 / 0.025);
-  --doc-shadow-float: 0 6px 24px rgb(15 18 24 / 0.1);
+  --doc-border: #e5e5e5;
+  --doc-border-subtle: #ededed;
+  --doc-border-strong: #d6d6d6;
+  --doc-border-hover: #bdbdbd;
+  /* Only what floats over the page has a shadow. */
+  --doc-shadow-float: 0 12px 32px rgb(17 17 17 / 0.12);
 
-  --doc-radius-card: 16px;
-  --doc-radius-block: 10px;
+  --doc-radius-card: 12px;
+  --doc-radius-block: 12px;
   --doc-radius-pill: 999px;
 
-  --doc-font: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", system-ui, sans-serif;
+  /* PDF export serves its own Chinese font as Noto Sans CJK SC. */
+  --doc-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --doc-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Card-on-desk geometry: 49.5rem (792px) card minus 2 * 3.5rem (112px) padding = 680px inner reading measure. */
@@ -78,7 +81,7 @@ body {
 }
 
 ::selection {
-  background: rgb(41 69 219 / 0.14);
+  background: rgb(16 41 214 / 0.14);
 }
 
 /* ---------- Page & Soft Card Layout ---------- */
@@ -93,9 +96,8 @@ body {
   margin-inline: auto;
   padding: 1.875rem 1.25rem 2.5rem;
   border: 1px solid var(--doc-border);
-  border-radius: 14px;
+  border-radius: var(--doc-radius-card);
   background: var(--doc-paper);
-  box-shadow: var(--doc-shadow-card);
 }
 
 @media (min-width: 640px) {
@@ -105,7 +107,6 @@ body {
   .doc-article {
     width: min(var(--doc-card-w), calc(100% - 3rem));
     padding: 3.25rem 3.5rem 4rem;
-    border-radius: var(--doc-radius-card);
   }
 }
 
@@ -150,7 +151,7 @@ body {
   position: relative;
   display: block;
   padding: 0.34rem 0.625rem;
-  border-radius: 7px;
+  border-radius: 6px;
   color: var(--doc-secondary);
   font-size: 0.8125rem;
   line-height: 1.45;
@@ -168,19 +169,19 @@ body {
 
 .doc-toc-list .toc-sub > a {
   padding: 0.25rem 0.625rem 0.25rem 1.375rem;
-  color: var(--doc-subtle);
+  color: var(--doc-secondary);
   font-size: 0.75rem;
 }
 
 .doc-toc-list a:hover {
   color: var(--doc-ink);
-  background: rgb(24 24 27 / 0.04);
+  background: var(--doc-muted);
 }
 
 .doc-toc-list a[data-active="true"] {
-  color: var(--doc-accent-strong);
+  color: var(--doc-accent);
   background: var(--doc-accent-tint);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .doc-toc-list a[data-active="true"]::before {
@@ -237,8 +238,8 @@ body {
     padding: 0 0.75rem 0 0.5rem;
     border: 1px solid transparent;
     border-radius: 8px;
-    color: var(--doc-subtle);
-    font-size: 0.78125rem;
+    color: var(--doc-secondary);
+    font-size: 0.8125rem;
     font-weight: 500;
     line-height: 1;
     list-style: none;
@@ -247,8 +248,7 @@ body {
     transition:
       color 0.15s ease,
       background-color 0.15s ease,
-      border-color 0.15s ease,
-      box-shadow 0.15s ease;
+      border-color 0.15s ease;
   }
   .doc-toc-toggle::-webkit-details-marker {
     display: none;
@@ -258,17 +258,16 @@ body {
   }
   .doc-toc-toggle:hover {
     color: var(--doc-ink);
-    background: rgb(24 24 27 / 0.045);
+    background: var(--doc-muted);
   }
   .doc-toc-desktop:not([open]) > .doc-toc-toggle {
-    border-color: var(--doc-border);
+    border-color: var(--doc-border-strong);
     background: var(--doc-paper);
     color: var(--doc-ink);
-    box-shadow: var(--doc-shadow-inner);
   }
   .doc-toc-desktop:not([open]) > .doc-toc-toggle:hover {
-    border-color: #d4d6dc;
-    background: #fcfcfd;
+    border-color: var(--doc-border-hover);
+    background: var(--doc-muted);
   }
   .doc-toc-desktop[open] .doc-toc-icon-closed,
   .doc-toc-desktop:not([open]) .doc-toc-icon-open {
@@ -285,7 +284,7 @@ body {
     overscroll-behavior: contain;
     padding-right: 0.25rem;
     scrollbar-width: thin;
-    scrollbar-color: #d8dade transparent;
+    scrollbar-color: var(--doc-border-strong) transparent;
   }
 }
 
@@ -338,7 +337,7 @@ body {
   .doc-toc-backdrop {
     position: absolute;
     inset: 0;
-    background: rgb(17 19 24 / 0.44);
+    background: rgb(17 17 17 / 0.44);
     backdrop-filter: blur(1.5px);
     -webkit-backdrop-filter: blur(1.5px);
   }
@@ -353,7 +352,7 @@ body {
     border-right: 1px solid var(--doc-border);
     border-radius: 0 16px 16px 0;
     background: var(--doc-paper);
-    box-shadow: 16px 0 48px rgb(15 18 24 / 0.18);
+    box-shadow: var(--doc-shadow-float);
   }
   .doc-toc-panel-head {
     display: flex;
@@ -374,7 +373,7 @@ body {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 8px;
-    color: var(--doc-subtle);
+    color: var(--doc-secondary);
   }
   .doc-toc-close:hover {
     color: var(--doc-ink);
@@ -412,7 +411,7 @@ body {
     right: 0;
     left: 0;
     height: 2.5px;
-    background: linear-gradient(90deg, #5b73e8, var(--doc-accent));
+    background: var(--doc-accent);
     transform: scaleX(0);
     transform-origin: 0 50%;
     animation: doc-progress linear both;
@@ -427,18 +426,18 @@ body {
   }
 }
 
-/* ---------- Article typography (Craft / Notion soft card + indigo-slate accents) ---------- */
+/* ---------- Article typography ---------- */
 
 .doc-article {
   --tw-prose-body: var(--doc-text);
   --tw-prose-headings: var(--doc-ink);
   --tw-prose-lead: var(--doc-secondary);
-  --tw-prose-links: var(--doc-accent-strong);
+  --tw-prose-links: var(--doc-accent);
   --tw-prose-bold: var(--doc-ink);
-  --tw-prose-counters: var(--doc-subtle);
-  --tw-prose-bullets: #8193e8;
+  --tw-prose-counters: var(--doc-secondary);
+  --tw-prose-bullets: var(--doc-subtle);
   --tw-prose-hr: var(--doc-border);
-  --tw-prose-quotes: #334155;
+  --tw-prose-quotes: var(--doc-text);
   --tw-prose-quote-borders: var(--doc-accent);
   --tw-prose-captions: var(--doc-secondary);
   --tw-prose-kbd: var(--doc-ink);
@@ -474,7 +473,7 @@ body {
   padding-bottom: 1.25rem;
   background: linear-gradient(90deg, var(--doc-accent) 0 2.75rem, var(--doc-border-subtle) 2.75rem 100%) bottom / 100% 2px no-repeat;
   font-size: 2.0625rem;
-  font-weight: 680;
+  font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.26;
 }
@@ -482,7 +481,7 @@ body {
 .doc-article h2:not(.sr-only) {
   margin: 2.75rem 0 0.875rem;
   font-size: 1.3125rem;
-  font-weight: 630;
+  font-weight: 600;
   letter-spacing: -0.016em;
   line-height: 1.38;
 }
@@ -510,7 +509,7 @@ body {
   margin-top: 1.125rem;
 }
 
-/* After a contents/fragment jump: a warm amber marker in the margin. */
+/* After a contents/fragment jump: an accent marker in the margin. */
 .doc-article :is(h2, h3, h4):target::before {
   content: "";
   position: absolute;
@@ -533,11 +532,11 @@ body {
 }
 
 .doc-article a {
-  color: var(--doc-accent-strong);
+  color: var(--doc-accent);
   font-weight: inherit;
   text-decoration-line: underline;
   text-decoration-thickness: 1px;
-  text-decoration-color: rgb(41 69 219 / 0.35);
+  text-decoration-color: rgb(16 41 214 / 0.35);
   text-underline-offset: 0.22em;
   transition:
     color 0.15s ease,
@@ -545,7 +544,7 @@ body {
 }
 
 .doc-article a:hover {
-  color: var(--doc-accent);
+  color: var(--doc-accent-strong);
   text-decoration-color: var(--doc-accent);
 }
 
@@ -569,15 +568,15 @@ body {
   margin: 0.35em 0 0;
 }
 
-/* Soft Craft-style indigo-slate callout card */
+/* Quotes are the callouts of a Doc: a light accent block. */
 .doc-article blockquote {
   margin: 1.75rem 0;
   padding: 0.875rem 1.125rem;
   border: 1px solid var(--doc-accent-border);
-  border-left: 3.5px solid var(--doc-accent);
-  border-radius: var(--doc-radius-block);
+  border-left: 3px solid var(--doc-accent);
+  border-radius: 10px;
   background: var(--doc-accent-soft);
-  color: #334155;
+  color: var(--doc-text);
   font-size: 0.9375rem;
   font-style: normal;
   font-weight: inherit;
@@ -603,10 +602,10 @@ body {
 /* Inline code */
 .doc-article :not(pre) > code {
   padding: 0.15em 0.42em;
-  border: 1px solid #e2e8f0;
-  border-radius: 5px;
-  background: #f4f6fb;
-  color: #1e3a8a;
+  border: 1px solid var(--doc-border);
+  border-radius: 4px;
+  background: var(--doc-muted);
+  color: var(--doc-ink);
   font-family: var(--doc-mono);
   font-size: 0.85em;
   font-weight: 450;
@@ -626,7 +625,6 @@ body {
   border: 1px solid var(--doc-border);
   border-radius: var(--doc-radius-block);
   background: var(--doc-surface);
-  box-shadow: var(--doc-shadow-inner);
 }
 
 .doc-article .doc-code-bar {
@@ -636,11 +634,11 @@ body {
   height: 2.25rem;
   padding: 0 0.75rem 0 1rem;
   border-bottom: 1px solid var(--doc-border-subtle);
-  background: #f5f5f7;
+  background: var(--doc-surface);
 }
 
 .doc-article .doc-code-lang {
-  color: var(--doc-subtle);
+  color: var(--doc-secondary);
   font-family: var(--doc-mono);
   font-size: 0.71875rem;
   font-weight: 500;
@@ -650,7 +648,7 @@ body {
 .doc-article .doc-code-copy {
   padding: 0.2rem 0.55rem;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--doc-secondary);
   font-family: var(--doc-font);
@@ -683,7 +681,7 @@ body {
   overflow-x: auto;
   border: 0;
   border-radius: 0;
-  background-color: var(--doc-surface) !important;
+  background-color: var(--doc-paper) !important;
   color: var(--doc-text);
   font-size: 0.8125rem;
   line-height: 1.7;
@@ -715,7 +713,6 @@ body {
   border: 1px solid var(--doc-border);
   border-radius: var(--doc-radius-block);
   background: var(--doc-paper);
-  box-shadow: var(--doc-shadow-inner);
 }
 
 .doc-article .table-scroll table {
@@ -737,8 +734,8 @@ body {
 
 .doc-article .table-scroll thead th {
   border-bottom: 1px solid var(--doc-border);
-  background: #f8fafc;
-  color: #475569;
+  background: var(--doc-surface);
+  color: var(--doc-secondary);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -751,8 +748,8 @@ body {
 }
 
 .doc-article .table-scroll tbody tr:has(> td:first-child > strong:only-child) {
-  border-top: 1px solid #cbd5e1;
-  background: #f8faff;
+  border-top: 1px solid var(--doc-border-strong);
+  background: var(--doc-surface);
 }
 
 .doc-article .table-scroll :is(th, td)[align="left"] {
@@ -782,9 +779,8 @@ body {
   position: relative;
   margin: 1.875rem 0;
   border: 1px solid var(--doc-border);
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: var(--doc-shadow-inner);
+  border-radius: var(--doc-radius-block);
+  background: var(--doc-paper);
   overflow: hidden;
 }
 
@@ -798,11 +794,10 @@ body {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--doc-border);
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgb(255 255 255 / 0.92);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 2px 8px rgb(15 18 24 / 0.05);
 }
 
 .doc-article .doc-diagram[data-rendered="true"] .doc-diagram-toolbar {
@@ -817,7 +812,7 @@ body {
   height: 1.5rem;
   padding: 0 0.35rem;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--doc-secondary);
   font-family: var(--doc-font);
@@ -828,8 +823,8 @@ body {
 }
 
 .doc-article .doc-diagram-btn:hover {
-  background: var(--doc-accent-soft);
-  color: var(--doc-accent-strong);
+  background: var(--doc-muted);
+  color: var(--doc-ink);
 }
 
 .doc-article .doc-diagram-zoom-label {
@@ -903,7 +898,7 @@ body {
   height: 14px;
   margin: 0;
   appearance: none;
-  border: 1.5px solid #c4c7d0;
+  border: 1.5px solid var(--doc-border-hover);
   border-radius: 4px;
   background: var(--doc-paper);
   opacity: 1;
@@ -975,8 +970,7 @@ body {
   margin: 0 0 2rem;
   border: 1px solid var(--doc-border);
   border-radius: var(--doc-radius-block);
-  background: var(--doc-surface);
-  box-shadow: var(--doc-shadow-inner);
+  background: var(--doc-paper);
   overflow: hidden;
 }
 
@@ -987,7 +981,7 @@ body {
   gap: 0.75rem;
   padding: 0.65rem 1rem;
   border-bottom: 1px solid var(--doc-border-subtle);
-  background: #f8fafc;
+  background: var(--doc-surface);
 }
 
 .doc-article .doc-attachments-title-wrap {
@@ -1012,7 +1006,7 @@ body {
 }
 
 .doc-article .doc-attachments-count {
-  color: var(--doc-subtle);
+  color: var(--doc-secondary);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1044,8 +1038,8 @@ body {
 }
 
 .doc-article a.doc-attachment-link:hover {
-  background: var(--doc-accent-soft);
-  color: var(--doc-accent-strong);
+  background: var(--doc-surface);
+  color: var(--doc-ink);
 }
 
 .doc-article a.doc-attachment-link:focus-visible {
@@ -1067,10 +1061,9 @@ body {
   align-items: center;
   justify-content: center;
   padding: 0.125rem 0.4rem;
-  border: 1px solid var(--doc-accent-border);
-  border-radius: 5px;
-  background: var(--doc-accent-soft);
-  color: var(--doc-accent-strong);
+  border-radius: 6px;
+  background: var(--doc-accent-tint);
+  color: var(--doc-accent);
   font-family: var(--doc-mono);
   font-size: 0.6875rem;
   font-weight: 600;
@@ -1095,7 +1088,7 @@ body {
 }
 
 .doc-article .doc-attachment-size {
-  color: var(--doc-subtle);
+  color: var(--doc-secondary);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1106,10 +1099,10 @@ body {
   align-items: center;
   gap: 0.3rem;
   padding: 0.25rem 0.6rem;
-  border: 1px solid var(--doc-border);
+  border: 1px solid var(--doc-border-strong);
   border-radius: 6px;
   background: var(--doc-paper);
-  color: var(--doc-accent-strong);
+  color: var(--doc-ink);
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.25;
@@ -1117,7 +1110,7 @@ body {
 }
 
 .doc-article a.doc-attachment-link:hover .doc-attachment-action {
-  border-color: var(--doc-accent-border);
+  border-color: var(--doc-border-hover);
   background: var(--doc-paper);
 }
 

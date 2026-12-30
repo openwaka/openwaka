@@ -227,7 +227,7 @@ test("publish_doc creates a team Doc with Markdown source and the creator's perm
   assert.match(rendered, /class="prose doc-article"/);
   assert.match(rendered, /<h1\b[^>]*>Plan<\/h1>/);
   assert.match(rendered, /<strong>Ready<\/strong>/);
-  assert.match(rendered, /<script defer src="https:\/\/example\.test\/docs-runtime\/v1\/ui\.js"><\/script>/);
+  assert.match(rendered, /<script defer src="https:\/\/example\.test\/docs-runtime\/v2\/ui\.js"><\/script>/);
   assert.doesNotMatch(rendered, /<script>|alert\(1\)/);
   const { source } = await readDocSource({ docId, userId: creator.userId, blobs });
   assert.equal(Buffer.from(source).toString(), input.markdown);

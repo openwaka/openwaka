@@ -32,7 +32,8 @@ test("a Site keeps its own branding and language while every other starter file 
     assert.equal(bytes.toString("base64"), path === "app/brand.css" || path === "app/language.json" ? Buffer.from("changed").toString("base64") : content, path);
   }
   for (const path of ["app/layout.tsx", "app/globals.css", "app/sign-in/form.tsx", "components/ui/button.tsx", "components/fonts/inter.woff2",
-    "app/api/files/route.ts", "components/file-upload.tsx", "lib/files.ts", "lib/file-wire.ts", "lib/file-limits.ts", "lib/site-file.ts",
+    "app/api/files/route.ts", "components/file-upload.tsx", "components/live-data-refresh.tsx", "components/live-data-refresh-client.tsx",
+    "lib/files.ts", "lib/file-wire.ts", "lib/file-limits.ts", "lib/live-data-refresh.ts", "lib/site-file.ts",
     "app/api/waka/open/route.ts", "lib/site-sso.ts", "lib/auth.ts", "lib/db.ts", "lib/member.ts", "lib/waka.ts", "package.json", "pnpm-lock.yaml", "proxy.ts"]) assert.ok(files[path], path);
 
   // A Site from before brand.css gets the default, which globals.css imports.
@@ -80,4 +81,110 @@ test("the Site SDK sees only host-bound login cookies on shared domains, includi
   const legacy = await handle(new Request("https://waka-site-one.vercel.app", { headers: { cookie: sibling } }));
   assert.equal(await legacy.text(), sibling);
   assert.match(legacy.headers.getSetCookie()[0], /^__Secure-/);
+});
+
+test("live-data auto-refresh computes server-relative delays and schedules visibility-aware one-shot refreshes", async () => {
+  const { MIN_WAIT_MS, SKEW_BUFFER_MS, nextRefreshDelayMs, scheduleLiveDataRefresh } = await import("../../../../site-starter/lib/live-data-refresh");
+  const now = Date.parse("2026-12-30T12:00:00.000Z");
+
+  // No live data, preview, stopped, or invalid timestamps schedule nothing.
+  assert.equal(nextRefreshDelayMs(null, now), null);
+  assert.equal(nextRefreshDelayMs(undefined, now), null);
+  assert.equal(nextRefreshDelayMs([null, undefined, "", "not-a-date"], now), null);
+
+  // Uses earliest timestamp across multiple sources plus clock-skew buffer.
+  assert.equal(
+    nextRefreshDelayMs(["2026-12-30T12:15:00.000Z", "2026-12-30T12:05:00.000Z", null], now),
+    5 * 60_000 + SKEW_BUFFER_MS,
+  );
+  // Clamps past or imminent timestamps to MIN_WAIT_MS.
+  assert.equal(nextRefreshDelayMs("2026-12-30T11:59:00.000Z", now), MIN_WAIT_MS);
+
+  // Fake clock + visibility target for deterministic controller tests.
+  const makeHarness = (initialVisibility: DocumentVisibilityState = "visible") => {
+    let clock = 1_000;
+    let nextId = 1;
+    let visibilityState = initialVisibility;
+    const listeners = new Set<() => void>();
+    const pending = new Map<number, { at: number; fn: () => void }>();
+    const target = {
+      get visibilityState() { return visibilityState; },
+      addEventListener(_: "visibilitychange", fn: () => void) { listeners.add(fn); },
+      removeEventListener(_: "visibilitychange", fn: () => void) { listeners.delete(fn); },
+    };
+    const timers = {
+      now: () => clock,
+      setTimeout: ((fn: () => void, ms: number) => {
+        const id = nextId++;
+        pending.set(id, { at: clock + ms, fn });
+        return id as unknown as ReturnType<typeof setTimeout>;
+      }) as typeof setTimeout,
+      clearTimeout: ((id: ReturnType<typeof setTimeout>) => {
+        pending.delete(id as unknown as number);
+      }) as typeof clearTimeout,
+    };
+    return {
+      target,
+      timers,
+      pending,
+      listeners,
+      advance(ms: number) {
+        clock += ms;
+        for (const [id, entry] of [...pending.entries()]) {
+          if (entry.at <= clock) {
+            pending.delete(id);
+            entry.fn();
+          }
+        }
+      },
+      setVisibility(next: DocumentVisibilityState) {
+        visibilityState = next;
+        for (const fn of [...listeners]) fn();
+      },
+    };
+  };
+
+  // Visible tab fires once after waitMs and never loops on its own (expired session / failed refresh).
+  {
+    const h = makeHarness("visible");
+    let refreshes = 0;
+    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers);
+    h.advance(299_999);
+    assert.equal(refreshes, 0);
+    h.advance(1);
+    assert.equal(refreshes, 1);
+    assert.equal(h.pending.size, 0);
+    h.advance(600_000);
+    assert.equal(refreshes, 1);
+    stop();
+    assert.equal(h.listeners.size, 0);
+  }
+
+  // Hidden tab makes zero requests while hidden, then refreshes once when visible again.
+  {
+    const h = makeHarness("hidden");
+    let refreshes = 0;
+    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers);
+    h.advance(300_000);
+    assert.equal(refreshes, 0);
+    h.setVisibility("visible");
+    assert.equal(refreshes, 1);
+    // Repeated visibility toggles do not re-trigger the same one-shot refresh.
+    h.setVisibility("hidden");
+    h.setVisibility("visible");
+    assert.equal(refreshes, 1);
+    stop();
+  }
+
+  // Unmount cleanup cancels pending timers and removes listeners (e.g., redirect to /sign-in).
+  {
+    const h = makeHarness("visible");
+    let refreshes = 0;
+    const stop = scheduleLiveDataRefresh(300_000, () => { refreshes += 1; }, h.target, h.timers);
+    stop();
+    assert.equal(h.pending.size, 0);
+    assert.equal(h.listeners.size, 0);
+    h.advance(500_000);
+    assert.equal(refreshes, 0);
+  }
 });

@@ -15,11 +15,11 @@ In der [Waka-App](waka-app.md) können Sie einem Chat einen anderen Namen geben,
 
 ## Verwendung
 
-1. **Auswahl öffnen.** Zeigen Sie am Computer links in der Liste auf einen Chat und klicken Sie auf die drei Punkte, oder klicken Sie ihn mit der rechten Maustaste an. Halten Sie ihn auf dem Smartphone gedrückt, oder öffnen Sie ihn und tippen Sie oben auf seinen Namen.
+1. **Auswahl öffnen.** Zeigen Sie am Computer links in der Liste auf einen Chat und klicken Sie auf die drei Punkte, oder klicken Sie ihn mit der rechten Maustaste an. Halten Sie ihn auf dem Smartphone gedrückt. Auf beiden können Sie ihn auch öffnen und oben auf seinen Namen klicken oder tippen.
 2. **Umbenennen.** Schreiben Sie einen Namen mit bis zu 80 Zeichen und wählen Sie **Speichern**.
 3. **Anheften.** Ein angehefteter Chat steht unter **Angeheftet** über den anderen. **Lösen** bringt ihn zurück.
 4. **Archivieren.** Der Chat verschwindet sofort aus der Liste. **Rückgängig** holt ihn zurück, solange der Hinweis zu sehen ist. Danach finden Sie ihn am Ende der Liste unter **Archiviert**. Dort holt ihn **Aus dem Archiv holen** zurück.
-5. **Suchen.** Drücken Sie am Computer Command+K, unter Windows Strg+K. Auf dem Smartphone nutzen Sie **Chats durchsuchen** oben auf der Startseite. Archivierte Chats werden auch gefunden.
+5. **Suchen.** Klicken Sie am Computer auf die Lupe über der Liste oder drücken Sie Command+K, unter Windows Strg+K. Auf dem Smartphone nutzen Sie **Chats durchsuchen** oben auf der Startseite. Archivierte Chats werden auch gefunden.
 
 ## Grenzen
 

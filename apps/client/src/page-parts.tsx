@@ -40,15 +40,15 @@ export function IconAct(props: { icon: PartIconName; label: string; about: strin
   );
 }
 
-/** What else a row offers. */
-export type Choice = { id: string; label: string; icon?: "copy"; danger?: boolean; onPress: () => void };
+/** What else a row offers. A line stands over one that is `apart` from those before it. */
+export type Choice = { id: string; label: string; icon?: "copy"; danger?: boolean; apart?: boolean; onPress: () => void };
 
 /** The items of a menu, the same behind a row's "More" and under a right click. */
 export const Choices = (props: { of: Choice[] }) => (
   <Each of={props.of} key={(choice) => choice.id}>
     {(choice) => (
       <>
-        <If when={choice().danger}><DropdownMenuSeparator /></If>
+        <If when={(choice().danger || choice().apart) && choice().id !== props.of[0]?.id}><DropdownMenuSeparator /></If>
         <DropdownMenuItem icon={choice().icon} variant={choice().danger ? "destructive" : "default"} onSelect={() => choice().onPress()}>{choice().label}</DropdownMenuItem>
       </>
     )}

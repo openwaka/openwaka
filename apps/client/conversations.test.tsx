@@ -71,7 +71,7 @@ async function pick(app: App, title: string, item: string) {
   await app.waitFor(`role:menuitem[${item}]`);
   await app.press(`role:menuitem[${item}]`);
 }
-const offers = (app: App) => ["Rename", "Pin", "Unpin", "Archive", "Unarchive", "Delete job", "Delete conversation"].filter((name) => app.count(`role:menuitem[${name}]`));
+const offers = (app: App) => ["Rename", "Pin", "Unpin", "Archive", "Unarchive", "Delete", "Delete conversation"].filter((name) => app.count(`role:menuitem[${name}]`));
 
 test("renames a conversation at once, and takes the old name back when the server refuses", async () => {
   const server = keeper([talk("plan", "Weekly plan"), talk("stock", "Stock check")]);
@@ -162,7 +162,7 @@ test("archives a conversation at once with a way back, and keeps the archive at 
   await app.waitFor("text:This is old.");
   await app.rightClick("id:job-old");
   await app.waitFor("role:menuitem[Unarchive]");
-  expect(offers(app)).toEqual(["Rename", "Unarchive", "Delete job"]);
+  expect(offers(app)).toEqual(["Rename", "Unarchive", "Delete"]);
   await app.press("role:menuitem[Unarchive]");
   await app.waitUntil(() => app.layout("id:job-old")!.y < app.layout("id:archived")!.y);
   await app.waitUntil(() => server.jobs.find(({ id }) => id === "old")?.archivedAt === null);
@@ -184,9 +184,9 @@ test("offers for each conversation only what can be done with it", async () => {
     if (found.length) { await app.keyboard.press("escape"); await app.waitFor("role:menuitem", { state: "gone" }); }
     return found;
   };
-  expect(await menu("plan")).toEqual(["Rename", "Pin", "Archive", "Delete job"]);
-  expect(await menu("asks")).toEqual(["Rename", "Pin", "Delete job"]);
-  expect(await menu("digest")).toEqual(["Delete job"]);
+  expect(await menu("plan")).toEqual(["Rename", "Pin", "Archive", "Delete"]);
+  expect(await menu("asks")).toEqual(["Rename", "Pin", "Delete"]);
+  expect(await menu("digest")).toEqual(["Delete"]);
   expect(await menu("ads")).toEqual(["Rename", "Pin", "Archive", "Delete conversation"]);
   expect(await menu("shared")).toEqual([]);
   expect(app.count("role:button[More for “Team numbers”]")).toBe(0);
@@ -205,8 +205,8 @@ test("stays as it was with a server that cannot do any of this", async () => {
   const app = await start({ ...server.network, [`GET ${ORG}/jobs?q=*`]: list, [`GET ${ORG}/jobs?archived=1`]: () => { server.reads.push("archived"); return list; } } as Network);
   await app.waitFor("id:job-plan");
   await app.rightClick("id:job-plan");
-  await app.waitFor("role:menuitem[Delete job]");
-  expect(offers(app)).toEqual(["Delete job"]);
+  await app.waitFor("role:menuitem[Delete]");
+  expect(offers(app)).toEqual(["Delete"]);
   await app.keyboard.press("escape");
   await app.waitFor("role:menuitem", { state: "gone" });
   await app.keyboard.press("mod+k");
@@ -286,7 +286,7 @@ test("does the same on a phone: under a held finger, in the conversation's optio
   await app.longPress("id:job-stock");
   await app.waitFor("role:button[Pin]");
   expect([app.count("text:Stock check"), app.count("text:Only you"), app.count("role:menuitem"), app.count("id:job")]).toEqual([2, 1, 0, 0]);
-  expect(["Rename", "Archive", "Delete job"].map((name) => app.count(`role:button[${name}]`))).toEqual([1, 1, 1]);
+  expect(["Rename", "Archive", "Delete"].map((name) => app.count(`role:button[${name}]`))).toEqual([1, 1, 1]);
   await app.press("role:button[Close]");
   await app.waitFor("role:button[Pin]", { state: "gone" });
   await app.longPress("id:job-ads");
@@ -302,7 +302,7 @@ test("does the same on a phone: under a held finger, in the conversation's optio
     await app.press(`role:button[${title}, Only you, Options]`);
     await app.waitFor(`text:${item}`);
     await app.press(`text:${item}`);
-    await app.waitFor("text:Delete job", { state: "gone" });
+    await app.waitFor("text:Delete", { state: "gone" });
   };
   await app.press("id:job-plan");
   await app.waitFor("text:This is plan.");

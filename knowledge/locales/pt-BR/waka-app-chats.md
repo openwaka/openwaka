@@ -15,11 +15,11 @@ No [app da Waka](waka-app.md) você pode dar outro nome a uma conversa, mantê-l
 
 ## Como usar
 
-1. **Abra as opções.** No computador, aponte para uma conversa na lista à esquerda e clique nos três pontos, ou clique nela com o botão direito. No celular, segure a conversa, ou abra e toque no nome dela no topo.
+1. **Abra as opções.** No computador, aponte para uma conversa na lista à esquerda e clique nos três pontos, ou clique nela com o botão direito. No celular, segure a conversa. Nos dois, você também pode abrir a conversa e clicar ou tocar no nome dela no topo.
 2. **Renomear.** Escreva um nome de até 80 caracteres e escolha **Salvar**.
 3. **Fixar.** Uma conversa fixada vai para **Fixadas**, acima das outras. **Desafixar** a devolve ao lugar.
 4. **Arquivar.** A conversa sai da lista na hora. **Desfazer** a traz de volta enquanto o aviso aparece. Depois ela fica em **Arquivadas**, no fim da lista, onde **Desarquivar** a traz de volta.
-5. **Buscar.** No computador, pressione Command+K, ou Ctrl+K no Windows. No celular, use **Buscar conversas** no topo da página inicial. As arquivadas também aparecem.
+5. **Buscar.** No computador, clique na lupa acima da lista ou pressione Command+K, ou Ctrl+K no Windows. No celular, use **Buscar conversas** no topo da página inicial. As arquivadas também aparecem.
 
 ## Limites
 

@@ -41,7 +41,7 @@ import { SkillsPage } from "./src/skills";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
-import { Cta, Mark, NoInternet, buttonsOverPage, topSpace, updateReady, wide, type Back } from "./src/ui";
+import { Cta, Mark, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
 
 type Route =
@@ -244,7 +244,7 @@ function Shell() {
           onAccount={() => sheet.set("account")}
         />
       );
-      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} setup={setup} onBack={pop()} onTools={() => wide() ? go({ name: "tools" }) : nav.push({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} />;
+      case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} setup={setup} onBack={pop()} onTools={() => wide() ? go({ name: "tools" }) : nav.push({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} onNew={newChat} />;
       case "activity": return (
         <ActivityPage
           back={back()} activity={activity} jobs={jobs} tasks={tasks} connectors={connectors}
@@ -256,7 +256,7 @@ function Shell() {
       case "skills": return <SkillsPage back={back()} onAsk={ask} />;
       case "account": return <AccountPage back={back()} />;
       case "setup": return <SetupPage back={back()} setup={setup} onApps={() => go({ name: "apps" })} onTools={() => go({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onDone={home} />;
-      case "job": return <JobPage job={route.job} jobs={jobs} acts={acts} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} onGone={home} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} acts={acts} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onSkills={() => go({ name: "skills" })} onNew={newChat} onGone={home} />;
       case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
       case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} jobs={jobs} onJob={(job) => open({ name: "job", job })} banner={choosing() ? <FirstUpdateRow tools={connectors.mine().filter(({ accounts }) => accounts.active).length} onPress={() => nav.setRoutes([HOME, { name: "updates", first: true }])} /> : undefined} />;
@@ -318,12 +318,12 @@ function Shell() {
                 <Sidebar
                   room={room} jobs={jobs} setup={setup} counts={counts()} at={sideOf(beside())} settings={inSettings(beside())}
                   onOpen={(name) => name === "chat" && beside() === ASK ? room.follow() : go(name === "chat" ? ASK : { name })}
-                  onSettings={settings} onBack={home} onJob={(job) => go({ name: "job", job })} onNew={newChat} acts={acts} onSetup={() => go({ name: "setup" })}
+                  onSettings={settings} onBack={home} onJob={(job) => go({ name: "job", job })} onNew={newChat} onSearch={search} acts={acts} onSetup={() => go({ name: "setup" })}
                 />
               </View>
               <View class="flex-1">
-                {/* The buttons of Windows stand at the right, over the page. It begins under them, so that nothing scrolls behind them. */}
-                <If when={buttonsOverPage()}><View testID="under-buttons" desktop={{ windowDrag: true }} style={{ height: titleBar().height }} /></If>
+                {/* The buttons of Windows stand at the right, over the page. It begins under them, so that nothing scrolls behind them. A conversation's bar has them at its end. */}
+                <If when={buttonsOverPage() && !barred()}><View testID="under-buttons" desktop={{ windowDrag: true }} style={{ height: titleBar().height }} /></If>
                 <Each of={[beside()]}>{(route) => page(route())}</Each>
               </View>
             </View>
@@ -392,13 +392,13 @@ function App() {
       {/* Over the place to write, which a note with an Undo would cover for some seconds. */}
       <Toaster offset={wide() ? { bottom: 104 } : {}} />
       {/* The window has no title bar. What is above the first line of every page moves it. */}
-      <If when={titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
+      <If when={titleBar().height && !updateReady() && !barred()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
     </View>
   );
 }
 
 mount(() => (
-  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: 40, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 13 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
+  <Window id="main" title="Waka" defaultSize={{ width: 1280, height: 800 }} minSize={{ width: 390, height: 600 }} restoreBounds titleBar={{ style: "hidden", height: TOP, ...(platform.os === "macos" && { controlsOffset: { x: 18, y: 17 } }) }} closeOnPress={!stays()} onClosePress={() => { if (stays()) hideWindow(); }}>
     {App}
   </Window>
 ));

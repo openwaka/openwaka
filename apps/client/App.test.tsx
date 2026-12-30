@@ -107,6 +107,8 @@ const hello = () => waka([assistant("hello", "Hi, I'm Waka.")]);
 
 /** A wide window, as a computer's, has the sidebar in place of a phone's home page. */
 const wide = (app: App) => app.count("id:sidebar") > 0;
+/** Opens the options of the open job again after a choice: a computer has them in a menu, which closes with each. */
+const optionsAgain = async (app: App) => { if (wide(app)) await app.press("id:bar"); };
 
 /** Waits until the list says this about a conversation. A row of the sidebar says it to a screen reader, and shows a dot at most. */
 const rowSays = (app: App, id: string, text: string, options?: { timeout: number }) =>
@@ -780,9 +782,12 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
   await app.waitFor("id:schedule >> text:Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
   await app.press("id:bar");
   await app.press("text:Pause");
+  await app.waitUntil(() => asked.length === 2);
+  await optionsAgain(app);
   await app.press("text:Turn on again");
   await app.waitFor("text:Couldn't save the change");
   // What the page shows is what the server has.
+  await optionsAgain(app);
   await app.waitFor("text:Turn on again");
   expect(asked).toEqual([{ schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5, 6] } }, { status: "paused" }, { status: "active" }]);
 });
@@ -803,12 +808,15 @@ test("a member pauses a teammate's job after a question, because only others can
   await app.press("id:job-stock");
   await app.press("id:bar");
   await app.waitFor("text:Everyone in Green Foods");
-  expect(app.count("text:Delete job")).toBe(0);
+  expect(app.count("text:Delete")).toBe(0);
   await pressAndAnswer(app, "text:Pause", "Cancel");
   await app.wait(4000);
   expect(asked).toEqual([]);
+  await optionsAgain(app);
   await pressAndAnswer(app, "text:Pause", "Pause");
   await app.waitFor("text:Pause", { state: "gone", timeout: 10_000 });
+  // Nothing is left that they could choose, so a computer has no menu any more.
+  if (wide(app)) await app.waitFor("id:bar", { state: "gone" });
   expect(asked).toEqual([{ status: "paused" }]);
   expect(app.count("text:Turn on again")).toBe(0);
 }, 60_000);
@@ -824,7 +832,7 @@ test("deletes a job with its task after asking, and offers one that needs no too
   });
   await app.press("id:job-stock");
   await app.press("id:bar");
-  await pressAndAnswer(app, "text:Delete job", "Delete job");
+  await pressAndAnswer(app, "text:Delete", "Delete");
   await app.waitFor("id:job", { state: "gone", timeout: 10_000 });
   await app.waitFor("id:job-stock", { state: "gone" });
   // What is left is the member's own chat, or on a phone the home page.
@@ -852,7 +860,7 @@ test("deletes what an admin said about a teammate's job before the job itself", 
       return { body: {} };
     },
   });
-  for (const [said, option, about] of [[1, "Delete conversation", "The job itself stays."], [0, "Delete job", "It stops running"]] as const) {
+  for (const [said, option, about] of [[1, "Delete conversation", "The job itself stays."], [0, "Delete", "It stops running"]] as const) {
     await app.press("id:job-stock");
     await app.waitFor("id:schedule");
     expect(app.count("text:12 blankets are left.")).toBe(said);

@@ -1033,10 +1033,10 @@ job.resume:
   de: "Wieder einschalten"
 
 job.delete:
-  en: "Delete job"
+  en: "Delete"
   zh: "删除"
-  pt-BR: "Excluir tarefa"
-  de: "Auftrag löschen"
+  pt-BR: "Excluir"
+  de: "Löschen"
 
 job.delete_title:
   en: "Delete “%{title}”?"

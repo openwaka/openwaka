@@ -934,7 +934,7 @@ test("starts a job with Enter from the panel of a narrow window on a computer", 
 });
 
 test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
-  const buttons = { height: 44, left: 0, right: 138 };
+  const buttons = { height: 48, left: 0, right: 138 };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform: "windows", width: 1000, storage: { token: TOKEN },
     network: {
@@ -945,15 +945,19 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
   });
   const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
   await app.waitFor("text:Hi, I'm Waka.");
-  expect(app.layout("id:under-buttons")!.height).toBe(buttons.height);
+  const { x, width } = app.layout("id:bar-new")!;
+  expect(x + width).toBeLessThanOrEqual(1000 - buttons.right);
+  expect(app.count("id:under-buttons")).toBe(0);
   await app.press("id:nav-docs");
+  await app.waitFor("id:under-buttons");
+  expect(app.layout("id:under-buttons")!.height).toBe(buttons.height);
   await app.press("text:Q3 plan");
   await app.waitFor("role:button[Ask about this doc]");
   expect(top("Ask about this doc")).toBeGreaterThanOrEqual(buttons.height);
 });
 
 test("has no title bar in a wide window: the sidebar begins under the buttons of macOS, and the page at the top", async () => {
-  const buttons = { height: 40, left: 80, right: 0 };
+  const buttons = { height: 48, left: 80, right: 0 };
   const app = await open("./App.tsx", {
     ...COMPUTER, storage: { token: TOKEN },
     network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(), [`GET ${SERVER}/api/orgs/org/docs*`]: { body: { items: [] } } },

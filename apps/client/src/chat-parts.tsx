@@ -169,16 +169,32 @@ export const Working = (props: { text: string }) => (
 async function copy(text: string) {
   Haptics.impact("light");
   const failed = await Clipboard.writeText(text).catch(() => "failed") === "failed";
-  void toast(t(failed ? "chat.copy_failed" : "common.copied"), { id: "copied", kind: failed ? "error" : "success", duration: failed ? 4000 : 1600 });
+  if (failed) void toast(t("chat.copy_failed"), { id: "copy", kind: "error" });
+  else Haptics.notification("success");
+  return !failed;
 }
 
-export const CopyButton = (props: { text: () => string }) => (
-  <Button
-    testID="copy" variant="ghost" size="xs" iconOnly icon="copy" iconClass="text-muted-foreground"
-    accessibilityLabel={t("chat.copy")} tooltip={platform.desktop ? <Tooltip>{t("chat.copy")}</Tooltip> : undefined}
-    onPress={() => void copy(props.text())}
-  />
-);
+const COPIED_MS = 1600;
+
+/** Copies, and says so itself for a moment. Nothing comes over what the person reads. */
+export function CopyButton(props: { text: () => string }) {
+  const done = signal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const press = async () => {
+    if (!await copy(props.text())) return;
+    clearTimeout(timer);
+    done.set(true);
+    timer = setTimeout(() => done.set(false), COPIED_MS);
+  };
+  cleanup(() => clearTimeout(timer));
+  const label = () => t(done() ? "common.copied" : "chat.copy");
+  return (
+    <Button
+      testID="copy" variant="ghost" size="xs" iconOnly icon={done() ? "check" : "copy"} iconClass={done() ? "text-foreground" : "text-muted-foreground"}
+      accessibilityLabel={label()} tooltip={platform.desktop ? <Tooltip>{label()}</Tooltip> : undefined} onPress={() => void press()}
+    />
+  );
+}
 
 /** What a held finger or the right mouse button does with a message. It says when the message was written. A phone has this only for the member's own. */
 export const MessageMenu = (props: { text: () => string; at: string | undefined; children: JSX.Element }) => (

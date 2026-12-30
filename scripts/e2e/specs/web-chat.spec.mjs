@@ -126,7 +126,7 @@ test("web chat approves a scheduled task and shows its background result on the 
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 60_000 });
     await input.fill("Schedule the morning stock check");
     await input.press("Enter");
-    await replies.filter({ hasText: `Schedule ${title}?` }).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
+    await replies.filter({ hasText: `Schedule “${title}”?` }).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, title]), []);
     await page.getByRole("button", { name: "Send" }).waitFor();
     await input.fill("1");

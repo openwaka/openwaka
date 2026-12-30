@@ -61,9 +61,9 @@ async function manifest(files: FileMap, useStandard: boolean) {
 }
 
 // Preview describes endpoints. It never returns server configuration, sends headers or contacts the server.
-async function services(files: FileMap, manifestSpec: string | undefined, raw: Record<string, unknown>, skipped: Issue[]) {
+async function services(files: FileMap, manifestSpec: string | undefined, raw: Record<string, unknown>, skipped: Issue[],
+  declarations = new Map<string, unknown>()) {
   const connections = new Map<string, Connection>();
-  const declarations = new Map<string, unknown>();
   // Dual packages can ship only the alternate server file. A standalone dotfile may be for local development.
   const spec = manifestSpec && !files.has("mcp.json") && files.has(alternate) ? undefined : manifestSpec;
   const config = files.get(spec ? "mcp.json" : ".mcp.json");
@@ -111,6 +111,20 @@ async function services(files: FileMap, manifestSpec: string | undefined, raw: R
     catch { skipped.push({ name: "mcpServers", reason: "unsupported_config" }); }
   }
   return [...connections.values()];
+}
+
+/** Compare declarations in memory. Only the names of changed services may leave this function. */
+export async function changedPluginServices(previous: UploadFile[], next: UploadFile[]) {
+  async function declarations(input: UploadFile[]) {
+    const { standards } = await groupPlugins(input);
+    const files = new Map(input.map(file => [file.path, file]));
+    const { spec, raw } = await manifest(files, standards.has(""));
+    const result = new Map<string, unknown>();
+    await services(files, spec, raw, [], result);
+    return result;
+  }
+  const [a, b] = await Promise.all([declarations(previous), declarations(next)]);
+  return new Set([...b.keys()].filter(name => a.has(name) && !isDeepStrictEqual(a.get(name), b.get(name))));
 }
 
 async function icon(file?: UploadFile) {

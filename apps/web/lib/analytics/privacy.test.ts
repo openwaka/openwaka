@@ -241,6 +241,13 @@ test("update comparison keeps only source type and outcome", () => {
   assert.deepEqual(productProperties("waka_plugin_update_checked", { source_kind: "private-path", outcome: "raw reply" }), {});
 });
 
+test("a plugin update event never includes the review, package or its changes", () => {
+  assert.deepEqual(productProperties("waka_plugin_changed", {
+    action: "update", commit: "private", domain: "example.org", review: "not-for-analytics",
+    plugin: "inventory", skills: "count", lines: "+ Check all orders.",
+  }), { action: "update" });
+});
+
 test("plugin link intent keeps the destination kind, never the destination or package", () => {
   const fields = { url: "https://example.org/terms", plugin: "example", filename: "setup.md" };
   for (const destination of ["privacy", "terms", "repository"]) {

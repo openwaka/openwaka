@@ -83,6 +83,12 @@ export const WAKA_RULES = [
     { window: 600, limit: 30 },
   ),
   rateLimitRule(
+    "waka-voice-input",
+    "Per IP: voice recordings to transcribe (each request pays a speech model)",
+    [path_("eq", "/api/me/voice")],
+    { window: 600, limit: 60 },
+  ),
+  rateLimitRule(
     "waka-auth-subscription-upgrade",
     "Per IP: subscription checkout and plan changes (checkout also answers whether a code works)",
     [path_("eq", UPGRADE_SUBSCRIPTION)],
@@ -90,7 +96,7 @@ export const WAKA_RULES = [
   ),
   rateLimitRule(
     "waka-auth-third-party-sign-in",
-    "Per IP: third-party sign-in (Google, AIsa)",
+    "Per IP: third-party sign-in (Google, Slack, Microsoft Teams, Apple, AIsa)",
     [path_("pre", `${AUTH}/sign-in/`), path_("eq", VERIFY_CODE, true)],
     { window: 10, limit: 3 },
   ),
@@ -106,6 +112,18 @@ export const WAKA_RULES = [
     [{ type: "rate_limit_api_id", op: "eq", value: SIGN_IN_CODE_EMAIL_RULE_ID }],
     // checkRateLimit puts rateLimitKey in this header. Bucketing by IP would group all email addresses under the function's IP.
     { window: 3600, limit: 5, keys: ["header:x-vercel-rate-limit-key"] },
+  ),
+  rateLimitRule(
+    "waka-early-access-email",
+    "Per email (HMAC key): early access applications",
+    [{ type: "rate_limit_api_id", op: "eq", value: "early-access-email" }],
+    { window: 3600, limit: 5, keys: ["header:x-vercel-rate-limit-key"] },
+  ),
+  rateLimitRule(
+    "waka-early-access-ip",
+    "Per IP: early access applications",
+    [path_("eq", "/api/early-access/apply")],
+    { window: 600, limit: 5 },
   ),
 ];
 

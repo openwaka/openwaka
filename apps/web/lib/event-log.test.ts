@@ -112,11 +112,17 @@ test("failure events drop unexpected dimensions, provider strings and error text
     { event: "model.failed", platform: "teams", trigger: "scheduled", reason: "timeout" });
   const secret = "sk_test_private person@example.test";
   const fields = { org_id: secret, reason: secret, detail: secret, provider: secret, platform: secret, trigger: secret, route_path: secret };
-  for (const event of ["upstream.failed", "billing.failed", "model.failed", "sandbox.failed", "storage.failed", "email.send_failed"] as const) {
+  for (const event of ["upstream.failed", "billing.failed", "model.failed", "sandbox.failed", "storage.failed", "email.send_failed", "trace.export_failed"] as const) {
     assert.deepEqual(eventAttributes(event, fields), { event });
   }
   assert.deepEqual(eventAttributes("email.send_failed", { reason: "http_503", org_id: "org1", provider: "aisa" }),
     { event: "email.send_failed", reason: "http_503" });
+  assert.deepEqual(eventAttributes("trace.export_failed", { reason: "http_400", org_id: "org1", detail: "echo body" }),
+    { event: "trace.export_failed", reason: "http_400" });
+  assert.deepEqual(eventAttributes("trace.export_failed", { reason: "timeout" }),
+    { event: "trace.export_failed", reason: "timeout" });
+  assert.deepEqual(eventAttributes("trace.export_failed", { reason: "network" }),
+    { event: "trace.export_failed", reason: "network" });
 });
 
 test("Resend HTTP, network and timeout errors emit only a reason and keep failing the send", async () => {

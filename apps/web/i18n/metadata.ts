@@ -14,6 +14,7 @@ export type PublicPath =
   | "/slack"
   | "/teams"
   | `/solutions/${string}`
+  | `/for/${string}`
   | "/templates"
   | `/templates/${string}`
   | "/playbooks"
@@ -22,6 +23,7 @@ export type PublicPath =
   | "/terms"
   | "/support"
   | "/security"
+  | "/delete-account"
   | "/docs"
   | `/docs/${string}`;
 

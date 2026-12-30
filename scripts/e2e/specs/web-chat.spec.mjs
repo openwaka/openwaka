@@ -1311,6 +1311,8 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
     [randomUUID(), team.id, admin.userId, account.connectedAccountId, connector.env.OOMOL_PROJECT_ID, account.providerConfigId, memberId]);
   const mail = { to: "ana@customer.example.test", subject: "Friday delivery", body: "Hi Ana,\n\nYour order leaves on Friday." };
   const request = "Email Ana that her order leaves on Friday", answer = "Ana knows that her order leaves on Friday.";
+  const list = "List three order numbers", numbers = "Orders 132, 195, 271.";
+  let remembered = false;
   const unwanted = "Write a long report about Friday", unfinished = "The report starts here.";
   const writing = Promise.withResolvers(), release = Promise.withResolvers();
   const prompts = [];
@@ -1334,6 +1336,7 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
       writing.resolve();
       await release.promise;
     } else if (said.includes(request)) {
+      remembered = prompt.some((message) => message.role === "assistant" && messageText(message).includes(numbers));
       // The model sends the email unless the conversation shows that it did.
       const sent = prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === "mail"));
       if (!sent) {
@@ -1341,6 +1344,10 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
           input: JSON.stringify({ actionId: "gmail.send_email", scope: "personal", account: "Work", language: "en", input: mail }) }) + sse(finish(true)));
       }
       write(answer);
+    } else if (said.includes(list)) {
+      write(numbers);
+      await setCredits(t, team, "empty");
+      return void res.end(sse({ type: "text-end", id: "r" }) + sse(finish(false, "0.000091")));
     } else write(INTRO);
     res.end(sse({ type: "text-end", id: "r" }) + sse(finish(false)));
   }).listen(0, "127.0.0.1");
@@ -1369,10 +1376,22 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
     const send = async (text) => { await input.fill(text); await input.press("Enter"); };
     await reply(INTRO).waitFor({ timeout: 90_000 });
 
+    // A complete reply that spends the last credits stays in the next prompt without a replay.
+    await send(list);
+    await reply(numbers).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Send", exact: true }).waitFor();
+    t.assert.equal(await stoppedRequests(t, team), 0);
+    t.assert.equal((await t.query('SELECT 1 FROM message WHERE "organizationId" = $1 AND "costMicrosUsd" = 91', [team.id])).length, 1);
+    await setCredits(t, team, "full");
+    const answered = prompts.length;
+    await runSchedules(t, web.url);
+    t.assert.equal(prompts.length, answered);
+
     // The last credits go while the email waits for approval. It is sent, and the request stops before it can say so.
     await send(request);
     const approve = replies.getByRole("button", { name: "Approve", exact: true });
     await approve.waitFor({ timeout: 60_000 });
+    t.assert.ok(remembered, "the next model call sees the complete reply");
     await setCredits(t, team, "empty");
     await approve.click();
     const notice = reply("Your team ran out of credits, so I stopped before finishing.");

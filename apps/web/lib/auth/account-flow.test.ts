@@ -1,7 +1,8 @@
 import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, starterSubjectHashes, tables } from "@waka/db";
+import type { MemberContext } from "@waka/protocol/api";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, describe, it, mock } from "node:test";
@@ -11,6 +12,7 @@ import { DELETE as deleteTeam } from "@/app/api/orgs/[orgId]/route";
 import { previewStarterRewards } from "../api/starter-rewards";
 import { canCreateTeam } from "./team-limit";
 import { GET as meContext } from "@/app/api/me/context/route";
+import { POST as pushDevice } from "@/app/api/me/push-device/route";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { paymentAttribution } from "../analytics/attribution";
@@ -28,6 +30,7 @@ process.env.BETTER_AUTH_SECRET ||= "local-test-secret-at-least-32-chars";
 process.env.BETTER_AUTH_URL ||= "http://localhost:3000";
 // Tests create many teams. "one team per deployment" below checks the default (lib/auth/team-limit.ts).
 process.env.WAKA_MULTI_TEAM = "1";
+process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
 resetAuthForTests();
 const BASE = process.env.BETTER_AUTH_URL;
 
@@ -162,6 +165,185 @@ describe("email code sign-in", () => {
     assert.equal(updated.emailVerified, true);
   });
 
+  it("tells the Waka app which ways to sign in the login page offers and what the person agrees to, without a session", async (t) => {
+    const legal = { terms: "https://example.com/terms", privacy: null };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env, SLACK_CLIENT_ID: "", GOOGLE_CLIENT_ID: "", AISA_OAUTH_CLIENT_ID: "", TEAMS_SIGN_IN: "", APPLE_CLIENT_ID: "", WAKA_TERMS_URL: legal.terms, WAKA_PRIVACY_URL: "",
+    };
+    t.mock.property(process, "env", env);
+    const methods = async () => {
+      const response = await (await getAuth()).handler(new Request(`${BASE}/api/auth/native-app/methods`));
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    };
+    assert.deepEqual(await methods(), { methods: ["email"], legal });
+    Object.assign(env, { SLACK_CLIENT_ID: "client", SLACK_CLIENT_SECRET: "" });
+    assert.deepEqual(await methods(), { methods: ["email"], legal }, "half a configuration shows no button on the login page either");
+    Object.assign(env, { SLACK_CLIENT_SECRET: "secret" });
+    assert.deepEqual(await methods(), { methods: ["slack", "email"], legal });
+    // The login page starts what the address names. What this list leaves out has nowhere to send the browser.
+    resetAuthForTests();
+    t.after(resetAuthForTests);
+    for (const [provider, status] of [["slack", 200], ["google", 404], ["apple", 404], ["microsoft", 404], ["aisa", 404]] as const) {
+      const started = await post("/sign-in/social", { provider, callbackURL: "/login", errorCallbackURL: "/login" });
+      assert.equal(started.status, status, `${provider}: ${await started.clone().text()}`);
+      assert.equal("url" in await started.json(), status === 200, provider);
+    }
+    Object.assign(env, { AISA_OAUTH_CLIENT_ID: "client", AISA_OAUTH_CLIENT_SECRET: "secret" });
+    assert.deepEqual(await methods(), { methods: ["slack", "aisa", "email"], legal });
+    Object.assign(env, {
+      GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret",
+      TEAMS_SIGN_IN: "1", TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: "secret", TEAMS_TENANT_ID: "", TEAMS_ALLOWED_TENANTS: "",
+      BETTER_AUTH_URL: "https://app.example.test",
+    });
+    assert.deepEqual(await methods(), { methods: ["slack", "google", "microsoft", "aisa", "email"], legal });
+  });
+
+  /** A browser that is signed in, and an app that asks it for a session. */
+  async function nativeSignIn(name: string) {
+    const email = newEmail(name);
+    const signedIn = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) });
+    assert.equal(signedIn.headers.get("set-auth-token"), null, "page scripts must not see the browser's token");
+    const cookie = cookieHeader(signedIn);
+    const verifier = randomBytes(32).toString("base64url");
+    const issue = async () => {
+      const response = await post("/native-app/code", { challenge: createHash("sha256").update(verifier).digest("base64url") }, { cookie });
+      assert.equal(response.status, 200, await response.clone().text());
+      return await response.json() as { code: string; digits: string };
+    };
+    return { email, cookie, issue, redeem: (code: string, using = verifier) => post("/native-app/session", { code, verifier: using }) };
+  }
+
+  it("gives the Waka app a session of its own, only for the code and verifier it asked with", async () => {
+    const { email, cookie, issue, redeem } = await nativeSignIn("native-app");
+    const team = await createInvitingTeam();
+    const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+    await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId: team.id, role: "member" });
+    const signedInAt = new Date(Date.now() - 60 * 60 * 1000);
+    await db.update(tables.session).set({ createdAt: signedInAt }).where(eq(tables.session.userId, user.id));
+    const context = (token: string) => meContext(new Request(`${BASE}/api/me/context`, { headers: { authorization: `Bearer ${token}` } }));
+
+    const anonymous = await post("/native-app/code", { challenge: randomBytes(32).toString("base64url") });
+    assert.equal(anonymous.status, 401);
+
+    const { code, digits } = await issue();
+    const other = randomBytes(32).toString("base64url");
+    assert.equal((await redeem(code, other)).status, 400, "another app may see the link");
+    assert.equal((await redeem(digits, other)).status, 400, "and someone may read the page");
+    const redeemed = await redeem(code);
+    assert.equal(redeemed.status, 200, await redeemed.clone().text());
+    const token = redeemed.headers.get("set-auth-token");
+    assert.ok(token);
+    assert.equal((await redeem(code)).status, 400, "a code works once");
+    assert.equal((await redeem(digits)).status, 400, "and takes the digits with it");
+    const me = await context(token);
+    assert.equal(me.status, 200);
+    assert.equal((await me.json() as { orgId: string }).orgId, team.id);
+
+    const sessions = await db.query.session.findMany({ where: { userId: user.id } });
+    assert.equal(sessions.length, 2);
+    // Opening the app must not count as a recent sign-in, which unlocks account changes.
+    assert.ok(sessions.every((session) => session.createdAt.getTime() === signedInAt.getTime()));
+    for (const session of sessions) assert.equal((await context(session.token)).status, 401, "a token as the database stores it is refused");
+
+    const late = await issue();
+    assert.equal((await post("/sign-out", {}, { cookie })).status, 200);
+    assert.equal((await redeem(late.code)).status, 400, "signing out in the browser cancels an unredeemed code");
+    assert.equal((await context(token)).status, 200, "and leaves the app signed in");
+  });
+
+  it("takes the six digits that the page shows, and ends the request after five wrong codes", async () => {
+    const { issue, redeem } = await nativeSignIn("native-digits");
+    const wrong = (digits: string) => String((Number(digits) + 1) % 1_000_000).padStart(6, "0");
+
+    const { digits } = await issue();
+    assert.match(digits, /^\d{6}$/);
+    for (let guess = 1; guess < 5; guess++) assert.equal((await redeem(wrong(digits))).status, 400);
+    const redeemed = await redeem(digits);
+    assert.equal(redeemed.status, 200, await redeemed.clone().text());
+    assert.ok(redeemed.headers.get("set-auth-token"));
+
+    const guessed = await issue();
+    for (let guess = 1; guess <= 5; guess++) assert.equal((await redeem(wrong(guessed.digits))).status, 400);
+    assert.equal((await redeem(guessed.digits)).status, 400);
+    assert.equal((await redeem(guessed.code)).status, 400, "the link goes with it");
+
+    const first = await issue();
+    const second = await issue();
+    assert.equal((await redeem(first.code)).status, 400, "a page that asks again replaces what it showed");
+    assert.equal((await redeem(second.digits)).status, 200);
+  });
+
+  it("opens the Waka app only to someone in a team that has it", async (t) => {
+    t.after(() => { process.env.WAKA_FLAG_NATIVE_CLIENT = "1"; });
+    const { email, cookie } = await nativeSignIn("native-flag");
+    const ask = async (flag: string) => {
+      process.env.WAKA_FLAG_NATIVE_CLIENT = flag;
+      const response = await post("/native-app/code", { challenge: randomBytes(32).toString("base64url") }, { cookie });
+      const { code } = await response.json() as { code: string };
+      return response.status === 200 ? 200 : [response.status, code];
+    };
+    const [first, second] = [await createInvitingTeam(), await createInvitingTeam()];
+    const closed = [403, "NATIVE_APP_NOT_OPEN"];
+    assert.deepEqual(await ask(""), closed);
+    assert.deepEqual(await ask(second.id), closed, "this person has no team");
+    const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+    await db.insert(tables.member).values([first, second].map(({ id }) => ({ id: randomUUID(), userId: user.id, organizationId: id, role: "member" })));
+    assert.deepEqual(await ask(""), closed);
+    assert.equal(await ask(second.id), 200, "one of their teams is enough");
+  });
+
+  it("keeps a phone with the one sign-in that is on it, until that ends", async (t) => {
+    const [first, team] = [await createInvitingTeam(), await createInvitingTeam()];
+    const signIn = async (name: string, teams: string[]) => {
+      const { email, issue, redeem } = await nativeSignIn(name);
+      const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+      // The first team is the one joined first, and two inserts can fall into the same millisecond.
+      const joined = (index: number) => new Date(Date.now() - (teams.length - index) * 1000);
+      for (const [index, organizationId] of teams.entries()) await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId, role: "member", createdAt: joined(index) });
+      return { userId: user.id, app: (await redeem((await issue()).code)).headers.get("set-auth-token")! };
+    };
+    const [ana, ben, nobody] = [await signIn("push-ana", [first.id, team.id]), await signIn("push-ben", [team.id]), await signIn("push-nobody", [])];
+    const register = async (app: string | null, body: unknown) => (await pushDevice(new Request(`${BASE}/api/me/push-device`, {
+      method: "POST", headers: { "content-type": "application/json", ...(app && { authorization: `Bearer ${app}` }) }, body: JSON.stringify(body),
+    }))).status;
+    const [phone, renewed] = [randomBytes(32).toString("hex"), randomBytes(80).toString("hex")];
+    const kept = async () => (await db.select({ token: tables.pushDevice.token, userId: tables.session.userId, team: tables.session.activeOrganizationId })
+      .from(tables.pushDevice).innerJoin(tables.session, eq(tables.session.id, tables.pushDevice.sessionId))
+      .where(inArray(tables.session.userId, [ana.userId, ben.userId, nobody.userId]))).sort((a, b) => a.token.length - b.token.length);
+    const ios = (token: unknown) => ({ platform: "ios", token });
+
+    // iOS asks a person only once, so the app has it ask only where something can come.
+    const comes = async () => ((await (await meContext(new Request(`${BASE}/api/me/context?user`, { headers: { authorization: `Bearer ${ana.app}` } }))).json()) as MemberContext).push;
+    assert.equal(await comes(), undefined);
+    t.mock.property(process, "env", { ...process.env, APNS_KEY_ID: "KEY1234567", APNS_TEAM_ID: "TEAM123456", APNS_PRIVATE_KEY: "key" });
+    assert.equal(await comes(), true);
+    for (const body of [ios("abc"), ios(phone.toUpperCase()), ios(`${phone}/../${phone}`), ios(phone + "\n"), ios(null), { platform: "android", token: phone }, { ...ios(phone), userId: ben.userId }, null]) {
+      assert.equal(await register(ana.app, body), 400, JSON.stringify(body));
+    }
+    assert.deepEqual([await register(null, ios(phone)), await register(ana.app.split(".")[0]!, ios(phone)), await register(nobody.app, ios(phone))], [401, 401, 403]);
+    assert.deepEqual(await kept(), []);
+
+    assert.equal(await register(ana.app, ios(phone)), 204);
+    assert.deepEqual(await kept(), [{ token: phone, userId: ana.userId, team: first.id }], "the app shows her first team, so the phone gets its news");
+    assert.equal((await post("/organization/set-active", { organizationId: team.id }, { authorization: `Bearer ${ana.app}` })).status, 200);
+    assert.deepEqual([await register(ana.app, ios(phone)), await kept()], [204, [{ token: phone, userId: ana.userId, team: team.id }]]);
+    assert.deepEqual([await register(ana.app, ios(renewed)), await kept()], [204, [{ token: renewed, userId: ana.userId, team: team.id }]], "a new token takes the old one's place");
+
+    assert.deepEqual([await register(ben.app, ios(renewed)), await kept()], [204, [{ token: renewed, userId: ben.userId, team: team.id }]], "the phone is his once he signs in on it");
+    assert.equal(await register(ana.app, ios(phone)), 204);
+    assert.deepEqual((await kept()).map(({ userId }) => userId), [ana.userId, ben.userId]);
+    assert.equal((await post("/sign-out", {}, { authorization: `Bearer ${ben.app}` })).status, 200);
+    assert.deepEqual((await kept()).map(({ userId }) => userId), [ana.userId]);
+
+    process.env.WAKA_FLAG_NATIVE_CLIENT = "";
+    try {
+      assert.equal(await register(ana.app, ios(phone)), 404, "the app is not open to this team");
+    } finally {
+      process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
+    }
+  });
+
   it("asks self-registered users to name a team, and gives each a separate Default team on a deep link", async () => {
     const passwordEmail = newEmail("self-password");
     const codeEmail = newEmail("self-otp");
@@ -178,6 +360,10 @@ describe("email code sign-in", () => {
       assert.deepEqual(await finishSignIn(cookie, null), { ok: true, path: "/onboarding/org" });
       const before = await meContext(new Request(`${BASE}/api/me/context`, { headers: { cookie } }));
       assert.deepEqual((await before.json()).organizations, []);
+      // The Waka app asks where the team chats, so signing in to it makes no team either.
+      const toApp = "/native-sign-in?challenge=c&state=s";
+      assert.deepEqual(await finishSignIn(cookie, toApp), { ok: true, path: toApp });
+      assert.deepEqual(await memberships(email), []);
       // A deep link still opens at once, in a Default team.
       assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
       const context = await meContext(new Request(`${BASE}/api/me/context`, { headers: { cookie } }));
@@ -333,6 +519,7 @@ describe("email code sign-in", () => {
     const { socialProviders } = await auth.$context;
     for (const [provider, destination] of [
       ["google", "/login?done=1"], ["slack", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"], ["slack", "/join/private"],
+      ["google", "/welcome/private"], ["slack", "/welcome/private"],
     ]) {
       const email = newEmail(provider);
       const social = socialProviders.find(({ id }) => id === provider);
@@ -364,8 +551,9 @@ describe("email code sign-in", () => {
       const conversions = [await product.next(), await product.next()];
       const signup = conversions.find(e => e.event === "waka_signed_up")!;
       assert.equal(signup.properties.method, provider);
-      // Slack accounts get no welcome email, ad attribution or analytics profile. The other providers keep all of them.
-      const publicSignup = !destination.startsWith("/join");
+      // Private return URLs keep the existing attribution boundary; only Slack omits the profile email.
+      const approvalSignup = destination.startsWith("/welcome/");
+      const publicSignup = !destination.startsWith("/join") && !approvalSignup;
       const fromSlack = provider === "slack";
       assert.equal(signup.properties.gclid, publicSignup && !fromSlack ? `test-${provider}` : undefined);
       assert.deepEqual(signup.properties.$set, fromSlack ? undefined : { email });
@@ -495,7 +683,47 @@ describe("email code sign-in", () => {
     assert.equal((await post("/oauth2/link", { providerId: "aisa" }, { cookie })).status, 404);
   });
 
-  it("registers with an email invitation and joins only the inviting team with the invited role", async () => {
+  it("grants early access only after successful team creation, including automatic deep-link creation", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
+    const email = newEmail("approved-activation");
+    const [application] = await db.insert(tables.earlyAccessApplication).values({
+      email, company: "Example", role: "operations", companySize: "1-10", companyKind: "agency", chatApps: ["Slack"],
+      tools: ["Notion"], firstTask: "Prepare a report", locale: "en", sourcePage: "direct", status: "approved", reviewedAt: new Date(),
+    }).returning();
+    const unused = async () => {
+      const row = await db.query.earlyAccessApplication.findFirst({ where: { id: application.id } }).then(requireRow);
+      assert.equal(row.claimedAt, null);
+      assert.equal(row.organizationId, null);
+      assert.deepEqual(await memberships(email), []);
+    };
+    try {
+      assert.notEqual((await post("/sign-in/email-otp", { email, otp: "invalid" })).status, 200);
+      await unused();
+      const signedIn = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) });
+      assert.equal(signedIn.status, 200);
+      const cookie = cookieHeader(signedIn);
+      assert.deepEqual(await finishSignIn(cookie, null), { ok: true, path: "/onboarding/org" });
+      await unused();
+      const existing = await createInvitingTeam();
+      const team = await db.query.organization.findFirst({ where: { id: existing.id } }).then(requireRow);
+      assert.notEqual((await post("/organization/create", { name: "Duplicate", slug: team.slug }, { cookie })).status, 200);
+      await unused();
+      assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
+      const [membership] = await memberships(email);
+      organizationIds.push(membership.organizationId);
+      const grants = await db.query.creditGrant.findMany({ where: { organizationId: membership.organizationId } });
+      assert.equal(grants.length, 1);
+      assert.equal(grants[0].source, "early_access");
+      assert.equal(grants[0].amountMicros, BigInt(200_000_000));
+      assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
+      assert.equal((await db.query.creditGrant.findMany({ where: { organizationId: membership.organizationId } })).length, 1);
+    } finally {
+      await db.delete(tables.earlyAccessApplication).where(eq(tables.earlyAccessApplication.id, application.id));
+    }
+  });
+
+  it("registers with an email invitation and joins only the inviting team with the invited role", async t => {
+    t.mock.property(process, "env", { ...process.env, WAKA_EARLY_ACCESS_SINCE: "2020-01-01T00:00:00Z", WAKA_EARLY_ACCESS_OPEN: "" });
     const { id: organizationId, inviterId } = await createInvitingTeam();
     const email = newEmail("invited-admin");
     const invitation = await db.insert(tables.invitation).values({
@@ -1058,37 +1286,17 @@ describe("hosted team creation", () => {
   });
 
   it("pauses starter eligibility when the rolling hourly cap is reached without burning the user claim or IP slot", async (t) => {
-    const [baseline] = await db.execute<{ total: string }>(sql`
-      SELECT COALESCE(SUM("amountMicros"), 0)::bigint AS total
-      FROM credit_grant
-      WHERE source IN ('starter', 'starter_slack', 'starter_chat_app', 'starter_team')
-        AND "createdAt" >= now() - interval '1 hour'
-    `, "objects");
-    const [eligibleBaseline] = await db.execute<{ count: string }>(sql`
-      SELECT COUNT(*)::bigint AS count
-      FROM organization
-      WHERE "starterCreditsEligible" = true AND "createdAt" >= now() - interval '1 hour'
-    `, "objects");
-    const signupMicros = BigInt(2_500_000);
-    const baselineCommitted = BigInt(eligibleBaseline.count) * signupMicros;
-    const baseMicros = BigInt(baseline.total) > baselineCommitted ? BigInt(baseline.total) : baselineCommitted;
-    const oneUsd = BigInt(1_000_000);
-    const capUsd = ((baseMicros + signupMicros) / oneUsd).toString();
-    const headroomUsd = ((baseMicros + signupMicros + BigInt(999_999)) / oneUsd).toString();
-    t.mock.property(process, "env", {
-      ...process.env,
-      WAKA_BILLING: "1",
-      WAKA_STARTER_USD: "2.5",
-      WAKA_STARTER_HOURLY_CAP_USD: BigInt(headroomUsd) * oneUsd - baseMicros >= BigInt(5_000_000) ? capUsd : headroomUsd,
-    });
+    t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_STARTER_USD: "2.5", WAKA_STARTER_HOURLY_CAP_USD: "0" });
 
     const winner = await account();
     const paused = await account();
     await db.update(tables.user).set({ emailVerified: true }).where(inArray(tables.user.id, [winner.id, paused.id]));
     const ipHeaders = { "x-vercel-forwarded-for": "198.51.100.77" };
 
-    // First team consumes the remaining hourly headroom.
+    // Other test files grant and delete starter credits in the same database at the same time. The first team alone
+    // leaves no room for a second under this cap, whatever they do. packages/db tests the exact boundary.
     await checkBilling(winner.cookie, await created(await winner.create()), "2500000");
+    process.env.WAKA_STARTER_HOURLY_CAP_USD = "4";
 
     // Second team is created cleanly but without starter eligibility, and preserves both user claim and IP slot.
     assert.equal(await previewStarterRewards(paused.id, new Headers(ipHeaders)), null);

@@ -25,8 +25,17 @@ import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/or
 
 const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
 
-/** A goal works while nobody looks, so an open page reads it again now and then. */
-const WATCH = { revalidateOnFocus: true, refreshInterval: 30_000 };
+/** The reply stream covers only the current send. Follow background checks while the page is visible. */
+function refreshInterval(goal: GoalDetail | undefined) {
+  if (goal && goalEnded(goal)) return 0;
+  // A Slack read can ask Slack to verify access.
+  return goal?.app === "slack" || goal?.state === "paused" ? 30_000 : 5_000;
+}
+
+const WATCH = {
+  revalidateOnFocus: true,
+  refreshInterval: (data?: Record<string, unknown>) => refreshInterval(data?.goal as GoalDetail | undefined),
+};
 
 /** The page of one goal, with its conversation. A goal from Slack has its conversation there, so others get the overview. */
 export function GoalView({ goalId }: { goalId: string }) {
@@ -36,7 +45,7 @@ export function GoalView({ goalId }: { goalId: string }) {
 
 function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   const { t } = useLocale();
-  const { data, error, reload } = useOrgResource(orgResources.goal(orgId, goalId), WATCH);
+  const { data, error, reload } = useOrgResource(orgResources.goal(orgId, goalId), { revalidateOnFocus: true });
   const goal = data?.goal as GoalDetail | undefined;
   if (error instanceof LoadError && error.status === 404) {
     return (
@@ -173,6 +182,7 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
     failed: (retry) => <GoalFrame title={goal?.title}><PageLoadError message={t("chatLoadError")} onRetry={retry} /></GoalFrame>,
     placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
     onHistory: heard,
+    historyInterval: goal ? refreshInterval(goal) : undefined,
     onRefused: refused,
     guest,
     colleague,

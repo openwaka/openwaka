@@ -1,10 +1,10 @@
-import { db, fileScopePrefix, mayTakeOver, ObjectTooLargeError, sha256Hex, tables } from "@waka/db";
+import { db, conversationFilePrefix, fileScopePrefix, mayTakeOver, ObjectTooLargeError, sha256Hex, tables } from "@waka/db";
 import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { authBaseURL } from "../auth/origin";
-import { chatFileLink, chatMediaType } from "../chat-media";
-import { CHAT_UPLOAD_MAX_BYTES } from "../chat-upload-limits";
-import { webReplyPrefix } from "../web-chat";
+import { chatFileLink, chatMediaType } from "@waka/protocol/chat-media";
+import { CHAT_UPLOAD_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
+import { webReplyPrefix } from "@waka/protocol/web-chat";
 import { workspaceBlobStore } from "./blob-runtime";
 import { chatUploadUrl } from "./chat-upload";
 
@@ -21,11 +21,6 @@ export async function shareChatFile(orgId: string, userId: string, file: { filen
   const hash = sha256Hex(file.data);
   await workspaceBlobStore().objects().put(chatFileKey(orgId, userId, hash, filename), file.data);
   return { filename, url: chatFileUrl(orgId, hash, filename).href };
-}
-
-// Immutable copies outside both sandbox mounts. Never grant access to an uploader's folder.
-export function conversationFilePrefix(orgId: string, chatId: string) {
-  return `${orgId}/chat-files/${chatId}/`;
 }
 
 export async function shareConversationFile(orgId: string, chatId: string, file: { filename: string; data: Uint8Array }) {
@@ -117,9 +112,9 @@ export function byteRange(header: string, size: number): [number, number] | "uns
 }
 
 /** Headers for a member's private file: raster images and videos are shown in the chat page, everything else downloads. */
-function chatFileHeaders(filename: string): Record<string, string> {
+function chatFileHeaders(filename: string, attachment = false): Record<string, string> {
   const name = encodeURIComponent(filename).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
-  const media = chatMediaType(filename);
+  const media = attachment ? null : chatMediaType(filename);
   return {
     "cache-control": "private, no-store",
     "content-type": media?.contentType ?? "application/octet-stream",
@@ -134,9 +129,9 @@ function chatFileHeaders(filename: string): Record<string, string> {
  * browsers fetch video in ranges to seek, and Safari plays nothing without them. Null when there is no such file, or
  * when its SHA-256 does not start with `digest`.
  */
-export async function memberFileResponse(request: Request, key: string, filename: string, digest?: string): Promise<Response | null> {
+export async function memberFileResponse(request: Request, key: string, filename: string, digest?: string, attachment = false): Promise<Response | null> {
   const objects = workspaceBlobStore().objects();
-  const headers = chatFileHeaders(filename);
+  const headers = chatFileHeaders(filename, attachment);
   const rangeHeader = headers["accept-ranges"] ? request.headers.get("range") : null;
   let checked: string | undefined;
   if (digest) {

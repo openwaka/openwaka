@@ -10,9 +10,9 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import { PERSONAL_CONTEXT_PATH } from "../../lib/api/personal-context";
-import { automatedTurn, chatAudience, requireTeamAudience } from "./chat-audience";
+import { automatedTurn, chatAudience, requireTeamAudience, turnChatAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
-import { requireMember } from "./tool-support";
+import { isSlackGuest, requireMember } from "./tool-support";
 import { verifiedChat } from "./verified-chat";
 
 type SandboxRun = Pick<SandboxSession, "run">;
@@ -101,6 +101,7 @@ function spaceForAudience(
 
 export async function sandboxSpace(auth: Auth): Promise<WorkspaceSpace> {
   const { identity, sharedSlack } = workspaceIdentity(auth);
+  if (isSlackGuest(auth)) throw new Error("Team files are unavailable in this chat.");
   return spaceForAudience(auth, identity, await requireTeamAudience(auth), sharedSlack);
 }
 
@@ -349,18 +350,35 @@ async function keepPrivateFiles(sandbox: SandboxRun, sealed: boolean, threadId: 
   if (result.exitCode !== 0) throw new Error("Could not prepare the goal's private files.");
 }
 
+const webGoalConversation = (auth: Auth) =>
+  auth.current?.authenticator === "waka-web" && parseWebThreadId(auth.current.attributes.webThreadId)?.conversation;
+
+/** Without mounts, a chat that never has other people in it needs no audience check. */
+const alwaysLocal = (auth: Auth) =>
+  !process.env.VERCEL && !webGoalConversation(auth) && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams";
+
+/** Whether `workspaceDirectory` is /workspace in this chat, read without touching the sandbox. */
+export async function worksInSession(ctx: Parameters<typeof turnChatAudience>[0] & { session: { auth: Auth } }): Promise<boolean> {
+  const { auth } = ctx.session;
+  if (process.env.VERCEL || !auth.current) return false;
+  if (alwaysLocal(auth)) return true;
+  const { identity, sharedSlack } = workspaceIdentity(auth);
+  const { audience, teamAllowed } = await turnChatAudience(ctx);
+  return teamAllowed && spaceForAudience(auth, identity, audience, sharedSlack).kind === "user";
+}
+
 export async function workspaceDirectory(ctx: {
   session: { auth: Auth };
   getSandbox(): Promise<SandboxRun>;
   abortSignal?: AbortSignal;
 }): Promise<string> {
   const auth = ctx.session.auth;
-  const goal = auth.current?.authenticator === "waka-web" && parseWebThreadId(auth.current.attributes.webThreadId)?.conversation;
-  if (!process.env.VERCEL && !goal && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return "/workspace";
+  const goal = webGoalConversation(auth);
+  if (alwaysLocal(auth)) return "/workspace";
   const { identity, sharedSlack } = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);
-  if (!teamAllowed) {
+  if (!teamAllowed || isSlackGuest(auth)) {
     const sandbox = await ctx.getSandbox();
     if (process.env.VERCEL) {
       await unmountWorkspace(sandbox, ctx.abortSignal);

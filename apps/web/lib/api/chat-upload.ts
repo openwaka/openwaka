@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { fileScopePrefix, MAX_FILE_KEY_BYTES, MAX_FILE_SEGMENT_LENGTH, ObjectFileSystem, ObjectTooLargeError, readFileLimits, sniffContentType, withAdvisoryLocks } from "@waka/db";
 
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_PARTS, CHAT_UPLOAD_PART_BYTES, type ChatUpload } from "../chat-upload-limits";
+import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_PARTS, CHAT_UPLOAD_PART_BYTES, type ChatUpload } from "@waka/protocol/chat-upload-limits";
 import { workspaceBlobStore } from "./blob-runtime";
 
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -11,7 +11,7 @@ const LEGACY_CHAT_UPLOAD_PARTS_DIR = "chat-upload-parts/";
 /** At most one open multi-part upload per attachment allowed in a single web chat message. */
 const CHAT_UPLOAD_MAX_OPEN_UPLOADS = CHAT_UPLOAD_MAX_FILES;
 /** Incomplete multi-part uploads older than 30 minutes are swept automatically. */
-const CHAT_UPLOAD_PART_TTL_MS = 30 * 60 * 1000;
+export const CHAT_UPLOAD_PART_TTL_MS = 30 * 60 * 1000;
 /** Parts read at once when the last one assembles the file. */
 const CHAT_UPLOAD_PART_READS = 4;
 const TOO_LARGE = `The file is larger than ${CHAT_UPLOAD_MAX_BYTES / 1024 / 1024} MB.`;
@@ -217,11 +217,11 @@ function sleep(ms: number): Promise<void> {
  * Serialize upload quota/open-upload checks and writes per organization. A busy lock is tried again with bounded
  * backoff, so waiting requests never pin DB pool connections.
  */
-async function withChatUploadLock<T>(orgId: string, work: () => Promise<T>): Promise<T> {
+export async function withUploadLock<T>(orgId: string, work: () => Promise<T>, sharedKeys: string[] = []): Promise<T> {
   const testDelays = lockRetryDelaysForTests;
   const deadlineMs = Date.now() + LOCK_WAIT_BUDGET_MS;
   for (let attempt = 0; ; attempt++) {
-    const run = await withAdvisoryLocks([`waka:chat-upload-parts:${orgId}`], work, { timeout: LOCK_HOLD_MS, maxWait: LOCK_WAIT_BUDGET_MS });
+    const run = await withAdvisoryLocks([`waka:chat-upload-parts:${orgId}`], work, { timeout: LOCK_HOLD_MS, maxWait: LOCK_WAIT_BUDGET_MS, sharedKeys });
     if (run.acquired) return run.value;
     if (testDelays !== null) {
       if (attempt >= testDelays.length) break;
@@ -241,7 +241,7 @@ async function withChatUploadLock<T>(orgId: string, work: () => Promise<T>): Pro
 export async function cancelChatUpload(orgId: string, userId: string, uploadId: string) {
   if (!UPLOAD_ID.test(uploadId)) throw new ChatUploadError("invalid_input", "Invalid upload ID.");
   const keys = Array.from({ length: CHAT_UPLOAD_MAX_PARTS - 1 }, (_, part) => partKey(orgId, userId, uploadId, part));
-  await withChatUploadLock(orgId, () => workspaceBlobStore().objects().deleteMany(keys));
+  await withUploadLock(orgId, () => workspaceBlobStore().objects().deleteMany(keys));
 }
 
 /**
@@ -263,7 +263,7 @@ export async function receiveChatUploadPart(input: {
   const objects = workspaceBlobStore().objects();
   if (part < parts - 1) {
     const key = partKey(orgId, userId, uploadId, part);
-    await withChatUploadLock(orgId, async () => {
+    await withUploadLock(orgId, async () => {
       await guardAndSweepUploadQuota({
         orgId,
         userId,
@@ -308,7 +308,7 @@ export async function receiveChatUploadPart(input: {
   const url = chatUploadUrl(orgId, hash, filename);
   const path = inboxPath(hash, filename);
   const targetKey = folder + filename;
-  return withChatUploadLock(orgId, async () => {
+  return withUploadLock(orgId, async () => {
     // Remove the parts first, so quota checks count the file once. Until then a request that found the lock busy can be repeated.
     await objects.deleteMany(earlier);
     await guardAndSweepUploadQuota({

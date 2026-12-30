@@ -196,6 +196,42 @@ const textArray = (values: readonly string[]) => sql.raw(`ARRAY[${values.map((va
 const STARTER_GRANT_SOURCES = STARTER_STAGES.map((stage) => STARTER_SOURCES[stage]);
 const STARTER_LATER_SOURCES = STARTER_GRANT_SOURCES.filter((source) => source !== STARTER_SOURCES.signup);
 
+// Applications precede accounts. Account deletion removes them by claimed user or verified email;
+// Daily retention removes pending/declined applications after 90 days and unused approvals 365 days after approval.
+// A team deletion clears only its reference: claimedAt permanently records use of this application.
+export const earlyAccessApplication = pgTable("early_access_application", {
+  id: text().primaryKey().$defaultFn(cuid),
+  email: text().notNull(),
+  company: text().notNull(),
+  role: text().notNull(),
+  companySize: text().notNull(),
+  companyKind: text().notNull(),
+  chatApps: text().array().notNull(),
+  tools: text().array().notNull(),
+  firstTask: text().notNull(),
+  // Only applications sent by a connected service have these: where reviewers can write to the applicant, and the site they gave.
+  contactApp: text(),
+  contactHandle: text(),
+  website: text(),
+  locale: text().notNull(),
+  sourcePage: text().notNull(),
+  createdAt: timestamp({ withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  status: text({ enum: ["pending", "approved", "declined"] }).default("pending").notNull(),
+  reviewedAt: timestamp({ withTimezone: true }),
+  approvalEmailSentAt: timestamp({ withTimezone: true }),
+  tokenHash: text(),
+  claimedAt: timestamp({ withTimezone: true }),
+  claimedUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
+  organizationId: text().references(() => organization.id, { onUpdate: "cascade", onDelete: "set null" }),
+}, (table) => [
+  uniqueIndex("early_access_application_email_key").on(table.email),
+  uniqueIndex("early_access_application_tokenHash_key").on(table.tokenHash),
+  uniqueIndex("early_access_application_organizationId_key").on(table.organizationId),
+  index("early_access_application_status_createdAt_idx").on(table.status, table.createdAt),
+  check("early_access_application_email_check", sql`${table.email} = lower(${table.email})`),
+  check("early_access_application_status_check", sql`${table.status} IN ('pending', 'approved', 'declined')`),
+]);
+
 export const creditGrant = pgTable("credit_grant", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),
@@ -214,13 +250,14 @@ export const creditGrant = pgTable("credit_grant", {
     name: "credit_grant_organizationId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("credit_grant_one_starter_per_org").on(table.organizationId).where(sql`(source = 'starter'::text)`),
+  uniqueIndex("credit_grant_one_early_access_per_org").on(table.organizationId).where(sql`(source = 'early_access'::text)`),
   // The later starter stages are each granted at most once per team.
   uniqueIndex("credit_grant_one_starter_stage_per_org").on(table.organizationId, table.source).where(sql`(source = ANY (${textArray(STARTER_LATER_SOURCES)}))`),
   index("credit_grant_organizationId_idx").on(table.organizationId),
   uniqueIndex("credit_grant_stripeInvoiceId_key").on(table.stripeInvoiceId),
   check("credit_grant_amount_check", sql`("amountMicros" > 0)`),
   check("credit_grant_remaining_check", sql`(("remainingMicros" >= 0) AND ("remainingMicros" <= "amountMicros"))`),
-  check("credit_grant_source_check", sql`(source = ANY (${textArray([...STARTER_GRANT_SOURCES, "manual", "subscription", "top_up", "auto_top_up"])}))`),
+  check("credit_grant_source_check", sql`(source = ANY (${textArray([...STARTER_GRANT_SOURCES, "early_access", "manual", "subscription", "top_up", "auto_top_up"])}))`),
   check("credit_grant_subscription_check", sql`((source <> 'subscription'::text) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NOT NULL)))`),
   check("credit_grant_top_up_check", sql`((source <> ALL (ARRAY['top_up'::text, 'auto_top_up'::text])) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NULL OR "remainingMicros" = 0)))`),
 ]);
@@ -369,6 +406,8 @@ export const member = pgTable("member", {
   userId: text().notNull(),
   role: text().default("member").notNull(),
   defaultModel: text(),
+  /** Self-reported department for this membership, one of the web app's DEPARTMENTS or null when not set. Grants no access; deleted with the membership. */
+  department: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({
@@ -481,7 +520,7 @@ export const organization = pgTable("organization", {
 ]);
 
 export const reminder = pgTable("reminder", {
-  // A non-null cap identifies a goal. Sum its automatic turns in marked-up micro-USD.
+  // A non-null cap identifies a goal. It covers what goalSpends in goals.ts sums, in marked-up micro-USD.
   // DM goals are personal, channel goals are org-visible. Both run as the creator in conversation mode.
   capMicros: bigint({ mode: "bigint" }),
   // Model-authored steps and progress. The writer timestamps the latest 50 distinct
@@ -657,6 +696,20 @@ export const session = pgTable("session", {
   index("session_userId_idx").on(table.userId),
 ]);
 
+// The phones that Waka can notify (docs/channels.md#native-client). Apple or Google gives the app on a phone one token. The
+// row goes with the sign-in on that phone, so nobody gets the news of whoever used it before.
+export const pushDevice = pgTable("push_device", {
+  token: text().primaryKey(),
+  platform: text().notNull(),
+  sessionId: text().notNull().references(() => session.id, { onDelete: "cascade" }),
+  // When the app last gave its token, which it does at every start. An older word that the app is gone no longer counts.
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  // A sign-in belongs to one phone.
+  uniqueIndex("push_device_sessionId_key").on(table.sessionId),
+  check("push_device_platform_check", sql`${table.platform} IN ('ios', 'android')`),
+]);
+
 // A removal outlives the member and user rows until explicit readmission or organization deletion.
 export const slackAutoJoinBlock = pgTable("slack_auto_join_block", {
   organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
@@ -723,6 +776,8 @@ export const slackConnection = pgTable("slack_connection", {
   // Channel connector scope is independent of who may ask questions in Slack Connect.
   allowTeamAccountsInChannels: boolean("allow_team_accounts_in_channels").notNull().default(true),
   allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
+  // Let people outside the team ask Waka in every external Slack channel that has no setting of its own.
+  defaultAllowExternalPrompt: boolean("default_allow_external_prompt").notNull().default(false),
   // Read new posts without an @mention in every internal channel. A channel policy can differ.
   replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
   appId: text().notNull(),
@@ -755,6 +810,8 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   defaultModel: text("default_model"),
   // Null follows the connection's switch for all channels. True or false is an exception.
   replyWithoutMention: boolean("reply_without_mention"),
+  // Null follows slack_connection.default_allow_external_prompt. True or false is a per-channel exception.
+  allowExternalPromptOverride: boolean("allow_external_prompt_override"),
   allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
   threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
   newPostsMode: text("new_posts_mode").notNull().default("preview"),

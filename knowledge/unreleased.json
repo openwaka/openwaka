@@ -3,5 +3,25 @@
     "id": "goals-in-slack",
     "reason": "Goals started in a Slack thread are awaiting release.",
     "terms": ["ongoing goals in Slack", "start a goal in Slack"]
+  },
+  {
+    "id": "waka-app",
+    "reason": "The app for phones and computers is awaiting release.",
+    "terms": ["the Waka app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
+  },
+  {
+    "id": "pix-charges",
+    "reason": "Pix charges with Asaas are behind a flag and tested only in the Asaas sandbox, not in production.",
+    "terms": ["Asaas", "Pix charge"]
+  },
+  {
+    "id": "phone-onboarding",
+    "reason": "The first steps on a phone are awaiting release.",
+    "terms": ["**Get started**", "Stop messages from Waka", "Send every weekday", "one of our ads"]
+  },
+  {
+    "id": "bank-accounts",
+    "reason": "Reading US bank accounts is offered to selected teams only.",
+    "terms": ["Plaid", "bank balance", "bank transactions"]
   }
 ]

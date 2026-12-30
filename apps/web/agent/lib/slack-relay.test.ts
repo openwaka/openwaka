@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { db, deleteUserDatabaseRecords, tables } from "@waka/db";
+import { db, deleteUserDatabaseRecords, tables, transaction } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { LOCALES } from "../../lib/locale";
@@ -263,7 +263,7 @@ test("deleting an account takes its open questions with it, and no one else's", 
   t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, other.cacheKey)));
   await deleteUserDatabaseRecords({
     userId: f.askerUserId, email: f.askerUserId + "@example.test", waUserIds: [],
-    keptMemberships: [{ organizationId: f.orgId, memberId: f.askerId, waUserId: null }],
+    keptMemberships: [{ organizationId: f.orgId, memberIds: [f.askerId], waUserId: null }],
   });
   assert.deepEqual((await openSlackRelays(f.connection.id, "USENDER")).map(row => row.id), [kept]);
 });
@@ -304,7 +304,16 @@ test("only the person who was asked can use a question, and only until it expire
     assert.match((await f.press(other, "post_in_thread")).next, /^This question is closed/);
     assert.match((await runTool(f, other, "Yes", () => assert.fail("no card"))).next, /^This question is closed/);
   }
-  assert.ok(await pruneExpiredSlackThreadCache() >= 1);
+  // Expire and prune a fresh question in one transaction so another test cannot prune it first.
+  const cacheKey = `${f.connection.id}:USENDER:${await f.ask()}`;
+  await transaction(async tx => {
+    const cache = tables.chatStateCache;
+    const question = and(eq(cache.keyPrefix, "openwaka:slack-relay"), eq(cache.cacheKey, cacheKey));
+    const updated = await tx.update(cache).set({ expiresAt: new Date(0) }).where(question).returning({ key: cache.cacheKey });
+    assert.deepEqual(updated, [{ key: cacheKey }]);
+    assert.ok(await pruneExpiredSlackThreadCache(tx) >= 1);
+    assert.deepEqual(await tx.select({ key: cache.cacheKey }).from(cache).where(question), []);
+  });
   assert.deepEqual((await openSlackRelays(f.connection.id, "USENDER")).map(row => row.id).sort(), [id, foreign].sort());
   assert.deepEqual(await clearSlackThreadCache(f.connection.id), []);
   assert.deepEqual(await openSlackRelays(f.connection.id, "USENDER"), []);

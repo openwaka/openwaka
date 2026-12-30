@@ -6,6 +6,8 @@ import { after, test } from "node:test";
 
 import { MemoryBlobStore, makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
 import { teamDocPublisher, teamDocReader, openDocHtml, listDocVersions, listDocAccessMembers, publishDoc as publishSnapshot, readDocCarryForwardAttachments, readDocSource, readDoc, readDocHtml, readDocPdf, listDocs, listDocAttachments, openDocAttachment, restoreDoc, updateDoc, deleteDoc, pruneDocArtifacts, validateDocHtml, DOC_MAX_BYTES } from "./docs";
+import { readFile } from "node:fs/promises";
+import { DOC_FONT_BASE64, DOC_FONT_FACE } from "./doc-font";
 import { DOC_UI_KIT } from "./doc-ui-kit";
 const orgs: string[] = [], users: string[] = [];
 async function setup() {
@@ -179,6 +181,9 @@ test("publication preflight rejects blocked static resources and allows inline d
     assert.throws(() => validateDocHtml(html(markup)), /unsupported_resources/);
   }
   validateDocHtml(html('<style>body{color:red}</style><img src="https://example.test/a.png"><img src="data:image/png;base64,AA=="><a href="https://example.test">Source</a><script defer src="https://waka.test/docs-runtime/v1/mermaid.min.js"></script><script defer src="https://waka.test/docs-runtime/v1/ui.js"></script><!-- <img src=remote> -->'), { allowedRuntimeOrigin: "https://waka.test" });
+  for (const src of ["/docs-runtime/v1/ui.js", "/docs-runtime/v2/ui.js", "https://waka.test/docs-runtime/v2/ui.js"]) {
+    validateDocHtml(html(`<script defer src="${src}"></script>`), { allowedRuntimeOrigin: "https://waka.test" });
+  }
   assert.throws(() => validateDocHtml(html('<script defer src="https://evil.test/docs-runtime/v1/ui.js"></script>'), { allowedRuntimeOrigin: "https://waka.test" }), /unsupported_resources/);
 });
 test("directory sorts all publications before pagination and filters within the team", async () => {
@@ -657,7 +662,8 @@ test("HTML snapshots carry one UI kit between the charset and the author's tags;
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.equal(text.match(kit)?.length, 2);
   // The kit is inert under the frame's policy: nothing to fetch, no code from strings, and no early end tag.
-  assert.doesNotMatch(DOC_UI_KIT, /https?:|url\(|@import|\beval\b|new Function|\bfetch\(|XMLHttpRequest|localStorage/);
+  // The inline font is its one url().
+  assert.doesNotMatch(DOC_UI_KIT.replace(DOC_FONT_FACE, ""), /https?:|url\(|@import|\beval\b|new Function|\bfetch\(|XMLHttpRequest|localStorage/);
   assert.equal(DOC_UI_KIT.match(/<\/(?:style|script)/g)?.length, 2);
   validateDocHtml(Buffer.from(text), { format: "html" });
   // The author's source stays as written, and a downloaded snapshot published again has one kit.
@@ -668,6 +674,31 @@ test("HTML snapshots carry one UI kit between the charset and the author's tags;
 
   const markdown = await publishDoc({ actor, blobs, title: "Notes", bytes: html("<p>Notes</p>") });
   assert.doesNotMatch(await snapshot(markdown.doc.id), /waka-ui-kit/);
+});
+
+test("the UI kit has the colors and the font of the light console theme", async () => {
+  const [console_, font] = await Promise.all([
+    readFile(new URL("../../../apps/web/app/globals.css", import.meta.url), "utf8"),
+    readFile(new URL("../../../apps/web/components/fonts/inter.woff2", import.meta.url)),
+  ]);
+  const light = /:root \{[^}]*\}/.exec(console_)![0];
+  const token = (css: string, name: string) => new RegExp(`[\\s;{]--${name}:\\s*([^;}]+)`).exec(css)?.[1];
+  for (const [kit, theme] of [
+    ["waka-bg", "background"], ["waka-surface", "card"], ["waka-surface-subtle", "row-hover"], ["waka-surface-hover", "accent"], ["waka-neutral-bg", "muted"],
+    ["waka-border", "border"], ["waka-border-subtle", "divider-subtle"], ["waka-border-strong", "input"], ["waka-border-hover", "input-hover"],
+    ["waka-text", "foreground"], ["waka-text-secondary", "muted-foreground"], ["waka-text-muted", "muted-foreground"], ["waka-neutral-dot", "subtle-foreground"],
+    ["waka-accent", "primary"], ["waka-accent-hover", "primary-hover"], ["waka-accent-soft", "sidebar-selected"], ["chart-1", "chart-1"],
+    ["waka-success-text", "success"], ["waka-success-dot", "success-dot"], ["waka-warning-text", "warning"], ["waka-warning-bg", "warning-bg"],
+    ["waka-warning-dot", "warning-dot"], ["waka-danger-text", "destructive"], ["waka-info-text", "primary"],
+    ["waka-radius-sm", "r-sm"], ["waka-radius-md", "r-md"], ["waka-radius-lg", "r-xl"],
+  ] as const) {
+    assert.ok(token(light, theme), theme);
+    assert.equal(token(DOC_UI_KIT, kit), token(light, theme), `--${kit} differs from --${theme} in globals.css`);
+  }
+  assert.equal(token(DOC_UI_KIT, "waka-accent"), "#1029d6");
+  assert.match(DOC_UI_KIT, /:where\(html\)\{[^}]*font:15px\/1\.55 Inter,/);
+  assert.ok(DOC_UI_KIT.includes(DOC_FONT_FACE) && DOC_FONT_FACE.includes("font-family:Inter;"));
+  assert.ok(DOC_FONT_BASE64 === font.toString("base64"), "Inter changed. Put the output of `base64 < apps/web/components/fonts/inter.woff2 | tr -d '\\n'` in DOC_FONT_BASE64 (packages/db/src/doc-font.ts).");
 });
 
 test("interactive snapshots allow inline controls and reject network resources and embedded contexts", () => {

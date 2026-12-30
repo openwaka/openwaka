@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { defaultNamespace } from "eve/memory";
 import type { EveEvalSession, EveEvalContext, EveEvalConfigContext } from "eve/evals";
 import { equals } from "eve/evals/expect";
 import { sealChannelSecret } from "../../../../packages/db/src/channel-secret";
+import { expectTeamFiles, forgetTeamFiles, stageTeamFiles } from "../../../../scripts/e2e/eval-seeds.mjs";
 import type config from "../evals.config";
 import { bareIds, nodes, visibleText, type Fields } from "./assertions";
 import { action, dispatch, envelope, signed } from "./events";
-import { barrier, bounded, observeResponse, scripted, until, usage, type Active, type Model, type Script, type Trace } from "./observe";
+import { barrier, bounded, observeResponse, scripted, until, usage, usedModel, type Active, type Model, type Script, type Trace } from "./observe";
 import { SlackApi, type Actor, type Message } from "./slack-api";
 
 type Context = EveEvalContext<EveEvalConfigContext<typeof config>>;
@@ -84,7 +84,11 @@ export class Fixture extends SlackApi {
     if (!/^\/(team|member)\/workspace\/[a-z0-9_.-]+$/i.test(path)) throw new Error("Invalid seed path");
     // Personal scope is checked against the real blob and mount policy.
     // Never copy member data into a development sandbox's shared filesystem.
-    if (path.startsWith("/team/")) this.seeds.set(path, content);
+    if (path.startsWith("/team/")) {
+      this.seeds.set(path, content);
+      // The docker wrapper holds a new sandbox until its session's files are staged.
+      await expectTeamFiles(this.setup.blobs, this.token);
+    }
     const { LocalDirBlobStore } = await import("../../../../packages/db/src/blob-store");
     const key = this.org + path.replace(/^\/member\//, "/member/" + this.alice.user + "/");
     await new LocalDirBlobStore(this.setup.blobs).objects().put(key, Buffer.from(content));
@@ -123,6 +127,11 @@ export class Fixture extends SlackApi {
   async members() { return this.sql<{ id: string; userId: string }>('SELECT id,"userId" FROM member WHERE "organizationId"=$1', this.org); }
   async chats() { return this.sql<{ channelId: string; threadRootId: string }>('SELECT * FROM chat WHERE "organizationId"=$1', this.org); }
 
+  async clearSeeds() {
+    this.seeds.clear();
+    await forgetTeamFiles(this.setup.blobs, this.token);
+  }
+
   hold() {
     this.pause = barrier();
     this.gates.add(this.pause);
@@ -139,13 +148,9 @@ export class Fixture extends SlackApi {
       return rows.find(row => latest.includes(row.userId)) ?? (rows.length === 1 ? rows[0] : undefined);
     }, this.signal, 5000);
     // Local Slack sandboxes have no S3 mounts. Copy the same fixture bytes into
-    // the matching Docker session only, before the first tool can start it.
+    // the matching Docker session only.
     if (!this.models.some(m => m.active.sessionId === active.sessionId)) {
-      for (const [path, content] of this.seeds) {
-        const file = join(this.setup.blobs, "seed", active.sessionId, path);
-        await mkdir(dirname(file), { recursive: true });
-        await writeFile(file, content);
-      }
+      await stageTeamFiles(this.setup.blobs, active.sessionId, this.seeds);
     }
     const call: Model = { modelId: data.modelId, active, latest, input: JSON.stringify(data.prompt), tools: (data.tools ?? []).map(item => String(item.name)),
       live: !!forward, ms: 0, output: [] };
@@ -274,12 +279,12 @@ export async function fixture(t: Context, mode: "live" | "protocol" | "billing",
   } finally {
     for (const gate of f.gates) gate.release();
     await bounded(Promise.all(f.observers), "model observers", t.abortSignal, 10_000);
-    t.log(JSON.stringify({ team: f.team, mode, model: process.env.WAKA_MODEL, ms: Date.now() - start, requests: usage(f.models),
+    t.log(JSON.stringify({ team: f.team, mode, model: mode === "live" ? usedModel(f.models) : process.env.WAKA_MODEL, ms: Date.now() - start, requests: usage(f.models),
       deliveries: f.accepted.map(m => ({ channel: m.channel, root: m.thread_ts, ts: m.ts, ephemeral: f.ephemeral.includes(m) })),
       wire: Object.fromEntries([...new Set(f.calls.map(c => c.op))].map(op => [op, f.count(op)])),
       receipts: f.receipts.map(c => [c.actionId, c.status]), errors: f.errors, traces: [...new Set(f.models.flatMap(call => f.traces(call)))] }));
     // The server may still render a parked card while closing the session.
-    f.seeds.clear();
+    await f.clearSeeds();
     f.files.clear();
     f.callbacks.clear();
   }

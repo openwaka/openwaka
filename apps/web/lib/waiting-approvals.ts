@@ -8,7 +8,10 @@ const item = tables.activityItem;
 const PREFIX = "openwaka:waiting-approval";
 const waiting = eq(cache.keyPrefix, PREFIX);
 // PostgreSQL may test the value of any row before the prefix, and other prefixes do not all hold JSON.
-const field = (name: "orgId" | "userId" | "channel") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
+const field = (name: "orgId" | "userId" | "url" | "channel") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
+// The history table accepts web approvals. Email approvals have a dedicated console path.
+export const approvalChannel = (channel: typeof item.channel | ReturnType<typeof sql>, url: typeof item.url | ReturnType<typeof sql>) =>
+  sql<ActivityChannel | null>`CASE WHEN ${channel} = 'web' AND ${url} LIKE '/approvals/%' THEN 'email' ELSE ${channel} END`;
 const keyOf = (sessionId: string, interactionId: string) => sessionId + "/" + interactionId;
 
 /**
@@ -43,15 +46,24 @@ export async function removeSessionApprovals(sessionId: string, outcomeOf: (inte
   }
 }
 
-/** For a deleted team or account, a member who left a team, or a chat app the team disconnected. */
+/**
+ * For a deleted team, account or conversation at `url`, a member who left a team, or a chat app the team disconnected. Returns
+ * the sessions of the private chats that waited. A web card counts only outside goals, because it can wait in a colleague's.
+ */
 export async function clearWaitingApprovals(
-  { orgId, userId, channel }: { orgId: string; userId?: string; channel?: ActivityChannel } | { orgId?: undefined; userId: string; channel?: undefined },
+  of: { orgId: string } | { userId: string } | { orgId: string; userId: string; url?: string } | { orgId: string; channel: ActivityChannel },
   database: Pick<Database, "delete"> = db,
-) {
-  await database.delete(cache).where(and(waiting, orgId === undefined ? undefined : eq(field("orgId"), orgId),
-    userId === undefined ? undefined : eq(field("userId"), userId), channel === undefined ? undefined : eq(field("channel"), channel)));
+): Promise<string[]> {
+  const fields = Object.entries(of) as [Parameters<typeof field>[0], string][];
+  const cleared = await database.delete(cache).where(and(waiting, ...fields.map(([name, value]) => eq(field(name), value)))).returning({ value: cache.value });
   // Their owner is still here, and could no longer see or remove what is kept about a card they opened.
-  if (channel) await database.delete(item).where(and(eq(item.organizationId, orgId), eq(item.kind, "approval"), eq(item.channel, channel), isNull(item.outcome)));
+  if ("channel" in of) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.kind, "approval"),
+    eq(approvalChannel(item.channel, item.url), of.channel), isNull(item.outcome)));
+  // What was asked there goes with the conversation, also once it was handled.
+  if ("url" in of && of.url) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.userId, of.userId), eq(item.url, of.url)));
+  return cleared.map((row) => JSON.parse(row.value) as WaitingApproval)
+    .filter((card) => card.direct && !card.run && card.sessionId !== SLACK_REVIEW_SESSION && (card.channel !== "web" || card.url?.startsWith("/chat")))
+    .map((card) => card.sessionId);
 }
 
 /** The member's own open cards, newest first. */

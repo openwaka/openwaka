@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, recordAisaAsyncJob, tables, transaction } from "@waka/db";
+import { db, readCreditBalance, recordAisaAsyncJob, tables, transaction, webThreadId } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 
+import { deleteJob } from "../../lib/api/jobs-api";
 import { captureEvents } from "../../lib/event-log-fixture";
+import { startJob } from "../../lib/jobs";
 import { chatAudience } from "./chat-audience";
 import { linkifySlackMarkdown } from "./slack-markdown";
 import { stoppedRequestFixture } from "./stopped-request-fixture";
@@ -101,6 +103,28 @@ test("a file that came without words has no title", async (t) => {
   }
   assert.equal(await titled([{ kind: "text", text: "[Image] of a cat" }, file]), "Image of a cat");
   assert.equal(await titled("[Image]"), "Image", "typed, without a file");
+});
+
+test("a job's request leads back to its conversation, has the job's title where the app wrote it, and goes with the conversation", async (t) => {
+  captureEvents(t);
+  const f = await stoppedRequestFixture(t);
+  const job = randomUUID().replaceAll("-", "").slice(0, 24);
+  await startJob(f.memberId, job, { title: "Store *sales*", service: null, taskId: null }, "quiet");
+  const talk = (webMessageId: string) => f.chat(f.auth.web(f, { webThreadId: webThreadId(f.memberId, job), webMessageId }));
+  const [suggested, written, late] = [talk("quiet"), talk("written"), talk("late")];
+  await suggested.start("Look up yesterday's sales: the total and how many orders it came from.");
+  await written.start("Which product sells best?");
+  const shown = async (chat: typeof suggested) => { const row = await chat.row(); return [row?.requests[0]?.title, row?.url]; };
+  assert.deepEqual(await shown(suggested), ["Store sales", "/chat?job=" + job]);
+  assert.deepEqual(await shown(written), ["Which product sells best?", "/chat?job=" + job]);
+
+  await f.fund(1_000_000);
+  const running = await late.start("And the worst?");
+  assert.equal(running.cancelled, false);
+  assert.deepEqual(await deleteJob({ organizationId: f.orgId, userId: f.userId, role: "member" }, job), { ok: true });
+  assert.equal(await f.count(), 0);
+  await late.runDry(running);
+  assert.equal(await late.row(), null, "a turn that still ran saves nothing for a conversation that is gone");
 });
 
 test("nothing is saved where Waka cannot safely continue, and the old notice stays", async (t) => {
@@ -342,4 +366,28 @@ test("!stop calls off what waits, without credits, with them and while Waka cont
   assert.equal(web.cancelled.length, 2);
   await web.settle(work, "cancelled");
   assert.equal(await web.notice(work), "OK, I won't continue.");
+});
+
+test("a finished chat reply that spends the last credits is not cancelled or saved, and a step with work left is", async (t) => {
+  captureEvents(t);
+  const f = await stoppedRequestFixture(t);
+  const spend = async (finishReason: string, during: (turnId: string) => ReturnType<typeof tool> = () => []) => {
+    await f.fund(1_000_000);
+    const web = f.chat(f.auth.web());
+    const { turnId } = await web.start("List three order numbers");
+    await web.put(...reply(turnId), ...during(turnId), ["model.settled", { runId: "reply", outcome: "completed", finishReason }]);
+    await web.put(["usage.recorded", { kind: "model", owner: { runId: "reply" }, usage: { costUsd: 2 } }, { turnId }]);
+    assert.equal(await readCreditBalance(f.orgId), BigInt(0), "the charge stands");
+    return web;
+  };
+
+  const finished = await spend("stop");
+  assert.deepEqual(finished.cancelled, []);
+  await finished.settle({ turnId: "turn-0" });
+  assert.equal(await finished.row(), null);
+  assert.ok((await finished.start("And the first one?")).cancelled, "the next request needs credits");
+
+  const working = await spend("tool-calls", (turnId) => [["call.requested", { callId: "a", capability: { kind: "tool", name: "gmail_send" }, owner: { turnId, runId: "reply" } }]]);
+  assert.equal(working.cancelled.length, 1);
+  assert.equal((await spend("length")).cancelled.length, 1, "a reply cut off by its length is not finished");
 });

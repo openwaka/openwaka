@@ -26,7 +26,7 @@ type Handler = (event: Event, ctx: Context) => Promise<void>;
  * member's language, then one line when the sign-in ends. Eve's default puts English lines around both. Other sign-ins keep
  * it. `post` sends to the member the turn runs for, and returns nothing when the chat is no longer theirs.
  */
-export function installPlainSignIns(adapter: Record<string, unknown>, surface: "imessage" | "whatsapp",
+export function installPlainSignIns(adapter: Record<string, unknown>, surface: "email" | "imessage" | "whatsapp",
   post: (auth: MemberAuth["current"], threadId: string, text: string) => Promise<unknown>) {
   const handlers = adapter as Record<"interaction.opened" | "interaction.settled", Handler | undefined>;
   const { "interaction.opened": defaultOpened, "interaction.settled": defaultSettled } = handlers;

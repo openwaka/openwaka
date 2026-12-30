@@ -29,6 +29,8 @@ type Plain = {
   orgId: string; userId: string; sessionId: string;
   /** The turns that credits stopped, so the notice of each can say that Waka continues. */
   turnIds: string[];
+  /** Next Eve line at the latest stop, when no queued delivery or task needs earlier history. */
+  startIndex?: number;
   channel: ActivityChannel;
   /** Slack only: the thread, because `!stop` there names a thread and no session. */
   thread?: string;

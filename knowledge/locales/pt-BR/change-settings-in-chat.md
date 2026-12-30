@@ -10,12 +10,12 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 
 | Quem | O que pode pedir |
 | --- | --- |
-| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) (quando disponível). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
+| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) (quando disponível). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) e ver ou desconectar seus [dispositivos](signed-in-devices.md) |
 | Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas, as APIs e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins. [Enviar uma habilidade](skill-submissions.md) |
 | Admins, para a equipe | Mudar nome, imagem, idioma das respostas, fuso horário e modelo padrão da equipe, além do nome que a Waka usa. Ativar ou desativar uma habilidade da equipe ou nativa, a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md). Ativar, pausar ou retomar as verificações da própria Waka. |
 | Admins, para pessoas | Convidar membros. Listar, reenviar ou revogar convites pendentes. Desativar o link de convite |
 | Admins, para ferramentas | Renomear, ativar ou desativar uma [API personalizada](custom-integrations.md) ou um [servidor MCP](custom-mcp-servers.md). Testar um servidor MCP. Permitir ou impedir o uso de uma API, um servidor MCP ou uma [conta da equipe](connected-accounts.md) em canais externos |
-| Admins, para apps de mensagens | Consultar ou mudar modelos, respostas sem @menção, contas da equipe e, quando disponíveis, acesso externo e regras de publicação no [Slack](channel-slack.md). Escolher modelos de canais e quem pode usar a Waka no Microsoft Teams |
+| Admins, para apps de mensagens | Consultar ou mudar modelos, respostas sem @menção e, quando disponíveis, acesso externo e regras de publicação no [Slack](channel-slack.md). Escolher modelos de canais e quem pode usar a Waka no Microsoft Teams |
 
 Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [automações](scheduled-tasks.md), [canais do Slack](channel-slack.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
 
@@ -27,7 +27,11 @@ As configurações pessoais exigem uma conta da Waka com a qual você possa entr
 
 ## Como usar
 
-Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanais pelas decisões”. Ela pode salvar a preferência sem pedir nova confirmação. Em Perfil → Contexto pessoal, edite as notas em Markdown, descarte alterações ou apague o texto e salve. Colegas e administradores não podem ver suas notas. A Waka as usa para responder aos seus pedidos nesta equipe. Em canais internos e grupos, adapta o estilo a quem está falando. Suas notas ficam então no que a Waka lembra dessa conversa. Ela é instruída a nunca revelá-las, mas não inclua nada sensível. Suas automações pessoais por horário também as seguem. Automações da equipe e por evento nunca as usam.
+Na conversa individual, diga “Defina meu departamento nesta equipe como Financeiro” ou “Limpe meu departamento”. Salva na hora, sem mudar acesso ou compartilhamento. Você não pode mudar o departamento de outra pessoa.
+
+Anexe uma imagem e diga “Use esta imagem no meu perfil da Waka”, ou peça “Remova minha imagem de perfil”. Só a sua imagem muda, na hora. Colegas a veem no app web após entrar; a imagem dos apps de mensagens não muda. Os [limites do Perfil](console-overview.md) também valem no chat.
+
+Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanais pelas decisões”. Ela pode salvar a preferência sem pedir nova confirmação. Para mudar essa preferência, diga “De agora em diante, deixe as decisões para o fim”. Se várias notas corresponderem, edite-as no perfil. Em um canal, a Waka confirma a mudança sem citar a nota antiga. Em Perfil → Contexto pessoal, edite as notas em Markdown, descarte alterações ou apague o texto e salve. Colegas e administradores não podem ver suas notas. A Waka as usa para responder aos seus pedidos nesta equipe. Em canais internos e grupos, adapta o estilo a quem está falando. Suas notas ficam então no que a Waka lembra dessa conversa. Ela é instruída a nunca revelá-las, mas não inclua nada sensível. Suas automações pessoais por horário também as seguem. Automações da equipe e por evento nunca as usam.
 
 - “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
 - “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”
@@ -47,7 +51,7 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 
 Se uma configuração mudar depois que a Waka mostrar o pedido, a aprovação deixa de valer. Peça de novo para ver os valores atuais.
 
-Em particular, desconecte seu app ou altere o compartilhamento de contas. Administradores podem permitir acesso externo, definir permissões de métodos de API e instalar uma habilidade de equipe de um ZIP. Confira quem terá acesso antes de aprovar.
+Em particular, desconecte seu app ou altere o compartilhamento de contas. Admins podem permitir acesso externo e definir permissões de métodos de API. Em chats internos verificados, um admin também pode instalar [uma habilidade externa](skills.md) de um ZIP, pasta ou repositório público. A Waka sempre mostra um cartão de prévia, com scripts e substituições marcados. Confira antes de aprovar; cancelar mantém as habilidades da equipe como estão. Membros podem enviar um rascunho aos admins.
 
 ## Limites
 
@@ -59,6 +63,7 @@ Isto continua no console na web:
 - Criar, redefinir ou ver o link de convite.
 - Liberar de novo a Waka no Teams para todos depois de limitar o uso a pessoas escolhidas.
 - Excluir sua conta ou a equipe.
+- A [aparência do console](console-overview.md), escolhida em cada navegador.
 
 A Waka nunca mostra no chat o endereço nem as chaves de uma API ou de um servidor. Sem e-mail configurado na instalação, um admin copia os links de convite em Membros, e não é possível pedir créditos.
 

@@ -1,33 +1,48 @@
-import { db } from "@waka/db";
+import { db, memberPhotoUrl } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
+import { readMemberDepartment, saveMemberDepartment } from "../../lib/api/member-department";
 import { rememberPreference } from "../../lib/api/personal-context";
+import { normalizeMemberPhoto, saveMemberPhoto } from "../../lib/api/member-photo";
+import { AVATAR_INPUT_MAX_BYTES } from "../../lib/avatar-upload";
+import { listDevices, signOutDevice, signOutOtherDevices } from "../../lib/api/devices";
 import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
+import { DEPARTMENTS } from "../../lib/departments";
+import { deviceName } from "../../lib/device-name";
+import { emailChannelConfigured } from "../../lib/email-channel-config";
 import { LOCALES } from "../../lib/locale";
 import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
 import { isAllowedModelId } from "../../lib/model-catalog";
-import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
+import { automatedTurn, chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
+import { deleteDefaultEmailOrg, listEmailMemberOrgs, readDefaultEmailOrg, saveDefaultEmailOrg } from "../lib/email-auth";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
+import { resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
+import { workspaceDirectory } from "../lib/workspace";
 
 const inputSchema = z.object({
-  action: z.enum(["get", "update", "remember_context", "remove_signed_in_website"]),
+  action: z.enum(["get", "update", "remember_context", "remove_signed_in_website", "sign_out_device", "sign_out_other_devices"]),
+  replace: z.string().regex(/^[a-f0-9]{16}$/).optional().describe("Only for remember_context. For an explicit change copy the old line's bracketed reference without brackets. Never pass its text."),
   preference: z.string().trim().min(1).max(1000).optional().describe("Only for remember_context. One new lasting preference from the current sender."),
   name: z.string().trim().min(1).max(100).optional().describe("Display name."),
+  picture: z.string().min(1).nullable().optional().describe("update only: workspace path of the requester's PNG, JPEG, WebP or GIF picture (up to 10 MB). Center-cropped to a small square, visible to teammates in Waka. Null removes it. Does not change their chat app picture."),
   locale: z.enum(LOCALES).optional().describe("Language of the web console, emails and approval cards."),
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
   defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
+  department: z.enum(DEPARTMENTS).nullable().optional().describe("update only, in a one-to-one chat: your department in this team. Null clears it. Changes no access or sharing."),
+  defaultEmailOrg: z.string().trim().min(1).nullable().optional().describe("update only, in a one-to-one chat: a team id from emailTeams in get for incoming email tasks. Null resets to the default."),
   website: z.string().trim().min(1).optional().describe("Only for remove_signed_in_website. A website from signedInWebsites in get."),
+  device: z.string().min(1).optional().describe("Only for sign_out_device. An id from signedInDevices in get."),
 }).strict();
 
 export async function account(userId: string) {
-  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true, locale: true, timeZone: true } });
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true, locale: true, timeZone: true, image: true } });
   // Slack-only and Teams-only members have no console account. Their profile comes from the chat app.
   return user && !isTeamPlaceholderEmail(user.email) ? user : null;
 }
@@ -38,14 +53,44 @@ async function signedInWebsites(auth: MemberAuth) {
   return chat && !chat.sharedRoom ? listBrowserSignIns(chat) : null;
 }
 
+/** The device a web chat's message came from. Null in a chat app, where none of the person's Waka sign-ins is in use. */
+function deviceInUse(auth: MemberAuth) {
+  const id = auth.current?.attributes.webDeviceId;
+  return typeof id === "string" ? id : null;
+}
+
+/** Where they are signed in to Waka. A session's time is written at most once a day, so the last use is only known that closely. */
+async function signedInDevices(auth: MemberAuth, userId: string) {
+  const dayAgo = Date.now() - 24 * 60 * 60_000;
+  return (await listDevices(userId, deviceInUse(auth))).map(({ id, current, signedInAt, activeAt, ...kind }) => ({
+    id, device: deviceName(kind), signedInAt,
+    ...(current ? { inUseNow: true } : { lastActive: Date.parse(activeAt) > dayAgo ? "in the last 24 hours" : `around ${activeAt.slice(0, 10)}` }),
+  }));
+}
+
+async function emailTeamSettings(userId: string) {
+  if (!emailChannelConfigured()) return null;
+  const eligible = await listEmailMemberOrgs(userId);
+  if (eligible.length <= 1) return null;
+  return {
+    defaultEmailOrg: await readDefaultEmailOrg(userId),
+    emailTeams: eligible.map(({ orgId, orgName }) => ({ id: orgId, name: orgName })),
+  };
+}
+
 async function current(auth: MemberAuth) {
   const actor = await settingsActor(auth);
-  const [user, models, websites] = await Promise.all([account(actor.userId), readModelSettings(actor), signedInWebsites(auth)]);
+  const [user, models, websites, emailTeams] = await Promise.all([
+    account(actor.userId), readModelSettings(actor), signedInWebsites(auth),
+    actor.sharedRoom ? null : emailTeamSettings(actor.userId),
+  ]);
   if (!user || !models) throw new Error("This member has no Waka console account, so personal settings do not apply. Their name comes from the chat app.");
   const { name, locale, timeZone } = user;
   const { multiModelEnabled, personalDefaultModel, workspaceDefaultModel, deployment } = models;
   return { actor, settings: {
-    name, locale, timeZone,
+    name, locale, timeZone, hasPicture: memberPhotoUrl(actor.userId, user.image) !== null,
+    ...(!actor.sharedRoom && await readMemberDepartment(actor)),
+    ...(emailTeams ?? {}),
     ...(multiModelEnabled ? {
       defaultModel: personalDefaultModel, teamDefaultModel: workspaceDefaultModel ?? deployment.workspace,
       ...(models.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
@@ -56,12 +101,18 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
-    + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser.",
+  description: "Read or change the requester's own settings: display name, profile picture, language, time zone, personal default model and, in a one-to-one chat, department in this team and default email team (when several of their teams have email). Change only what they explicitly ask for; it applies right away. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context for the sender's own lasting preferences. Use replace when changing one. "
+    + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser. "
+    + "In a one-to-one chat, get also lists the devices they are signed in to Waka on. sign_out_device signs out one of them, such as a lost phone, and sign_out_other_devices all but the one they use now.",
   inputSchema,
   availableInSubagents: false,
   async execute(value, ctx) {
-    const { action, preference, defaultModel, website, ...profile } = parseToolInput(inputSchema, value);
+    const { action, preference, replace, defaultModel, website, picture, department, defaultEmailOrg, device, ...profile } = parseToolInput(inputSchema, value);
+    if (automatedTurn(ctx.session.auth)) throw new Error("Personal settings can only be used when the member asks, in a verified internal chat.");
+    if (replace !== undefined && action !== "remember_context") throw new Error("Use remember_context to replace a preference.");
+    if (department !== undefined && action !== "update") throw new Error("Use update to change your department.");
+    if (defaultEmailOrg !== undefined && action !== "update") throw new Error("Use update to change your default email team.");
+    if (picture !== undefined && action !== "update") throw new Error("Use update to change your picture.");
     if (action === "remove_signed_in_website") {
       if (!website || preference !== undefined || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one website to remove.");
       const actor = await settingsActor(ctx.session.auth);
@@ -75,12 +126,32 @@ export const userSettings = defineTool({
       return { removed: found.site, note: "Waka's copy is deleted. To end the session at the website too, they sign out there." };
     }
     if (website !== undefined) throw new Error("Use remove_signed_in_website to remove a website.");
+    if (action === "sign_out_device" || action === "sign_out_other_devices") {
+      if ((action === "sign_out_device") !== (device !== undefined) || preference !== undefined || defaultModel !== undefined || Object.keys(profile).length) {
+        throw new Error("Pass only the device for sign_out_device, and nothing for sign_out_other_devices.");
+      }
+      const { auth } = ctx.session, inUse = deviceInUse(auth), actor = await settingsActor(auth);
+      if (actor.sharedRoom) throw new Error("Sign out devices in a one-to-one chat or Profile.");
+      const by = { userId: actor.userId, source: "agent" as const, key: ctx.session.id + ":" + ctx.callId };
+      const note = "A signed-out device asks to sign in the next time it is used. Chat apps such as Slack stay connected.";
+      if (device !== undefined) {
+        if (device === inUse) throw new Error("They are using that device now. To sign out there, they use Sign out in Profile.");
+        if (!await signOutDevice(by, device, inUse)) throw new Error("They are not signed in on that device, or no longer. get lists the devices they are signed in on.");
+        return { signedOut: 1, note };
+      }
+      // A message kept for later can name a device that has signed out since. The one in use now would then go with the others.
+      if (auth.current?.authenticator === "waka-web" && !(await listDevices(actor.userId, inUse)).some(({ current }) => current)) {
+        throw new Error("This chat cannot tell which device they are using now. They can sign out the others in Profile.");
+      }
+      return { signedOut: await signOutOtherDevices(by, inUse), note };
+    }
+    if (device !== undefined) throw new Error("Use sign_out_device to sign out a device.");
     if (action === "remember_context") {
       if (ctx.session.auth.current?.attributes.webAudience) throw new Error("Save private notes in a one-to-one chat.");
       if (!preference || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one preference to remember.");
       const actor = await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth));
       if (!actor || !await account(actor.userId)) throw new Error("Personal context requires a verified internal chat and a Waka account.");
-      if (await rememberPreference(actor, workspaceBlobStore(), preference)) {
+      if (await rememberPreference(actor, workspaceBlobStore(), preference, replace)) {
         captureProductEvent("waka_skill_state_changed", {
           orgId: actor.organizationId, userId: actor.userId, source: "agent", key: ctx.session.id + ":" + ctx.callId,
         }, { source_kind: "personal", action: "save" });
@@ -89,17 +160,38 @@ export const userSettings = defineTool({
     }
     if (preference !== undefined) throw new Error("Use remember_context to save a preference.");
     const { actor, settings } = await current(ctx.session.auth);
+    if (department !== undefined && actor.sharedRoom) throw new Error("Change your department in a one-to-one chat or Profile.");
+    if (defaultEmailOrg !== undefined && actor.sharedRoom) throw new Error("Change your default email team in a one-to-one chat or Chat apps.");
     const changesProfile = Object.keys(profile).length > 0;
     if (action === "get") {
       if (changesProfile || defaultModel !== undefined) throw new Error("Use update to change settings.");
-      return settings;
+      return { ...settings, ...(!actor.sharedRoom && { signedInDevices: await signedInDevices(ctx.session.auth, actor.userId) }) };
     }
-    if (!changesProfile && defaultModel === undefined) throw new Error("Pass at least one setting to change.");
+    if (!changesProfile && defaultModel === undefined && picture === undefined && department === undefined && defaultEmailOrg === undefined) {
+      throw new Error("Pass at least one setting to change.");
+    }
     const patch = profilePatch.safeParse(profile);
     if (!patch.success) throw new Error("The time zone must be an IANA name such as Europe/Berlin. Nothing changed.");
     // Check every field before the first write.
     if (typeof defaultModel === "string" && !isAllowedModelId(defaultModel, process.env)) {
       throw new Error("That model is not available. Use an id from get. Nothing changed.");
+    }
+    if (defaultEmailOrg !== undefined) {
+      if (!emailChannelConfigured()) throw new Error("Email is not enabled for this deployment. Nothing changed.");
+      if (typeof defaultEmailOrg === "string") {
+        const eligible = await listEmailMemberOrgs(actor.userId);
+        if (!eligible.some(org => org.orgId === defaultEmailOrg)) {
+          throw new Error("That team is not available for email. Use an id from emailTeams in get. Nothing changed.");
+        }
+      }
+    }
+    let image: string | null | undefined;
+    if (picture === null) image = null;
+    else if (picture !== undefined) {
+      const sandbox = await ctx.getSandbox();
+      const file = await resolveChatFile(sandbox, picture, await workspaceDirectory(ctx), ctx.abortSignal, !!ctx.session.auth.current?.attributes.webAudience);
+      const { data } = await workspaceUpload(sandbox, file, ctx.abortSignal, AVATAR_INPUT_MAX_BYTES);
+      image = await normalizeMemberPhoto(data);
     }
     if (defaultModel !== undefined) {
       const saved = await saveModelSettings(actor, { personalDefaultModel: defaultModel });
@@ -107,6 +199,15 @@ export const userSettings = defineTool({
       if (!saved.ok) throw new Error(`The model could not be changed (${saved.error}). Nothing changed.`);
     }
     if (changesProfile) await saveProfile(actor, patch.data);
+    if (image !== undefined) await saveMemberPhoto(actor.userId, image, { orgId: actor.organizationId, source: "agent" });
+    if (department !== undefined) {
+      const saved = await saveMemberDepartment(actor, { department });
+      if (!saved.ok) throw new Error("Your department could not be saved. A current team membership is required.");
+    }
+    if (defaultEmailOrg !== undefined) {
+      if (defaultEmailOrg === null) await deleteDefaultEmailOrg(actor.userId);
+      else await saveDefaultEmailOrg(actor.userId, defaultEmailOrg);
+    }
     return { ok: true, settings: (await current(ctx.session.auth)).settings };
   },
 });

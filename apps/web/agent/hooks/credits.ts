@@ -1,23 +1,25 @@
-import { billingEnabled, db, readAvailableCredits, tables } from "@waka/db";
+import { billingEnabled, db, joinGoalStart, readAvailableCredits, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
-import { call, calls, delivery, runs } from "eve/events";
+import { call, calls, delivery, reply, runs } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
 
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { finishStoppedRequest } from "../../lib/stopped-requests";
+import { automatedTurn } from "../lib/chat-audience";
 import { admitContinued, settleContinued } from "../lib/continue-stopped-requests";
 import { memberScope, record, requireMember } from "../lib/tool-support";
-import { goalMayRun, pauseGoalWithNotice } from "../lib/goals";
+import { goalMayRun, pauseGoalWithNotice, settleGoalStart } from "../lib/goals";
 import { finishScheduledRun } from "../lib/scheduled-result";
-import { isGoalWake } from "../lib/goal-auth";
+import { goalReplyAuth, isGoalWake } from "../lib/goal-auth";
 import { creditBlocked } from "../lib/product-events";
 import { calledOff, forgetAnswered, rememberStoppedRequest, supersedeStopped } from "../lib/stopped-requests";
 import { turnDimensions } from "../lib/turn-events";
 import {
   acquireOrRenewLowBalanceLease,
   aisaCreditHoldId,
+  chargeAnchorId,
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
@@ -90,6 +92,11 @@ export default defineHook({
         }
         if (!await admitContinued(ctx, message, turnId)) return;
       }
+      const { parent } = ctx.session;
+      if (turnId && parent && !isGoalWake(ctx.session.auth.current)) {
+        // A subagent has its own anchor. Its work belongs to the goal that the turn above it started.
+        await joinGoalStart(scope.orgId, [chargeAnchorId(ctx.session.auth, parent.sessionId, parent.turn.id)!], chargeAnchorId(ctx.session.auth, ctx.session.id, turnId)!);
+      }
       await ensureStarterGrants(scope.orgId, scope.userId, "agent");
       if (turnId) {
         const lease = await acquireOrRenewLowBalanceLease({
@@ -119,7 +126,8 @@ export default defineHook({
       }
     },
     async "model.requested"({ data }, ctx) {
-      if (!await goalMayRun(ctx.session.auth)) {
+      const auth = goalReplyAuth(ctx.session.auth, ctx.view, data.owner && "turnId" in data.owner ? data.owner.turnId : undefined);
+      if (!await goalMayRun(auth)) {
         ctx.cancel("The goal is no longer active.");
         return;
       }
@@ -127,7 +135,7 @@ export default defineHook({
       if (!scope) return;
       // Membership can end mid-turn (removal or account deletion); stop before the next paid model call.
       try {
-        await requireMember(ctx.session.auth);
+        await requireMember(auth);
       } catch (error) {
         logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "membership_revoked" }, "ERROR");
         ctx.cancel(error instanceof Error ? error.message : "A current workspace member is required.");
@@ -145,7 +153,8 @@ export default defineHook({
       const turnId = scope?.turnId;
       if (!billingEnabled() || data.kind !== "model" || !turnId || !data.owner || !("runId" in data.owner)) return;
       const { runId } = data.owner;
-      const modelId = runs(ctx.view).find(run => run.runId === runId)?.modelId;
+      const run = runs(ctx.view).find(run => run.runId === runId);
+      const modelId = run?.modelId;
       const charge = await recordTurnCharge({
         auth: ctx.session.auth, sessionId: ctx.session.id, turnId,
         chargeId: "model:" + runId, costMicrosUsd: costMicros(data.usage.costUsd, 1_000_000),
@@ -154,6 +163,11 @@ export default defineHook({
         } : undefined,
       });
       if (!charge) return;
+      // Eve has streamed the reply but has not yet added it to model history. Cancelling here loses it.
+      if (!ctx.session.parent && !automatedTurn(ctx.session.auth) && !ctx.session.auth.current?.attributes.eventRunId &&
+          run?.outcome === "completed" && run.finishReason === "stop" &&
+          reply(ctx.view, turnId).some(part => part.runId === runId && !part.interrupted) &&
+          !calls(ctx.view, { runId }).length) return;
       if (charge.after <= BigInt(0)) {
         await cancelForCredits(ctx, turnId);
         return;
@@ -212,6 +226,7 @@ export default defineHook({
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
       const silent = calls(ctx.view, { name: "no_reply" }).some(silence => silence.turnId === turnId && silence.state === "completed");
       if (silent) await markSilentTurn(ctx.session.auth, ctx.session.id, turnId);
+      await settleGoalStart(ctx.session.auth, chargeAnchorId(ctx.session.auth, ctx.session.id, turnId)!);
       try {
         await forgetAnswered(ctx, turnId);
         if (event.data.outcome === "completed" && !silent) await supersedeStopped(ctx, turnId, true);

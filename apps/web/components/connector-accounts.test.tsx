@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appEventExamples } from "@/lib/app-event-examples";
+import { HIDDEN_CHAT_APP_CONNECTORS } from "@/lib/connector-connect-mode";
 import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
+import { accountContentNotice } from "@/lib/mailbox-services";
 import { ConnectorAccessForm, SharedWithYou } from "./connector-access";
-import { AccountSections, WatchSuggestions } from "./connector-accounts";
-import type { AccountRow } from "./connector-shared";
+import { AccountSections, DisconnectConfirmHint, disconnectAccountConfirmKey, WatchSuggestions } from "./connector-accounts";
+import { authMarks, type AccountRow } from "./connector-shared";
 
 const shared: AccountRow = {
   id: "support", label: "Support", scope: "team", accessScope: "team", status: "active", canManage: true,
@@ -81,6 +83,51 @@ describe("service accounts", () => {
     assert.match(html, />No accounts connected yet</);
     assert.doesNotMatch(html, /<ul|>Team<|>Private</);
   });
+
+  it("shows permanent-expiry and unavailable-disconnect copy only for unavailable services, not setup_required", () => {
+    const renderMode = (modes: ("setup_required" | "unavailable")[], locale: "en" | "zh" = "zh") => {
+      const connectable = authMarks({ modes }).length > 0;
+      return renderToStaticMarkup(
+        <LocaleProvider initialLocale={locale}>
+          <AccountSections service="slack" accounts={[mine]} externalPermissionsEnabled connectable={connectable} modes={modes} onReconnect={() => {}} />
+        </LocaleProvider>,
+      );
+    };
+
+    const setupRequiredHtml = renderMode(["setup_required"], "zh");
+    assert.doesNotMatch(setupRequiredHtml, /此连接已失效，无法重新登录/);
+    assert.doesNotMatch(setupRequiredHtml, /重新连接/);
+    assert.equal(disconnectAccountConfirmKey(["setup_required"]), "connectorDisconnectAccountConfirm");
+    assert.doesNotMatch(DICTIONARY.zh[disconnectAccountConfirmKey(["setup_required"])], /无法在外部工具页重新添加/);
+
+    const unavailableHtml = renderMode(["unavailable"], "zh");
+    assert.match(unavailableHtml, /此连接已失效，无法重新登录/);
+    assert.doesNotMatch(unavailableHtml, /重新连接/);
+    assert.equal(disconnectAccountConfirmKey(["unavailable"]), "connectorDisconnectAccountConfirmUnavailable");
+    assert.match(DICTIONARY.zh[disconnectAccountConfirmKey(["unavailable"])], /无法在外部工具页重新添加/);
+  });
+});
+
+describe("removing access in the other service", () => {
+  it("links the help article from the confirmation of an old chat account only", () => {
+    for (const [locale, prefix] of [["en", ""], ["zh", "/zh"], ["pt-BR", "/pt-br"], ["de", "/de"]] as const) {
+      const hint = (modes: string[]) => renderToStaticMarkup(<LocaleProvider initialLocale={locale}><DisconnectConfirmHint modes={modes} /></LocaleProvider>);
+      assert.match(hint(["unavailable"]), new RegExp(`href="${prefix}/docs/old-chat-connections"`));
+      assert.ok(hint(["unavailable"]).includes(DICTIONARY[locale].connectorDisconnectExternalHelp));
+      assert.doesNotMatch(hint(["oauth"]), /href=/);
+    }
+  });
+
+  it("gives steps for each hidden service in every language", () => {
+    const names: Record<string, string> = {
+      slack: "Slack", slackbot: "Slack Bot", telegram: "Telegram", imessage: "iMessage", microsoft_teams: "Microsoft Teams",
+      microsoft_teams_bot: "Microsoft Teams Bot", whatsapp: "WhatsApp", chat_api_for_whatsapp: "Chat API for WhatsApp",
+    };
+    for (const folder of ["manual", "locales/zh", "locales/pt-BR", "locales/de"]) {
+      const article = readFileSync(new URL(`../../../knowledge/${folder}/old-chat-connections.md`, import.meta.url), "utf8");
+      for (const service of HIDDEN_CHAT_APP_CONNECTORS) assert.ok(names[service] && article.includes(`\n| ${names[service]} |`), `${folder}: ${service}`);
+    }
+  });
 });
 
 describe("requests to watch a new account", () => {
@@ -151,6 +198,19 @@ describe("account access", () => {
       }
     }
     assert.match(DICTIONARY.en.connectorAccessTeamConfirm, /^Everyone on the team can use this account\. You and team admins can manage it or change access anytime\./);
+  });
+
+  it("says before sharing that teammates can see everything, and names codes and password resets only for a mailbox", () => {
+    const { connectorAccessSeesAll: all, connectorAccessSeesAllMail: mail } = DICTIONARY.en;
+    const render = (service: string, account: AccountRow) => renderToStaticMarkup(
+      <LocaleProvider initialLocale="en"><ConnectorAccessForm organizationId="org" service={service} account={account} onSaved={() => {}} /></LocaleProvider>,
+    );
+    const chosen: AccountRow = { ...mine, accessScope: "shared", sharedWith: [maya] };
+    assert.ok(render("linear", chosen).includes(all));
+    assert.ok(render("gmail", chosen).includes(mail));
+    for (const service of ["linear", "gmail"]) for (const text of [all, mail]) assert.ok(!render(service, mine).includes(text), "a private account shows neither");
+    for (const service of ["gmail", "outlook", "zoho_mail", "generic_imap", "agent_mail", "porteden"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAllMail", service);
+    for (const service of ["linear", "googledrive", "mailchimp", "outlook_calendar"]) assert.equal(accountContentNotice(service), "connectorAccessSeesAll", service);
   });
 
   it("tells a teammate whose account it is and offers only to remove it", () => {

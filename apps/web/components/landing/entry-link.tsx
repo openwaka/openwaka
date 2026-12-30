@@ -11,6 +11,7 @@ import { useSignedIn } from "@/components/landing/use-signed-in";
 import { CONSOLE_HOME, loginHref } from "@/lib/auth/post-auth-destination";
 import { captureEntryClick, type EntryPlacement } from "@/lib/analytics/client";
 import { isEasternVisitor } from "@/lib/landing-path";
+import { AccessTicket, useEarlyAccess } from "@/components/landing/early-access";
 
 const subscribe = () => () => {};
 
@@ -51,6 +52,8 @@ export function EntryLink({
   target = CONSOLE_HOME,
   arrow = true,
   children,
+  ticket = false,
+  preserveContent = false,
 }: {
   className: string;
   style?: React.CSSProperties;
@@ -61,15 +64,20 @@ export function EntryLink({
   target?: string;
   arrow?: boolean;
   children?: React.ReactNode;
+  ticket?: boolean;
+  /** Keep a directory item's identity or a sample prompt when its destination becomes an application. */
+  preserveContent?: boolean;
 }) {
   const signedIn = useSignedIn();
-  const href = signedIn ? target : target === CONSOLE_HOME ? "/login" : loginHref(target);
+  const access = useEarlyAccess();
+  const applying = !signedIn && access;
+  const href = signedIn ? target : applying ? applying.href : target === CONSOLE_HOME ? "/login" : loginHref(target);
   return (
-    <Link href={href} className={className} style={style} onClick={() => {
-      captureEntryClick(signedIn, placement, href, target);
-      if (playbookCategory) trackProductEvent("waka_playbook_started", { category: playbookCategory, signed_in: signedIn, destination: signedIn ? "chat" : "login" });
+    <Link href={href} className={applying && ticket ? "access-ticket" : className} style={style} onClick={() => {
+      captureEntryClick(signedIn, placement, href, applying ? href : target);
+      if (playbookCategory) trackProductEvent("waka_playbook_started", { category: playbookCategory, signed_in: signedIn, destination: applying ? "apply" : signedIn ? "chat" : "login" });
     }}>
-      {children ?? (
+      {applying && !preserveContent ? ticket ? <AccessTicket copy={applying.copy} /> : applying.copy.apply : children ?? (
         <>
           {signedIn ? openConsole : start}
           {arrow ? <ArrowRight className="h-4 w-4" /> : null}

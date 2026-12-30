@@ -19,7 +19,8 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 ## Verwendung
 
 - Verknüpfen: Wählen Sie unter Chat-Apps neben iMessage „Verbinden“. Sie erhalten einen Code wie IMSG-7K2M-Q9XD-4T6W-8HPN. Er funktioniert einmal und läuft nach 10 Minuten ab. Senden Sie ihn an die Waka-Nummer: Wählen Sie Nachrichten-App öffnen, scannen Sie den QR-Code mit Ihrem Handy oder tippen Sie den Code in eine neue Nachricht an die angezeigte Nummer. Zeigt Chat-Apps nur den Code, senden Sie ihn per iMessage an die Nummer, die Sie von Ihrem Admin erhalten haben.
-- Waka nennt das Team und bittet Sie um Bestätigung. Antworten Sie mit JA (oder YES), um die Nummer zu verknüpfen, oder mit NEIN (oder NO), um abzubrechen. Bis Sie mit JA antworten, wird nichts verknüpft. Danach begrüßt Waka Sie mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos.
+- Waka nennt das Team und bittet Sie um Bestätigung. Antworten Sie mit JA (oder YES), um die Nummer zu verknüpfen, oder mit NEIN (oder NO), um abzubrechen. Bis Sie mit JA antworten, wird nichts verknüpft.
+- Waka behält vor der Verknüpfung nur Ihre letzte private Nachricht für eine Stunde. Nach der Verknüpfung nennt Waka das Team und antwortet sofort. Senden Sie Nachrichten mit Dateien oder mehr als 4.000 Zeichen danach erneut. Liegt keine Nachricht vor, begrüßt Sie Waka mit Beispielen und verbundenen Tools.
 - Nach der Verknüpfung zeigt Chat-Apps die verknüpfte Nummer oder E-Mail-Adresse und Chat öffnen, was die Nachrichten-App mit der Waka-Nummer öffnet. Hat Ihnen Ihr Admin die Nummer gegeben, fehlt Chat öffnen.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Ein Konto verbinden, etwa E-Mail oder ein CRM: Schreiben Sie „Gmail verbinden“ oder fragen Sie einfach nach etwas, das es braucht. Waka schickt Ihnen einen Link nur für Sie, der eine Stunde gilt, und macht mit Ihrer Anfrage weiter, sobald das Konto verbunden ist.
@@ -40,7 +41,7 @@ Bitten Sie Waka im Web-Chat oder in einem privaten Chat in Slack, WhatsApp oder 
 - Eine nicht verknüpfte Nummer erhält höchstens einmal pro Stunde eine Antwort mit einem Link zu Chat-Apps, und es läuft keine Anfrage. Wo Ihr Admin die Nummer weitergibt, erhält eine Nummer, die er nicht hinzugefügt hat, gar keine Antwort.
 - Ändert Ihre Installation ihre Waka-Nummer oder ihre iMessage-Einrichtung, zeigt Chat-Apps iMessage als nicht verbunden an, bis Sie Waka über die neue Einrichtung schreiben. Diese Nachricht verbindet Sie ohne neuen Code wieder. Automatisierungen, die im alten Chat geplant wurden, stoppen. Bitten Sie Waka erneut darum.
 - Bei einem falschen oder abgelaufenen Code antwortet Waka mit einem Link, über den Sie einen neuen bekommen. Nach fünf falschen Codes innerhalb einer Stunde nimmt Waka eine Stunde lang keine Codes mehr von dieser Nummer an.
-- Anhänge, die Sie senden, werden nicht in Ihren privaten Dateien gespeichert, und Sprachnachrichten werden nicht transkribiert.
+- Senden Sie eine [Sprachnachricht](files-and-code.md) mit oder ohne Text. Waka antwortet schriftlich. Anhänge werden nicht in Ihren privaten Dateien gespeichert.
 - Mit iMessage können Sie sich nicht in der Web-Konsole anmelden.
 - Waka kann HEIC-Fotos noch nicht öffnen, das Format, in dem eine iPhone-Kamera meist speichert. Senden Sie stattdessen einen Screenshot oder ein JPEG.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt.

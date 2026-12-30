@@ -7,7 +7,7 @@ import { dropTestUsers, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import { manageDocTool } from "../tools/docs";
 import { approvalCard } from "./approval-fixture";

@@ -1,7 +1,7 @@
-import { db, requireRow, whereSql } from "./client";
+import { db, requireRow, whereSql, type Database } from "./client";
 import * as tables from "./schema";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { ensureGoalCheck, pauseGoal } from "./goals";
@@ -53,6 +53,7 @@ type ScheduledTarget = {
 
 /** A due occurrence stays pending until startScheduledTurn claims it for Eve. */
 export type ScheduledRunJob = {
+  gmailReply?: { sourceId: string; threadId: string; connectionId: string; account: string; version: number };
   goal?: Pick<typeof tables.reminder.$inferSelect, "capMicros" | "board">;
   occurrenceId: string;
   trigger: "manual" | "schedule";
@@ -91,10 +92,10 @@ type ReminderTargetRow = { visibility: string; executionMode: string; organizati
  * its creator's link is gone or now runs through another chat or line.
  */
 export async function resolveScheduledTarget(
-  reminder: ReminderTargetRow,
+  reminder: ReminderTargetRow, executor: Database = db,
 ): Promise<{ ok: true; target: ScheduledTarget } | { ok: false; reason: string }> {
   const chat = reminder.chatId
-    ? await db.query.chat
+    ? await executor.query.chat
       .findFirst({
         where: { id: reminder.chatId },
         columns: { id: true, platform: true, channelId: true, threadRootId: true, organizationId: true },
@@ -106,7 +107,7 @@ export async function resolveScheduledTarget(
     return { ok: false, reason: "channel_not_connected" };
   }
   if (chat?.platform === "teams") {
-    const member = reminder.createdByUserId && await db.query.member.findFirst({
+    const member = reminder.createdByUserId && await executor.query.member.findFirst({
       where: { id: chat.threadRootId, userId: reminder.createdByUserId, organizationId: reminder.organizationId },
       columns: { id: true, userId: true },
     });
@@ -115,7 +116,7 @@ export async function resolveScheduledTarget(
       chatRowId: chat.id, threadId: chat.channelId, memberId: member.id, userId: member.userId } };
   }
   if (chat?.platform === "web") {
-    const member = reminder.createdByUserId && await db.query.member
+    const member = reminder.createdByUserId && await executor.query.member
       .findFirst({
         where: {
           id: chat.threadRootId,
@@ -133,7 +134,7 @@ export async function resolveScheduledTarget(
   }
   if (chat?.platform === "slack" && reminder.createdByUserId === null && reminder.visibility === "org" && reminder.executionMode === "turn") {
     // Only installation-bound team channels and threads qualify. A former member's orphaned task must never be promoted.
-    const connection = await db.query.slackConnection.findFirst({
+    const connection = await executor.query.slackConnection.findFirst({
       where: { id: chat.threadRootId, organizationId: reminder.organizationId }, columns: { slackTeamId: true },
     });
     if (!connection || !/^[CG][A-Z0-9]+(?::\d+\.\d+)?$/.test(chat.channelId)) return { ok: false, reason: "slack_member_unavailable" };
@@ -147,7 +148,7 @@ export async function resolveScheduledTarget(
     if (platform === "telegram" && !process.env.TELEGRAM_BOT_TOKEN?.trim()) {
       return { ok: false, reason: "telegram_not_configured" };
     }
-    const member = reminder.createdByUserId && await db.query.member
+    const member = reminder.createdByUserId && await executor.query.member
       .findFirst({
         where: {
           id: chat.threadRootId,
@@ -179,7 +180,7 @@ export async function resolveScheduledTarget(
   if (chat?.platform === "imessage") {
     const line = readImessageSettings()?.line;
     if (!line) return { ok: false, reason: "imessage_not_configured" };
-    const member = reminder.createdByUserId && await db.query.member
+    const member = reminder.createdByUserId && await executor.query.member
       .findFirst({
         where: { id: chat.threadRootId, organizationId: reminder.organizationId, userId: reminder.createdByUserId },
         columns: { id: true, userId: true },
@@ -199,7 +200,7 @@ export async function resolveScheduledTarget(
   const phoneNumberId = readWhatsappSettings()?.phoneNumberId;
   if (!phoneNumberId) return { ok: false, reason: "whatsapp_not_paired" };
   const member = reminder.createdByUserId
-    ? await db.query.member
+    ? await executor.query.member
       .findFirst({
         where: { organizationId: reminder.organizationId, userId: reminder.createdByUserId },
         columns: { id: true },
@@ -341,7 +342,7 @@ export async function recentRunOutcomes(reminderId: string, excludeOccurrenceId:
 }
 
 /** Parts for the trigger message. */
-export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | "title" | "instruction" | "scheduledAt" | "timeZone" | "executionMode"> & Partial<Pick<ScheduledRunJob, "visibility">>): MessagePart[] {
+export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | "title" | "instruction" | "scheduledAt" | "timeZone" | "executionMode"> & Partial<Pick<ScheduledRunJob, "visibility" | "contextMode">>): MessagePart[] {
   return [
     {
       type: "data-scheduled-trigger",
@@ -352,6 +353,7 @@ export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | 
         scheduledAt: job.scheduledAt.toISOString(),
         timeZone: job.timeZone,
         visibility: job.visibility,
+        ...(job.contextMode === "task" && { contextMode: "task" as const }),
         ...(job.executionMode === "memory" ? { executionMode: "memory" as const } : {}),
       },
     },
@@ -376,13 +378,25 @@ export async function startScheduledTurn(input: {
     const owner = await tx.query.reminderOccurrence
       .findFirst({
         where: { id: input.occurrenceId },
-        columns: { scheduledAt: true, trigger: true },
-        with: { reminder: { columns: { status: true, capMicros: true, localStart: true } } },
+        columns: { scheduledAt: true, trigger: true, reminderId: true },
       })
       .then(requireRow);
-    const moved = owner.reminder.capMicros !== null && owner.trigger === "schedule" &&
-      owner.reminder.localStart?.getTime() !== owner.scheduledAt.getTime();
-    if (owner.reminder.status !== "active" || moved) {
+    // Serialize a due slot with the event admission and cancellation. An early check may still
+    // decide this is an automatic response. Leave the slot pending until that check settles.
+    const r = tables.reminder;
+    const [task] = await tx.select({ id: r.id, status: r.status, kind: r.kind, capMicros: r.capMicros, localStart: r.localStart })
+      .from(r).where(eq(r.id, owner.reminderId)).for("no key update");
+    if (task.status === "active" && task.kind === "once" && task.capMicros === null && owner.trigger === "schedule") {
+      const { eventHandler: handler, eventHandlerRun: run, message } = tables;
+      const [checking] = await tx.select({ id: run.id }).from(handler)
+        .innerJoin(run, eq(run.handlerId, handler.id)).innerJoin(message, eq(message.turnId, run.turnMessageId))
+        .where(and(eq(handler.reminderId, task.id), eq(message.role, "assistant"), eq(message.status, "unknown"),
+          gt(run.startedAt, new Date(Date.now() - 30 * 60_000)))).limit(1);
+      if (checking) return false;
+    }
+    const moved = task.capMicros !== null && owner.trigger === "schedule" &&
+      task.localStart?.getTime() !== owner.scheduledAt.getTime();
+    if (task.status !== "active" || moved) {
       await tx
         .update(tables.reminderOccurrence)
         .set({ status: "skipped" })

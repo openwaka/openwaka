@@ -1,6 +1,6 @@
 import { isLocale, type Locale } from "../../lib/locale";
-import { batchCopy, batchRows, fileBatchTitle, selectedIndices } from "../../lib/batch-selection";
-import type { shownPart } from "../../lib/shown-part";
+import { batchCopy, batchRows, fileBatchTitle, selectedIndices } from "@waka/protocol/batch-selection";
+import type { shownPart } from "@waka/protocol/shown-part";
 
 type Block = Record<string, unknown>;
 const prefix = "waka_batch:";

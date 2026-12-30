@@ -18,11 +18,13 @@ import {
   connectModes,
   deleteOAuthApplication,
   disconnectServiceAccount,
+  finishChatAttempt,
   renameServiceAccount,
   updateServiceAccountExternalAccess,
   updateServiceAccountScope,
   listConnectorCatalog,
   listServiceAccounts,
+  listSignInServices,
   loadCatalogDetailForTests,
   readClientConfigFields,
   resetCatalogCacheForTests,
@@ -916,7 +918,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const personalAcc = await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "my-secret", scope: "personal", label: "My Hook" });
       assert.ok(teamAcc.ok && personalAcc.ok);
 
-      delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
       const before = await listServiceAccounts(actor(), "notification_webhook");
       assert.ok(!("ok" in before));
       assert.equal(before.externalPermissionsEnabled, false);
@@ -1218,6 +1220,30 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const row = await db.query.connection.findFirst({ where: { organizationId: orgA, provider: "github" } }).then(requireRow);
       assert.equal(JSON.stringify(row).includes(secret), false);
     } finally {
+      await resetOrg(orgA);
+    }
+  });
+
+  it("returns a sign-in started in the native client to the app's page, whatever address the request names", async (t) => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    const events = captureProductEvents(t);
+    setSessionResolverForTests(async () => admin);
+    try {
+      const start = async (query: string) => {
+        const response = await startRoute(
+          new Request(`http://localhost/connectors/github/oauth${query}`, { method: "POST", body: JSON.stringify({ scope: "personal", returnUri: "https://evil.example/phish" }) }),
+          { params: Promise.resolve({ orgId: orgA, service: "github" }) },
+        );
+        assert.equal(response.status, 200);
+        const link = fixture.recorded.filter((call) => call.method === "POST" && call.path === "/v1/saas/connected-accounts/link").at(-1);
+        return { returnUri: link?.body?.returnUri, entry: ownProperties(await events.next()).entry_point };
+      };
+      const address = (path: string) => new URL(path, process.env.BETTER_AUTH_URL).href;
+      assert.deepEqual(await start("?from=app"), { returnUri: address("/connect/app"), entry: "app" });
+      assert.deepEqual(await start("?from=https://evil.example"), { returnUri: address("/connector/callback"), entry: "console" });
+    } finally {
+      await fixture.close();
       await resetOrg(orgA);
     }
   });
@@ -2310,6 +2336,292 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally {
       setOomolTeamClientForTests(undefined);
       resetCatalogCacheForTests();
+    }
+  });
+
+  it("hides third-party chat-app connectors from catalog, sign-in list and new connections, while keeping legacy accounts disconnectable", async () => {
+    await resetOrg(orgA);
+    resetCatalogCacheForTests();
+    const hiddenIds = ["slack", "slackbot", "telegram", "imessage", "microsoft_teams", "microsoft_teams_bot", "whatsapp", "chat_api_for_whatsapp"];
+    const details = new Map<string, ServiceDetail>([
+      ["gmail", policyDetail("default_only", true, "gmail")],
+      ...hiddenIds.map((service): [string, ServiceDetail] => [
+        service,
+        {
+          ...policyDetail("default_only", true, service),
+          authTypes: service === "telegram" || service === "whatsapp" || service === "chat_api_for_whatsapp" ? ["api_key"] : ["oauth2"],
+          apiKeyConfig: service === "telegram" || service === "whatsapp" || service === "chat_api_for_whatsapp"
+            ? { label: "API Key", fields: [] }
+            : null,
+        },
+      ]),
+    ]);
+    setOomolTeamClientForTests({
+      async listServices() {
+        return { services: [...details.values()], totalCount: details.size };
+      },
+      async getService(service: string) {
+        const hit = details.get(service);
+        if (!hit) throw new OomolConnectorError(404, "not_found", "Not found");
+        return hit;
+      },
+    });
+    const project = new CatalogTeamFixture();
+    await project.start();
+    setOomolProjectClientForTests(project.projectClient());
+    try {
+      const catalog = await listConnectorCatalog(actor());
+      assert.ok(!("ok" in catalog));
+      if ("ok" in catalog) return;
+      assert.deepEqual(catalog.services.map((s) => s.service), ["gmail"]);
+
+      const signIn = await listSignInServices(orgA, actor());
+      assert.deepEqual(signIn?.map((s) => s.service), ["gmail"]);
+
+      for (const service of hiddenIds) {
+        const accountsRes = await listServiceAccounts(actor(), service);
+        assert.deepEqual(accountsRes, { ok: false, status: 404, error: "not_found" });
+        const oauthRes = await startCatalogOAuth(actor(), service, { scope: "team", label: "Work" });
+        assert.deepEqual(oauthRes, { ok: false, status: 404, error: "not_found" });
+        const keyRes = await saveCatalogApiKey(actor(), service, { apiKey: "secret", scope: "team", label: "Work" });
+        assert.deepEqual(keyRes, { ok: false, status: 404, error: "not_found" });
+        const appRes = await saveOAuthApplication(actor(), service, { clientId: "id", clientSecret: "sec", scopes: [] });
+        assert.deepEqual(appRes, { ok: false, status: 404, error: "not_found" });
+        const chatRes = await chatConnectSummary({ orgId: orgA, userId: admin, memberId: "m1", service, scope: "team" });
+        assert.equal(chatRes, null);
+      }
+
+      // Legacy connected account stays visible so an admin/owner can disconnect it, without allowing new connections or reconnects.
+      for (const service of hiddenIds) {
+        const legacyId = randomUUID();
+        await db.insert(tables.connection).values({
+          id: legacyId, organizationId: orgA, provider: service, accountLabel: "Old account", status: "active",
+          connectedByUserId: admin, remoteUserId: "u-old", connectedAccountId: "acct-old",
+          providerConfigId: "cfg-old", remoteProjectId: project.projectClient().projectId,
+        });
+        const legacyCatalog = await listConnectorCatalog(actor());
+        assert.ok(!("ok" in legacyCatalog));
+        if ("ok" in legacyCatalog) return;
+        assert.deepEqual(legacyCatalog.services.map((s) => s.service), ["gmail", service]);
+
+        const legacyPage = await listServiceAccounts(actor(), service);
+        assert.ok(!("ok" in legacyPage));
+        if ("ok" in legacyPage) return;
+        assert.deepEqual(legacyPage.service.modes, ["unavailable"]);
+        assert.equal(legacyPage.service.oauthSetup?.configurable, false);
+        assert.equal(legacyPage.oauthSettings, null);
+        assert.equal(legacyPage.accounts.length, 1);
+
+        const disconnected = await disconnectServiceAccount(actor(), service, legacyId);
+        assert.deepEqual(disconnected, { ok: true });
+        assert.deepEqual(await listServiceAccounts(actor(), service), { ok: false, status: 404, error: "not_found" });
+        const afterDisconnect = await listConnectorCatalog(actor());
+        assert.ok(!("ok" in afterDisconnect));
+        if ("ok" in afterDisconnect) return;
+        assert.deepEqual(afterDisconnect.services.map((s) => s.service), ["gmail"]);
+      }
+    } finally {
+      setOomolTeamClientForTests(undefined);
+      setOomolProjectClientForTests(undefined);
+      await project.close();
+      resetCatalogCacheForTests();
+      await resetOrg(orgA);
+    }
+  });
+
+  it("blocks in-flight new hidden-service authorizations across web polling and chat callbacks while letting in-flight reconnects finish", async () => {
+    await resetOrg(orgA);
+    resetCatalogCacheForTests();
+    const details = new Map<string, ServiceDetail>([
+      ["gmail", policyDetail("default_only", true, "gmail")],
+      ["slack", { ...policyDetail("default_only", true, "slack"), displayName: "Slack" }],
+    ]);
+    setOomolTeamClientForTests({
+      async listServices() {
+        return { services: [...details.values()], totalCount: details.size };
+      },
+      async getService(service: string) {
+        const hit = details.get(service);
+        if (!hit) throw new OomolConnectorError(404, "not_found", "Not found");
+        return hit;
+      },
+    });
+    const fixture = new CatalogTeamFixture();
+    await fixture.start();
+    const client = fixture.projectClient();
+    setOomolProjectClientForTests(client);
+    try {
+      const cfg = await client.createCustomOAuthConfig({
+        service: "slack",
+        slug: "legacy-slack-oauth",
+        client: { clientId: "cid", clientSecret: "csec", redirectUri: "http://localhost:3000/api/connector-oauth/callback", scopes: [] },
+      });
+
+      // Keep an existing active named Slack account to ensure blocked pre-rollout attempts never touch it.
+      const existingId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: existingId, organizationId: orgA, provider: "slack", accountLabel: "Existing Slack", status: "active",
+        connectedByUserId: admin, remoteUserId: orgA, connectedAccountId: "acct-existing",
+        providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      // 1) Web polling path:
+      // 1a) Pre-rollout new unnamed attempt that finished OAuth at provider -> must NOT activate, must revoke remote account & delete row.
+      const webNewReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      fixture.markConnected(webNewReq.id, "acct-blocked-web");
+      const webNewId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: webNewId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+        connectionRequestId: webNewReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      // 1b) Pre-rollout new unnamed attempt still initiated at provider: opening Integrations BEFORE consent must
+      // keep it invisible and pending (not deleted early), so a later third-party consent is still caught and revoked.
+      const webLateReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      const webLateId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: webLateId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+        connectionRequestId: webLateReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      // 1c) Pre-rollout chat attempt also still initiated when Integrations opens first, then consented later and finished via chat callback.
+      const chatLateReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connect/callback" });
+      const chatLateId = randomUUID();
+      const chatLateAttempt = randomUUID();
+      await db.insert(tables.connection).values({
+        id: chatLateId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: chatLateAttempt,
+        connectionRequestId: chatLateReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      // 1d) Abandoned unnamed hidden attempt past ATTEMPT_TTL_MS -> cleaned up immediately on poll.
+      const staleReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      const staleId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: staleId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+        connectionRequestId: staleReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+        updatedAt: new Date(Date.now() - ATTEMPT_TTL_MS - 60_000),
+      });
+
+      // 1e) Pre-rollout in-flight reconnect of an existing named account -> must still complete cleanly.
+      const webReconnectReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connector/callback" });
+      fixture.markConnected(webReconnectReq.id, "acct-reconnected-web");
+      const webReconnectId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: webReconnectId, organizationId: orgA, provider: "slack", accountLabel: "Reconnecting Slack", status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: randomUUID(),
+        connectionRequestId: webReconnectReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      const webPage = await listServiceAccounts(actor(), "slack");
+      assert.ok(!("ok" in webPage));
+      if ("ok" in webPage) return;
+      assert.deepEqual(webPage.accounts.map((a) => [a.label, a.status]).sort(), [
+        ["Existing Slack", "active"],
+        ["Reconnecting Slack", "active"],
+      ]);
+      assert.equal(await db.query.connection.findFirst({ where: { id: webNewId } }), undefined);
+      assert.equal(await db.query.connection.findFirst({ where: { id: staleId } }), undefined);
+      // Still-initiated attempts stay hidden in the UI yet pending in DB so delayed consent can still be revoked.
+      assert.equal((await db.query.connection.findFirst({ where: { id: webLateId } }))?.status, "pending");
+      assert.equal((await db.query.connection.findFirst({ where: { id: chatLateId } }))?.status, "pending");
+      assert.ok(fixture.deletedAppIds.includes("acct-blocked-web"));
+      assert.equal(fixture.hasApp("acct-blocked-web"), false);
+      assert.equal(fixture.hasApp("acct-reconnected-web"), true);
+
+      // Delayed consent after opening Integrations: user later clicks Allow on the third-party page.
+      // Web poll catches and revokes the late web grant; chat callback catches and revokes the late chat grant.
+      fixture.markConnected(webLateReq.id, "acct-late-web");
+      fixture.markConnected(chatLateReq.id, "acct-late-chat");
+
+      const chatLateOutcome = await finishChatAttempt({
+        organizationId: orgA,
+        connectionId: chatLateId,
+        attemptId: chatLateAttempt,
+        requestId: chatLateReq.id,
+        label: "Late Chat Slack",
+      });
+      assert.deepEqual(chatLateOutcome, { state: "failed" });
+      assert.equal(await db.query.connection.findFirst({ where: { id: chatLateId } }), undefined);
+      assert.ok(fixture.deletedAppIds.includes("acct-late-chat"));
+      assert.equal(fixture.hasApp("acct-late-chat"), false);
+
+      const webPageAfterLate = await listServiceAccounts(actor(), "slack");
+      assert.ok(!("ok" in webPageAfterLate));
+      if ("ok" in webPageAfterLate) return;
+      assert.deepEqual(webPageAfterLate.accounts.map((a) => [a.label, a.status]).sort(), [
+        ["Existing Slack", "active"],
+        ["Reconnecting Slack", "active"],
+      ]);
+      assert.equal(await db.query.connection.findFirst({ where: { id: webLateId } }), undefined);
+      assert.ok(fixture.deletedAppIds.includes("acct-late-web"));
+      assert.equal(fixture.hasApp("acct-late-web"), false);
+
+      const existingAfterWeb = await db.query.connection.findFirst({ where: { id: existingId } }).then(requireRow);
+      assert.equal(existingAfterWeb.status, "active");
+      assert.equal(existingAfterWeb.connectedAccountId, "acct-existing");
+      const reconnectedAfterWeb = await db.query.connection.findFirst({ where: { id: webReconnectId } }).then(requireRow);
+      assert.equal(reconnectedAfterWeb.status, "active");
+      assert.equal(reconnectedAfterWeb.connectedAccountId, "acct-reconnected-web");
+
+      // 2) Chat callback path (finishChatAttempt):
+      // 2a) Pre-rollout new unnamed attempt that finished OAuth at provider -> fails, revokes remote account, deletes row, leaves existing active account untouched.
+      const chatNewReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connect/callback" });
+      fixture.markConnected(chatNewReq.id, "acct-blocked-chat");
+      const chatNewId = randomUUID();
+      const chatNewAttempt = randomUUID();
+      await db.insert(tables.connection).values({
+        id: chatNewId, organizationId: orgA, provider: "slack", accountLabel: null, status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: chatNewAttempt,
+        connectionRequestId: chatNewReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      const chatNewOutcome = await finishChatAttempt({
+        organizationId: orgA,
+        connectionId: chatNewId,
+        attemptId: chatNewAttempt,
+        requestId: chatNewReq.id,
+        label: "Should Not Activate",
+      });
+      assert.deepEqual(chatNewOutcome, { state: "failed" });
+      assert.equal(await db.query.connection.findFirst({ where: { id: chatNewId } }), undefined);
+      assert.ok(fixture.deletedAppIds.includes("acct-blocked-chat"));
+      assert.equal(fixture.hasApp("acct-blocked-chat"), false);
+      const existingAfterChat = await db.query.connection.findFirst({ where: { id: existingId } }).then(requireRow);
+      assert.equal(existingAfterChat.status, "active");
+      assert.equal(existingAfterChat.connectedAccountId, "acct-existing");
+
+      // 2b) Pre-rollout in-flight reconnect of an existing named account -> completes cleanly via chat callback.
+      const chatReconnectReq = await client.link({ providerConfigId: cfg.id, userId: orgA, returnUri: "http://localhost:3000/connect/callback" });
+      fixture.markConnected(chatReconnectReq.id, "acct-reconnected-chat");
+      const chatReconnectId = randomUUID();
+      const chatReconnectAttempt = randomUUID();
+      await db.insert(tables.connection).values({
+        id: chatReconnectId, organizationId: orgA, provider: "slack", accountLabel: "Reconnecting Chat Slack", status: "pending",
+        connectedByUserId: admin, remoteUserId: orgA, startAttemptId: chatReconnectAttempt,
+        connectionRequestId: chatReconnectReq.id, providerConfigId: cfg.id, remoteProjectId: client.projectId,
+      });
+
+      const chatReconnectOutcome = await finishChatAttempt({
+        organizationId: orgA,
+        connectionId: chatReconnectId,
+        attemptId: chatReconnectAttempt,
+        requestId: chatReconnectReq.id,
+      });
+      assert.deepEqual(chatReconnectOutcome, { state: "connected", label: "Reconnecting Chat Slack", serviceName: "Slack" });
+      assert.equal(fixture.hasApp("acct-reconnected-chat"), true);
+      const reconnectedAfterChat = await db.query.connection.findFirst({ where: { id: chatReconnectId } }).then(requireRow);
+      assert.equal(reconnectedAfterChat.status, "active");
+      assert.equal(reconnectedAfterChat.connectedAccountId, "acct-reconnected-chat");
+    } finally {
+      setOomolTeamClientForTests(undefined);
+      setOomolProjectClientForTests(undefined);
+      await fixture.close();
+      resetCatalogCacheForTests();
+      await resetOrg(orgA);
     }
   });
 });

@@ -17,12 +17,13 @@ export default defineEval<typeof config>({
     const { default: instructions } = await import("../../agent/instructions/reminders");
     const { reminderTools } = await import("../../agent/tools/reminders");
     const { dynamicEvaluate } = createRequire(createRequire(resolve("package.json")).resolve("eve/tools"))("#dynamic/definition.js");
-    const ctx = { turn: { id: "current" }, session: { auth: { current: { authenticator: "waka-slack", principalType: "user", principalId: "alice",
+    const ctx = { turn: { id: "current" }, now: new Date(), session: { auth: { current: { authenticator: "waka-slack", principalType: "user", principalId: "alice",
       attributes: { orgId: "fixture", memberId: "user", userId: "alice", slackThreadId: "CGENERAL:1.0" } } } },
-      memo: async ([key]: string[]) => {
+      memo: async ([key]: string[], read: () => unknown) => {
         if (key === "chat-audience") return { teamAllowed: true, audience: "public", channelName: "general" };
         if (key === "member-preferences") return { timeZone: "UTC", locale: "en" };
-        throw new Error("Unexpected memo dependency");
+        if (key === "reminder-clock") return read();
+        throw new Error("Unexpected memo dependency " + key);
       } };
     const { content } = await dynamicEvaluate(instructions)(ctx);
     const actual = await reminderTools(ctx as never);

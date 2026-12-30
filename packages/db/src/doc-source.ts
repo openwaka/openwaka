@@ -6,8 +6,31 @@ export function siteName(docId: string) {
   if (!/^[a-z0-9][a-z0-9-]{0,51}$/.test(docId)) throw new Error("Invalid Site ID");
   return `waka-site-${docId}`;
 }
-export const siteUrl = (docId: string) => `https://${siteName(docId)}.vercel.app`;
+export const legacySiteUrl = (docId: string) => `https://${siteName(docId)}.vercel.app`;
 
+export function siteUrl(docId: string, domain = process.env.WAKA_SITES_DOMAIN) {
+  const host = domain?.trim().toLowerCase().replace(/\.$/, "");
+  if (!host) return legacySiteUrl(docId);
+  if (host.length > 227 || !host.includes(".") || !/[a-z]$/.test(host) ||
+      /(?:^|\.)(?:localhost|vercel\.app)$/.test(host) ||
+      host.split(".").some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+    throw new Error("WAKA_SITES_DOMAIN must be a bare DNS name.");
+  }
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(docId)) throw new Error("Invalid Site UUID");
+  // Encode all 128 bits. Fixed width also keeps short reserved labels out of the namespace.
+  const label = BigInt("0x" + docId.replaceAll("-", "")).toString(36).padStart(25, "0");
+  return `https://${label}.${host}`;
+}
+export function sitePreviewName(docId: string) {
+  if (!/^[a-z0-9][a-z0-9-]{0,51}$/.test(docId)) throw new Error("Invalid Site ID");
+  return `waka-prev-${docId}`;
+}
+export const sitePreviewUrl = (docId: string) => `https://${sitePreviewName(docId)}.vercel.app`;
+
+export class DocError extends Error {
+  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "render_timeout" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry") { super(code); }
+}
+export const DOC_MAX_BYTES = 20 * 1024 * 1024;
 export const DOC_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const DOC_ASSET_MAX_BYTES = 10 * 1024 * 1024;
 export const DOC_MAX_ASSETS = 32;

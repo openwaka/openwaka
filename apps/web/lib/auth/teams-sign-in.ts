@@ -1,8 +1,8 @@
 import { defineRequestState } from "@better-auth/core/context";
-import { copyMemberFiles, db, mergeMember, readS3BlobConfig, requireRow, tables, transaction, type Database } from "@waka/db";
+import { db, requireRow, tables, transaction, type Database } from "@waka/db";
 import type { MicrosoftEntraIDProfile, MicrosoftOptions } from "better-auth/social-providers";
 import { getOAuthState } from "better-auth/api";
-import { and, eq, notExists, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -10,15 +10,14 @@ import { directoryEmail, microsoftAccountId, reserveTeamsIdentity, teamsBlocks }
 import { afterResponse } from "../after-response";
 import { refreshTeamSites } from "../api/sites";
 import { captureProductEvent } from "../analytics/product-server";
-import { workspaceBlobStore } from "../api/blob-runtime";
 import { isTeamsIssuer, MICROSOFT_AUTHORITY, microsoftSignInTenant, verifyMicrosoftIdToken } from "../microsoft-id-token";
 import { teamsAccess } from "../teams-access";
 import { readTeamsSettings, teamsEnabled } from "../teams-config";
+import { copyChannelMemberFiles, MERGE_TIMEOUT_MS, mergeChannelMember } from "./channel-member-merge";
 import { isPlaceholderEmail, isTeamsPlaceholderEmail } from "./placeholder-email";
 import { lockOrganization, membershipLimit } from "./team-limit";
 
 const providerId = "microsoft";
-const MERGE_TIMEOUT_MS = 15_000;
 
 /** Opt-in: the Entra app needs another redirect URI and token claims before the button can work. */
 export function teamsSignInSettings() {
@@ -198,9 +197,7 @@ export async function joinTeamsOrganization(userId: string): Promise<string | nu
     return await db.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } }) ? organizationId : null;
   }
   const { source } = await teamPlan(db, link, userId, identity);
-  const stored = !!readS3BlobConfig(process.env) || !!process.env.WAKA_LOCAL_BLOB_DIR?.trim();
-  const removeCopied = source && stored
-    ? await copyMemberFiles(workspaceBlobStore(process.env, organizationId).objects(), organizationId, source.userId, userId) : null;
+  const removeCopied = source ? await copyChannelMemberFiles(organizationId, source, userId, "from-teams") : null;
 
   const result = await transaction(async (tx) => {
     // Removals and other joins hold the team lock. Admission in Teams holds the installation row.
@@ -211,11 +208,7 @@ export async function joinTeamsOrganization(userId: string): Promise<string | nu
     // The Teams-only account appeared or went away while files were copied. The next sign-in finishes the merge.
     const merge = plan.source && plan.source.id === source?.id ? plan.source : undefined;
     if (merge) {
-      await mergeMember(tx, { organizationId, from: { userId: merge.userId, memberId: merge.id }, to: { userId, memberId: plan.member?.id } });
-      const member = tables.member;
-      await tx.delete(tables.user).where(and(
-        eq(tables.user.id, merge.userId), notExists(tx.select({ one: sql`1` }).from(member).where(eq(member.userId, merge.userId))),
-      ));
+      await mergeChannelMember(tx, organizationId, merge, { userId, memberId: plan.member?.id });
     } else if (plan.join) {
       await tx.insert(tables.member).values({ id: randomUUID(), organizationId, userId, role: "member" });
     } else if (!plan.member) return null;

@@ -118,7 +118,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
   const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, added: [], catalog: [...catalog], outputs: new Map() };
-  const overrides = new Map(), revocationHolds = new Map();
+  const overrides = new Map(), revocationHolds = new Map(), actionHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
@@ -157,6 +157,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       return send(res, 400, { success: false, errorCode: "invalid_input", errorMessage: "bad json" });
     }
     if (req.method === "DELETE") await revocationHolds.get(url.pathname)?.();
+    if (req.method === "POST" && url.pathname.startsWith("/v1/saas/actions/")) await actionHolds.get(body?.userId)?.();
     const override = overrides.get(req.method + " " + url.pathname);
     if (override) {
       override.hits++;
@@ -173,7 +174,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   return {
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
-    subscriptions: state.subscriptions, attempts, revokes, overrides, revocationHolds,
+    subscriptions: state.subscriptions, attempts, revokes, overrides, revocationHolds, actionHolds,
     /** What every action of a connected account returns, by its ID, or a function of the action and its input. `null` answers 502. */
     outputs: state.outputs,
     callbackGrant(requestId) {
@@ -186,10 +187,10 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     },
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
-    /** Put more services in the catalog, by ID and name. Returns how to take them out again. */
+    /** Put more services in the catalog, by ID, name and logo. Returns how to take them out again. */
     addServices(services) {
-      const added = services.map(([service, displayName]) => ({
-        ...LINEAR_SERVICE, service, displayName, searchAliases: [], description: displayName + " in the app catalog",
+      const added = services.map(([service, displayName, iconUrl = null]) => ({
+        ...LINEAR_SERVICE, service, displayName, iconUrl, searchAliases: [], description: displayName + " in the app catalog",
         oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service },
       }));
       state.added.push(...added);
@@ -284,8 +285,10 @@ function handle(state, method, path, body, language, query) {
   const trigger = { id: "linear.on_issue_event", type: "push", description: "New issues", configSchema: { type: "object" } };
   if (method === "GET" && path === "/v1/saas/trigger-types") return ok([trigger]);
   if (method === "GET" && path === "/v1/saas/trigger-types/" + trigger.id) return ok(trigger);
+  const mail = "gmail.on_message_received";
+  if (method === "GET" && path === "/v1/saas/trigger-types/" + mail) return ok({ ...trigger, id: mail, description: "New email" });
   const subscriptions = "/v1/saas/trigger-subscriptions";
-  if (method === "POST" && path === subscriptions && body.triggerId === trigger.id) {
+  if (method === "POST" && path === subscriptions && [trigger.id, mail].includes(body.triggerId)) {
     const row = { ...body, id: "subscription_" + ++state.seq, status: "active" };
     state.subscriptions.set(row.id, row);
     return ok(row);

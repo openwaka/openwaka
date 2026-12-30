@@ -1,8 +1,10 @@
+import { DELETE_ACCOUNT } from "@/components/landing/delete-account-content";
 import { SECURITY } from "@/components/landing/security-content";
 import { SUPPORT_EMAIL } from "@/lib/support-email";
 import type { Locale } from "@/lib/locale";
+import { earlyAccessSince } from "@/lib/early-access-config";
 
-export type InfoPageId = "privacy" | "terms" | "support" | "security";
+export type InfoPageId = "privacy" | "terms" | "support" | "security" | "delete-account";
 
 type InfoTable = {
   headers: readonly [string, string];
@@ -35,7 +37,7 @@ export type InfoDocument = {
   };
   sections: readonly InfoSection[];
   relatedTitle: string;
-  related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/channels"; label: string }[];
+  related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/delete-account" | "/channels"; label: string }[];
 };
 
 export const LEGAL_ENTITY = "AIPay, Inc.";
@@ -50,7 +52,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com, the Waka Slack App and Waka for Microsoft Teams.",
-    updated: "Last updated: December 26, 2026",
+    updated: "Last updated: December 28, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -102,7 +104,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "Encrypted token storage: Each workspace's Slack bot token is encrypted at rest in our PostgreSQL database before storage.",
           "Strict team isolation: Slack workspace data, files, and sessions are scoped to the connected OpenWaka team and never shared with other teams.",
           "No model training: We do not sell Slack workspace data and do not use your Slack messages or files to train any AI models.",
-          "Slack thread cache: Waka caches up to 50 messages per thread it takes part in, including message text and available file metadata. An entry with at most one message expires 7 days after its last update unless Waka has loaded the full thread from Slack. Fully loaded threads and entries with more than one message expire 30 days after their last update. Disconnecting or uninstalling Slack clears this cache.",
+          "Slack thread and channel cache: Waka caches up to 50 messages per thread it takes part in, including message text and available file metadata. An entry with at most one message expires 7 days after its last update unless Waka has loaded the full thread from Slack. Fully loaded threads and entries with more than one message expire 30 days after their last update. For joined channels, Waka also keeps an encrypted cache of up to 20 recent top-level messages (plus file metadata and reply counts) for 24 hours so channel context stays available during Slack rate limits; edits and deletions update this cache, and rejoining, disconnecting, or uninstalling Slack clears it immediately.",
           "Review drafts for external channels: Drafts, staged files, and new Doc references for Slack Connect or external channel review are stored separately. Review buttons expire after 24 hours. A scheduled background cleanup then automatically purges expired drafts, staged files, and unpublished review Docs.",
           "Disconnect and uninstall cleanup: Clicking Disconnect in OpenWaka Chat apps, or a Slack uninstall (app_uninstalled) or revocation (tokens_revoked) event, immediately deletes the encrypted bot token, channel policies, thread cache, and pending external review drafts. Disconnect also attempts to uninstall the app from Slack. We then automatically and permanently delete the remaining Slack-sourced workspace data (Slack chat history, Slack channel event triggers, Slack-only placeholder memberships, and Slack channel memory) within 14 business days, with no email request needed. Reconnecting the same workspace before then cancels the scheduled deletion. If you connect a different workspace instead, chat records that we cannot match to the old workspace are deleted within 14 business days after the new one is disconnected. For immediate deletion, an admin can delete the team in /team, or you can email privacy@openwaka.com.",
         ],
@@ -227,7 +229,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka、Waka Slack 应用和 Microsoft Teams 版 Waka 时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 26 日",
+    updated: "最后更新：2026 年 12 月 28 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -279,7 +281,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "Token 加密存储：每个工作区的 Slack bot token 在写入 PostgreSQL 数据库前都会加密。",
           "严格团队隔离：Slack 工作区数据、文件与会话按团队隔离，绝不跨团队共享。",
           "不用于模型训练：我们不出售 Slack 数据，你的 Slack 消息和文件不用于训练任何 AI 模型。",
-          "Slack 话题缓存：Waka 会为它参与的每个话题缓存最多 50 条消息，包括消息文字和可用的文件信息。只有一条或没有消息的缓存，会在最后更新 7 天后过期，除非 Waka 已从 Slack 加载完整话题。已加载的完整话题，以及超过一条消息的缓存，会在最后更新 30 天后过期。断开或卸载 Slack 会清除这些缓存。",
+          "Slack 话题与频道缓存：Waka 会为它参与的每个话题缓存最多 50 条消息，包括消息文字和可用的文件信息。只有一条或没有消息的缓存，会在最后更新 7 天后过期，除非 Waka 已从 Slack 加载完整话题。已加载的完整话题，以及超过一条消息的缓存，会在最后更新 30 天后过期。对于已加入的频道，Waka 还会加密缓存最近最多 20 条顶层消息（含文件信息与回复数），保留 24 小时，以便在 Slack 限流时仍能提供近期频道上下文；消息编辑或删除会同步更新该缓存，重新加入、断开或卸载 Slack 时会立即清除。",
           "外部频道的审核草稿：Slack Connect 或外部频道审核用的草稿、暂存文件和新文档引用会单独保存。审核按钮在 24 小时后失效，随后由定时后台任务自动清除过期草稿、暂存文件和未发布的审核文档。",
           "断开与卸载清理：在控制台「聊天应用」断开连接，或收到 Slack 卸载（app_uninstalled）或吊销（tokens_revoked）事件时，会立即删除加密的 bot token、频道设置、话题缓存和待处理的外部审核草稿。在控制台断开时还会尝试从 Slack 卸载应用。其余来自 Slack 的工作区数据（Slack 聊天记录、Slack 频道事件触发器、仅限 Slack 的占位成员和 Slack 频道记忆）会在 14 个工作日内自动永久删除，无需发邮件申请。在此之前重新连接同一工作区，会取消这次删除。如果改为连接另一个工作区，无法确认属于原工作区的聊天记录，会在新工作区断开后的 14 个工作日内删除。如需立即删除，管理员可以在 /team 删除团队，也可以发信至 privacy@openwaka.com。",
         ],
@@ -399,7 +401,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com, o app Waka para Slack e a Waka para Microsoft Teams.",
-    updated: "Última atualização: 26 de dezembro de 2026",
+    updated: "Última atualização: 28 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -451,7 +453,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "Armazenamento criptografado: o bot token do Slack é criptografado em repouso no banco PostgreSQL.",
           "Isolamento por equipe: dados, arquivos e sessões do Slack ficam restritos à equipe conectada e nunca são compartilhados com outras equipes.",
           "Sem treino de modelos: não vendemos dados do Slack. Suas mensagens e seus arquivos do Slack não usamos para treinar nenhum modelo de IA.",
-          "Cache de tópicos do Slack: a Waka guarda em cache até 50 mensagens por tópico de que participa, incluindo o texto e os metadados de arquivos disponíveis. Uma entrada com no máximo uma mensagem expira 7 dias após a última atualização, a menos que a Waka tenha carregado o tópico completo do Slack. Tópicos carregados por completo e entradas com mais de uma mensagem expiram 30 dias após a última atualização. Desconectar ou desinstalar o Slack limpa esse cache.",
+          "Cache de tópicos e canais do Slack: a Waka guarda em cache até 50 mensagens por tópico de que participa, incluindo o texto e os metadados de arquivos disponíveis. Uma entrada com no máximo uma mensagem expira 7 dias após a última atualização, a menos que a Waka tenha carregado o tópico completo do Slack. Tópicos carregados por completo e entradas com mais de uma mensagem expiram 30 dias após a última atualização. Para canais em que a Waka entrou, ela também mantém um cache criptografado de até 20 mensagens recentes no topo do canal (com metadados de arquivos e contagem de respostas) por 24 horas, para preservar o contexto durante limites de taxa do Slack; edições e exclusões atualizam esse cache, e entrar novamente, desconectar ou desinstalar o Slack o limpa imediatamente.",
           "Rascunhos de revisão para canais externos: rascunhos, arquivos preparados e referências a novos Docs para revisão no Slack Connect ou em canais externos são guardados separadamente. Os botões de revisão expiram após 24 horas. Depois disso, uma limpeza agendada em segundo plano remove automaticamente os rascunhos expirados, os arquivos preparados e os Docs de revisão não publicados.",
           "Desconexão e desinstalação: desconectar o Slack em Apps de mensagem, ou um evento de desinstalação (app_uninstalled) ou revogação (tokens_revoked) do Slack, exclui imediatamente o bot token criptografado, as políticas de canais, o cache de tópicos e os rascunhos de revisão externa pendentes. Ao desconectar pelo console, também tentamos desinstalar o app no Slack. Em seguida, excluímos de forma automática e permanente os demais dados do workspace originados do Slack (histórico de conversas do Slack, gatilhos de eventos de canais do Slack, membros provisórios que só existem no Slack e memória dos canais do Slack) em até 14 dias úteis, sem necessidade de pedido por e-mail. Reconectar o mesmo workspace antes disso cancela a exclusão agendada. Se você conectar outro workspace, os registros de conversa que não pudermos associar ao workspace anterior são excluídos em até 14 dias úteis após a desconexão do novo. Para exclusão imediata, um administrador pode excluir a equipe em /team, ou escreva para privacy@openwaka.com.",
         ],
@@ -924,6 +926,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     ],
     relatedTitle: "Related pages",
     related: [
+      { href: "/delete-account", label: "Delete your account" },
       { href: "/privacy", label: "Privacy Policy" },
       { href: "/terms", label: "Terms of Service" },
       { href: "/channels", label: "Open Chat apps" },
@@ -1006,6 +1009,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     ],
     relatedTitle: "相关页面",
     related: [
+      { href: "/delete-account", label: "删除账号" },
       { href: "/privacy", label: "隐私政策" },
       { href: "/terms", label: "服务条款" },
       { href: "/channels", label: "打开聊天应用" },
@@ -1089,6 +1093,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     ],
     relatedTitle: "Páginas relacionadas",
     related: [
+      { href: "/delete-account", label: "Excluir sua conta" },
       { href: "/privacy", label: "Política de Privacidade" },
       { href: "/terms", label: "Termos de Serviço" },
       { href: "/channels", label: "Abrir Apps de mensagem" },
@@ -1172,6 +1177,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     ],
     relatedTitle: "Verwandte Seiten",
     related: [
+      { href: "/delete-account", label: "Konto löschen" },
       { href: "/privacy", label: "Datenschutzerklärung" },
       { href: "/terms", label: "Nutzungsbedingungen" },
       { href: "/channels", label: "Chat-Apps öffnen" },
@@ -1180,8 +1186,37 @@ const SUPPORT: Record<Locale, InfoDocument> = {
 };
 
 export function getInfoDocument(page: InfoPageId, locale: Locale): InfoDocument {
-  if (page === "privacy") return PRIVACY[locale];
+  if (page === "privacy") {
+    const document = PRIVACY[locale];
+    if (!earlyAccessSince()) return document;
+    const notice = {
+      en: {
+        heading: "Early access applications",
+        paragraphs: ["When you apply, we store your email, company, role, company size and type, selected chat apps and tools, first-task answer, language and application source. If you apply through a connected service, we also store the website and the chat contact you give there, and use the contact only to reach you about your application. Authorized operators review these answers and record the decision, email delivery and whether your team received the offer. Approval emails use our email provider. Analytics receives categories and outcomes, never your email, company name or typed answers.", "Pending applications are deleted 90 days after their latest submission; declined applications 90 days after the decision. Unused approvals expire and are deleted 365 days after approval. Resending does not extend this period. Used applications remain until account deletion, which also removes applications matching your verified email. Deleting a team clears its reference without renewing the offer. Contact us to request deletion."],
+      },
+      zh: {
+        heading: "内测申请",
+        paragraphs: ["申请时，我们保存你的邮箱、公司、职位、公司规模和类型、所选聊天应用和工具、首项任务描述、语言及申请来源。如果你通过关联的服务申请，我们还会保存你在那里填写的官网和聊天联系方式，联系方式只用于就申请与你联系。获授权的运营人员审核这些回答，并记录决定、邮件发送结果和团队是否领取额度。批准邮件由邮件服务商发送。分析数据仅含类别和结果，不含邮箱、公司名或自由填写的回答。", "待审核申请在最近一次提交 90 天后删除；未通过的申请在决定 90 天后删除。未使用的内测资格在批准 365 天后失效并删除，重发邮件不会延长有效期。已使用的申请保留至账号删除，同时删除与已验证邮箱匹配的申请。删除团队只会清除关联，不会恢复领取资格。你可联系我们请求删除。"],
+      },
+      "pt-BR": {
+        heading: "Solicitações de acesso antecipado",
+        paragraphs: ["Ao solicitar acesso, armazenamos e-mail, empresa, cargo, porte e tipo da empresa, apps de conversa e ferramentas selecionados, primeira tarefa, idioma e origem da solicitação. Se você solicitar por um serviço conectado, também armazenamos o site e o contato de chat informados ali e usamos o contato somente para falar com você sobre a solicitação. Operadores autorizados analisam as respostas e registram a decisão, o envio do e-mail e o uso da oferta pela equipe. Nosso provedor de e-mail envia a aprovação. A análise recebe categorias e resultados, nunca seu e-mail, nome da empresa ou respostas digitadas.", "Solicitações pendentes são excluídas 90 dias após o último envio; recusadas, 90 dias após a decisão. Aprovações não utilizadas expiram e são excluídas 365 dias após a aprovação. Reenviar não estende esse prazo. Solicitações utilizadas permanecem até a exclusão da conta, que também remove solicitações do e-mail verificado. Excluir uma equipe remove sua referência sem renovar a oferta. Entre em contato para solicitar exclusão."],
+      },
+      de: {
+        heading: "Anträge auf Early Access",
+        paragraphs: ["Bei einem Antrag speichern wir E-Mail-Adresse, Unternehmen, Rolle, Unternehmensgröße und -art, ausgewählte Chat-Apps und Werkzeuge, erste Aufgabe, Sprache und Antragsquelle. Stellen Sie den Antrag über einen verbundenen Dienst, speichern wir auch die dort angegebene Website und den Chat-Kontakt und nutzen den Kontakt nur, um Sie wegen Ihres Antrags zu erreichen. Berechtigte Betreiber prüfen die Antworten und erfassen Entscheidung, E-Mail-Versand und Nutzung des Angebots durch Ihr Team. Unser E-Mail-Anbieter versendet die Zusage. Analysedaten enthalten nur Kategorien und Ergebnisse, niemals Ihre E-Mail-Adresse, den Unternehmensnamen oder eingegebene Antworten.", "Offene Anträge werden 90 Tage nach der letzten Einreichung gelöscht, abgelehnte 90 Tage nach der Entscheidung. Ungenutzte Zusagen verfallen und werden 365 Tage nach der Zusage gelöscht. Ein erneuter Versand verlängert diese Frist nicht. Genutzte Anträge bleiben bis zur Kontolöschung erhalten; diese entfernt auch Anträge mit Ihrer bestätigten E-Mail-Adresse. Das Löschen eines Teams entfernt dessen Verweis, erneuert aber nicht das Angebot. Für eine Löschanfrage kontaktieren Sie uns."],
+      },
+    }[locale];
+    const draftNotice = {
+      en: "When you change the form language, unfinished answers are temporarily stored in this browser tab and restored on the next form load. Closing the tab clears that storage.",
+      zh: "切换表单语言时，未完成的回答会暂存在当前浏览器标签页，并在下次打开表单时恢复。关闭标签页会清除这份暂存数据。",
+      "pt-BR": "Ao mudar o idioma do formulário, respostas inacabadas ficam temporariamente nesta aba e são restauradas na próxima abertura do formulário. Fechar a aba limpa esse armazenamento.",
+      de: "Beim Sprachwechsel werden unfertige Antworten vorübergehend in diesem Browser-Tab gespeichert und beim nächsten Laden des Formulars wiederhergestellt. Das Schließen des Tabs löscht diesen Speicher.",
+    }[locale];
+    return { ...document, sections: [...document.sections, { id: "early-access", ...notice, paragraphs: [...notice.paragraphs, draftNotice] }] };
+  }
   if (page === "terms") return TERMS[locale];
   if (page === "security") return SECURITY[locale];
+  if (page === "delete-account") return DELETE_ACCOUNT[locale];
   return SUPPORT[locale];
 }

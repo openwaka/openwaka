@@ -1,5 +1,6 @@
 ---
 id: getting-started
+checked: 2026-12-28
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
 ---
@@ -16,11 +17,13 @@ A Waka é uma colega de IA que você encontra no console web e, depois de config
 
 ## Como usar
 
-Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove no Slack. Mesmo sem conta, a Waka faz login pelo e-mail do Slack, cria a equipe com o nome do workspace e conecta. Se você administra uma única equipe sem Slack, usa essa. Envie uma DM.
+Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove no Slack. Mesmo sem conta, a Waka faz login pelo e-mail do Slack, cria a equipe com o nome do workspace e conecta. Se você administra uma única equipe sem Slack, usa essa. Envie uma DM. Se a instalação exigir [acesso antecipado](early-access.md), isso só funciona após a aprovação. Convites e a entrada automática em uma equipe não exigem.
 
-1. Entre com e-mail e senha (na primeira vez, Criar conta, mínimo 12 caracteres) ou código de 6 dígitos por e-mail se disponível. Pode haver Google, Slack, Microsoft Teams ou AIsa. Slack e Teams também incluem na equipe os membros plenos do workspace ou da organização conectada.
+O e-mail de aprovação tem um caminho próprio: abra a comemoração, verifique o e-mail da solicitação e crie a equipe com o nome da empresa. Depois, ela recebe os créditos. Se já participa de uma equipe, você escolhe primeiro. O chat abre diretamente com uma saudação gratuita sobre sua primeira tarefa; as etapas de configuração abaixo são opcionais para essa equipe. Veja [Acesso antecipado](early-access.md).
+
+1. Entre com e-mail e senha (na primeira vez, Criar conta, mínimo 12 caracteres) ou código de 6 dígitos por e-mail se disponível. Pode haver Google, Slack, Apple, Microsoft Teams ou AIsa. Slack e Teams também incluem na equipe os membros plenos do workspace ou da organização conectada.
 2. Abra primeiro o convite ou link da equipe e entre por ali. Senão, dê nome à equipe como admin e, sem Slack, escolha WhatsApp, Telegram, iMessage ou chat web. Ao entrar por link da Waka, por exemplo do Telegram ainda sem vínculo, a Waka cria a equipe Default e abre o link. Onde há várias equipes, como em openwaka.com, use Criar equipe no menu lateral da equipe. Instalações próprias permitem uma por padrão. A primeira conta cria, as demais entram por convite, link ou login elegível do Slack ou do Teams.
-3. A configuração mostra passos e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (sem ambos, vincule o app escolhido), conecte uma ferramenta e convide colegas. Valem conta ativa acessível, servidor MCP habilitado ou API personalizada habilitada com credenciais salvas. Contas expiradas e logins pendentes não contam. Algumas instalações exigem os dois primeiros passos dos admins de equipes novas para liberar Chat, Automações, Documentos, Habilidades, Membros e apps pessoais. Colegas não esperam. Nas demais tudo é opcional. Deixar a Waka fazer envia automação única com resultado no app vinculado ou chat web.
+3. A configuração mostra passos e recompensas. Adicione Slack ou [Teams](channel-teams.md) (sem ambos, vincule o app escolhido), conecte uma ferramenta e convide colegas. Valem conta ativa acessível, servidor MCP habilitado ou API personalizada habilitada com credenciais salvas. Contas expiradas e logins pendentes não contam. Algumas instalações exigem os dois primeiros passos dos admins de equipes novas para liberar Chat, Automações, Documentos, Habilidades, Membros e apps pessoais. Colegas não esperam. Nas demais tudo é opcional. Deixar a Waka fazer envia automação única com resultado no app vinculado ou chat web.
 4. Em Membros, admins convidam por e-mail ou link da equipe.
 5. O chat abre após configurar e ao entrar. Novas conversas começam com apresentação e exemplos.
 6. Em Apps de mensagens, escolha **Conectar** ao lado do WhatsApp, Telegram ou iMessage para sua conta pessoal. Admins podem escolher **Adicionar ao Slack** para conectar o workspace da equipe.

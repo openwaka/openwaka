@@ -1,47 +1,47 @@
-# <div align="center"><img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> OpenWaka<br><sub><sup>The Open Source Alternative&nbsp;to&nbsp;Viktor</sup></sub></div>
+# <div align="center"><img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> Setall<br><sub><sup>The Open Source Alternative&nbsp;to&nbsp;Viktor</sup></sub></div>
 
-<div align="center" id="openwaka">
+<div align="center" id="setall">
 
-Hi, I’m Waka, your team’s AI employee. Hire me where your team works and connect your apps.<br>
+Hi, I’m Setall, your team’s AI employee. Hire me where your team works and connect your apps.<br>
 Tell me what you need. I’ll do the work and deliver the results.
 
 https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
-If you find me useful, please [**give me a star ⭐**](https://github.com/openwaka/openwaka). It really helps!
+If you find me useful, please [**give me a star ⭐**](https://github.com/setall-ai/setall). It really helps!
 
 <a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord.svg" width="228" height="44" alt="Join Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch"><img src="docs/media/deploy-vercel.svg" width="228" height="44" alt="Deploy on Vercel"></a>
 
-[Try OpenWaka](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run with Docker](#run-with-docker-compose) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
+[Try Setall](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run with Docker](#run-with-docker-compose) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md)
 
-[![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#license)
-[![Release](https://img.shields.io/github/v/release/openwaka/openwaka?sort=date&display_name=tag&label=release)](https://github.com/openwaka/openwaka/releases)
-[![CI](https://github.com/openwaka/openwaka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/openwaka/openwaka/actions/workflows/ci.yml)
-[![GitHub Discussions](https://img.shields.io/github/discussions/openwaka/openwaka?logo=github&label=discussions)](https://github.com/openwaka/openwaka/discussions)
+[![License](https://img.shields.io/badge/license-Setall_License-blue)](#license)
+[![Release](https://img.shields.io/github/v/release/setall-ai/setall?sort=date&display_name=tag&label=release)](https://github.com/setall-ai/setall/releases)
+[![CI](https://github.com/setall-ai/setall/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setall-ai/setall/actions/workflows/ci.yml)
+[![GitHub Discussions](https://img.shields.io/github/discussions/setall-ai/setall?logo=github&label=discussions)](https://github.com/setall-ai/setall/discussions)
 [![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
 
 </div>
 
-## Why OpenWaka?
+## Why Setall?
 
 - **One AI employee per team, not one bot per person.** Skills, Docs, files and connected apps are set up once, and every member's conversations use them.
 - **Private chats and shared threads.** Direct chats stay private. By default, teammates can build on each other’s requests in the same Slack thread. Only the requester can approve an action.
 - **Asks before anything hard to undo.** By default, messages to people outside your company, public posts, payments and permanent deletions wait for a member's approval in the chat ([what needs approval](docs/security.md#actions-that-need-a-members-approval)).
 
-From the agent to the team console, you can inspect the code, change how Waka works and [deploy your own copy](#deploy-on-vercel) on Vercel.
+From the agent to the team console, you can inspect the code, change how Setall works and [deploy your own copy](#deploy-on-vercel) on Vercel.
 
-| Comparison | OpenWaka | Viktor |
+| Comparison | Setall | Viktor |
 | --- | --- | --- |
-| **Cost** | **Open source · $0 license fee** for one self-hosted team under the [OpenWaka License](#license). | Free tier available. Paid Team plans start at $50/month (20,000 shared credits), with higher tiers such as $100/month (40,000 shared credits). |
+| **Cost** | **Open source · $0 license fee** for one self-hosted team under the [Setall License](#license). | Free tier available. Paid Team plans start at $50/month (20,000 shared credits), with higher tiers such as $100/month (40,000 shared credits). |
 | **Source code** | Fork the repo and customize the agent and console. | Set up a workspace in Viktor’s hosted service. |
 | **Market research** | Combine your sales data with [6,000+ external data APIs](#6000-external-data-apis) covering prices, ads, search demand and more. | Research the web and use connected business apps. |
 | **Integrations** | [1,700+ apps](#1700-app-integrations) through [OpenConnector](https://github.com/oomol-lab/open-connector), plus any remote MCP server your team adds. | 9,800+ integrations. |
-| **Chat** | Web, Slack, WhatsApp, Telegram and iMessage | Web, Slack, Microsoft Teams, Discord and email |
+| **Chat** | Web, Slack, Microsoft Teams, WhatsApp, Telegram and iMessage | Web, Slack, Microsoft Teams, Discord and email |
 
-<sub>Hosting and model usage cost extra. Keep the Waka branding and copyright notices in the frontend. Hosting multiple teams in one deployment requires a commercial license. Viktor details from viktor.com in December 2026; product names belong to their owners.</sub>
+<sub>Hosting and model usage cost extra. Keep the Setall branding and copyright notices in the frontend. Hosting multiple teams in one deployment requires a commercial license. Viktor details from viktor.com in December 2026; product names belong to their owners.</sub>
 
 ## Built for Teams on <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack, WhatsApp and Telegram">
 
-Mention Waka in a Slack thread or send a direct message on WhatsApp, Telegram or iMessage. Waka brings the result back to the same conversation.
+Mention Setall in a Slack thread or send a direct message on WhatsApp, Telegram or iMessage. Setall brings the result back to the same conversation.
 
 - **Founders and operators** get a weekly breakdown of revenue and spending before Monday’s meeting.
 - **E-commerce and support teams** check orders, return policies and past conversations before replying.
@@ -50,7 +50,7 @@ Mention Waka in a Slack thread or send a direct message on WhatsApp, Telegram or
 - **Agencies and account managers** turn a signed proposal into a delivery plan with owners and deadlines.
 
 <p align="center">
-  <img src="docs/images/demo.webp" width="800" alt="Animated sample: Waka emails a store report from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday report in Telegram that a member approves with a tap">
+  <img src="docs/images/demo.webp" width="800" alt="Animated sample: Setall emails a store report from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday report in Telegram that a member approves with a tap">
   <br><sub>Sample conversations from the openwaka.com homepage</sub>
 </p>
 
@@ -58,7 +58,7 @@ Mention Waka in a Slack thread or send a direct message on WhatsApp, Telegram or
 | --- | --- | --- | --- | --- | --- |
 | Setup | None | A team admin clicks **Add to Slack** | The deployment connects one Meta Cloud API number | The deployment adds one bot token | The deployment connects one Linq or Photon line |
 | How members join | Console sign-in | Matched by verified email, or added on first message as a full workspace member | One-time link code | `/start` link code | One-time link code, then YES |
-| Where to ask | Their own conversation | DMs, @mentions in channels and replies in threads Waka follows | Private chat | Private chat | Private chat |
+| Where to ask | Their own conversation | DMs, @mentions in channels and replies in threads Setall follows | Private chat | Private chat | Private chat |
 | Replies | Streamed | Posted when complete | Posted when complete | Live draft, then final message | Posted when complete |
 | Approvals | Checkboxes and buttons | Block Kit buttons | Numbered text reply | Inline buttons | Numbered text reply |
 
@@ -66,9 +66,9 @@ Details, including files and scheduled results outside WhatsApp's 24-hour window
 
 ### WhatsApp AI policy
 
-Before enabling WhatsApp, self-hosters must confirm that Meta’s [WhatsApp Business Solution Terms](https://www.whatsapp.com/legal/business-solution-terms) permit their AI assistant in each market they serve. By default, OpenWaka checks the sender’s country and allows AI chat in the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye. Setting `WHATSAPP_AI_REGION_RESTRICTION=false` (case-insensitive) disables that check. See the [market list and per-number exceptions](docs/channels.md#ai-region-allow-list).
+Before enabling WhatsApp, self-hosters must confirm that Meta’s [WhatsApp Business Solution Terms](https://www.whatsapp.com/legal/business-solution-terms) permit their AI assistant in each market they serve. By default, Setall checks the sender’s country and allows AI chat in the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye. Setting `WHATSAPP_AI_REGION_RESTRICTION=false` (case-insensitive) disables that check. See the [market list and per-number exceptions](docs/channels.md#ai-region-allow-list).
 
-## What Can OpenWaka Do For You?
+## What Can Setall Do For You?
 
 Start in [web chat](docs/channels.md#web-chat) with a file or a question. In [Chat apps](docs/channels.md#chat-apps-page), members can link WhatsApp, Telegram or iMessage and admins can connect Slack for the team.
 
@@ -113,24 +113,24 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 ### Team features
 
 - **[Approvals](docs/security.md#actions-that-need-a-members-approval)** — By default, connector actions and MCP calls that reach outside the company or cannot be undone, paid lookups over the budget, new automations that post outside their own chat or act on accounts, and session spending wait for a member. A scheduled run cannot approve anything, so those actions are refused there.
-- **[Built-in skills](docs/skills.md#waka-provided-skills)** — Word, Excel, PowerPoint and PDF, plus research on ad libraries, Amazon categories, B2B leads, influencer outreach, competitor sites, keywords, social trends, demand signals, customer reviews, account tracking, Chinese social content and AI search visibility.
-- **[Memory](docs/agent.md#conversation-memory)** — Team, personal and channel memory, so what one member teaches Waka helps the team without exposing private facts.
+- **[Built-in skills](docs/skills.md#setall-provided-skills)** — Word, Excel, PowerPoint and PDF, plus research on ad libraries, Amazon categories, B2B leads, influencer outreach, competitor sites, keywords, social trends, demand signals, customer reviews, account tracking, Chinese social content and AI search visibility.
+- **[Memory](docs/agent.md#conversation-memory)** — Team, personal and channel memory, so what one member teaches Setall helps the team without exposing private facts.
 - **[Models](docs/deploy/env.md)** — Any model on Vercel AI Gateway, set with `WAKA_MODEL`. The default is Claude Sonnet 5.6. Optionally your own OpenAI-compatible endpoint, set with `WAKA_MODEL_BASE_URL`.
 - **[Teams](docs/auth-and-teams.md)** — Admins can invite members, assign roles and connect internal tools via [custom MCP servers](docs/integrations.md#custom-mcp-servers). Choose [sign-in methods](docs/auth-and-teams.md#sign-in-methods) at deployment.
 - **[Credits](docs/billing.md)** — When billing is enabled, check the shared prepaid balance and usage in **Billing**. Admins can manage top-ups when Stripe is configured.
-- **[Localized console](knowledge/manual/console-overview.md)** — Choose English, Simplified Chinese, Brazilian Portuguese or German in **Profile**. Waka replies in the language of your latest message.
+- **[Localized console](knowledge/manual/console-overview.md)** — Choose English, Simplified Chinese, Brazilian Portuguese or German in **Profile**. Setall replies in the language of your latest message.
 
 <details>
 <summary><strong>See the web chat, automations and an approval</strong></summary>
 
 <p align="center">
-  <img src="docs/images/web-chat.png" width="860" alt="Web chat with Waka: an answer about an order, then an automation's result delivered into the conversation" />
+  <img src="docs/images/web-chat.png" width="860" alt="Web chat with Setall: an answer about an order, then an automation's result delivered into the conversation" />
 </p>
 
 <table>
   <tr>
     <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="The Automations page with two scheduled automations and one that a webhook starts" /></td>
-    <td width="45%"><img src="docs/images/approval.png" alt="Sample approval: Waka exports 30 delisted products to a sheet and waits for Mia to confirm the deletion" /></td>
+    <td width="45%"><img src="docs/images/approval.png" alt="Sample approval: Setall exports 30 delisted products to a sheet and waits for Mia to confirm the deletion" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Automations</sub></td>
@@ -144,17 +144,17 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 
 ### 1,700+ app integrations
 
-Connect the accounts your team uses across 14 categories. Waka can pull orders from Shopify, match payments in Stripe and bring a weekly report back to Slack. Each account can be private or shared with the team.
+Connect the accounts your team uses across 14 categories. Setall can pull orders from Shopify, match payments in Stripe and bring a weekly report back to Slack. Each account can be private or shared with the team.
 
-[![A weekly Slack report connects Waka to 56 example apps across commerce, finance, marketing, analytics and 10 other categories.](docs/media/app-integrations.svg)](docs/media/app-integrations.svg)
+[![A weekly Slack report connects Setall to 56 example apps across commerce, finance, marketing, analytics and 10 other categories.](docs/media/app-integrations.svg)](docs/media/app-integrations.svg)
 
-App integrations are powered by [OpenConnector](https://github.com/oomol-lab/open-connector), the open source connector gateway from [OOMOL](https://oomol.com). OpenWaka uses OOMOL's hosted service, so self-hosted deployments need an OOMOL API key ([connector setup guide](docs/integrations.md#setup)). Available actions depend on account permissions. The count comes from [OOMOL's app catalog](https://oomol.com/apps).
+App integrations are powered by [OpenConnector](https://github.com/oomol-lab/open-connector), the open source connector gateway from [OOMOL](https://oomol.com). Setall uses OOMOL's hosted service, so self-hosted deployments need an OOMOL API key ([connector setup guide](docs/integrations.md#setup)). Available actions depend on account permissions. The count comes from [OOMOL's app catalog](https://oomol.com/apps).
 
 ### 6,000+ external data APIs
 
-Bring market research into the same conversation. Compare prices on Amazon, check offers in the Meta Ad Library, and see what buyers say on Reddit. Ask Waka for links so you can check the evidence.
+Bring market research into the same conversation. Compare prices on Amazon, check offers in the Meta Ad Library, and see what buyers say on Reddit. Ask Setall for links so you can check the evidence.
 
-[![Waka compares two brands using 48 example sources across 12 categories, including search, ads, reviews, company profiles and public records.](docs/media/data-sources.svg)](docs/media/data-sources.svg)
+[![Setall compares two brands using 48 example sources across 12 categories, including search, ads, reviews, company profiles and public records.](docs/media/data-sources.svg)](docs/media/data-sources.svg)
 
 For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/deploy/env.md)) to enable external data tools. The count comes from the Data tab of the [AIsa catalog](https://aisa.one/catalog/connectors).
 
@@ -162,13 +162,13 @@ For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/de
 
 | I want to… | Start here |
 | --- | --- |
-| Give Waka a task right away | [**Start free on OpenWaka.com →**](https://openwaka.com/login) Sign in and open web chat. We handle hosting and updates. |
+| Give Setall a task right away | [**Start free on openwaka.com →**](https://openwaka.com/login) Sign in and open web chat. We handle hosting and updates. |
 | Run the open source version for my team | [**Deploy on Vercel**](#deploy-on-vercel) for a production URL and control over your code, storage and settings. |
 | Try the full stack on my own machine | [**Run with Docker Compose**](#run-with-docker-compose) to start the app, the database, storage and the sandbox with one command. |
 
 ### Deploy on Vercel
 
-Vercel is the only supported production host for the open source version. You can deploy directly from GitHub without running OpenWaka locally first.
+Vercel is the only supported production host for the open source version. You can deploy directly from GitHub without running Setall locally first.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch)
 
@@ -182,7 +182,7 @@ Vercel is the only supported production host for the open source version. You ca
 
 ### Run with Docker Compose
 
-The easiest way to try OpenWaka on your own machine is [Docker Compose](docker/docker-compose.yaml). It starts the app, PostgreSQL, S3-compatible storage and the agent’s sandbox together, with nothing else to install.
+The easiest way to try Setall on your own machine is [Docker Compose](docker/docker-compose.yaml). It starts the app, PostgreSQL, S3-compatible storage and the agent’s sandbox together, with nothing else to install.
 
 > Before you start, make sure your machine has:
 >
@@ -191,18 +191,18 @@ The easiest way to try OpenWaka on your own machine is [Docker Compose](docker/d
 > - A [Vercel AI Gateway API key](https://vercel.com/docs/ai-gateway) for AI replies
 
 ```bash
-git clone https://github.com/openwaka/openwaka.git
-cd openwaka/docker
+git clone https://github.com/setall-ai/setall.git
+cd setall/docker
 cp .env.example .env          # set AI_GATEWAY_API_KEY
 docker compose up -d
-docker compose logs -f web    # wait for "start OpenWaka"
+docker compose logs -f web    # wait for "start Setall"
 ```
 
 The first start builds the image and the agent’s sandbox, which takes several minutes. Once the services are running, open [http://localhost:3000/login](http://localhost:3000/login) and sign up with a password. The first account becomes the team admin. The stack generates its own secrets, so no other configuration is required.
 
-For settings, services and limits, see the [Docker Compose guide](docker/README.md). If you run into problems, ask in [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) or on [Discord](https://discord.gg/2gqB7tdAzh).
+For settings, services and limits, see the [Docker Compose guide](docker/README.md). If you run into problems, ask in [GitHub Discussions](https://github.com/setall-ai/setall/discussions) or on [Discord](https://discord.gg/2gqB7tdAzh).
 
-> This stack is for trial and evaluation. For production, [deploy on Vercel](#deploy-on-vercel). If you’d like to contribute to OpenWaka or work on the code, see [how to run it from source](CONTRIBUTING.md#set-up).
+> This stack is for trial and evaluation. For production, [deploy on Vercel](#deploy-on-vercel). If you’d like to contribute to Setall or work on the code, see [how to run it from source](CONTRIBUTING.md#set-up).
 
 ## Documentation
 
@@ -244,24 +244,24 @@ If the first build reports missing `WAKA_S3_*` variables, the one-click setup ma
 
 ## Community and contributing
 
-- **Questions and ideas:** [GitHub Discussions](https://github.com/openwaka/openwaka/discussions)
+- **Questions and ideas:** [GitHub Discussions](https://github.com/setall-ai/setall/discussions)
 - **Chat with the team and other users:** [Discord](https://discord.gg/2gqB7tdAzh)
-- **Bugs:** [GitHub Issues](https://github.com/openwaka/openwaka/issues)
+- **Bugs:** [GitHub Issues](https://github.com/setall-ai/setall/issues)
 - **News:** [X](https://x.com/openwaka) and [LinkedIn](https://www.linkedin.com/company/openwaka/)
 
 Contributions of all kinds are welcome:
 
-- **Code:** read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands and the project layout, then pick a [good first issue](https://github.com/openwaka/openwaka/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22).
+- **Code:** read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands and the project layout, then pick a [good first issue](https://github.com/setall-ai/setall/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22).
 - **Skills:** add a built-in skill under [`skills/`](skills) ([format](docs/skills.md#format)).
 - **Translations:** console strings live in [`apps/web/messages/`](apps/web/messages) and product docs in [`knowledge/locales/`](knowledge/README.md#translations).
 
-<a href="https://github.com/openwaka/openwaka/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=openwaka/openwaka" alt="OpenWaka contributors" />
+<a href="https://github.com/setall-ai/setall/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=setall-ai/setall" alt="Setall contributors" />
 </a>
 
 ## Acknowledgements
 
-Thanks to [OOMOL](https://oomol.com) for [OpenConnector](https://github.com/oomol-lab/open-connector), which powers Waka's [app integrations](#1700-app-integrations).
+Thanks to [OOMOL](https://oomol.com) for [OpenConnector](https://github.com/oomol-lab/open-connector), which powers Setall's [app integrations](#1700-app-integrations).
 
 ## Security
 
@@ -269,14 +269,14 @@ Report vulnerabilities privately through GitHub's private vulnerability reportin
 
 ## License
 
-OpenWaka uses the [OpenWaka License](LICENSE): the Apache License 2.0 with additional conditions. In short:
+Setall uses the [Setall License](LICENSE): the Apache License 2.0 with additional conditions. In short:
 
 | You want to | Allowed? |
 | --- | --- |
-| Run OpenWaka for your own business or team, including commercially | Yes |
+| Run Setall for your own business or team, including commercially | Yes |
 | Run a separate deployment for each client, with one team in each | Yes |
 | Host more than one team in one deployment, for example as a multi-team service | Needs a commercial license from AIsa |
-| Remove or change the Waka logo or copyright information in the console or web chat | Needs a commercial license from AIsa (applies when you use the web frontend) |
+| Remove or change the Setall or Waka logo or copyright information in the console or web chat | Needs a commercial license from AIsa (applies when you use the web frontend) |
 
 For commercial licensing inquiries, email [developer@aisa.one](mailto:developer@aisa.one).
 

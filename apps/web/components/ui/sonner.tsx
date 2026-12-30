@@ -1,24 +1,11 @@
 "use client"
 
-import * as React from "react"
+import type * as React from "react"
 import { usePathname } from "next/navigation"
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
-/** Follow the dark class on html, like the rest of the UI, regardless of system preference. */
-function subscribeTheme(onChange: () => void) {
-  const observer = new MutationObserver(onChange)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
-  return () => observer.disconnect()
-}
-
-function useHtmlTheme(): "light" | "dark" {
-  return React.useSyncExternalStore(
-    subscribeTheme,
-    () => (document.documentElement.classList.contains("dark") ? "dark" : "light"),
-    () => "light",
-  )
-}
+import { useHtmlTheme } from "@/hooks/use-html-theme"
 
 /**
  * The single site-wide toast outlet sits at the bottom center to keep the header clear. In chat the message box is there,

@@ -64,6 +64,7 @@ test("a member shares an account with chosen teammates, then with the whole team
   await search.fill("");
   await people.getByRole("checkbox", { name: /Lee Wong/ }).waitFor();
   await page.getByText("1/50 selected").waitFor();
+  await page.getByText("Through Waka, teammates can see everything in this account.", { exact: true }).waitFor();
   t.assert.deepEqual(await seenBy(mate), []);
   await shot(t, page, "02-owner-picker", "The owner picks teammates by name or email. Nothing is shared until Save.");
   await save.click();
@@ -132,6 +133,7 @@ test("a member shares an account with chosen teammates, then with the whole team
   await shot(t, phone, "09-owner-picker-mobile-zh", "The three choices and the teammate list fit a 375 px screen.");
   await option("全团队", phone).check();
   await phone.getByText("团队所有成员都可以使用这个账号。你和团队管理员可以随时管理它，或调整谁能用。现有的工具权限（自动/询问/关闭）会沿用。").waitFor();
+  await phone.getByText("同事能通过 Waka 看到这个账号里的全部内容。", { exact: true }).waitFor();
   t.assert.ok(await fits(phone));
   await shot(t, phone, "10-owner-confirm-mobile-zh", "Sharing with the whole team says who can use and manage the account.");
   await phone.getByRole("button", { name: "取消", exact: true }).click();
@@ -147,6 +149,7 @@ test("a member shares an account with chosen teammates, then with the whole team
   await page.goto(account);
   await option("Whole team").check();
   await page.getByText("Everyone on the team can use this account. You and team admins can manage it or change access anytime. Existing tool permissions (Auto, Ask or Off) carry over.").waitFor();
+  await page.getByText("Through Waka, teammates can see everything in this account.", { exact: true }).waitFor();
   await shot(t, page, "12-owner-confirm", "The owner sees who can use and manage the account before it goes to the whole team.");
   t.assert.deepEqual(await seenBy(peer), [], "choosing the option alone shares nothing");
   await page.getByRole("button", { name: "Share with whole team" }).click();
@@ -233,3 +236,54 @@ test("a member shares an account with chosen teammates, then with the whole team
   await shot(t, page, "20-creator-took-back", "Back to Only me: the account is private again and off everyone else's list.");
   for (const screen of [page, guest, phone, guestPhone, other, manager]) t.assert.deepEqual(screen.errors, []);
 }, { timeout: 240_000 });
+
+test("sharing a mailbox says that teammates can also see sign-in codes and password resets", async (t) => {
+  const admin = await t.user("Alex Chen");
+  const team = await t.team(admin, "Northwind");
+  await t.member(admin, team, "Maya Silva");
+  const [{ id: memberId }] = await t.query(`SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, admin.userId]);
+  const id = randomUUID();
+  await t.query(
+    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId",
+      "remoteProjectId", "providerConfigId", "remoteUserId", "ownerMemberId", "updatedAt")
+     VALUES ($1, $2, 'gmail', 'My inbox', 'active', $3, 'ca_inbox', 'proj-e2e', 'pc_gmail', $4, $4, now())`,
+    [id, team.id, admin.userId, memberId],
+  );
+  const copy = {
+    en: ["Through Waka, teammates can see everything in this account, including emails with sign-in codes and password resets.", "Specific teammates", "Whole team"],
+    zh: ["同事能通过 Waka 看到这个账号里的全部内容，包括验证码和重置密码的邮件。", "指定同事", "全团队"],
+    "pt-BR": ["Pela Waka, colegas podem ver tudo o que há nesta conta, inclusive e-mails com códigos de acesso e de redefinição de senha."],
+    de: ["Über Waka können andere im Team alles in diesem Konto sehen, auch E-Mails mit Anmeldecodes und zum Zurücksetzen von Passwörtern."],
+  };
+  for (const [locale, [notice, teammates, wholeTeam]] of Object.entries(copy)) {
+    await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, admin.userId]);
+    const phone = locale !== "en";
+    const page = await t.page(admin, { locale, viewport: phone ? MOBILE : { width: 1280, height: 860 } });
+    await page.goto(`/connector/gmail/${id}`);
+    const choose = (index) => page.getByRole("radio").nth(index).check();
+    await page.getByRole("radio").first().waitFor();
+    t.assert.equal(await page.getByText(notice).count(), 0, "a private account needs no warning");
+    await choose(1);
+    await page.getByRole("checkbox", { name: /Maya Silva/ }).waitFor();
+    await page.getByText(notice, { exact: true }).waitFor();
+    if (teammates) t.assert.equal(await page.getByRole("radio", { name: teammates, exact: true }).isChecked(), true);
+    t.assert.ok(await fits(page));
+    await shot(t, page, `30-mailbox-teammates-${locale}`, "Sharing a mailbox with chosen teammates names sign-in codes and password resets.");
+    await choose(2);
+    await page.getByText(notice, { exact: true }).waitFor();
+    if (wholeTeam) t.assert.equal(await page.getByRole("radio", { name: wholeTeam, exact: true }).isChecked(), true);
+    t.assert.ok(await fits(page));
+    await shot(t, page, `31-mailbox-team-${locale}`, "Sharing it with the whole team says the same.");
+
+    // A new account can go to the whole team at once.
+    await page.goto("/connector/gmail");
+    await page.getByRole("button", { name: { en: "Add account", zh: "添加账号", "pt-BR": "Adicionar conta", de: "Konto hinzufügen" }[locale] }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("radio").first().waitFor();
+    t.assert.equal(await dialog.getByText(notice).count(), 0);
+    await dialog.getByRole("radio").nth(1).check();
+    await dialog.getByText(notice, { exact: true }).waitFor();
+    await shot(t, page, `32-mailbox-connect-team-${locale}`, "Connecting a mailbox for the whole team says it before the sign-in.");
+    t.assert.deepEqual(page.errors, []);
+  }
+}, { timeout: 180_000 });

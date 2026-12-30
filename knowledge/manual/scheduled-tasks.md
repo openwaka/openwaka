@@ -13,37 +13,37 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An automation is work Waka starts on its own, on schedule or when something happens. [Event ones](event-triggers.md) work differently. Results go to the original chat by default.
+Run once, daily, weekly, monthly (last day in short months) or every N minutes. Waka uses your time zone at setup, then the team’s or UTC. Results return here by default.
 
-Schedule once, daily, weekly, monthly (short months use the last day) or every N minutes. Times use your account zone at creation, then the team zone or UTC.
+DMs default to personal tasks. Only you see them. They can use your accounts and files. In web chat, Slack DMs, WhatsApp and Telegram, new ones skip chat history unless you ask to include it. Existing tasks keep their settings.
 
-Personal ones can use your accounts and files, and only you see them. Team ones use team resources, and all members see them. In verified internal chats they can [update team Docs](online-docs.md) and, outside Teams, find colleagues.
+Shared rooms default to team tasks. All members see them. They use only team resources. In verified internal chats they can [update team Docs](online-docs.md) and, outside Teams, find colleagues.
 
-DMs default to personal ones, shared rooms to team ones. Personal ones can continue the chat. Separate runs (all team ones) use the instruction, task memory and last three outcomes. Custom creates separate personal ones for web, WhatsApp, Telegram or iMessage; [templates](automation-templates.md) guide you.
+Separate runs (all team tasks) use instructions, task memory and 3 recent results. Custom runs personal tasks separately on web, WhatsApp, Telegram or iMessage. Try [templates](automation-templates.md), [events](event-triggers.md) or [system routines](proactive-updates.md).
 
-Internal Slack ones can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups while waiting for results.
-
-Also: [System routines](proactive-updates.md).
+Internal Slack automations can [summarize channels](channel-slack.md). For another private or shared channel, start in a DM.
 
 ## Availability and prerequisites
 
-Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](channel-teams.md) or the Automations page. Each run costs one request. On WhatsApp, results sent over 24 hours after your last message wait for a reply.
+Choose in Slack chat. Team reports go to internal channels, personal ones to your DM. The first can arrive immediately. Uncertain sends aren’t retried.
+
+Use web chat, linked apps, [Teams](channel-teams.md) or Automations. Each run costs one request. WhatsApp results after 24 hours wait for a reply.
 
 ## How to use it
 
-- In Slack, try “Post our report in #sales every Monday at 9.”
-- Ask Waka for a sample in a direct chat in the app where it runs.
-- Check the next run, time zone and destination in the reply, card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
+- DM “Remind me in 3 days if nobody answers my Gmail invoice.” A reply in that thread stops the reminder and alerts you. Auto-replies and bounces don’t count. “I’ll pay next week” isn’t payment. Changing only the time keeps alerts. If alerts fail or instructions change, Waka checks only at the scheduled time.
+- DM Waka for a sample in the same app.
+- Check the next run, zone and destination when creating, copying, resuming, moving or rescheduling. Late approval of a repeat shows the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.”
 - Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. You must belong to private or shared channels.
 - Cancel for good after approval, or pause to skip runs.
 - With [email](email-notifications.md) set up, web chat results and failures are emailed.
 - If nobody reacts to a repeating one for a week, Waka may privately ask its creator whether to keep it. With no answer in 7 days it runs weekly and says so. A reply, Slack emoji, opening its Doc, Run now, an edit or Keep restores the schedule. Waka never pauses it. Not on WhatsApp or in Teams rooms.
-- Choose Run now or ask in chat. Only active ones you manage can run. Repeats within a minute reuse the run. Runs refreshes for up to two minutes.
+- Run now or ask in chat for active tasks you manage. Repeats within a minute reuse the run. Runs refreshes for up to 2 minutes.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
-- If delivery failed, fix the destination ([Slack sends a DM](slack-notices.md)). Choose Send again or ask in chat. Only the saved result goes to the current chat, at no extra cost. If delivery is uncertain, check the chat. Waka won’t resend.
+- Fix failed delivery ([Slack sends a DM](slack-notices.md)). Choose Send again or ask in chat to repost the saved result here for free. For uncertain delivery, check the chat. Waka won’t resend.
 - Telegram: relink in Chat apps or ask an admin to set up the bot.
-- Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
+- Stop notices name missing approvals and link to the run, with waiting and missing checks.
 - CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.
 - A copied future one-off keeps its instant. Check the zone around clock changes.
 
@@ -64,6 +64,6 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 
 - Silence means nothing to report, not failure.
 - A run names missed checks even if nothing changed.
-- Waka does not "remember to check later" unless it scheduled a follow-up.
-- Replying to a separately-run result continues your normal chat, which did not see that run.
+- Checking later requires a scheduled follow-up.
+- Ask about your last 3 separate personal reminders in the same web, WhatsApp or Telegram chat within 24 hours.
 - Changing your time zone does not move existing ones.

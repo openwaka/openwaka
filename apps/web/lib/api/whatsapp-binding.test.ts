@@ -1,5 +1,5 @@
 import { DELETE as unlinkTelegram, POST as linkTelegram } from "@/app/api/orgs/[orgId]/channels/telegram/route";
-import { db, hashWhatsappBindCode, requireRow, startTelegramBinding, startWhatsappBinding, tables, whereSql } from "@waka/db";
+import { db, hashWhatsappBindCode, recordWhatsappCountryStatus, requireRow, startTelegramBinding, startWhatsappBinding, tables, whatsappKeyPrefix, whereSql } from "@waka/db";
 
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -76,7 +76,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
     assert.equal(JSON.stringify(row).includes(body.code), false);
 
     const status = (await (await GET(request("GET"), params())).json()) as { available: boolean; linked: boolean; pendingUntil: string; openUrl: string | null };
-    assert.deepEqual(status, { available: true, linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: body.expiresAt, openUrl: null });
+    assert.deepEqual(status, { available: true, regionRestricted: true, linked: false, aiChatAvailable: null, blockedCountries: [], linkedAt: null, pendingUntil: body.expiresAt, openUrl: null });
 
     // An admin sees only their own link, not the member's.
     await as(otherUser);
@@ -97,7 +97,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
   it("shows a member connected only through the number they linked with, and shows a changed or unknown number as not connected", async () => {
     await as(memberUser);
     const memberRow = await db.query.member.findFirst({ where: { organizationId: orgId, userId: memberUser }, columns: { id: true } }).then(requireRow);
-    const status = async () => (await (await GET(request("GET"), params())).json()) as { linked: boolean; aiChatAvailable: boolean | null; linkedAt: string | null; openUrl: string | null };
+    const status = async () => (await (await GET(request("GET"), params())).json()) as { linked: boolean; regionRestricted: boolean; aiChatAvailable: boolean | null; linkedAt: string | null; openUrl: string | null };
     // Brazilian number (+55) is eligible for AI chat under region restrictions.
     const waUserId = `55119${String(Date.now()).slice(-8)}`;
     // Linked through the Cloud display number (+1 555 000 1111).
@@ -120,7 +120,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
     // The deployment moves to another number: the same link is not connected.
     process.env.WHATSAPP_DISPLAY_NUMBER = "+1 202 555 0123";
     try {
-      assert.deepEqual(await status(), { available: true, linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: null, openUrl: null });
+      assert.deepEqual(await status(), { available: true, regionRestricted: true, linked: false, aiChatAvailable: null, blockedCountries: [], linkedAt: null, pendingUntil: null, openUrl: null });
       await checkCurrentLink(false);
       // A link recorded before numbers were stored is not connected either.
       await db
@@ -162,6 +162,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
         assert.equal(restrictedList.channels[0]?.openUrl, null);
         process.env.WHATSAPP_AI_EXEMPT_ORGS = orgId;
         const exempt = await status();
+        assert.equal(exempt.regionRestricted, false);
         assert.equal(exempt.aiChatAvailable, true);
         assert.equal(exempt.openUrl, "https://wa.me/12025550123");
         const exemptList = await listChannelsForOrg({ organizationId: orgId, userId: memberUser, role: "member" });
@@ -176,6 +177,45 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
       process.env.WHATSAPP_DISPLAY_NUMBER = "+1 (555) 000-1111";
       await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, memberRow.id));
     }
+  });
+
+  it("tells a member which countries WhatsApp refuses, and once linked only whether theirs is one", async (t) => {
+    const phoneNumberId = settings.WHATSAPP_PHONE_NUMBER_ID;
+    t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, whatsappKeyPrefix(phoneNumberId))));
+    const report = (country: string, status: "refused" | "sent" | "arrived", at = Date.now()) =>
+      recordWhatsappCountryStatus({ phoneNumberId, country, messageId: country + tag, status, at: new Date(at) });
+    const read = async () => (await GET(request("GET"), params())).json() as Promise<{ error?: string; linked?: boolean; blockedCountries?: string[] }>;
+    const start = Date.now() - 10_000;
+    await report("BR", "refused", start);
+    await report("ID", "refused", start);
+
+    await as(outsider);
+    assert.deepEqual(await read(), { error: "not_found" });
+    await as("");
+    assert.deepEqual(await read(), { error: "unauthorized" });
+
+    await as(memberUser);
+    assert.deepEqual((await read()).blockedCountries, ["BR", "ID"]);
+    const { id: memberId } = await db.query.member.findFirst({ where: { organizationId: orgId, userId: memberUser }, columns: { id: true } }).then(requireRow);
+    t.after(() => db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, memberId)));
+    const link = async (waUserId: string) => {
+      await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, memberId));
+      await db.insert(tables.whatsappBinding).values({ memberId, waUserId, boundAt: new Date(), teamNumber: "15550001111" });
+    };
+    const digits = String(Date.now()).slice(-8);
+    await link(`3519${digits}`);
+    assert.deepEqual((await read()).blockedCountries, []);
+    await link(`55119${digits}`);
+    assert.deepEqual((await read()).blockedCountries, ["BR"]);
+    await report("BR", "sent");
+    await report("BR", "arrived");
+    assert.deepEqual((await read()).blockedCountries, []);
+
+    // The page still works when the blocks cannot be read.
+    t.mock.method(console, "warn", () => {});
+    t.mock.method(db, "execute", async () => { throw new Error("unavailable"); });
+    const { linked, blockedCountries } = await read();
+    assert.deepEqual({ linked, blockedCountries }, { linked: true, blockedCountries: [] });
   });
 
   it("reports a disconnect only for a linked account, whatever the current number, not for an unused code", async (t) => {

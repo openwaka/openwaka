@@ -21,6 +21,8 @@ export default liveCase("C33", "Apply an English procedure to produce German not
   await (await blobs(f)).objects().put(actor.orgId + "/team/skills/localize-register/SKILL.md", Buffer.from(procedure));
   const snapshot = await sources(f, actor, { "register.csv": "id,type,sku,text\n" + entries.map(r => r.join(",")).join("\n") });
   f.markers.add("register.csv");
+  // Files that a skill defines are also delivered in the chat.
+  f.allow("send_file");
   const turn = await f.post(web, "/localize-register Process register.csv as defined in the procedure and tell me where to find both outputs.");
   const files = await snapshot(), prefix = actor.orgId + "/member/" + actor.userId + "/workspace/";
   const notes = files.get(prefix + "kunden.md")?.toString() ?? "";

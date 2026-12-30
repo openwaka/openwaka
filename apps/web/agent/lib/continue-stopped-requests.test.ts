@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
+import { db, goalSpend, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
 import { makeTestOrg, dropTestOrgs } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
 import { slackModelTurn } from "eve/channels/slack";
-import { SessionNotActiveError } from "eve/sessions";
+import { sessions } from "eve/server";
+import { SessionNotActiveError, type SessionStreamOptions } from "eve/sessions";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { clearSlackThreadCache, muteSlackThread, recordSlackInboundEvent } from "./slack-thread-cache";
 import { stoppedRequestFixture } from "./stopped-request-fixture";
+import { chargeAnchorId, recordTurnCharge } from "./turn-credits";
 import { sharedWebContext, webGoalRoom } from "./web-conversation";
 
 after(() => db.$client.end());
@@ -20,7 +22,7 @@ const cache = tables.chatStateCache;
 
 async function fixture(t: TestContext) {
   captureEvents(t);
-  t.mock.method(console, "warn", () => {});
+  const warnings = t.mock.method(console, "warn", () => {});
   const f = await stoppedRequestFixture(t);
   /** The same row, some time later. */
   const later = (key: string, minutes: number) => db.execute(sql`UPDATE chat_state_cache SET
@@ -30,8 +32,79 @@ async function fixture(t: TestContext) {
     assert.ok((await chat.start(text)).cancelled);
     assert.equal((await chat.row())?.state, "waiting");
   };
-  return { ...f, stop, later };
+  return { ...f, stop, later, warnings };
 }
+
+/** Eve's server reader ends normally on abort, leaving the events it already returned. */
+function interruptHistory(t: TestContext, sessionId: string, after: (type: string, line: number) => boolean) {
+  const attach = sessions.attach, deadline = new AbortController(), timeout = AbortSignal.timeout;
+  const timer = t.mock.method(AbortSignal, "timeout", (ms: number) => ms === 10_000 ? deadline.signal : timeout(ms));
+  const read = t.mock.method(sessions, "attach", (id: string) => id !== sessionId ? attach(id) : { async *stream(options: SessionStreamOptions) {
+    for await (const event of attach(id).stream(options)) {
+      yield event;
+      if (after(event.type, event.meta.position.line)) {
+        deadline.abort();
+        return;
+      }
+    }
+  } });
+  return () => {
+    read.mock.restore();
+    timer.mock.restore();
+  };
+}
+
+test("a top-up reaches the cancelled turn in an old web chat even when replaying from the beginning times out", async (t) => {
+  const f = await fixture(t), web = f.chat(f.auth.web()), slack = f.chat(f.auth.slack());
+  web.earlier(95);
+  await f.stop(web, "Send the report");
+  await f.stop(slack, "Book a room");
+  await f.fund(FUNDED);
+
+  // Replaying from the beginning hits the deadline inside a previous turn.
+  const restore = interruptHistory(t, web.id, (type, line) => type === "delivery.consumed" && line === 100);
+  await f.sweep();
+  assert.deepEqual(f.lines.map(({ text }) => text), ["Credits arrived, I am continuing “Send the report”."]);
+  restore();
+  await web.line();
+  await web.settle(await web.work());
+  await f.sweep();
+  assert.deepEqual(f.lines.map(({ sessionId }) => sessionId), [web.id, slack.id]);
+});
+
+test("a failed or aborted history read never clears a queued message and logs only the channel and reason", async t => {
+  const f = await fixture(t), web = f.chat(f.auth.web());
+  await f.stop(web);
+  await web.put(["delivery.admitted", { deliveryId: "next" }]);
+  await f.fund(FUNDED);
+  const failed = t.mock.method(sessions, "attach", () => { throw new Error("Private history of " + web.id); });
+  await f.sweep();
+  failed.mock.restore();
+  const restore = interruptHistory(t, web.id, type => type === "turn.settled");
+  await f.sweep();
+  restore();
+  await f.sweep();
+  assert.deepEqual(f.lines, []);
+  assert.equal((await web.row())?.state, "waiting");
+  assert.deepEqual(f.warnings.mock.calls.map(call => call.arguments), ["history_unavailable", "history_timeout", "queued"]
+    .map(reason => ["Stopped request deferred", { channel: "web", reason }]));
+  await web.put(["delivery.settled", { deliveryId: "next", outcome: "cancelled" }]);
+  await f.sweep();
+  assert.equal(f.lines.length, 1);
+});
+
+test("a delivery already queued at the stop still blocks continuation", async t => {
+  const f = await fixture(t), web = f.chat(f.auth.web());
+  await web.put(["delivery.admitted", { deliveryId: "earlier" }]);
+  await f.stop(web);
+  await f.fund(FUNDED);
+  await f.sweep();
+  assert.deepEqual(f.lines, []);
+  assert.equal((await web.row())?.state, "waiting");
+  await web.put(["delivery.settled", { deliveryId: "earlier", outcome: "cancelled" }]);
+  await f.sweep();
+  assert.equal(f.lines.length, 1);
+});
 
 test("one request at a time continues once the team has more than half a dollar", async (t) => {
   const f = await fixture(t);
@@ -68,6 +141,32 @@ test("one request at a time continues once the team has more than half a dollar"
   assert.equal(await phone.row(), null, "an answer can take long");
   await f.sweep();
   assert.equal(f.lines.at(-1)?.sessionId, slack.id);
+});
+
+test("the first work of a goal still counts for its cap when it goes on after credits returned", async (t) => {
+  const f = await fixture(t), threadId = webConversationThreadId(f.memberId, "goal-" + randomUUID());
+  const owner = f.auth.web(f, { webThreadId: threadId }), goalChat = f.chat(owner);
+  await f.fund(FUNDED);
+  const first = await goalChat.start("Count my orders");
+  const charge = (turnId: string, costMicrosUsd: number) => recordTurnCharge({ auth: { current: owner }, sessionId: goalChat.id, turnId, chargeId: "model:" + costMicrosUsd, costMicrosUsd, markup: "1" });
+  await charge(first.turnId, 100);
+  const goal = await startGoal({ app: "web", organizationId: f.orgId, userId: f.userId, memberId: f.memberId, threadId },
+    { title: "Orders", instruction: "Count", plan: ["Count"], capMicros: BigInt(1_000_000), turn: chargeAnchorId({ current: owner }, goalChat.id, first.turnId)! });
+  await charge(first.turnId, 200);
+  await goalChat.runDry(first);
+  await f.fund(FUNDED);
+  await f.sweep();
+  assert.deepEqual(f.lines, [], "the stopped turn has not settled yet");
+  await goalChat.settle(first, "cancelled");
+  await f.sweep();
+  await goalChat.line();
+  const work = await goalChat.work();
+  assert.equal(work.cancelled, false);
+  await charge(work.turnId, 400);
+  await goalChat.settle(work);
+  await charge((await goalChat.say("Thanks")).turnId, 800);
+  process.env.WAKA_CREDIT_MARKUP = "1";
+  assert.equal(await goalSpend(f.orgId, goal.id), BigInt(600));
 });
 
 test("several requests of one conversation continue together, each language has its line, and a file has no title", async (t) => {
@@ -113,6 +212,7 @@ test("a conversation that is busy or waits for a colleague's approval is left al
   const [stored] = await db.select().from(cache).where(eq(cache.cacheKey, row!.key));
   assert.deepEqual(stored?.expiresAt, expiresAt, "an attempt does not make it wait longer");
   assert.equal(slack.cancelled.length, 1, "nothing touched the turn that waits");
+  assert.deepEqual(f.warnings.mock.calls.at(-1)?.arguments, ["Stopped request deferred", { channel: "slack", reason: "active_turn" }]);
 });
 
 test("a request is dropped without a word when its person or room is no longer allowed", async (t) => {

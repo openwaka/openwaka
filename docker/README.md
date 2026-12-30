@@ -1,6 +1,6 @@
 # Run with Docker Compose
 
-[`docker/docker-compose.yaml`](docker-compose.yaml) runs OpenWaka on one machine: the web app and the Eve agent, PostgreSQL, S3-compatible storage and a Docker daemon for the agent's sandbox. It is for local trial and evaluation. Production deployments run on Vercel ([Self-host on Vercel](../docs/deploy/self-host-on-vercel.md)); [Limits](#limits) lists what this stack does not do.
+[`docker/docker-compose.yaml`](docker-compose.yaml) runs Setall on one machine: the web app and the Eve agent, PostgreSQL, S3-compatible storage and a Docker daemon for the agent's sandbox. It is for local trial and evaluation. Production deployments run on Vercel ([Self-host on Vercel](../docs/deploy/self-host-on-vercel.md)); [Limits](#limits) lists what this stack does not do.
 
 ## Requirements
 
@@ -12,11 +12,11 @@
 ## Start
 
 ```bash
-git clone https://github.com/openwaka/openwaka.git
-cd openwaka/docker
+git clone https://github.com/setall-ai/setall.git
+cd setall/docker
 cp .env.example .env          # set AI_GATEWAY_API_KEY
 docker compose up -d
-docker compose logs -f web    # wait for "start OpenWaka"
+docker compose logs -f web    # wait for "start Setall"
 ```
 
 Open <http://localhost:3000/login> and create the first account. Password sign-up needs no email setup, and the first account creates the deployment's team ([Auth and teams](../docs/auth-and-teams.md#first-account-default-team-and-sign-ups)).

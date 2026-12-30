@@ -164,7 +164,9 @@ export class SlackApi {
           call.status = variant?.status ?? 200;
           if (variant?.location) res.setHeader("location", variant.location);
           if (variant?.length) res.setHeader("content-length", variant.length);
-          res.writeHead(call.status, { "content-type": variant?.type ?? file.info.mimetype });
+          // Slack serves composer audio clips as MP4 video despite the event's audio/mp4 label.
+          const downloadType = file.info.subtype === "slack_audio" ? "video/mp4" : file.info.mimetype;
+          res.writeHead(call.status, { "content-type": variant?.type ?? downloadType });
           if (variant?.length === 0) res.write(file.bytes.subarray(0, 1));
           res.end(variant?.length === 0 ? file.bytes.subarray(1) : file.bytes);
         }

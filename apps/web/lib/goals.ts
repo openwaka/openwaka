@@ -16,7 +16,7 @@ export type GoalSummary = {
   /** The owner left the team, so this admin may take the goal over. */
   takeOver?: "left" | "returned";
   people?: { memberId: string; name: string }[];
-  owner: { name: string };
+  owner: { name: string; userId?: string | null };
   visibility: "personal" | "org";
   waitingSince: string | null;
   /** What the goal waits for: a question, or the first line of a card that asks for approval. Left out for whoever sees only the overview of a goal in Slack. */
@@ -62,5 +62,11 @@ export type GoalDetail = GoalSummary & {
   /** For a goal in Slack: its thread, or Waka in Slack when the thread's link is unavailable. Null without Slack. */
   slackUrl?: string | null;
   /** Whole credits. Left out while billing is off: no cap applies then. */
-  credits?: { used: number; cap: number };
+  credits?: {
+    used: number; cap: number;
+    /** About how many more checks fit below the cap, while the goal still has any. */
+    checksLeft?: number;
+    /** What the reader's own talk with Waka in a web goal cost outside the cap. Left out for a goal from before this was recorded. */
+    talk?: number;
+  };
 };

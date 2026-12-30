@@ -13,8 +13,8 @@ export const DOC_DATA_MAX_BYTES = 256 * 1024;
 export const DOC_DATA_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const DOC_DATA_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 
-/** `rows` is the path to the list, empty when the result is the list. `fields` are the only values kept from each row. */
-export type DocDataSelection = { rows: string; fields: string[] };
+/** `rows` is the path to the list, empty when the result is the list. `fields` are the only values kept from each row. `accountField` (Sites with sign-in only) scopes client rows to their account. */
+export type DocDataSelection = { rows: string; fields: string[]; accountField?: string };
 
 /** Derive the Site label from the current version. */
 export type DocKind = "doc" | "site";
@@ -63,10 +63,11 @@ function isDocDataPath(path: string) {
     part.length > 0 && part.length <= 100 && !/\p{Cc}/u.test(part) && !["__proto__", "constructor", "prototype"].includes(part));
 }
 
-export function isDocDataSelection({ rows, fields }: DocDataSelection) {
+export function isDocDataSelection({ rows, fields, accountField }: DocDataSelection) {
   return (rows === "" || isDocDataPath(rows)) && fields.length > 0 && fields.length <= DOC_DATA_MAX_FIELDS && fields.every(isDocDataPath)
     // `owner` next to `owner.name` would be two answers for one value.
-    && fields.every((field, index) => fields.every((other, at) => at === index || (other !== field && !other.startsWith(field + "."))));
+    && fields.every((field, index) => fields.every((other, at) => at === index || (other !== field && !other.startsWith(field + "."))))
+    && (accountField === undefined || (isDocDataPath(accountField) && fields.includes(accountField)));
 }
 
 function at(value: unknown, path: string) {
@@ -78,14 +79,86 @@ function at(value: unknown, path: string) {
   return current;
 }
 
+function isSheetValueRange(value: unknown): value is { range: string; majorDimension?: string; values?: unknown[][] } {
+  if (!isPlain(value) || typeof value.range !== "string") return false;
+  if (!Object.keys(value).every(key => key === "range" || key === "majorDimension" || key === "values")) return false;
+  if (value.majorDimension !== undefined && typeof value.majorDimension !== "string") return false;
+  if (value.values === undefined) return value.majorDimension !== undefined;
+  if (!Array.isArray(value.values) || !value.values.every(Array.isArray)) return false;
+  return value.majorDimension !== undefined || value.values.length > 0;
+}
+
+function isSheetBatchResponse(value: unknown): value is { spreadsheetId?: string; valueRanges: unknown[] } {
+  if (!isPlain(value) || !Array.isArray(value.valueRanges)) return false;
+  if (!Object.keys(value).every(key => key === "spreadsheetId" || key === "valueRanges")) return false;
+  if (value.spreadsheetId !== undefined && typeof value.spreadsheetId !== "string") return false;
+  return value.valueRanges.every(isSheetValueRange);
+}
+
+function unwrapSheetRows(output: unknown, path: string, list: unknown[]): unknown[] {
+  if (path === "values" || path.endsWith(".values")) {
+    const parent = at(output, path === "values" ? "" : path.slice(0, -".values".length));
+    if (isSheetValueRange(parent) && parent.majorDimension !== undefined && parent.majorDimension !== "ROWS") {
+      throw new DocDataFailure("shape");
+    }
+  }
+  if (list.length === 1 && isSheetBatchResponse(list[0])) {
+    list = list[0].valueRanges;
+    if (list.length !== 1) throw new DocDataFailure("shape");
+  }
+  if (list.length > 0 && list.some(isSheetValueRange)) {
+    if (list.length !== 1 || !isSheetValueRange(list[0])) throw new DocDataFailure("shape");
+    const range = list[0];
+    if ((range.majorDimension !== undefined && range.majorDimension !== "ROWS") || !Array.isArray(range.values)) {
+      throw new DocDataFailure("shape");
+    }
+    return range.values;
+  }
+  return list;
+}
+
+const isBlankCell = (value: unknown) => value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+
+function tabularObjects(list: unknown[], fields: readonly string[], accountField?: string): Plain[] {
+  if (!list.every(Array.isArray)) throw new DocDataFailure("shape");
+  const [headerRow, ...dataRows] = list;
+  const counts = new Map<string, { count: number; index: number }>();
+  for (let i = 0; i < headerRow!.length; i++) {
+    const cell = headerRow![i];
+    if (typeof cell !== "string") continue;
+    const entry = counts.get(cell);
+    counts.set(cell, entry ? { count: entry.count + 1, index: entry.index } : { count: 1, index: i });
+  }
+  const required = accountField !== undefined && !fields.includes(accountField) ? [...fields, accountField] : fields;
+  const columns: [string, number][] = [];
+  for (const field of required) {
+    if (field.trim().length === 0 || field.includes(".") || !isDocDataPath(field)) throw new DocDataFailure("shape");
+    const match = counts.get(field);
+    if (!match || match.count !== 1) throw new DocDataFailure("shape");
+    columns.push([field, match.index]);
+  }
+  const rows: Plain[] = [];
+  for (const cells of dataRows) {
+    if (cells.every(isBlankCell)) continue;
+    const row: Plain = {};
+    for (const [field, index] of columns) {
+      if (index < cells.length) row[field] = cells[index];
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
 /**
  * Keep only the allowed fields of each row. A field that holds an object is dropped, because its contents were never
  * approved. `missing` lists the fields no row has as a plain value.
  */
-export function selectDocRows(output: unknown, { rows: path, fields }: DocDataSelection) {
-  let list = at(output, path);
-  if (isPlain(list)) list = [list];
-  if (!Array.isArray(list)) throw new DocDataFailure("shape");
+export function selectDocRows(output: unknown, { rows: path, fields, accountField }: DocDataSelection) {
+  const value = at(output, path);
+  const raw = isPlain(value) ? [value] : value;
+  if (!Array.isArray(raw)) throw new DocDataFailure("shape");
+  const unwrapped = unwrapSheetRows(output, path, raw);
+  const list = unwrapped.length > 0 && Array.isArray(unwrapped[0]) ? tabularObjects(unwrapped, fields, accountField) : unwrapped;
   const missing = new Set(fields);
   const rows = list.map(item => {
     const row: Plain = {};
@@ -95,7 +168,10 @@ export function selectDocRows(output: unknown, { rows: path, fields }: DocDataSe
       missing.delete(field);
       const parts = field.split("."), last = parts.pop()!;
       let target = row;
-      for (const part of parts) target = (target[part] ??= {}) as Plain;
+      for (const part of parts) {
+        if (!Object.hasOwn(target, part)) target[part] = {};
+        target = target[part] as Plain;
+      }
       target[last] = value;
     }
     return row;
@@ -111,16 +187,43 @@ export function docDataFingerprint(sources: readonly DocDataSource[]) {
     : isPlain(value) ? Object.keys(value).sort().map(key => [key, sorted(value[key])]) : value;
   return JSON.stringify([...sources].sort((a, b) => a.name < b.name ? -1 : 1).map(s => [
     s.name, s.memberId, s.connectionId, s.customApiId, s.mcpServerId, s.operation, sorted(s.input), s.selection.rows, s.selection.fields, s.refreshMinutes,
+    ...(s.selection.accountField ? [s.selection.accountField] : []),
   ]));
 }
 
 /** What a page gets for one source. `updatedAt` is null when there is nothing to show. */
 export type DocDataView = { rows: unknown[]; updatedAt: string | null; stale: boolean };
 
+/** What a Site with sign-in gets for one source. `stopped` is true once the connected account or permission is revoked/disconnected. */
+export type SiteDataView = DocDataView & { stopped: boolean };
+
 export function docDataView(record: Pick<DocDataRecord, "data" | "fetchedAt" | "refreshMinutes">, now = new Date()): DocDataView {
   const age = record.fetchedAt ? now.getTime() - record.fetchedAt.getTime() : Infinity;
   if (record.data === null || age > DOC_DATA_MAX_AGE_MS) return { rows: [], updatedAt: null, stale: true };
   return { rows: JSON.parse(record.data) as unknown[], updatedAt: record.fetchedAt!.toISOString(), stale: age > record.refreshMinutes * 60_000 };
+}
+
+/** Server-side client isolation for live data in Sites with sign-in. Default-deny when `accountField` is absent. */
+export function filterDocRowsForAccount(rows: unknown[], accountField: string | undefined, account: string | null | undefined): unknown[] {
+  if (!accountField || !account) return [];
+  return rows.filter(row => {
+    const value = at(row, accountField);
+    return (typeof value === "string" || typeof value === "number") && String(value) === account;
+  });
+}
+
+export function siteDataView(
+  record: Pick<DocDataRecord, "data" | "fetchedAt" | "refreshMinutes" | "lastError" | "selection">,
+  viewer: { role: "team" | "client"; account?: string | null },
+  now = new Date(),
+): SiteDataView {
+  const base = docDataView(record, now);
+  const stopped = record.lastError === "not_allowed";
+  if (stopped) return { rows: [], updatedAt: null, stale: true, stopped: true };
+  const rows = viewer.role === "client"
+    ? filterDocRowsForAccount(base.rows, record.selection.accountField, viewer.account)
+    : base.rows;
+  return { ...base, rows, stopped: false };
 }
 
 /** Names the page asks for in plain sight. A computed name cannot be checked and gets no rows. */

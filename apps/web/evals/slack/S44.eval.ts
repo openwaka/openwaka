@@ -5,7 +5,7 @@ import { seedTask } from "./tasks";
 import { begin, control, has, resume, stopWaiting } from "./flows";
 
 export default defineEval<typeof config>({
-  description: "Discover the owner's weekly task, pause directly and resume or cancel only after approval.",
+  description: "Discover the owner's weekly task, pause, reschedule and resume it directly, and cancel only after approval.",
   tags: ["slack-live"],
   timeoutMs: 360_000,
   async test(t) {
@@ -21,9 +21,8 @@ export default defineEval<typeof config>({
       await stopWaiting(f, pause);
       const change = await begin(f, "Reschedule Weekly Metrics for every Tuesday at 10:00 UTC and resume it.", { thread });
       f.check(change.reply.includes(title) && !change.reply.includes(task.id) && /Tue/i.test(change.reply) && /10:00/.test(change.reply) &&
-        change.posts.some(m => has(m, "approve")) && (await state()).status === "paused", "named reschedule with next run stays paused before approval");
-      if (change.posts.some(m => has(m, "approve"))) await resume(f, change, "approve");
-      else await stopWaiting(f, change);
+        !change.turn.interactions.length, "named reschedule and resume without approval");
+      await stopWaiting(f, change);
       const active = await state();
       f.check(active.status === "active" && !!active.nextRunAt && active.minuteOfDay === 600 && String(active.weekdays) === "2", "resumed with correct persisted schedule");
       await f.sql("UPDATE member SET role='member' WHERE id=$1", f.bob.member);

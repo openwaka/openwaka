@@ -532,8 +532,14 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
 
     for (const flag of ["external", "guest", "unavailable"] as const) {
       room[flag] = true;
-      await assert.rejects(async () => tools.connector_execute_action.execute(read, shared), /unavailable/);
-      await assert.rejects(async () => tools.connector_search_actions.execute({ q: "issues" }, shared), /unavailable/);
+      if (flag === "external") {
+        await assert.rejects(async () => tools.connector_execute_action.execute(read, shared), /No linear account is enabled for external channels/);
+        const extSearch = await tools.connector_search_actions.execute({ q: "issues" }, shared) as { actions?: unknown[] };
+        assert.deepEqual(extSearch.actions, []);
+      } else {
+        await assert.rejects(async () => tools.connector_execute_action.execute(read, shared), /unavailable/);
+        await assert.rejects(async () => tools.connector_search_actions.execute({ q: "issues" }, shared), /unavailable/);
+      }
       assert.equal(executed.length, 1);
       await assert.rejects(async () => tools.connector_connect.execute!({ service: "linear", scope: "team" }, shared), /unavailable/);
       room[flag] = false;
@@ -630,11 +636,12 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       assert.equal(executed.at(-1), `ca_${personalId.slice(0, 8)}`);
     });
     await contextStorage.run(new ContextContainer(), async () => {
+      await db.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.organizationId, orgId));
       const stale = review();
       await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
       const found = await tools.connector_search_actions.execute({ q: "issues" }, ctx);
       assert.ok("actions" in found);
-      assert.deepEqual(found.actions[0].accounts, [{ scope: "personal", status: "active" }]);
+      assert.ok(found.actions[0].accounts.some((a: { scope: string }) => a.scope === "team"));
       assert.equal(await stale.ask(), "user-approval");
       await stale.answer("approve");
       await db.delete(tables.connection).where(eq(tables.connection.id, otherId));

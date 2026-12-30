@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { WebhookGuide } from "./webhook-guide";
+import { useEffect, useRef, useState } from "react";
 import { Link2, Pause, RotateCcw, Send, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "./ui/button";
@@ -58,6 +59,8 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
   const { source, lastRun, deliveryPlatform } = item;
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
+  // Signed-in sites configure their own sender and credential.
+  const needsSetup = webhook && source.canManage && !source.id.startsWith("site_");
   const app = source.kind === "app";
   const watch = pageWatch(source);
   const { problem, notice } = sourceState(source);
@@ -67,6 +70,21 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
   // Only the creator learns which channel it is, and whether Waka can still send there.
   const exactTarget = !choices ? target : channel ? "#" + channel.name
     : deliveryPlatform === "teams" || (deliveryPlatform && deliveryPlatform !== "slack" && choices.apps.includes(deliveryPlatform)) ? target : t("eventTargetUnavailable");
+
+  // Admission sets both timestamps together. A prior success is not evidence for a new event.
+  const matched = !!source.lastEventAt && item.lastRunReceivedAt === source.lastEventAt && lastRun;
+  const waiting = open && needsSetup && active && !matched;
+  useEffect(() => {
+    if (!waiting) return;
+    let cancelled = false;
+    let count = 0;
+    const refresh = async () => {
+      await onChanged().catch(() => undefined);
+      if (!cancelled && ++count < 24) timer = setTimeout(refresh, 5000);
+    };
+    let timer = setTimeout(refresh, 5000);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [waiting, onChanged, setupUrl]);
 
   async function change(action: "status" | "setup" | "delete" | "delivery") {
     setBusy(true);
@@ -143,7 +161,19 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
       </>}
     >
       {open && <div className="space-y-3 px-4 pt-3 pb-4 text-sm [overflow-wrap:anywhere] md:pl-[60px]">
-        {setupUrl && <a className="inline-block text-primary underline" href={setupUrl} target="_blank" rel="noreferrer">{t("eventOpenLink")}</a>}
+        {!needsSetup && setupUrl && <a className="inline-block text-primary underline" href={setupUrl} target="_blank" rel="noreferrer">{t("eventOpenLink")}</a>}
+        {needsSetup && <div className="min-w-0 space-y-3 rounded-xl border border-border bg-muted/30 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong role="status">{t(!active ? "eventPausedGuide" : matched ? RUN_LABELS[matched.status] : source.lastEventAt ? "eventReceived" : "eventWaiting")}</strong>
+            <Button size="sm" variant="ghost" onClick={() => void onChanged()}>{t("eventReload")}</Button>
+          </div>
+          <p>{t("eventNext")}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {setupUrl && <a className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground" href={setupUrl} target="_blank" rel="noreferrer">{t("eventOpenLink")}</a>}
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void change("setup")}>{t("eventNewLink")}</Button>
+          </div>
+          {item.inboundUrl && <WebhookGuide url={item.inboundUrl} shared={source.webhookAuthMode === "shared_token"} />}
+        </div>}
         {editing && <div className="max-w-md space-y-3">
           <EventDestination value={editing} onChange={setEditing} personal={app && item.visibility === "personal"} />
           <div className="flex flex-wrap gap-2">
@@ -161,7 +191,7 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
           <p>{t("eventSource")} · {watch ? <a className="text-primary underline" href={watch.url} target="_blank" rel="noreferrer">{watch.url}</a> : source.name}</p>
           <p>{t("eventType")} · {t(item.handlerType === "script" ? "eventTypeScript" : "eventTypeAgent")}</p>
           <p>{t("remindersFieldTarget")} · {exactTarget}</p>
-          {app && !watch && <p>{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
+          {(app || webhook) && !watch && <p>{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
           <p>{t("remindersColLastRun")} · {formatAt(item.lastRunAt, zone) || "—"}{lastRun && " · " + t(RUN_LABELS[lastRun.status])}</p>
         </div>
         {lastRun?.status === "completed" && lastRun.output && <p className="rounded-lg bg-muted/40 p-3 whitespace-pre-wrap">{lastRun.output}</p>}

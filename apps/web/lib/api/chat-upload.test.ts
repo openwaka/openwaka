@@ -13,7 +13,7 @@ import { fetchWebUpload, webUploadContent, webUploadRefs } from "../../agent/lib
 import { DELETE, POST } from "../../app/api/orgs/[orgId]/uploads/route";
 import { GET } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_PART_BYTES, uploadChatFile, type ChatUpload } from "../chat-upload-limits";
+import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_PART_BYTES, uploadChatFile, type ChatUpload } from "@waka/protocol/chat-upload-limits";
 import { workspaceBlobStore } from "./blob-runtime";
 import { cleanUploadName, memberUploadPartsPrefix, parseChatUploadUrl, receiveChatUploadPart, setChatUploadLockBackoffForTests, uploadMediaType } from "./chat-upload";
 
@@ -202,7 +202,7 @@ test("a 100 MB video keeps its bytes, is read only by range, and reaches Waka by
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
   const { ContextContainer } = requireEve("#context/container.js");
   const { AuthKey, SandboxKey, SessionIdKey } = requireEve("#context/keys.js");
-  const { ChannelKey } = requireEve("#runtime/sessions/runtime-context-keys.js");
+  const { ChannelKey } = requireEve("#execution/session/runtime-context-keys.js");
   const { stageAttachmentsToSandbox } = requireEve("#execution/attachments/staging.js");
   const { serializeFilePartsInMessage } = requireEve("#channel/send-input.js");
   const turn = new ContextContainer();

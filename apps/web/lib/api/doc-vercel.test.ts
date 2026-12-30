@@ -7,7 +7,7 @@ import { docDomainSettings, vercelDomains } from "./doc-vercel";
 
 test("only bare IDNA DNS names outside deployment hosts are eligible", () => {
   const env = {
-    BETTER_AUTH_URL: "https://app.example.org:8443", WAKA_DOCS_PUBLIC_ORIGIN: "https://docs.example.org",
+    WAKA_SITES_DOMAIN: "sites.example.org", BETTER_AUTH_URL: "https://app.example.org:8443", WAKA_DOCS_PUBLIC_ORIGIN: "https://docs.example.org",
     VERCEL_PROJECT_PRODUCTION_URL: "www.example.org", VERCEL_BRANCH_URL: "branch.example.org", VERCEL_URL: "build.example.org",
   };
   assert.equal(docHostname("Bücher.Example.", env), "xn--bcher-kva.example");
@@ -19,7 +19,7 @@ test("only bare IDNA DNS names outside deployment hosts are eligible", () => {
     "a.example/", "a.example\\bad", "a.example?x", "a.example#x", "a.example\n", "ab\tc.example", "a.example%2f",
     "x..example", ".example.org", "a.example..", "a-.org", "-a.org", "_foo.bar", "xn--.example", "a.exam ple",
     "a.example,b.example", "A.VERCEL.APP.", "vercel.app", "APP.EXAMPLE.ORG.", "docs.example.org", "www.example.org", "login.app.example.org", "a.b.docs.example.org",
-    "branch.example.org", "build.example.org", "a".repeat(64) + ".org", ("a".repeat(61) + ".").repeat(4) + "x"]) {
+    "branch.example.org", "build.example.org", "x.sites.example.org", "sites.example.org", "a".repeat(64) + ".org", ("a".repeat(61) + ".").repeat(4) + "x"]) {
     assert.equal(docHostname(name, env), null, name);
   }
 });

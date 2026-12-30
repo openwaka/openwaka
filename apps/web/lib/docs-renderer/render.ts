@@ -13,7 +13,7 @@ import {
   isValidDocAttachmentName,
   type DocAsset,
   type DocAttachmentDigest,
-} from "@waka/db";
+} from "@waka/db/doc-source";
 import { createHighlighterCore, type HighlighterCore } from "@shikijs/core";
 import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
 import bash from "@shikijs/langs/bash";
@@ -33,9 +33,10 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 
 import { endBareUrls } from "../bare-urls";
-import { escapeHtml } from "../email";
+import { escapeHtml } from "../escape-html";
 import docsTheme from "../generated/docs-theme.json";
 import { validateDocImageBytes } from "./image-meta";
+import { detectDocLocale } from "./locale";
 import { docBody, type DocLocale, type HastNode, type HastProperties, type RenderedAttachment, type TocEntry } from "./page-shell";
 
 const MAX_AST_NODES = 100_000;
@@ -44,7 +45,6 @@ const MAX_HIGHLIGHT_BLOCK_CHARS = 20_000;
 const MAX_HIGHLIGHT_TOTAL_CHARS = 80_000;
 const MAX_MERMAID_BLOCK_CHARS = 20_000;
 const MAX_MERMAID_TOTAL_CHARS = 200_000;
-const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 const CODE_THEME = {
   ...vitesseLight,
@@ -152,23 +152,12 @@ function classListOf(node: HastNode): string[] {
   return [];
 }
 
-/**
- * Pick UI chrome language ("Contents", "Copy", footnotes) from the document itself first so an English report
- * published by a Chinese-locale user still gets English reader chrome, while Portuguese users get pt-BR chrome.
- */
-export function detectDocLocale(title: string, markdown: string, fallbackLocale?: string | null): DocLocale {
-  if (CJK_RE.test(title) || CJK_RE.test(markdown)) return "zh";
-  if (fallbackLocale === "pt-BR") return "pt-BR";
-  if (fallbackLocale === "de") return "de";
-  return "en";
-}
-
 function normalizeRuntimeBaseUrl(runtimeBaseUrl?: string): string {
   const raw = runtimeBaseUrl?.trim() ? runtimeBaseUrl.trim().replace(/\/+$/, "") : "/docs-runtime";
   if (!/^(?:https?:\/\/[^\s"'<>]+|\/docs-runtime)$/i.test(raw)) {
     throw new DocError("invalid_doc");
   }
-  return `${raw}/v1`;
+  return raw;
 }
 
 function normalizeAttachments(rawAttachments?: DocAttachmentDigest[]): DocAttachmentDigest[] {
@@ -196,7 +185,8 @@ function normalizeAttachments(rawAttachments?: DocAttachmentDigest[]): DocAttach
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-export async function renderDocMarkdown(input: {
+// Run only inside render-worker.ts. Callers use renderDocMarkdown from ./isolated.
+export async function renderMarkdown(input: {
   title: string;
   markdown: string;
   locale?: DocLocale;
@@ -213,7 +203,7 @@ export async function renderDocMarkdown(input: {
   }
 
   const locale: DocLocale = input.locale ?? detectDocLocale(title, markdown);
-  const runtimeV1 = normalizeRuntimeBaseUrl(input.runtimeBaseUrl);
+  const runtimeBase = normalizeRuntimeBaseUrl(input.runtimeBaseUrl);
   const rawDocId = typeof input.docId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(input.docId) ? input.docId : undefined;
   const attachmentDigests = normalizeAttachments(input.attachments);
   const sourceTree = markdownParser.parse(endBareUrls(markdown)) as unknown as HastNode;
@@ -498,7 +488,7 @@ export async function renderDocMarkdown(input: {
             return { name: item.name, size: item.size, href: "#doc-attachments" };
           }
           const relativePath = `/api/docs/${encodeURIComponent(rawDocId)}/attachments/${encodeURIComponent(item.name)}?snapshot=${snapshot}`;
-          const href = /^https?:\/\//i.test(runtimeV1) ? new URL(relativePath, runtimeV1).href : relativePath;
+          const href = /^https?:\/\//i.test(runtimeBase) ? new URL(relativePath, runtimeBase).href : relativePath;
           return { name: item.name, size: item.size, href };
         });
       })()
@@ -506,7 +496,7 @@ export async function renderDocMarkdown(input: {
 
   const shell = docBody({ locale, toc, article: tree.children ?? [], attachments: renderedAttachments });
   const body = htmlSerializer.stringify({ type: "root", children: shell.children } as never);
-  const scripts = `${hasMermaid ? `<script defer src="${escapeHtml(runtimeV1)}/mermaid.min.js"></script>` : ""}<script defer src="${escapeHtml(runtimeV1)}/ui.js"></script>`;
+  const scripts = `${hasMermaid ? `<script defer src="${escapeHtml(runtimeBase)}/v1/mermaid.min.js"></script>` : ""}<script defer src="${escapeHtml(runtimeBase)}/v2/ui.js"></script>`;
   const rendered = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="waka-renderer" content="markdown-v2"><meta name="waka-theme" content="${docsTheme.themeId}"><title>${escapeHtml(title)}</title><style>${docsTheme.css}</style>${scripts}</head><body class="${shell.bodyClassName.join(" ")}">${body}</body></html>`;
   const bytes = Buffer.from(rendered);
   if (bytes.byteLength > DOC_MAX_BYTES) {

@@ -1,1 +1,173 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+/* Sites are light. Components keep their `dark:` styles, which must not follow the visitor's device. */
+@custom-variant dark (&:is(.dark *));
+
+/* The console theme (apps/web/app/globals.css). Setall replaces this file on publication; change a Site's look in brand.css. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --text-color-primary: var(--primary-text);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-success: var(--success);
+  --color-success-dot: var(--success-dot);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-dot: var(--warning-dot);
+  --color-input-hover: var(--input-hover);
+  --color-row-hover: var(--row-hover);
+  --color-divider-subtle: var(--divider-subtle);
+  --color-count: var(--count);
+  --color-count-foreground: var(--count-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  /* Type sizes that Tailwind has no class for. */
+  --text-2sm: 0.8125rem;
+  --text-2sm--line-height: 1.25rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.5rem;
+  --text-2_5xl: 1.625rem;
+  --text-2_5xl--line-height: 2rem;
+  --font-heading: var(--font-heading);
+  --font-sans: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-strong: var(--sidebar-strong);
+  --color-sidebar-selected: var(--sidebar-selected);
+  --color-sidebar-selected-hover: var(--sidebar-selected-hover);
+  --color-sidebar-selected-foreground: var(--sidebar-selected-foreground);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --radius-2xl: var(--r-2xl);
+  --radius-3xl: var(--r-3xl);
+  --radius-4xl: var(--r-4xl);
+  --shadow-surface: var(--surface-shadow);
+  --shadow-surface-hover: var(--surface-shadow-hover);
+  --shadow-overlay: var(--overlay-shadow);
+}
+
+:root {
+  /* Inter for Latin text and the system font for Chinese, as in the Setall console. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-heading: var(--font-sans);
+  --background: #fbfbfb;
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #1029d6;
+  --primary-text: var(--primary);
+  --primary-foreground: #ffffff;
+  --primary-hover: #0c20b0;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #111111;
+  --muted: #f4f4f4;
+  --muted-foreground: #5e5e5e;
+  --subtle-foreground: #8a8a8a;
+  --accent: #efefef;
+  --accent-foreground: #111111;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --success: #127a3a;
+  --success-dot: #1f9d55;
+  --warning: #8a5300;
+  --warning-bg: #fff3dc;
+  --warning-dot: #e8a317;
+  --border: #e5e5e5;
+  --input: #d6d6d6;
+  --input-hover: #bdbdbd;
+  /* Row hover in lists, lighter dividers inside panels, and small count pills. */
+  --row-hover: #f7f7f7;
+  --divider-subtle: #ededed;
+  --count: #e2e2e2;
+  --count-foreground: #3d3d3d;
+  --ring: var(--primary);
+  /* Radius grows with size: small controls 4–8px, menus 10px, panels 12px, dialogs and chat 16px. Nested corners use outer − padding. */
+  --radius: 10px;
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 12px;
+  --r-2xl: 16px;
+  --r-3xl: 20px;
+  --r-4xl: 24px;
+  --chart-1: var(--primary);
+  --chart-2: #c9cdf5;
+  --chart-3: #8a8a8a;
+  --chart-4: #3d3d3d;
+  --chart-5: #d6d6d6;
+  --sidebar: #f7f7f7;
+  --sidebar-foreground: #1a1a1a;
+  --sidebar-primary: #111111;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eaeaea;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: var(--primary);
+  /* Navigation: strong names, and the page that is open. */
+  --sidebar-strong: #2b2b2b;
+  --sidebar-selected: #e6eafd;
+  --sidebar-selected-hover: #dce2fc;
+  --sidebar-selected-foreground: var(--primary);
+
+  --surface-shadow: 0 0 0 transparent;
+  --surface-shadow-hover: 0 0 0 transparent;
+  --overlay-shadow: 0 12px 32px rgb(17 17 17 / 0.12);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  h1, h2, h3, h4, [data-slot$="-title"] {
+    text-wrap: balance;
+  }
+  p, li, dd, [data-slot$="-description"] {
+    text-wrap: pretty;
+  }
+  :lang(zh) {
+    line-break: strict;
+  }
+}
+
+/* Last, so that a Site's own values win. */
+@import "./brand.css";

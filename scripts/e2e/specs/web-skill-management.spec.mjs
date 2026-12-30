@@ -17,11 +17,24 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   const zip = zipFiles([
     { path: "SKILL.md", data: manifest(external, "First version") },
     { path: "old.txt", data: "Obsolete instructions" },
+    { path: "scripts/check.py", data: "print('<script>text only</script>')\n" },
   ]);
   await page.goto("/skills");
   const upload = page.getByRole("button", { name: "Upload skill", exact: true }).first();
   await upload.click({ timeout: 60_000 });
   let dialog = page.getByRole("dialog");
+  await dialog.getByTestId("skill-zip-input").setInputFiles({ name: "sales-brief.zip", mimeType: "application/zip", buffer: zip });
+  await dialog.getByRole("button", { name: /scripts\/check.py/ }).click();
+  await dialog.getByText("print('<script>text only</script>')").waitFor();
+  await dialog.getByRole("button", { name: /^SKILL\.md/ }).click();
+  await dialog.getByText("name: sales-brief").waitFor();
+  t.assert.equal(await dialog.locator("script").count(), 0);
+  await t.screenshot(page, "zip-source-preview", { caption: "Read the instruction header and marked script as source before importing." });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  t.assert.deepEqual((await t.api(admin, `/api/orgs/${team.id}/skills`)).skills, []);
+  await upload.click();
+  dialog = page.getByRole("dialog");
   await dialog.getByTestId("skill-zip-input").setInputFiles({ name: "sales-brief.zip", mimeType: "application/zip", buffer: zip });
   await dialog.getByRole("button", { name: "Upload skill" }).click();
   await page.getByRole("heading", { name: "First version" }).waitFor();
@@ -50,7 +63,8 @@ test("skills: preview a repository, replace one team skill and preserve its swit
   await t.screenshot(page, "choose-directory", { fullPage: false, caption: "仓库里有两个技能，管理员选择要导入的 sales 目录。" });
   await dialog.getByRole("button", { name: "sales", exact: true }).click();
   await dialog.getByText("Git commit " + commit).waitFor();
-  await dialog.getByText("Contains executable scripts").waitFor();
+  await dialog.getByRole("button", { name: /jobs\/total.py.*Script/ }).click();
+  await dialog.getByText("print('Weekly sales')").waitFor();
   await dialog.getByText("Ignored fields: model").waitFor();
   await dialog.getByText("Required connectors: shopify, gmail").waitFor();
   await dialog.getByText(/You cannot undo this/).waitFor();
@@ -81,7 +95,8 @@ test("skills: preview a repository, replace one team skill and preserve its swit
     { path: "jobs/total.py", data: files["sales/jobs/total.py"] },
   ]);
   await mobileDialog.getByTestId("skill-zip-input").setInputFiles({ name: "replacement.zip", mimeType: "application/zip", buffer: withScripts });
-  await mobileDialog.getByText("包含可执行脚本").waitFor();
+  await mobileDialog.getByRole("button", { name: /jobs\/total.py.*脚本/ }).click();
+  await mobileDialog.getByText("print('Weekly sales')").waitFor();
   await mobileDialog.getByRole("button", { name: "确认替换" }).waitFor();
   await t.screenshot(mobile, "mobile-zip-replacement", { fullPage: false, caption: "中文手机视图的本地 ZIP 导入同样显示脚本和不可撤销的覆盖提示。" });
   t.assert.deepEqual(page.errors, []);
@@ -145,3 +160,57 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   t.assert.deepEqual(page.errors, []);
   t.assert.deepEqual(mobile.errors, []);
 }, { timeout: 300_000 });
+
+test("skills: only admins can install and manage a previewed plugin in an opted-in team", async (t) => {
+  const admin = await t.user("Inventory Admin");
+  const team = await t.team(admin, "Inventory");
+  const member = await t.member(admin, team, "Inventory Member");
+  const zip = zipFiles([
+    { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: "shop" }) },
+    { path: "skills/stock/SKILL.md", data: manifest("stock", "Get stock") },
+  ]);
+  const web = await t.stack.startWeb("web-skills", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const url = web.url + "/api/orgs/" + team.id + "/plugins";
+    const request = (user, method, body, suffix = "") => fetch(url + suffix, {
+      method, headers: { cookie: user.cookie, origin: web.url }, body,
+    });
+    const list = async () => (await (await request(admin, "GET")).json()).plugins;
+    const hasCommand = async () => {
+      const response = await fetch(web.url + "/api/orgs/" + team.id + "/skill-commands", { headers: { cookie: member.cookie } });
+      t.assert.equal(response.status, 200);
+      return (await response.json()).names.includes("shop--stock");
+    };
+    t.assert.equal(await hasCommand(), false);
+    t.assert.equal((await request(member, "GET")).status, 403);
+    const form = new FormData();
+    form.set("zip", new Blob([zip], { type: "application/zip" }), "shop.zip");
+    const preview = await request(admin, "POST", form, "/preview");
+    t.assert.equal(preview.status, 200);
+    const [selected] = (await preview.json()).plugins;
+    t.assert.equal(selected.ok, true);
+    t.assert.deepEqual(await list(), []);
+    form.set("directory", selected.directory);
+    form.set("fingerprint", selected.fingerprint);
+    t.assert.equal((await request(member, "POST", form)).status, 403);
+    const saved = await request(admin, "POST", form);
+    t.assert.equal(saved.status, 201);
+    const { id } = (await saved.json()).plugin;
+    t.assert.deepEqual((await list()).map(p => [p.id, p.name, p.enabled]), [[id, "shop", true]]);
+    t.assert.equal((await list())[0].skills[0].command, "shop--stock");
+    t.assert.equal(await hasCommand(), true);
+    for (const enabled of [false, true]) {
+      const body = JSON.stringify({ id, enabled });
+      t.assert.equal((await request(member, "PATCH", body)).status, 403);
+      t.assert.equal((await request(admin, "PATCH", body)).status, 200);
+      t.assert.equal((await list())[0].enabled, enabled);
+      t.assert.equal(await hasCommand(), enabled);
+    }
+    t.assert.equal((await request(member, "DELETE", JSON.stringify({ id }))).status, 403);
+    t.assert.equal((await request(admin, "DELETE", JSON.stringify({ id }))).status, 200);
+    t.assert.deepEqual(await list(), []);
+    t.assert.equal(await hasCommand(), false);
+  } finally {
+    await web.stop();
+  }
+});

@@ -12,8 +12,11 @@ export function platformJson<T = PlatformError>(body: NoInfer<T>, status = 200):
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-function requirePlatformToken(request: Request): Response | undefined {
-  const expected = process.env.WAKA_PLATFORM_API_TOKEN?.trim();
+/** The operator's token opens every platform route but one, which has its own: the service that sends applications can do nothing else. */
+type PlatformToken = "WAKA_PLATFORM_API_TOKEN" | "WAKA_APPLICATIONS_TOKEN";
+
+function requirePlatformToken(request: Request, name: PlatformToken): Response | undefined {
+  const expected = process.env[name]?.trim();
   if (!expected) return platformJson({ error: "not_found" }, 404);
 
   const header = request.headers.get("authorization");
@@ -35,8 +38,11 @@ function versionedResponse(response: Response, version: ApiVersion) {
 export async function platformRequest(
   request: Request,
   handle: (context: { version: ApiVersion }) => Promise<Response>,
+  enabled = true,
+  token: PlatformToken = "WAKA_PLATFORM_API_TOKEN",
 ): Promise<Response> {
-  const denied = requirePlatformToken(request);
+  if (!enabled) return platformJson({ error: "not_found" }, 404);
+  const denied = requirePlatformToken(request, token);
   if (denied) return denied;
 
   const resolved = resolveApiVersion(request);

@@ -140,6 +140,19 @@ test("scratch delivery checks both the requested path and the resolved file agai
   assert.throws(() => sandboxFilePath(file, "/team/workspace"), /session workspace/);
 });
 
+test("a direct chat can send from the same folders with and without mounted storage", async () => {
+  for (const directory of ["/workspace", "/member/workspace"]) {
+    for (const path of ["/workspace/a", "/team/workspace/outputs/a", "/member/workspace/outputs/a", "/linked-member/a"]) {
+      assert.equal(sandboxFilePath(path, directory), path);
+    }
+    for (const path of ["/etc/passwd", "/member", "/members/a", "/member/../etc/passwd"]) {
+      assert.throws(() => sandboxFilePath(path, directory), /session workspace/);
+    }
+  }
+  // A shared room never sends private files.
+  for (const path of ["/member/workspace/a", "/linked-member/a"]) assert.throws(() => sandboxFilePath(path, "/team/workspace"), /session workspace/);
+});
+
 test("a revoked attachment cannot reach storage or transcription", async () => {
   for (const phase of ["reading", "saved"]) {
     const blobs = new MemoryBlobStore();
@@ -326,4 +339,20 @@ test("voice transcription bills gateway cost once per call, settles on late fail
     columns: { costMicrosUsd: true },
   });
   assert.deepEqual(billedRows.map((row) => row.costMicrosUsd).toSorted((a, b) => a! - b!), [700, 800, 1_250, 1_250]);
+});
+
+test("WhatsApp routes outgoing messages through the configured delivery transport exactly once", async () => {
+  const { createWhatsAppAdapter } = await import("@chat-adapter/whatsapp");
+  const requests: string[] = [];
+  const adapter = createWhatsAppAdapter({
+    accessToken: "fake-token", appSecret: "fake-secret", verifyToken: "fake-verify",
+    phoneNumberId: "1000000", apiUrl: "http://127.0.0.1:1",
+    fetch: async input => {
+      requests.push(new URL(input instanceof Request ? input.url : input).pathname);
+      return Response.json({ messages: [{ id: "OUTBOUND" }] });
+    },
+  });
+  await adapter.postMessage("whatsapp:1000000:5511900012345", "Done");
+  assert.equal(requests.length, 1);
+  assert.match(requests[0]!, /\/1000000\/messages$/);
 });

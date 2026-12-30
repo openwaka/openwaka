@@ -1,7 +1,7 @@
 import { db, tables } from "@waka/db";
 import { applySetCookies } from "better-auth/cookies";
 import { isAPIError } from "better-auth/api";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
 import { isOrgAdminRole } from "../api/org-role";
 import type { Locale } from "../locale";
@@ -31,6 +31,15 @@ export async function isTeamAdmin(userId: string, organizationId: string): Promi
   return isOrgAdminRole(member?.role);
 }
 
+/** Whether this account has no team while a different account, with the address Slack confirmed, has one. */
+export async function hasTeamElsewhere(userId: string, email: string): Promise<boolean> {
+  const { member, user } = tables;
+  if (await db.query.member.findFirst({ where: { userId }, columns: { id: true } })) return false;
+  const [other] = await db.select({ id: member.id }).from(member).innerJoin(user, eq(user.id, member.userId))
+    .where(and(sql`lower(${user.email}) = ${email}`, ne(user.id, userId))).limit(1);
+  return Boolean(other);
+}
+
 /** The one team this account administers that has no Slack workspace yet. With several, the installer did not say which, so none. */
 export async function soleTeamWithoutSlack(userId: string): Promise<string | null> {
   const teams = await db.select({ id: tables.member.organizationId, role: tables.member.role }).from(tables.member)
@@ -43,8 +52,9 @@ export async function soleTeamWithoutSlack(userId: string): Promise<string | nul
 /** Check before creating an account, so a deployment that already hosts its one team leaves no account without a team. */
 export async function installerCanCreateTeam(userId: string | null): Promise<boolean> {
   // A new account administers no team yet, so only the one-team deployment limit can stop it.
-  if (!userId && process.env.WAKA_MULTI_TEAM === "1") return true;
-  return canCreateTeam(userId ?? undefined);
+  // The callback checks the verified installer's early access before reaching this capacity check.
+  if (!userId) return process.env.WAKA_MULTI_TEAM === "1" || await db.$count(tables.organization) === 0;
+  return canCreateTeam(userId);
 }
 
 export type InstallerSession = {
@@ -59,7 +69,7 @@ export type InstallerSession = {
 
 export async function signInInstaller(
   request: Request,
-  account: { userId: string } | (SlackInstaller & { locale: Locale | null }),
+  account: { userId: string; signedInAt?: Date } | (SlackInstaller & { locale: Locale | null }),
   organizationId?: string,
 ): Promise<InstallerSession> {
   const auth = await getAuth();
@@ -84,7 +94,7 @@ export async function signInInstaller(
 /** Create a team named after the Slack workspace and make it the session's active team, as the console does. */
 export async function createInstallerTeam(
   session: InstallerSession, workspaceName: string, timeZone: string | null,
-): Promise<string | "team_limit"> {
+): Promise<string | "team_limit" | "early_access_required"> {
   const auth = await getAuth();
   const name = Array.from(workspaceName.replace(/\s+/g, " ").trim()).slice(0, TEAM_NAME_MAX).join("").trim() || "Default";
   const created = await createOrganizationRetryingSlugCollision(async (slug) => {
@@ -104,5 +114,6 @@ export async function createInstallerTeam(
   if (created.id) return created.id;
   const code = (created.error as { code?: unknown } | null)?.code;
   if (typeof code === "string" && TEAM_LIMIT_CODES.has(code)) return "team_limit";
+  if (code === "EARLY_ACCESS_REQUIRED") return "early_access_required";
   throw new Error("Slack installer team was not created");
 }

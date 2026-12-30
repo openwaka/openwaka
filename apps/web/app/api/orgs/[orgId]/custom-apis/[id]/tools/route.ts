@@ -1,4 +1,4 @@
-import { db } from "@waka/db";
+import { db, ownApis } from "@waka/db";
 import { changeMethods, methodPatch, methodTools } from "@/lib/api/custom-api-permissions";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
@@ -8,7 +8,7 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId, id } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const api = await db.query.customApi.findFirst({ where: { organizationId: orgId, id } });
+  const api = await db.query.customApi.findFirst({ where: { ...ownApis, organizationId: orgId, id } });
   if (!api) return json({ error: "not_found" }, 404);
   return json({ canManage: isOrgAdminRole(ctx.actor.role), tools: await methodTools(api) });
 }

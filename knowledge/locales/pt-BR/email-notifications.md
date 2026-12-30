@@ -11,6 +11,8 @@ Quando o e-mail está configurado na instalação, a Waka envia e-mails curtos s
 E-mails para você:
 
 - Códigos de acesso e códigos de verificação adicional.
+- Quando um [e-mail para a Waka](channel-email.md) precisa de confirmação, a Waka envia um aviso separado ao seu endereço de login verificado. Ele não inclui o conteúdo original e só abre Apps de mensagens. Se não foi você, ignore o aviso. Você recebe no máximo um aviso por conta a cada 24 horas. Ao confirmar uma mensagem com sucesso, você libera o próximo aviso. A Waka só o envia quando chega outro e-mail que precisa de confirmação. Se você confirmar uma mensagem e sair, não receberá lembretes sobre as demais enquanto não chegar um e-mail assim. O limite continua valendo se você ignorar o aviso, escolher **Não fui eu** ou se a confirmação falhar.
+- Onde há [acesso antecipado](early-access.md), aprovação no idioma da solicitação, com data de validade. Ative a conta e crie a equipe elegível antes dessa data para receber US$ 200. Reenviar substitui o link sem estender o prazo. Recusar não envia e-mail.
 - Um e-mail de boas-vindas quando você cria uma conta. Contas criadas com "Continuar com o Slack" ou "Adicionar ao Slack" não recebem esse e-mail.
 - Uma confirmação depois que sua conta é excluída.
 - Um convite quando um admin convida você para uma equipe.
@@ -50,6 +52,6 @@ Os e-mails de cobrança vão para até cinco dos admins mais antigos da equipe c
 
 ## Equívocos comuns
 
-- Responder a um e-mail da Waka não chega à Waka nem à sua equipe. Use o app web ou um app de mensagens vinculado.
+- Uma resposta a estes e-mails não chega à Waka nem à sua equipe. Para escrever à Waka por e-mail, use o endereço em "Apps de mensagens", se sua equipe tiver esse recurso. Veja [Escreva para a Waka por e-mail](channel-email.md).
 - Um e-mail não concede acesso. Um membro removido continua removido mesmo que abra um e-mail de convite antigo.
 - Os resultados enviados para WhatsApp, Telegram, iMessage ou Slack chegam nesse chat, não por e-mail. Automações iniciadas por um evento não enviam e-mail.

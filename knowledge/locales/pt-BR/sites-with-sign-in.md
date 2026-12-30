@@ -6,35 +6,43 @@ summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e re
 
 ## O que faz
 
-A Waka pode criar um site em que as pessoas entram e registram dados, por exemplo um portal de clientes, um formulário de pedidos internos ou uma lista de encomendas que os fornecedores mantêm em dia. Você diz no chat o que precisa. A Waka cria o site, publica e responde com o link. O que as pessoas registram fica guardado e continua lá quando você muda o site depois.
+Peça à Waka um portal de clientes, formulário ou lista de pedidos. Ela publica o site e envia o link. Os dados ficam salvos mesmo após mudanças.
 
-O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web.
+O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web, como um subdomínio de openwaka.ai. Links antigos continuam funcionando. Ao criar ou atualizar o site, Waka usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês. Para ver os dados das contas conectadas, abra o próprio site. A página em Documentos não mostra o status da atualização.
 
-Para mostrar números de uma conta conectada sem que ninguém registre nada, peça um [site com dados ao vivo](sites.md).
+Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 
 ## Disponibilidade e pré-requisitos
 
-- Os sites com login precisam ser ativados para a sua equipe. Se a Waka disser que não pode criar um, fale com quem cuida da sua instalação.
+- Conforme a instalação, o recurso vale para todas as equipes ou planos Team pagos. Confira [Cobrança](credits-and-billing.md) ou consulte o operador sobre limites. Hospedagem e banco de dados não custam créditos além do chat.
 - Peça em uma conversa direta com a Waka ou em uma sala que só a sua equipe pode ler. Salas com convidados ou outras empresas e automações não podem criar nem mudar esses sites.
 - Quem criou o site e os admins da equipe podem mudar, restaurar, compartilhar ou excluir o site, e cuidar dos clientes e dos dados pelo chat.
 
 ## Como usar
 
-**Peça um site.** “Crie um site em que os clientes veem seus projetos, aprovam cada entrega e deixam comentários. O contato do Studio A é ana@studio-a.example.” Diga quem vai usar e o que cada pessoa deve ver e preencher. A Waka mostra um cartão com o título, os clientes e a conversa que recebe as mensagens. Nada é publicado antes da sua aprovação.
+**Peça um site.** “Crie um portal para aprovar entregas. Ana é do Studio A.” Informe os e-mails e o acesso de cada pessoa. Confira título, clientes e conversa de destino no cartão antes de aprovar a publicação.
 
-**Entrar.** Abra o endereço, informe o e-mail e digite o código recebido. Não há senha. Colegas usam o e-mail da conta na Waka. Clientes usam o e-mail que você informou à Waka e não precisam de conta na Waka.
+**Entrar.** Se você já entrou na Waka, confirmou seu e-mail e tem acesso ao site, abra o link padrão no chat da web para entrar direto. Cada site e endereço mantém sua própria sessão. Sites antigos precisam ser publicados de novo para isso funcionar. Se o site pedir um código, use o e-mail da sua conta Waka. Quando a Waka envia o código, o assunto indica o site. Clientes continuam recebendo o código no e-mail do convite e não precisam de conta na Waka.
 
 **Quem vê o quê.** Colegas que podem abrir o site veem e mudam todos os dados. Um cliente vê e muda só os dados da própria conta, em geral a empresa dele. Várias pessoas podem fazer parte da mesma conta.
+
+**Enviar arquivos.** Peça à Waka um botão de envio. No site publicado, selecione até 20 MB por arquivo. Baixe para abrir. Clientes só podem baixar arquivos da própria conta. Colegas com acesso podem baixar todos, inclusive os enviados pela equipe. Peça à Waka para permitir que colegas excluam arquivos. Um site pode usar até um quinto do espaço da equipe. Excluir o site exclui os arquivos.
 
 **Adicione ou remova um cliente.** “Dê acesso a leo@studio-b.example pelo Studio B.” “Remova Ana do portal de clientes.” A Waka pede a sua aprovação. Quem é removido perde o acesso na hora, mesmo que esteja conectado. Se um e-mail não estiver na lista de clientes, a Waka avisa.
 
 **Escolha os colegas.** Use **Compartilhar** na página "Documentos" para abrir o site a toda a equipe ou a pessoas específicas. Quem sai da equipe perde o acesso.
 
-**Mude o site.** “Inclua um prazo em cada entrega.” A Waka muda o site, diz no cartão o que muda e só publica depois da sua aprovação. Os dados guardados continuam lá.
+**Dados ao vivo.** Indique a conta e os campos. A Waka testa a leitura e mostra no cartão a conta, os campos e o acesso por cliente. Clientes veem só suas linhas, colegas veem todas. Em caso de falha, o site mostra a última atualização. Se a conta for desconectada, avisa que as atualizações pararam. Em planilhas, use um intervalo com dados em linhas e títulos de texto únicos, sem pontos nem células vazias na primeira linha.
+
+**Domínio próprio.** Use **Domínio personalizado** em **Compartilhar** ou peça à Waka. Copie os registros DNS para o provedor e selecione **Verificar novamente** em até duas horas. Certificado e login são automáticos. O endereço original continua válido. Cada equipe tem até 20 domínios entre documentos e sites.
+
+**Alterar o site.** Só quem criou o site e os admins acessam a prévia com endereço e banco de dados separados. Os demais continuam no site publicado. Publique ou descarte a prévia em Documentos ou no chat. Também pode pedir publicação direta. Ao renomear, confira os dois nomes no cartão. O novo nome só vale após publicar.
 
 **Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
 
-**Receba mensagens.** O site pode escrever na conversa em que você o pediu, por exemplo quando um cliente aprova uma entrega. Diga à Waka sobre o que você quer ser avisado. Para parar as mensagens, exclua a automação por evento. O site continua funcionando e você ainda pode mudá-lo.
+**Marca.** A Waka segue o [kit de marca](personalization-and-brand-kit.md) da equipe, inclusive na tela de entrada.
+
+**Mensagens.** Peça avisos de aprovações no chat original. Exclua a automação para parar os avisos sem interromper o site.
 
 **Restaure uma versão anterior.** Abra o site na página "Documentos", escolha uma versão em **Histórico de versões** e depois **Restaurar esta versão**. Você também pode pedir à Waka. Só o site em si volta atrás. Os dados guardados ficam como estão agora. Isso leva até dois minutos.
 
@@ -42,10 +50,10 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 ## Limites
 
-- Todos precisam entrar com e-mail. Esses sites não têm link público.
-- Eles não têm [domínio próprio](online-docs.md) e não podem ser baixados em PDF ou HTML.
-- Não podem mostrar dados ao vivo de uma conta conectada.
-- Não há uma cópia de teste. Uma mudança aprovada vale na hora para todos. Se a publicação falhar, a versão anterior continua no ar.
+- Todos precisam entrar, inclusive no domínio personalizado. Não há link público.
+- Não podem ser baixados em PDF ou HTML.
+- Os dados ao vivo de contas conectadas no site são somente leitura; visitantes não podem alterar a conta conectada pelo portal.
+- Cada site mantém apenas uma prévia por vez. Uma nova prévia substitui a anterior, e publicar ou restaurar a versão no ar limpa qualquer prévia pendente. Se a publicação falhar, a versão anterior continua no ar.
 - Não é possível abrir versões anteriores. O endereço sempre mostra a mais recente.
 - Um colega sem e-mail confirmado na Waka não consegue entrar.
 

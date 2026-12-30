@@ -17,7 +17,7 @@ From one Teams chat, Waka can read messages in your other channels and group cha
 
 ## Availability and prerequisites
 
-This works in the [Teams pilot](channel-teams.md), in private chats and verified internal rooms. You and Waka must both belong to the place. Where you ask decides what Waka can reach:
+This works in [Teams](channel-teams.md), in private chats and verified internal rooms. You and Waka must both belong to the place. Where you ask decides what Waka can reach:
 
 | You ask in | Waka can reach |
 | --- | --- |

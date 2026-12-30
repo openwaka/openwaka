@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HIDDEN_CHAT_APP_EXPIRED_MESSAGE, HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService } from "../../lib/connector-connect-mode";
 import { preferredPlatform } from "../../lib/integration-platforms";
 import { draftSchema } from "../../lib/api/custom-api-config";
 import { connectorBatch, integrationActionId } from "../lib/connector-batch";
@@ -38,8 +39,8 @@ export const manageInput = z.object({
 }).strict();
 
 export function actionSource(id: string) {
-  const prefix = /^(ads|social|mcp|api):/.exec(id)?.[1];
-  return prefix === "api" ? "custom_api" : (prefix ?? "oomol") as Exclude<z.infer<typeof source>, "custom_api">;
+  const prefix = /^(ads|social|mcp|api|asaas):/.exec(id)?.[1];
+  return prefix === "api" ? "custom_api" : (prefix ?? "oomol") as Exclude<z.infer<typeof source>, "custom_api"> | "asaas";
 }
 
 const apiRequest = z.object({
@@ -64,16 +65,28 @@ function customExecution(source: "mcp" | "custom_api", raw: z.infer<typeof execu
     ...(content !== undefined && { body: typeof content === "string" ? content : JSON.stringify(content) }) } };
 }
 
+/** Services that mean the team's Asaas account. Not in the public `source` list, because only some teams have it. */
+export const isAsaasService = (service?: string) => !!service && /^(asaas|pix)$/i.test(service);
+
+/** The team has one Asaas account. Its changes always ask, so askFirst adds nothing. */
+function asaasExecution({ actionId, input, language, askFirst: _, scope, ...other }: z.infer<typeof executeInput>) {
+  if (scope === "personal" || Object.values(other).some(value => value !== undefined)) throw new Error("Pass only actionId, input and language for an Asaas action.");
+  return { name: "asaas_execute", input: { action: actionId!.slice("asaas:".length), input, language } };
+}
+
 export function execution(raw: unknown) {
   const parsed = executeInput.parse(raw);
   const { actionId, items, targetId, ...args } = parsed;
   if (items) {
     if (actionId || targetId || items.some(item => actionSource(item.actionId) !== "oomol")) throw new Error("Use items only for an OOMOL batch.");
-    return { name: "connector_execute_batch", input: { ...args, items } };
+    // A batch always shows an approval card, so askFirst adds nothing and its schema has no such field.
+    const { askFirst: _, ...batch } = args;
+    return { name: "connector_execute_batch", input: { ...batch, items } };
   }
   if (!actionId) throw new Error("Provide actionId or items.");
   const source = actionSource(actionId);
   if (source === "mcp" || source === "custom_api") return customExecution(source, parsed);
+  if (source === "asaas") return asaasExecution(parsed);
   if (source === "oomol") {
     if (targetId || actionId.startsWith("aisa.")) throw new Error("Use account and scope for connected apps. Use aisa_search for AIsa data.");
     return { name: "connector_execute_action", input: { ...args, actionId } };
@@ -83,7 +96,7 @@ export function execution(raw: unknown) {
 }
 
 export const notConfigured = "Social and ad integrations are not configured on this deployment.";
-export type ConnectionAvailability = { aisaConfigured?: boolean; social?: boolean; ads?: boolean; oomol?: boolean };
+export type ConnectionAvailability = { aisaConfigured?: boolean; social?: boolean; ads?: boolean; oomol?: boolean; asaas?: boolean };
 
 export function connection(raw: unknown, available: ConnectionAvailability = { aisaConfigured: true, social: true, ads: true, oomol: true }) {
   const { action, service, platform, targetId, source, reconnectAccountId, draft, ...args } = connectInput.parse(raw);
@@ -95,6 +108,7 @@ export function connection(raw: unknown, available: ConnectionAvailability = { a
   }
   if (draft) throw new Error("Use draft only with source custom_api.");
   const id = platform ?? service ?? "";
+  if (available.asaas && !source && isAsaasService(id)) return { name: "asaas_connect", input: { action } };
   const route = preferredPlatform(id, source);
   const sameApp = source === "oomol" && (args.missingPermission || args.another);
   let provider = action === "connect" && !sameApp ? route.source : source ?? route.source;
@@ -109,6 +123,9 @@ export function connection(raw: unknown, available: ConnectionAvailability = { a
   }
   const disconnect = action === "disconnect";
   if (provider === "oomol") {
+    if (!disconnect && isHiddenCatalogService(id)) {
+      throw new Error(action === "reconnect" ? HIDDEN_CHAT_APP_EXPIRED_MESSAGE : HIDDEN_CHAT_APP_MESSAGE);
+    }
     if (targetId || reconnectAccountId) throw new Error("Pass an account label and scope.");
     if (action === "reconnect" && (!args.account || args.another)) throw new Error("Reconnect by the existing app account label.");
     return { name: disconnect ? "connector_disconnect" : "connector_connect", input: { ...args, service: id } };

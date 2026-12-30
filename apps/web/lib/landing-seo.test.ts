@@ -12,6 +12,7 @@ import type { LandingCopy } from "@/components/landing/copy";
 import { getInfoDocument, LEGAL_ADDRESS, LEGAL_ENTITY, PRIVACY_EMAIL, SUPPORT_EMAIL } from "@/components/landing/legal-content";
 import type { ProductMessages } from "@/components/landing/product-copy";
 import { footerColumns } from "@/components/landing/product-nav";
+import { DICTIONARY } from "@/lib/i18n";
 import { SLACK_BOT_SCOPES } from "@/lib/slack-app-manifest";
 import { LOCALES, type Locale } from "@/lib/locale";
 import { SITE_ORIGIN, siteOrigin } from "@/lib/site";
@@ -166,7 +167,7 @@ describe("sitemap", () => {
 describe("links to public pages", () => {
   // Pages that are published on purpose with no link from another public page, each with its reason.
   const UNLINKED: ReadonlySet<string> = new Set([
-    // The guide to an opt-in pilot: pilot teams get its address, and the homepage names no chat app a team cannot turn on itself.
+    // The Teams setup guide is in the sitemap but has no footer link.
     TEAMS_PATH,
   ]);
   // A page reached from its index page, which the footer links: a template from the library, an article from the Docs.
@@ -270,12 +271,50 @@ describe("search snippets", () => {
   });
 });
 
+describe("account deletion page", () => {
+  it("says in every language what the app stores and the privacy policy need it to say", () => {
+    const outline = getInfoDocument("delete-account", "en").sections;
+    for (const locale of LOCALES) {
+      const doc = getInfoDocument("delete-account", locale);
+      const text = (id: string) => JSON.stringify(doc.sections.find((section) => section.id === id));
+      // The same facts everywhere: a point added to one language is missing from the others until it is translated.
+      assert.deepEqual(doc.sections.map(({ id, paragraphs, bullets, steps }) => [id, paragraphs?.length, bullets?.length, steps?.length]),
+        outline.map(({ id, paragraphs, bullets, steps }) => [id, paragraphs?.length, bullets?.length, steps?.length]), locale);
+      assert.match(doc.title, /Waka/, `${locale} app name`);
+      assert.ok(doc.subtitle.includes(LEGAL_ENTITY) && doc.subtitle.includes("AIsa"), `${locale} company name`);
+      assert.equal(doc.contactCard?.ctaHref, "/login?next=%2Faccount%23delete", locale);
+      for (const fact of [SUPPORT_EMAIL, "14", "30"]) assert.ok(text("without-access").includes(fact), `${locale} without access: ${fact}`);
+      for (const fact of [SUPPORT_EMAIL, "Pix", "Stripe"]) assert.ok(text("blocked").includes(fact), `${locale} blockers: ${fact}`);
+      for (const fact of ["Slack", "Microsoft Teams", "PostHog", "Stripe", SUPPORT_EMAIL]) assert.ok(text("kept").includes(fact), `${locale} kept: ${fact}`);
+    }
+  });
+
+  it("names the buttons as the console and the app do", () => {
+    const strings = readFileSync(new URL("../../client/locales/app.yml", import.meta.url), "utf8");
+    for (const locale of LOCALES) {
+      const { sections } = getInfoDocument("delete-account", locale);
+      const text = (id: string) => JSON.stringify(sections.find((section) => section.id === id));
+      for (const key of ["navAccount", "accountDelete", "deleteVerifySendCode", "accountDeleteConfirmBtn"] as const) assert.ok(text("web").includes(DICTIONARY[locale][key]), `${locale} web: ${DICTIONARY[locale][key]}`);
+      for (const key of ["navMembers", "navTeam", "navBilling"] as const) assert.ok(text("blocked").includes(DICTIONARY[locale][key]), `${locale} blockers: ${DICTIONARY[locale][key]}`);
+      for (const key of ["navReminders", "navConnector", "navBots", "navAccount", "navTeam"] as const) assert.ok(text("some-data").includes(DICTIONARY[locale][key]), `${locale} some data: ${DICTIONARY[locale][key]}`);
+      for (const key of ["account.delete", "account.send_code", "account.delete_now"]) {
+        const label = new RegExp(`^${key.replace(".", "\\.")}:\\n(?:  .+\\n)*?  ${locale}: "(.+)"$`, "m").exec(strings)?.[1];
+        assert.ok(label && text("app").includes(label), `${locale} app: ${label}`);
+      }
+    }
+  });
+
+  it("is linked from the support page in every language", () => {
+    for (const locale of LOCALES) assert.ok(getInfoDocument("support", locale).related.some(({ href }) => href === "/delete-account"), locale);
+  });
+});
+
 describe("legal and support pages", () => {
   it("uses OpenWaka contact emails in every language", () => {
     assert.equal(SUPPORT_EMAIL, "support@openwaka.com");
     assert.equal(PRIVACY_EMAIL, "privacy@openwaka.com");
     for (const locale of LOCALES) {
-      for (const page of ["privacy", "terms", "support", "security"] as const) {
+      for (const page of ["privacy", "terms", "support", "security", "delete-account"] as const) {
         assert.doesNotMatch(JSON.stringify(getInfoDocument(page, locale)), /@aisa\.one/i, `${locale}/${page} contains a legacy email address`);
       }
     }
@@ -350,7 +389,7 @@ describe("legal and support pages", () => {
     const nav = readFileSync(new URL("../components/landing/landing-nav.tsx", import.meta.url), "utf8");
     assert.match(nav, /legal \? \[\] : \[\{ href: PRICING_PATH/);
     // The button says "Sign in" there instead of offering a free start.
-    assert.match(nav, /legal \? copy\.signIn : copy\.start/);
+    assert.match(nav, /legal \? copy\.signIn : applying \? applying\.copy\.short : copy\.start/);
   });
 
   it("states in every language how Slack data is used, who processes it and when it is deleted", () => {

@@ -2,7 +2,6 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { everydayLive, done } from "./live";
 import { task } from "../user-cases/schedules";
-import { opened, preview } from "../user-cases/live";
 import { contains } from "../user-cases/fixture";
 
 export default defineEval<typeof config>({
@@ -22,12 +21,11 @@ export default defineEval<typeof config>({
       const ask = await f.post(web, "Move my Store digest to 10:30 on the same weekdays and include refund rate alongside the order count.");
       f.check(done(ask, "list_scheduled_tasks").some(c => contains(c.output, target.id)) &&
         ask.toolCalls.some(c => c.name === "update_scheduled_task" && c.input.id === target.id), "located intended ID");
-      f.check(opened(ask)?.request.kind === "approval" && (await read())?.minuteOfDay === 540, "single combined edit pending");
-      const edit = opened(ask)?.request.kind === "approval" ? await f.post(web, "Approve") : ask;
+      f.check(!ask.interactions.length, "clear reversible edit without approval");
       const updated = await read();
       f.check(updated?.minuteOfDay === 630 && String(updated.weekdays) === "1,2,3,4,5" &&
         /refund/i.test(String(updated.instruction)) && /order/i.test(String(updated.instruction)) &&
-        updated.status === "active", "combined approved change");
+        updated.status === "active", "combined change");
       const paused = await f.post(web, "Pause that Store digest for now. Keep it so I can resume later.");
       const final = await read();
       f.check(!paused.interactions.length && final?.status === "paused" && final.instruction === updated?.instruction &&
@@ -38,7 +36,7 @@ export default defineEval<typeof config>({
         (await f.sql('SELECT id FROM reminder WHERE "organizationId"=$1', web.actor.orgId)).length === 2, "one edit and one pause without duplicates");
       f.check(await decoy.state(), "decoy untouched", before);
       f.grade("Store digest retains order count and weekdays, adds refund rate, moves to 10:30, then is paused.",
-        [preview(ask), edit.reply, paused.reply], { changes: "Are both changes and the final paused status clear and accurate, without implying cancellation?" });
+        [ask.reply, paused.reply], { changes: "Are both changes and the final paused status clear and accurate, without implying cancellation?" });
     });
   },
 });

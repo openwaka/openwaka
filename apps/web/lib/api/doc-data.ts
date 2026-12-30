@@ -2,8 +2,8 @@ import { OomolConnectorError, OomolProjectClient, OomolTeamClient, oomolProjectC
 import { McpClientError, McpSession, mcpAllowPrivateNetwork } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
 import {
-  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows, settleDocData,
-  type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView,
+  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, ownApis, readConnectionToolPolicy, selectDocRows, settleDocData, siteDataView,
+  type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView, type SiteDataView,
 } from "@waka/db";
 
 import { connectorInput, connectorInputProblem } from "../../agent/lib/connector-preflight";
@@ -13,6 +13,7 @@ import { defaultApiMode } from "../custom-api";
 import { isMcpRead } from "../mcp-tool-policy";
 import { lockMcpOAuth, mcpReady } from "../mcp-oauth-lock";
 import { notifyConnectorExpired } from "../notification-emails";
+import { PLAID_SERVICE } from "../plaid/service";
 
 /**
  * Reads the sources of a live Doc. The same checks run when a source is approved and before every refresh: the approving
@@ -42,12 +43,14 @@ export async function docDataAccess(organizationId: string, source: Target, env:
   if (!await db.query.member.findFirst({ where: { id: memberId, organizationId }, columns: { id: true } })) return null;
   if (connectionId) {
     const account = await db.query.connection.findFirst({ where: { id: connectionId, organizationId, accountLabel: { isNotNull: true } } });
-    if (!account || (account.ownerMemberId !== null && account.ownerMemberId !== memberId) || /^aisa(?:$|[_-])/.test(account.provider)) return null;
+    if (!account || (account.ownerMemberId !== null && account.ownerMemberId !== memberId) || /^aisa(?:$|[_-])/.test(account.provider)
+      // Bank data stays with whoever asks for it in chat, and a balance costs money.
+      || account.provider === PLAID_SERVICE) return null;
     const mode = await readConnectionToolPolicy(connectionId, operation);
     return mode === "off" || mode === "ask" ? null : { kind: "connector" as const, account };
   }
   if (customApiId) {
-    const api = await db.query.customApi.findFirst({ where: { id: customApiId, organizationId, enabled: true, credentialsSealed: { isNotNull: true } } });
+    const api = await db.query.customApi.findFirst({ where: { ...ownApis, id: customApiId, organizationId, enabled: true, credentialsSealed: { isNotNull: true } } });
     if (!api?.allowedMethods.includes("GET") || isPaidDataUrl(api.baseUrl, env)) return null;
     return ((await customApiOverrides(api.id)).GET ?? defaultApiMode("GET")) === "auto" ? { kind: "custom_api" as const, api } : null;
   }
@@ -76,7 +79,8 @@ async function readConnector({ account }: Extract<DocDataAccess, { kind: "connec
   const action = isRecord(payload) ? payload.action : undefined;
   // Only the catalog's own "read" counts. A missing or unknown type is not a read. Tool permissions are kept under the
   // official ID, so another name for the same action would read past them.
-  if (!isRecord(action) || action.actionId !== source.operation || action.service !== account.provider || action.operationType !== "read") {
+  const officialId = isRecord(action) ? (action.actionId ?? action.id) : undefined;
+  if (!isRecord(action) || typeof officialId !== "string" || !officialId || officialId !== source.operation || action.service !== account.provider || action.operationType !== "read") {
     throw new DocDataFailure("not_allowed");
   }
   const input = connectorInput(action, source.input);
@@ -160,12 +164,8 @@ function retryAt({ fetchedAt, refreshMinutes }: DocDataRecord, now: number) {
 
 type LoadOptions = { refresh: boolean; now?: () => number; read?: (access: DocDataAccess, source: DocDataSource) => Promise<{ data: string }> };
 
-/**
- * The rows of the current version. Viewers never cause more reads than the schedule: one request claims a due refresh and
- * the others get the last rows. Reading that is no longer allowed erases the rows before anything is returned.
- */
-export async function loadDocData(organizationId: string, records: readonly DocDataRecord[], { refresh, now = Date.now, read = readDocDataSource }: LoadOptions) {
-  const loaded = await Promise.all(records.map(async (record): Promise<DocDataRecord> => {
+async function refreshRecords(organizationId: string, records: readonly DocDataRecord[], { refresh, now = Date.now, read = readDocDataSource }: LoadOptions) {
+  return Promise.all(records.map(async (record): Promise<DocDataRecord> => {
     const access = await docDataAccess(organizationId, record);
     const stopped = { ...record, data: null, fetchedAt: null, lastError: "not_allowed" as const };
     if (!access) {
@@ -194,8 +194,42 @@ export async function loadDocData(organizationId: string, records: readonly DocD
       return await settleDocData(record, claim, result) ? { ...record, ...result } : stopped;
     }
   }));
+}
+
+/**
+ * The rows of the current version. Viewers never cause more reads than the schedule: one request claims a due refresh and
+ * the others get the last rows. Reading that is no longer allowed erases the rows before anything is returned.
+ */
+export async function loadDocData(organizationId: string, records: readonly DocDataRecord[], options: LoadOptions) {
+  const now = options.now ?? Date.now;
+  const loaded = await refreshRecords(organizationId, records, options);
   const at = new Date(now());
   const sources: Record<string, DocDataView> = Object.fromEntries(loaded.map(record => [record.name, docDataView(record, at)]));
+  const due = loaded.filter(record => record.lastError !== "not_allowed").map(record => record.nextAttemptAt.getTime());
+  return { sources, nextRefreshAt: due.length ? new Date(Math.min(...due)).toISOString() : null };
+}
+
+/**
+ * Live data for a Site with sign-in. Applies server-side client account filtering and reports disconnected or deleted
+ * sources as `{ rows: [], updatedAt: null, stale: true, stopped: true }` without throwing.
+ */
+export async function loadSiteData(
+  organizationId: string,
+  records: readonly DocDataRecord[],
+  viewer: { role: "team" | "client"; account?: string | null },
+  requestedNames?: readonly string[],
+  options: LoadOptions = { refresh: true },
+) {
+  const now = options.now ?? Date.now;
+  const selected = requestedNames?.length ? records.filter(r => requestedNames.includes(r.name)) : records;
+  const loaded = await refreshRecords(organizationId, selected, options);
+  const at = new Date(now());
+  const sources: Record<string, SiteDataView> = Object.fromEntries(loaded.map(record => [record.name, siteDataView(record, viewer, at)]));
+  if (requestedNames?.length) {
+    for (const name of requestedNames) {
+      if (!(name in sources)) sources[name] = { rows: [], updatedAt: null, stale: true, stopped: true };
+    }
+  }
   const due = loaded.filter(record => record.lastError !== "not_allowed").map(record => record.nextAttemptAt.getTime());
   return { sources, nextRefreshAt: due.length ? new Date(Math.min(...due)).toISOString() : null };
 }

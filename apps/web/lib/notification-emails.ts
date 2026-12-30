@@ -5,11 +5,12 @@ import { after } from "next/server.js";
 import { captureProductEvent } from "./analytics/product-server";
 import { appBaseURL } from "./auth/origin";
 import { isPlaceholderEmail } from "./auth/placeholder-email";
+import { isHiddenCatalogService } from "./connector-connect-mode";
 import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email";
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
 import { withOrg } from "./org-link";
-import { DOC_ACCESS_COPY } from "./doc-access-copy";
+import { DOC_ACCESS_COPY } from "@waka/protocol/doc-access-copy";
 import { SKILL_REVIEW_COPY } from "./skill-review-copy";
 
 /** The button opens a page of this team, which the reader may not have open. A goal's path already names its team. */
@@ -21,6 +22,7 @@ type InTeam = { organizationId: string };
  */
 export type Notice =
   | { kind: "welcome" }
+  | InTeam & { kind: "email_confirmation" }
   | { kind: "account_deleted" }
   | { kind: "team_deleted"; team: string; byYou: boolean }
   | { kind: "removed_from_team"; team: string }
@@ -70,7 +72,13 @@ const servicePath = (provider: string) => `/connector/${encodeURIComponent(provi
 function en(notice: Notice): Content {
   const admin = (team: string) => `You received this because you are an admin of ${team}.`;
   const account = "You received this because of a change to your Waka account.";
+  const deletionCleanup = "Waka continues any unfinished file and memory cleanup in the background.";
   switch (notice.kind) {
+    case "email_confirmation": return {
+      subject: "Did you send Waka an email?", title: ["An email needs your confirmation"],
+      paragraphs: ["An email sent in your name is waiting for confirmation. To review it, sign in and choose Email → Manage. If you didn’t send it, you can ignore this notice."],
+      action: { label: "Open Chat apps", path: "/channels" }, reason: "Waka couldn’t verify the sender of an email using your sign-in address.",
+    };
     case "welcome": return {
       subject: "Welcome to Waka", title: ["Welcome to ", { accent: "Waka" }],
       paragraphs: [
@@ -81,14 +89,14 @@ function en(notice: Notice): Content {
     };
     case "account_deleted": return {
       subject: "Your Waka account was deleted", title: ["Your account ", { accent: "was deleted" }],
-      paragraphs: ["Your Waka account and its data were permanently deleted, as you confirmed. This cannot be undone."],
+      paragraphs: ["Your Waka account was permanently deleted, as you confirmed.", deletionCleanup],
       reason: account,
     };
     case "team_deleted": return {
       subject: `The team ${notice.team} was deleted`, title: [{ accent: notice.team }, " was deleted"],
       paragraphs: [notice.byYou
-        ? `You permanently deleted the team ${notice.team} and its data on Waka. This cannot be undone.`
-        : `An admin permanently deleted the team ${notice.team} on Waka. Its chats, files, automations and connections are gone.`],
+        ? `You permanently deleted the team ${notice.team} on Waka.`
+        : `An admin permanently deleted the team ${notice.team} on Waka. Its chats, automations and connections are gone.`, deletionCleanup],
       reason: `You received this because you were a member of ${notice.team}.`,
     };
     case "removed_from_team": return {
@@ -177,7 +185,12 @@ function en(notice: Notice): Content {
         : [`${notice.admin} returned your skill. The reason: ${notice.returnReason}`, "Tell Waka what to change and it will submit the skill again."],
       action: { label: "Open Waka", path: "/chat" }, reason: "You received this because you submitted this skill.",
     };
-    case "connector_expired": return {
+    case "connector_expired": return isHiddenCatalogService(notice.provider) ? {
+      subject: `${notice.service} connection expired in Waka`, title: [{ accent: notice.service }, " connection expired"],
+      paragraphs: [`The connection for ${notice.service} (${notice.account}) in ${notice.team} has expired and cannot be signed in to again. Automations that need it will fail, and ones started by its events stay paused.`],
+      action: { label: "View connection", path: servicePath(notice.provider) },
+      reason: "You received this because you manage this connection.",
+    } : {
       subject: `Reconnect ${notice.service} in Waka`, title: ["Reconnect ", { accent: notice.service }],
       paragraphs: [`The sign-in for ${notice.service} (${notice.account}) in ${notice.team} expired, so Waka cannot use it until it is reconnected. Automations that need it will fail until then. Ones started by its events stay paused until someone resumes them.`],
       action: { label: "Reconnect", path: servicePath(notice.provider) },
@@ -194,7 +207,13 @@ function en(notice: Notice): Content {
 function zh(notice: Notice): Content {
   const admin = (team: string) => `你收到这封邮件，是因为你是 ${team} 的管理员。`;
   const account = "你收到这封邮件，是因为你的 Waka 账号发生了变更。";
+  const deletionCleanup = "尚未完成的文件和记忆清理会在后台继续。";
   switch (notice.kind) {
+    case "email_confirmation": return {
+      subject: "你给 Waka 发过邮件吗？", title: ["有一封邮件等你确认"],
+      paragraphs: ["有一封以你名义发来的邮件等你确认。登录后，打开「邮件 → 管理」查看。如果不是你发的，可以忽略这封提醒。"],
+      action: { label: "打开聊天应用", path: "/channels" }, reason: "来信使用了你的登录邮箱，Waka 无法核实发件人。",
+    };
     case "welcome": return {
       subject: "欢迎使用 Waka", title: ["欢迎使用 ", { accent: "Waka" }],
       paragraphs: [
@@ -205,14 +224,14 @@ function zh(notice: Notice): Content {
     };
     case "account_deleted": return {
       subject: "你的 Waka 账号已删除", title: ["你的账号", { accent: "已删除" }],
-      paragraphs: ["按你的确认，你的 Waka 账号及其数据已永久删除，无法恢复。"],
+      paragraphs: ["你的 Waka 账号已按你的确认永久删除。", deletionCleanup],
       reason: account,
     };
     case "team_deleted": return {
       subject: `团队「${notice.team}」已删除`, title: [{ accent: `「${notice.team}」` }, "已删除"],
       paragraphs: [notice.byYou
-        ? `你已永久删除 Waka 上的团队「${notice.team}」及其数据，无法恢复。`
-        : `管理员已永久删除 Waka 上的团队「${notice.team}」，其中的聊天、文件、自动任务和连接都已删除。`],
+        ? `你已永久删除 Waka 上的团队「${notice.team}」。`
+        : `管理员已永久删除 Waka 上的团队「${notice.team}」，其中的聊天、自动任务和连接都已删除。`, deletionCleanup],
       reason: `你收到这封邮件，是因为你曾是「${notice.team}」的成员。`,
     };
     case "removed_from_team": return {
@@ -301,7 +320,12 @@ function zh(notice: Notice): Content {
         : [`${notice.admin}退回了你提交的技能，原因是：${notice.returnReason}`, "告诉 Waka 怎么改，它改好后会再帮你提交。"],
       action: { label: "打开 Waka", path: "/chat" }, reason: "你收到这封邮件，是因为你提交了这个技能。",
     };
-    case "connector_expired": return {
+    case "connector_expired": return isHiddenCatalogService(notice.provider) ? {
+      subject: `Waka 中的 ${notice.service} 连接已失效`, title: [{ accent: notice.service }, " 连接已失效"],
+      paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的此连接已失效，无法重新登录。依赖它的自动任务将会失败；由它的事件触发的任务会保持暂停。`],
+      action: { label: "查看连接", path: servicePath(notice.provider) },
+      reason: "你收到这封邮件，是因为你管理这个连接。",
+    } : {
       subject: `请在 Waka 中重新连接 ${notice.service}`, title: ["请重新连接 ", { accent: notice.service }],
       paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的自动任务也会失败。由它的事件触发的任务会一直暂停，直到有人手动恢复。`],
       action: { label: "重新连接", path: servicePath(notice.provider) },
@@ -318,7 +342,13 @@ function zh(notice: Notice): Content {
 function pt(notice: Notice): Content {
   const admin = (team: string) => `Você recebeu este e-mail porque é administrador de ${team}.`;
   const account = "Você recebeu este e-mail por causa de uma alteração na sua conta Waka.";
+  const deletionCleanup = "A Waka continua em segundo plano a limpeza de arquivos e memórias que ainda estiver pendente.";
   switch (notice.kind) {
+    case "email_confirmation": return {
+      subject: "Você enviou um e-mail à Waka?", title: ["Um e-mail aguarda sua confirmação"],
+      paragraphs: ["Um e-mail enviado em seu nome aguarda confirmação. Entre na sua conta e acesse E-mail → Gerenciar para conferir. Se não foi você, ignore este aviso."],
+      action: { label: "Abrir Apps de mensagens", path: "/channels" }, reason: "A Waka não conseguiu verificar o remetente de um e-mail enviado com seu endereço de login.",
+    };
     case "welcome": return {
       subject: "Boas-vindas à Waka", title: ["Boas-vindas à ", { accent: "Waka" }],
       paragraphs: [
@@ -329,14 +359,14 @@ function pt(notice: Notice): Content {
     };
     case "account_deleted": return {
       subject: "Sua conta Waka foi excluída", title: ["Sua conta ", { accent: "foi excluída" }],
-      paragraphs: ["Sua conta Waka e os dados dela foram excluídos permanentemente, como você confirmou. Isso não pode ser desfeito."],
+      paragraphs: ["Sua conta Waka foi excluída permanentemente, como você confirmou.", deletionCleanup],
       reason: account,
     };
     case "team_deleted": return {
       subject: `A equipe ${notice.team} foi excluída`, title: ["A equipe ", { accent: notice.team }, " foi excluída"],
       paragraphs: [notice.byYou
-        ? `Você excluiu permanentemente a equipe ${notice.team} e os dados dela na Waka. Isso não pode ser desfeito.`
-        : `Um administrador excluiu permanentemente a equipe ${notice.team} na Waka. Os chats, arquivos, automações e conexões dela foram apagados.`],
+        ? `Você excluiu permanentemente a equipe ${notice.team} na Waka.`
+        : `Um administrador excluiu permanentemente a equipe ${notice.team} na Waka. Os chats, automações e conexões dela foram apagados.`, deletionCleanup],
       reason: `Você recebeu este e-mail porque era membro de ${notice.team}.`,
     };
     case "removed_from_team": return {
@@ -425,7 +455,12 @@ function pt(notice: Notice): Content {
         : [`${notice.admin} devolveu a sua habilidade. O motivo: ${notice.returnReason}`, "Diga à Waka o que mudar e ela envia a habilidade de novo."],
       action: { label: "Abrir a Waka", path: "/chat" }, reason: "Você recebeu este e-mail porque enviou esta habilidade.",
     };
-    case "connector_expired": return {
+    case "connector_expired": return isHiddenCatalogService(notice.provider) ? {
+      subject: `Conexão de ${notice.service} expirou na Waka`, title: ["Conexão de ", { accent: notice.service }, " expirou"],
+      paragraphs: [`A conexão de ${notice.service} (${notice.account}) em ${notice.team} expirou e não pode ser reconectada. As automações que dependem dela vão falhar, e as iniciadas por eventos dela continuam pausadas.`],
+      action: { label: "Ver conexão", path: servicePath(notice.provider) },
+      reason: "Você recebeu este e-mail porque gerencia esta conexão.",
+    } : {
       subject: `Reconecte ${notice.service} na Waka`, title: ["Reconecte ", { accent: notice.service }],
       paragraphs: [`O acesso a ${notice.service} (${notice.account}) em ${notice.team} expirou, e a Waka não pode usá-lo até que seja reconectado. As automações que dependem dele vão falhar até lá. As iniciadas por eventos dele ficam pausadas até que alguém as retome.`],
       action: { label: "Reconectar", path: servicePath(notice.provider) },
@@ -442,7 +477,13 @@ function pt(notice: Notice): Content {
 function de(notice: Notice): Content {
   const admin = (team: string) => `Sie erhalten diese E-Mail, weil Sie Admin von ${team} sind.`;
   const account = "Sie erhalten diese E-Mail wegen einer Änderung an Ihrem Waka-Konto.";
+  const deletionCleanup = "Waka setzt die ausstehende Löschung von Dateien und Erinnerungen im Hintergrund fort.";
   switch (notice.kind) {
+    case "email_confirmation": return {
+      subject: "Haben Sie Waka eine E-Mail geschickt?", title: ["Eine E-Mail wartet auf Ihre Bestätigung"],
+      paragraphs: ["Eine in Ihrem Namen gesendete E-Mail wartet auf Bestätigung. Melden Sie sich an und öffnen Sie E-Mail → Verwalten. Falls die E-Mail nicht von Ihnen stammt, können Sie diesen Hinweis ignorieren."],
+      action: { label: "Chat-Apps öffnen", path: "/channels" }, reason: "Waka konnte den Absender einer E-Mail mit Ihrer Anmeldeadresse nicht verifizieren.",
+    };
     case "welcome": return {
       subject: "Willkommen bei Waka", title: ["Willkommen bei ", { accent: "Waka" }],
       paragraphs: [
@@ -453,14 +494,14 @@ function de(notice: Notice): Content {
     };
     case "account_deleted": return {
       subject: "Ihr Waka-Konto wurde gelöscht", title: ["Ihr Konto ", { accent: "wurde gelöscht" }],
-      paragraphs: ["Ihr Waka-Konto und seine Daten wurden wie bestätigt endgültig gelöscht. Dies kann nicht rückgängig gemacht werden."],
+      paragraphs: ["Ihr Waka-Konto wurde wie bestätigt endgültig gelöscht.", deletionCleanup],
       reason: account,
     };
     case "team_deleted": return {
       subject: `Das Team ${notice.team} wurde gelöscht`, title: ["Das Team ", { accent: notice.team }, " wurde gelöscht"],
       paragraphs: [notice.byYou
-        ? `Sie haben das Team ${notice.team} und seine Daten bei Waka endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.`
-        : `Ein Admin hat das Team ${notice.team} bei Waka endgültig gelöscht. Seine Chats, Dateien, Automatisierungen und Verbindungen sind entfernt.`],
+        ? `Sie haben das Team ${notice.team} bei Waka endgültig gelöscht.`
+        : `Ein Admin hat das Team ${notice.team} bei Waka endgültig gelöscht. Seine Chats, Automatisierungen und Verbindungen sind entfernt.`, deletionCleanup],
       reason: `Sie erhalten diese E-Mail, weil Sie Mitglied von ${notice.team} waren.`,
     };
     case "removed_from_team": return {
@@ -549,7 +590,12 @@ function de(notice: Notice): Content {
         : [`${notice.admin} hat Ihren Skill zurückgegeben. Der Grund: ${notice.returnReason}`, "Sagen Sie Waka, was geändert werden soll, dann reicht Waka den Skill erneut ein."],
       action: { label: "Waka öffnen", path: "/chat" }, reason: "Sie erhalten diese E-Mail, weil Sie diesen Skill eingereicht haben.",
     };
-    case "connector_expired": return {
+    case "connector_expired": return isHiddenCatalogService(notice.provider) ? {
+      subject: `Verbindung zu ${notice.service} in Waka abgelaufen`, title: [{ accent: notice.service }, "-Verbindung abgelaufen"],
+      paragraphs: [`Die Verbindung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen und eine erneute Anmeldung ist nicht mehr möglich. Automatisierungen, die sie brauchen, schlagen fehl, und durch Ereignisse dieses Kontos gestartete bleiben pausiert.`],
+      action: { label: "Verbindung ansehen", path: servicePath(notice.provider) },
+      reason: "Sie erhalten diese E-Mail, weil Sie diese Verbindung verwalten.",
+    } : {
       subject: `${notice.service} in Waka erneut verbinden`, title: [{ accent: notice.service }, " erneut verbinden"],
       paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und Automatisierungen, die sie brauchen, schlagen bis dahin fehl. Durch Ereignisse dieses Kontos gestartete bleiben pausiert, bis jemand sie fortsetzt.`],
       action: { label: "Erneut verbinden", path: servicePath(notice.provider) },

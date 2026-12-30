@@ -30,7 +30,6 @@ import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RevealMore } from "@/components/reveal-more";
@@ -42,7 +41,10 @@ import {
   authMarks, ConnectDialog, loadServiceAccounts, SectionCount, ServiceIcon, type AccountRow, type CatalogCard, type ConnectionScope,
 } from "@/components/connector-shared";
 import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
+import { PluginImport } from "./plugin-import";
+import { InstalledPlugins, PluginDetail, usePluginCatalog } from "./plugin-catalog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
 type CatalogSort = "popular" | "name";
@@ -120,13 +122,24 @@ export function ConnectorView() {
   const mcp = useMcpServers();
   const rest = useCustomApis();
   // The role is known before the custom list arrives, so the button never appears late and pushes the page down.
-  const addCustom = canManageOrg && <AddCustom key={organizationId} reload={() => { mcp.reload(); rest.reload(); }} />;
+  const [importing, setImporting] = React.useState<string>();
   const [loaded, setLoaded] = React.useState<(Loaded & { orgId: string }) | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   /** Bumped by Retry to read the catalog again. */
   const [revision, setRevision] = React.useState(0);
 
   const found = organizationId ? (loaded?.orgId === organizationId ? loaded : catalogCache.get(organizationId) ?? null) : null;
+  const [pluginAccess, setPluginAccess] = React.useState<{ orgId: string; admin: boolean }>();
+  const pluginTeam = pluginAccess?.orgId === organizationId ? organizationId : null;
+  const pluginAdmin = canManageOrg && pluginAccess?.admin === true;
+  const plugins = usePluginCatalog(pluginTeam, found?.list.runtime === "unconfigured" ? "" : query);
+  const pluginCount = plugins.visible?.length ?? 0;
+  const pluginTotal = plugins.items?.length ?? 0;
+  const pluginId = searchParams.get("plugin");
+  const addCustom = canManageOrg && <AddCustom key={organizationId}
+    install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined} reload={() => { mcp.reload(); rest.reload(); }} />;
+  const installDialog = pluginAdmin && pluginTeam && importing === pluginTeam
+    ? <PluginImport key={pluginTeam} orgId={pluginTeam} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
   const catalog = React.useMemo(
     () => found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]),
     [found, locale],
@@ -138,7 +151,13 @@ export function ConnectorView() {
   React.useEffect(() => {
     if (!organizationId) return;
     let cancelled = false;
-    void Promise.all([fetchConnectorCatalog(organizationId), fetchIntegrations(organizationId)]).then(([res, all]) => {
+    // A connector catalog outage must not block management of local plugin packages.
+    const integrations = fetchIntegrations(organizationId).then(all => {
+      if (!cancelled) setPluginAccess(all.status === 200 && isIntegrations(all.body) && all.body.pluginPreview === true
+        ? { orgId: organizationId, admin: all.body.canManage } : undefined);
+      return all;
+    });
+    void Promise.all([fetchConnectorCatalog(organizationId), integrations]).then(([res, all]) => {
       if (cancelled) return;
       const failed = res.status !== 200 || !isCatalogList(res.body) ? res : all.status !== 200 || !isIntegrations(all.body) ? all : null;
       if (failed) {
@@ -187,7 +206,7 @@ export function ConnectorView() {
   const connected = React.useMemo(() => (catalog?.services ?? []).filter(isConnected).sort(byName), [catalog]);
   const visibleConnected = trimmedQuery ? connected.filter((item) => matchesQuery(item, trimmedQuery)) : connected;
   useCatalogSearch("connectors", organizationId, trimmedQuery, tab === "all" ? category : null,
-    catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" ? (tab === "all" ? results.length : visibleConnected.length) : null);
+    catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" ? (tab === "all" ? results.length + (category ? 0 : pluginCount) : visibleConnected.length) : null);
   const listKey = [organizationId, category, sort, trimmedQuery].join("\n");
   const shown = revealed.list === listKey ? revealed.count : BATCH;
   const revealMore = () => {
@@ -208,11 +227,18 @@ export function ConnectorView() {
     showStart();
   };
 
+  if (pluginTeam && pluginId) return <PluginDetail key={pluginTeam + "/" + pluginId} catalog={plugins} id={pluginId} orgId={pluginTeam}
+    admin={pluginAdmin} back={() => window.history.replaceState(null, "", "/connector")} />;
+  const installed = pluginTeam && tab !== "connected" && (tab === "mcp" || !category)
+    && <InstalledPlugins catalog={plugins} />;
+
   // Without the connector service there is no catalog to browse or filter; custom integrations still work.
   if (catalog?.runtime === "unconfigured") {
     return (
       <div className="space-y-8">
         <PageHeader actions={addCustom} title={t("connectorTitle")} description={t("connectorRuntimeMissing")} />
+        {installDialog}
+        {pluginTeam && <InstalledPlugins catalog={plugins} />}
         <section aria-labelledby="connector-mcp" className="space-y-4">
           <h2 id="connector-mcp" className="text-base font-semibold text-foreground">{t("customTab")}</h2>
           <CustomList rest={rest} query="" state={mcp} />
@@ -223,6 +249,7 @@ export function ConnectorView() {
 
   return (
     <Tabs value={tab} onValueChange={(value) => setTab(tabParam(typeof value === "string" ? value : null))} className="gap-0">
+      {installDialog}
       <div className="mb-7">
         <PageHeader actions={addCustom} title={t("connectorTitle")} />
       </div>
@@ -233,7 +260,7 @@ export function ConnectorView() {
         <TabsList className="max-w-full flex-wrap *:transition-colors group-data-[orientation=horizontal]/tabs:h-auto max-sm:w-full max-[24rem]:*:gap-1 max-[24rem]:*:px-1.5 max-[24rem]:*:text-[13px]">
           <TabsTrigger value="all">
             {t("connectorCategoryAll")}
-            {initialLoading || catalogTotal === null ? null : <TabCount value={catalogTotal} />}
+            {initialLoading || catalogTotal === null ? null : <TabCount value={catalogTotal + pluginTotal} />}
           </TabsTrigger>
           <TabsTrigger value="connected">
             {t("connectorSectionConnected")}
@@ -241,7 +268,7 @@ export function ConnectorView() {
           </TabsTrigger>
           <TabsTrigger value="mcp">
             {t("customTab")}
-            {mcp.body && rest.apis ? <TabCount value={mcp.body.servers.length + rest.apis.length} /> : null}
+            {mcp.body && rest.apis ? <TabCount value={mcp.body.servers.length + rest.apis.length + pluginTotal} /> : null}
           </TabsTrigger>
         </TabsList>
         <SearchInput
@@ -253,6 +280,7 @@ export function ConnectorView() {
       </div>
 
       <div className="space-y-10 pt-7">
+        {installed}
         {/* Custom integrations do not come from the OOMOL catalog, so their tab never waits for it or shows its errors. */}
         {tab !== "mcp" && error ? (
           <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={() => setRevision((value) => value + 1)} />
@@ -279,7 +307,7 @@ export function ConnectorView() {
                 {!catalog ? (
                   <GridSkeleton />
                 ) : results.length === 0 ? (
-                  <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>
+                  (!category && pluginCount ? null : <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>)
                 ) : (
                   <>
                     <ServiceGrid services={results.slice(0, shown)} onOpen={(index) => openCatalogItem(catalogOf(results[index]), index, trimmedQuery || category ? "search" : "browse", organizationId)} />
@@ -302,7 +330,7 @@ export function ConnectorView() {
         </TabsContent>
 
         <TabsContent value="mcp">
-          <CustomList rest={rest} query={query} state={mcp} />
+          <CustomList rest={rest} query={query} state={mcp} pluginCount={pluginCount} />
         </TabsContent>
       </div>
     </Tabs>

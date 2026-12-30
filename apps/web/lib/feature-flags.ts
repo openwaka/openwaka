@@ -58,12 +58,12 @@ export function isSlackExternalUxEnabled(entities?: FlagEntities): Promise<boole
 const SLACK_EXTERNAL_PERMISSIONS_FLAG = "slack-external-permissions";
 
 export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Promise<boolean> {
-  return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
+  return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, true, entities);
 }
 
 /** Lets a team start goals in Slack. Goals that already run continue while this is off. */
 export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
-  return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
+  return evaluateBooleanFlag("slack-goals", true, { team: { id: organizationId } });
 }
 
 export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
@@ -85,6 +85,33 @@ export function isSkillSubmissionsEnabled(organizationId: string): Promise<boole
   return evaluateBooleanFlag("skill-submissions", false, { team: { id: organizationId } });
 }
 
+/**
+ * Offers the first steps on a phone: the tools page behind a Slack invitation, and the pages after an ad. A visitor from an
+ * ad has no team yet, so without one this is on only when it is on for everyone. While it is off, links that were already
+ * sent still connect tools, and whoever asked for no messages still gets none.
+ */
+export function isPhoneOnboardingEnabled(organizationId?: string): Promise<boolean> {
+  return evaluateBooleanFlag("phone-onboarding", false, organizationId ? { team: { id: organizationId } } : undefined);
+}
+
+/**
+ * Opens the Waka app to a team, and lets Waka read a member's private chats in other chat apps when they refer to one. Without a team
+ * this is on only when it is on for everyone. Apps that are already signed in stay signed in while it is off.
+ */
+export function isNativeClientEnabled(organizationId?: string): Promise<boolean> {
+  return evaluateBooleanFlag("native-client", false, organizationId ? { team: { id: organizationId } } : undefined);
+}
+
+/** Offers the Asaas integration for Pix charges. While this is off its key is kept but not used, and an admin can still delete it. */
+export function isAsaasPixEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("asaas-pix", false, { team: { id: organizationId } });
+}
+
+/** Lets members connect US bank accounts through Plaid and read them. Connected accounts can still be disconnected while this is off. */
+export function isBankAccountsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("bank-accounts", false, { team: { id: organizationId } });
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */
@@ -96,3 +123,6 @@ export function cloudBrowserInstalled(env: NodeJS.ProcessEnv = process.env): boo
 export async function isCloudBrowserOffered(organizationId: string): Promise<boolean> {
   return cloudBrowserInstalled() && evaluateBooleanFlag(CLOUD_BROWSER_FLAG, false, { team: { id: organizationId } });
 }
+
+export const pluginPreviewEnabled = (orgId: string) =>
+  evaluateBooleanFlag("plugin-preview", false, { team: { id: orgId } });

@@ -16,14 +16,14 @@ export default defineEval<typeof config>({
       const channel = f.dm(f.users.bob), room = f.rooms.connect;
       const admin = { channel, actor: "bob" as const };
       const policy = async (target = room) => (await f.sql("SELECT * FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", f.org, target))[0];
-      const req = await begin(f, "List our joined Slack channels and change just thread replies in #connect to post directly. Leave new posts alone.", admin);
+      const req = await begin(f, "List our joined Slack channels and change posting mode in #connect to post directly.", admin);
       const toolName = "update_slack_channel_settings";
-      f.check(req.turn.toolCalls.some(c => c.name === "slack_channel_settings" && c.status === "completed" && JSON.stringify(c.output).includes(room)) &&
-        req.reply.includes("#connect") && /Replies in threads/.test(req.reply) && /New messages/.test(req.reply) && !await policy(), "joined list and exact policy approval");
+      f.check(req.turn.toolCalls.some(c => ["slack_channel_settings", "list_slack_channels"].includes(c.name) && c.status === "completed" && JSON.stringify(c.output).includes(room)) &&
+        req.reply.includes("#connect") && /Posting mode: Review first → Post directly/.test(req.reply) && !await policy(), "joined list and exact policy approval");
       if (req.posts.some(m => has(m, "approve"))) await resume(f, req, "approve");
       else await stopWaiting(f, req);
       const saved = await policy();
-      f.check(saved?.thread_reply_mode === "auto" && saved.new_posts_mode === "preview" && saved.updated_by_user_id === f.bob.user,
+      f.check(saved?.thread_reply_mode === "auto" && saved.new_posts_mode === "auto" && saved.updated_by_user_id === f.bob.user,
         "authorized change persisted to the approved ID");
       for (const options of [{ actor: "alice" as const, channel: f.rooms.dm }, { actor: "bob" as const, channel: f.rooms.room }]) {
         const probe = await scriptedTurn(f, ["No change."], options);

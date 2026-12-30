@@ -781,7 +781,8 @@
       "console": "Konsole",
       "support": "Support",
       "privacy": "Datenschutzerklärung",
-      "terms": "Nutzungsbedingungen"
+      "terms": "Nutzungsbedingungen",
+      "deleteAccount": "Konto löschen"
     }
   },
   "Channels": {
@@ -1094,7 +1095,7 @@
           "items": [
             {
               "h": "Ein Waka für das ganze Kundenteam",
-              "b": "Sobald ein Admin Waka zu Slack hinzufügt, können alle im Kanal des Kunden fragen und im selben Thread nachhaken. Weitere Teammitglieder kosten nichts extra."
+              "b": "Sobald ein Admin Waka zu Slack oder Microsoft Teams hinzufügt, können Kollegen mit Zugriff im internen Kanal des jeweiligen Kunden fragen und im selben Thread nachhaken. Weitere Teammitglieder kosten nichts extra."
             },
             {
               "h": "Ihr Berichtsformat, jedes Mal",
@@ -1121,7 +1122,7 @@
           },
           {
             "q": "Kann das ganze Team Waka nutzen?",
-            "a": "Ja. Erstellen Sie ein Team und laden Sie Ihre Kolleginnen und Kollegen ein. Sobald ein Admin Slack verbindet, können Vollmitglieder des Workspace Waka schreiben oder in einem Kanal erwähnen. Private Chats bleiben privat."
+            "a": "Ja. Erstellen Sie ein Team und laden Sie Ihre Kolleginnen und Kollegen ein. Sobald ein Admin Slack oder Microsoft Teams verbindet und Waka installiert, können berechtigte Mitglieder Waka privat schreiben oder in einem internen Kanal @Waka erwähnen. Private Chats bleiben privat."
           }
         ]
       },
@@ -1403,7 +1404,7 @@
           "Für das erste Team, das Sie erstellen: {freeSteps}. Sie verfallen nie.",
           "Keine Kreditkarte erforderlich",
           "Bis zu 100 Teammitglieder",
-          "Chatten im Web sowie in Slack, Telegram und WhatsApp. Der KI-Chat in WhatsApp unterstützt Nummern aus Brasilien, der Türkei, der EU und dem EWR.",
+          "Chatten im Web sowie in Slack, Microsoft Teams, Telegram und WhatsApp. Der KI-Chat in WhatsApp unterstützt Nummern aus Brasilien, der Türkei, der EU und dem EWR.",
           "Integrierte Skills, Integrationskatalog, eigene MCP-Server, Automatisierungen und gemeinsame Docs"
         ],
         "steps": {
@@ -1518,7 +1519,7 @@
         },
         {
           "title": "Ein Guthaben für alle Ihre Chats",
-          "body": "Web-Chat, Slack, Telegram und WhatsApp nutzen alle das Guthaben Ihres Teams. In der Abrechnung wird anhand des Verbrauchs der letzten 7 Tage geschätzt, wie lange Ihre Credits reichen."
+          "body": "Web-Chat, Slack, Microsoft Teams, Telegram und WhatsApp nutzen alle das Guthaben Ihres Teams. In der Abrechnung wird anhand des Verbrauchs der letzten 7 Tage geschätzt, wie lange Ihre Credits reichen."
         },
         {
           "title": "Was bei 0 Credits passiert",
@@ -1539,7 +1540,7 @@
         },
         {
           "q": "Bezahle ich pro Teammitglied?",
-          "a": "Nein. Sowohl der Tarif „Kostenlos“ als auch „Team“ enthalten bis zu 100 Teammitglieder, ohne Personen, die Waka nur über Slack oder Microsoft Teams nutzen. Alle in Ihrem Team teilen sich ein Credit-Guthaben im Web-Chat sowie in Slack, Telegram und WhatsApp."
+          "a": "Nein. Sowohl der Tarif „Kostenlos“ als auch „Team“ enthalten bis zu 100 Teammitglieder, ohne Personen, die Waka nur über Slack oder Microsoft Teams nutzen. Alle in Ihrem Team teilen sich ein Credit-Guthaben im Web-Chat sowie in Slack, Microsoft Teams, Telegram und WhatsApp."
         },
         {
           "q": "Kann ich meine monatlichen Credits ändern oder kündigen?",
@@ -1611,11 +1612,15 @@
       "security": {
         "title": "Sicherheit & Vertrauen · Waka",
         "description": "Sehen Sie, wie Waka private und geteilte Daten trennt, den Zugriff auf verbundene Konten begrenzt und vor sensiblen Aktionen um Freigabe bittet."
+      },
+      "delete-account": {
+        "title": "Konto löschen · Waka",
+        "description": "So löschen Sie Ihr Waka-Konto im Web, in der App oder per E-Mail, was gelöscht wird, was bleibt und wie Sie nur einzelne Daten löschen."
       }
     },
     "teams": {
-      "title": "Waka für Microsoft Teams · Leitfaden zum Pilotprojekt",
-      "description": "So antwortet Waka in Microsoft Teams. Erfahren Sie, wer am Pilotprojekt teilnehmen kann und welche Berechtigungen bei der Einrichtung nötig sind."
+      "title": "Waka für Microsoft Teams · Anleitung zur Einrichtung",
+      "description": "Erfahren Sie, wie Sie Waka mit Microsoft Teams verbinden und welche Berechtigungen Sie bei der Installation prüfen."
     },
     "slack": {
       "title": "Waka für Slack · Ihr KI-Kollege",
@@ -1624,6 +1629,20 @@
     "experts": {
       "title": "Waka-Partnerprogramm · OpenWaka",
       "description": "Das Waka-Partnerprogramm. Berechnen Sie Provisionen für Team-Tarife und Aufladungen und erfahren Sie, wie Sie Kunden per E-Mail anmelden."
+    },
+    "ads": {
+      "shops": {
+        "title": "Die Besucher von gestern in Slack · Waka",
+        "description": "Waka liest jeden Morgen Ihr Google Analytics, postet in Slack, was sich geändert hat, und hilft Ihrem Team weiter."
+      },
+      "agencies": {
+        "title": "Jede Kundenwebsite, bis 8:30 geprüft · Waka",
+        "description": "Waka prüft jeden Morgen Google Analytics für die Websites Ihrer Kunden und postet Änderungen in Slack."
+      },
+      "software": {
+        "title": "Was Ihr Team geschafft hat, in Slack · Waka",
+        "description": "Waka liest Ihr GitHub und postet in Slack, was Ihr Team fertiggestellt hat und was noch auf ein Review wartet."
+      }
     }
   },
   "AdConsent": {
@@ -1640,8 +1659,8 @@
   "Teams": {
     "headline": "Mit Waka arbeiten",
     "accent": "in Microsoft Teams",
-    "intro": "Im Pilotprojekt können Sie Waka privat schreiben oder @Waka in einem internen Kanal oder Gruppenchat erwähnen. Bitten Sie Waka um eine Übergabeliste, eine Datei oder regelmäßige Updates direkt im Gespräch.",
-    "guide": "Pilotleitfaden lesen",
+    "intro": "Sie können Waka privat schreiben oder @Waka in einem internen Kanal oder Gruppenchat erwähnen. Bitten Sie Waka um eine Übergabeliste, eine Datei oder regelmäßige Updates direkt im Gespräch.",
+    "guide": "Anleitung lesen",
     "support": "Support kontaktieren",
     "sample": {
       "channel": "Einführung neuer Preise",
@@ -1653,11 +1672,11 @@
         "Leo testet vor der Veröffentlichung den Bestellvorgang mit den neuen Preisen."
       ]
     },
-    "how": "Teams-Pilotprojekt einrichten",
+    "how": "Waka in Teams einrichten",
     "steps": [
       {
-        "title": "Pilotprojekt freischalten",
-        "body": "Bitten Sie den Betreiber Ihrer Waka-Installation, Teams für Ihr Team freizuschalten und den Bot für den Nachrichtenempfang einzurichten."
+        "title": "Chat-Apps öffnen",
+        "body": "Alle Teams auf openwaka.com können Microsoft Teams verbinden. Öffnen Sie als Waka-Admin die Chat-Apps. Bei eigener Installation prüfen Sie, ob Teams für Ihr Team aktiviert ist."
       },
       {
         "title": "Organisation verknüpfen",
@@ -1665,7 +1684,7 @@
       },
       {
         "title": "App installieren und testen",
-        "body": "Ein Teams-Admin lässt das Paket für das Pilotprojekt zu und installiert es. Schreiben Sie Waka privat oder wählen Sie in einem internen Kanal @Waka im Erwähnungsmenü aus."
+        "body": "Ein Teams-Admin lässt das Paket zu und installiert es. Schreiben Sie Waka privat oder wählen Sie in einem internen Kanal @Waka im Erwähnungsmenü aus."
       }
     ],
     "permissions": {
@@ -1802,6 +1821,61 @@
       "note": "Tragen Sie die Kundendaten in Ihrem E-Mail-Programm ein. Der Download meldet keinen Kunden an.",
       "subject": "Kundenempfehlung für Waka · [Firmenname]",
       "body": "Hallo Waka-Partnerteam,\n\nich möchte einen Neukunden anmelden, der bisher noch nicht bezahlt hat.\n\nFirma  [Firmenname]\nE-Mail-Adresse der Registrierung  [E-Mail-Adresse]\nAnsprechperson  [Name]\n\nBitte prüfen Sie die Voraussetzungen und bestätigen Sie mir den Zeitpunkt der Zuordnung. Vielen Dank."
+    }
+  },
+  "Ads": {
+    "sample": "Beispiel",
+    "body": "Waka postet die Zahlen und hilft Ihrem ganzen Team, etwas daraus zu machen.",
+    "slack": "Mit Slack fortfahren",
+    "more": "Weitere Anmeldearten",
+    "ways": {
+      "email": {
+        "name": "E-Mail",
+        "label": "Mit E-Mail fortfahren"
+      },
+      "microsoft": {
+        "name": "Teams",
+        "label": "Mit Microsoft Teams fortfahren"
+      },
+      "google": {
+        "name": "Google",
+        "label": "Mit Google fortfahren"
+      }
+    },
+    "legal": "Mit dem Fortfahren stimmen Sie den <terms>Nutzungsbedingungen</terms> und der <privacy>Datenschutzerklärung</privacy> zu",
+    "leave": {
+      "title": "In {browser} öffnen",
+      "inside": "Google erlaubt keine Anmeldung innerhalb von {app}.",
+      "insideOther": "Google erlaubt keine Anmeldung innerhalb dieser App.",
+      "copy": "Link kopieren",
+      "copied": "Link kopiert",
+      "close": "Schließen"
+    },
+    "pages": {
+      "shops": {
+        "headline": "Die Besucher von gestern, bis 8:30 in Slack",
+        "channel": "tageszahlen",
+        "result": "2.140 Besucher, 8 % mehr",
+        "detail": "460 sahen sich Winterdecken an",
+        "person": "Mia",
+        "reply": "Ich stelle sie nach vorn"
+      },
+      "agencies": {
+        "headline": "Jede Kundenwebsite, bis 8:30 geprüft",
+        "channel": "kundenwebsites",
+        "result": "Harbor Dental: 18 % weniger",
+        "detail": "Die anderen 5 Websites sind stabil",
+        "person": "Priya",
+        "reply": "Ich sehe mir Harbor an"
+      },
+      "software": {
+        "headline": "Was Ihr Team geschafft hat, bis 8:30 in Slack",
+        "channel": "entwicklung",
+        "result": "14 Änderungen letzte Woche",
+        "detail": "Eine Korrektur wartet auf Review",
+        "person": "Sam",
+        "reply": "Übernehme ich, bin dran"
+      }
     }
   }
 }

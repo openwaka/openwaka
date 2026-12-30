@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, Download, Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { cn } from "cn";
 
 import { formatDocTime } from "@/components/docs-ui";
 import { PageLoadError } from "@/components/page-header";
-import { CodeBody } from "@/components/skill-viewers";
+import { CodeBody, SkillReviewFile } from "@/components/skill-viewers";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,7 +18,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { loadErrorText, orgResources, useInvalidateSkillSubmission, useOrgResource } from "@/lib/org-data";
 import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillOutcome, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
-import { formatBytes, SKILL_FILE } from "@/lib/skills-model";
+import { SKILL_FILE } from "@/lib/skills-model";
 import { skillHref } from "@/lib/use-skills";
 
 /** A member's skill draft for an admin to publish or return, as a card in web chat and as a page under Skills. */
@@ -212,7 +212,7 @@ function DraftBody({ content, name, review: { copy, locale }, open = false, clas
       <Section title={copy.content}>
         <div className="overflow-hidden rounded-lg border border-border"><CodeBody path={SKILL_FILE} text={instructions} wrap /></div>
       </Section>
-      {content.files.filter((file) => file.path !== SKILL_FILE).map((file) => <DraftFile key={file.path} file={file} notText={open ? t("skillsDraftFileNotText") : copy.notText} initial={open} />)}
+      {content.files.filter((file) => file.path !== SKILL_FILE).map((file) => <SkillReviewFile key={file.path} file={file} notText={open ? t("skillsDraftFileNotText") : copy.notText} initial={open} />)}
     </div>
   );
 }
@@ -223,25 +223,5 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h2 className="mb-1.5 text-2sm font-medium text-muted-foreground">{title}</h2>
       {children}
     </section>
-  );
-}
-
-function DraftFile({ file, notText, initial }: { file: SkillSubmissionContent["files"][number]; notText: string; initial: boolean }) {
-  const [open, setOpen] = React.useState(initial && file.text !== null);
-  const Chevron = open ? ChevronDown : ChevronRight;
-  return (
-    <div className="overflow-hidden rounded-lg border border-border">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="flex min-h-10 w-full items-center gap-2 px-3 text-left text-2sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11"
-      >
-        <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 font-mono break-all">{file.path}</span>
-        <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{formatBytes(file.size)}</span>
-      </button>
-      {open ? <div className="border-t border-border">{file.text === null ? <p className="px-3 py-2 text-sm text-muted-foreground">{notText}</p> : <CodeBody path={file.path} text={file.text} wrap />}</div> : null}
-    </div>
   );
 }

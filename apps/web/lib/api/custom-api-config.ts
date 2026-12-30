@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { normalizeMcpHeaders, publicHostname, validateMcpUrl } from "@waka/connector-client/mcp";
-import { db, hasDatabaseError, insertCustomApi, lockCustomApi, sealChannelSecret, updateCustomApi, type CustomApi } from "@waka/db";
+import { db, hasDatabaseError, insertCustomApi, lockCustomApi, ownApis, sealChannelSecret, updateCustomApi, type CustomApi } from "@waka/db";
 import { z } from "zod";
 import { captureProductEvent } from "../analytics/product-server";
 import { captureConversion } from "../analytics/server";
@@ -103,7 +103,7 @@ export async function editCustomApi(actor: OrgActor, id: string, body: unknown) 
   if (!parsed.success || !Object.keys(parsed.data).length) return fail("invalid_input", 400);
   const { enabled, allowExternalChannels, credentials, ...fields } = parsed.data;
   if (allowExternalChannels && !await externalChannelsOffered(organizationId)) return fail("forbidden_role", 403);
-  const before = await db.query.customApi.findFirst({ where: { id, organizationId } });
+  const before = await db.query.customApi.findFirst({ where: { ...ownApis, id, organizationId } });
   if (!before) return fail("not_found", 404);
   // Disable and revoke access even if the remote hostname is no longer resolvable.
   const editing = Object.keys(fields).length > 0 || !!credentials || enabled === true;

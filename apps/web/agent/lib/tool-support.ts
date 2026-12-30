@@ -11,6 +11,7 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { readSlackRoom } from "./slack-channel-meta";
 import { goalWakeIssuerPrefix, isGoalWake } from "./goal-auth";
 import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
+import { currentEmailLink } from "./email-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { APPROVAL_UNATTENDED } from "./step-answers";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
@@ -19,6 +20,8 @@ import { verifyWebScheduledRun } from "./web-scheduled";
 import { MEMBER_AUTHENTICATORS, verifyInteractiveWhatsapp, verifyScheduledRun } from "./whatsapp-auth";
 
 export type MemberAuth = {
+  /** Set by goalReplyAuth only for the final reply of a refused Slack check. */
+  refusedSlackGoal?: string;
   current?: {
     principalType: string;
     principalId: string;
@@ -32,6 +35,14 @@ export function isExternalSlackSender(auth: MemberAuth) {
   const principal = auth.current;
   return principal?.authenticator === "waka-slack" && principal.principalType === "service" &&
     principal.attributes.slackExternalSender === "true";
+}
+
+/** A Slack task without a bound member retains guest access even after the audience changes. */
+export function isSlackGuest(auth: MemberAuth) {
+  const current = auth.current;
+  return isExternalSlackSender(auth) || (current?.authenticator === "waka-slack" &&
+    current.principalType === "service" && !!current.attributes.scheduledOccurrenceId &&
+    !current.attributes.scheduledRecipientMemberId && !current.attributes.eventRunId);
 }
 
 export function memberScope(auth: MemberAuth) {
@@ -63,7 +74,7 @@ export async function verifiedExternalSlackRoom(auth: MemberAuth, signal?: Abort
   if (!policy.enabled || !policy.workspaceAllowExternal || !policy.allowExternalPrompt) return;
   const room = await readSlackRoom(connection.botToken, channelId, signal);
   if (room.audience !== "external") return;
-  return { room: [slackTeamId, channelId] as [string, string], channelName: room.channelName, policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
+  return { room: [slackTeamId, channelId] as [string, string], channelName: room.channelName, policy, personalAccountsOnly: false };
 }
 
 export async function requireMember(auth: MemberAuth) {
@@ -86,7 +97,7 @@ export async function requireMember(auth: MemberAuth) {
     if (attrs.goalId && ((auth.current?.authenticator === "waka-web" && !isGoalWake(auth.current)) || !scope.userId || !await db.query.reminderOccurrence.findFirst({
         where: { id: String(attrs.scheduledOccurrenceId), messageId: String(attrs.scheduledTurnId), status: "executed",
           reminder: { organizationId: scope.orgId, id: String(attrs.goalId), chatId: String(attrs.scheduledChatId),
-            createdByUserId: scope.userId, status: "active", capMicros: { isNotNull: true } } }, columns: { id: true },
+            createdByUserId: scope.userId, status: auth.refusedSlackGoal === attrs.goalId ? "completed" : "active", capMicros: { isNotNull: true } } }, columns: { id: true },
       }))) throw new Error("The goal is no longer active.");
     if (auth.current?.authenticator === "waka-slack") {
       const recipient = await verifySlackScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId,
@@ -125,6 +136,8 @@ export async function requireMember(auth: MemberAuth) {
       throw new Error("This scheduled run has no verified WhatsApp recipient.");
     }
     await verifyScheduledRun(scope, attrs.scheduledSegmentId, attrs.waUserId, attrs.threadId);
+  } else if (auth.current?.authenticator === "waka-email") {
+    if (!await currentEmailLink(auth.current)) throw new Error("Your email is no longer linked to this team.");
   } else if (auth.current?.authenticator === "waka-whatsapp") {
     // The binding lookup joins the current membership.
     await verifyInteractiveWhatsapp(auth.current);

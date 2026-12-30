@@ -12,7 +12,7 @@ Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), me
 
 Automações pessoais são o padrão em conversas diretas e só você as vê. Em conversas compartilhadas do Slack e do Teams, o padrão é a automação da equipe, visível a todos os membros e limitada aos recursos da equipe. Automações pessoais podem usar suas contas e seus arquivos privados. Em conversas internas verificadas, automações da equipe podem [atualizar Docs da equipe](online-docs.md) e, fora do Teams, consultar colegas.
 
-Uma automação pessoal pode continuar a conversa ou rodar separadamente. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Os [modelos de automação](automation-templates.md) orientam a configuração no chat. Automações criadas em Personalizar são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
+No chat da web, nas mensagens diretas do Slack, no WhatsApp e no Telegram, novas automações pessoais, avulsas ou recorrentes, rodam sem o histórico por padrão. Você pode pedir para continuar a conversa. As automações existentes não mudam. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Os [modelos de automação](automation-templates.md) orientam a configuração no chat. Automações criadas em Personalizar são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
 
 No Slack interno, as automações podem [resumir mensagens e arquivos de canais](channel-slack.md). Para incluir outro canal privado ou compartilhado, crie a automação na sua DM. Se faltar um relatório ou uma resposta, a Waka pode agendar uma nova consulta e avisar quando.
 
@@ -20,10 +20,13 @@ Para as verificações da própria Waka, veja [Rotinas do sistema](proactive-upd
 
 ## Disponibilidade e pré-requisitos
 
-Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack, no [piloto do Microsoft Teams](channel-teams.md) e na página "Automações" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
+O console ainda não oferece a escolha de destino no Slack. Automações já configuradas podem entregar resultados da equipe em um canal interno ou resultados pessoais apenas na DM de quem as criou. O primeiro relatório pode chegar imediatamente; uma entrega não confirmada não é reenviada automaticamente.
+
+Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack, no [Microsoft Teams](channel-teams.md) e na página "Automações" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
 
 ## Como usar
 
+- Em uma conversa privada, peça “Se ninguém responder à fatura que enviei pelo Gmail em três dias, me lembre”. Quando alguém responder na mesma conversa do Gmail, o Waka cancela o lembrete único e avisa você. Respostas automáticas e devoluções não contam. “Pago na semana que vem” não comprova pagamento. Se não conseguir ativar os alertas, o Waka verifica no horário marcado. Se mudar só o horário, os alertas continuam ativos. Se mudar as instruções, o Waka só verifica se houve resposta no horário marcado.
 - Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka salva e informa o que foi criado, o horário e o destino. Algumas automações pedem sua aprovação antes (veja os limites abaixo).
 - Amostra: peça uma amostra à Waka no app em que a automação é executada. Para mantê-la privada, use um chat direto.
 - Confira a próxima execução, o fuso e o destino na resposta ou no cartão ao criar, retomar, mover ou reagendar uma automação. Ao criar, editar ou duplicar no app, confira esses dados acima do botão de salvar. Se a hora passar antes da aprovação de uma automação recorrente, a Waka informa o próximo horário. O cartão de execução imediata mostra o destino. Sem cartão, a Waka informa o horário, o fuso e o destino na resposta.
@@ -60,5 +63,5 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Uma execução sem nada a relatar pode não mandar mensagem. Silêncio não é falha.
 - Uma execução que não conseguiu verificar algo (uma fonte falhou, uma conta expirou) diz quais verificações não fez; ela nunca trata isso como se nada tivesse mudado.
 - A Waka não "lembra de checar depois" a menos que tenha agendado um follow-up.
-- Responder a um resultado de execução separada continua o seu chat normal, que não viu essa execução.
+- No chat da web, no WhatsApp e no Telegram, você pode perguntar na mesma conversa sobre os três últimos resultados pessoais de execuções separadas recebidos nas últimas 24 horas.
 - Mudar o seu fuso horário não muda o horário das automações existentes.

@@ -12,11 +12,16 @@ import { errorCopyKey } from "@/lib/error-copy";
 
 import { AccountContext } from "@/components/account-context";
 import { AccountUsage } from "@/components/account-usage";
+import { AppearanceSettings } from "@/components/appearance-settings";
 import { BrowserSignIns } from "@/components/browser-sign-ins";
 import { MicrosoftAccount } from "@/components/microsoft-account";
 import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
+import { SignedInDevices } from "@/components/signed-in-devices";
+import { AvatarPicker } from "@/components/avatar-picker";
+import { squareCanvas } from "@/lib/avatar-canvas";
+import { AVATAR_ACCEPT, AVATAR_INPUT_MAX_BYTES, AVATAR_REQUEST_MAX_BYTES, AVATAR_SIZE } from "@/lib/avatar-upload";
 import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -42,8 +47,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { authClient } from "@/lib/auth/client";
-import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, DELETE_ACCOUNT_SECTION } from "@/lib/auth/post-auth-destination";
 import { billingCopy } from "@/lib/billing-copy";
+import { DEPARTMENTS, DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
+import { LoadError, useOrgResource } from "@/lib/org-data";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { isLocale, LOCALES, LOCALE_LABELS, type Locale } from "@/lib/locale";
 import { canonicalTimeZone, looksLikeIana, timeZoneOptions } from "@/lib/time-zone";
@@ -64,7 +71,17 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 ];
 
 const panel = settingsPanel;
+const DELETE_ID = DELETE_ACCOUNT_SECTION.split("#")[1];
 const Section = SettingsSection;
+
+/** Four times the final size, so that the server's own resize still has detail to work with. */
+async function smallerPhoto(file: File): Promise<Blob> {
+  const canvas = await squareCanvas(file, AVATAR_SIZE * 4);
+  // A browser that cannot write WebP returns a PNG here.
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+  if (!blob) throw new Error("photo_invalid");
+  return blob;
+}
 
 /**
  * emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email.
@@ -92,9 +109,47 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [nameError, setNameError] = useState(false);
   const [savingName, setSavingName] = useState(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const loaded = !isPending && Boolean(user);
+
+  // The link to this section opens the page before the section is there to scroll to. The lists above it load later and
+  // push it down, so the page stays with it until the person does something.
+  useEffect(() => {
+    const section = loaded && window.location.hash === `#${DELETE_ID}` ? document.getElementById(DELETE_ID) : null;
+    if (!section?.parentElement) return;
+    const observer = new ResizeObserver(() => section.scrollIntoView());
+    observer.observe(section.parentElement);
+    const done = new AbortController();
+    const stop = () => { observer.disconnect(); done.abort(); };
+    for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      window.addEventListener(type, stop, { passive: true, signal: done.signal });
+    }
+    return stop;
+  }, [loaded]);
+
+  async function onPhoto(file: File | null) {
+    if (savingPhoto) return;
+    if (file && (file.size > AVATAR_INPUT_MAX_BYTES || !AVATAR_ACCEPT.split(",").includes(file.type))) {
+      toast.error(t("memberPhotoInvalid"));
+      return;
+    }
+    setSavingPhoto(true);
+    try {
+      // Send the original bytes, so the server validates the real source, unless they do not fit in one request.
+      const body = file && file.size > AVATAR_REQUEST_MAX_BYTES ? await smallerPhoto(file) : file;
+      const result = await fetch("/api/me/photo", { method: file ? "PUT" : "DELETE", body });
+      if (!result.ok) throw new Error("photo_invalid");
+      await refetch();
+      toast.success(t(file ? "teamAvatarUpdated" : "teamAvatarRemoved"));
+    } catch {
+      toast.error(t("memberPhotoInvalid"));
+    } finally {
+      setSavingPhoto(false);
+    }
+  }
 
   async function onSaveZone(next: string) {
     if (!looksLikeIana(next) || savingZone || next === zone) return;
@@ -250,6 +305,13 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
 
       <Section title={t("accountProfile")}>
         <div className={panel}>
+          <SettingRow label={t("teamAvatar")}>
+            <div className="flex flex-wrap items-center gap-3">
+              <PersonAvatar id={user.id} label={nameValue || visibleEmail(user.email)} className="size-[38px] text-[15px]" />
+              <AvatarPicker present={!!user.image?.startsWith("/api/members/")} busy={savingPhoto} testId="member-avatar-input"
+                onPick={(file) => void onPhoto(file)} onRemove={() => void onPhoto(null)} />
+            </div>
+          </SettingRow>
           <SettingRow label={t("accountName")} labelFor="account-name">
             <form
               className="flex items-center gap-2.5"
@@ -258,7 +320,6 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
                 void onSaveName();
               }}
             >
-              <PersonAvatar id={user.id} label={nameValue || visibleEmail(user.email)} className="size-[38px] text-[15px]" />
               <Input
                 id="account-name"
                 value={nameValue}
@@ -297,6 +358,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
           <SettingRow label={t("membersRoleLabel")}>
             <span className="block text-sm text-foreground/80">{workbench.role ? t(roleKey(workbench.role)) : "—"}</span>
           </SettingRow>
+          {workbench.orgId ? <DepartmentSetting key={workbench.orgId} orgId={workbench.orgId} /> : null}
           <SettingRow label={t("accountLanguage")}>
             <Select value={locale} onValueChange={(next) => (isLocale(next) ? void onSaveLocale(next) : undefined)}>
               <SelectTrigger className="w-full" aria-label={t("accountLanguage")}>
@@ -329,7 +391,11 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
         </div>
       </Section>
 
+      <AppearanceSettings />
+
       {workbench.orgId ? <BrowserSignIns key={workbench.orgId} orgId={workbench.orgId} /> : null}
+
+      <SignedInDevices />
 
       <Section title={t("accountOrganizations")}>
         {workbench.organizations.length === 0 ? (
@@ -382,7 +448,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
         </Section>
       ) : null}
 
-      <Section title={t("accountDeleteSection")}>
+      <Section id={DELETE_ID} title={t("accountDeleteSection")}>
         <div className={panel}>
           <div className="flex flex-col gap-3 px-5 py-3.5 sm:min-h-16 sm:flex-row sm:items-center sm:gap-6">
             <div className="min-w-0 flex-1 space-y-[3px]">
@@ -454,6 +520,56 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/** Keyed by team so an old team's read or save cannot replace the open team's selection. */
+function DepartmentSetting({ orgId }: { orgId: string }) {
+  const { t } = useLocale();
+  const [saving, setSaving] = useState(false);
+  const url = `/api/orgs/${orgId}/member-department`;
+  const { data, error, reload, update } = useOrgResource<{ department: string | null }>({
+    key: url,
+    load: async () => {
+      const response = await fetch(url);
+      if (!response.ok) throw new LoadError(response.status, "request_failed");
+      return response.json();
+    },
+  });
+  async function save(value: string | null) {
+    const department = value === "" ? null : value;
+    if (saving || !data || department === data.department || (department !== null && !isDepartment(department))) return;
+    setSaving(true);
+    try {
+      const response = await fetch(url, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ department }),
+      });
+      if (!response.ok) throw new Error("request_failed");
+      const saved = await response.json() as { department: string | null };
+      await update(() => saved);
+      toast.success(t("accountDepartmentSaved"));
+    } catch {
+      toast.error(t("errorGeneric"));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <SettingRow label={t("accountDepartment")}>
+      <Select value={data?.department ?? ""} disabled={!data || saving || !!error} onValueChange={(value) => void save(value)}>
+        <SelectTrigger className="w-full" aria-label={t("accountDepartment")} aria-busy={!data || saving}>
+          <SelectValue>{(value) => !data ? "—" : isDepartment(value) ? t(DEPARTMENT_NAME[value]) : t("accountDepartmentNotSet")}</SelectValue>
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false} align="start">
+          <SelectItem value="">{t("accountDepartmentNotSet")}</SelectItem>
+          {DEPARTMENTS.map((value) => <SelectItem key={value} value={value}>{t(DEPARTMENT_NAME[value])}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {error ? <div role="alert" className="mt-1.5 flex items-center gap-2 text-[13px] text-destructive">
+        {t("errorGeneric")}
+        <Button variant="link" size="xs" onClick={() => void reload()}>{t("loginRetry")}</Button>
+      </div> : null}
+    </SettingRow>
   );
 }
 

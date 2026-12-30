@@ -2,7 +2,7 @@
 
 import { reportSocialCallbackError, signInStarted, signInFailed } from "@/lib/analytics/access-flow";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 
@@ -12,8 +12,10 @@ import { GoogleMark } from "@/components/google-mark";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 import { callbackProvider, mapGoogleCallbackError, SOCIAL_SIGN_IN_ERRORS, type SocialLoginProvider } from "@/lib/auth/google-callback-error";
+import { takeChosenProvider } from "@/lib/auth/native-sign-in";
 import type { SocialProviders } from "@/lib/auth/social-providers";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { cn } from "cn";
 
 function readCode(error: unknown): string {
   if (!error || typeof error !== "object") return "";
@@ -32,11 +34,11 @@ function isRateLimited(error: unknown): boolean {
 
 /** Whether any external sign-in provider is enabled. Focus the email field automatically when none are enabled. */
 export function anySocialProvider(providers: SocialProviders): boolean {
-  return providers.aisa || providers.google || providers.slack || providers.microsoft;
+  return providers.aisa || providers.google || providers.slack || providers.microsoft || providers.apple;
 }
 
 /**
- * Map the provider's ?error= callback to a message (AIsa, Slack and Microsoft also set via=).
+ * Map the provider's ?error= callback to a message (all but Google also set via=).
  * Compare during render so changing ?error= on this page updates the message without an effect that sets state.
  */
 export function useSocialCallbackError(): [TranslationKey | null, (key: TranslationKey | null) => void] {
@@ -62,10 +64,11 @@ export function useSocialCallbackError(): [TranslationKey | null, (key: Translat
 }
 
 /**
- * Show AIsa, Google, Slack and Microsoft Teams buttons, errors and an Or divider above the email code form.
+ * Show AIsa, Google, Slack, Apple and Microsoft Teams buttons, errors and an Or divider above the email code form.
  * Both outcomes return to the local callbackURL. Call onRedirect before leaving for the provider so invite pages
  * can remember to join on return.
  * When no provider is enabled, show only errors.
+ * On the login page, the provider that the person already chose in the Waka app starts by itself.
  */
 export function SocialSignIn({
   providers,
@@ -87,6 +90,14 @@ export function SocialSignIn({
     const restore = (event: PageTransitionEvent) => { if (event.persisted) setPending(false); };
     window.addEventListener("pageshow", restore);
     return () => window.removeEventListener("pageshow", restore);
+  }, []);
+  const startChosen = useEffectEvent((provider: SocialLoginProvider) => {
+    if (providers[provider]) void start(provider);
+    else onError(SOCIAL_SIGN_IN_ERRORS[provider]);
+  });
+  useEffect(() => {
+    const provider = takeChosenProvider();
+    if (provider) startChosen(provider);
   }, []);
   const error = errorKey ? (
     <p role="alert" className="text-sm text-destructive">
@@ -133,6 +144,13 @@ export function SocialSignIn({
           <Button type="button" variant="outline" className={authButtonClass} disabled={pending} onClick={() => void start("slack")}>
             <ChannelLogo id="slack" className="size-5" />
             {t("loginSlack")}
+          </Button>
+        ) : null}
+        {providers.apple ? (
+          // Apple's rules: black on white in every theme, the size of the others, and its logo file at the button's full height.
+          <Button type="button" variant="outline" className={cn(authButtonClass, "bg-white text-black hover:bg-white")} disabled={pending} onClick={() => void start("apple")}>
+            <Image src="/brands/apple-sign-in.png" alt="" aria-hidden width={42} height={42} className="-mx-3 size-[42px] max-w-none" />
+            {t("loginApple")}
           </Button>
         ) : null}
         {providers.microsoft ? (

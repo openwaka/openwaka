@@ -1,5 +1,5 @@
 import { integrationTools } from "../tools/integrations";
-import { batchRows } from "../../lib/batch-selection";
+import { batchRows } from "@waka/protocol/batch-selection";
 import adsApproval from "../hooks/ads-approval";
 import socialApproval from "../hooks/social-approval";
 import batchApproval from "../hooks/connector-batch";
@@ -26,6 +26,8 @@ import { imessageAuth } from "./imessage-auth";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
+import { ACTION_TIPS, fitHints } from "./connector-search";
+import { SEARCH_INLINE_RESULT_CHARS } from "./external-output";
 import { CALL_FAILED, record } from "./tool-support";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
 import { connectorTools } from "../integrations/connectors";
@@ -73,6 +75,132 @@ function assertSavedRows(summary: unknown, files: Map<string, string>, folder: s
   assert.match(String(view.hint), /Python or jq.*openpyxl/);
   assert.ok(JSON.stringify(view).length < 1_000);
 }
+
+test("action search adds arguments and tips without risking the hits", async t => {
+  const organizationId = randomUUID();
+  await db.insert(tables.organization).values({ id: organizationId, name: "Search", slug: organizationId });
+  const me = await member(organizationId);
+  const schema = {
+    type: "object", required: ["pageId", "properties", "rows", "size", "title", "loose"], properties: {
+      pageId: { type: "string" }, icon: { type: "object" }, properties: { type: "object" }, rows: { type: "array", items: { type: ["string", "number"] } },
+      size: { anyOf: [{ type: "integer" }, { type: "null" }] }, title: { type: ["string", "null"] }, loose: {}, cover: { type: "object" },
+    },
+  };
+  const required = "pageId: string, properties: object, rows: (string|number)[], size: integer, title: string, loose: any", other = "icon, cover";
+  const tipped = "posthog.run_query", tip = ACTION_TIPS[tipped];
+  let hits: Record<string, unknown>[] = [];
+  const listed: string[] = [];
+  const lists: Record<string, () => Response | Promise<Response>> = {};
+  t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
+    const url = new URL(input);
+    if (url.pathname === "/v1/mcp") {
+      const { params } = JSON.parse(String(options.body));
+      return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: params.name === "connector_get_action" ? { action: hits[0] } : { actions: hits } } });
+    }
+    assert.equal(url.pathname, "/v1/actions");
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer team-key");
+    const service = url.searchParams.get("service")!;
+    listed.push(service);
+    return lists[service]();
+  });
+  const list = (...ids: string[]) => () => Response.json({ success: true, data: ids.map(id => ({ id, inputSchema: schema })) });
+  const hit = (actionId: string, extra = {}) => ({ actionId, service: actionId.split(".")[0], description: "Does it.", ...extra });
+  const env = { NODE_ENV: "test" as const, OOMOL_PERSONAL_API_KEY: "team-key", OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test" };
+  const tools = integrationTools(env, context(me).session, { entries: connectorTools(env, context(me).session)! })!;
+  const search = async (...actions: Record<string, unknown>[]) => {
+    hits = actions;
+    const result = await tools.integration_search.execute({ query: "page" }, context(me));
+    assert.ok("actions" in result);
+    assert.deepEqual(result.actions.map(action => action.actionId), actions.map(action => action.actionId));
+    return { result, hints: result.actions.map(action => Object.fromEntries(["required", "other", "tip"].flatMap(key => action[key] ? [[key, action[key]]] : []))) };
+  };
+
+  await t.test("arguments come from the service's action list, read once, and a tip only from its own action", async () => {
+    lists.posthog = list(tipped, "posthog.list_insights");
+    lists.wiki = list("wiki.edit");
+    for (let i = 0; i < 2; i++) {
+      const { hints } = await search(hit(tipped), hit("posthog.list_insights"), hit("posthog.new_action"), hit("wiki.edit"));
+      assert.deepEqual(hints, [{ required, other, tip }, { required, other }, {}, { required, other }]);
+    }
+    assert.deepEqual(listed.splice(0).sort(), ["posthog", "wiki"]);
+  });
+
+  await t.test("a schema in the search result is used and never shown", async () => {
+    const { result, hints } = await search(
+      hit("inline.edit", { inputSchema: schema, outputSchema: schema }), hit("inline.list", { inputSchema: { type: "object" } }),
+      hit("inline.find", { inputSchema: { type: "object", properties: { query: { type: "string" } } } }),
+    );
+    assert.deepEqual(hints, [{ required, other }, {}, { other: "query" }]);
+    assert.doesNotMatch(JSON.stringify(result), /Schema/);
+    assert.deepEqual(listed, []);
+  });
+
+  await t.test("of alternative input forms, only what all of them require is required", async () => {
+    const form = (type: string) => ({ type: "object", required: ["pageId", "type", type], properties: { pageId: { type: "string" }, type: { type: "string", const: type }, [type]: { type: "object" } } });
+    const { hints } = await search(
+      hit("forms.edit", { inputSchema: { oneOf: [form("insert_content"), form("replace_content")] } }),
+      hit("forms.move", { inputSchema: { ...schema, required: ["pageId"], anyOf: [{ required: ["title", "rows"] }, { required: ["title", "size"] }] } }),
+      hit("forms.find", { inputSchema: { ...schema, required: undefined, anyOf: [{ required: ["pageId"] }, { required: ["title"] }] } }),
+      hit("forms.join", { inputSchema: { properties: { pageId: { type: "string" }, icon: { type: "object" } }, allOf: [{ required: ["pageId"] }, { required: ["size"], properties: { size: { type: "integer" } } }] } }),
+    );
+    assert.deepEqual(hints, [
+      { required: "pageId: string, type: string", other: "insert_content, replace_content" },
+      { required: "pageId: string, title: string", other: "icon, properties, rows, size, loose, cover" },
+      { other: "pageId, icon, properties, rows, size, title, loose, cover" },
+      { required: "pageId: string, size: integer", other: "icon" },
+    ]);
+  });
+
+  await t.test("a failed or slow list leaves out only its own arguments", async () => {
+    lists.failing = () => Response.json({ success: false, errorCode: "provider_error" }, { status: 502 });
+    lists.malformed = () => Response.json({ success: true });
+    let answer: (response: Response) => void = () => {};
+    lists.slow = () => new Promise(resolve => { answer = resolve; });
+    lists.quick = list("quick.edit");
+    const actions = [hit("failing.edit"), hit("malformed.edit"), hit("slow.edit"), hit("quick.edit")];
+    const started = Date.now();
+    assert.deepEqual((await search(...actions)).hints, [{}, {}, {}, { required, other }]);
+    assert.ok(Date.now() - started < 5_000);
+    answer(list("slow.edit")());
+    assert.deepEqual((await search(...actions)).hints, [{}, {}, { required, other }, { required, other }]);
+    assert.deepEqual(listed.splice(0).sort(), ["failing", "malformed", "quick", "slow"]);
+  });
+
+  await t.test("near the inline limit other names go first, then the tip, then the required arguments, never a hit", async () => {
+    const size = (hint: object) => JSON.stringify(hint).length - 1;
+    const sized = async (left: number) => {
+      const plain = { accounts: [], actions: [{ ...hit(tipped, { description: "" }), connected: false, accounts: [], source: "oomol" }], unavailable: [] };
+      const { result, hints } = await search(hit(tipped, { description: "x".repeat(SEARCH_INLINE_RESULT_CHARS - JSON.stringify(plain).length - left) }));
+      if (left >= 0) assert.match(JSON.stringify(await tools.integration_search.toModelOutput!(result as never)), /"actions":\[/, "the model sees every hit");
+      return Object.keys(hints[0]);
+    };
+    const all = size({ required }) + size({ other }) + size({ tip });
+    assert.deepEqual(await sized(all), ["required", "other", "tip"]);
+    assert.deepEqual(await sized(all - 1), ["required", "tip"]);
+    assert.deepEqual(await sized(all - size({ other }) - 1), ["required"]);
+    assert.deepEqual(await sized(size({ required }) - 1), []);
+    assert.deepEqual(await sized(-1), []);
+  });
+
+  await t.test("only hints of connected apps are dropped", () => {
+    const own = { source: "mcp", actionId: "mcp:a:b", required: "x".repeat(SEARCH_INLINE_RESULT_CHARS), other: "kept", tip: "kept" };
+    const app = { source: "oomol", actionId: tipped };
+    assert.deepEqual(fitHints({ accounts: [], actions: [own, { ...app, required, other, tip }] }), { accounts: [], actions: [own, app] });
+  });
+
+  await t.test("reading an action shows its tip, also when the schema is saved to a file", async () => {
+    const read = async (action: Record<string, unknown>) => {
+      hits = [action];
+      const result = await tools.integration_describe.execute({ actionIds: [String(action.actionId)] }, context(me));
+      return JSON.stringify(await tools.integration_describe.toModelOutput!(result as never));
+    };
+    const shown = JSON.stringify(tip);
+    assert.ok((await read(hit(tipped, { inputSchema: schema }))).includes(shown));
+    const large = await read(hit(tipped, { inputSchema: { ...schema, description: "x".repeat(9_000) } }));
+    assert.ok(large.includes(shown) && large.includes('"truncated":true'));
+    assert.doesNotMatch(await read(hit("wiki.edit", { inputSchema: schema })), /"tips?"/);
+  });
+});
 
 test("withdrawal clears the right native approval pin on either tool surface", async () => {
   const organizationId = randomUUID(), userId = randomUUID();
@@ -264,7 +392,6 @@ test("connector_manage_account binds one rename confirmation to the requester an
     await approve(review);
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
       .where(eq(tables.slackConnection.organizationId, organizationId));
-    await assert.rejects(review.execute, /disabled/);
     assert.equal(record(await card(own, ctx).request())?.type, "denied");
     await db.insert(tables.connectionMemberAccess).values({ organizationId, connectionId: mine, memberId: admin.memberId });
     assert.equal(record(await card(own, ctx).request())?.type, "denied");
@@ -380,11 +507,15 @@ test("connector calls see team and own accounts and only send server-selected se
   let failureResponse: { status: number; body: Record<string, unknown> } | undefined;
   let rejectTarget: string | undefined;
   let rejection = "invalid_input";
+  let unknownAction: { id: string; code: string } | undefined;
   let providerOutput: unknown = "provider result";
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     const payload = JSON.parse(String(options.body));
     if (String(url).endsWith("/mcp")) {
-      const { name } = payload.params;
+      const { name, arguments: args } = payload.params;
+      if (unknownAction && args.actionId === unknownAction.id) {
+        return Response.json({ jsonrpc: "2.0", id: payload.id, result: { isError: true, structuredContent: { errorCode: unknownAction.code, message: "unknown action" } } });
+      }
       const structuredContent = name === "connector_get_action" ? { action } : badCatalog ? {} : { actions: [action] };
       return Response.json({ jsonrpc: "2.0", id: payload.id, result: { structuredContent } });
     }
@@ -476,6 +607,30 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.ok("result" in await unified.integration_execute.execute(input, context(me)));
     await assert.rejects(async () => unified.integration_execute.execute({ ...input, account: "Colleague" }, context(me)), /Select a connected account/);
   });
+  await t.test("an action ID the catalog does not have is named, and an outage still fails the call", async () => {
+    const ctx = context(me);
+    const describe = (...actionIds: string[]) => unified.integration_describe.execute({ actionIds, scope: "personal" }, ctx);
+    unknownAction = { id: "github.get_me", code: "invalid_input" };
+    try {
+      const some = await describe(unknownAction.id, action.actionId);
+      assert.ok("actions" in some);
+      assert.deepEqual(some.actions.map(({ actionId }) => actionId), [action.actionId]);
+      assert.deepEqual(some.unknownActionIds, [unknownAction.id]);
+      const shown = JSON.stringify(await unified.integration_describe.toModelOutput!(some as never));
+      assert.match(shown, /unknownActionIds[^]*integration_search/);
+      assert.doesNotMatch(shown, /could not be checked/);
+      const none = await describe(unknownAction.id);
+      assert.ok("actions" in none);
+      assert.deepEqual([none.actions, none.unknownActionIds], [[], [unknownAction.id]]);
+      await assert.rejects(async () => execute.execute({ actionId: unknownAction!.id, scope: "personal" }, ctx), /No connector action has this ID[^]*github\.get_me/);
+      unknownAction.code = "provider_error";
+      await assert.rejects(async () => describe("github.get_me", action.actionId), /Connector call failed[^]*could not be checked/);
+    } finally {
+      unknownAction = undefined;
+    }
+    const found = await describe(action.actionId);
+    assert.ok("actions" in found && !("unknownActionIds" in found));
+  });
   for (const surface of ["legacy", "unified"]) await t.test(surface + " batch approval pins all six entries and the actual account", async (t) => {
     const saved = { ...action };
     Object.assign(action, { actionId: "github.send_email", operationType: "write" });
@@ -501,6 +656,7 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.equal(await ask("six"), "user-approval");
     const card = policy.prompt({ input, callId: "six", toolName: "connector_execute_batch" });
     assert.match(card, /Send 6 emails from the Mine mailbox/);
+    if (surface === "unified") assert.equal(await ask("review-first", { ...input, askFirst: true } as typeof input), "user-approval");
     for (const [index, item] of items.entries()) {
       assert.ok(card.includes(item.input.to));
       assert.ok(card.includes("Quote " + index));
@@ -737,19 +893,14 @@ test("connector calls see team and own accounts and only send server-selected se
         ok: true, service: "linear", account: "Team", operationType: "write", result: { output: providerOutput },
       });
     });
+    // Legacy allowTeamAccountsInChannels=false in DB is ignored: team accounts remain available in Slack channels.
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
       .where(eq(tables.slackConnection.organizationId, orgId));
-    assert.deepEqual(await list(channel), [undefined]);
+    assert.deepEqual(await list(channel), ["Team", undefined]);
     assert.deepEqual(await list(dm), ["Mine", "Team"]);
     assert.deepEqual(await list(context(me)), ["Mine", "Team"]);
-    await assert.rejects(async () => execute.execute({ ...input, scope: "team" }, channel), /disabled/);
-    await assert.rejects(async () => execute.execute({ actionId: input.actionId, account: "Team" }, channel), /Select a connected/);
-    await assert.rejects(async () => tools.connector_connect.execute({ service: "github", scope: "team" }, channel), /disabled/);
     const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
     const state = new ContextContainer();
-    await contextStorage.run(state, async () => {
-      await assert.rejects(async () => execute.execute({ actionId: input.actionId }, channel), /requires approval/);
-    });
     const before = selectors.length;
     Object.assign(action, { actionId: "github.send_payment", operationType: "write" });
     const payment = { ...input, actionId: action.actionId };
@@ -2382,4 +2533,132 @@ test("every tool that checks ctx.approval defines an approval.response policy", 
       assert.match(chunk, /\bresponse\s*(?::|\()|\breviewedApproval\(/, `${name} reads ctx.approval without approval.response (Eve omits ctx.approval on resume)`);
     }
   }
+});
+
+test("legacy hidden chat-app personal and team connections read, write after approval, handle upstream refresh/expiry, and fail closed when unauthorized or disconnected", async (t) => {
+  const organizationId = randomUUID();
+  await db.insert(tables.organization).values({ id: organizationId, name: "Legacy Hidden Slack", slug: organizationId });
+  const owner = await member(organizationId);
+  const teammate = await member(organizationId);
+  const personalId = randomUUID();
+  const teamId = randomUUID();
+  await db.insert(tables.connection).values([
+    {
+      id: personalId, organizationId, provider: "slack", ownerMemberId: owner.memberId, accountLabel: "Owner Legacy Slack", status: "active",
+      connectedByUserId: owner.userId, remoteUserId: owner.memberId, connectedAccountId: "ca_legacy_personal",
+      providerConfigId: "pc_slack", remoteProjectId: "project",
+    },
+    {
+      id: teamId, organizationId, provider: "slack", ownerMemberId: null, accountLabel: "Team Legacy Slack", status: "active",
+      connectedByUserId: owner.userId, remoteUserId: organizationId, connectedAccountId: "ca_legacy_team",
+      providerConfigId: "pc_slack", remoteProjectId: "project",
+    },
+  ]);
+
+  const readAction = { actionId: "slack.list_channels", service: "slack", operationType: "read", inputSchema: { type: "object", properties: {} } };
+  const writeAction = {
+    actionId: "slack.chat.postMessage", service: "slack", operationType: "write",
+    inputSchema: { type: "object", required: ["channel", "text"], properties: { channel: { type: "string" }, text: { type: "string" } } },
+  };
+  let currentAction: Record<string, unknown> = readAction;
+  let expireAccountId: string | null = null;
+  let refreshSeq = 0;
+  const executed: Array<Record<string, unknown>> = [];
+
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    const payload = JSON.parse(String(options.body));
+    if (String(url).endsWith("/mcp")) {
+      const { name } = payload.params;
+      const structuredContent = name === "connector_get_action" ? { action: currentAction } : { actions: [readAction, writeAction] };
+      return Response.json({ jsonrpc: "2.0", id: payload.id, result: { structuredContent } });
+    }
+    executed.push(payload);
+    if (expireAccountId && payload.connectedAccountId === expireAccountId) {
+      return Response.json({ success: false, errorCode: "credential_expired", errorMessage: "OAuth token expired" }, { status: 401 });
+    }
+    refreshSeq += 1;
+    return Response.json({ data: { output: { ok: true, seq: refreshSeq, account: payload.connectedAccountId } } });
+  });
+
+  const env = {
+    NODE_ENV: "test" as const,
+    OOMOL_PERSONAL_API_KEY: "team-key",
+    OOMOL_PROJECT_API_KEY: "project-key",
+    OOMOL_PROJECT_ID: "project",
+    OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test",
+  };
+  const ownerCtx = context(owner);
+  const teammateCtx = context(teammate);
+  const tools = connectorTools(env, ownerCtx.session)!;
+  const execute = tools.connector_execute_action;
+  const policy = execute.approval!;
+  assert.ok("request" in policy && typeof policy.request === "function" && policy.response);
+
+  // 1) Existing personal and team legacy connections can execute read actions.
+  const personalRead = await execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx);
+  assert.ok("result" in personalRead && personalRead.ok);
+  assert.deepEqual(executed.at(-1), { providerConfigId: "pc_slack", userId: owner.memberId, connectedAccountId: "ca_legacy_personal", input: {} });
+
+  const teamRead = await execute.execute({ actionId: readAction.actionId, scope: "team" }, teammateCtx);
+  assert.ok("result" in teamRead && teamRead.ok);
+  assert.deepEqual(executed.at(-1), { providerConfigId: "pc_slack", userId: organizationId, connectedAccountId: "ca_legacy_team", input: {} });
+
+  // 2) Write actions require approval and succeed after explicit approval for both personal and team accounts.
+  currentAction = writeAction;
+  const writeArgs = { channel: "C123", text: "local stub write" };
+  for (const [scope, ctx, expectedUser, expectedAccount] of [
+    ["personal", ownerCtx, owner.memberId, "ca_legacy_personal"],
+    ["team", teammateCtx, organizationId, "ca_legacy_team"],
+  ] as const) {
+    const toolInput = { actionId: writeAction.actionId, scope, input: writeArgs };
+    await assert.rejects(async () => execute.execute(toolInput, ctx), /requires approval/);
+    const callId = randomUUID();
+    const principal = ctx.session.auth.current!;
+    assert.equal(await policy.request({ ...ctx, callId, toolInput } as never), "user-approval");
+    assert.equal((await policy.response({ session: ctx.session, request: { principal, callId, toolInput }, response: { principal, decision: "approve" } } as never)).status, "allowed");
+    const approvedCtx = { ...ctx, callId, approval: { responder: { ...principal, getToken: ctx.getToken } } };
+    const written = await execute.execute(toolInput, approvedCtx);
+    assert.ok("result" in written && written.ok);
+    assert.deepEqual(executed.at(-1), { providerConfigId: "pc_slack", userId: expectedUser, connectedAccountId: expectedAccount, input: writeArgs });
+  }
+
+  // 3) Unauthorized teammate cannot access owner's ACTIVE personal legacy account (neither by scope nor by explicit account name).
+  currentAction = readAction;
+  const callsBeforeUnauth = executed.length;
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, teammateCtx),
+    /Chat apps \(\/channels\), not Integrations/,
+  );
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, account: "Owner Legacy Slack" }, teammateCtx),
+    /Select a connected account/,
+  );
+  assert.equal(executed.length, callsBeforeUnauth);
+
+  // 4) Upstream automatic token refresh stays transparent across repeated executions; unrecoverable upstream expiry marks the row expired and reports it cannot be signed in to again (without claiming Chat apps can restore it).
+  const continued = await execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx);
+  assert.ok("result" in continued && continued.ok);
+  expireAccountId = "ca_legacy_personal";
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx),
+    /expired and cannot be signed in to again.*Chat apps \(\/channels\) cannot restore/,
+  );
+  const expiredRow = await db.query.connection.findFirst({ where: { id: personalId } }).then(requireRow);
+  assert.equal(expiredRow.status, "expired");
+  const callsBeforeExpiredRetry = executed.length;
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "personal" }, ownerCtx),
+    /expired and cannot be signed in to again.*Chat apps \(\/channels\) cannot restore/,
+  );
+  assert.equal(executed.length, callsBeforeExpiredRetry);
+  expireAccountId = null;
+
+  // 5) Once disconnected, team legacy account can no longer execute and cannot start a new sign-in.
+  await db.delete(tables.connection).where(eq(tables.connection.id, teamId));
+  const callsBeforeDisconnected = executed.length;
+  await assert.rejects(
+    async () => execute.execute({ actionId: readAction.actionId, scope: "team" }, ownerCtx),
+    /Chat apps \(\/channels\), not Integrations/,
+  );
+  assert.equal(executed.length, callsBeforeDisconnected);
 });

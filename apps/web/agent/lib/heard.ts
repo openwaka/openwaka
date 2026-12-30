@@ -3,6 +3,7 @@ import { delivery, emptySessionView, foldEvents, reply, type SessionView } from 
 import type { HookEvent } from "eve/hooks";
 import { sessions } from "eve/server";
 
+import { postedToolReply } from "./tool-reply";
 import type { DecisionMessage } from "./connector-decision";
 import { COLLEAGUE_FIRST, MESSAGE_FIRST } from "./goal-auth";
 import { messageText, nameWaka } from "./message-text";
@@ -82,6 +83,8 @@ export function listen(previous: Heard, event: HeardEvent, at: string, view: Ses
   if (event.type !== "turn.settled") return heard;
   const { turnId } = event.data;
   const words = reply(view, turnId).flatMap(({ kind, value }) => kind === "text" && typeof value === "string" ? [value] : []);
+  const postedReply = postedToolReply(view, turnId);
+  if (postedReply) words.push(postedReply);
   return Object.entries(heard.people).filter(([, turns]) => turns.some(({ id }) => id === turnId))
     .reduce((all, [userId]) => save(all, userId, turnId, at, words, { from: "waka" }), heard);
 }

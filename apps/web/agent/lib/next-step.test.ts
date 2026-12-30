@@ -1,4 +1,4 @@
-import { db, tables, webThreadId } from "@waka/db";
+import { db, startGoal, tables, webThreadId } from "@waka/db";
 import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -8,10 +8,11 @@ import { after, before, beforeEach, test, type TestContext } from "node:test";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { setNextStepSuggestions } from "../../lib/api/team-settings";
-import { WEB_CHAT_INTRO, clickMessage } from "../../lib/web-chat";
+import { WEB_CHAT_INTRO, clickMessage } from "@waka/protocol/web-chat";
 import { claimNextStep, offerNextStep, validNextStep } from "./next-step";
 import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth } from "./whatsapp-auth";
+import { startJob } from "../../lib/jobs";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
@@ -62,7 +63,7 @@ const write = (id: string, text: string) => db.execute(sql`INSERT INTO chat_stat
   ${rows()} ORDER BY seq DESC LIMIT 1`);
 
 /** Settle the turn of a member's message as Eve does, which saves its reply. Returns the ID of that message. */
-async function settle(messageId: string, text: string, { outcome = "completed", attributes = {} }: { outcome?: string; attributes?: Record<string, string> } = {}) {
+async function settle(messageId: string, text: string, { outcome = "completed", attributes = {}, question = `Question ${messageId}` }: { question?: string; outcome?: string; attributes?: Record<string, string> } = {}) {
   const sessionId = randomUUID(), turnId = randomUUID();
   const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, ...attributes });
   const view = emptySessionView();
@@ -81,7 +82,7 @@ async function settle(messageId: string, text: string, { outcome = "completed", 
   await emit("turn.settled", { turnId, outcome, reply: ["reply"], ...(outcome === "failed" && { error: { code: "model_failed", message: "The model failed." } }) });
   // The message was there before its reply. Only the reply shows this test the stored form, so put it back behind the message.
   const [saved] = await db.execute<{ seq: string }>(sql`SELECT seq ${rows()} ORDER BY seq DESC LIMIT 1`, "objects") as [{ seq: string }];
-  await write(messageId, `Question ${messageId}`);
+  await write(messageId, question);
   await db.execute(sql`INSERT INTO chat_state_lists (key_prefix, list_key, value) SELECT key_prefix, list_key, value FROM chat_state_lists WHERE seq = ${saved.seq}`);
   await db.execute(sql`DELETE FROM chat_state_lists WHERE seq = ${saved.seq}`);
   return messageId;
@@ -103,9 +104,9 @@ const says = (text: string, finishReason = "stop") => () => Response.json({
   content: [{ type: "text", text }], finishReason: { unified: finishReason }, warnings: [], providerMetadata: { gateway: { cost: "0.0001" } },
   usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } },
 });
-const ask = async (message?: string) => {
+const ask = async (message?: string, query: Record<string, string> = {}) => {
   const route = web.routes.find(candidate => candidate.path.endsWith("/next-step"))!;
-  return await Reflect.get(route, "handler")(new Request("https://waka.example/eve/v1/web/next-step" + (message ? `?${new URLSearchParams({ message })}` : ""), { method: "POST" }), {} as never) as Response;
+  return await Reflect.get(route, "handler")(new Request("https://waka.example/eve/v1/web/next-step?" + new URLSearchParams({ ...query, ...(message && { message }) }), { method: "POST" }), {} as never) as Response;
 };
 const suggestion = async (message?: string) => (await (await ask(message)).json()).suggestion;
 const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', ${key}, ${JSON.stringify(value)})`);
@@ -125,6 +126,36 @@ test("only one plain line that a member could send passes", () => {
     "See https://example.com", "Open www.example.com", "Open example.com/path", "[a](b)", "/skill do it", "／skill", "!deep think", "！deep", "Compare them !deep", "[waka:click] x"]) {
     assert.equal(validNextStep(`Waka, ${text}`), null, JSON.stringify(text));
   }
+});
+
+test("Tab follows the current request across language switches, independent of the interface locale", async t => {
+  const en = "Which invoices are overdue?", zh = "哪些发票逾期了？";
+  let output = "";
+  gateway(t, () => says(output)());
+  for (const [locale, question, answer, wrong] of [
+    ["zh", "List our open invoices", en, zh],
+    ["en", "列出未付发票", zh, en],
+  ] as const) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+    output = JSON.stringify({ suggestion: "Waka, " + wrong });
+    assert.equal(await suggestion(await settle(locale + "-wrong", "123", { question })), null);
+    output = "Waka, " + wrong;
+    assert.equal(await suggestion(await settle(locale + "-legacy", "123", { question })), null);
+    output = JSON.stringify({ suggestion: "Waka, " + answer });
+    assert.equal(await suggestion(await settle(locale + "-right", "123", { question })), answer);
+  }
+});
+
+test("brief replies and links leave the suggestion language to the conversation", async t => {
+  let answer = "请按金额排序";
+  gateway(t, () => says("Waka, " + answer)());
+  for (const [i, question] of ["ok", "yes", "Stripe", "https://example.test/invoices"].entries()) {
+    await settle("zh" + i, "有三张未付发票。", { question: "列出未付发票" });
+    assert.equal(await suggestion(await settle("brief" + i, "好的。", { question })), answer, question);
+  }
+  answer = "Sort by amount";
+  await settle("en", "Three invoices are open.", { question: "List our open invoices" });
+  assert.equal(await suggestion(await settle("brief-zh", "Done.", { question: "好的" })), answer);
 });
 
 test("a finished reply gets one suggestion, however often and from wherever it is asked for", async (t) => {
@@ -149,7 +180,131 @@ test("a finished reply gets one suggestion, however often and from wherever it i
   const event = await events.next();
   assert.equal(event.event, "waka_next_step_generated");
   assert.equal(ownProperties(event).outcome, "suggested");
+  assert.equal(ownProperties(event).client, "web");
+  assert.equal(ownProperties(event).place, "chat");
   assert.doesNotMatch(JSON.stringify(event), /overdue|Invoices/);
+  await events.none();
+});
+
+test("only the job's member gets one suggestion and one charge across clients", async (t) => {
+  const jobId = randomUUID().replaceAll("-", "");
+  threadId = webThreadId(member.memberId, jobId);
+  await startJob(member.memberId, jobId, { title: "Invoices", service: null, taskId: null });
+  const calls = gateway(t, says("Waka, Compare the invoices"));
+  const events = captureProductEvents(t);
+  await db.delete(tables.message).where(eq(tables.message.organizationId, orgId));
+  await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
+  process.env.WAKA_BILLING = "1";
+  t.after(async () => {
+    delete process.env.WAKA_BILLING;
+    await db.delete(tables.creditGrant).where(eq(tables.creditGrant.organizationId, orgId));
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, other.memberId));
+  });
+  const reply = await settle("job-message", "Invoices are open.");
+  signedIn = otherUserId;
+  for (const role of ["member", "admin"]) {
+    await db.update(tables.member).set({ role }).where(eq(tables.member.id, other.memberId));
+    for (const conversation of [jobId, threadId]) assert.equal((await ask(reply, { conversation })).status, 404);
+  }
+  signedIn = userId;
+  assert.equal((await ask(reply, { conversation: "a".repeat(24) })).status, 404);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await charges(), []);
+  await events.none();
+  const answers = await Promise.all(["app", "web"].map(async client => (await (await ask(reply, { conversation: jobId, client })).json()).suggestion));
+  assert.deepEqual(answers.filter(Boolean), ["Compare the invoices"]);
+  assert.equal(calls.length, 1);
+  assert.equal((await charges()).length, 1);
+  assert.equal((await db.query.creditGrant.findFirst({ where: { organizationId: orgId } }))!.remainingMicros, BigInt(900));
+  const event = ownProperties(await events.next());
+  assert.equal(event.place, "job");
+  assert.equal(event.client, answers[0] ? "app" : "web");
+  assert.doesNotMatch(JSON.stringify(event), new RegExp(`${jobId}|Compare|Invoices`));
+  await events.none();
+  const next = await settle("job-next", "More invoices.");
+  await ask(next, { conversation: jobId, client: "unknown" });
+  assert.equal(ownProperties(await events.next()).client, "web");
+});
+
+test("goal conversations get no offer and the route refuses them without generating", async (t) => {
+  const calls = gateway(t, says("Waka, Anything"));
+  const goal = "goal-" + randomUUID();
+  threadId = webThreadId(member.memberId, goal);
+  await settle("goal-message", "Done.");
+  const offers = await db.execute(sql`SELECT 1 FROM chat_state_cache WHERE key_prefix = 'web' AND cache_key = ${"next-step:" + threadId}`, "objects");
+  assert.deepEqual(offers, []);
+  for (const conversation of [goal, threadId, webThreadId(other.memberId, goal)]) {
+    assert.equal((await ask("goal-message", { conversation })).status, 404);
+  }
+  await startGoal({ app: "web", organizationId: orgId, userId, memberId: member.memberId, threadId }, {
+    title: "Invoices", instruction: "Count invoices", plan: ["Count"], capMicros: BigInt(1000), visibility: "org",
+  });
+  signedIn = otherUserId;
+  const history = web.routes.find(route => route.method === "GET")!;
+  const readable = await Reflect.get(history, "handler")(new Request("https://waka.example/eve/v1/web?" + new URLSearchParams({ conversation: threadId })), {} as never);
+  assert.equal(readable.status, 200, "the shared goal is readable by this member");
+  assert.equal((await ask("goal-message", { conversation: threadId })).status, 404);
+  assert.equal(calls.length, 0);
+});
+
+/** What the app says became of a suggestion. */
+const count = async (use: unknown, conversation: string) => {
+  const route = web.routes.find(candidate => candidate.method === "PATCH")!;
+  const body = typeof use === "string" ? use : JSON.stringify(use);
+  return (await Reflect.get(route, "handler")(new Request("https://waka.example/eve/v1/web/next-step?" + new URLSearchParams({ conversation }), { method: "PATCH", body }), {} as never) as Response).status;
+};
+const USES = [
+  { action: "shown" }, { action: "dismissed" }, { action: "accepted", method: "keyboard" }, { action: "accepted", method: "touch" }, { action: "sent", edited: true }, { action: "sent", edited: false },
+];
+
+test("the app has what became of a suggestion counted, in the member's own chat and jobs", async (t) => {
+  const jobId = randomUUID().replaceAll("-", "");
+  await startJob(member.memberId, jobId, { title: "Invoices", service: null, taskId: null });
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
+  t.after(() => { delete process.env.WAKA_FLAG_NATIVE_CLIENT; });
+  assert.equal(await count(USES[0], "chat"), 204, "also without analytics");
+  await t.test("each use, and nothing else", async (t) => {
+    const events = captureProductEvents(t);
+    for (const [conversation, place] of [["chat", "chat"], [jobId, "job"]] as const) for (const use of USES) {
+      assert.equal(await count(use, conversation), 204);
+      const event = await events.next();
+      assert.deepEqual([event.event, event.distinct_id, ownProperties(event)], ["waka_next_step", userId, { ...use, client: "app", place, product: "waka", source: "web", org_id: orgId }]);
+    }
+    await events.none();
+  });
+  await t.test("a failure of the analytics stays there", async (t) => {
+    captureProductEvents(t, () => { throw new Error("offline"); });
+    assert.equal(await count(USES[0], jobId), 204);
+  });
+});
+
+test("nobody has a suggestion counted for another person, a goal, a team without the app, or in words of their own", async (t) => {
+  const events = captureProductEvents(t);
+  const jobId = randomUUID().replaceAll("-", ""), goal = webThreadId(member.memberId, "goal-" + randomUUID());
+  await startJob(member.memberId, jobId, { title: "Invoices", service: null, taskId: null });
+  await startGoal({ app: "web", organizationId: orgId, userId, memberId: member.memberId, threadId: goal }, {
+    title: "Invoices", instruction: "Count invoices", plan: ["Count"], capMicros: BigInt(1000), visibility: "org",
+  });
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
+  t.after(async () => {
+    delete process.env.WAKA_FLAG_NATIVE_CLIENT;
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, other.memberId));
+  });
+  for (const use of [null, "", "shown", {}, { action: "opened" }, { action: "accepted" }, { action: "accepted", method: "voice" }, { action: "sent" }, { action: "sent", edited: "yes" },
+    { action: "shown", edited: true }, { action: "shown", text: "Which of them is overdue?" }, { action: "shown", client: "web" }, { action: "shown", place: "job" }, { action: "shown", userId: otherUserId }]) {
+    assert.equal(await count(use, jobId), 400, JSON.stringify(use));
+  }
+  for (const conversation of [goal, "a".repeat(24), webThreadId(other.memberId)]) assert.equal(await count(USES[0], conversation), 404, conversation);
+  signedIn = otherUserId;
+  for (const role of ["member", "admin"]) {
+    await db.update(tables.member).set({ role }).where(eq(tables.member.id, other.memberId));
+    for (const conversation of [jobId, goal, webThreadId(member.memberId), webThreadId(member.memberId, jobId)]) assert.equal(await count(USES[0], conversation), 404, conversation);
+  }
+  signedIn = null;
+  assert.equal(await count(USES[0], jobId), 401);
+  signedIn = userId;
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "0";
+  assert.equal(await count(USES[0], jobId), 404);
   await events.none();
 });
 
@@ -171,7 +326,7 @@ test("the model reads six short messages at most and none of the page's own", as
   await write("marked", "What is <!--waka-hidden--> open?");
   await (await import("../channels/web")).deliverDocAccess(member.memberId, { docId: "doc", asked: new Date(), request: { docId: "doc", memberId: "colleague" }, text: "Dana asks to open a Doc." });
   assert.equal(await suggestion(await settle("long", "START" + "x".repeat(10_000) + "END")), null);
-  const turns = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { from: string; text: string }[];
+  const { turns } = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { turns: { from: string; text: string }[] };
   assert.deepEqual(turns.slice(0, 5), [
     { from: "member", text: "Question m3" }, { from: "waka", text: "Reply 3" }, { from: "member", text: "Approve" },
     { from: "member", text: "What is  open?" }, { from: "member", text: "Question long" },

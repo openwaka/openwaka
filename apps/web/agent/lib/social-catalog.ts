@@ -189,10 +189,45 @@ function scalarList(value: unknown) {
   });
 }
 
-function visitStrings(value: unknown, visit: (text: string, key: string | null) => void, key: string | null = null) {
-  if (typeof value === "string") visit(value, key);
-  else if (Array.isArray(value)) for (const item of value) visitStrings(item, visit, key);
-  else if (record(value)) for (const [name, item] of Object.entries(record(value)!)) visitStrings(item, visit, name);
+function checkSocialId(value: string, key: string) {
+  const kind = value.match(AISA_ID)?.[1];
+  if (key === "accountId" || key === "accountIds") {
+    if (kind !== "acc") throw new Error(`Use the exact acc_ ID from integration_search for ${key}.`);
+  } else if (key === "postId") {
+    // Some platforms use their own post IDs. A service ID must never be treated as one of those.
+    if (!value || value !== value.trim() || (/^(?:acc|pst)_/i.test(value) && kind !== "pst")) {
+      throw new Error("Use the exact postId from the list of posts.");
+    }
+  } else if (/ids?$/i.test(key) && /^(?:acc|pst)_/i.test(value.trim()) && !kind) {
+    throw new Error(`Use the exact ID for ${key}.`);
+  }
+  return kind;
+}
+
+function visitBody(value: unknown, schema: Record<string, unknown> | null, visit: (text: string, key: string) => void, key = "") {
+  if (typeof value === "string") return visit(value, key);
+  if (value === null && (schema?.nullable === true || (Array.isArray(schema?.type) && schema.type.includes("null")))) return;
+  if (key === "accountId" || (key === "accountIds" && !Array.isArray(value))) {
+    throw new Error(`Use the exact acc_ ID from integration_search for ${key}.`);
+  }
+  if (key === "postId") {
+    if (typeof value === "number" && Number.isSafeInteger(value)) return visit(String(value), key);
+    throw new Error("Use the exact postId from the list of posts.");
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) visitBody(item, record(schema?.items), visit, key);
+  } else if (record(value)) {
+    // Nested, platform-specific option maps may deliberately omit a fixed property list.
+    const fields = record(schema?.properties);
+    const extra = schema?.additionalProperties;
+    const extraSchema = record(extra);
+    const open = extra === true || extraSchema || (extra === undefined && key && !fields);
+    for (const [name, item] of Object.entries(record(value)!)) {
+      const declared = fields && Object.hasOwn(fields, name);
+      if (!declared && !open) throw new Error(`Unknown body field "${name}". Check this operation's input fields.`);
+      visitBody(item, declared ? record(fields[name]) : extraSchema, visit, name);
+    }
+  }
 }
 
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?$/i;
@@ -254,6 +289,7 @@ export function prepareSocialCall(op: SocialOperation, input: SocialCallInput, p
     if (!value) throw new Error(`Pass the path parameter "${name}".`);
     // encodeURIComponent keeps dot segments, which URL parsing would resolve into another endpoint.
     if (value === "." || value === "..") throw new Error(`The path parameter "${name}" cannot be "${value}".`);
+    if (value !== String(raw)) checkSocialId(String(raw), name);
     pathParams[name] = value;
     return encodeURIComponent(value);
   });
@@ -298,9 +334,9 @@ export function prepareSocialCall(op: SocialOperation, input: SocialCallInput, p
   const accountIds = new Set<string>();
   const postIds = new Set<string>();
   let nativePostId = false;
-  const collect = (value: string, key: string | null) => {
-    for (const part of key === "accountIds" ? value.split(/\s*,\s*/) : [value]) {
-      const kind = part.match(AISA_ID)?.[1];
+  const collect = (value: string, key: string) => {
+    for (const part of key === "accountIds" ? value.split(",") : [value]) {
+      const kind = checkSocialId(part, key);
       if (kind === "acc") accountIds.add(part);
       else if (kind === "pst") postIds.add(part);
       else if (kind === "prf" && part !== profileId) throw new Error(notProfile);
@@ -310,7 +346,7 @@ export function prepareSocialCall(op: SocialOperation, input: SocialCallInput, p
   };
   for (const [key, value] of Object.entries(pathParams)) collect(value, key);
   for (const [key, value] of query.entries()) collect(value, key);
-  if (body) visitStrings(body, collect);
+  if (body) visitBody(body, op.body, collect);
 
   const kind = postKind(op);
   const post = kind ? { kind, delivery: postDelivery(kind, body ?? {}) } : null;

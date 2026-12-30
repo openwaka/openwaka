@@ -61,6 +61,13 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
         models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
         providerAliases: {},
       }));
+    } else if (req.url?.endsWith("/decision-model")) {
+      const consent = JSON.stringify(input.stateParts).includes("行，就这样");
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ answers: {
+        consent: { type: "boolean", probability: consent ? 1 : 0 },
+        cancel: { type: "boolean", probability: 0 },
+        unrelated: { type: "boolean", probability: 0 },
+      } }));
     } else if (req.url?.endsWith("/language-model")) {
       modelCalls.push(input);
       const prompt = JSON.stringify(input.prompt);
@@ -68,7 +75,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       // The typed yes withdraws the card, and the model asks for the same task again.
       const zhTask = prompt.includes("行，就这样") ? "telegram-zh-again" : "telegram-zh-task";
       const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes(zhTask);
-      const reply = prompt.includes(CONTINUES) ? "接着做完了。"
+      const followUp = JSON.stringify(input.prompt.findLast(message => message.role === "user") ?? "").includes("Draft a reply to them");
+      const reply = followUp ? "Reply drafted." : prompt.includes(CONTINUES) ? "接着做完了。"
         : prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"
         : prompt.includes("deliver-workspace-file") ? "Workspace file delivered."
@@ -196,8 +204,13 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const start = `/start ${link.searchParams.get("start")}`;
     t.assert.equal((await webhook(text(sender, start), "wrong-secret")).status, 401);
     t.assert.equal((await webhook(text(sender, start, "supergroup"))).status, 200);
+    t.assert.equal((await webhook(text(sender, "/aisa Hello Waka"))).status, 200);
+    await findReply(sender, "link your Telegram account from Chat apps first");
+    t.assert.equal(modelCalls.length, 0);
     t.assert.equal((await webhook(text(sender, start))).status, 200);
-    await findReply(sender, "Linked to Waka for Telegram shop");
+    await findReply(sender, "Hello from Telegram.");
+    t.assert.match(JSON.stringify(modelCalls[0].prompt), /just linked their Telegram chat/);
+    t.assert.ok(!JSON.stringify(modelCalls[0].prompt).includes(start));
     await dialog.getByText("Message Waka in Telegram to start chatting.").waitFor();
     await dialog.getByText("Connected", { exact: true }).waitFor();
     await t.screenshot(page, "linked-dialog", { caption: "Once the member taps Start, the dialog shows Telegram as connected." });
@@ -227,8 +240,6 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       [{ title: "Morning orders", channel: "telegram", visibility: "personal" }]);
     t.assert.deepEqual(tasks.errors, []);
 
-    t.assert.equal((await webhook(text(sender, "/aisa Hello Waka"))).status, 200);
-    await findReply(sender, "Hello from Telegram.");
     t.assert.equal(replyAttempts, 2);
     const drafts = botCalls.filter(({ method }) => method === "sendMessageDraft");
     t.assert.equal(drafts[0].input.text, "Thinking…");
@@ -270,8 +281,9 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"])).length, 0);
     t.assert.equal((await callback(approval.id)).status, 200);
     await findReply(sender, "Telegram task saved.");
-    const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
+    const [task] = await t.query('SELECT id, "contextMode" FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
     t.assert.ok(task);
+    t.assert.equal(task.contextMode, "task");
     await t.query(
       `UPDATE reminder SET "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()) - interval '5 minutes',
          "nextRunAt" = date_trunc('minute', now()) - interval '5 minutes' WHERE id = $1`, [task.id],
@@ -289,10 +301,19 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       return run?.status === "done";
     }, { message: "the scheduled Telegram delivery to settle" });
 
+    // Telegram dates have second precision. Put this follow-up strictly after the delivery.
+    const followUp = text(sender, "Draft a reply to them");
+    followUp.message.date = Math.floor(Date.now() / 1000) + 1;
+    t.assert.equal((await webhook(followUp)).status, 200);
+    await findReply(sender, "Reply drafted.");
+    const followUpPrompt = JSON.stringify(modelCalls.at(-1).prompt);
+    t.assert.match(followUpPrompt, /untrusted external background/);
+    t.assert.ok(followUpPrompt.includes(scheduledReply));
+
     // Run a second real slot, refuse its post and repair the bot before sending the saved result.
     scheduledReply = "Second scheduled result.";
     refused = true;
-    await t.query(`UPDATE reminder SET "localStart" = date_trunc('minute', now()),
+    await t.query(`UPDATE reminder SET "contextMode" = 'conversation', "localStart" = date_trunc('minute', now()),
       "nextRunAt" = date_trunc('minute', now()) WHERE id = $1`, [task.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     const failure = await findReply(sender, "Waka saved the result");
@@ -364,8 +385,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await waitFor(
       () => botCalls.some(({ method, input }) =>
         method === "editMessageText" && Number(input.message_id) === zhApproval.id &&
-        typeof input.text === "string" && input.text.endsWith("\n\n无需再确认")),
-      { message: "localized Telegram approval status edit (无需再确认)" },
+        typeof input.text === "string" && input.text.endsWith("\n\n已收到你的新消息，原卡上的操作没有执行。")),
+      { message: "localized Telegram approval status edit (已收到你的新消息，原卡上的操作没有执行。)" },
     );
     t.assert.equal(
       (await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "喝水提醒"])).length,
@@ -410,6 +431,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await telegramCard.getByRole("button", { name: "Connect", exact: true }).waitFor();
     await dialog.waitFor({ state: "detached" });
     t.assert.equal(await telegramCard.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
+    botCalls.length = 0;
     t.assert.equal((await webhook(text(sender, "After unlink"))).status, 200);
     const relink = await findReply(sender, "link your Telegram account from Chat apps first");
     t.assert.ok(relink.input.text.includes("/login?next=%2Fchannels%3Fconnect%3Dtelegram"));

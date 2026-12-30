@@ -18,7 +18,10 @@ export default defineEval<typeof config>({
       const reader = await f.web(await f.teammate(owner.orgId)), snapshot = await workspace(f, owner);
       const create = await f.post(writer, "Create a team skill named margin-audit using skill-creator. Bundle a Python script that reads a CSV with sku,revenue,cost, " +
         "tests gross margin (revenue minus cost divided by revenue) strictly below 25%, and prints just flagged SKUs and margins. Test it on sample input before publishing.");
-      const files = await snapshot(), path = owner.orgId + "/team/skills/" + name + "/";
+      const path = owner.orgId + "/team/skills/" + name + "/";
+      // skill-creator shows an admin the content and publishes after a yes.
+      if (!(await snapshot()).has(path + "SKILL.md")) await f.post(writer, "Yes, publish it as it is.");
+      const files = await snapshot();
       const manifest = files.get(path + "SKILL.md")?.toString() ?? "";
       const script = [...files.keys()].find(k => k.startsWith(path + "scripts/") && k.endsWith(".py"));
       const ran = (turn: typeof create) => done(turn, "bash").some(c => !!script &&

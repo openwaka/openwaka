@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import workspaceTools from "../tools/workspace_instructions";

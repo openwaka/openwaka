@@ -33,8 +33,10 @@ test("redirects to the Vercel clone URL without caching", () => {
   assert.equal(response.headers.get("cache-control"), "no-store");
   const target = new URL(VERCEL_DEPLOY_URL);
   assert.equal(target.origin + target.pathname, "https://vercel.com/new/clone");
-  assert.equal(target.searchParams.get("repository-url"), "https://github.com/openwaka/openwaka");
+  assert.equal(target.searchParams.get("repository-url"), "https://github.com/setall-ai/setall");
   assert.equal(target.searchParams.get("root-directory"), "apps/web");
+  assert.equal(target.searchParams.get("project-name"), "setall");
+  assert.equal(target.searchParams.get("repository-name"), "setall");
 });
 
 test("the READMEs' Deploy buttons go through /deploy", () => {

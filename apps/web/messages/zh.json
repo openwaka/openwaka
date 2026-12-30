@@ -781,7 +781,8 @@
       "console": "控制台",
       "support": "帮助与支持",
       "privacy": "隐私政策",
-      "terms": "服务条款"
+      "terms": "服务条款",
+      "deleteAccount": "删除账号"
     }
   },
   "Channels": {
@@ -1094,7 +1095,7 @@
           "items": [
             {
               "h": "整个客户团队共用一个 Waka",
-              "b": "管理员把 Waka 加进 Slack 后，同事都可以在客户的频道里提问，在同一条消息下接着问。多加同事不另收费。"
+              "b": "管理员把 Waka 加进 Slack 或 Microsoft Teams 后，有权限的同事可以在负责某个客户的内部频道里提问，在同一条消息下接着问。多加同事不另收费。"
             },
             {
               "h": "周报格式每次都一样",
@@ -1121,7 +1122,7 @@
           },
           {
             "q": "整个团队都能用 Waka 吗？",
-            "a": "可以。创建团队后邀请同事加入即可。管理员连接 Slack 后，工作区的正式成员都可以给 Waka 发私信，或在频道里 @ 它。私聊内容只有自己能看到。"
+            "a": "可以。创建团队后邀请同事加入。管理员接入 Slack 或 Microsoft Teams 并安装 Waka 后，有权限的成员可以私聊 Waka，也可以在内部频道里 @Waka。私聊内容只有自己能看到。"
           }
         ]
       },
@@ -1403,7 +1404,7 @@
           "仅限你创建的第一个团队：{freeSteps}。永不过期",
           "无需绑定信用卡",
           "最多 100 名成员",
-          "网页聊天、Slack、Telegram 和 WhatsApp。WhatsApp 的 AI 对话支持巴西、土耳其、欧盟及欧洲经济区的号码",
+          "网页聊天、Slack、Microsoft Teams、Telegram 和 WhatsApp。WhatsApp 的 AI 对话支持巴西、土耳其、欧盟及欧洲经济区的号码",
           "内置技能、集成目录、自定义 MCP 服务器、自动任务和共享文档"
         ],
         "steps": {
@@ -1518,7 +1519,7 @@
         },
         {
           "title": "整个团队共用一份余额",
-          "body": "网页聊天、Slack、Telegram 和 WhatsApp 共用团队积分。账单页会根据最近 7 天的用量，估算余额还能用多久。"
+          "body": "网页聊天、Slack、Microsoft Teams、Telegram 和 WhatsApp 共用团队积分。账单页会根据最近 7 天的用量，估算余额还能用多久。"
         },
         {
           "title": "余额用完会暂停",
@@ -1539,7 +1540,7 @@
         },
         {
           "q": "多邀请一位同事需要加钱吗？",
-          "a": "不需要。免费版和 Team 都支持最多 100 名成员，只通过 Slack 或 Microsoft Teams 使用 Waka 的人不计入。无论用网页、Slack、Telegram 还是 WhatsApp，所有成员都共用团队的积分。"
+          "a": "不需要。免费版和 Team 都支持最多 100 名成员，只通过 Slack 或 Microsoft Teams 使用 Waka 的人不计入。无论用网页、Slack、Microsoft Teams、Telegram 还是 WhatsApp，所有成员都共用团队的积分。"
         },
         {
           "q": "可以调整每月积分数或取消订阅吗？",
@@ -1611,11 +1612,15 @@
       "security": {
         "title": "安全与信任 · Waka",
         "description": "了解 Waka 如何区分团队和个人数据，谁能使用已连接的账号，以及哪些操作需要你确认。"
+      },
+      "delete-account": {
+        "title": "删除账号 · Waka",
+        "description": "如何在网页、应用里或通过邮件删除 Waka 账号，哪些数据会删除、哪些会保留多久，以及如何只删除部分数据。"
       }
     },
     "teams": {
-      "title": "在 Microsoft Teams 中使用 Waka · 试点指南",
-      "description": "了解 Waka 如何在 Microsoft Teams 中回复消息、谁可以参加试点，以及管理员在安装前需要核对哪些权限。"
+      "title": "在 Microsoft Teams 中使用 Waka · 设置指南",
+      "description": "了解如何将 Waka 接入 Microsoft Teams，以及安装时管理员需要确认哪些权限。"
     },
     "slack": {
       "title": "Slack 里的 AI 同事 Waka",
@@ -1624,6 +1629,20 @@
     "experts": {
       "title": "Waka 合作伙伴计划 · OpenWaka",
       "description": "了解 Waka 合作伙伴计划。按新客户的 Team 月费和充值总额测算佣金，查看邮件报备流程与结算规则。"
+    },
+    "ads": {
+      "shops": {
+        "title": "昨天来了多少人，8:30 前发到 Slack · Waka",
+        "description": "Waka 每天早上查看你的 Google Analytics，把变化发到 Slack，再帮团队把后面的事做完。"
+      },
+      "agencies": {
+        "title": "每个客户的网站，8:30 前查一遍 · Waka",
+        "description": "Waka 每天早上查看各个客户网站的 Google Analytics，把变化发到 Slack。"
+      },
+      "software": {
+        "title": "团队做完了什么，发到 Slack · Waka",
+        "description": "Waka 查看你的 GitHub，把团队完成的改动和还在等审查的内容发到 Slack。"
+      }
     }
   },
   "AdConsent": {
@@ -1640,8 +1659,8 @@
   "Teams": {
     "headline": "与 Waka 协作",
     "accent": "就在 Microsoft Teams",
-    "intro": "加入试点后，你可以私聊 Waka，也可以在内部频道或群聊中提及 @Waka。让它整理交接清单、生成文件，或定时把进展发到当前会话。",
-    "guide": "阅读试点指南",
+    "intro": "你可以私聊 Waka，也可以在内部频道或群聊中提及 @Waka。让它整理交接清单、生成文件，或定时把进展发到当前会话。",
+    "guide": "阅读设置指南",
     "support": "联系支持团队",
     "sample": {
       "channel": "上线筹备",
@@ -1653,11 +1672,11 @@
         "Leo：发布前按新价格测试结账流程。"
       ]
     },
-    "how": "如何开通 Teams 试点",
+    "how": "如何将 Waka 接入 Teams",
     "steps": [
       {
-        "title": "开通试点",
-        "body": "请 Waka 部署维护人员为你的团队启用 Teams，并配置机器人以接收消息。"
+        "title": "打开聊天应用",
+        "body": "openwaka.com 上的所有团队都可以接入 Teams。请以 Waka 管理员身份打开「聊天应用」。如果是自行部署，请确认已为团队启用 Teams。"
       },
       {
         "title": "绑定 Microsoft 组织",
@@ -1665,7 +1684,7 @@
       },
       {
         "title": "安装并试用",
-        "body": "Teams 管理员为试点团队放行并安装应用包。安装后可以私聊 Waka，或在内部频道的提及菜单中选择 @Waka。"
+        "body": "Teams 管理员批准并安装应用包。安装后可以私聊 Waka，或在内部频道的提及菜单中选择 @Waka。"
       }
     ],
     "permissions": {
@@ -1802,6 +1821,61 @@
       "note": "请在邮件中填写客户资料。下载模板不会提交报备。",
       "subject": "Waka 客户报备 · [公司名称]",
       "body": "渠道团队好，\n\n我想报备一位尚未付费的新客户。\n\n客户公司名　[公司名称]\n注册邮箱　[注册邮箱]\n联系人　[联系人姓名]\n\n请确认该客户是否符合报备条件，并回复确认时间。谢谢！"
+    }
+  },
+  "Ads": {
+    "sample": "示例",
+    "body": "Waka 把数字发出来，也帮整个团队把后面的事做完。",
+    "slack": "使用 Slack 继续",
+    "more": "其他登录方式",
+    "ways": {
+      "email": {
+        "name": "邮箱",
+        "label": "使用邮箱继续"
+      },
+      "microsoft": {
+        "name": "Teams",
+        "label": "使用 Microsoft Teams 继续"
+      },
+      "google": {
+        "name": "Google",
+        "label": "使用 Google 继续"
+      }
+    },
+    "legal": "继续即表示你同意<terms>服务条款</terms>和<privacy>隐私政策</privacy>",
+    "leave": {
+      "title": "用 {browser} 打开",
+      "inside": "Google 不允许在 {app} 里登录。",
+      "insideOther": "Google 不允许在这个应用里登录。",
+      "copy": "复制链接",
+      "copied": "已复制链接",
+      "close": "关闭"
+    },
+    "pages": {
+      "shops": {
+        "headline": "昨天来了多少人，8:30 前发到 Slack",
+        "channel": "每日数字",
+        "result": "2,140 位访客，多了 8%",
+        "detail": "460 人看了冬季毛毯",
+        "person": "Mia",
+        "reply": "我把它放到首页"
+      },
+      "agencies": {
+        "headline": "每个客户的网站，8:30 前查一遍",
+        "channel": "客户网站",
+        "result": "Harbor Dental 的访客少了 18%",
+        "detail": "另外 5 个网站都正常",
+        "person": "Priya",
+        "reply": "我在查 Harbor 的原因"
+      },
+      "software": {
+        "headline": "团队做完了什么，8:30 前发到 Slack",
+        "channel": "研发",
+        "result": "上周完成了 14 个改动",
+        "detail": "结账的修复还没人审查",
+        "person": "Sam",
+        "reply": "我来，现在就看"
+      }
     }
   }
 }

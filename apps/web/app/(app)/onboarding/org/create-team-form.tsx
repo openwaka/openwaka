@@ -12,6 +12,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { AuthField, AuthShell, AuthTitle, authButtonClass } from "@/components/auth-shell";
 import { ChannelLogo } from "@/components/brand-icons";
 import { OrgAvatar } from "@/components/org-avatar";
+import { SlackRefusedNotice } from "@/components/slack-refused-notice";
 import { StepGain, useCredits } from "@/components/starter-reward";
 import { Button } from "@/components/ui/button";
 import { fetchMeContext } from "@/lib/api/real-client";
@@ -132,6 +133,7 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
     return (
       <AuthShell account>
         <div className="flex flex-col gap-7">
+          <SlackRefusedNotice />
           <AuthTitle>{t("onboardingClosedTitle")}</AuthTitle>
           <p className="text-sm text-muted-foreground">{t("onboardingClosedBody")}</p>
         </div>
@@ -142,6 +144,7 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
   return (
     <AuthShell account>
       <div className="flex flex-col gap-7">
+        <SlackRefusedNotice />
         <AuthTitle>{t("onboardingTitle")}</AuthTitle>
         <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
           <AuthField label={t("onboardingOrgName")}>

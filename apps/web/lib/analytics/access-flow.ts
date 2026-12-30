@@ -8,11 +8,11 @@ import { sanitizeNextPath } from "../auth/post-auth-destination";
 const RETURN_MARKER = "waka.auth.return-surface";
 const MAX_HANDOFF_AGE_MS = 30 * 60_000;
 const surfaces = ["chat", "channels", "invite", "join", "connector", "skills", "setup"] as const;
-type SignInMethod = "email_code" | "password" | "aisa" | "google" | "slack" | "microsoft";
+type SignInMethod = "email_code" | "password" | "aisa" | "google" | "slack" | "microsoft" | "apple";
 
 export function signInStarted(method: SignInMethod, signUp = false) {
   const path = window.location.pathname;
-  const entry_point = path.startsWith("/join/") ? "join" : path.startsWith("/invite/") ? "invite" : "login";
+  const entry_point = path.startsWith("/welcome/") ? "welcome" : path.startsWith("/join/") ? "join" : path.startsWith("/invite/") ? "invite" : "login";
   if (analyticsConfig(process.env.NEXT_PUBLIC_POSTHOG_KEY, process.env.NEXT_PUBLIC_POSTHOG_HOST)) {
     try {
       const next = entry_point === "login" ? sanitizeNextPath(new URLSearchParams(window.location.search).get("next")) ?? "/chat" : path;
@@ -34,7 +34,7 @@ function surface(path: string) {
 }
 
 /** Ignore error URLs opened directly or reloaded after a callback was already recorded. */
-export function reportSocialCallbackError(method: "google" | "aisa" | "slack" | "microsoft", error: string) {
+export function reportSocialCallbackError(method: "google" | "aisa" | "slack" | "microsoft" | "apple", error: string) {
   try {
     const [, time, startedMethod] = JSON.parse(sessionStorage.getItem(RETURN_MARKER) ?? "[]");
     if (method !== startedMethod) return;

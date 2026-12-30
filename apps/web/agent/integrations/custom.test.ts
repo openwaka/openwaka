@@ -8,6 +8,7 @@ import { and, eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { sealCredentials } from "../../lib/api/custom-api-config";
+import { connectorBatch } from "../lib/connector-batch";
 import { scriptedDecisions } from "../lib/decision-fixture";
 import { scheduledToolsContext } from "../lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../lib/slack-room-fixture";
@@ -37,7 +38,7 @@ async function team(t: TestContext) {
     tools: [
       { name: "find_contact", description: "Look up a contact by email. Key " + secret, annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { email: { type: "string" } } },
         handler: args => ({ content: [{ type: "text", text: `${args.email} ${secret}` }] }) },
-      { name: "add_note", description: "Add a note to a contact" },
+      { name: "add_note", description: "Add a note to a contact. Token " + secret },
       { name: "delete_contact", description: "Remove a contact", annotations: { destructiveHint: true } },
       { name: "fail_note", description: "Reject a note", handler: () => { throw new Error("bad note " + secret); } },
     ],
@@ -145,6 +146,8 @@ test("Auto, Ask and Off decide an MCP call, with the check of what the person as
 
   assert.equal((await run("add_note", { text: "Ana called" }) as Row).answer, "approved");
   assert.equal(states.length, 1, "one check for the approval and the call");
+  assert.match(states[0], /Server: "Internal CRM"[\s\S]*Description: "Add a note to a contact\. Token \[redacted\]"/);
+  assert.doesNotMatch(states[0], new RegExp(secret));
   model.asked = 0.1;
   const card = await run("add_note", { text: "Ana called", tags: ["vip"] });
   assert.match(String(card), /^Internal CRM · add\\_note\n\ntext: Ana called\n\ntags: \\\["vip"\\\]\n\n./, "the card shows what would be sent and why it asks");
@@ -160,12 +163,27 @@ test("Auto, Ask and Off decide an MCP call, with the check of what the person as
   await f.policy("mcp", "delete_contact", "auto");
   assert.equal((await run("delete_contact") as Row).answer, "approved");
   model.asked = 0.1;
-  assert.equal(typeof await run("delete_contact"), "string");
+  model.readOnly = 0.95;
+  assert.equal(typeof await run("delete_contact"), "string", "a destructive tool set to Auto never uses readOnly to bypass asked");
+  await f.policy("mcp", "add_note", "auto");
+  model.outward = 0.51;
+  assert.equal(typeof await run("add_note", { mode: "inspect" }), "string", "Auto readOnly still requires outward <= 0.5 when asked is low");
+  model.outward = 0.5;
+  model.permanent = 0.51;
+  assert.equal(typeof await run("add_note", { mode: "inspect" }), "string", "Auto readOnly still requires permanent <= 0.5 when asked is low");
+  model.permanent = 0.5;
+  assert.equal((await run("add_note", { mode: "inspect" }) as Row).answer, "approved", "an unannotated MCP tool set to Auto passes when readOnly >= 0.8 and outward/permanent <= 0.5");
+  model.asked = 0.65;
+  model.outward = 0.9;
+  model.readOnly = 0;
+  assert.equal((await run("add_note", { mode: "send" }) as Row).answer, "approved", "explicit Auto still runs requested calls regardless of outward");
+  model.outward = 0.5;
+  await f.policy("mcp", "add_note", null);
 
   await f.policy("mcp", "find_contact", "off");
   assert.match(String(await run("find_contact")), /^denied: .*turned this MCP tool off/);
   assert.match(String(await run("missing")), /^denied: This MCP tool is unavailable/);
-  assert.deepEqual(f.crm.calls.map(({ name }) => name), ["find_contact", "add_note", "delete_contact"]);
+  assert.deepEqual(f.crm.calls.map(({ name }) => name), ["find_contact", "add_note", "delete_contact", "add_note", "add_note"]);
 
   const { ctx: task } = await scheduledToolsContext(f, "web");
   assert.match(String(await run("add_note", {}, {}, task)), /^denied: /);
@@ -324,6 +342,8 @@ test("action IDs of MCP tools and REST methods route to their own handler", () =
   assert.throws(() => execution({ actionId: "mcp:srv:tool", query: { a: 1 } }), /in input/);
   assert.throws(() => execution({ actionId: "mcp:srv:to\nol" }), /Control characters/);
   assert.throws(() => execution({ items: [{ actionId: "mcp:srv:a", input: {} }, { actionId: "mcp:srv:b", input: {} }] }), /items only/);
+  const batch = { service: "gmail", scope: "personal", items: [{ actionId: "gmail.send_email", input: { to: "a@example.test" } }, { actionId: "gmail.send_email", input: { to: "b@example.test" } }] };
+  for (const askFirst of [true, false]) assert.deepEqual(connectorBatch.parse(execution({ ...batch, askFirst }).input), batch);
   assert.throws(() => connection({ action: "connect", source: "mcp" }), /team admin/);
   assert.throws(() => connection({ action: "connect", source: "custom_api" }), /draft/);
   assert.throws(() => management({ action: "rename_account", source: "mcp" }), /manage_mcp_server/);

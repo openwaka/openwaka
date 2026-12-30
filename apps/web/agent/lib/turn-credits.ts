@@ -8,6 +8,7 @@ import { logEvent } from "../../lib/event-log";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
 import { claimBalanceAlert } from "../../lib/billing/low-credit-notice";
 import { configuredAutoTopUp } from "../../lib/billing/top-ups";
+import { threadExists } from "../../lib/jobs";
 import { reminderChatOf } from "./identity";
 import { memberScope, type MemberAuth } from "./tool-support";
 
@@ -284,14 +285,20 @@ export function sendSpendNotification(organizationId: string, notification: Char
   if (process.env.VERCEL) waitUntil(sent);
 }
 
+/** The ID of the anchor that a turn's charges join. Null without a member. */
+export function chargeAnchorId(auth: MemberAuth, sessionId: string, turnId: string) {
+  const scope = memberScope(auth);
+  // For a scheduled run, link it to the occurrence's trigger without changing the deduplication key.
+  const trigger = auth.current?.attributes.scheduledTurnId;
+  return scope && (typeof trigger === "string" ? CHARGE_ROW_ID_PREFIX + trigger : turnChargeKey(scope.orgId, sessionId, turnId));
+}
+
 /** The id of a turn's charge anchor and the chat its charges belong to. */
 export async function turnChargeAnchor(auth: MemberAuth, sessionId: string, turnId: string) {
   const scope = memberScope(auth);
   if (!scope) return null;
   // Keep a separate content-free anchor so account deletion can retain the charge.
-  // For a scheduled run, link it to the occurrence's trigger without changing the deduplication key.
-  const trigger = auth.current?.attributes.scheduledTurnId;
-  const anchorId = typeof trigger === "string" ? CHARGE_ROW_ID_PREFIX + trigger : turnChargeKey(scope.orgId, sessionId, turnId);
+  const anchorId = chargeAnchorId(auth, sessionId, turnId)!;
   const existing = await db.query.message.findFirst({ where: { id: anchorId }, columns: { chatId: true } }).then((row) => row ?? null);
   const chatId = existing?.chatId ?? await chargeChatId(auth, scope);
   return { scope, anchorId, chatId };
@@ -390,7 +397,7 @@ async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<type
     const destination = auth.current?.authenticator === "waka-web" && attrs?.webAudience
       ? { platform: "web" as const, channelId: attrs.webParticipant ? webThreadId(scope.memberId) : String(attrs.webThreadId), chatType: "p2p" as const }
       : reminderChatOf(auth.current);
-    if (destination) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
+    if (destination && await threadExists(destination.channelId)) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
   }
   // Never skip a charge because its conversation is gone: bill the organization on an unattributed chat.
   return (await ensureChat({ organizationId: scope.orgId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, chatType: "p2p" })).id;

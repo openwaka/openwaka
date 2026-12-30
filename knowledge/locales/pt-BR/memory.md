@@ -10,25 +10,27 @@ A Waka guarda fatos curtos e duradouros para você não precisar repeti-los, e o
 
 - Equipe: fatos curtos que valem para a equipe toda, como responsáveis e datas.
 - Pessoal: suas preferências, compartilhadas entre os seus chats individuais com a Waka.
-- Canal: contexto de um canal ou chat em grupo no Slack ou no piloto do Teams.
+- Canal: contexto de um canal ou chat em grupo no Slack ou no Teams.
 - Tarefa: anotações que uma automação por horário guarda entre uma execução e outra, quando ela roda separadamente a cada vez.
 
 O [contexto pessoal](change-settings-in-chat.md) é separado da memória pessoal. Em canais internos da equipe, a Waka pode usar as notas do seu perfil para adaptar o estilo ao responder aos seus pedidos, sem revelar detalhes privados.
+
+Abra **Habilidades → Minhas preferências** para ver suas memórias pessoais e as notas do perfil nesta equipe em seções separadas. Só você vê esse conteúdo aqui. Nem os administradores têm acesso. Diga à Waka em uma conversa privada o que deve esquecer. Para mudar as notas, selecione **Editar** para abrir seu perfil.
 
 ## Disponibilidade e pré-requisitos
 
 A memória exige armazenamento de arquivos configurado na instalação (em openwaka.com está). A memória que vale depende de onde você conversa:
 
-- Seu chat individual (web, WhatsApp, Telegram ou iMessage vinculado, DM no Slack): equipe e pessoal, com leitura e escrita.
+- Seu chat individual (web, WhatsApp, Telegram ou iMessage vinculado, e-mail, DM no Slack): equipe e pessoal, com leitura e escrita.
 - Se você usa só o Slack, pode usar a memória da equipe para fatos da equipe e a memória de canal para fatos compartilhados num canal interno do Slack. Numa DM no Slack, só a memória da equipe está disponível. Para ter preferências pessoais, faça login na Waka com o Slack, o que coloca os membros plenos do workspace na equipe conectada. Você também pode usar o mesmo e-mail verificado do seu perfil do Slack e entrar com um convite ou link de entrada. A Waka associa a conta automaticamente na próxima vez que você mandar mensagem. Não é preciso código de vínculo.
 - Canal público interno do Slack: equipe e canal, com leitura e escrita.
 - Canal privado interno do Slack ou DM interna em grupo: canal com leitura e escrita; a memória da equipe pode ser lida, mas não alterada.
-- Salas compartilhadas, com convidados ou público não verificado normalmente só têm memória do canal. Em [canais do Slack Connect](channel-slack.md) habilitados, membros e participantes externos autorizados podem ler e atualizar a memória da equipe e do canal.
+- Salas compartilhadas, com convidados ou público não verificado normalmente só têm memória do canal. Em [canais do Slack Connect](channel-slack.md) habilitados, membros podem ler e atualizar a memória da equipe e do canal. Participantes externos só podem ler e atualizar a memória do canal.
 - Convidados do Slack sem conta correspondente na equipe e remetentes que a Waka não consegue identificar: a Waka não atende essas pessoas, então não há memória.
 
-As automações leem a memória, mas nunca alteram a memória da equipe, pessoal ou de canal. As que usam um [script](event-triggers.md) não leem nenhuma. Uma automação que roda no chat lê o que aquele chat leria. Uma automação que roda separadamente lê a memória da equipe, não a de canal. Uma pessoal com resultado em um chat individual também lê a memória pessoal. Uma automação por horário que roda separadamente, pessoal ou da equipe, também pode ler e escrever a própria memória de tarefa. As iniciadas por um evento não têm essa memória. Em um canal ou DM em grupo que pertence apenas ao seu workspace do Slack, uma automação que roda separadamente fica sem acesso à memória se a Waka encontrar um convidado ou não conseguir verificar os participantes. Automações criadas por alguém que até agora usa só o Slack não recebem nenhuma memória quando rodam, nem a da equipe, até que essa pessoa tenha uma conta verificada na equipe. A memória da tarefa guarda convenções duradouras, como a interpretação de unidades. Para leituras anteriores, uma automação por horário consulta o histórico acessível a ela.
+As automações leem a memória, mas nunca alteram a memória da equipe, pessoal ou de canal. As que usam um [script](event-triggers.md) não leem nenhuma. Uma automação que roda no chat lê o que aquele chat leria. Uma automação que roda separadamente ignora a memória do canal e pode ler a da equipe, exceto quando criada por uma pessoa externa. Uma pessoal com resultado em um chat individual também lê a memória pessoal. Uma automação por horário que roda separadamente, pessoal ou da equipe, também pode ler e escrever a própria memória de tarefa. Entre os eventos, só agentes de webhook têm essa memória. Em um canal ou DM em grupo que pertence apenas ao seu workspace do Slack, uma automação que roda separadamente fica sem acesso à memória se a Waka encontrar um convidado ou não conseguir verificar os participantes. Automações criadas por alguém que até agora usa só o Slack não recebem nenhuma memória quando rodam, nem a da equipe, até que essa pessoa tenha uma conta verificada na equipe. A memória da tarefa guarda convenções duradouras, como a interpretação de unidades. Para leituras anteriores, uma automação por horário consulta o histórico acessível a ela.
 
-No [piloto do Teams](channel-teams.md), quem tem uma conta verificada correspondente pode usar a memória pessoal no chat privado. Quem usa apenas o Teams não tem memória pessoal. Canais e grupos internos podem ler a memória da equipe e manter a memória da própria conversa. Ela é compartilhada entre as discussões daquela conversa na organização Microsoft. Automações por horário no Teams não leem a memória da conversa.
+No [Teams](channel-teams.md), quem tem uma conta verificada correspondente pode usar a memória pessoal no chat privado. Quem usa apenas o Teams não tem memória pessoal. Canais e grupos internos podem ler a memória da equipe e manter a memória da própria conversa. Ela é compartilhada entre as discussões daquela conversa na organização Microsoft. Automações por horário no Teams não leem a memória da conversa.
 
 ## Como usar
 

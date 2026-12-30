@@ -455,13 +455,39 @@ test("fits a phone, where templates have their own page", async () => {
   await app.press("role:button[Open]");
   await app.waitUntil(() => app.openedUrls().length > 0);
   expect(app.openedUrls()).toEqual([`${SERVER}/reminders/sales?org=org`]);
+  await app.press("role:button[Browse templates]");
+  await app.waitFor("id:updates");
+});
+
+test("writes a new task on a phone in the panels that change it later, and has every filter in one row", async () => {
+  const server = team([...DAYS.slice(0, 2), task("old", "Old launch", { status: "completed", nextRunAt: null })]);
+  const app = await show("tasks", server.network, PHONE);
+  await app.waitFor("id:task-list");
+  // A few tasks need no search.
+  expect([app.count("id:find"), app.count("id:show")]).toEqual([0, 0]);
+  await app.press("text:Finished");
+  await app.waitFor("text:Old launch");
+  expect(app.count("text:Store sales")).toBe(0);
+  await app.press("text:All");
   await app.press("role:button[New task]");
   await app.type("id:title", "Stock check");
   await app.type("id:instruction", "Count the shelves");
+  await app.press("id:time");
+  await app.press("role:checkbox[Sunday]");
+  await app.press("role:checkbox[Saturday]");
+  await app.press("role:button[Save, 8:30 AM]");
+  await app.waitFor("id:time >> text:Every weekday at 8:30 AM");
+  await app.press("id:to");
+  await app.waitFor("role:button[Telegram]");
+  expect(app.accessibility("role:button[Slack]")?.selected).toBe(true);
+  await app.press("role:button[Telegram]");
+  await app.waitFor("id:to >> text:Telegram");
   await app.press("role:button[Create task]");
-  await app.waitFor("text:Stock check");
-  await app.press("role:button[Browse templates]");
-  await app.waitFor("id:updates");
+  await app.waitUntil(() => server.calls.some(({ call }) => call.startsWith("POST")));
+  expect(server.calls.find(({ call }) => call.startsWith("POST"))?.body).toEqual({ title: "Stock check", instruction: "Count the shelves", schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5] }, platform: "telegram" });
+  server.items = Array.from({ length: 8 }, (_, index) => task(`t${index}`, `Task ${index}`));
+  await app.clock!.runFor(31_000);
+  await app.waitFor("id:find");
 });
 
 test("says when the tasks did not load, and tries again", async () => {

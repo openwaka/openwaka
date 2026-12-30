@@ -2,7 +2,7 @@ import { batch, cleanup, signal, Text, untracked, View } from "nsh";
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { Button, DropdownMenuItem, Field, FieldDescription, FieldLabel, Input, Select, Textarea, Tooltip } from "nsh-ui";
+import { Button, DropdownMenuItem, Field, FieldDescription, FieldLabel, Input, Select, Textarea, Tooltip, type InputRef, type TextareaRef } from "nsh-ui";
 
 import type { NewTask, ScheduledTask, TaskList, TaskRunStarted } from "../../../packages/protocol/src/api";
 import type { Locale } from "../../../packages/protocol/src/locale";
@@ -12,10 +12,10 @@ import { dayStart, momentText } from "./clock";
 import { confirm } from "./confirm";
 import type { ConnectorsState } from "./connectors";
 import { dayName, refusalText, scheduleText, timeText, type Jobs } from "./jobs";
-import { ButtonMenu, Form, HoldMenu, IconAct, lasting, MoreMenu, PartIcon, Segments, State, type Choice, type Tone } from "./page-parts";
+import { box, ButtonMenu, FieldButton, Form, HoldMenu, IconAct, lasting, MoreMenu, PartIcon, Pick, Segments, State, type Choice, type Tone } from "./page-parts";
 import { Choices, Nothing, WaitingRows } from "./places-ui";
 import { createPull } from "./pull";
-import { asSchedule, asWhen, EVERY_DAY, TimeInput, TouchTime, WhenPanel, WherePanel } from "./schedule";
+import { asSchedule, asWhen, EVERY_DAY, TimeInput, WhenPanel, WherePanel, type When } from "./schedule";
 import { Logo } from "./services";
 import { api, get, language, myTeam, teamPath, whileOpen } from "./session";
 import { Blank, Card, Chip, dense, divided, Face, Filters, FOCUS_IN, Icon, IconButton, onOpening, Page, pageWidth, Panel, RIPPLE, SearchField, TAGGED_ROW, Trouble, wide, type Back } from "./ui";
@@ -25,6 +25,8 @@ const REFRESH_MS = 30_000;
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
 /** More runs of one task on one day are shown as one. */
 const DAY_RUNS = 3;
+/** A phone has a search over this many tasks. Fewer fit on its screen. */
+const MANY = 8;
 /** The server's limits (packages/db/src/reminder-management.ts). */
 const TITLE_MAX = 60;
 const ASK_MAX = 2_000;
@@ -189,6 +191,13 @@ export function TasksPage(props: {
   const shown = () => all().filter((task) => show() === "scheduled" ? lives(task) : task.status === "completed");
   /** Nothing is counted before the tasks are here. */
   const count = (of?: "active" | "paused") => tasks.list() ? shown().filter((task) => !of || task.status === of).length : undefined;
+  /** A phone has the finished ones beside the states of the others. */
+  const kind = () => show() === "finished" ? "finished" : status();
+  const kindCount = (of: "all" | ScheduledTask["status"]) => tasks.list() ? all().filter((task) => of === "all" ? lives(task) : task.status === of).length : undefined;
+  const pick = (next: "all" | "active" | "paused" | "finished") => batch(() => {
+    show.set(next === "finished" ? "finished" : "scheduled");
+    status.set(next === "finished" ? "all" : next);
+  });
   const found = () => {
     const words = query().trim().toLowerCase();
     return shown().filter((task) => (show() === "finished" || status() === "all" || task.status === status())
@@ -248,7 +257,7 @@ export function TasksPage(props: {
       onChange={(view) => tasks.show(view === "calendar" ? monday(new Date()) : null)}
     />
   );
-  const browse = () => <Button variant="ghost" onPress={templates} class="px-3" labelClass={dense() ? "" : "text-[15px] font-semibold text-link"}>{t("tasks.templates")}</Button>;
+  const browse = () => <Button variant="ghost" onPress={templates} class={dense() ? "px-3" : "h-auto min-h-12 px-3"} labelClass={dense() ? "" : "text-[15px] font-semibold text-link"}>{t("tasks.templates")}</Button>;
   const create = () => dialog.set("new");
   const kinds = () => (
     <Select
@@ -267,6 +276,19 @@ export function TasksPage(props: {
       />
     </If>
   );
+  /** The same on a phone, in one row. */
+  const touchStates = () => (
+    <Segments
+      label={t("tasks.status")}
+      items={[
+        { value: "all", text: t("tasks.all"), count: kindCount("all") }, { value: "active", text: t("tasks.active"), count: kindCount("active") },
+        { value: "paused", text: t("tasks.paused"), count: kindCount("paused") }, { value: "finished", text: t("tasks.finished"), count: kindCount("completed") },
+      ]}
+      value={kind()}
+      onChange={pick}
+    />
+  );
+  const many = () => all().length >= MANY;
   const search = (look = "") => <SearchField testID="find" label={t("tasks.search")} value={query()} onChange={query.set} class={look} />;
   /** Room beside the name for everything, and for the two views. */
   const roomy = () => wide() && pageWidth() >= 900;
@@ -295,14 +317,14 @@ export function TasksPage(props: {
   };
   return (
     <Page testID="tasks" title={t("tasks.title")} back={props.back} actions={actions()} bar={bar()} pull={pull}>
-      <If when={!dense() && !wide()}><View class="flex-row flex-wrap items-center gap-2 pt-4">{views()}{browse()}</View></If>
+      <If when={!dense() && !wide()}><View class="items-start pt-4">{views()}</View></If>
       <If
         when={tasks.week()}
         else={
           <>
             <If when={!dense()}>
-              <If when={wide()} else={<View class="gap-2.5 py-4"><View class="flex-row items-center gap-2.5">{kinds()}{search("flex-1")}</View>{states()}</View>}>
-                <View class="flex-row items-center gap-2.5 pb-4 pt-7">{kinds()}{states()}<View class="flex-1" />{search("w-80 shrink")}</View>
+              <If when={wide()} else={<View class="gap-2.5 pb-4 pt-2.5"><If when={many()}>{search()}</If><View class="items-start">{touchStates()}</View></View>}>
+                <View class="flex-row items-center gap-2.5 pb-4 pt-7">{touchStates()}<View class="flex-1" /><If when={many()}>{search("w-80 shrink")}</If></View>
               </If>
             </If>
             <If when={tasks.list()} else={<If when={tasks.failed()} else={<WaitingRows loose round tagged />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
@@ -343,17 +365,19 @@ export function TasksPage(props: {
       >
         {(from) => <Calendar tasks={tasks} from={from()} onOpenTask={props.onOpenTask} />}
       </If>
+      {/* Without any task the page offers them itself. */}
+      <If when={!dense() && !wide() && all().some(lives)}><View class="items-center pt-3">{browse()}</View></If>
 
       <NewTaskDialog open={dialog() === "new"} tasks={tasks} inSlack={props.inSlack} onClose={() => dialog.set(null)} />
       <PickDialog open={dialog() === "updates"} state={props.connectors} inSlack={props.inSlack} added={added} onAdd={tasks.add} onClose={() => dialog.set(null)} />
       <WhenPanel
-        open={asking()?.about === "when"} name={asked()?.task.title} when={asWhen(asked()?.task.schedule) ?? { time: MORNING, weekdays: EVERY_DAY }} busy={busy()} trouble={refused()} onClose={() => asking.set(null)}
+        open={asking()?.about === "when"} name={asked()?.task.title} resumes={asked()?.task.status === "paused"} when={asWhen(asked()?.task.schedule) ?? { time: MORNING, weekdays: EVERY_DAY }} busy={busy()} trouble={refused()} onClose={() => asking.set(null)}
         // A new time also turns a paused one on again.
         onSave={(when) => void save({ schedule: asSchedule(when), status: "active" })}
         onOff={asked()?.task.status === "active" ? () => void save({ status: "paused" }) : undefined}
       />
       <WherePanel
-        open={asking()?.about === "where"} note={asked() ? [asked()!.task.title, whereText(asked()!.task, room(asked()!.task))].join(" · ") : ""} now={asked() ? place(asked()!.task) : undefined}
+        open={asking()?.about === "where"} note={asked() ? [asked()!.task.title, whereText(asked()!.task, room(asked()!.task))].join(" · ") : ""} now={asked() ? place(asked()!.task) : undefined} app={asked()?.task.channel === "web" ? t("tasks.web") : undefined}
         mine={asked() ? canMoveToMe(asked()!.task) : false} rooms={props.canPost} busy={busy()} trouble={refused()}
         onClose={() => asking.set(null)} onPick={(channel) => void save({ platform: "slack", channelId: channel?.id })}
       />
@@ -447,7 +471,7 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
         testID="slot"
         onPress={() => props.onOpenTask(of.task.id)}
         tooltip={dense() ? <Tooltip>{of.task.title}</Tooltip> : undefined}
-        class={`gap-0.5 rounded-md px-2 py-1.5 focus-visible:ring-2 focus-visible:ring-link ${of.bad ? "bg-destructive/10 hover:bg-destructive/15" : of.past ? "bg-muted hover:bg-accent" : "bg-pale/70 hover:bg-pale"}`}
+        class={`gap-0.5 rounded-md px-2 py-1.5 ${dense() ? "" : "active:opacity-70"} focus-visible:ring-2 focus-visible:ring-link ${of.bad ? "bg-destructive/10 hover:bg-destructive/15" : of.past ? "bg-muted hover:bg-accent" : "bg-pale/70 hover:bg-pale"}`}
       >
         <Text class={`text-xs leading-4 ${of.bad ? "text-destructive" : "text-muted-foreground"}`}>{of.count > 1 ? t("tasks.week_runs", { count: of.count }) : timeText(`${at.getHours()}:${at.getMinutes()}`)}</Text>
         <Text class={`text-[13px] font-medium leading-[18px] ${dense() ? "line-clamp-2" : ""} ${of.past ? "text-muted-foreground" : "text-foreground"}`}>{of.task.title}</Text>
@@ -458,7 +482,7 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
     <View class={`gap-4 ${dense() ? "" : "pt-7"}`}>
       <View class="flex-row items-center gap-1">
         <Text role="header" class="shrink flex-1 text-base font-semibold text-foreground">{range()}</Text>
-        <Button variant="ghost" size="sm" disabled={props.from.getTime() === monday(new Date()).getTime()} onPress={() => tasks.show(monday(new Date()))}>{t("tasks.week_now")}</Button>
+        <Button variant="ghost" size="sm" class={dense() ? "" : "h-auto min-h-11"} labelClass={dense() ? "" : "text-[15px]"} disabled={props.from.getTime() === monday(new Date()).getTime()} onPress={() => tasks.show(monday(new Date()))}>{t("tasks.week_now")}</Button>
         <IconButton icon="chevronLeft" label={t("tasks.week_before")} onPress={() => move(-1)} />
         <IconButton icon="chevronRight" label={t("tasks.week_after")} onPress={() => move(1)} />
       </View>
@@ -503,25 +527,23 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
 /** How often a new task runs: every day, on weekdays, or on one day of the week. */
 const REPEATS = [{ value: "daily", days: EVERY_DAY }, { value: "weekdays", days: [1, 2, 3, 4, 5] }, ...EVERY_DAY.map((day) => ({ value: String(day), days: [day] }))];
 
-/** A phone's fields are as tall as those of its other pages. */
-const box = () => dense() ? "" : "h-[50px] rounded-[14px] px-4";
-
 /** Asks what Waka should do, how often, and where the result goes. */
 function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; onClose: () => void }) {
   const title = signal("");
   const ask = signal("");
-  const repeats = signal("daily");
-  const time = signal(MORNING);
+  const when = signal<When>({ time: MORNING, weekdays: EVERY_DAY });
   const to = signal("web");
   const busy = signal(false);
   const refused = signal<string | null>(null);
-  /** The wheels or the clock of a phone are out. */
-  const turning = signal(false);
-  const empty = () => batch(() => { title.set(""); ask.set(""); repeats.set("daily"); time.set(MORNING); });
+  let name: InputRef | undefined;
+  let words: TextareaRef | undefined;
+  /** A phone asks for the days and the time in the panel that changes them later, too. */
+  const timing = signal(false);
+  const empty = () => batch(() => { title.set(""); ask.set(""); when.set({ time: MORNING, weekdays: EVERY_DAY }); });
   // What was written stays until Waka has it, also when the dialog was closed meanwhile.
   onOpening(() => props.open, () => batch(() => {
     if (!title() && !ask()) { empty(); to.set(props.inSlack ? "slack" : "web"); }
-    refused.set(null); turning.set(false);
+    refused.set(null); timing.set(false);
   }));
 
   const places = () => [
@@ -534,8 +556,7 @@ function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; o
   async function create() {
     if (!ready() || busy()) return;
     batch(() => { busy.set(true); refused.set(null); });
-    const days = REPEATS.find(({ value }) => value === repeats())!.days;
-    const why = await props.tasks.add({ title: title().trim(), instruction: ask().trim(), schedule: asSchedule({ time: time(), weekdays: days }), platform: to() });
+    const why = await props.tasks.add({ title: title().trim(), instruction: ask().trim(), schedule: asSchedule(when()), platform: to() });
     Haptics.notification(why ? "error" : "success");
     batch(() => { busy.set(false); refused.set(why); if (!why) empty(); });
     if (!why) props.onClose();
@@ -546,49 +567,42 @@ function NewTaskDialog(props: { open: boolean; tasks: Tasks; inSlack: boolean; o
       <Form action={t("tasks.create")} ready={ready()} busy={busy()} onAction={() => void create()} onClose={props.onClose}>
         <Field>
           <FieldLabel>{t("tasks.name")}</FieldLabel>
-          <Input testID="title" accessibilityLabel={t("tasks.name")} placeholder={t("tasks.name_hint")} maxLength={TITLE_MAX} value={title()} onChange={({ value }) => title.set(value)} onSubmit={() => void create()} class={box()} />
+          <Input ref={name} testID="title" accessibilityLabel={t("tasks.name")} placeholder={t("tasks.name_hint")} maxLength={TITLE_MAX} value={title()} onChange={({ value }) => title.set(value)} onSubmit={() => void create()} class={box()} />
           <If when={title().length >= TITLE_MAX}><FieldDescription>{t("tasks.name_max", { count: TITLE_MAX })}</FieldDescription></If>
         </Field>
         <Field>
           <FieldLabel>{t("tasks.ask")}</FieldLabel>
           <Textarea
-            testID="instruction" accessibilityLabel={t("tasks.ask")} placeholder={t("tasks.ask_hint")} maxLength={ASK_MAX} value={ask()} onChange={({ value }) => ask.set(value)}
+            ref={words} testID="instruction" accessibilityLabel={t("tasks.ask")} placeholder={t("tasks.ask_hint")} maxLength={ASK_MAX} value={ask()} onChange={({ value }) => ask.set(value)}
             class={`max-h-40 min-h-20 ${dense() ? "" : "rounded-[14px] px-4"}`}
           />
         </Field>
-        <View class={dense() ? "flex-row gap-3" : "gap-4"}>
-          <Field class={dense() ? "flex-1" : ""}>
-            <FieldLabel>{t("tasks.repeats")}</FieldLabel>
-            <Select
-              triggerTestID="repeats" class="w-full" accessibilityLabel={t("tasks.repeats")} cover={false} triggerClass={box()}
-              items={REPEATS.map(({ value }) => ({ value, title: value === "daily" || value === "weekdays" ? t(`tasks.${value}`) : t("tasks.weekly", { day: dayName(Number(value)) }) }))}
-              value={repeats()} onChange={({ value }) => { if (value) repeats.set(value); }}
-            />
-          </Field>
-          <Field class={dense() ? "flex-1" : ""}>
-            <FieldLabel>{t("tasks.time")}</FieldLabel>
-            <If
-              when={dense()}
-              else={
-                <>
-                  <Press testID="time" accessibilityLabel={t("tasks.time")} accessibilityValue={{ text: timeText(time()) }} onPress={() => turning.update((on) => !on)} class={`flex-row items-center justify-between border border-input bg-card active:bg-muted ${box()}`}>
-                    <Text class={`text-base ${turning() ? "text-link" : "text-foreground"}`}>{timeText(time())}</Text>
-                    <Icon name="clock" size={18} class="tint-muted-foreground" />
-                  </Press>
-                  <If when={turning()}><TouchTime time={untracked(time)} onChange={time.set} /></If>
-                </>
-              }
-            >
-              <TimeInput value={time()} onChange={time.set} />
-            </If>
-          </Field>
-        </View>
-        <Field>
-          <FieldLabel>{t("tasks.to")}</FieldLabel>
-          <Select triggerTestID="to" class="w-full" accessibilityLabel={t("tasks.to")} cover={false} triggerClass={box()} items={places()} value={to()} onChange={({ value }) => { if (value) to.set(value); }} />
-        </Field>
+        <If
+          when={dense()}
+          else={
+            <Field>
+              <FieldLabel>{t("tasks.schedule")}</FieldLabel>
+              <FieldButton testID="time" label={t("tasks.schedule")} text={scheduleText(asSchedule(when()))} icon="clock" onPress={() => { name?.blur(); words?.blur(); timing.set(true); }} />
+            </Field>
+          }
+        >
+          <View class="flex-row gap-3">
+            <Field class="flex-1">
+              <FieldLabel>{t("tasks.repeats")}</FieldLabel>
+              <Pick
+                testID="repeats" label={t("tasks.repeats")}
+                items={REPEATS.map(({ value }) => ({ value, title: value === "daily" || value === "weekdays" ? t(`tasks.${value}`) : t("tasks.weekly", { day: dayName(Number(value)) }) }))}
+                value={REPEATS.find(({ days }) => days.join() === when().weekdays.join())?.value ?? "daily"}
+                onChange={(next) => when.update((now) => ({ ...now, weekdays: REPEATS.find(({ value }) => value === next)!.days }))}
+              />
+            </Field>
+            <Field class="flex-1"><FieldLabel>{t("tasks.time")}</FieldLabel><TimeInput value={when().time} onChange={(time) => when.update((now) => ({ ...now, time }))} /></Field>
+          </View>
+        </If>
+        <Field><FieldLabel>{t("tasks.to")}</FieldLabel><Pick testID="to" label={t("tasks.to")} items={places()} value={to()} onChange={to.set} /></Field>
         <Trouble text={refused()} />
       </Form>
+      <If when={!dense()}><WhenPanel open={timing()} when={when()} onClose={() => timing.set(false)} onSave={(next) => batch(() => { when.set(next); timing.set(false); })} /></If>
     </Panel>
   );
 }

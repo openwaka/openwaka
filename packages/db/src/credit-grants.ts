@@ -334,32 +334,30 @@ type PeriodGrant = { id: string; amountMicros: bigint; remainingMicros: bigint }
  * so far.
  */
 export async function readCreditPeriod(organizationId: string, db: Database = database) {
-  const [subscription, starter] = await Promise.all([
-    db.execute<PeriodGrant>(sql`
-      WITH current_period AS (
-        SELECT "periodStart", "periodEnd" FROM subscription
-        WHERE "referenceId" = ${organizationId} AND "stripeSubscriptionId" IS NOT NULL
-          AND status NOT IN ('canceled', 'incomplete', 'incomplete_expired')
-        ORDER BY "createdAt" DESC LIMIT 1
-      ), active_plan_grants AS (
-        SELECT id, "amountMicros", "remainingMicros", "createdAt", "expiresAt" FROM credit_grant
-        WHERE "organizationId" = ${organizationId} AND source = 'subscription' AND "expiresAt" > now()
-      )
-      SELECT credit.id, credit."amountMicros", credit."remainingMicros"
-      FROM active_plan_grants credit
-      LEFT JOIN current_period period ON true
-      WHERE CASE WHEN period."periodStart" IS NOT NULL AND period."periodEnd" IS NOT NULL
-        THEN credit."createdAt" >= (period."periodStart" AT TIME ZONE 'UTC')
-          AND credit."createdAt" < (period."periodEnd" AT TIME ZONE 'UTC')
-        ELSE credit."expiresAt" = (SELECT "expiresAt" FROM active_plan_grants ORDER BY "createdAt" DESC, id DESC LIMIT 1)
-      END
-    `, "objects"),
-    db.execute<PeriodGrant>(sql`
-      SELECT id, "amountMicros", "remainingMicros" FROM credit_grant
-      WHERE "organizationId" = ${organizationId} AND source IN (${STARTER_SOURCE_LIST})
-    `, "objects"),
-  ]);
-  const grants: PeriodGrant[] = subscription.length ? subscription : starter;
+  // One query at a time: `db` can be a transaction, which has a single connection.
+  const subscription = await db.execute<PeriodGrant>(sql`
+    WITH current_period AS (
+      SELECT "periodStart", "periodEnd" FROM subscription
+      WHERE "referenceId" = ${organizationId} AND "stripeSubscriptionId" IS NOT NULL
+        AND status NOT IN ('canceled', 'incomplete', 'incomplete_expired')
+      ORDER BY "createdAt" DESC LIMIT 1
+    ), active_plan_grants AS (
+      SELECT id, "amountMicros", "remainingMicros", "createdAt", "expiresAt" FROM credit_grant
+      WHERE "organizationId" = ${organizationId} AND source = 'subscription' AND "expiresAt" > now()
+    )
+    SELECT credit.id, credit."amountMicros", credit."remainingMicros"
+    FROM active_plan_grants credit
+    LEFT JOIN current_period period ON true
+    WHERE CASE WHEN period."periodStart" IS NOT NULL AND period."periodEnd" IS NOT NULL
+      THEN credit."createdAt" >= (period."periodStart" AT TIME ZONE 'UTC')
+        AND credit."createdAt" < (period."periodEnd" AT TIME ZONE 'UTC')
+      ELSE credit."expiresAt" = (SELECT "expiresAt" FROM active_plan_grants ORDER BY "createdAt" DESC, id DESC LIMIT 1)
+    END
+  `, "objects");
+  const grants: PeriodGrant[] = subscription.length ? subscription : await db.execute<PeriodGrant>(sql`
+    SELECT id, "amountMicros", "remainingMicros" FROM credit_grant
+    WHERE "organizationId" = ${organizationId} AND source IN (${STARTER_SOURCE_LIST})
+  `, "objects");
   const total = (field: "amountMicros" | "remainingMicros") => grants.reduce((sum, grant) => sum + grant[field], BigInt(0));
   return {
     subscriptionGrantIds: new Set(subscription.map(({ id }) => id)),

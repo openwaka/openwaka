@@ -7,7 +7,7 @@ import { markCalls, markTurnStart } from "../lib/trace-exclusion";
 export default defineHook({
   events: {
     async "turn.started"({ data }, ctx) {
-      await markTurnStart(ctx.view, ctx.session, data.turnId, !!ctx.session.parent);
+      await markTurnStart(ctx.view, ctx.session, data.turnId);
     },
     async "call.requested"({ data }, ctx) {
       await markCalls([call(ctx.view, data.callId)], ctx.session);

@@ -15,7 +15,7 @@ import { goalAccountsNotice, goalPlan } from "@waka/protocol/goal-plan";
 import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
-import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
+import { changeGoalForMember, getGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
 import { listWaitingApprovals, saveWaitingApproval } from "../../lib/waiting-approvals";
 import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "@waka/protocol/web-chat";
 import goalsHook from "../hooks/goals";
@@ -1443,6 +1443,7 @@ for (const reschedule of [false, true]) test("goal page approval works in its ow
   const ctx = { session: { id: "session", turn: { id: "turn" }, auth: { current } }, to };
   const card = approvalCard(goal, { action: "start", title: "Orders", doneWhen: "Count orders", plan: ["Count"], capCredits: 300 }, ctx);
   await card.approve();
+  process.env.WAKA_TURN_MINUTES_LIMIT = reschedule ? "90" : "";
   const before = Date.now();
   const started = await card.execute();
   const after = Date.now();
@@ -1450,15 +1451,21 @@ for (const reschedule of [false, true]) test("goal page approval works in its ow
   const due = Date.parse(String(started.nextRunAt));
   let checks = 0;
   const tick = (at: number) => dispatchDueReminders(async () => { checks++; }, new Date(at), { reminderIds: [id] });
+  await tick(after + (reschedule ? 90 : 25) * 60_000);
+  assert.equal(checks, 0, "the default check must not queue during the approval turn");
+  const page = () => getGoalForMember({ organizationId: orgId, userId, role: "member" }, id);
+  assert.equal((await page())?.nextCheckAt, started.nextRunAt);
   if (reschedule) {
     const tomorrow = new Date(Math.ceil(after / 60_000) * 60_000 + 86_400_000);
     await approvalCard(goal, { action: "check", at: tomorrow.toISOString() }, ctx).unapproved();
+    assert.equal((await page())?.nextCheckAt, tomorrow.toISOString());
     await tick(+tomorrow - 60_000);
     assert.equal(checks, 0);
     await tick(+tomorrow);
   } else {
-    const slot = (ms: number) => Math.ceil((ms + 60_000) / 60_000) * 60_000;
-    assert.ok(due >= slot(before) && due <= slot(after) && due % 60_000 === 0, "default is one minute ahead rounded up");
+    // Simulate an interruption immediately after creation. No settlement hook runs.
+    const slot = (ms: number) => Math.ceil((ms + 3600_000) / 60_000) * 60_000;
+    assert.ok(due >= slot(before) && due <= slot(after) && due % 60_000 === 0, "fallback is one hour ahead rounded up");
     await tick(due - 1);
     assert.equal(checks, 0);
     await tick(due);

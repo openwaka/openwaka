@@ -131,7 +131,7 @@ export function ActivityPage(props: {
   /** The service that a task works in, when the app can tell. */
   function serviceOf(item: WaitingItem): ConnectorService | null {
     const taskId = taskOf(item);
-    const known = props.jobs.all().find((job) => job.task?.id === taskId)?.service;
+    const known = taskId && props.jobs.ofTask(taskId)?.service;
     if (known) return connectors.find(known);
     const update = taskId && updateOf(props.tasks.find(taskId)?.instruction ?? "");
     return update && update.service ? connectors.catalog()?.services.find(({ displayName }) => displayName === update.service) ?? null : null;
@@ -185,7 +185,7 @@ export function ActivityPage(props: {
     const at = item.at ? momentText(item.at, true) : "";
     if (service) return t("activity.expired", { app: service.displayName, when: at });
     const run = item.run;
-    const channel = props.jobs.all().find((job) => job.task?.id === taskOf(item))?.task?.channel ?? props.tasks.find(taskOf(item) ?? "")?.channel ?? "web";
+    const channel = props.jobs.ofTask(taskOf(item) ?? "")?.task?.channel ?? props.tasks.find(taskOf(item) ?? "")?.channel ?? "web";
     const reason = run?.status === "awaiting_continuation" ? t("activity.goes_on")
       : run?.taskOutcome === "partial" || run?.taskOutcome === "blocked" ? t(`activity.${run.taskOutcome}`)
       : run?.status === "unknown" ? t("activity.unknown")

@@ -1,6 +1,6 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Job, JobChange, JobList, JobMatch, JobSearch, MemberContext } from "../../packages/protocol/src/api";
+import type { ChatHistory, Job, JobChange, JobList, JobMatch, JobSearch, MemberContext, ScheduledTask, TaskList } from "../../packages/protocol/src/api";
 
 // Headless only: the platforms' test hosts have no size of their own to change.
 const SERVER = "https://waka.test";
@@ -171,6 +171,100 @@ test("archives a conversation at once with a way back, and keeps the archive at 
   await pick(app, "Weekly plan", "Archive");
   await app.waitFor("role:alert >> text:Couldn't save the change");
   await app.waitFor("id:job-plan");
+});
+
+/** A conversation with a task at work, which the member archived. The server also takes changes to the task, and lists it. */
+function withTask() {
+  const report = talk("report", "Weekly report", { archivedAt: "2026-12-19T08:00:00Z", task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "09:00", weekdays: [1] }, channel: "slack", room: "sales" } });
+  const server = keeper([talk("plan", "Weekly plan"), report]);
+  const asked: unknown[] = [];
+  const now = () => server.jobs.find(({ id }) => id === "report")!;
+  const network = {
+    ...server.network,
+    [`GET ${ORG}/reminders*`]: () => {
+      const { status, visibility, schedule, channel } = now().task!;
+      const item = { id: "task", title: "Weekly report", instruction: "Sum up the week", status, visibility, canManage: true, schedule, channel, timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone, chatId: "C1", chatType: "group", mine: true, createdBy: { id: "ann", name: "Ann Lee", image: null }, nextRunAt: null, runs: [] } satisfies ScheduledTask;
+      return { body: { items: [item], hasMore: false, targets: [{ platform: "web" }] } satisfies TaskList };
+    },
+    [`PATCH ${ORG}/reminders/task`]: ({ body }: Request) => {
+      const change = JSON.parse(body!) as Partial<NonNullable<Job["task"]>>;
+      asked.push(change);
+      if (server.refuses) return { status: 503 };
+      server.jobs = server.jobs.map((job) => job.id !== "report" ? job : { ...job, ...(change.status && { state: change.status === "paused" ? "paused" as const : "idle" as const }), task: { ...job.task!, ...change } });
+      return { body: {} };
+    },
+    // The server knows the task alone under its own ID, without the conversation.
+    [`GET ${ORG}/jobs/task`]: () => ({ body: { ...now(), id: "task", conversation: undefined, archivedAt: null, results: [] } }),
+  } as Network;
+  return Object.assign(server, { asked, network });
+}
+
+test("pauses, resumes and moves the task of an archived conversation, and shows each at once", async () => {
+  const server = withTask();
+  const app = await start(server.network);
+  await app.press("role:button[Archived]");
+  await app.press("id:job-report");
+  await app.waitFor("text:This is report.");
+  await app.waitFor("id:schedule >> text:Every Monday at 9:00 AM, #sales");
+  const choose = async (item: string) => { await app.press("id:bar"); await app.press(`role:menuitem[${item}]`); };
+  await choose("Pause");
+  await app.waitFor("id:schedule >> text:Paused: Every Monday at 9:00 AM, #sales");
+  await app.waitUntil(() => server.asked.length === 1);
+  await choose("Turn on again");
+  await app.waitFor("id:schedule >> text:Every Monday at 9:00 AM, #sales");
+  await app.waitUntil(() => server.asked.length === 2);
+  await choose("When it runs");
+  await app.press("role:dialog >> role:button[Tuesday]");
+  await app.press("role:dialog >> role:button[/^Save/]");
+  await app.waitFor("id:schedule >> text:Every Mon, Tue at 9:00 AM, #sales");
+  expect(server.asked).toEqual([{ status: "paused" }, { status: "active" }, { schedule: { kind: "weekly", time: "09:00", weekdays: [1, 2] } }]);
+
+  // A refusal takes it back.
+  server.refuses = true;
+  await choose("Pause");
+  await app.waitUntil(() => server.asked.length === 4);
+  await app.waitFor("id:schedule >> text:Every Mon, Tue at 9:00 AM, #sales");
+
+  // A change on the page of all tasks is there too.
+  server.refuses = false;
+  await app.press("id:nav-tasks");
+  await app.press("role:button[More Weekly report]");
+  await app.press("role:menuitem[Pause]");
+  await app.waitUntil(() => server.asked.length === 5);
+  await app.press("id:job-report");
+  await app.waitFor("id:schedule >> text:Paused: Every Mon, Tue at 9:00 AM, #sales");
+});
+
+test("opens the archived conversation of a scheduled task, also when the archive could not be read before", async () => {
+  const server = withTask();
+  let down = true;
+  const app = await start({ ...server.network, [`GET ${ORG}/jobs?archived=1`]: () => {
+    server.reads.push("archived");
+    return down ? { status: 503 } : { body: { mine: server.jobs.filter(({ archivedAt }) => archivedAt), team: [] } satisfies JobList };
+  } } as Network);
+  await app.waitUntil(() => server.reads.includes("archived"));
+  expect(app.count("id:archived")).toBe(0);
+  down = false;
+  await app.press("id:nav-tasks");
+  await app.press("id:tasks >> text:Weekly report");
+  await app.waitFor("text:This is report.");
+  expect(app.count("text:This is task.")).toBe(0);
+  // Its channel has its name now.
+  await app.press("id:nav-tasks");
+  await app.waitFor("id:tasks >> text:#sales");
+});
+
+test("reads the archive again with the next list when that failed", async () => {
+  const server = withTask();
+  let down = true;
+  const app = await start({ ...server.network, [`GET ${ORG}/jobs?archived=1`]: () => {
+    server.reads.push("archived");
+    return down ? { status: 503 } : { body: { mine: server.jobs.filter(({ archivedAt }) => archivedAt), team: [] } satisfies JobList };
+  } } as Network, { ...COMPUTER, clock: { time: new Date("2026-12-21T09:00:00Z") } });
+  await app.waitUntil(() => server.reads.includes("archived"));
+  down = false;
+  await app.clock!.runFor(20_000);
+  await app.waitFor("id:archived");
 });
 
 test("offers for each conversation only what can be done with it", async () => {

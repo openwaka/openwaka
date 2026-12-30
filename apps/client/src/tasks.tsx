@@ -35,7 +35,7 @@ const ASK_MAX = 2_000;
 const monday = (at: Date) => dayStart(at, -((at.getDay() + 6) % 7));
 
 /** The scheduled tasks that the member can see. `onChange` follows what the member did to one. */
-export function createTasks(onChange: () => void) {
+export function createTasks(onChange: (taskId?: string) => void) {
   const list = signal<TaskList | null>(null);
   const failed = signal(false);
   /** The task whose change the server did not take, and why. */
@@ -85,7 +85,7 @@ export function createTasks(onChange: () => void) {
     const why = response?.ok ? null : await refusalText(response, body ? undefined : "tasks.delete_failed");
     await load();
     changing.update((ids) => ids.filter((id) => id !== task.id));
-    onChange();
+    onChange(task.id);
     return why;
   }
 
@@ -107,7 +107,7 @@ export function createTasks(onChange: () => void) {
     } else Haptics.notification("success");
     await load();
     starting.update((ids) => ids.filter((id) => id !== task.id));
-    onChange();
+    onChange(task.id);
   }
 
   /** Creates a task. Gives what went wrong, or null. */
@@ -186,7 +186,7 @@ export function TasksPage(props: {
   // Nobody needs the runs of a week that no calendar shows.
   cleanup(() => tasks.week.set(null));
 
-  const room = (task: ScheduledTask) => jobs.all().find((job) => job.task?.id === task.id)?.task?.room ?? null;
+  const room = (task: ScheduledTask) => jobs.ofTask(task.id)?.task?.room ?? null;
   const all = () => tasks.list()?.items ?? [];
   const shown = () => all().filter((task) => show() === "scheduled" ? lives(task) : task.status === "completed");
   /** Nothing is counted before the tasks are here. */

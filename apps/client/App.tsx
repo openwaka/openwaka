@@ -73,7 +73,7 @@ function Shell() {
   const apps = createChatApps();
   const people = createPeople(() => Boolean(apps.slack()?.connected));
   const setup = createSetup(apps, connectors, people);
-  const tasks = createTasks(() => void jobs.load());
+  const tasks = createTasks(jobs.taskChanged);
   const activity = createActivity();
   const goals = createGoals();
   /** How much waits for the member on a page. */
@@ -216,11 +216,11 @@ function Shell() {
 
   /** Opens a scheduled task natively inside the app when listed in jobs, falling back to its web console page. */
   async function openTask(taskId: string) {
-    const match = () => jobs.all().find((job) => job.id === taskId || job.task?.id === taskId) ?? null;
-    let found = match();
+    let found = jobs.ofTask(taskId);
     if (!found) {
-      await jobs.load();
-      found = match() ?? await jobs.read(taskId);
+      await Promise.all([jobs.load(), jobs.loadArchived()]);
+      // Only a task that nobody has talked about yet opens by itself. Otherwise the member would write past their conversation.
+      found = jobs.ofTask(taskId) ?? await jobs.read(taskId);
     }
     if (found) return open({ name: "job", job: found });
     openLink(webPage(`/reminders/${taskId}`));

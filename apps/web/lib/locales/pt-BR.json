@@ -1865,7 +1865,7 @@
   "asaasErrorUnavailable": "O Asaas não respondeu e a chave não foi salva. Tente de novo em alguns minutos.",
   "apiInvalid": "Confira o endereço HTTPS público e a autenticação.",
   "apiExpired": "Este link expirou ou já foi usado.",
-  "apiForbidden": "Só quem criou a API ou um administrador da equipe pode usar este link.",
+  "apiForbidden": "Só quem criou a API pode usar este link. Para uma API da equipe, um administrador da equipe também pode.",
   "apiExpiry": "Expira em {date}",
   "apiConnected": "Conectada. Credenciais salvas para {name}",
   "apiSecret": "Chave de assinatura",

@@ -1865,7 +1865,7 @@
   "asaasErrorUnavailable": "Asaas hat nicht geantwortet. Der Schlüssel wurde nicht gespeichert. Versuchen Sie es in ein paar Minuten erneut.",
   "apiInvalid": "Prüfe die öffentliche HTTPS-Adresse und die Authentifizierung.",
   "apiExpired": "Dieser Link ist abgelaufen oder wurde bereits verwendet.",
-  "apiForbidden": "Nur der Ersteller oder ein Teamadmin kann diesen Link verwenden.",
+  "apiForbidden": "Nur der Ersteller kann diesen Link verwenden. Bei einer Team-API gilt das auch für Teamadmins.",
   "apiExpiry": "Gültig bis {date}",
   "apiConnected": "Verbunden. Zugangsdaten für {name} gespeichert",
   "apiSecret": "Signaturschlüssel",

@@ -4,6 +4,7 @@ import { isSkillName, readSkillReads, recordSkillRead } from "@waka/db";
 import { MemoryBlobStore } from "@waka/db/testing";
 
 import { changePlugin, packageKey } from "../../lib/api/plugin-store";
+import { pluginAssets } from "./plugin-skills";
 import { installSample } from "./plugin-skills-fixture";
 import { applySkillCommand, availableSkillNames, slackSkillNames } from "./skill-command";
 import { teamSkillPackages } from "./team-skills";
@@ -27,6 +28,10 @@ test("enabled plugin skills use the same team boundary and commands, with distin
   assert.deepEqual(skills.map(s => s.name).sort(), ["count", action, "shop_co--ship", "store--count", "store--ship"]);
   const chosen = skills.find(s => s.name === action)!;
   assert.match(chosen.content, /shop.co uses common\/references\/items.md/);
+  const ship = skills.find(s => s.name === "shop_co--ship")!;
+  assert.equal(ship.content, "Check the address in [items](common/references/items.md) or common/references/items.md, not ../common/references/missing.md.");
+  assert.deepEqual(Object.keys(ship.files), ["common/references/items.md"]);
+  assert.equal(new TextDecoder().decode(ship.files["common/references/items.md"]), "units");
   assert.match(chosen.content, /This skill requires: list_orders/);
   assert.deepEqual(Object.keys(chosen.files).sort(), ["assets/detail.txt", "common/references/items.md"]);
   assert.equal(new TextDecoder().decode(chosen.files["common/references/items.md"]), "units");
@@ -76,4 +81,12 @@ test("plugin skill guidance follows the account scope and a lost archive leaves 
   assert.match(external.content, /needs gmail.*not enabled for external Slack channels/);
   await objects.delete(packageKey("org", pack));
   assert.deepEqual((await read(false)).map(s => s.name), ["shipping--count", "shipping--ship"]);
+});
+
+test("only mounted sibling references are rebased in the skill instructions", () => {
+  const path = "shared/references/guide.md";
+  const entries = new Map([["skills/" + path, new Uint8Array()]]);
+  const other = ["../../" + path, "../" + path + ".bak", "https://example.test/../" + path].join(" ");
+  const result = pluginAssets(entries, "skills/orders/SKILL.md", other + " See ../" + path + ".");
+  assert.equal(result.body, other + " See " + path + ".");
 });

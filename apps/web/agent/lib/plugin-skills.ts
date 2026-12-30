@@ -56,5 +56,15 @@ export function pluginAssets(files: Map<string, Uint8Array>, manifest: string, b
       }
     }
   }
-  return Array.from(paths, ([path, entry]) => ({ path, entry }));
+  // A sibling's references are mounted inside this skill. Point at their mounted names
+  // without rewriting links to missing files, more distant relatives or unrelated URLs.
+  for (const [path, entry] of paths) {
+    if (entry !== "skills/" + path) continue;
+    body = body.replaceAll("../" + path, (match, offset: number) => {
+      const before = body[offset - 1] ?? "", after = body[offset + match.length] ?? "";
+      return /[\w./-]/.test(before) || /[\w/-]/.test(after) ||
+        (after === "." && /\w/.test(body[offset + match.length + 1] ?? "")) ? match : path;
+    });
+  }
+  return { body, files: Array.from(paths, ([path, entry]) => ({ path, entry })) };
 }

@@ -14,7 +14,7 @@ export async function installSample(objects: ObjectStore, orgId: string, name: s
     { path: "skills/stats/.hidden", data: "ignored" },
     { path: "skills/common/references/items.md", data: "units" },
     { path: "skills/common/references/other.md", data: "unreferenced" },
-    { path: "skills/ship/SKILL.md", data: "---\nname: ship\ndescription: Ship orders.\n---\nCheck the address." },
+    { path: "skills/ship/SKILL.md", data: "---\nname: ship\ndescription: Ship orders.\n---\nCheck the address in [items](../common/references/items.md) or ../common/references/items.md, not ../common/references/missing.md." },
     { path: "skills/broken/SKILL.md", data: "no frontmatter" },
   ])), "");
   assert.ok(selected);

@@ -94,7 +94,9 @@ async function readSkillIndex(
     const bytes = entries.get(path);
     if (!bytes) continue;
     const skill = validateSkillFile(Buffer.from(bytes).toString("utf8"), name);
-    if (skill.ok) await add(skill, command, pluginAssets(entries, path, skill.body), key);
+    if (!skill.ok) continue;
+    const { body, files } = pluginAssets(entries, path, skill.body);
+    await add({ ...skill, body }, command, files, key);
   }
   return skills;
 }

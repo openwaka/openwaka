@@ -17,7 +17,7 @@ import {
 } from "@waka/connector-client";
 import {
   ACCOUNT_LABEL_MAX, CONNECTION_SHARE_LIMIT, GOOGLE_COMMENTS_SERVICE, googleCommentAccounts, managedConnectionWhere, normalizeAccountLabel, type Database,
-  db, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
+  db, incomingGmailId, recordGoalReplyReads, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
 import { defineState } from "eve/context";
@@ -1412,7 +1412,19 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           return { ok: false, service: provider, status: "action_failed", ...(!currentConsent && { account: account.label }),
             error: "Sign-in completed. The connector action requires approval for the newly connected account.", ...note };
         }
-        return { ...await dispatchAction(input, ctx, account, action, signedIn, currentConsent, approvedByTask, initial === "approved" || afterSignIn === "approved"), ...note };
+        const result = await dispatchAction(input, ctx, account, action, signedIn, currentConsent, approvedByTask, initial === "approved" || afterSignIn === "approved");
+        // Only reads returned to the agent count. The watch tool handles its own initial scan separately.
+        const reader = ctx.session.auth.current;
+        if (result.ok && account.provider === "gmail" && reader?.attributes.gmailDeadline && isGoalWake(reader)) {
+          const output = result.result.output;
+          const messages = input.actionId === "gmail.fetch_message_by_thread_id" ? record(output)?.messages
+            : input.actionId === "gmail.get_message" ? [{ id: input.input?.messageId ?? input.input?.id, ...record(output) }] : [];
+          if (Array.isArray(messages)) {
+            const ids = messages.flatMap(message => incomingGmailId(message, account.label) ?? []);
+            await recordGoalReplyReads(String(reader.attributes.goalId), account.id, ids);
+          }
+        }
+        return { ...result, ...note };
       },
     }),
     connector_execute_batch: defineTool({

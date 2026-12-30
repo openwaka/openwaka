@@ -606,19 +606,18 @@ export async function goalFailures(id: string, segmentId: string) {
   return (end < 0 ? runs : runs.slice(0, end)).map(run => run.error);
 }
 
-/** The poll clears nextRunAt when it queues a check, before that check is claimed. Moving localStart then would drop it. */
+/** The poll clears nextRunAt when it queues a check, before that check is claimed. A Gmail deadline also owns its slot until settlement. */
 const checkQueued = sql`(${reminder.nextRunAt} IS NULL AND EXISTS (SELECT 1 FROM ${reminderOccurrence}
-  WHERE ${reminderOccurrence.reminderId} = ${reminder.id} AND ${reminderOccurrence.status} = 'pending' AND ${reminderOccurrence.scheduledAt} = ${reminder.localStart}))`;
+  WHERE ${reminderOccurrence.reminderId} = ${reminder.id} AND ${reminderOccurrence.scheduledAt} = ${reminder.localStart}
+  AND (${reminderOccurrence.status} = 'pending' OR (${reminderOccurrence.status} = 'executed' AND ${reminder.board} ? 'gmailCheck'))))`;
 
 /** Give an active goal without a next check one. `sooner` also brings a later check forward. No check moves back. */
 export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true, fallback = false) {
   const next = slot(at);
-  const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
+  const [changed] = await db.update(reminder).set({ ...next, board: sql`${reminder.board} - 'gmailCheck'`, scheduleVersion: version })
     .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
       eq(reminder.status, "active"), sooner ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt),
-      fallback ? not(checkQueued) : undefined,
-      // An explicit Gmail follow-up is one-shot. An ordinary settlement must not add an hourly poll.
-      fallback && !sooner ? sql`NOT (${reminder.board} ? 'gmailCheck')` : undefined))
+      fallback ? not(checkQueued) : undefined))
     .returning({ id: reminder.id });
   return !!changed;
 }

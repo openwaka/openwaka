@@ -252,7 +252,7 @@ export const goal = defineTool({
         }
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
         const view = await goalView(row);
-        return actor.app === "web" ? { ...view, nextStep: "Do the first step now in this turn. For Gmail replies watch all pending threads with at for one follow-up. Otherwise set the next check for when you need it." } : view;
+        return actor.app === "web" ? { ...view, nextStep: "Do the first step now in this turn. Set the next check for when you need it." } : view;
       }
       return goalView(await changeGoal(actor, current!.id, { action: "cap", capMicros }));
     }

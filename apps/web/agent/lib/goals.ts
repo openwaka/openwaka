@@ -1,4 +1,4 @@
-import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, goalStartedBy, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
+import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, settleGmailDeadline, goalFailures, goalSpend, goalStartedBy, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
 import { interaction, openInteractions, type InteractionRequest, type SessionView } from "eve/events";
@@ -308,7 +308,10 @@ export async function pauseGoalWithNotice(organizationId: string, id: string, re
 }
 
 /** Schedule the next check after a wake that chose none, later after each failure in a row. */
-export async function retryGoal(organizationId: string, id: string, segmentId: string, { failed = true, missed = false } = {}) {
+export async function retryGoal(organizationId: string, id: string, segmentId: string, { failed = true, missed = false, gmailDeadline }: {
+  failed?: boolean; missed?: boolean; gmailDeadline?: string;
+} = {}) {
+  if (gmailDeadline) await settleGmailDeadline(organizationId, id, gmailDeadline);
   await ensureGoalCheck(organizationId, id, failed ? (await goalFailures(id, segmentId)).length : 0, missed);
 }
 
@@ -316,12 +319,12 @@ export async function retryGoal(organizationId: string, id: string, segmentId: s
 export async function goalMayRun(auth: MemberAuth) {
   const current = auth.current;
   if (!current || !isGoalWake(current)) return true;
-  const { orgId, goalId, scheduledChatId, scheduledSegmentId } = current.attributes as Record<string, string>;
+  const { orgId, goalId, scheduledChatId, scheduledSegmentId, gmailDeadline } = current.attributes as Record<string, string>;
   const room = current.authenticator === "waka-slack" ? await chatAudience(auth) : undefined;
   const actor = await goalActor(auth, room).catch(() => null);
   if (!actor && room?.unanswered) {
     // Access may be fine. Skip this wake and look again later.
-    await retryGoal(orgId, goalId, scheduledSegmentId, { missed: true });
+    await retryGoal(orgId, goalId, scheduledSegmentId, { missed: true, gmailDeadline });
     await finishScheduledRun(scheduledSegmentId, "slack_unavailable");
     return false;
   }
@@ -352,6 +355,6 @@ export async function settleGoalStart(auth: MemberAuth, turn: string) {
 
 export async function settleGoal(auth: MemberAuth, failed = false) {
   if (!isGoalWake(auth.current) || !await goalMayRun(auth)) return;
-  const { orgId, goalId, scheduledSegmentId } = auth.current!.attributes as Record<string, string>;
-  await retryGoal(orgId, goalId, scheduledSegmentId, { failed });
+  const { orgId, goalId, scheduledSegmentId, gmailDeadline } = auth.current!.attributes as Record<string, string>;
+  await retryGoal(orgId, goalId, scheduledSegmentId, { failed, gmailDeadline });
 }

@@ -12,7 +12,7 @@ import {
   type RecentRunOutcome,
   type ScheduledRunJob,
 } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { parseModelCommand } from "../../lib/model-command";
 import { pushFailure } from "../../lib/push";
 import { formatAisaUsd } from "../tools/aisa";
@@ -251,6 +251,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
 export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob,
   turn: { turnId: string; segmentId: string }, event?: Record<string, unknown>) {
   const { occurrenceId, target } = job;
+  const gmailDeadline = job.trigger === "schedule" && (job.goal?.board as GoalRow["board"])?.gmailCheck ? job.scheduledAt.toISOString() : undefined;
   try {
     // Outside participants' tasks have no member and keep the usual model.
     const modelCommand = !job.goal && target.memberId ? parseModelCommand(job.instruction) : null;
@@ -258,6 +259,7 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       // Never queue a new occurrence behind a conversation waiting for its creator.
       ...(!job.goal && job.contextMode === "conversation" && await waitingInChat(target.chatRowId) && { scheduledOverlap: "true" }),
       ...(job.goal && { goalId: job.reminderId }),
+      ...(gmailDeadline && { gmailDeadline }),
       // With webAudience this decides which accounts the check may use. One without it, such as from before an upgrade, counts as read by others.
       ...(job.goal && target.platform === "web" && reportsPrivately(job.goal.board) && { goalReportsPrivately: "true" }),
       ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),
@@ -277,6 +279,10 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
     const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. ${whoReads(webAudience === TEAM_AUDIENCE)} Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
     // Without this note the run still works, and its covered calls are still accepted.
     const approvedActions = job.goal || event ? "" : await approvedActionsNote(job.reminderId).catch(() => "");
+    if (job.goal && !event && job.trigger === "manual") {
+      const [batch] = await db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, "goal-catchup"), eq(tables.chatStateCache.cacheKey, occurrenceId))).returning();
+      if (batch) event = { trigger: "gmail.on_message_received", replies: JSON.parse(batch.value) };
+    }
     const mail = !event && (job.goal?.board as GoalRow["board"])?.gmailCheck
       ? job.trigger === "manual" ? "\nThis goal resumed. Check once for missed Gmail replies. Keep the existing deadline."
         : "\nThe Gmail follow-up is due. Check once, then remove expired watches. Silence is not a refusal. Only send approved follow-ups or ask the owner."
@@ -289,7 +295,7 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
     const reason = error instanceof Error && /^(whatsapp|telegram|slack|imessage|teams|web)_[a-z_]+$/.test(error.message) ? error.message : null;
     if (job.goal) {
       if (reason && reason !== "slack_unavailable") await pauseGoalWithNotice(target.organizationId, job.reminderId, "access");
-      else await retryGoal(target.organizationId, job.reminderId, turn.segmentId, { missed: !!reason });
+      else await retryGoal(target.organizationId, job.reminderId, turn.segmentId, { missed: !!reason, gmailDeadline });
     }
     // An admission without a receipt is ambiguous. Keep the existing unknown outcome and never dispatch it again.
     if (reason) {

@@ -144,6 +144,8 @@ One row per key prefix, in alphabetical order, so that branches adding entries r
 | `browser-live` | Running [cloud browsers](agent.md#live-view-and-take-over) (encrypted). |
 | `connect-origin` | The chat behind each open [connect link](integrations.md#connecting-an-account). |
 | `connector-room-sign-in` | The Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days). |
+| `goal-catchup` | Untrusted Gmail identifiers for a [goal check](scheduled-tasks.md#goals), removed at dispatch or after 24 hours. |
+| `goal-reply:{goalId}` | Hashed account and message receipts for 24 hours. While a deadline check owns a notification, the receipt holds the deadline and untrusted identifiers until read or queued for catch-up. |
 | `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
 | `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
 | `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |

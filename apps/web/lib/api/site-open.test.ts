@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { db, siteDatabase, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, TestClient } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
-import { allowedMember, sitePath, siteSso } from "../../../../site-starter/lib/site-sso";
+import { allowedMember, browserHash, challengeCookie, sitePath, siteSso } from "../../../../site-starter/lib/site-sso";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { siteLink } from "../site-link";
@@ -19,6 +19,8 @@ const origin = `https://waka-site-${id}.vercel.app`;
 const domain = "sites.example.org";
 const alias = "https://axwxfhqytesatr8ol74xdfd9x." + domain;
 const to = "/orders?filter=open#today";
+const jar = (...nonces: string[]) => (name: string) => nonces.find(nonce => challengeCookie(browserHash(nonce)) === name);
+const browser = jar("browser");
 
 test("chat and issuer agree on the entire HTTPS hostname and exact Site id", () => {
   assert.equal(siteLink(origin + to)?.docId, id);
@@ -42,22 +44,32 @@ test("tickets and sessions are purpose, browser, origin, Site and time bound", a
   const sso = siteSso("a", id, origin);
   const ticket = sso.issue(sso.proof("browser"), "user@example.org", to)!;
   const never = async () => assert.fail("invalid ticket reached storage");
-  assert.equal(await sso.redeem(ticket, "other", never), null);
-  assert.equal(await sso.redeem(ticket + "a", "browser", never), null);
-  assert.equal(await sso.redeem((ticket[0] === "a" ? "b" : "a") + ticket.slice(1), "browser", never), null);
+  assert.equal(await sso.redeem(ticket, jar("other"), never), null);
+  assert.equal(await sso.redeem(ticket, () => "other", never), null);
+  assert.equal(await sso.redeem(ticket + "a", browser, never), null);
+  assert.equal(await sso.redeem((ticket[0] === "a" ? "b" : "a") + ticket.slice(1), browser, never), null);
   assert.equal(sso.email(ticket), undefined);
-  const result = await sso.redeem(ticket, "browser", async () => true);
+  const result = await sso.redeem(ticket, browser, async () => true);
   assert.equal(result?.to, to);
   assert.equal(sso.email(result?.session), "user@example.org");
   for (const other of [siteSso("a", id, alias), siteSso("a", randomUUID(), origin), siteSso("b", id, origin)]) {
-    assert.equal(await other.redeem(ticket, "browser", never), null);
+    assert.equal(await other.redeem(ticket, browser, never), null);
     assert.equal(other.email(result?.session), undefined);
   }
   const now = Date.now();
   t.mock.method(Date, "now", () => now + 60_001);
-  assert.equal(await sso.redeem(ticket, "browser", never), null);
+  assert.equal(await sso.redeem(ticket, browser, never), null);
   t.mock.method(Date, "now", () => now + 8 * 3600_000 + 1);
   assert.equal(sso.email(result?.session), undefined);
+});
+
+test("two tabs opening the same Site each keep their own browser cookie", async () => {
+  const sso = siteSso("a", id, origin);
+  const first = sso.issue(sso.proof("first"), "user@example.org", "/first")!;
+  const second = sso.issue(sso.proof("second"), "user@example.org", "/second")!;
+  const both = jar("first", "second");
+  assert.equal((await sso.redeem(first, both, async () => true))?.to, "/first");
+  assert.equal((await sso.redeem(second, both, async () => true))?.to, "/second");
 });
 
 test("concurrent redemptions race on Postgres and every later request still needs a team grant", async t => {
@@ -66,7 +78,7 @@ test("concurrent redemptions race on Postgres and every later request still need
   const email = "reader@example.org";
   await site.sync([{ email }], [{ email: "client@example.org", account: "studio" }]);
   const sso = siteSso("a", id, origin);
-  const redeem = (ticket: string) => sso.redeem(ticket, "browser", async ({ id, expires, email }) => {
+  const redeem = (ticket: string) => sso.redeem(ticket, browser, async ({ id, expires, email }) => {
     const client = new TestClient({ connectionString: site.connection });
     await client.connect();
     try {
@@ -143,7 +155,7 @@ test("open checks Doc access and verified identity before handing off, and prese
     assert.equal(response.headers.get("cache-control"), "no-store");
     const ticket = /name="ticket" value="([^"]+)"/.exec(await response.text())?.[1];
     assert.ok(ticket);
-    assert.equal((await sso.redeem(ticket, "browser", async claim => claim.email === "member@example.org"))?.to, to);
+    assert.equal((await sso.redeem(ticket, browser, async claim => claim.email === "member@example.org"))?.to, to);
     const sent = await events.next();
     assert.equal(sent.event, "waka_site_handoff");
     assert.deepEqual(ownProperties(sent), { org_id: org, source: "web", product: "waka", outcome: "issued" });

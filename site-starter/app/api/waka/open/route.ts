@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { type NextRequest, NextResponse } from "next/server";
-import { challengeCookie, deployedSso, privateHeaders, sessionCookie, sessionSeconds, sitePath } from "@/lib/site-sso";
+import { browserHash, challengeCookie, deployedSso, privateHeaders, sessionCookie, sessionSeconds, sitePath } from "@/lib/site-sso";
 
 const cookie = { httpOnly: true, secure: true, path: "/" };
 const fallback = () => new NextResponse(null, { status: 303, headers: { ...privateHeaders, Location: "/sign-in" } });
@@ -22,7 +22,7 @@ export function GET(request: NextRequest) {
   url.searchParams.set("to", sitePath(request.nextUrl.searchParams.get("to")));
   url.searchParams.set("proof", sso.proof(nonce));
   const response = NextResponse.redirect(url, { status: 303, headers: privateHeaders });
-  response.cookies.set(challengeCookie, nonce, { ...cookie, sameSite: "none", maxAge: 60 });
+  response.cookies.set(challengeCookie(browserHash(nonce)), nonce, { ...cookie, sameSite: "none", maxAge: 60 });
   return response;
 }
 
@@ -32,14 +32,14 @@ export async function POST(request: NextRequest) {
     if (!sso) return fallback();
     const value = (await request.formData()).get("ticket");
     if (typeof value !== "string") return fallback();
-    const result = await sso.redeem(value, request.cookies.get(challengeCookie)?.value, async ({ id, expires, email }) => {
+    const result = await sso.redeem(value, name => request.cookies.get(name)?.value, async ({ id, expires, email }) => {
       const sql = neon(process.env.DATABASE_URL!);
       const [row] = await sql`SELECT waka_private.consume_ticket(${id}, ${expires}, ${email}) AS accepted`;
       return row?.accepted === true;
     });
     if (!result) return fallback();
     const response = new NextResponse(null, { status: 303, headers: { ...privateHeaders, Location: result.to } });
-    response.cookies.delete({ name: challengeCookie, ...cookie, sameSite: "none" });
+    response.cookies.delete({ name: challengeCookie(result.challenge), ...cookie, sameSite: "none" });
     response.cookies.set(sessionCookie, result.session, { ...cookie, sameSite: "lax", maxAge: sessionSeconds });
     return response;
   } catch {

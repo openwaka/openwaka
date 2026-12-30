@@ -1,7 +1,8 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 export const sessionCookie = "__Host-waka-site";
-export const challengeCookie = "__Host-waka-challenge";
+/** One cookie per attempt, so two tabs opening the same Site cannot replace each other's. */
+export const challengeCookie = (challenge: string) => "__Host-waka-challenge-" + challenge;
 export const sessionSeconds = 8 * 60 * 60;
 export const privateHeaders = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
 export const receiver = "/api/waka/open";
@@ -21,7 +22,7 @@ export function sitePath(value: string | null) {
   return "/";
 }
 
-const browserHash = (nonce: string) => createHash("sha256").update(nonce).digest("base64url");
+export const browserHash = (nonce: string) => createHash("sha256").update(nonce).digest("base64url");
 
 type Proof = { challenge: string };
 type Ticket = Proof & { email: string; id: string; to: string };
@@ -50,10 +51,11 @@ export function siteSso(secret: string, docId: string, origin: string) {
       const verified = read("proof", proof);
       return verified && sign("ticket", { challenge: verified.challenge, email, id: randomUUID(), to: sitePath(to) });
     },
-    async redeem(value: string, nonce: string | undefined, consume: (ticket: Ticket & { expires: number }) => Promise<boolean>) {
+    async redeem(value: string, cookie: (name: string) => string | undefined, consume: (ticket: Ticket & { expires: number }) => Promise<boolean>) {
       const ticket = read("ticket", value);
-      if (!ticket || !nonce || browserHash(nonce) !== ticket.challenge || !await consume(ticket)) return null;
-      return { to: sitePath(ticket.to), session: sign("session", { email: ticket.email }) };
+      const nonce = ticket && cookie(challengeCookie(ticket.challenge));
+      if (!nonce || browserHash(nonce) !== ticket.challenge || !await consume(ticket)) return null;
+      return { challenge: ticket.challenge, to: sitePath(ticket.to), session: sign("session", { email: ticket.email }) };
     },
     email: (cookie?: string) => read("session", cookie)?.email,
   };

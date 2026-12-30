@@ -51,7 +51,7 @@ Account switches or reconnections void approvals.
 
 ## Availability and prerequisites
 
-Only you decide. Any admin can review submitted skills. Click or type a label or number.
+Only you decide. Any admin can review submitted skills. Click or type a label or number. When you reply with a number, type just the digits, for example `1` without a period.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
 - WhatsApp: buttons or numbers. iMessage: numbers. [Email](channel-email.md): numbers or link.

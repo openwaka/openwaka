@@ -42,7 +42,7 @@ Só quem criou a automação pode escolher **Continuar** por mais um período co
 
 ## Disponibilidade e pré-requisitos
 
-Só quem pediu decide. Qualquer admin pode decidir sobre uma [habilidade enviada](skill-submissions.md). Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo.
+Só quem pediu decide. Qualquer admin pode decidir sobre uma [habilidade enviada](skill-submissions.md). Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo. Ao responder com um número, digite apenas os algarismos, por exemplo `1` sem ponto final.
 
 - Na web, os botões sob a resposta travam após a escolha ou nova mensagem e voltam ao reconectar se pendentes. Cartões de [comentários do Google](google-comments.md) continuam abertos e só aceitam clique.
 - O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista. No [e-mail](channel-email.md), responda com números ou abra o link.

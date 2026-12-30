@@ -220,6 +220,9 @@ function Group({ name, note = false, children }: { name: string; note?: boolean;
   );
 }
 
+/** Whether the mouse made this click, not a key. Firefox counts Enter on a link as one click in `detail`, which only a browser without `pointerType` needs. */
+const byMouse = (event: MouseEvent) => "pointerType" in event ? event.pointerType === "mouse" : event.detail > 0;
+
 function Row({ row, current, stop, onFocus, onOpen, menu }: {
   row: ChatRow; current: boolean; stop: boolean; onFocus: () => void; onOpen: (event: { preventDefault(): void }, write: boolean) => void; menu: ReturnType<typeof useChatActions>["menu"];
 }) {
@@ -241,7 +244,7 @@ function Row({ row, current, stop, onFocus, onOpen, menu }: {
     <li className="group/chat relative" onFocus={onFocus}>
       <Link ref={link} data-chat={row.id} href={chatHref({ id: row.id, fresh: false })} prefetch={false} title={row.title}
         aria-current={current ? "page" : undefined} tabIndex={stop ? 0 : -1}
-        onClick={(event) => { clicked.current = event.detail > 0 && window.matchMedia("(pointer: fine)").matches; }}
+        onClick={(event) => { clicked.current = byMouse(event.nativeEvent) && window.matchMedia("(pointer: fine)").matches; }}
         onNavigate={(event) => onOpen(event, clicked.current)}
         className={cn(
           "flex min-h-9 scroll-mt-8 scroll-mb-5 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-has-data-popup-open/chat:bg-accent max-md:min-h-11",

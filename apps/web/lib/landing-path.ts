@@ -1,7 +1,7 @@
 import { localePrefix } from "@/i18n/routing";
 import { isLocale, LOCALES, type Locale } from "@/lib/locale";
 
-export const OPENWAKA_REPOSITORY_URL = "https://github.com/openwaka/openwaka";
+export const OPENWAKA_REPOSITORY_URL = "https://github.com/setall-ai/openwaka";
 
 export const AISA_URL = "https://aisa.one";
 

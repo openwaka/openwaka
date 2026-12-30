@@ -167,7 +167,7 @@ describe("skills api", () => {
     asUser(alice);
     assert.equal((await read(otherOrgId)).status, 404);
     const slot = "personal";
-    const namespace = conversationNamespace({ appRoot: "/snapshot", node: "__root__", slot });
+    const namespace = conversationNamespace({ appRoot: "/snapshot", node: "inline:web", slot });
     // Test oracle only: let Eve compute the key independently of the web reader.
     const eve = createRequire(createRequire(resolve("package.json")).resolve("eve/evals"));
     const scope = eve("#memory/state.js").createMemoryScope({ slot, namespace, scope: [orgId, member.id] });

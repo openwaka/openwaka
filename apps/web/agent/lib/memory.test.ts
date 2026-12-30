@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { db, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
@@ -18,11 +19,29 @@ import { memoryBackend } from "./memory-store";
 import { slackAudience } from "./slack-channel-meta";
 import { memberAuth } from "./whatsapp-auth";
 
-test("a rebuild or replica retains the same memory namespace without combining slots", () => {
-  const context = { appRoot: "/snapshot/build-A", node: "waka", slot: "personal" };
+test("a rebuild, replica or Eve upgrade retains the same memory namespace without combining slots", () => {
+  const context = { appRoot: "/snapshot/build-A", node: "__root__", slot: "personal" };
   const key = conversationNamespace(context);
+  assert.equal(conversationNamespace({ ...context, node: "inline:web" }), key);
   assert.equal(conversationNamespace({ ...context, appRoot: "/snapshot/build-B" }), key);
   assert.notEqual(conversationNamespace({ ...context, slot: "organization" }), key);
+});
+
+test("memories stored before an Eve upgrade are still found after it", async t => {
+  // Addresses Waka used in production with Eve 1.24. Never update them to match new code: stored memories do not move.
+  const stored = {
+    personal: { scope: ["org_1", "m_1"], file: "bWVtc2NvcGUxX3N6SlFsanJHbkRTZVpRRUlhSzhlMzZFTXYwdjFydk1mR3lmZWlPbzdCR0E" },
+    task: { scope: ["org_1", "r_1", "org", "slack", "direct", "c_1"], file: "bWVtc2NvcGUxX05VWjhXd0Z2YmdTSVFmOGNtT1hEOGwtSGgzZG92T1djdlJ6dTFQeF93bXM" },
+  };
+  t.mock.property(process, "env", { ...process.env, VERCEL_PROJECT_ID: "prj_test", VERCEL_ENV: "production", VERCEL_TARGET_ENV: "", VERCEL_OIDC_TOKEN: "" });
+  const objects = new MemoryBlobStore().objects();
+  const { createMemoryScope } = createRequire(createRequire(resolve("package.json")).resolve("eve/evals"))("#memory/state.js");
+  for (const [slot, { scope, file }] of Object.entries(stored)) {
+    await objects.put(`_eve-memory/v1/WyJwcm9kdWN0aW9uIl0/${file}.md`, Buffer.from(`<!-- eve-memory-file-v1 lastAllocatedIndex=0 -->\n0: ${slot} fact\n`));
+    const { key } = createMemoryScope({ slot, scope, namespace: conversationNamespace({ appRoot: "/snapshot", node: "inline:web", slot }) });
+    const found = await memoryBackend(() => objects).read({ key, signal: new AbortController().signal });
+    assert.match(found?.content ?? "", new RegExp(`${slot} fact`));
+  }
 });
 
 test("memory access follows the audience, including read-only and unattended turns", () => {

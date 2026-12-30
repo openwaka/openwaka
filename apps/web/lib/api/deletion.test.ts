@@ -146,7 +146,7 @@ describe("self-service account and team deletion", () => {
     });
     void createMemoryScope;
     for (const slot of ["organization", "personal", "channel", "task"] as const) {
-      const eveNs = conversationNamespace({ appRoot: "/any/build/path", node: "__root__", slot });
+      const eveNs = conversationNamespace({ appRoot: "/any/build/path", node: "inline:web", slot });
       const fromDb = eveMemoryObjectKey(slot, ["org_1", "m_1"], process.env);
       const fromExplicitNs = eveMemoryObjectKey(slot, ["org_1", "m_1"], process.env, eveNs);
       assert.equal(fromDb, fromExplicitNs, `Namespace mismatch for slot ${slot}`);

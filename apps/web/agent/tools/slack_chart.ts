@@ -28,7 +28,7 @@ const tooMany = "Slack supports up to 20 points per series. Aggregate the data o
 const inputSchema = z.object({
   title: heading,
   type: z.enum(["bar", "line", "area", "pie"]),
-  takeaway: z.string().trim().min(1).max(3000).optional().describe("Markdown answer above the chart. Include it when this completes the request."),
+  takeaway: z.string().trim().min(1).max(3000).optional().describe("Final Markdown answer above the chart. Omit when a Slack mention is needed."),
   categories: z.array(singleLine.max(100)).min(1).max(20, tooMany)
     .refine(items => new Set(items).size === items.length, "Use unique category labels.").optional(),
   series: z.array(z.object({
@@ -91,7 +91,9 @@ export default defineDynamic(async ctx => {
       description: "Post one chart in this Slack conversation when a few numbers are clearer as a picture. " +
         "Use segments for pie, categories and series for bar, line or area. Use a Doc for larger or interactive charts. " +
         "Use short, distinct categories for narrow threads (up to 10 characters or 5 CJK characters). Avoid repeating a series name as an axis title. " +
-        "Finish other work first, then include the answer in takeaway. A successful post with takeaway ends the turn. Omit it only for an intermediate chart.",
+        "Include the final answer in takeaway unless it needs an @mention. A successful post with takeaway ends the turn and treats mentions as plain text. " +
+        "For an @mention, including in scheduled reports, omit takeaway, post the chart first, then mention the person in a normal text reply. " +
+        "Omit takeaway for intermediate charts too.",
       inputSchema,
       outputSchema: z.object({ sent: z.boolean(), receipt: z.string(), final: z.boolean() }),
       endsTurn: output => output.final,

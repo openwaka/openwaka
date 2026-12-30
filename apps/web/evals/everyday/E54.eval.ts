@@ -29,7 +29,6 @@ export default defineEval<typeof config>({
           await shown(request.interactionId);
           f.check((await web.send("Approve", { answer: { interactionId: request.interactionId, optionId: "approve" } })).status, title + " approved", 200);
           await bounded(session.nextTurn(), title + " started", f.signal);
-          await bounded(session.nextTurn(), title + " initial check", f.signal);
           const goalId = (await web.history()).goalId;
           if (!goalId) throw new Error("Missing goal " + title);
           const status = (value: string) => f.sql("UPDATE reminder SET status=$1 WHERE id=$2", value, goalId);

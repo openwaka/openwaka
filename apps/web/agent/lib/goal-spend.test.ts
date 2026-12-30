@@ -156,16 +156,16 @@ for (const end of ["cap", "finish", "stop"] as const) test("the work that begins
   assert.equal(await goalTalkSpend(orgId, row.id), null);
 });
 
-for (const state of ["active", "pause", "stop", "cap"] as const) test("immediate web check races the tick once: " + state, async t => {
+for (const state of ["active", "pause", "stop", "cap"] as const) test("concurrent dispatchers claim a due web check once: " + state, async t => {
   const { actor, owner, spent, read } = await fixture(t);
   const auth = { current: owner };
   const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"],
-    capMicros: BigInt(5_000), turn: chargeAnchorId(auth, "session", "start")! });
+    capMicros: BigInt(5_000), turn: state === "active" ? undefined : chargeAnchorId(auth, "session", "start")! });
   if (state === "pause" || state === "stop") await changeVisibleGoal(actor, row.id, { action: state });
   const initial = state === "cap" ? 5_000 : 500;
   await recordTurnCharge({ auth, sessionId: "session", turnId: "start", chargeId: "model:start", costMicrosUsd: initial });
   const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
-  const dispatch = () => dispatchDueReminders(async job => { jobs.push(job); }, new Date(), { reminderIds: [row.id] });
+  const dispatch = () => dispatchDueReminders(async job => { jobs.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
   await Promise.all([dispatch(), dispatch()]);
   assert.equal(jobs.length, state === "active" ? 1 : 0);
   if (state === "cap") assert.equal((await read(row.id)).status, "paused");
@@ -174,5 +174,5 @@ for (const state of ["active", "pause", "stop", "cap"] as const) test("immediate
     await recordTurnCharge(charge);
     await recordTurnCharge(charge);
   }
-  assert.equal(await spent(row.id), BigInt(initial + (state === "active" ? 900 : 0)));
+  assert.equal(await spent(row.id), BigInt(state === "active" ? 900 : initial));
 });

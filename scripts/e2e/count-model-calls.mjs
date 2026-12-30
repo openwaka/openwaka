@@ -119,7 +119,6 @@ function fakeModelResponse({ prompt }) {
   } else {
     // Eve can fold messages that arrive together into one turn: answer every marker.
     let reply = text.match(/PONG-[A-Z]+/g)?.join("\n") ?? "File sent.";
-    if (text.includes("Continue the approved goal as its creator")) reply = "Checking the order list.";
     if (text.includes("yes, approve it") && text.includes("added colleague") && text.includes("Robin")) reply = "Read Robin’s message.";
     if (text.includes("The test email is ")) reply = "Got it.";
     if (text.includes("#e2e missing list")) {

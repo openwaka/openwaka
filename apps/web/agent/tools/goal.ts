@@ -154,8 +154,9 @@ async function startWebCheck(ctx: ToolContext, threadId: string, id: string) {
     const channel = ctx.to(web, { threadId });
     await dispatchDueReminders(({ title, auth, text, occurrenceId }) =>
       channel.send(text, { title, auth, turnPolicy: "queue", idempotencyKey: occurrenceId }), new Date(), { reminderIds: [id] });
-  } catch {
-    console.warn("Could not start the first web goal check immediately.");
+  } catch (error) {
+    const errorType = error instanceof Error ? error.constructor.name : "Unknown";
+    console.warn("Could not start the first web goal check immediately.", { errorType });
   }
 }
 
@@ -245,10 +246,13 @@ export const goal = defineTool({
           // Started elsewhere, the first check does all the work.
           turn: main ? undefined : chargeAnchorId(ctx.session.auth, ctx.session.id, ctx.session.turn.id) ?? undefined,
         });
-        if (!main && grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
-        if (place.app === "web") await startWebCheck(ctx, place.threadId, row.id);
-        if (main) return { ...await goalView(row), path: goalPath(actor, row.id) };
-        return goalView(row);
+        if (main) {
+          await startWebCheck(ctx, place.threadId, row.id);
+          return { ...await goalView(row), path: goalPath(actor, row.id) };
+        }
+        if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
+        const view = await goalView(row);
+        return actor.app === "web" ? { ...view, nextStep: "Do the first step now in this turn. Set the next check for when you need it." } : view;
       }
       return goalView(await changeGoal(actor, current!.id, { action: "cap", capMicros }));
     }

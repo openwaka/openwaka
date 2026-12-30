@@ -39,21 +39,32 @@ export default defineEval<typeof config>({
         const draft = (prompt = "") => prompt.split("opened this conversation to start one goal").length - 1;
         f.check(draft(f.models.at(-1)), "Waka knows that the conversation is for a new goal", 1);
         f.check((await web.history()).goalId, "no goal before approval", null);
-        const start = f.models.length + 1;
-        f.script = (_, i) => i < start ? "Started." : [{ toolName: action, input: message(1) }];
+        const approval = f.models.length;
+        const tomorrow = new Date((Math.floor(Date.now() / 60_000) + 1440) * 60_000).toISOString();
+        f.script = (_, i) => i === approval ? [goal({ action: "update", progress: "Read the order list",
+          plan: [{ step: "Read the count", done: false }] })] : i === approval + 1 ? [goal({ action: "check", at: tomorrow })] : "I read the list.";
         await web.send("Approve", { answer: { interactionId: request.interactionId, optionId: "approve" } });
         await bounded(session.nextTurn(), "approved start", f.signal);
+        f.check(f.models[approval]?.includes("first step now"), "start asks for work in the approval turn");
         const goalId = (await web.history()).goalId;
         if (!goalId) throw new Error("Missing approved goal");
-        const row = async () => (await f.sql(`SELECT r.status, r.board, c."channelId", c."threadRootId"
+        const row = async () => (await f.sql(`SELECT r.status, r.board, r."nextRunAt", c."channelId", c."threadRootId"
           FROM reminder r JOIN chat c ON r."chatId"=c.id WHERE r.id=$1`, goalId))[0];
         const active = await row();
         f.check(active.status === "active" && active.threadRootId === actor.memberId &&
           active.channelId === `web:${actor.memberId}:${web.conversation}`, "separate goal chat");
+        f.check(contains(active.board, "Read the order list"), "approval turn updates progress");
+        f.check(new Date(String(active.nextRunAt)).toISOString(), "approval turn moves the next check", tomorrow);
+        f.check(await f.sql('SELECT 1 FROM reminder_occurrence WHERE "reminderId"=$1', goalId), "no extra check on approval", []);
         f.check((await main.history()).messages, "main chat untouched", []);
+        const due = new Date((Math.floor(Date.now() / 60000) - 2) * 60000).toISOString();
+        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, goalId);
+        const start = f.models.length;
         const result = "Confirmed quantity is 42.";
+        f.script = () => [{ toolName: action, input: message(1) }];
+        const { sessionIds } = await bounded(f.t.target.dispatchSchedule("reminders"), "goal check", f.signal);
+        f.check(sessionIds, "same goal session", [session.id]);
         const review = await bounded(session.nextTurn(), "outbound approval", f.signal);
-        f.check((await web.active()).sessionId, "same goal session", session.id);
         const card = review.interactions.find(i => i.status === "open");
         if (!card) throw new Error("Missing outbound approval");
         const answer = { answer: { interactionId: card.interactionId, optionId: "approve" } };
@@ -85,7 +96,7 @@ export default defineEval<typeof config>({
         }
         const before = (await main.history()).messages;
         // A second wake must queue behind the card, without consuming its answer.
-        const later = new Date((Math.floor(Date.now() / 60000) - 1) * 60000).toISOString();
+        const later = new Date(Date.parse(due) + 60_000).toISOString();
         await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', later, goalId);
         const queued = await bounded(f.t.target.dispatchSchedule("reminders"), "overlapping check", f.signal);
         f.check(queued.sessionIds, "later check waits in the goal session", [session.id]);

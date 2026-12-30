@@ -21,6 +21,11 @@ Depois de desconectar, a Waka deixa de usar a conta e o login salvo é removido.
 1. Em **Integrações**, abra a conta, depois **Configurações**, e escolha **Desconectar**.
 2. Encontre o serviço na tabela e confira se o acesso continua.
 
+Antes de remover algo no outro serviço:
+
+- **Se não souber diferenciar dois apps, não remova nenhum e fale com um admin.** A Waka nas conversas da equipe é um app diferente da conta antiga.
+- **Se várias ferramentas usam o mesmo bot, token ou segredo, confira-as primeiro.** Ao revogar, todas param. Coloque um novo nelas antes de começar.
+
 | Conta antiga | Forma de acesso | Onde conferir e remover |
 | --- | --- | --- |
 | Slack | Sua conta do Slack | Na página de gerenciamento de apps do workspace, abra **Installed Apps**, o app antigo e **Configuration**. Em **Authorizations**, encontre a pessoa e escolha **Revoke**. Não escolha **Remove App**, porque isso remove o app para todos. |
@@ -36,8 +41,7 @@ Se você não vê o app ou não tem permissão, envie ao admin o nome da conta, 
 
 ## Limites
 
-- **Mantenha o app da Waka que a equipe usa para conversar.** Ele é separado da conta antiga. Se você remover a Waka do Slack ou do Teams, ela deixa de responder ali. No Slack, as conversas também podem ser excluídas. Se não souber diferenciar dois apps, não remova nenhum e fale com um admin.
-- Várias ferramentas podem usar o mesmo token ou segredo. Ao revogar, todas param. Troque-o nelas antes.
+- **Mantenha o app da Waka que a equipe usa para conversar.** Sem ele, a Waka deixa de responder no Slack ou no Teams. Se a Waka for desinstalada do Slack e não for reconectada, ela exclui os chats do Slack, os gatilhos, a memória do canal e os membros só do Slack que tinha salvo. As mensagens no próprio Slack continuam lá. Veja [Slack](channel-slack.md).
 - A Waka não consegue conferir nem remover o acesso dentro do outro serviço por você.
 - Os nomes dos menus em outros serviços podem mudar.
 

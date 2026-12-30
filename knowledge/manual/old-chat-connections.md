@@ -28,6 +28,11 @@ Disconnecting stops Waka from using the account and removes its saved sign-in. T
 1. In **Integrations**, open the account, then **Settings**, and choose **Disconnect**.
 2. Find the service below and check whether access remains.
 
+Before you remove anything in the other service:
+
+- **If you cannot tell two apps apart, remove neither and ask an admin.** Waka in your team's chats is a different app from the old account.
+- **If several tools share a bot, token or secret, check them first.** Revoking it stops all of them, so put a new one in those tools before you start.
+
 | Old account | Signed in with | Check and remove access |
 | --- | --- | --- |
 | Slack | Your Slack account | In your workspace's app management page, open **Installed Apps**, the old app and **Configuration**. Under **Authorizations**, find the person and choose **Revoke**. Leave **Remove App** alone, because it removes the app for everyone. |
@@ -43,8 +48,7 @@ If you do not see the app or lack permission, send the admin the account name, w
 
 ## Limits and boundaries
 
-- **Do not remove Waka from the chats your team uses.** It is separate from the old account. Removing Waka from Slack or Teams stops its replies there. Removing it from Slack can also delete Slack chats. If you cannot tell two apps apart, remove neither and ask an admin.
-- A token or secret can be used by several tools. Revoking it stops all of them, so replace it there first.
+- **Do not remove Waka from the chats your team uses.** It stops replying in Slack or Teams. If Waka is uninstalled from Slack and not reconnected, Waka deletes the Slack chats, triggers, channel memory and Slack-only members it saved. Messages in Slack itself stay. See [Slack](channel-slack.md).
 - Waka cannot check or remove access inside the other service for you.
 - Menu names in other services can change.
 

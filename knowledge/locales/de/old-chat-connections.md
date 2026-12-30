@@ -21,6 +21,11 @@ Nach dem Trennen nutzt Waka das Konto nicht mehr und die gespeicherte Anmeldung 
 1. Öffnen Sie unter **Integrationen** das Konto und dann **Einstellungen**. Wählen Sie **Trennen**.
 2. Suchen Sie den Dienst in der Tabelle und prüfen Sie, ob noch Zugriff besteht.
 
+Bevor Sie im anderen Dienst etwas entfernen:
+
+- **Können Sie zwei Apps nicht unterscheiden, entfernen Sie keine und fragen Sie einen Admin.** Waka in Ihren Team-Chats ist eine andere App als das alte Konto.
+- **Nutzen mehrere Tools denselben Bot, Token oder dasselbe Geheimnis, prüfen Sie diese zuerst.** Nach dem Widerruf funktionieren sie alle nicht mehr. Hinterlegen Sie dort vorher einen neuen Schlüssel.
+
 | Altes Konto | Anmeldung mit | Zugriff prüfen und entfernen |
 | --- | --- | --- |
 | Slack | Ihrem Slack-Konto | Öffnen Sie in der App-Verwaltung Ihres Workspace **Installed Apps**, die alte App und **Configuration**. Suchen Sie unter **Authorizations** die Person und wählen Sie **Revoke**. Wählen Sie nicht **Remove App**, denn das entfernt die App für alle. |
@@ -36,8 +41,7 @@ Sehen Sie die App nicht oder fehlt Ihnen die Berechtigung? Senden Sie dem Admin 
 
 ## Grenzen
 
-- **Behalten Sie die Waka-App, mit der Ihr Team chattet.** Sie ist vom alten Konto getrennt. Entfernen Sie Waka aus Slack oder Teams, antwortet es dort nicht mehr. In Slack können dabei auch Slack-Chats gelöscht werden. Wenn Sie zwei Apps nicht unterscheiden können, entfernen Sie keine und fragen Sie einen Admin.
-- Mehrere Tools können denselben Token oder dasselbe Geheimnis nutzen. Nach dem Widerruf funktionieren sie alle nicht mehr. Hinterlegen Sie dort vorher einen neuen.
+- **Behalten Sie die Waka-App, mit der Ihr Team chattet.** Sonst antwortet Waka in Slack oder Teams nicht mehr. Wird Waka aus Slack deinstalliert und nicht wieder verbunden, löscht Waka die bei sich gespeicherten Slack-Chats, Auslöser, das Kanalgedächtnis und reine Slack-Mitglieder. Die Nachrichten in Slack selbst bleiben erhalten. Mehr dazu unter [Slack](channel-slack.md).
 - Waka kann den Zugriff im anderen Dienst nicht für Sie prüfen oder entfernen.
 - Menünamen in anderen Diensten können sich ändern.
 

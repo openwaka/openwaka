@@ -35,8 +35,8 @@ export default defineEval<typeof config>({
       const personal = (await read()).filter(r => r.visibility === "personal" && r.title !== "Existing check");
       const one = personal[0];
       f.check(!dm.turn.interactions.length && !dm.posts.some(p => has(p, "approve")) && personal.length === 1 &&
-        one.kind === "once" && one.contextMode === "conversation" && one.aisaBudgetMicros === null && one.channelId === channel + ":" + root &&
-        Math.abs(Number(one.milliseconds) - now - 7200000) <= 60000, "personal once at +2h without approval or budget");
+        one.kind === "once" && one.contextMode === "task" && one.aisaBudgetMicros === null && one.channelId === channel + ":" + root &&
+        Math.abs(Number(one.milliseconds) - now - 7200000) <= 60000, "separate personal once at +2h without approval or budget");
       await stopWaiting(f, dm);
       for (const mode of ["budget", "late", "limit"]) await control(f, async () => {
         if (mode === "limit") {

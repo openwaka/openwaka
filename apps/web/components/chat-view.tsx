@@ -1014,7 +1014,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   const reportActivity = React.useEffectEvent((activity: { running: boolean; held: boolean }) => pane?.onActivity(activity));
   React.useEffect(() => reportActivity({ running, held }), [running, held]);
   React.useEffect(() => () => reportActivity({ running: false, held: false }), []);
-  const takeFocus = React.useEffectEvent(() => { if (pane?.takeFocus()) input.current?.focus(); });
+  const takeFocus = React.useEffectEvent(() => {
+    // A menu that was opened while the conversation loaded would close.
+    if (pane?.takeFocus() && !document.querySelector("[data-slot=dropdown-menu-content][data-open]")) input.current?.focus();
+  });
   React.useEffect(() => { if (active) takeFocus(); }, [active, pane?.focus]);
   const detach = React.useEffectEvent(() => {
     const user = messages.findLast(message => message.role === "user");

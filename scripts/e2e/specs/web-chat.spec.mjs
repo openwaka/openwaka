@@ -527,7 +527,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     // A rejected click unlocks the choices. A successful double click sends one answer.
     await page.route(/\/eve\/v1\/web$/, chatPost);
     await approve.click();
-    await page.getByRole("alert").filter({ hasText: "The message wasn't sent." }).waitFor();
+    await page.getByRole("alert").filter({ hasText: "Your answer didn't go through. Try again." }).waitFor();
     t.assert.ok(await approve.isEnabled() && await deny.isEnabled());
     await page.unroute(/\/eve\/v1\/web$/, chatPost);
     await approve.evaluate(button => { button.click(); button.click(); });

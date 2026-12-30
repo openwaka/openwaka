@@ -107,6 +107,7 @@ test("web chat says what became of a message: stopped, failed, offline or still 
     await page.locator("main header").getByText("New chat", { exact: true }).waitFor();
     await t.screenshot(page, "send-failed", { caption: "A message that was not sent is back in the box, with the reason and one Retry right above it." });
     await page.unroute(/\/eve\/v1\/web$/, refuse);
+    t.assert.deepEqual(page.errors.splice(0), ["HTTP 500 /eve/v1/web"]);
 
     // The answer to a card does not arrive: the card says it, and its buttons work again.
     await start(REGION);

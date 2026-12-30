@@ -22,7 +22,24 @@ import { useLocale } from "@/lib/i18n";
 import { intervalText, localeTag, type Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import type { ReminderItem } from "@/lib/state";
-import type { UnifiedGoalItem, WaitingHint } from "@/lib/unified-goals";
+import type { TeamBalanceState, UnifiedGoalItem, WaitingHint } from "@/lib/unified-goals";
+
+/** Read the team's credit balance via the existing lightweight balance resource, returning `"unknown"` while loading. */
+export function useTeamBalanceState(): TeamBalanceState {
+  const { orgId, billingEnabled } = useWorkbenchOrg();
+  const query = useOrgResource(billingEnabled && orgId ? orgResources.billingBalance(orgId) : null);
+  return React.useMemo(() => {
+    if (!billingEnabled) return "available";
+    if (!orgId || (query.data === undefined && !query.error) || query.error) return "unknown";
+    const raw = query.data?.balanceMicros;
+    if (typeof raw !== "string") return "unknown";
+    try {
+      return BigInt(raw) <= BigInt(0) ? "depleted" : "available";
+    } catch {
+      return "unknown";
+    }
+  }, [billingEnabled, orgId, query.data, query.error]);
+}
 
 /** Small green Waka status mark shown beside the "In progress" section heading. */
 export function ActiveWakaIcon({ className }: { className?: string }) {
@@ -56,6 +73,12 @@ export function useWaitingText() {
             ? t("unifiedGoalsWaitColleagueApproval", { name: waiting.forOwner, detail })
             : t("unifiedGoalsWaitColleagueApprovalShort", { name: waiting.forOwner });
         }
+        if (waiting.kind === "team_credits") {
+          return t("unifiedGoalsWaitTeamCredits");
+        }
+        if (waiting.kind === "team_credits_ready") {
+          return t("unifiedGoalsWaitColleagueTeamCreditsReady", { name: waiting.forOwner });
+        }
         return detail
           ? t("unifiedGoalsWaitColleague", { name: waiting.forOwner, detail })
           : t("unifiedGoalsWaitColleagueShort", { name: waiting.forOwner });
@@ -73,6 +96,8 @@ export function useWaitingText() {
           return t("unifiedGoalsWaitCredits");
         case "team_credits":
           return t("unifiedGoalsWaitTeamCredits");
+        case "team_credits_ready":
+          return t("unifiedGoalsWaitTeamCreditsReady");
         case "delivery":
           return t("unifiedGoalsWaitDelivery");
         case "run_failed":

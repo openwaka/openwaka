@@ -149,9 +149,9 @@ function summaryOf(item: Visible, actor: Creator, { people, replacements, spends
   const state = takeOver ? "paused" : stateOf(row);
   const board: GoalRow["board"] = row.board;
   const replacedBy = replacements.get(row.id);
-  const capped = spends && (spends.get(row.id) ?? BigInt(0)) >= row.capMicros!;
+  const capped = Boolean(spends && row.capMicros !== null && (spends.get(row.id) ?? BigInt(0)) >= row.capMicros);
   return {
-    createdAt: row.createdAt.toISOString(), ...(replacedBy && { replacedBy }),
+    createdAt: row.createdAt.toISOString(), ...(replacedBy && { replacedBy }), ...(capped && { capped: true as const }),
     pausedFor: takeOver ? "access" : state !== "paused" ? null : board?.pausedFor === "complete" ? "owner" : board?.pausedFor ?? (capped ? "credits" : "owner"),
     id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
     mine: access === "owner", access, ...(takeOver && { takeOver: row.createdByUserId === actor.userId ? "returned" as const : "left" as const }), ...(reads && { people: people.get(row.chatId!) ?? [] }),

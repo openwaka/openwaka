@@ -10,14 +10,15 @@ const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 const CREDIT = 2_500;
 const PROOF_DIR = process.env.WAKA_PROOF_DIR || "";
+const FIXES_PROOF_DIR = process.env.WAKA_FIXES_PROOF_DIR || "";
 
 const hoursFromNow = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
 
-async function saveProof(t, page, filename, caption, { fullPage = false } = {}) {
+async function saveProof(t, page, filename, caption, { fullPage = false, dir = PROOF_DIR } = {}) {
   await t.screenshot(page, filename.replace(/\.png$/, ""), { caption, fullPage });
-  if (PROOF_DIR) {
-    await mkdir(PROOF_DIR, { recursive: true });
-    await page.screenshot({ path: join(PROOF_DIR, filename), fullPage });
+  if (dir) {
+    await mkdir(dir, { recursive: true });
+    await page.screenshot({ path: join(dir, filename), fullPage });
   }
 }
 
@@ -673,6 +674,332 @@ test(
           await copyFile(videoPath, join(PROOF_DIR, "walkthrough.webm")).catch(() => undefined);
         }
       }
+    } finally {
+      await web.stop();
+    }
+  },
+  { timeout: 360_000 },
+);
+
+test(
+  "unified-goals fixes: double-click checkbox guard, 3 credit-pause states, missing run notice, and ended overview goals",
+  async (t) => {
+    const ada = await t.user("陈明");
+    const team = await t.team(ada, "星辰团队");
+    const bob = await t.member(ada, team, "许宁");
+
+    const memberIdOf = async (user) =>
+      (await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, user.userId]))[0].id;
+    const members = new Map([
+      [ada, await memberIdOf(ada)],
+      [bob, await memberIdOf(bob)],
+    ]);
+
+    let seq = 0;
+    async function seedGoal(
+      user,
+      { title, status = "active", board, next = null, cap = 500, spent = 0, visibility = "personal", createdHoursAgo = 10 },
+    ) {
+      const chatId = randomUUID();
+      const id = randomUUID();
+      const conv = randomUUID();
+      await t.query(
+        'INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,$3,$4,$5,$6)',
+        [chatId, team.id, "web", `web:${members.get(user)}:${conv}`, "p2p", members.get(user)],
+      );
+      await t.query(
+        `INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,"nextRunAt",visibility,
+          kind,"localStart","contextMode","timeZone","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'once',date_trunc('minute',now()),'conversation','Asia/Shanghai',now()-$12*interval '1 hour',now()-$13*interval '1 minute')`,
+        [id, team.id, user.userId, chatId, title, board.doneWhen ?? title, cap * CREDIT, JSON.stringify({ log: [], ...board }), status, next, visibility, createdHoursAgo, ++seq],
+      );
+      if (spent > 0) {
+        const turn = randomUUID();
+        await t.query(
+          `INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","costMicrosUsd") VALUES
+           ($1,$2,$3,'user','[]',NULL,$1,NULL), ('eve-'||$1,$2,$3,'user','[]',NULL,'eve-'||$1,NULL), ($4,$2,$3,'assistant','[]','done','eve-'||$1,$5)`,
+          [turn, team.id, chatId, randomUUID(), spent * CREDIT],
+        );
+        await t.query(
+          'INSERT INTO reminder_occurrence (id,"reminderId","scheduledAt","messageId") VALUES ($1,$2,now(),$3)',
+          [randomUUID(), id, turn],
+        );
+      }
+      return id;
+    }
+
+    // 1) Goals for double-click checkbox guard (two adjacent active goals + two completed goals)
+    const activeA = await seedGoal(ada, {
+      title: "双击验证目标 A",
+      createdHoursAgo: 1,
+      next: hoursFromNow(4),
+      board: { doneWhen: "完成 A", plan: [{ step: "第一步", done: false }], progress: "准备执行 A" },
+    });
+    const activeB = await seedGoal(ada, {
+      title: "双击验证目标 B",
+      createdHoursAgo: 2,
+      next: hoursFromNow(6),
+      board: { doneWhen: "完成 B", plan: [{ step: "第一步", done: false }], progress: "准备执行 B" },
+    });
+    await seedGoal(ada, {
+      title: "已完成验证目标 C",
+      status: "completed",
+      createdHoursAgo: 40,
+      board: { doneWhen: "完成 C", plan: [{ step: "已完成", done: true }], progress: null, result: "已完成交付" },
+    });
+    await seedGoal(ada, {
+      title: "已停止验证目标 D",
+      status: "cancelled",
+      createdHoursAgo: 42,
+      board: { doneWhen: "完成 D", plan: [{ step: "第一步", done: false }], progress: null },
+    });
+
+    // 2) Goals for the 3 credit-pause states:
+    //    - Own cap reached (spent 120 >= cap 100)
+    //    - Team-credits paused (spent 20 < cap 500, org-visible so Bob can also inspect it as non-owner)
+    const ownCapGoalId = await seedGoal(ada, {
+      title: "整理季度客户名单",
+      status: "paused",
+      cap: 100,
+      spent: 120,
+      createdHoursAgo: 5,
+      board: {
+        doneWhen: "整理 50 位客户",
+        pausedFor: "credits",
+        plan: [{ step: "导出客户", done: true }, { step: "补齐邮箱", done: false }],
+        progress: "已整理 28 / 50 位",
+      },
+    });
+    const teamCreditsGoalId = await seedGoal(ada, {
+      title: "跟进潜在合作线索",
+      status: "paused",
+      cap: 500,
+      spent: 20,
+      visibility: "org",
+      createdHoursAgo: 6,
+      board: {
+        doneWhen: "完成全部合作跟进",
+        pausedFor: "credits",
+        plan: [{ step: "筛选名单", done: true }, { step: "发送首轮邮件", done: false }],
+        progress: "已联系 3 / 10 家",
+      },
+    });
+
+    // 3) Recurring task with 1 existing run for missing `?run=` notice
+    const taskId = randomUUID();
+    const existingRunId = randomUUID();
+    const taskChatId = randomUUID();
+    await t.query(
+      'INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,\'web\',$3,\'p2p\',$4)',
+      [taskChatId, team.id, `web:${members.get(ada)}:task-${taskId}`, members.get(ada)],
+    );
+    await t.query(
+      `INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,kind,"minuteOfDay","weekdays","timeZone",status,"nextRunAt",visibility,"contextMode","createdAt","updatedAt")
+       VALUES ($1,$2,$3,$4,'销售周报','每周一汇总商机。','weekly',540,'{1}','Asia/Shanghai','active',$5,'personal','task',now()-interval '3 hours',now())`,
+      [taskId, team.id, ada.userId, taskChatId, hoursFromNow(24)],
+    );
+    const runMsgId = randomUUID();
+    await t.query(
+      `INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","finishedAt") VALUES
+       ($1,$2,$3,'user','[]',NULL,$1,NULL), ($4,$2,$3,'assistant',$5,'done',$1,now())`,
+      [
+        runMsgId,
+        team.id,
+        taskChatId,
+        randomUUID(),
+        JSON.stringify([{ type: "tool-post_message", toolCallId: existingRunId, state: "output-available", input: { message: "上周新增 12 个商机，成交 3 笔。" }, output: { ok: true } }]),
+      ],
+    );
+    await t.query(
+      `INSERT INTO reminder_occurrence (id,"reminderId","scheduledAt","executedAt",status,trigger,"messageId")
+       VALUES ($1,$2,$3,$3,'completed','schedule',$4)`,
+      [existingRunId, taskId, hoursFromNow(-24), runMsgId],
+    );
+
+    const web = await t.stack.startWeb("unified-goals-fixes", { WAKA_FLAG_UNIFIED_GOALS: "1", WAKA_BILLING: "1" });
+    try {
+      for (const route of ["/goals", "/reminders", `/api/orgs/${team.id}/goals`, `/api/orgs/${team.id}/billing?view=balance`]) {
+        await fetch(`${web.url}${route}`).catch(() => undefined);
+      }
+
+      const markStarterRewardsSeen = async (p) => {
+        await p.addInitScript((orgId) => {
+          window.localStorage.setItem(`waka:starter-rewards-seen:${orgId}`, JSON.stringify(["signup", "slack", "chat_app", "team"]));
+        }, team.id);
+      };
+
+      const page = await t.page(ada, { locale: "zh", viewport: DESKTOP, timezoneId: "Asia/Shanghai" });
+      await markStarterRewardsSeen(page);
+
+      // Ensure starter credit grant has fired, then deplete org balance to 0 for State 1 & State 2 checks.
+      const balanceDone = page.waitForResponse((res) => res.url().includes(`/api/orgs/${team.id}/billing?view=balance`));
+      await page.goto(`${web.url}/goals`);
+      await Promise.all([
+        balanceDone,
+        page.getByRole("button", { name: /整理季度客户名单/ }).waitFor({ timeout: 120_000 }),
+      ]);
+      await t.query('UPDATE credit_grant SET "remainingMicros" = 0 WHERE "organizationId" = $1', [team.id]);
+      await page.reload();
+      await page.getByRole("button", { name: /整理季度客户名单/ }).waitFor({ timeout: 60_000 });
+
+      // ---- Req #2 State 1 (own cap) & State 2 (team depleted) on List & Modal ----
+      const ownCapRow = page.locator("li", { has: page.locator(`button[data-goal-row-key="goal:${ownCapGoalId}"]`) });
+      const teamCreditsRow = page.locator("li", { has: page.locator(`button[data-goal-row-key="goal:${teamCreditsGoalId}"]`) });
+      await ownCapRow.getByText("积分用完了，等你加").waitFor({ timeout: 30_000 });
+      await teamCreditsRow.getByText("团队缺积分，补上后才会继续运行").waitFor({ timeout: 30_000 });
+      // Admin clicking team-depleted link goes to /billing
+      t.assert.equal(await teamCreditsRow.getByRole("link", { name: "团队缺积分，补上后才会继续运行" }).getAttribute("href"), "/billing");
+      await saveProof(t, page, "01-credits-own-cap-list.png", "状态 1（列表）：目标自身积分上限已到，保持「积分用完了，等你加」", { dir: FIXES_PROOF_DIR });
+      await saveProof(t, page, "03-credits-team-depleted-list.png", "状态 2（列表）：团队仍缺积分，显示「团队缺积分，补上后才会继续运行」", { dir: FIXES_PROOF_DIR });
+
+      // State 1 Modal
+      await page.locator(`button[data-goal-row-key="goal:${ownCapGoalId}"]`).click();
+      await page.getByRole("dialog").getByRole("link", { name: "积分用完了，等你加" }).waitFor({ timeout: 30_000 });
+      await saveProof(t, page, "02-credits-own-cap-modal.png", "状态 1（弹层）：目标自身积分上限已到，显示「积分用完了，等你加」", { dir: FIXES_PROOF_DIR });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // State 2 Modal
+      await page.locator(`button[data-goal-row-key="goal:${teamCreditsGoalId}"]`).click();
+      const depletedBanner = page.getByRole("dialog").getByRole("link", { name: "团队缺积分，补上后才会继续运行" });
+      await depletedBanner.waitFor({ timeout: 30_000 });
+      t.assert.equal(await depletedBanner.getAttribute("href"), "/billing");
+      await saveProof(t, page, "04-credits-team-depleted-modal.png", "状态 2（弹层）：团队缺积分时管理员点击前往 /billing", { dir: FIXES_PROOF_DIR });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // ---- Req #2 State 3: Top up team balance -> "团队积分已补上，点这里继续" ----
+      await t.query(
+        `INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")
+         VALUES ($1, $2, 'manual', 50000000, 50000000)`,
+        [randomUUID(), team.id],
+      );
+      await page.reload();
+      await page.getByRole("button", { name: /跟进潜在合作线索/ }).waitFor({ timeout: 60_000 });
+
+      await ownCapRow.getByText("积分用完了，等你加").waitFor({ timeout: 30_000 });
+      const readyListBtn = teamCreditsRow.getByRole("button", { name: "团队积分已补上，点这里继续" });
+      await readyListBtn.waitFor({ timeout: 30_000 });
+      await saveProof(t, page, "05-credits-team-ready-list.png", "状态 3（列表）：团队积分已补上，点击提示打开目标弹层", { dir: FIXES_PROOF_DIR });
+
+      // Colleague (non-owner) sees muted gray non-interactive text in Team list & Modal (cannot click to resume)
+      const bobPage = await t.page(bob, { locale: "zh", viewport: DESKTOP, timezoneId: "Asia/Shanghai" });
+      await markStarterRewardsSeen(bobPage);
+      await bobPage.goto(`${web.url}/goals?tab=team`);
+      await bobPage.getByRole("button", { name: /跟进潜在合作线索/ }).waitFor({ timeout: 60_000 });
+      const bobTeamRow = bobPage.locator("li", { has: bobPage.locator(`button[data-goal-row-key="goal:${teamCreditsGoalId}"]`) });
+      await bobTeamRow.getByText("团队积分已补上，等陈明继续").waitFor({ timeout: 30_000 });
+      t.assert.equal(await bobTeamRow.getByRole("button", { name: /团队积分已补上/ }).count(), 0, "Colleague list hint is non-interactive");
+      await bobPage.locator(`button[data-goal-row-key="goal:${teamCreditsGoalId}"]`).click();
+      await bobPage.getByRole("dialog").getByText("团队积分已补上，等陈明继续").first().waitFor({ timeout: 30_000 });
+      t.assert.equal(await bobPage.getByRole("dialog").getByRole("button", { name: /团队积分已补上/ }).count(), 0, "Colleague modal hint cannot click to resume");
+      await saveProof(t, bobPage, "07-credits-team-ready-colleague-modal.png", "状态 3（非负责人弹层）：灰色说明，不能点击恢复", { dir: FIXES_PROOF_DIR });
+      await bobPage.close();
+
+      // Owner clicks ready hint on List -> opens Goal Modal -> clicks ready banner -> PATCH { action: "resume" } -> banner disappears
+      await readyListBtn.click();
+      await page.waitForURL((u) => u.searchParams.get("goal") === teamCreditsGoalId);
+      const resumeBanner = page.getByRole("dialog").getByRole("button", { name: "团队积分已补上，点这里继续" });
+      await resumeBanner.waitFor({ timeout: 30_000 });
+      await saveProof(t, page, "06-credits-team-ready-modal.png", "状态 3（负责人弹层）：点击「团队积分已补上，点这里继续」恢复运行", { dir: FIXES_PROOF_DIR });
+      const resumeRequests = [];
+      const trackResume = (req) => {
+        if (req.method() === "PATCH" && req.url().includes(`/goals/${teamCreditsGoalId}`)) {
+          resumeRequests.push(req.postDataJSON());
+        }
+      };
+      page.on("request", trackResume);
+      await resumeBanner.click();
+      await resumeBanner.waitFor({ state: "detached", timeout: 30_000 });
+      page.off("request", trackResume);
+      t.assert.equal(resumeRequests.length, 1, "Resume banner fires exactly one PATCH");
+      t.assert.deepEqual(resumeRequests[0], { action: "resume" }, "Resume banner sends { action: 'resume' }");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // ---- Req #3: Missing ?run= notice (shown for nonexistent run, hidden for existing run) ----
+      await page.goto(`${web.url}/reminders/${taskId}?run=nonexistent-run-999`);
+      await page.waitForURL((u) => u.pathname === "/goals" && u.searchParams.get("task") === taskId && u.searchParams.get("run") === "nonexistent-run-999");
+      const taskDialog = page.getByRole("dialog");
+      await taskDialog.getByText("找不到这次运行，下面是现有的记录").waitFor({ timeout: 30_000 });
+      await taskDialog.getByText("上周新增 12 个商机").waitFor({ timeout: 30_000 });
+      await saveProof(t, page, "08-missing-run-notice-modal.png", "运行编号不存在时，在现有运行记录上方显示提示", { dir: FIXES_PROOF_DIR });
+
+      // Existing run ID does NOT show the missing-run notice
+      await page.goto(`${web.url}/goals?task=${taskId}&run=${existingRunId}`);
+      await page.getByRole("dialog").getByText("上周新增 12 个商机").first().waitFor({ timeout: 30_000 });
+      t.assert.equal(await page.getByRole("dialog").getByText("找不到这次运行，下面是现有的记录").count(), 0, "Existing run hides missing-run notice");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // ---- Req #4: Ended/stopped goals without progress in Automations Overview ----
+      await page.goto(`${web.url}/reminders`);
+      await page.getByRole("heading", { name: "自动任务", level: 1 }).waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: /没在运行/ }).click();
+      const doneOverviewRow = page.getByRole("button", { name: /已完成验证目标 C/ });
+      const stoppedOverviewRow = page.getByRole("button", { name: /已停止验证目标 D/ });
+      await doneOverviewRow.waitFor({ timeout: 30_000 });
+      await stoppedOverviewRow.waitFor({ timeout: 30_000 });
+      const doneRowText = await doneOverviewRow.innerText();
+      const stoppedRowText = await stoppedOverviewRow.innerText();
+      t.assert.ok(doneRowText.includes("已完成") && !doneRowText.includes("进行中"), `Done overview row should say 已完成, got: ${doneRowText}`);
+      t.assert.ok(stoppedRowText.includes("已停止") && !stoppedRowText.includes("进行中"), `Stopped overview row should say 已停止, got: ${stoppedRowText}`);
+      await page.getByText("正在读取团队数据").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
+      await saveProof(t, page, "09-overview-ended-goals-no-progress.png", "总览中无进度文字的已完成/已停止目标显示「已完成」「已停止」而非「进行中」", { dir: FIXES_PROOF_DIR });
+
+      // ---- Req #1: Real browser double-click checkbox guard with exact PATCH counting ----
+      await page.goto(`${web.url}/goals`);
+      await page.getByRole("checkbox", { name: "标为完成：双击验证目标 A" }).waitFor({ timeout: 30_000 });
+      await page.getByRole("checkbox", { name: "标为完成：双击验证目标 B" }).waitFor({ timeout: 30_000 });
+
+      const goalPatches = [];
+      const trackGoalPatch = (req) => {
+        if (req.method() === "PATCH" && /\/api\/orgs\/[^/]+\/goals\/[^/]+$/.test(req.url())) {
+          goalPatches.push({ url: req.url(), body: req.postDataJSON() });
+        }
+      };
+      page.on("request", trackGoalPatch);
+
+      // 1a. Double-click active checkbox A -> only 1 PATCH (A completed, B stays active)
+      goalPatches.length = 0;
+      await page.getByRole("checkbox", { name: "标为完成：双击验证目标 A" }).dblclick();
+      await page.waitForTimeout(700);
+      await page.getByRole("checkbox", { name: "标为完成：双击验证目标 B" }).waitFor({ timeout: 15_000 });
+      t.assert.equal(goalPatches.length, 1, `Active double-click must send exactly 1 PATCH, saw ${goalPatches.length}`);
+      t.assert.ok(goalPatches[0].url.endsWith(`/goals/${activeA}`), "Active double-click only completes row A");
+
+      // 1b. Double-click completed checkbox A -> only 1 PATCH (A reopened, C stays completed)
+      await page.getByRole("button", { name: /^已完成 \d+$/ }).click();
+      await page.getByRole("checkbox", { name: "放回进行中：双击验证目标 A" }).waitFor({ timeout: 15_000 });
+      await page.getByRole("checkbox", { name: "放回进行中：已完成验证目标 C" }).waitFor({ timeout: 15_000 });
+      goalPatches.length = 0;
+      await page.getByRole("checkbox", { name: "放回进行中：双击验证目标 A" }).dblclick();
+      await page.waitForTimeout(700);
+      await page.getByRole("checkbox", { name: "标为完成：双击验证目标 A" }).waitFor({ timeout: 15_000 });
+      await page.getByRole("checkbox", { name: "放回进行中：已完成验证目标 C" }).waitFor({ timeout: 15_000 });
+      t.assert.equal(goalPatches.length, 1, `Completed double-click must send exactly 1 PATCH, saw ${goalPatches.length}`);
+      t.assert.ok(goalPatches[0].url.endsWith(`/goals/${activeA}`), "Completed double-click only reopens row A");
+
+      // 1c. Normal sequential single clicks (~1s apart) on A then B -> 2 PATCHes
+      goalPatches.length = 0;
+      await page.getByRole("checkbox", { name: "标为完成：双击验证目标 A" }).click();
+      await page.waitForTimeout(1_000);
+      await page.getByRole("checkbox", { name: "标为完成：双击验证目标 B" }).click();
+      await page.waitForTimeout(700);
+      t.assert.equal(goalPatches.length, 2, `Sequential 1s clicks must send 2 PATCHes, saw ${goalPatches.length}`);
+      t.assert.ok(goalPatches.some((p) => p.url.endsWith(`/goals/${activeA}`)) && goalPatches.some((p) => p.url.endsWith(`/goals/${activeB}`)));
+
+      // 1d. Keyboard activation (Space) on completed checkbox B -> 1 PATCH
+      goalPatches.length = 0;
+      const checkboxBCompleted = page.getByRole("checkbox", { name: "放回进行中：双击验证目标 B" });
+      await checkboxBCompleted.waitFor({ timeout: 15_000 });
+      await checkboxBCompleted.focus();
+      await page.keyboard.press("Space");
+      await page.getByRole("checkbox", { name: "标为完成：双击验证目标 B" }).waitFor({ timeout: 15_000 });
+      t.assert.equal(goalPatches.length, 1, "Keyboard Space activation toggles immediately");
+
+      page.off("request", trackGoalPatch);
+      t.assert.deepEqual(page.errors, [], "No console or 5xx errors in unified goals fixes verification");
     } finally {
       await web.stop();
     }

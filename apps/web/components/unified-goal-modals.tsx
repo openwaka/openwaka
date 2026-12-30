@@ -60,7 +60,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { GoalVisibilityDialog, useEventTriggerLabel, useWaitingText } from "@/components/unified-goal-shared";
+import { GoalVisibilityDialog, useEventTriggerLabel, useTeamBalanceState, useWaitingText } from "@/components/unified-goal-shared";
 import { WebhookGuide } from "@/components/webhook-guide";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -79,7 +79,11 @@ import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
 import {
   extractGoalDocLinks,
   groupGoalActivityByDay,
+  isMissingSelectedRun,
+  overviewGoalFallbackResultKey,
+  resolveCreditsPauseKind,
   resolveRecurringTaskModalState,
+  type TeamBalanceState,
   type WaitingHint,
 } from "@/lib/unified-goals";
 import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
@@ -106,7 +110,7 @@ function watchIcon(on: GoalWatch["on"]) {
   return Zap;
 }
 
-function goalWaitingHint(goal: GoalDetail, teamOutOfCredits = false): WaitingHint | null {
+function goalWaitingHint(goal: GoalDetail, teamBalance: TeamBalanceState): WaitingHint | null {
   if (goal.state === "done" || goal.state === "stopped") return null;
   // Check takeOver before pausedFor === "access": when the owner left or returned, the API returns takeOver with pausedFor: "access".
   if (goal.takeOver === "left") {
@@ -119,7 +123,9 @@ function goalWaitingHint(goal: GoalDetail, teamOutOfCredits = false): WaitingHin
     return { kind: "reconnect", tone: goal.mine ? "danger" : "muted", detail: null, since: goal.waitingSince, forOwner: goal.mine ? null : goal.owner.name };
   }
   if (goal.pausedFor === "credits") {
-    return { kind: "credits", tone: goal.mine ? "warning" : "muted", detail: null, since: goal.waitingSince, forOwner: goal.mine ? null : goal.owner.name };
+    const creditKind = resolveCreditsPauseKind(goal, teamBalance);
+    if (!creditKind) return null;
+    return { kind: creditKind, tone: goal.mine ? "warning" : "muted", detail: null, since: goal.waitingSince, forOwner: goal.mine ? null : goal.owner.name };
   }
   if (goal.state === "waiting") {
     return {
@@ -130,7 +136,7 @@ function goalWaitingHint(goal: GoalDetail, teamOutOfCredits = false): WaitingHin
       forOwner: goal.mine ? null : goal.owner.name,
     };
   }
-  if (teamOutOfCredits && goal.state === "active") {
+  if (teamBalance === "depleted" && goal.state === "active") {
     return {
       kind: "team_credits",
       tone: goal.mine ? "warning" : "muted",
@@ -146,7 +152,7 @@ function goalWaitingHint(goal: GoalDetail, teamOutOfCredits = false): WaitingHin
 
 export function GoalDetailModal({
   goalId,
-  teamOutOfCredits = false,
+  teamBalance,
   onClose,
   onListChanged,
   onReplaced,
@@ -154,7 +160,7 @@ export function GoalDetailModal({
   finalFocus,
 }: {
   goalId: string;
-  teamOutOfCredits?: boolean;
+  teamBalance?: TeamBalanceState;
   onClose: () => void;
   onListChanged: () => Promise<unknown>;
   onReplaced: (newGoalId: string) => void;
@@ -167,6 +173,8 @@ export function GoalDetailModal({
   const now = useNow();
   const formatCredits = useCredits();
   const waitingText = useWaitingText();
+  const fetchedTeamBalance = useTeamBalanceState();
+  const resolvedTeamBalance = teamBalance ?? fetchedTeamBalance;
   const router = useRouter();
   const isAdmin = isOrgAdminRole(role);
 
@@ -184,6 +192,7 @@ export function GoalDetailModal({
 
   const [subDialog, setSubDialog] = React.useState<"visibility" | "cap" | "handover" | "handover-people" | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const resumeInFlightRef = React.useRef(false);
 
   const applyChange = async (...inputs: OrgGoalChange[]): Promise<string | null> => {
     if (!orgId) return "not_found";
@@ -201,6 +210,17 @@ export function GoalDetailModal({
     await Promise.all([reload().catch(() => undefined), onListChanged().catch(() => undefined)]);
     setBusy(false);
     return refused;
+  };
+
+  const handleResumeCredits = async () => {
+    if (busy || resumeInFlightRef.current) return;
+    resumeInFlightRef.current = true;
+    try {
+      const refused = await applyChange({ action: "resume" });
+      if (refused) toast.error(t(errorCopyKey(refused)));
+    } finally {
+      resumeInFlightRef.current = false;
+    }
   };
 
   const notFound = error instanceof LoadError && error.status === 404;
@@ -250,7 +270,7 @@ export function GoalDetailModal({
       goal.takeOver === "left" ||
       goal.takeOver === "returned";
     const isCompleted = ended || (goal.state === "paused" && !systemPaused);
-    const waiting = goalWaitingHint(goal, teamOutOfCredits);
+    const waiting = goalWaitingHint(goal, resolvedTeamBalance);
     const docLinks = extractGoalDocLinks(goal);
     const hasDeliverables = docLinks.length > 0 || Boolean(goal.result);
     const watches = goal.watches ?? [];
@@ -388,20 +408,42 @@ export function GoalDetailModal({
 
           {/* Waiting prompt banner */}
           {waiting ? (
-            <Link
-              href={waiting.kind === "team_credits" && isAdmin ? "/billing" : discussHref}
-              className={cn(
-                "flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                waiting.tone === "danger"
-                  ? "bg-destructive/10 text-destructive hover:bg-destructive/15"
-                  : waiting.tone === "warning"
-                    ? "bg-warning-bg text-warning hover:opacity-90"
-                    : "bg-muted text-foreground hover:bg-accent",
-              )}
-            >
-              <span className="min-w-0 flex-1 break-words">{waitingText(waiting)}</span>
-              <ChevronRight aria-hidden className="size-4 shrink-0" />
-            </Link>
+            waiting.kind === "team_credits_ready" ? (
+              goal.mine ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleResumeCredits()}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl bg-warning-bg px-4 py-3 text-left text-sm font-medium text-warning transition-colors duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <span className="min-w-0 flex-1 break-words">{waitingText(waiting)}</span>
+                  {busy ? (
+                    <Loader aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />
+                  ) : (
+                    <ChevronRight aria-hidden className="size-4 shrink-0" />
+                  )}
+                </button>
+              ) : (
+                <div className="flex w-full items-center gap-3 rounded-xl bg-muted px-4 py-3 text-left text-sm text-muted-foreground">
+                  <span className="min-w-0 flex-1 break-words">{waitingText(waiting)}</span>
+                </div>
+              )
+            ) : (
+              <Link
+                href={waiting.kind === "team_credits" && isAdmin ? "/billing" : discussHref}
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  waiting.tone === "danger"
+                    ? "bg-destructive/10 text-destructive hover:bg-destructive/15"
+                    : waiting.tone === "warning"
+                      ? "bg-warning-bg text-warning hover:opacity-90"
+                      : "bg-muted text-foreground hover:bg-accent",
+                )}
+              >
+                <span className="min-w-0 flex-1 break-words">{waitingText(waiting)}</span>
+                <ChevronRight aria-hidden className="size-4 shrink-0" />
+              </Link>
+            )
           ) : null}
 
           {/* Deliverables (产出) — D1, D8 */}
@@ -934,6 +976,11 @@ function ScheduledTaskModal({
             <h3 className="text-2sm font-medium text-muted-foreground">
               {isOnce ? t("unifiedGoalsRunHistory") : t("unifiedGoalsEachResult")}
             </h3>
+            {isMissingSelectedRun(selectedRunId, item.simulationHistory) ? (
+              <p role="status" className="rounded-lg bg-muted/60 px-3 py-2 text-2sm text-muted-foreground">
+                {t("unifiedGoalsRunNotFound")}
+              </p>
+            ) : null}
             {activeOptimistic && (!watched || !runInProgress(watched.status)) ? (
               <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm text-foreground">
                 <Loader aria-hidden className="size-3.5 text-primary motion-safe:animate-spin" />
@@ -1498,7 +1545,7 @@ export function GoalCheckCardModal({
                 <div>
                   <DialogTitle className="text-lg font-semibold text-foreground">{t("unifiedGoalsScheduledCheck")}</DialogTitle>
                   <p className="text-2sm text-muted-foreground">
-                    {goal.nextCheckAt ? soon(goal.nextCheckAt, now, timeZone, locale) : t("goalsPaused")}
+                    {goal.nextCheckAt ? soon(goal.nextCheckAt, now, timeZone, locale) : t(overviewGoalFallbackResultKey(goal.state))}
                   </p>
                 </div>
               </div>

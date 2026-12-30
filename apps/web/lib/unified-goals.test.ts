@@ -7,11 +7,15 @@ import type { ReminderItem } from "@/lib/state";
 import {
   buildAutomationsOverview,
   buildUnifiedGoals,
+  evaluateCheckboxClick,
   extractGoalDocLinks,
   filterOverviewRows,
   filterTeamGoals,
   groupGoalActivityByDay,
   isDeliveryFailureReason,
+  isMissingSelectedRun,
+  overviewGoalFallbackResultKey,
+  resolveCreditsPauseKind,
   resolveRecurringTaskModalState,
   teamOwners,
 } from "./unified-goals";
@@ -145,7 +149,7 @@ describe("buildUnifiedGoals", () => {
   it("keeps system-paused goals (credits, access, takeOver) in Active with matching waiting hints (ST4, E3)", () => {
     const result = buildUnifiedGoals({
       goals: [
-        makeGoal({ id: "g_credits", state: "paused", pausedFor: "credits", waitingSince: "2026-12-30T01:00:00.000Z" }),
+        makeGoal({ id: "g_credits", state: "paused", pausedFor: "credits", capped: true, waitingSince: "2026-12-30T01:00:00.000Z" }),
         makeGoal({ id: "g_access", state: "paused", pausedFor: "access", waitingSince: "2026-12-30T02:00:00.000Z" }),
         makeGoal({
           id: "g_left",
@@ -461,7 +465,7 @@ describe("groupGoalActivityByDay", () => {
   });
 });
 
-describe("teamOutOfCredits hint on active/reopened goals", () => {
+describe("teamBalance hints on active and credits-paused goals", () => {
   it("marks active goals with a team_credits waiting hint when team balance is depleted so they do not look normally running", () => {
     const result = buildUnifiedGoals({
       goals: [
@@ -471,7 +475,7 @@ describe("teamOutOfCredits hint on active/reopened goals", () => {
       ],
       reminders: [],
       events: [],
-      teamOutOfCredits: true,
+      teamBalance: "depleted",
     });
 
     assert.equal(result.mine.active.length, 1);
@@ -480,6 +484,100 @@ describe("teamOutOfCredits hint on active/reopened goals", () => {
     assert.equal(result.team.active[0]?.waiting?.kind, "team_credits");
     assert.equal(result.team.active[0]?.waiting?.tone, "muted");
     assert.equal(result.mine.completed[0]?.waiting, null);
+  });
+
+  it("classifies pausedFor=credits into own cap, team depleted, team restored, and suppresses flash while balance is unknown", () => {
+    // Own cap reached via detail credits (or summary capped=true) always reports "credits", even while balance loads.
+    assert.equal(
+      resolveCreditsPauseKind({ pausedFor: "credits", credits: { used: 500, cap: 500 } }, "unknown"),
+      "credits",
+    );
+    assert.equal(
+      resolveCreditsPauseKind({ pausedFor: "credits", capped: true }, "available"),
+      "credits",
+    );
+
+    // Uncapped goal paused for credits: unknown balance returns null (no flash), depleted -> team_credits, available -> team_credits_ready.
+    assert.equal(
+      resolveCreditsPauseKind({ pausedFor: "credits", credits: { used: 100, cap: 500 } }, "unknown"),
+      null,
+    );
+    assert.equal(resolveCreditsPauseKind({ pausedFor: "credits" }, "unknown"), null);
+    assert.equal(resolveCreditsPauseKind({ pausedFor: "credits" }, "depleted"), "team_credits");
+    assert.equal(resolveCreditsPauseKind({ pausedFor: "credits" }, "available"), "team_credits_ready");
+    assert.equal(resolveCreditsPauseKind({ pausedFor: "access" }, "available"), null);
+
+    // Verify buildUnifiedGoals surfaces all three states accurately for owners and muted for colleagues.
+    const ownCap = makeGoal({ id: "g_cap", state: "paused", pausedFor: "credits", capped: true, nextCheckAt: null, mine: true });
+    const teamDepletedMine = makeGoal({ id: "g_team_mine", state: "paused", pausedFor: "credits", nextCheckAt: null, mine: true });
+    const teamDepletedColleague = makeGoal({
+      id: "g_team_col",
+      state: "paused",
+      pausedFor: "credits",
+      nextCheckAt: null,
+      mine: false,
+      visibility: "org",
+      owner: { name: "Xu Ning", userId: "u2" },
+    });
+
+    const whileLoading = buildUnifiedGoals({
+      goals: [ownCap, teamDepletedMine],
+      reminders: [],
+      events: [],
+      teamBalance: "unknown",
+    });
+    assert.equal(whileLoading.mine.active.find((item) => item.id === "g_cap")?.waiting?.kind, "credits");
+    assert.equal(whileLoading.mine.active.find((item) => item.id === "g_team_mine")?.waiting, null);
+
+    const whenDepleted = buildUnifiedGoals({
+      goals: [ownCap, teamDepletedMine, teamDepletedColleague],
+      reminders: [],
+      events: [],
+      teamBalance: "depleted",
+    });
+    assert.equal(whenDepleted.mine.active.find((item) => item.id === "g_cap")?.waiting?.kind, "credits");
+    assert.equal(whenDepleted.mine.active.find((item) => item.id === "g_team_mine")?.waiting?.kind, "team_credits");
+    assert.equal(whenDepleted.team.active.find((item) => item.id === "g_team_col")?.waiting?.kind, "team_credits");
+    assert.equal(whenDepleted.team.active.find((item) => item.id === "g_team_col")?.waiting?.tone, "muted");
+
+    const whenRestored = buildUnifiedGoals({
+      goals: [ownCap, teamDepletedMine, teamDepletedColleague],
+      reminders: [],
+      events: [],
+      teamBalance: "available",
+    });
+    assert.equal(whenRestored.mine.active.find((item) => item.id === "g_cap")?.waiting?.kind, "credits");
+    assert.equal(whenRestored.mine.active.find((item) => item.id === "g_team_mine")?.waiting?.kind, "team_credits_ready");
+    assert.equal(whenRestored.mine.active.find((item) => item.id === "g_team_mine")?.waiting?.tone, "warning");
+    assert.equal(whenRestored.team.active.find((item) => item.id === "g_team_col")?.waiting?.kind, "team_credits_ready");
+    assert.equal(whenRestored.team.active.find((item) => item.id === "g_team_col")?.waiting?.tone, "muted");
+    assert.equal(whenRestored.team.active.find((item) => item.id === "g_team_col")?.waiting?.forOwner, "Xu Ning");
+  });
+});
+
+describe("isMissingSelectedRun", () => {
+  it("only reports a missing run after runs have loaded and the requested run id is absent", () => {
+    const runs = [{ id: "run_1" }, { id: "run_2" }];
+    // While loading (runs is null/undefined) or no run requested -> false
+    assert.equal(isMissingSelectedRun("run_missing", null), false);
+    assert.equal(isMissingSelectedRun("run_missing", undefined), false);
+    assert.equal(isMissingSelectedRun(null, runs), false);
+    assert.equal(isMissingSelectedRun("", runs), false);
+    // Existing run -> false
+    assert.equal(isMissingSelectedRun("run_2", runs), false);
+    // Missing run after load -> true (including when run history is empty)
+    assert.equal(isMissingSelectedRun("run_missing", runs), true);
+    assert.equal(isMissingSelectedRun("run_missing", []), true);
+  });
+});
+
+describe("overviewGoalFallbackResultKey", () => {
+  it("uses ended labels instead of In progress when a finished or stopped goal has no progress text", () => {
+    assert.equal(overviewGoalFallbackResultKey("done"), "goalsDone");
+    assert.equal(overviewGoalFallbackResultKey("stopped"), "goalsStopped");
+    assert.equal(overviewGoalFallbackResultKey("paused"), "goalsPaused");
+    assert.equal(overviewGoalFallbackResultKey("active"), "unifiedGoalsInProgress");
+    assert.equal(overviewGoalFallbackResultKey("waiting"), "unifiedGoalsInProgress");
   });
 });
 
@@ -510,5 +608,35 @@ describe("resolveRecurringTaskModalState", () => {
       resolveRecurringTaskModalState({ taskId: "rem_1", events: [evt], eventsLoading: false, eventsError: null }),
       { kind: "schedule" },
     );
+  });
+});
+
+describe("evaluateCheckboxClick double-click guard", () => {
+  it("ignores rapid second click at the same spot for both complete and reopen while allowing keyboard and ~1s sequential clicks", () => {
+    // First pointer click on active row A at (120, 260) -> allowed
+    const first = evaluateCheckboxClick(null, { detail: 1, x: 120, y: 260, section: "active", now: 1_000 });
+    assert.equal(first.ignore, false);
+
+    // Second click of double-click (detail=2) 80ms later landing on shifted row B -> ignored
+    const dbl = evaluateCheckboxClick(first.next, { detail: 2, x: 120, y: 260, section: "active", now: 1_080 });
+    assert.equal(dbl.ignore, true);
+
+    // Rapid follow-up click even if browser resets detail=1 on the newly shifted button 180ms later -> ignored
+    const shifted = evaluateCheckboxClick(first.next, { detail: 1, x: 122, y: 262, section: "active", now: 1_180 });
+    assert.equal(shifted.ignore, true);
+
+    // Normal sequential click ~1s later at the exact same spot -> allowed
+    const sequential = evaluateCheckboxClick(first.next, { detail: 1, x: 120, y: 260, section: "active", now: 2_000 });
+    assert.equal(sequential.ignore, false);
+
+    // Keyboard activation (Space / Enter, detail=0) immediately after -> allowed
+    const kbd = evaluateCheckboxClick(first.next, { detail: 0, x: 0, y: 0, section: "active", now: 1_050 });
+    assert.equal(kbd.ignore, false);
+
+    // Same double-click guard applies to Completed -> Reopen
+    const reopenFirst = evaluateCheckboxClick(null, { detail: 1, x: 120, y: 520, section: "completed", now: 5_000 });
+    assert.equal(reopenFirst.ignore, false);
+    const reopenSecond = evaluateCheckboxClick(reopenFirst.next, { detail: 1, x: 120, y: 520, section: "completed", now: 5_150 });
+    assert.equal(reopenSecond.ignore, true);
   });
 });

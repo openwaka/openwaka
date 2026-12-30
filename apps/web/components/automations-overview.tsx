@@ -12,7 +12,7 @@ import { runStatusKey, useReminderCopy } from "@/components/reminder-parts";
 import { SystemRoutinesView } from "@/components/system-routines-view";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GoalCheckCardModal, OneTimeReminderCardModal } from "@/components/unified-goal-modals";
-import { useEventTriggerLabel } from "@/components/unified-goal-shared";
+import { useEventTriggerLabel, useTeamBalanceState } from "@/components/unified-goal-shared";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useGoals } from "@/hooks/use-goals";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -23,7 +23,13 @@ import { plain, soon } from "@/lib/goal-days";
 import { useLocale } from "@/lib/i18n";
 import { loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { useDemo } from "@/lib/state";
-import { buildAutomationsOverview, filterOverviewRows, type OverviewRow } from "@/lib/unified-goals";
+import {
+  buildAutomationsOverview,
+  filterOverviewRows,
+  overviewGoalFallbackResultKey,
+  resolveCreditsPauseKind,
+  type OverviewRow,
+} from "@/lib/unified-goals";
 
 export function AutomationsOverview() {
   return (
@@ -46,6 +52,7 @@ function AutomationsOverviewContent() {
 
   const goalsQuery = useGoals();
   const eventList = useOrgResource(orgId ? orgResources.eventHandlers(orgId) : null);
+  const teamBalance = useTeamBalanceState();
 
   const [query, setQuery] = React.useState("");
   const [stoppedOpen, setStoppedOpen] = React.useState(false);
@@ -112,7 +119,7 @@ function AutomationsOverviewContent() {
     return "";
   };
 
-  const describeResult = (row: OverviewRow): { text: string; time: string | null; isError: boolean } => {
+  const describeResult = (row: OverviewRow): { text: string; time: string | null; isError: boolean; isWarning?: boolean } => {
     if (row.reminder) {
       const problem = lastRunProblem(row.reminder);
       const last = row.reminder.simulationHistory[0];
@@ -140,8 +147,25 @@ function AutomationsOverviewContent() {
       if (row.goal.takeOver === "left") return { text: t("unifiedGoalsWaitTakeover"), time: null, isError: true };
       if (row.goal.takeOver === "returned") return { text: t("unifiedGoalsWaitTakeoverReturned"), time: null, isError: true };
       if (row.goal.pausedFor === "access") return { text: t("unifiedGoalsWaitReconnect"), time: null, isError: true };
-      if (row.goal.pausedFor === "credits") return { text: t("unifiedGoalsWaitCredits"), time: null, isError: true };
-      const summary = row.goal.progress ? plain(row.goal.progress) : t("unifiedGoalsInProgress");
+      if (row.goal.pausedFor === "credits") {
+        const creditKind = resolveCreditsPauseKind(row.goal, teamBalance);
+        if (creditKind === "credits") return { text: t("unifiedGoalsWaitCredits"), time: null, isError: true };
+        if (creditKind === "team_credits") return { text: t("unifiedGoalsWaitTeamCredits"), time: null, isError: true };
+        if (creditKind === "team_credits_ready") {
+          return {
+            text: row.goal.mine
+              ? t("unifiedGoalsWaitTeamCreditsReady")
+              : t("unifiedGoalsWaitColleagueTeamCreditsReady", { name: row.goal.owner.name }),
+            time: null,
+            isError: false,
+            isWarning: row.goal.mine,
+          };
+        }
+        return { text: "", time: null, isError: false };
+      }
+      const summary = row.goal.progress
+        ? plain(row.goal.progress)
+        : t(overviewGoalFallbackResultKey(row.goal.state));
       const time = row.goal.endedAt ? formatAt(row.goal.endedAt, viewerZone) : null;
       return { text: summary, time, isError: false };
     }
@@ -289,7 +313,7 @@ function OverviewRowItem({
 }: {
   row: OverviewRow;
   whenText: string;
-  result: { text: string; time: string | null; isError: boolean };
+  result: { text: string; time: string | null; isError: boolean; isWarning?: boolean };
   onOpen: (row: OverviewRow, trigger: HTMLElement | null) => void;
 }) {
   const { t } = useLocale();
@@ -339,7 +363,16 @@ function OverviewRowItem({
 
         {/* Col 3: Latest result + time (errors in red, O1) */}
         <div className="min-w-0 pl-12 sm:pl-0">
-          <p className={cn("truncate text-2sm", result.isError ? "font-medium text-destructive" : "text-foreground")}>
+          <p
+            className={cn(
+              "truncate text-2sm",
+              result.isError
+                ? "font-medium text-destructive"
+                : result.isWarning
+                  ? "font-medium text-warning"
+                  : "text-foreground",
+            )}
+          >
             {result.text}
           </p>
           {result.time ? <p className="truncate text-xs text-muted-foreground tabular-nums">{result.time}</p> : null}

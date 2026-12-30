@@ -38,6 +38,7 @@ import {
   formatVisibilityLabel,
   useEventTriggerLabel,
   useScheduleSummary,
+  useTeamBalanceState,
   useWaitingText,
 } from "@/components/unified-goal-shared";
 import { GoalListSkeleton } from "@/components/workbench-loading";
@@ -57,8 +58,10 @@ import { loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { useDemo, type ReminderItem } from "@/lib/state";
 import {
   buildUnifiedGoals,
+  evaluateCheckboxClick,
   filterTeamGoals,
   teamOwners,
+  type CheckboxClickRecord,
   type UnifiedGoalItem,
   type UnifiedGoalStatus,
 } from "@/lib/unified-goals";
@@ -93,17 +96,7 @@ function UnifiedGoalsContent() {
   const goalsQuery = useGoals();
   const channelGoalsQuery = useChannelGoals(true);
   const eventList = useOrgResource(orgId ? orgResources.eventHandlers(orgId) : null);
-  const billingBalanceQuery = useOrgResource(billingEnabled && orgId ? orgResources.billingBalance(orgId) : null);
-  const teamOutOfCredits = React.useMemo(() => {
-    if (!billingEnabled) return false;
-    const raw = billingBalanceQuery.data?.balanceMicros;
-    if (typeof raw !== "string") return false;
-    try {
-      return BigInt(raw) <= BigInt(0);
-    } catch {
-      return false;
-    }
-  }, [billingEnabled, billingBalanceQuery.data?.balanceMicros]);
+  const teamBalance = useTeamBalanceState();
 
   const activeTab = searchParams.get("tab") === "team" ? "team" : "mine";
   const openGoalId = searchParams.get("goal");
@@ -132,6 +125,9 @@ function UnifiedGoalsContent() {
   // Focus restoration when closing a modal (Esc / click outside / X).
   const lastRowRef = React.useRef<HTMLElement | null>(null);
   const lastRowKeyRef = React.useRef<string | null>(null);
+  // Prevent a rapid double-click on a checkbox from also toggling the next row that slides under the cursor.
+  const lastCheckboxClickRef = React.useRef<CheckboxClickRecord>(null);
+  const inFlightToggleKeysRef = React.useRef<Set<string>>(new Set());
 
   // Close owner multi-select popover on Esc or outside click.
   React.useEffect(() => {
@@ -163,7 +159,7 @@ function UnifiedGoalsContent() {
       goals: rawGoals,
       reminders: state.reminders,
       events: rawEvents,
-      teamOutOfCredits,
+      teamBalance,
     });
     if (Object.keys(statusOverrides).length === 0) return base;
 
@@ -191,7 +187,7 @@ function UnifiedGoalsContent() {
       mine: applyOverrides(base.mine.active, base.mine.completed),
       team: applyOverrides(base.team.active, base.team.completed),
     };
-  }, [rawGoals, rawEvents, state.reminders, statusOverrides, teamOutOfCredits]);
+  }, [rawGoals, rawEvents, state.reminders, statusOverrides, teamBalance]);
 
   const reloadAll = React.useCallback(async () => {
     await Promise.all([
@@ -365,11 +361,35 @@ function UnifiedGoalsContent() {
     });
   }
 
-  const handleToggleItem = (item: UnifiedGoalItem, complete: boolean) => {
-    if (item.kind === "goal" && item.goal) return mutateGoalCompletion(item.goal, complete);
-    if (item.kind === "schedule" && item.reminder) return mutateReminderCompletion(item.reminder, complete);
-    if (item.kind === "event" && item.event) return mutateEventCompletion(item.event, complete);
-    return Promise.resolve();
+  const handleToggleItem = async (item: UnifiedGoalItem, complete: boolean) => {
+    if (inFlightToggleKeysRef.current.has(item.key)) return;
+    inFlightToggleKeysRef.current.add(item.key);
+    try {
+      if (item.kind === "goal" && item.goal) await mutateGoalCompletion(item.goal, complete);
+      else if (item.kind === "schedule" && item.reminder) await mutateReminderCompletion(item.reminder, complete);
+      else if (item.kind === "event" && item.event) await mutateEventCompletion(item.event, complete);
+    } finally {
+      inFlightToggleKeysRef.current.delete(item.key);
+    }
+  };
+
+  const handleRowToggle = (
+    item: UnifiedGoalItem,
+    complete: boolean,
+    event?: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    if (event) {
+      const decision = evaluateCheckboxClick(lastCheckboxClickRef.current, {
+        detail: event.detail,
+        x: event.clientX,
+        y: event.clientY,
+        section: complete ? "active" : "completed",
+        now: Date.now(),
+      });
+      lastCheckboxClickRef.current = decision.next;
+      if (decision.ignore) return;
+    }
+    void handleToggleItem(item, complete);
   };
 
   // Loading & error states
@@ -484,7 +504,7 @@ function UnifiedGoalsContent() {
                       currentUserName={currentUserName}
                       highlighted={Boolean(newGoalHighlight && item.id === newGoalHighlight)}
                       onOpen={openModalForItem}
-                      onToggleComplete={(complete) => void handleToggleItem(item, complete)}
+                      onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                       onVisibility={(goal) => setVisibilityTarget(goal)}
                       onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
                       onHandover={(goal) => setHandoverTarget(goal)}
@@ -525,7 +545,7 @@ function UnifiedGoalsContent() {
                         currentUserName={currentUserName}
                         highlighted={false}
                         onOpen={openModalForItem}
-                        onToggleComplete={(complete) => void handleToggleItem(item, complete)}
+                        onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                         onVisibility={(goal) => setVisibilityTarget(goal)}
                         onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
                         onHandover={(goal) => setHandoverTarget(goal)}
@@ -686,7 +706,7 @@ function UnifiedGoalsContent() {
                               currentUserName={currentUserName}
                               highlighted={false}
                               onOpen={openModalForItem}
-                              onToggleComplete={(complete) => void handleToggleItem(item, complete)}
+                              onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                               onVisibility={(goal) => setVisibilityTarget(goal)}
                               onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
                               onHandover={(goal) => setHandoverTarget(goal)}
@@ -726,7 +746,7 @@ function UnifiedGoalsContent() {
                                 currentUserName={currentUserName}
                                 highlighted={false}
                                 onOpen={openModalForItem}
-                                onToggleComplete={(complete) => void handleToggleItem(item, complete)}
+                                onToggleComplete={(complete, event) => handleRowToggle(item, complete, event)}
                                 onVisibility={(goal) => setVisibilityTarget(goal)}
                                 onCap={(id) => setCapTarget({ goalId: id, mode: "cap" })}
                                 onHandover={(goal) => setHandoverTarget(goal)}
@@ -749,7 +769,7 @@ function UnifiedGoalsContent() {
       {openGoalId ? (
         <GoalDetailModal
           goalId={openGoalId}
-          teamOutOfCredits={teamOutOfCredits}
+          teamBalance={teamBalance}
           finalFocus={lastRowRef}
           onClose={closeModal}
           onListChanged={reloadAll}
@@ -895,7 +915,7 @@ function UnifiedGoalRow({
   currentUserName: string | null;
   highlighted: boolean;
   onOpen: (item: UnifiedGoalItem, trigger: HTMLElement | null) => void;
-  onToggleComplete: (complete: boolean) => void;
+  onToggleComplete: (complete: boolean, event?: React.MouseEvent<HTMLButtonElement>) => void;
   onVisibility: (goal: GoalSummary) => void;
   onCap: (goalId: string) => void;
   onHandover: (goal: GoalSummary) => void;
@@ -966,7 +986,7 @@ function UnifiedGoalRow({
           role="checkbox"
           aria-checked={completed}
           aria-label={t(completed ? "unifiedGoalsReopenAria" : "unifiedGoalsMarkCompleteAria", { title: item.title })}
-          onClick={() => onToggleComplete(!completed)}
+          onClick={(event) => onToggleComplete(!completed, event)}
           className={cn(
             "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             completed
@@ -1010,19 +1030,35 @@ function UnifiedGoalRow({
 
         {item.waiting ? (
           item.kind === "goal" ? (
-            <Link
-              href={item.waiting.kind === "team_credits" && isAdmin ? "/billing" : `/goals/${item.id}`}
-              className={cn(
-                "mt-1 inline-block rounded-xs text-2sm font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                item.waiting.tone === "danger"
-                  ? "text-destructive"
-                  : item.waiting.tone === "warning"
-                    ? "text-warning"
-                    : "text-muted-foreground",
-              )}
-            >
-              {waitingText(item.waiting)}
-            </Link>
+            item.waiting.kind === "team_credits_ready" ? (
+              item.mine ? (
+                <button
+                  type="button"
+                  onClick={(event) => onOpen(item, event.currentTarget)}
+                  className="mt-1 block rounded-xs text-left text-2sm font-medium break-words text-warning hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  {waitingText(item.waiting)}
+                </button>
+              ) : (
+                <p className="mt-1 text-2sm break-words text-muted-foreground">
+                  {waitingText(item.waiting)}
+                </p>
+              )
+            ) : (
+              <Link
+                href={item.waiting.kind === "team_credits" && isAdmin ? "/billing" : `/goals/${item.id}`}
+                className={cn(
+                  "mt-1 inline-block rounded-xs text-2sm font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  item.waiting.tone === "danger"
+                    ? "text-destructive"
+                    : item.waiting.tone === "warning"
+                      ? "text-warning"
+                      : "text-muted-foreground",
+                )}
+              >
+                {waitingText(item.waiting)}
+              </Link>
+            )
           ) : (
             <button
               type="button"

@@ -1,7 +1,7 @@
 import { reasonParts } from "@/lib/channel-view";
 import { sourceState, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, dayKey, plain } from "@/lib/goal-days";
-import type { GoalDetail, GoalSummary } from "@/lib/goals";
+import type { GoalDetail, GoalState, GoalSummary } from "@/lib/goals";
 import type { Locale } from "@/lib/locale";
 import { failingRun, isChannelProblem, isFailing } from "@/lib/reminder-view-model";
 import type { ReminderItem } from "@/lib/state";
@@ -14,11 +14,30 @@ type WaitingReasonKind =
   | "approval"
   | "credits"
   | "team_credits"
+  | "team_credits_ready"
   | "delivery"
   | "run_failed"
   | "reconnect"
   | "takeover"
   | "takeover_returned";
+
+export type TeamBalanceState = "unknown" | "depleted" | "available";
+
+/**
+ * Shared classifier for goals paused with `pausedFor === "credits"` across the unified list, goal modal, and
+ * automations overview. Returns `null` while team balance is still loading (`"unknown"`) so the UI never flashes
+ * the wrong message before the balance arrives.
+ */
+export function resolveCreditsPauseKind(
+  goal: Pick<GoalSummary, "pausedFor" | "capped"> & { credits?: GoalDetail["credits"] },
+  teamBalance: TeamBalanceState,
+): "credits" | "team_credits" | "team_credits_ready" | null {
+  if (goal.pausedFor !== "credits") return null;
+  const ownCapReached = goal.credits ? goal.credits.used >= goal.credits.cap : Boolean(goal.capped);
+  if (ownCapReached) return "credits";
+  if (teamBalance === "unknown") return null;
+  return teamBalance === "depleted" ? "team_credits" : "team_credits_ready";
+}
 
 const DELIVERY_FAILURE_CODES = new Set([
   "whatsapp_window_closed",
@@ -91,7 +110,7 @@ function isDisconnectedEventSource(event: EventItem): boolean {
   return problem === "eventAppDisconnected" || problem === "eventAppAccess";
 }
 
-function mapGoal(goal: GoalSummary, teamOutOfCredits = false): UnifiedGoalItem | null {
+function mapGoal(goal: GoalSummary, teamBalance: TeamBalanceState = "available"): UnifiedGoalItem | null {
   // Handover-replaced old goals do not appear separately; their history lives in the replacement goal.
   if (goal.replacedBy) return null;
 
@@ -140,13 +159,16 @@ function mapGoal(goal: GoalSummary, teamOutOfCredits = false): UnifiedGoalItem |
         forOwner: mine ? null : goal.owner.name,
       };
     } else if (goal.pausedFor === "credits") {
-      waiting = {
-        kind: "credits",
-        tone: mine ? "warning" : "muted",
-        detail: null,
-        since: goal.waitingSince ?? goal.createdAt ?? null,
-        forOwner: mine ? null : goal.owner.name,
-      };
+      const creditKind = resolveCreditsPauseKind(goal, teamBalance);
+      if (creditKind) {
+        waiting = {
+          kind: creditKind,
+          tone: mine ? "warning" : "muted",
+          detail: null,
+          since: goal.waitingSince ?? goal.createdAt ?? null,
+          forOwner: mine ? null : goal.owner.name,
+        };
+      }
     } else if (goal.state === "waiting") {
       waiting = {
         kind: goal.approval ? "approval" : "answer",
@@ -155,7 +177,7 @@ function mapGoal(goal: GoalSummary, teamOutOfCredits = false): UnifiedGoalItem |
         since: goal.waitingSince ?? null,
         forOwner: mine ? null : goal.owner.name,
       };
-    } else if (teamOutOfCredits) {
+    } else if (teamBalance === "depleted") {
       // When the team balance is depleted, active/reopened goals remain in In progress with a clear waiting hint
       // so people can see runs will resume only after team credits are topped up.
       waiting = {
@@ -319,15 +341,16 @@ export function buildUnifiedGoals(input: {
   goals: readonly GoalSummary[];
   reminders: readonly ReminderItem[];
   events: readonly EventItem[];
-  teamOutOfCredits?: boolean;
+  teamBalance?: TeamBalanceState;
 }): UnifiedGoalLists {
   const seenGoals = new Set<string>();
   const all: UnifiedGoalItem[] = [];
+  const balance: TeamBalanceState = input.teamBalance ?? "available";
 
   for (const goal of input.goals) {
     if (seenGoals.has(goal.id)) continue;
     seenGoals.add(goal.id);
-    const mapped = mapGoal(goal, Boolean(input.teamOutOfCredits));
+    const mapped = mapGoal(goal, balance);
     if (mapped) all.push(mapped);
   }
   for (const reminder of input.reminders) {
@@ -673,4 +696,49 @@ export function resolveRecurringTaskModalState(input: {
   if (input.eventsLoading) return { kind: "loading" };
   if (input.eventsError) return { kind: "error" };
   return { kind: "schedule" };
+}
+
+export type CheckboxClickRecord = { at: number; x: number; y: number; section: "active" | "completed" } | null;
+
+/**
+ * Ignore pointer multi-clicks (`detail > 1`) and rapid follow-up clicks at the same screen spot within `windowMs`
+ * so double-clicking a checkbox never toggles the next row that slides up under the cursor.
+ * Keyboard activations (`detail === 0`) and normal sequential clicks (~1s apart) are never suppressed.
+ */
+export function evaluateCheckboxClick(
+  last: CheckboxClickRecord,
+  input: { detail: number; x: number; y: number; section: "active" | "completed"; now: number },
+  windowMs = 500,
+  radiusPx = 24,
+): { ignore: boolean; next: CheckboxClickRecord } {
+  if (input.detail === 0) return { ignore: false, next: last };
+  if (input.detail > 1) return { ignore: true, next: last };
+  if (
+    last &&
+    last.section === input.section &&
+    input.now - last.at < windowMs &&
+    Math.hypot(input.x - last.x, input.y - last.y) <= radiusPx
+  ) {
+    return { ignore: true, next: last };
+  }
+  return { ignore: false, next: { at: input.now, x: input.x, y: input.y, section: input.section } };
+}
+
+/** True once a task's run history has loaded and does not contain the `?run=` ID requested in the URL. */
+export function isMissingSelectedRun(
+  selectedRunId: string | null | undefined,
+  runs: readonly { id: string }[] | null | undefined,
+): boolean {
+  if (!selectedRunId || !runs) return false;
+  return !runs.some((run) => run.id === selectedRunId);
+}
+
+/** Fallback status label for a goal row in the Automations overview when `goal.progress` is empty. */
+export function overviewGoalFallbackResultKey(
+  state: GoalState,
+): "goalsDone" | "goalsStopped" | "goalsPaused" | "unifiedGoalsInProgress" {
+  if (state === "done") return "goalsDone";
+  if (state === "stopped") return "goalsStopped";
+  if (state === "paused") return "goalsPaused";
+  return "unifiedGoalsInProgress";
 }

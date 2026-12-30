@@ -31,6 +31,8 @@ export type GoalSummary = {
   state: GoalState;
   createdAt: string;
   pausedFor: "owner" | "credits" | "access" | null;
+  /** True when the goal's own credit cap has been reached (distinguishes own-cap pause from team-credits pause). */
+  capped?: true;
   /** Only when the reader may open the successor of a handed-over goal. */
   replacedBy?: string;
   progress: string | null;

@@ -8,7 +8,7 @@ import { pluginAdmin, pluginForm, type PluginParams } from "@/lib/api/plugin-sou
 import { applyPluginUpdate, checkPluginUpdate, pluginUpdatePin } from "@/lib/api/plugin-update";
 
 function reviewKey(actor: OrgActor, id: string, token: string) {
-  return createHash("sha256").update(JSON.stringify([actor.organizationId, actor.userId, id, token])).digest("hex");
+  return actor.organizationId + ":" + createHash("sha256").update(JSON.stringify([actor.userId, id, token])).digest("hex");
 }
 
 function valid(form: FormData, keys: string[]) {

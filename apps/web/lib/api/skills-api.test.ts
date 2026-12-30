@@ -11,7 +11,7 @@ import {
   recordSkillRead,
   tables,
 } from "@waka/db";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -832,6 +832,12 @@ describe("previewing plugin packages", () => {
     asUser(carol);
     assert.equal((await apply(result.review, zip("other"))).status, 409);
     assert.equal((await apply(result.review)).status, 409);
+    const expired = await (await check()).json();
+    const old = new Date(Date.now() - 60_000);
+    const expiredRows = await db.update(tables.chatStateCache).set({ expiresAt: old }).where(
+      sql`key_prefix = 'plugin-update-preview' AND starts_with(cache_key, ${orgId + ":"})`).returning();
+    assert.equal(expiredRows.length, 1);
+    assert.equal((await apply(expired.review)).status, 409);
     const stale = await (await check()).json();
     assert.equal((await change(false)).status, 200);
     assert.equal((await change(true)).status, 200);

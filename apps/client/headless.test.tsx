@@ -73,7 +73,8 @@ test("names the device it signs in on, for the person's list of signed-in device
     await app.press("role:button[Continue with Email]");
     await app.openWithUrl(`waka://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
     await app.waitUntil(() => app.storage().token === TOKEN);
-    expect(agents).toEqual([`Setall (${name})`]);
+    // Keep the existing wire identifier. The server renders it as Setall.
+    expect(agents).toEqual([`Waka (${name})`]);
   }
 });
 

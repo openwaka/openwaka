@@ -111,7 +111,7 @@ test("concurrent installs share one team marker, preserve the date on rerun and 
   const previous = `${otherOrg}:personal:${alice}:${personal}`;
   await db.insert(tables.chatStateCache).values({ keyPrefix: "automation-template-install", cacheKey: previous, value: "1" });
   await deleteUserDatabaseRecords({ userId: alice, email: alice + "@test.waka.invalid", waUserIds: [],
-    keptMemberships: [{ organizationId: orgId, memberId, waUserId: null }] });
+    keptMemberships: [{ organizationId: orgId, memberIds: [memberId], waUserId: null }] });
   assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, previous)), 0);
   assert.equal((await cacheRows()).length, 1);
   assert.equal((await item(bob, team)).installed, true);

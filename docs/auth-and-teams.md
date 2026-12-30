@@ -397,6 +397,7 @@ The public page `/delete-account` tells people how to delete their account, what
 - **Who can delete what**: Only an account holder can delete their own platform-wide account. Team admins cannot delete another user's platform-wide account; they can remove a member from their team in `/members` or delete the team in `/team`.
 - **Sole-admin matrix on account deletion**:
   - Regular member or team with another real admin: the team stays; only the user's private data in that team (`p2p` chats, personal scheduled tasks, the OOMOL connections they own, shared ones included, their access to teammates' connections, `{orgId}/member/{userId}/` files, and personal Eve memory) is deleted. Waka discards the user's pending [Slack reviews](channels.md#replies-files-and-approvals), including unchanged unapproved Docs and staged files, before removing their membership. Other team Docs, skills, and group chat messages remain (with `createdByUserId` anonymized to `NULL`).
+  - Team the user left or was removed from: their private data in it is deleted the same way. Leaving deletes none of it. See [teams left before](#teams-left-before).
   - Solo team (only this user) or sole real admin with only `@slack.invalid` or `@teams.invalid` placeholder members: clearly listed in the confirmation modal and permanently deleted together with the account (including Slack app uninstallation and cleanup of org-exclusive `@slack.invalid` placeholder users).
   - Sole real admin with at least one other real console member: blocked with `409 sole_admin_blocked` and a direct link to `/members` to promote another admin or `/team` to delete the team first.
 - **Billing block**: Deleting a team (or deleting an account that would delete a solo team) returns `409 active_subscription` while any Stripe subscription is still pending or active (including `incomplete` and cancellation at period end), or a Pix upgrade invoice is open. Confirmed deletion shares the first Checkout lock, expires open Checkout sessions, voids unpaid top-up invoices and rechecks Stripe before deleting the team. If Stripe cannot be checked for a linked customer, deletion returns 503.
@@ -413,6 +414,14 @@ Deleting a team stops active/paused reminders, calls `uninstallSlack` and clears
 
 Confirmed deletions [record the authorized storage prefixes and exact Eve memory keys](../packages/db/src/private-storage-cleanup.ts) in the same database transaction that removes their records. Waka tries to erase the objects after commit. The [reminder schedule](scheduled-tasks.md#how-runs-are-triggered) resumes incomplete batches, including after a storage outage or an interrupted request. The queue keeps each target until its cleanup succeeds.
 
+#### Teams left before
+
+Leaving a team removes the membership but keeps the private data in it. Account deletion therefore runs [the same cleanup](../packages/db/src/deletion.ts) there as in the teams the user is still in. The preview does not list these teams, because nothing changes for them.
+
+- **Which teams.** `formerTeamIds` collects the teams that still name the account: the auto-join block list, which every leave and removal writes to, and invitations, by email address; Docs, Doc versions and tasks by user ID. A team the user was never in does no harm there, because the cleanup only finds data by the user ID or by a proven membership.
+- **Which memberships.** Files and tasks carry the user ID. Private chats, web history and personal memory carry the ID of the ended membership, and coming back creates a new one. `pastMemberIds` reads it from the private chats that remain. It accepts an ID only when no current member has it, a message or task in those chats was made by this user, and none by anyone else.
+- **What cannot be matched stays** until the team is deleted. A private chat gets a record that names its user with the first charge or task in it. Without one, as with billing off, nothing links the ended membership to the user, so its web history and personal memory stay. The same goes for a team that nothing names anymore, for example after the user changed their email address.
+
 Messages already delivered to external Slack, WhatsApp, Telegram, Linq or Photon (iMessage) servers and any telemetry forwarded to external services configured by the deployment operator (PostHog, OTLP) cannot be deleted retroactively by OpenWaka.
 
 ### Self-hosted operator fallback (CLI / SQL)
@@ -422,7 +431,7 @@ When a self-hosted user cannot sign in and submits a manual erasure ticket, an o
 1. Verify no active external billing/Slack integration remains (disconnect Slack or revoke the bot token if needed).
 2. Remove workspace objects from your S3 bucket or `WAKA_LOCAL_BLOB_DIR`:
    - For a team: delete prefix `{orgId}/` and its `_eve-memory/v1/` entries (or run `deletePrefixObjects` + `collectOrgMemoryKeys` from `@waka/db`).
-   - For a single user in a kept team: delete prefix `{orgId}/member/{userId}/` and their personal `_eve-memory/v1/` key.
+   - For a single user in a kept team or one they left: delete prefixes `{orgId}/member/{userId}/` and `{orgId}/uploads/{userId}/` and their personal `_eve-memory/v1/` keys.
 3. Run the corresponding cleanup in PostgreSQL (or invoke `deleteOrganizationDatabaseRecords` / `deleteUserDatabaseRecords` from `@waka/db`):
    ```sql
    -- Example: remove a team and its cascaded rows (triggers connector_revocation automatically)
@@ -435,6 +444,7 @@ When a self-hosted user cannot sign in and submits a manual erasure ticket, an o
    DELETE FROM "reminder" WHERE visibility = 'personal' AND "createdByUserId" = '<userId>';
    DELETE FROM "user" WHERE id = '<userId>';
    ```
+   The SQL finds private chats by current memberships only. For teams the user left, call `deleteUserDatabaseRecords` with `loadKeptMemberCleanupSnapshot(orgId, null, userId)` for each ID that `formerTeamIds` returns, before the user is deleted.
 
 ## Rate limiting and bot protection
 

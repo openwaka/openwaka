@@ -231,14 +231,17 @@ function slackChannelFromChat(channelId: string): string | null {
 
 type WebhookTarget = { id: string; chatId: string; platform: string };
 
-/** Unlike scheduled tasks, implicit Web and Slack DM destinations have no saved chat ID. */
-export function webhookTargets(orgId: string, db: Database = database, filter?: SQL) {
+/**
+ * Unlike scheduled tasks, implicit Web and Slack DM destinations have no saved chat ID. `memberIds` names the creator's
+ * memberships when `filter` selects one creator, who may have left.
+ */
+export function webhookTargets(orgId: string, db: Database = database, filter?: SQL, memberIds?: readonly string[]) {
   const { eventHandler: h, eventSource: s, chat: c, member: m } = tables;
   return db.select({ id: h.id, chatId: c.id, platform: c.platform }).from(h)
     .innerJoin(s, eq(s.id, h.sourceId))
     .leftJoin(m, and(eq(m.organizationId, orgId), eq(m.userId, h.createdByUserId)))
     .innerJoin(c, and(eq(c.organizationId, orgId), or(eq(c.id, h.targetChatId),
-      and(isNull(h.targetChatId), eq(c.threadRootId, m.id), eq(c.chatType, "p2p"),
+      and(isNull(h.targetChatId), memberIds ? inArray(c.threadRootId, [...memberIds]) : eq(c.threadRootId, m.id), eq(c.chatType, "p2p"),
         or(and(eq(h.deliveryChannel, "web"), eq(c.platform, "web")),
           and(eq(h.deliveryChannel, "slack_dm"), eq(c.platform, "slack")))))))
     .where(and(eq(h.organizationId, orgId), eq(s.kind, "webhook"), eq(h.handlerType, "agent"), isNull(h.reminderId), filter));
@@ -310,19 +313,18 @@ export function collectScopedMemoryKeys(input: MemoryOwners, resolveKey: MemoryK
   return [...keys];
 }
 
-/** Collect every Eve memory object key owned privately by one member inside a kept organization. */
+/** Collect every Eve memory object key owned privately by one person inside a kept organization. */
 export function collectMemberMemoryKeys(
   input: {
     orgId: string;
-    memberId: string;
+    memberIds: readonly string[];
     webhooks?: readonly WebhookTarget[];
     personalReminders: readonly { id: string; chatId: string | null }[];
     chats: readonly { id: string; platform: string }[];
   },
   resolveKey: MemoryKeyResolver = defaultResolver(),
 ): string[] {
-  const keys = new Set<string>();
-  keys.add(resolveKey("personal", [input.orgId, input.memberId]));
+  const keys = new Set(input.memberIds.map((memberId) => resolveKey("personal", [input.orgId, memberId])));
   for (const key of webhookMemoryKeys(input.orgId, input.webhooks ?? [], resolveKey)) keys.add(key);
   const chatById = new Map(input.chats.map((c) => [c.id, c]));
   const whatsappChats = input.chats.filter((c) => c.platform === "whatsapp");
@@ -675,27 +677,27 @@ export async function deleteJobConversations(tx: Database, organizationId: strin
   await deleteNextStepActionsForWebJobs(memberId, jobId, tx);
 }
 
+/** A team that stays, with every membership one person has or had there. `left`: they are no longer in the team. */
+type KeptTeam = { organizationId: string; memberIds: readonly string[]; waUserId: string | null; left?: boolean };
+
 /**
- * Delete one member's private data inside an organization that will be kept:
- * - 1:1 `p2p` chats (`threadRootId = memberId`, including those about jobs, or web thread) and their messages
+ * Delete one person's private data inside an organization that will be kept:
+ * - 1:1 `p2p` chats (`threadRootId` is one of their memberships, including those about jobs, or web thread) and their messages
  * - personal scheduled tasks (`visibility = 'personal'`) and their occurrences
- * - personal OOMOL connections (`ownerMemberId = memberId`, triggering `connector_revocation`)
+ * - personal OOMOL connections (`ownerMemberId` is one of their memberships, triggering `connector_revocation`)
  * - web & WhatsApp `chat_state_*` entries
  */
-async function deleteMemberOrgDatabaseRecords(
-  tx: Database,
-  input: { organizationId: string; memberId: string; userId: string; waUserId: string | null },
-): Promise<string[]> {
+async function deleteMemberOrgDatabaseRecords(tx: Database, input: KeptTeam & { userId: string }): Promise<string[]> {
+  const memberIds = [...input.memberIds];
   // Before the goals go, by themselves or with their chat.
   await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${GOAL_PLAN_PREFIX}, ${GOAL_START_PREFIX})
     AND cache_key IN (SELECT id FROM reminder WHERE "organizationId" = ${input.organizationId} AND "createdByUserId" = ${input.userId})`);
-  const webThread = webThreadId(input.memberId);
   const privateChats = and(
     eq(tables.chat.organizationId, input.organizationId),
     eq(tables.chat.chatType, "p2p"),
     or(
-      eq(tables.chat.threadRootId, input.memberId),
-      and(eq(tables.chat.platform, "web"), eq(tables.chat.channelId, webThread)),
+      inArray(tables.chat.threadRootId, memberIds),
+      and(eq(tables.chat.platform, "web"), inArray(tables.chat.channelId, memberIds.map((id) => webThreadId(id)))),
     ),
   );
   await keepChargeRows(tx, input.organizationId, privateChats);
@@ -720,35 +722,71 @@ async function deleteMemberOrgDatabaseRecords(
   await deleteConnections(
     and(
       eq(tables.connection.organizationId, input.organizationId),
-      eq(tables.connection.ownerMemberId, input.memberId),
+      inArray(tables.connection.ownerMemberId, memberIds),
     ),
     tx,
   );
   await deleteChatStateForMembers(tx, {
-    memberIds: [input.memberId],
+    memberIds,
     waUserIds: input.waUserId ? [input.waUserId] : [],
   });
-  await tx.execute(sql`
-    DELETE FROM chat_state_cache
-    WHERE key_prefix = 'event-slack-access' AND cache_key LIKE ${`${input.organizationId}:%:${input.memberId}:%`}
-  `);
-  // Questions this member asked teammates by Slack DM. PostgreSQL may test the value of any row first, and not all hold JSON.
-  await tx.execute(sql`
-    DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:slack-relay'
-      AND CASE WHEN key_prefix = 'openwaka:slack-relay' THEN value::jsonb -> 'asker' ->> 'memberId' END = ${input.memberId}
-  `);
+  for (const memberId of memberIds) {
+    await tx.execute(sql`
+      DELETE FROM chat_state_cache
+      WHERE key_prefix = 'event-slack-access' AND cache_key LIKE ${`${input.organizationId}:%:${memberId}:%`}
+    `);
+    // Questions this member asked teammates by Slack DM. PostgreSQL may test the value of any row first, and not all hold JSON.
+    await tx.execute(sql`
+      DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:slack-relay'
+        AND CASE WHEN key_prefix = 'openwaka:slack-relay' THEN value::jsonb -> 'asker' ->> 'memberId' END = ${memberId}
+    `);
+  }
   return removedChats.filter(({ platform }) => platform === "web")
     .map(({ id }) => conversationFilePrefix(input.organizationId, id));
 }
 
-/** Chats of the web goals this user started in teams they have since left, each with the member ID it still carries. */
-async function formerTeamGoalChats(userId: string, db: Database = database) {
-  return db.select({ organizationId: tables.chat.organizationId, memberId: tables.chat.threadRootId, chatId: tables.chat.id })
-    .from(tables.reminder)
-    .innerJoin(tables.chat, eq(tables.chat.id, tables.reminder.chatId))
-    .leftJoin(tables.member, eq(tables.member.id, tables.chat.threadRootId))
-    .where(and(eq(tables.reminder.createdByUserId, userId), isNotNull(tables.reminder.capMicros),
-      eq(tables.chat.platform, "web"), isNull(tables.member.id)));
+/**
+ * Teams this account has left, by what still names it there: the list that keeps its address from being added back, which every
+ * leave and removal writes to, its invitations, Docs and tasks. A team it was never in does no harm here: what gets deleted is
+ * found by the account's own ID or by `pastMemberIds`.
+ */
+export async function formerTeamIds(userId: string, email: string, db: Database = database): Promise<string[]> {
+  const address = email.trim().toLowerCase();
+  // The list's only index starts with the team, so step from team to team instead of reading every row.
+  const rows = await db.execute<{ id: string }>(sql`
+    WITH RECURSIVE team AS (
+      SELECT min(organization_id) AS id FROM slack_auto_join_block
+      UNION ALL SELECT (SELECT min(organization_id) FROM slack_auto_join_block WHERE organization_id > team.id) FROM team WHERE id IS NOT NULL
+    )
+    (SELECT left_team.id FROM team CROSS JOIN LATERAL (
+        SELECT organization_id AS id FROM slack_auto_join_block WHERE organization_id = team.id AND email = ${address} LIMIT 1
+      ) left_team
+      UNION SELECT "organizationId" FROM invitation WHERE email = ${address}
+      UNION SELECT "organizationId" FROM doc WHERE "createdByUserId" = ${userId}
+      UNION SELECT d."organizationId" FROM doc_version v JOIN doc d ON d.id = v."docId" WHERE v."createdByUserId" = ${userId}
+      UNION SELECT "organizationId" FROM reminder WHERE "createdByUserId" = ${userId})
+    EXCEPT SELECT "organizationId" FROM member WHERE "userId" = ${userId}
+  `, "objects");
+  return rows.map(({ id }) => id);
+}
+
+/**
+ * The memberships this person had in a team before. Leaving deletes the membership, but its private chats stay and name it.
+ * Only the member of a private chat writes in it or has tasks report to it, so those authors say whose membership it was.
+ * One with any other author, or with none left, is not returned.
+ */
+async function pastMemberIds(organizationId: string, userId: string, db: Database): Promise<string[]> {
+  // With LIMIT, PostgreSQL looks into one chat at a time by index. It would hash the whole table for EXISTS.
+  const by = (test: SQL) => sql`((SELECT true FROM message a WHERE a."chatId" = c.id AND a."createdByUserId" ${test} LIMIT 1)
+    OR (SELECT true FROM reminder a WHERE a."chatId" = c.id AND a."createdByUserId" ${test} LIMIT 1))`;
+  const rows = await db.execute<{ id: string }>(sql`
+    SELECT id FROM (
+      SELECT c."threadRootId" AS id, CASE WHEN ${by(sql`<> ${userId}`)} THEN 'other' WHEN ${by(sql`= ${userId}`)} THEN 'own' END AS author
+      FROM chat c WHERE c."organizationId" = ${organizationId} AND c."chatType" = 'p2p' AND c."threadRootId" <> ''
+        AND (SELECT true FROM member m WHERE m.id = c."threadRootId" LIMIT 1) IS NULL
+    ) past GROUP BY id HAVING bool_or(author = 'own') AND NOT bool_or(author = 'other')
+  `, "objects");
+  return rows.map(({ id }) => id);
 }
 
 /**
@@ -759,7 +797,7 @@ async function formerTeamGoalChats(userId: string, db: Database = database) {
 export async function deleteUserDatabaseRecords(input: {
   userId: string;
   email: string;
-  keptMemberships: readonly { organizationId: string; memberId: string; waUserId: string | null }[];
+  keptMemberships: readonly KeptTeam[];
   waUserIds: readonly string[];
   storageCleanup?: PrivateStorageCleanup;
 }): Promise<{ deleted: boolean; storageCleanupIds: string[] }> {
@@ -781,16 +819,16 @@ export async function deleteUserDatabaseRecords(input: {
           CASE WHEN key_prefix = 'openwaka:email-approval' THEN value::jsonb ->> 'userId' END = ${input.userId})
     `);
     const conversationPrefixes: string[] = [];
-    for (const membership of input.keptMemberships) {
-      const prefixes = await deleteMemberOrgDatabaseRecords(tx, { ...membership, userId: input.userId });
+    // Nobody holds the deletion lock of a team this account has left, so keep it from being deleted meanwhile.
+    const staying = new Set((await tx.select({ id: tables.organization.id }).from(tables.organization)
+      .where(inArray(tables.organization.id, input.keptMemberships.map((team) => team.organizationId)))
+      .orderBy(tables.organization.id).for("key share")).map(({ id }) => id));
+    for (const team of input.keptMemberships.filter(({ organizationId }) => staying.has(organizationId))) {
+      const prefixes = await deleteMemberOrgDatabaseRecords(tx, { ...team, userId: input.userId });
       conversationPrefixes.push(...prefixes);
     }
-    const former = new Map((await formerTeamGoalChats(input.userId, tx)).map((goal) => [goal.memberId, goal]));
-    for (const { organizationId, memberId } of former.values()) {
-      const prefixes = await deleteMemberOrgDatabaseRecords(tx, { organizationId, memberId, userId: input.userId, waUserId: null });
-      conversationPrefixes.push(...prefixes);
-    }
-    const keptOrgIds = [...new Set(input.keptMemberships.map((m) => m.organizationId))];
+    // Leaving a team already did the rest.
+    const keptOrgIds = input.keptMemberships.filter((team) => !team.left).map((team) => team.organizationId);
     if (keptOrgIds.length > 0) {
       const block = tables.slackAutoJoinBlock;
       await tx.insert(block).values(keptOrgIds.map(organizationId => ({ organizationId, email: emailLower })))
@@ -869,24 +907,24 @@ export async function deleteUserDatabaseRecords(input: {
   }, { timeout: 15_000 });
 }
 
-type KeptMemberCleanupSnapshot = {
-  organizationId: string;
-  memberId: string;
-  waUserId: string | null;
+type KeptMemberCleanupSnapshot = KeptTeam & {
   webhooks?: WebhookTarget[];
   personalReminders: Array<{ id: string; chatId: string | null }>;
   chats: Array<{ id: string; platform: string }>;
 };
 
-/** Pre-read one member's private reminders, chats, and WhatsApp link before deleting their personal data in a kept org. */
+/**
+ * Pre-read one person's memberships, private reminders, chats, and WhatsApp link before deleting their personal data in a kept
+ * org. `memberId` is null in a team they have left.
+ */
 export async function loadKeptMemberCleanupSnapshot(
   organizationId: string,
-  memberId: string,
+  memberId: string | null,
   userId: string,
   db: Database = database,
 ): Promise<KeptMemberCleanupSnapshot> {
-  const [waBinding, personalReminders, chats] = await Promise.all([
-    db.query.whatsappBinding
+  const [waBinding, personalReminders, chats, past] = await Promise.all([
+    memberId === null ? null : db.query.whatsappBinding
       .findFirst({ where: { memberId }, columns: { waUserId: true } })
       .then((row) => row ?? null),
     db.query.reminder.findMany({
@@ -897,13 +935,16 @@ export async function loadKeptMemberCleanupSnapshot(
       where: { organizationId },
       columns: { id: true, platform: true },
     }),
+    pastMemberIds(organizationId, userId, db),
   ]);
+  const memberIds = memberId === null ? past : [memberId, ...past];
   return {
     organizationId,
-    memberId,
+    memberIds,
+    left: memberId === null,
     waUserId: waBinding?.waUserId ?? null,
     personalReminders,
-    webhooks: await webhookTargets(organizationId, db, eq(tables.eventHandler.createdByUserId, userId)),
+    webhooks: await webhookTargets(organizationId, db, eq(tables.eventHandler.createdByUserId, userId), memberIds),
     chats,
   };
 }

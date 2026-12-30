@@ -50,9 +50,11 @@ async function manifest(files: FileMap, useStandard: boolean) {
 }
 
 // Preview describes endpoints. It never returns server configuration, sends headers or contacts the server.
-async function services(files: FileMap, spec: string | undefined, raw: Record<string, unknown>, skipped: Issue[]) {
+async function services(files: FileMap, manifestSpec: string | undefined, raw: Record<string, unknown>, skipped: Issue[]) {
   const connections = new Map<string, Connection>();
   const declarations = new Map<string, unknown>();
+  // Dual packages can ship only the alternate server file. A standalone dotfile may be for local development.
+  const spec = manifestSpec && !files.has("mcp.json") && files.has(alternate) ? undefined : manifestSpec;
   const config = files.get(spec ? "mcp.json" : ".mcp.json");
   const endpoint = {
     type: z.literal(spec ? "streamable-http" : "http"),
@@ -93,7 +95,7 @@ async function services(files: FileMap, spec: string | undefined, raw: Record<st
       add(spec || Object.hasOwn(data, "mcpServers") ? data.mcpServers : data);
     } catch { skipped.push({ name: config.path, reason: "invalid_config" }); }
   }
-  if (!spec && raw.mcpServers !== undefined && raw.mcpServers !== "./.mcp.json") {
+  if (!manifestSpec && raw.mcpServers !== undefined && raw.mcpServers !== "./.mcp.json") {
     try { add(raw.mcpServers); }
     catch { skipped.push({ name: "mcpServers", reason: "unsupported_config" }); }
   }

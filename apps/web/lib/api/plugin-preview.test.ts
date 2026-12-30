@@ -189,3 +189,27 @@ test("renamed repositories use the canonical name for metadata and pinned files"
   await assert.rejects(githubFiles(old));
   assert.equal(seen.some(url => url.startsWith(destination)), false);
 });
+
+test("a dual manifest uses alternate servers only when no standard config exists", async () => {
+  const base = { "plugin.json": manifest, "skills/find-stuff/SKILL.md": skill,
+    ".mcp.json": { lookup: { type: "http", url: service.url, oauth: { secret: "private" } } } };
+  const dual = { ...base, ".claude-plugin/plugin.json": { name: "alternate" } };
+  const [fallback] = (await preview(dual)).plugins;
+  assert.ok(fallback.ok);
+  assert.equal(fallback.name, manifest.name);
+  assert.deepEqual(fallback.connections, [{ name: "lookup", domain: "service.example.org", oauth: true }]);
+  assert.ok(!JSON.stringify(fallback).includes("private"));
+
+  const [solo] = (await preview(base)).plugins;
+  assert.ok(solo.ok);
+  assert.deepEqual(solo.connections, []);
+  const [first] = (await preview({ ...dual, "mcp.json": mcp })).plugins;
+  assert.ok(first.ok);
+  assert.deepEqual(first.connections, [{ name: "search", domain: "service.example.org" }]);
+  const [invalid] = (await preview({ ...dual, "mcp.json": "{" })).plugins;
+  assert.ok(invalid.ok);
+  assert.deepEqual(invalid.connections, []);
+  assert.deepEqual(invalid.skipped.map(issue => issue.reason), ["invalid_config"]);
+  const [bad] = (await preview({ ...dual, "plugin.json": { ...manifest, name: 1 } })).plugins;
+  assert.equal(bad.ok, false);
+});

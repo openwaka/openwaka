@@ -86,10 +86,10 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
     integration_describe: defineTool({ ...definitions.describe, execute: describe,
       toModelOutput: externalOutput<Awaited<ReturnType<typeof describe>>>({
         session, folder: "connectors",
-        // A large schema is saved to a file. The tips stay in view.
-        metadata: ({ actions }) => {
+        // A large schema is saved to a file. The tips and the unknown IDs stay in view.
+        metadata: ({ actions, unknownActionIds, hint }) => {
           const tips = actions.flatMap(({ actionId, tip }) => tip ? [[String(actionId), tip]] : []);
-          return tips.length ? { tips: Object.fromEntries(tips) } : {};
+          return { ...(tips.length && { tips: Object.fromEntries(tips) }), ...(unknownActionIds && { unknownActionIds, hint }) };
         },
       }) }),
     integration_execute: defineTool({

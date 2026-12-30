@@ -352,6 +352,15 @@ function connectorFailure(error: unknown): never {
   throw new Error(`Connector call failed${detail}. ${CALL_FAILED}`);
 }
 
+export const UNKNOWN_ACTION = "No connector action has this ID. Find the exact ID with integration_search. This is not an outage.";
+
+/** The catalog answered that it has no such action, which the model can correct by itself. */
+export class UnknownActionError extends Error {
+  constructor(id: string) {
+    super(`${UNKNOWN_ACTION} (${id})`);
+  }
+}
+
 /** An action to approve for every run of a scheduled task. The model proposes it and `reviewTaskActions` decides. */
 export const taskAction = z.object({
   actionId, account: execution.shape.account, scope: scopeInput.optional(),
@@ -413,6 +422,10 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       if (!payload) throw new Error("Malformed catalog result.");
       return payload;
     } catch (error) {
+      // The action ID is this call's only input.
+      if (name === "connector_get_action" && error instanceof OomolConnectorError && ["invalid_input", "not_found"].includes(error.errorCode)) {
+        throw new UnknownActionError(String(args.actionId));
+      }
       logOomolFailure(error, orgId, signal);
       connectorFailure(error);
     }

@@ -74,15 +74,15 @@ export async function markCalls(seen: (CallObservation | undefined)[], session: 
 }
 
 /**
- * Marks a turn that starts with content of an excluded service: an app event, or the work given to a subagent. A
- * subagent starts without its caller's mark, so there any team with the service connected counts. Earlier calls are
- * checked again because Eve does not repeat a hook that a crash interrupted.
+ * Marks a turn before its first model call: every turn of a team that has an excluded service connected, because memory,
+ * Docs and files carry its data to other sessions without naming it, and a turn that starts with content of the service.
+ * Earlier calls are checked again because Eve does not repeat a hook that a crash interrupted.
  */
-export async function markTurnStart(view: SessionView, session: Session, turnId: string, subagent: boolean) {
+export async function markTurnStart(view: SessionView, session: Session, turnId: string) {
   const services = excludedServices();
   if (!services.length || sessionExcluded()) return;
   const used = serviceUse(services);
   if (deliveries(view, { turnId }).some(({ parts }) => used(JSON.stringify(parts ?? [])))
-    || (subagent && await teamConnected(services, session.auth.current?.attributes.orgId))) excludedContent.update(() => true);
+    || await teamConnected(services, session.auth.current?.attributes.orgId)) excludedContent.update(() => true);
   else await markCalls([...calls(view)], session);
 }

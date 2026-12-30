@@ -39,4 +39,4 @@ Im Web brauchen Sie keine Chat-App. In Teams starten Sie im privaten Chat mit Wa
 
 ## Häufige Irrtümer
 
-Selbst gestartete Nachrichten werden wie üblich abgerechnet und zählen nicht zum Limit des Ziels. Auch ohne Antwort kann Waka zum geplanten Zeitpunkt erneut nachsehen.
+Legen Sie für Einladungen über Gmail einen gemeinsamen Termin zum Nachfassen fest. Waka prüft sofort, ob schon Antworten vorliegen, wartet ohne Kreditverbrauch und aktualisiert bei Antworten den Fortschritt. Meldungen können verspätet eintreffen. Scheitert die Einrichtung, informiert Waka Sie. Zum Termin prüft Waka einmal und folgt Ihrem genehmigten Plan oder fragt nach. Beim Fortsetzen prüft Waka die während der Pause eingegangenen Antworten. Solange die Benachrichtigungen aktiv sind, berücksichtigt Waka auch spätere Antworten. Eine Antwort während der Prüfung kann einen weiteren Durchlauf auslösen und zusätzliche Credits kosten.

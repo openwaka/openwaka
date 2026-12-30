@@ -189,7 +189,7 @@ test("calls mark the session by what they send or return", async t => {
   assert.equal(sessionExcluded(), undefined);
 });
 
-test("subagents and other chats count for a team that has the service connected", async t => {
+test("every turn, subagent and other chat counts for a team that has the service connected", async t => {
   env(t);
   const [connected, other] = [randomUUID(), randomUUID()];
   for (const id of [connected, other]) await db.insert(tables.organization).values({ id, name: "Team", slug: id });
@@ -202,9 +202,7 @@ test("subagents and other chats count for a team that has the service connected"
       });
     }
     await inSession(new ContextContainer(), async () => {
-      await markTurnStart(emptySessionView(), session(orgId), "turn", false);
-      assert.equal(sessionExcluded(), false);
-      await markTurnStart(emptySessionView(), session(orgId), "turn", true);
+      await markTurnStart(emptySessionView(), session(orgId), "turn");
       assert.equal(sessionExcluded(), expected);
     });
   }

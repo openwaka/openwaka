@@ -8,7 +8,7 @@ summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e re
 
 Peça à Waka um portal de clientes, formulário ou lista de pedidos. Ela publica o site e envia o link. Os dados ficam salvos mesmo após mudanças.
 
-O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web. Ao criar ou atualizar o site, Waka usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês.
+O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web, como um subdomínio de openwaka.ai. Links antigos continuam funcionando. Ao criar ou atualizar o site, Waka usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês.
 
 Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 
@@ -22,7 +22,7 @@ Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 
 **Peça um site.** “Crie um portal para aprovar entregas. Ana é do Studio A.” Informe os e-mails e o acesso de cada pessoa. Confira título, clientes e conversa de destino no cartão antes de aprovar a publicação.
 
-**Entrar.** Abra o endereço, informe o e-mail e digite o código recebido. Não há senha. Colegas usam o e-mail da conta na Waka. Clientes usam o e-mail que você informou à Waka e não precisam de conta na Waka.
+**Entrar.** Se você já entrou na Waka, confirmou seu e-mail e tem acesso ao site, abra o link padrão no chat da web para entrar direto. Cada site e endereço mantém sua própria sessão. Sites antigos precisam ser publicados de novo para isso funcionar. Se o site pedir um código, use o e-mail da sua conta Waka. Quando a Waka envia o código, o assunto indica o site. Clientes continuam recebendo o código no e-mail do convite e não precisam de conta na Waka.
 
 **Quem vê o quê.** Colegas que podem abrir o site veem e mudam todos os dados. Um cliente vê e muda só os dados da própria conta, em geral a empresa dele. Várias pessoas podem fazer parte da mesma conta.
 
@@ -50,7 +50,7 @@ Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 
 ## Limites
 
-- Todos precisam entrar com e-mail, inclusive no domínio personalizado. Esses sites não têm link público.
+- Todos precisam entrar, inclusive no domínio personalizado. Não há link público.
 - Não podem ser baixados em PDF ou HTML.
 - Os dados ao vivo de contas conectadas no site são somente leitura; visitantes não podem alterar a conta conectada pelo portal.
 - Cada site mantém apenas uma prévia por vez. Uma nova prévia substitui a anterior, e publicar ou restaurar a versão no ar limpa qualquer prévia pendente. Se a publicação falhar, a versão anterior continua no ar.

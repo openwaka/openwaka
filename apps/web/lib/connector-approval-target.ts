@@ -37,6 +37,7 @@ export const REVIEWED_CHANGES = {
   ads_disconnect: "ads-disconnect-target",
   social_execute: "social-execute-target",
   social_disconnect: "social-disconnect-target",
+  asaas_execute: "asaas-execute-target",
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 

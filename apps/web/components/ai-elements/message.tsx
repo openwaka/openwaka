@@ -1,5 +1,6 @@
 "use client";
 
+import { siteLink } from "@/lib/site-link";
 import { cn } from "@/lib/utils";
 import { isSameOriginUrl } from "@waka/protocol/web-chat";
 import { cjk } from "@streamdown/cjk";
@@ -21,11 +22,12 @@ const streamdownPlugins = { cjk, code, math, mermaid };
 const mermaidOptions = { light: { config: { theme: "default" } }, dark: { config: { theme: "dark" } } } as const;
 const DefaultLink = defaultComponents.a;
 /** Public Doc links live on this origin when the deployment serves Docs on a separate host. */
+const SitesDomain = createContext<string | undefined>(undefined);
 const DocsPublicOrigin = createContext<string | null>(null);
 
 /** The server page passes the origin in, because WAKA_DOCS_PUBLIC_ORIGIN can be set at runtime only. */
-export function DocsPublicOriginProvider({ origin, children }: { origin: string | null; children: ReactNode }) {
-  return <DocsPublicOrigin.Provider value={origin}>{children}</DocsPublicOrigin.Provider>;
+export function DocsPublicOriginProvider({ origin, sitesDomain, children }: { origin: string | null; sitesDomain?: string; children: ReactNode }) {
+  return <DocsPublicOrigin.Provider value={origin}><SitesDomain value={sitesDomain}>{children}</SitesDomain></DocsPublicOrigin.Provider>;
 }
 
 type HastNode = { type: string; tagName?: string; value?: string; properties?: { href?: unknown }; children?: HastNode[] };
@@ -48,6 +50,13 @@ function MessageLink({
 }: ComponentProps<typeof DefaultLink>) {
   const docsOrigin = useContext(DocsPublicOrigin);
   const communityUrl = useContext(CommunityUrl);
+  const domain = useContext(SitesDomain);
+  const site = href && siteLink(href, domain);
+  if (site) return (
+    <a className={cn("wrap-anywhere font-medium text-primary underline", className)} data-streamdown="link" href={site.open} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  );
   if (href === "/api/community") return communityUrl
     ? <a className={cn("wrap-anywhere font-medium text-primary underline", className)} href={communityUrl} target="_blank" rel="noreferrer">{children}</a>
     : null;

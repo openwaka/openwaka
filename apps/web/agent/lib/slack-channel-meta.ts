@@ -22,11 +22,15 @@ export const MAX_VERIFICATION_PAGES = 20;
 
 // Slack could not answer, which says nothing about access. Keyed by the signal of the verification that asked.
 const unanswered = new WeakSet<AbortSignal>();
+const limited = new WeakSet<AbortSignal>();
 const callers = new WeakMap<AbortSignal, AbortSignal>();
 const RETRYABLE_ERRORS = new Set(["ratelimited", "internal_error", "fatal_error", "service_unavailable", "request_timeout"]);
 
-function markUnanswered(signal: AbortSignal | undefined) {
-  for (; signal; signal = callers.get(signal)) unanswered.add(signal);
+function markUnanswered(signal: AbortSignal | undefined, rateLimited = false) {
+  for (; signal; signal = callers.get(signal)) {
+    unanswered.add(signal);
+    if (rateLimited) limited.add(signal);
+  }
 }
 
 /** A verification's own deadline within its caller's signal, which `slackUnanswered` then understands too. */
@@ -43,6 +47,11 @@ export function slackUnanswered(signal: AbortSignal) {
   return signal.aborted || unanswered.has(signal);
 }
 
+/** Whether asking again now could get an answer. Slack's rate limits last longer than a verification. */
+export function slackWorthRetrying(signal: AbortSignal) {
+  return slackUnanswered(signal) && !limited.has(signal);
+}
+
 export function verificationApi(signal?: AbortSignal): SlackTransportOptions | undefined {
   if (!signal) return;
   return { async fetch(input, init) {
@@ -50,7 +59,7 @@ export function verificationApi(signal?: AbortSignal): SlackTransportOptions | u
     const response = await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal })
       .catch(error => { markUnanswered(signal); throw error; });
     const error = response.ok ? record(await response.clone().json().catch(() => ({ error: "internal_error" })))?.error : "service_unavailable";
-    if (typeof error === "string" && RETRYABLE_ERRORS.has(error)) markUnanswered(signal);
+    if (typeof error === "string" && RETRYABLE_ERRORS.has(error)) markUnanswered(signal, error === "ratelimited" || response.status === 429);
     // Eve otherwise sleeps for Retry-After, beyond the lifetime of this check.
     if (response.status !== 429) return response;
     await response.body?.cancel();
@@ -240,6 +249,6 @@ export async function verifiedSlackAudience(
     return false;
   });
   signal.throwIfAborted();
-  if (slackUnanswered(deadline)) markUnanswered(signal);
+  if (slackUnanswered(deadline)) markUnanswered(signal, limited.has(deadline));
   return internal && !deadline.aborted ? audience : "unknown";
 }

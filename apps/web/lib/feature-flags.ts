@@ -102,6 +102,11 @@ export function isNativeClientEnabled(organizationId?: string): Promise<boolean>
   return evaluateBooleanFlag("native-client", false, organizationId ? { team: { id: organizationId } } : undefined);
 }
 
+/** Offers the Asaas integration for Pix charges. While this is off its key is kept but not used, and an admin can still delete it. */
+export function isAsaasPixEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("asaas-pix", false, { team: { id: organizationId } });
+}
+
 /** Lets members connect US bank accounts through Plaid and read them. Connected accounts can still be disconnected while this is off. */
 export function isBankAccountsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("bank-accounts", false, { team: { id: organizationId } });

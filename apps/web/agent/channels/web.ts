@@ -1002,7 +1002,9 @@ async function yieldToMessage(threadId: string) {
   await sessions.respond(sessionId, [{
     interactionId, ...(check && !check.question && { optionId: "deny" }),
     text: check ? MESSAGE_FIRST : COLLEAGUE_FIRST,
-  }], { auth: memberAuth("waka-web", owner, { webThreadId: threadId, ...(room && { webAudience: room.audience }) }) }).catch(async () => {
+  }], { auth: memberAuth("waka-web", owner, {
+    webThreadId: threadId, ...(room && { webAudience: room.audience }), ...(check && { goalWithdrawalId: interactionId }),
+  }) }).catch(async () => {
     // The message is with Eve and the card still works.
     await state.delete(answeredKey(threadId, interactionId));
     console.warn("Could not withdraw a goal request");

@@ -49,17 +49,7 @@ test("Patch 2 (web stream): web chat and the routes that run event scripts get m
       ],
       preflight: [],
     },
-    graph: {
-      root: {
-        agent: {
-          config: { name: "waka" },
-          connections: [],
-          definitions: [],
-          schedules: [],
-        },
-        channels: [],
-      },
-    },
+    agentConfig: { name: "waka", channels: [] },
   });
 
   const extended = ["/eve/v1/web", "/eve/v1/slack", "/eve/v1/events/:sourceId"];
@@ -140,12 +130,12 @@ test("Eve (compaction): skips prompt measurement on provider-executed web_search
   assert.notEqual(regularToolRun.finalCompaction, regularToolRun.initialCompaction);
 });
 
-test("Eve checkpoint migration upgrades v19 (1.6.1) history and suspended approval state to v20", async () => {
+test("Eve checkpoint migration upgrades v19 (1.6.1) history and suspended approval state to v21", async () => {
   const { migrateSessionCheckpoint } = await import(eveModule("dist/src/backcompat/checkpoints/checkpoint-migrations.js"));
   const { SESSION_CHECKPOINT_VERSION } = await import(eveModule("dist/src/execution/session/checkpoint.js"));
   const { SESSION_STATE_KEYS } = await import(eveModule("dist/src/kernel/session-state.js"));
 
-  assert.equal(SESSION_CHECKPOINT_VERSION, 20);
+  assert.equal(SESSION_CHECKPOINT_VERSION, 21);
 
   const v19 = {
     version: 19,
@@ -187,7 +177,7 @@ test("Eve checkpoint migration upgrades v19 (1.6.1) history and suspended approv
 
   const migrated = migrateSessionCheckpoint(v19);
   assert.equal(migrated.kind, "current");
-  assert.equal(migrated.checkpoint.version, 20);
+  assert.equal(migrated.checkpoint.version, 21);
   assert.deepEqual(migrated.checkpoint.history, v19.history);
   const migratedTurn = migrated.checkpoint.sessionState.snapshot.session.state[SESSION_STATE_KEYS.turnState];
   assert.equal(migratedTurn.suspended, undefined);
@@ -432,7 +422,7 @@ async function compactionModules() {
     profile, fromAiSdkMessages, toAiSdkMessages,
     prepare: (modelId, messages) => prepareNativeCompactionRequest(profile(modelId), { messages }),
     compact: async (modelId, history, reply) => toAiSdkMessages(await profile(modelId).nativeCompaction.compact({
-      history: fromAiSdkMessages(history), model: { id: modelId, provider: "gateway" }, requested: true,
+      getHistory: async () => fromAiSdkMessages(history), model: { id: modelId, provider: "gateway" }, requested: true,
       call: async () => ({ finishReason: "stop", messages: fromAiSdkMessages(reply) }),
     }, 0.9)),
   };
@@ -541,4 +531,66 @@ test("Patch 11 (evals): only files that can match the requested ids are loaded",
   assert.deepEqual(await ids("wanted/many/0001"), ["wanted/many/0001"]);
   assert.deepEqual(await ids("wante"), []);
   await assert.rejects(ids(), /broken\.eval\.ts/, "with no filter, every file is still loaded");
+});
+
+test("Eve preserves short card keys by default and can post stable approval IDs for text channels", async () => {
+  const { renderInteractions, decodeInputAction } = await import(eveModule("dist/src/channels/chat-sdk/input-actions.js"));
+  const interactionId = "review:" + "a".repeat(64);
+  const requests = [{ interactionId, request: { kind: "approval", prompt: "Send?", options: [{ id: "approve", label: "Approve" }] } }];
+  const prefix = "eve_input:";
+  const button = ({ card }) => card.children.find(child => child.type === "actions").children[0];
+  const compact = button(renderInteractions(requests, prefix));
+  assert.equal(compact.id, prefix + "0.0");
+  const full = button(renderInteractions(requests, prefix, {}, undefined, true));
+  assert.equal(full.value, "approve");
+  assert.deepEqual(decodeInputAction(full.id, prefix, full.value, "message"), { interactionId, optionId: "approve" });
+});
+
+test("upgrading a v20 session retains a pending decision and reconnects an active background task", async () => {
+  const { migrateSessionCheckpoint } = await import(eveModule("dist/src/backcompat/checkpoints/checkpoint-migrations.js"));
+  const { SESSION_STATE_KEYS } = await import(eveModule("dist/src/kernel/session-state.js"));
+  const pending = { kind: "awaiting_approval", approval: { interactionId: "review", request: { prompt: "Send?" } } };
+  const history = [{ role: "user", content: "Save as a draft." }];
+  const state = {
+    [SESSION_STATE_KEYS.turnState]: {
+      batches: [{ key: { turnId: "turn", sequence: 0, stepIndex: 0 }, work: { ask: { phase: pending } } }],
+      remembered: {},
+    },
+    "eve.work": { tasks: [{
+      id: "report", name: "summary", kind: "agent", resumable: true,
+      run: { runId: "run", hookToken: "hook", started: true },
+      calls: [{ callId: "collect", turnId: "turn" }],
+    }] },
+  };
+  const migrated = migrateSessionCheckpoint({
+    version: 20, history, admittedDeliveryKeys: ["initial"], serializedContext: {},
+    sessionState: { snapshot: { session: { state } } },
+  });
+  assert.equal(migrated.kind, "current");
+  assert.equal(migrated.checkpoint.version, 21);
+  assert.deepEqual(migrated.checkpoint.history, history);
+  const turn = migrated.checkpoint.sessionState.snapshot.session.state[SESSION_STATE_KEYS.turnState];
+  assert.deepEqual(turn.batches[0].work.ask.phase, pending);
+  assert.equal(turn.detached.length, 1);
+  assert.equal(turn.detached[0].state.runId, "run");
+  assert.equal(turn.detached[0].task.status, "working");
+  assert.deepEqual(turn.detached[0].waiting.hookTokens, ["hook"]);
+});
+
+test("Eve counts completed delegates when the task ID arrives after the call starts", async () => {
+  const { deriveRunFacts } = await import(eveModule("dist/src/evals/runner/derive-run-facts.js"));
+  const events = [];
+  const event = (type, data) => events.push({ type, data, meta: { position: { line: events.length, index: 0 } } });
+  for (const name of ["east", "west"]) {
+    const callId = "call-" + name;
+    event("call.requested", { callId, capability: { kind: "tool", name: "agent" }, input: {}, owner: { runId: "run" } });
+    event("call.started", { callId });
+    event("child.opened", { name: "agent", owner: { callId }, sessionId: "child-" + name });
+    event("task.started", { kind: "agent", name: "agent", startedBy: { callId }, taskId: "task-" + name });
+  }
+  for (const name of ["west", "east"]) event("call.settled", { callId: "call-" + name, outcome: "completed", output: name });
+  const { subagentCalls } = deriveRunFacts(events);
+  assert.deepEqual(subagentCalls.map(({ name, childSessionId, status, output }) => [name, childSessionId, status, output]), [
+    ["agent", "child-east", "completed", "east"], ["agent", "child-west", "completed", "west"],
+  ]);
 });

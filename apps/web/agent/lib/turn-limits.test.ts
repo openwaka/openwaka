@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { defaultMaxStepsHarness, isHarness } from "eve/experimental/harness";
 
+import agent from "../agent";
 import { canAskToContinue, scheduledWrapUp } from "./scheduled-wrap-up";
 import { answerTurn, readTurnLimits, saveBeforeLimit, turnLimitReached, turnMark, turnMustStop, WRAP_UP_MINUTES, type TurnMark } from "./turn-limits";
 
@@ -12,6 +14,14 @@ const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js"
 const limits = { usd: 1, minutes: 15 };
 const minute = 60_000;
 const at = (total: number, window = total) => ({ total: { costUsd: total }, window: { costUsd: window } });
+
+test("turns retain the 200-step guard even when the SDK no longer installs it", () => {
+  const harness = agent.experimental?.harness;
+  assert.ok(isHarness(harness));
+  for (const layer of defaultMaxStepsHarness.layers) {
+    assert.equal(harness.layers.filter(candidate => candidate === layer).length, 1);
+  }
+});
 
 test("asks once the turn itself has spent the limit, not the session", () => {
   // The session had spent $3.20 before this turn began.

@@ -276,7 +276,7 @@ test("researchGrounding harness announces reminder only on turns that ran resear
       purpose: "turn",
       turn: { id: "turn-1" },
       view: emptySessionView(),
-      history: [{ role: "user", content: "hello" }],
+      getHistory: async () => [{ role: "user", content: "hello" }],
       announce: (note: { render(prev?: string): string | undefined }) => {
         const text = note.render();
         if (text) notes.push(text);
@@ -294,7 +294,7 @@ test("researchGrounding harness announces reminder only on turns that ran resear
       purpose: "turn",
       turn: { id: "turn-2" },
       view: viewWithSearch,
-      history: [
+      getHistory: async () => [
         { role: "user", content: "compare 5 crms" },
         {
           role: "assistant",
@@ -512,19 +512,19 @@ test("researchGrounding.toolResult does not launder invented links via read_file
   ];
 
   await layer.toolResult!(
-    { callId: "c1", toolName: "web_search", view: emptySessionView(), history } as never,
+    { callId: "c1", toolName: "web_search", view: emptySessionView(), getHistory: async () => history } as never,
     async () => ({ type: "text", value: "https://www.notion.so/ambassadors" }),
   );
   await layer.toolResult!(
-    { callId: "c2", toolName: "write_file", view: emptySessionView(), history } as never,
+    { callId: "c2", toolName: "write_file", view: emptySessionView(), getHistory: async () => history } as never,
     async () => ({ type: "text", value: "wrote drafts/report.md" }),
   );
   await layer.toolResult!(
-    { callId: "c3", toolName: "read_file", view: emptySessionView(), history } as never,
+    { callId: "c3", toolName: "read_file", view: emptySessionView(), getHistory: async () => history } as never,
     async () => ({ type: "text", value: "See https://invented-draft.io/post" }),
   );
   await layer.toolResult!(
-    { callId: "c4", toolName: "read_file", view: emptySessionView(), history } as never,
+    { callId: "c4", toolName: "read_file", view: emptySessionView(), getHistory: async () => history } as never,
     async () => ({ type: "text", value: "company,url\nAcme,https://uploaded-company.io" }),
   );
 

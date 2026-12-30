@@ -2114,7 +2114,14 @@ const routes = slack.routes.map((route) => {
                   }
                   return delivery;
                 }) as typeof source.send,
-                respond: (answers, options) => args.from(sessionAddress(options.auth?.attributes)).respond(answers, options),
+                respond: (answers, options) => {
+                  // Eve can already include a scoped session key in a forwarded button. Rebuild it
+                  // once from the Slack thread and requester verified together by ownRequests.
+                  const attrs = options.auth?.attributes;
+                  const thread = attrs?.slackThreadId;
+                  if (typeof thread !== "string" || !thread) throw new Error("Slack response requires a verified thread.");
+                  return args.from(slackSessionAddress(thread, connection, attrs)).respond(answers, options);
+                },
                 async cancel(options) {
                   const sender = await resolveActor();
                   return args.from(sessionAddress(sender ?? undefined)).cancel(options);

@@ -135,7 +135,7 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   if (loaded.kind === "not_found") {
     return (
       <div className="space-y-6">
-        <Breadcrumb items={crumbs} current={t("remindersNotFoundTitle")} />
+        <Breadcrumb items={crumbs} />
         <div className="flex flex-col items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-12 text-center">
           <p className="text-sm font-medium text-foreground">{t("remindersNotFoundTitle")}</p>
           <p className="text-[13px] text-muted-foreground">{t("remindersNotFoundDesc")}</p>

@@ -362,6 +362,7 @@
   "chatChangeError": "Não foi possível salvar a alteração. Tente novamente.",
   "chatSearch": "Buscar chats e páginas",
   "chatSearchPages": "Páginas",
+  "chatSearchArchived": "Arquivado",
   "chatSearchBusy": "Buscando…",
   "chatSearchNone": "Nada encontrado",
   "chatSearchOne": "1 chat encontrado",

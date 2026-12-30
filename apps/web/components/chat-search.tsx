@@ -56,10 +56,11 @@ export function ChatSearch({ pages }: { pages: Page[] }) {
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
+  // On a computer there is room above for a note, such as the one with Undo.
   return (
     <Dialog open={searching} onOpenChange={search}>
       <DialogContent showCloseButton={false} initialFocus={field} finalFocus={afterSheet}
-        className="top-4 max-h-[calc(100dvh-2rem)] translate-y-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:top-[12dvh] sm:max-h-[70dvh] sm:max-w-140">
+        className="top-4 max-h-[calc(100dvh-2rem)] translate-y-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:top-[max(12dvh,6.75rem)] sm:max-h-[min(70dvh,calc(100dvh-7.75rem))] sm:max-w-140">
         <DialogTitle className="sr-only">{t("chatSearch")}</DialogTitle>
         <Finder key={orgId} field={field} pages={pages} />
       </DialogContent>
@@ -203,7 +204,7 @@ function Option({ id, entry: { name, href, found }, words, picked, onPick, onNav
         <span className="block truncate">{name}</span>
         {excerpt ? <span className="line-clamp-2 text-2sm break-words text-muted-foreground sm:line-clamp-1">{before}<mark className="bg-transparent font-medium text-foreground">{hit}</mark>{after}</span> : null}
       </span>
-      {row?.archivedAt ? <span className="shrink-0 text-xs text-muted-foreground">{t("chatArchived")}</span>
+      {row?.archivedAt ? <span className="shrink-0 text-xs text-muted-foreground">{t("chatSearchArchived")}</span>
         : excerpt ? <time dateTime={found!.at} className="shrink-0 text-xs text-muted-foreground">{shortMoment(found!.at, now, timeZone, locale)}</time> : null}
       {row?.mark ? <Mark mark={row.mark} /> : null}
     </Link>

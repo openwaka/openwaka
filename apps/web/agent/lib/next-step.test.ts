@@ -146,6 +146,18 @@ test("Tab follows the current request across language switches, independent of t
   }
 });
 
+test("brief replies and links leave the suggestion language to the conversation", async t => {
+  let answer = "请按金额排序";
+  gateway(t, () => says("Waka, " + answer)());
+  for (const [i, question] of ["ok", "yes", "Stripe", "https://example.test/invoices"].entries()) {
+    await settle("zh" + i, "有三张未付发票。", { question: "列出未付发票" });
+    assert.equal(await suggestion(await settle("brief" + i, "好的。", { question })), answer, question);
+  }
+  answer = "Sort by amount";
+  await settle("en", "Three invoices are open.", { question: "List our open invoices" });
+  assert.equal(await suggestion(await settle("brief-zh", "Done.", { question: "好的" })), answer);
+});
+
 test("a finished reply gets one suggestion, however often and from wherever it is asked for", async (t) => {
   const calls = gateway(t, says("Waka, Which of them is overdue?"));
   const events = captureProductEvents(t);

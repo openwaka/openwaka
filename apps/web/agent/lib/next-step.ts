@@ -248,6 +248,8 @@ type ParseOptions = {
   latestRequest?: string;
 };
 
+const words = new Intl.Segmenter(undefined, { granularity: "word" });
+
 /** Leave mixed or ambiguous text to the model. Discard clear script switches in either output format. */
 function composerSuggestion(value: unknown, opts: ParseOptions) {
   if (!opts.allowSuggestion || typeof value !== "string") return null;
@@ -258,7 +260,11 @@ function composerSuggestion(value: unknown, opts: ParseOptions) {
     if (/^\p{Script=Han}+$/u.test(letters)) return "han";
     if (/^\p{Script=Latin}+$/u.test(letters)) return "latin";
   };
-  const request = script(opts.latestRequest);
+  // A short acknowledgment, name or redacted link is not enough evidence of a language change.
+  const latest = opts.latestRequest.replaceAll("[link]", "");
+  const tokens = [...words.segment(latest)].filter(part => part.isWordLike && /\p{L}/u.test(part.segment));
+  if (tokens.length < 3) return suggestion;
+  const request = script(latest);
   const proposed = script(suggestion);
   return request && proposed && request !== proposed ? null : suggestion;
 }

@@ -389,7 +389,7 @@ export function BackLink(props: { back: Back }) {
 }
 
 /** The name of a page with what can be done there at its right, and under it one line about it. */
-export function PageHeader(props: { title: string; note?: string; children?: JSX.Element }) {
+function PageHeader(props: { title: string; note?: string; children?: JSX.Element }) {
   return (
     <View class="gap-1.5">
       <View class="flex-row flex-wrap items-center gap-2">
@@ -400,14 +400,6 @@ export function PageHeader(props: { title: string; note?: string; children?: JSX
     </View>
   );
 }
-
-/** The name of a part of a page, over its panel. */
-export const SectionTitle = (props: { text: string; children?: JSX.Element }) => (
-  <View class="flex-row items-center gap-2 pb-3 pt-8">
-    <Text role="header" class={`shrink flex-1 text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[19px] font-bold leading-6"}`}>{props.text}</Text>
-    {props.children}
-  </View>
-);
 
 /**
  * A page: the way back, its name, what it holds, and at its foot the way on. In a wide window it has the width of the console's

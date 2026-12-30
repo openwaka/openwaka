@@ -12,7 +12,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { pluginCheckSummaries, registerPluginChecks, savePluginCheck } from "../../lib/api/plugin-checks";
 import { selectPlugin } from "../../lib/api/plugin-preview";
 import { changePlugin, installedPlugins, installPlugin, replacePlugin, type Installed } from "../../lib/api/plugin-store";
-import { GitHubCheckBatch, pluginBranchTip } from "../../lib/api/skill-github";
+import { GitHubCheckBatch, GitHubRateLimit, pluginBranchTip } from "../../lib/api/skill-github";
 import { zipUploadFiles } from "../../lib/api/skill-upload";
 import { runPluginChecks } from "./plugin-checks";
 
@@ -191,6 +191,45 @@ test("one shared lookup, one daily check per installation, backoff and recovery 
   assert.equal(await status(), undefined, "uninstalled during the request");
   assert.equal(await status(second), undefined, "replaced during the request");
   assert.equal((await pluginCheckSummaries(second, await installedPlugins(objects, second))).size, 0);
+});
+
+test("a disabled repository does not delay the next repository in the same batch", async t => {
+  const batch = new GitHubCheckBatch();
+  const headers = { "x-ratelimit-remaining": "49", "x-ratelimit-reset": String(Math.ceil(Date.now() / 1000) + 3000) };
+  t.mock.method(globalThis, "fetch", async (url: string) => url.includes("/shop/")
+    ? Response.json({ message: "Repository access blocked", documentation_url: "https://docs.github.com/" }, { status: 403, headers })
+    : head(base));
+  await assert.rejects(pluginBranchTip(origin.github, origin.branch, batch), /HTTP 403/);
+  assert.equal(batch.retryAt, 0);
+  assert.equal((await pluginBranchTip(origin.github.replace("shop", "other"), origin.branch, batch)).commit, base);
+});
+
+test("an unreadable 403 remains a source error and still respects the quota reserve", async t => {
+  const batch = new GitHubCheckBatch();
+  const response = new Response("x".repeat(9000), { status: 403, headers: { "x-ratelimit-remaining": "15" } });
+  t.mock.method(globalThis, "fetch", async () => response);
+  await assert.rejects(pluginBranchTip(origin.github, origin.branch, batch), /HTTP 403/);
+  assert.ok(response.bodyUsed);
+  assert.ok(batch.stopped);
+});
+
+test("quota exhaustion and secondary limits stop new GitHub reads even without Retry-After", async t => {
+  const reset = Math.ceil(Date.now() / 1000) + 3000;
+  for (const response of [
+    new Response(null, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) } }),
+    Response.json({ message: "You have exceeded a secondary rate limit." }, { status: 403, headers: { "x-ratelimit-remaining": "47" } }),
+    new Response("API rate limit exceeded", { status: 403 }),
+    new Response(null, { status: 429 }),
+  ]) {
+    const batch = new GitHubCheckBatch();
+    const fetch = t.mock.method(globalThis, "fetch", async () => response);
+    const start = Date.now();
+    await assert.rejects(pluginBranchTip(origin.github, origin.branch, batch), GitHubRateLimit);
+    assert.ok(batch.retryAt >= (response.headers.has("x-ratelimit-reset") ? reset * 1000 : start + 60_000));
+    await assert.rejects(pluginBranchTip(origin.github.replace("shop", "other"), origin.branch, batch), GitHubRateLimit);
+    assert.equal(fetch.mock.callCount(), 1);
+    fetch.mock.restore();
+  }
 });
 
 test("the background pass has a hard request budget even with no remaining header", async t => {

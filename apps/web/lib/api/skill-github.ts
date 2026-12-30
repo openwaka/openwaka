@@ -52,27 +52,37 @@ function githubBytes(url: string, max: number, scope: RequestScope, accept: stri
     : requestBytes(url, max, scope, accept, optional);
 }
 
+// Blocked repositories also return 403 and a reset time, even with ample quota left.
+async function isRateLimit(response: Response) {
+  if (response.status !== 403) return response.status === 429;
+  if (response.headers.has("retry-after") || response.headers.get("x-ratelimit-remaining") === "0") return true;
+  if (!response.body) return false;
+  try {
+    const text = (await readImportBytes(response.body, 8192)).toString();
+    const message = text.trimStart().startsWith("{") ? JSON.parse(text).message : text;
+    return typeof message === "string" && /secondary rate limit|API rate limit exceeded/i.test(message);
+  } catch {
+    return false;
+  }
+}
+
 async function requestBytes(url: string, max: number, signal: AbortSignal, accept: string, allowMissing: boolean, batch?: GitHubCheckBatch) {
   const discover = url.startsWith("https://api.github.com/repos/");
   const response = await fetch(url, { headers: { Accept: accept }, redirect: discover ? "manual" : "error", cache: "no-store", signal });
-  const limited = response.status === 403 || response.status === 429;
+  const limited = await isRateLimit(response);
   const remaining = response.headers.get("x-ratelimit-remaining");
   if (batch && (limited || (remaining !== null && Number(remaining) <= 15))) {
     batch.retryAt = Math.max(batch.retryAt, resumeTime(response.headers));
   }
-  if (limited) {
-    await response.body?.cancel();
-    throw new GitHubRateLimit();
-  }
+  if (!response.ok && !response.bodyUsed) await response.body?.cancel();
+  if (limited) throw new GitHubRateLimit();
   if (discover && response.status === 301) {
-    await response.body?.cancel();
     const location = response.headers.get("location") ?? "";
     const id = /^https:\/\/api\.github\.com\/repositories\/(\d+)\/(?:commits|git\/trees|git\/ref\/heads)\//.exec(location)?.[1];
     if (!id) throw new Error("Unexpected GitHub repository redirect.");
     throw new MovedRepository(id);
   }
   if (!response.ok || !response.body) {
-    await response.body?.cancel();
     if (allowMissing && [404, 422].includes(response.status)) return null;
     throw new Error(`GitHub could not read the public repository (HTTP ${response.status}).`);
   }

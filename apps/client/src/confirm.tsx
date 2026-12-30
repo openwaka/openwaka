@@ -34,7 +34,7 @@ export async function confirm(question: Question): Promise<boolean> {
 
 /** Holds the question of `confirm` on a computer. The app has one, over every page. */
 export const ConfirmDialog = () => (
-  <AlertDialog open={open()} onOpenChange={({ open: next }) => { if (!next && open()) settle(false); }}>
+  <AlertDialog open={open()} onOpenChange={({ open: next, reason }) => { if (!next) settle(reason === "select"); }}>
     <AlertDialogContent class="max-w-[440px]">
       <AlertDialogHeader>
         <AlertDialogTitle>{asked()?.title ?? ""}</AlertDialogTitle>
@@ -42,7 +42,7 @@ export const ConfirmDialog = () => (
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onPress={() => settle(true)}>{asked()?.yes ?? ""}</AlertDialogAction>
+        <AlertDialogAction variant="destructive">{asked()?.yes ?? ""}</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

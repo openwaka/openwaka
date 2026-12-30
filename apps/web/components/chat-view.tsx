@@ -691,6 +691,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled && (!place?.guest || asksEveryone(visibleItems[lastIndex]!))
     ? visibleItems[lastIndex]!.id
     : null;
+  // The history gives a card that was just streamed another ID, which can happen between the click and its failure.
+  const unansweredCard = unanswered && !visibleItems.some(({ id }) => id === unanswered) ? activePromptId : unanswered;
   const approvalId = place?.guest ? null : visibleItems[resolvedPrompts.findLastIndex(item => item && !item.disabled && item.prompt.kind === "approval")]?.id ?? null;
   React.useEffect(() => {
     const card = approvalElement.current?.querySelector("[data-slot=chat-approval-card], [data-slot=chat-batch-approval], [data-slot=goal-plan-card], [role=group]");
@@ -1269,7 +1271,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
 
   const parts = {
     messages: visible, prompts: resolvedPrompts, waiting, progress, pending: !!pending, failed: sendFailed || heldOffline, browser,
-    sending, stopped, unanswered, failedLast: again && lastItem!.id, askAgain,
+    sending, stopped, unanswered: unansweredCard, failedLast: again && lastItem!.id, askAgain,
     writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
   };
   if (place) {

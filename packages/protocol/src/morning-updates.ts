@@ -122,6 +122,20 @@ const AS_MESSAGE: Record<Locale, string> = {
 export const updateRequest = (id: MorningUpdate["id"], service: string, form: "report" | "message", locale: Locale) =>
   `${REQUESTS[locale][id].replace("{service}", service)}\n\n${(form === "report" ? AS_REPORT : AS_MESSAGE)[locale]}`;
 
+/** Which update a task brings and from which service, read from what Waka is asked to do. Null for a task that asks for something else. */
+export function updateOf(instruction: string): { id: MorningUpdate["id"]; service: string | null } | null {
+  for (const requests of Object.values(REQUESTS)) {
+    for (const { id } of MORNING_UPDATES) {
+      const [before = "", after] = requests[id].split("{service}");
+      if (!instruction.startsWith(before)) continue;
+      if (after === undefined) return { id, service: null };
+      const end = instruction.indexOf(after, before.length);
+      if (end > before.length) return { id, service: instruction.slice(before.length, end) };
+    }
+  }
+  return null;
+}
+
 /**
  * A report with one number at its head. `lead`, `headline` and `note` are plain text, and `rest` is the Markdown after them.
  * `days` are the numbers of its table, oldest first, and are empty when it had none.

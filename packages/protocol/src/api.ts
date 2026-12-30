@@ -183,6 +183,75 @@ export type NextStepActionReply = { status: "dispatched"; messageId: string; tex
  */
 export type NewTask = { reminder: Task; firstResultSent?: boolean };
 
+/**
+ * `GET /api/orgs/{orgId}/reminders`: the scheduled tasks that the member can see, the newest first. `PATCH …/{id}` with a `schedule`
+ * or a `status` changes one, and `DELETE …/{id}` ends it for good.
+ */
+export type TaskList = {
+  items: ScheduledTask[];
+  /** Older finished tasks were left out. */
+  hasMore: boolean;
+  /** Where a new task can send its results. The team's Slack connection says whether Slack can have them too. */
+  targets: { platform: "web" | "whatsapp" | "telegram" | "imessage" }[];
+  /** With `?from=` and `?to=`, at most eight days apart: when each active task runs in that time. */
+  upcoming?: { id: string; at: string[] }[];
+};
+export type ScheduledTask = Task & {
+  /** What Waka does each time. */
+  instruction: string;
+  /** Where the times of its schedule count. */
+  timeZone: string;
+  channel: JobTask["channel"];
+  /** Null for the creator's own WhatsApp chat. */
+  chatId: string | null;
+  chatType: string | null;
+  mine: boolean;
+  /** Null for a task made in a chat by someone Waka does not know. */
+  createdBy: { id: string; name: string; image: string | null } | null;
+  nextRunAt: string | null;
+  /** Its latest runs, the last one first. */
+  runs: { id: string; status: string; reason: string | null; trigger: "schedule" | "manual"; runAt: string }[];
+};
+/** `POST /api/orgs/{orgId}/reminders/{taskId}/run`. `reused` is a run that was asked for in the last minute. */
+export type TaskRunStarted = { ok: true; occurrenceId: string; reused: boolean; status: string };
+
+/** `GET /api/orgs/{orgId}/activity`: what waits for the member. `PATCH` there with `{ id, change }` puts one away for them alone. */
+export type Waiting = { waiting: WaitingItem[]; openRequests?: number };
+export type WaitingItem = {
+  id: string;
+  /** `run` is a run of the member's own task that did not finish. */
+  kind: "approval" | "question" | "run";
+  source: "slack" | "teams" | "whatsapp" | "telegram" | "imessage" | "email" | "web" | "goal" | "task";
+  /** The first line of the approval, the goal's title or the task's. */
+  title: string;
+  at: string | null;
+  /** Where it is handled: a link to another app, or a path on this server. */
+  url: string | null;
+  href: string | null;
+  room: string | null;
+  /** What the goal asks. */
+  question: string | null;
+  run: { status: string; taskOutcome: string | null; reason: string | null } | null;
+};
+export type WaitingChange = "seen" | "dismiss" | "remove" | "undo";
+/** `GET /api/orgs/{orgId}/activity/requests`: who asked to open a doc that the member may share. `POST /eve/v1/doc-access/decision` answers one. */
+export type DocRequests = { received: { docId: string; memberId: string; title: string; name: string | null; state: string; at: string }[] };
+
+/** `GET /api/orgs/{orgId}/goals`: the member's goals, and those shared with them. */
+export type GoalList = { goals: Goal[] };
+export type Goal = {
+  id: string;
+  title: string;
+  state: "active" | "waiting" | "paused" | "done" | "stopped";
+  mine: boolean;
+  owner: { name: string };
+  steps: { done: number; total: number };
+  /** What it waits for. */
+  waitingFor?: string | null;
+  nextCheckAt: string | null;
+  endedAt: string | null;
+};
+
 /** `GET /api/orgs/{orgId}/docs`: the docs the member can open. */
 export type DocList = { items: (Doc & { creatorName: string | null })[] };
 /** `GET /api/docs/{docId}` */

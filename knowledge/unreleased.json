@@ -10,6 +10,11 @@
     "terms": ["the Waka app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
   },
   {
+    "id": "waka-app-tasks",
+    "reason": "The pages for scheduled tasks, Activity and Goals come with the app for phones and computers.",
+    "terms": ["Scheduled tasks, Activity and Goals", "Pick a morning update"]
+  },
+  {
     "id": "pix-charges",
     "reason": "Pix charges with Asaas are behind a flag and tested only in the Asaas sandbox, not in production.",
     "terms": ["Asaas", "Pix charge"]

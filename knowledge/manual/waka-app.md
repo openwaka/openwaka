@@ -39,7 +39,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 ## Limits and boundaries
 
 - Waka can pick up only your own one-to-one chats used in the last 30 days in linked apps, never groups or channels. Write there once after your team gets this preview, so that Waka finds the chat. Other apps cannot read web chat or each other. An approval given there does not count here.
-- Requests from groups and channels do not appear in the app. Neither does the question of an automation in another chat app that reached its time limit. Answer them where they arrived. If you last wrote to Waka on WhatsApp more than 23 hours ago, answer there too.
+- Requests from groups and channels are only listed under [Activity](waka-app-tasks.md), as is the question of an automation in another chat app that reached its time limit. Answer them where they arrived. If you last wrote to Waka on WhatsApp more than 23 hours ago, answer there too.
 - Deleting your own job stops it and deletes your conversation about it. Of a colleague’s job, you can delete only your own conversation. An admin who has none can delete the job itself. Waka also clears what tasks remember in that conversation. If it cannot erase the memory, it retries in the background.
 - A message carries up to 10 files of at most 100 MB each. A file that you drop or paste on a computer can have up to 64 MB.
 - Lost your phone? Sign the app out in the web console, in Profile under [Signed-in devices](signed-in-devices.md), or in chat. Its notifications stop too. If the app was not used for about a week, it is no longer on the list but can still get notifications. **Sign out all others** stops those as well. The app shows the time you signed in to the browser you started it from.

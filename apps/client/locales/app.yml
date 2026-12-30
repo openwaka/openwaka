@@ -1087,7 +1087,7 @@ schedule.daily:
   de: "Täglich um %{time}"
 
 schedule.weekdays:
-  en: "Weekdays at %{time}"
+  en: "Every weekday at %{time}"
   zh: "工作日 %{time}"
   pt-BR: "Dias úteis às %{time}"
   de: "Montag bis Freitag um %{time}"
@@ -1127,6 +1127,12 @@ when.on:
   zh: "每%{days}"
   pt-BR: "Semanal: %{days} às"
   de: "Jeden %{days} um"
+
+when.days:
+  en: "Days"
+  zh: "日期"
+  pt-BR: "Dias"
+  de: "Tage"
 
 when.hour:
   en: "Hour"
@@ -3083,3 +3089,615 @@ common.show_password:
   zh: "显示密码"
   pt-BR: "Mostrar senha"
   de: "Passwort anzeigen"
+
+moment.next:
+  en: "%{day}, %{time}"
+  zh: "%{day} %{time}"
+  pt-BR: "%{day}, %{time}"
+  de: "%{day}, %{time}"
+
+moment.past:
+  en: "%{day} at %{time}"
+  zh: "%{day} %{time}"
+  pt-BR: "%{day} às %{time}"
+  de: "%{day} um %{time}"
+
+tasks.title:
+  en: "Scheduled tasks"
+  zh: "定时任务"
+  pt-BR: "Tarefas agendadas"
+  de: "Geplante Aufgaben"
+
+tasks.view:
+  en: "View"
+  zh: "视图"
+  pt-BR: "Visualização"
+  de: "Ansicht"
+
+tasks.list:
+  en: "List"
+  zh: "列表"
+  pt-BR: "Lista"
+  de: "Liste"
+
+tasks.calendar:
+  en: "Calendar"
+  zh: "日历"
+  pt-BR: "Calendário"
+  de: "Kalender"
+
+tasks.templates:
+  en: "Browse templates"
+  zh: "浏览模板"
+  pt-BR: "Ver modelos"
+  de: "Vorlagen ansehen"
+
+tasks.new:
+  en: "New task"
+  zh: "新建任务"
+  pt-BR: "Nova tarefa"
+  de: "Neue Aufgabe"
+
+tasks.show:
+  en: "Show"
+  zh: "显示"
+  pt-BR: "Mostrar"
+  de: "Anzeigen"
+
+tasks.scheduled:
+  en: "Scheduled"
+  zh: "按计划"
+  pt-BR: "Agendadas"
+  de: "Geplant"
+
+tasks.finished:
+  en: "Finished"
+  zh: "已结束"
+  pt-BR: "Encerradas"
+  de: "Beendet"
+
+tasks.status:
+  en: "Status"
+  zh: "状态"
+  pt-BR: "Status"
+  de: "Status"
+
+tasks.all:
+  en: "All"
+  zh: "全部"
+  pt-BR: "Todas"
+  de: "Alle"
+
+tasks.active:
+  en: "Active"
+  zh: "启用中"
+  pt-BR: "Ativas"
+  de: "Aktiv"
+
+tasks.paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausadas"
+  de: "Pausiert"
+
+tasks.is_active:
+  en: "Active"
+  zh: "启用中"
+  pt-BR: "Ativa"
+  de: "Aktiv"
+
+tasks.is_paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausada"
+  de: "Pausiert"
+
+tasks.is_failing:
+  en: "Failing"
+  zh: "失败"
+  pt-BR: "Com falhas"
+  de: "Fehlerhaft"
+
+tasks.is_done:
+  en: "Completed"
+  zh: "已完成"
+  pt-BR: "Concluída"
+  de: "Abgeschlossen"
+
+tasks.search:
+  en: "Search tasks"
+  zh: "搜索任务"
+  pt-BR: "Buscar tarefas"
+  de: "Aufgaben suchen"
+
+tasks.only_you:
+  en: "%{app}, only you"
+  zh: "%{app}，仅自己可见"
+  pt-BR: "%{app}, só você"
+  de: "%{app}, nur Sie"
+
+tasks.web:
+  en: "Web chat"
+  zh: "网页聊天"
+  pt-BR: "Chat na web"
+  de: "Web-Chat"
+
+tasks.next:
+  en: "Next run %{when}"
+  zh: "下次运行：%{when}"
+  pt-BR: "Próxima execução: %{when}"
+  de: "Nächster Lauf: %{when}"
+
+tasks.running:
+  en: "Running now"
+  zh: "正在运行"
+  pt-BR: "Em execução"
+  de: "Läuft gerade"
+
+tasks.run:
+  en: "Run now"
+  zh: "立即运行"
+  pt-BR: "Executar agora"
+  de: "Jetzt ausführen"
+
+tasks.run_failed:
+  en: "It didn't start. Try again."
+  zh: "没有开始运行，再试一次。"
+  pt-BR: "Não começou. Tente de novo."
+  de: "Sie ist nicht gestartet. Versuchen Sie es erneut."
+
+tasks.more:
+  en: "More"
+  zh: "更多"
+  pt-BR: "Mais"
+  de: "Mehr"
+
+tasks.open:
+  en: "Open"
+  zh: "打开"
+  pt-BR: "Abrir"
+  de: "Öffnen"
+
+tasks.when:
+  en: "Change days or time"
+  zh: "改日期或时间"
+  pt-BR: "Alterar dias ou horário"
+  de: "Tage oder Uhrzeit ändern"
+
+tasks.where:
+  en: "Change where it goes"
+  zh: "改发送位置"
+  pt-BR: "Alterar o destino"
+  de: "Ziel ändern"
+
+tasks.who:
+  en: "Who can see it"
+  zh: "谁能看到"
+  pt-BR: "Quem pode ver"
+  de: "Wer sie sehen kann"
+
+tasks.who_me:
+  en: "Only me"
+  zh: "只有我"
+  pt-BR: "Só eu"
+  de: "Nur ich"
+
+tasks.who_me_about:
+  en: "Nobody else sees this task or its runs. It uses your own accounts."
+  zh: "别人看不到这个任务，也看不到它的运行记录。它使用你自己的账号。"
+  pt-BR: "Ninguém mais vê esta tarefa nem as execuções dela. Ela usa suas próprias contas."
+  de: "Niemand sonst sieht diese Aufgabe und ihre Läufe. Sie nutzt Ihre eigenen Konten."
+
+tasks.who_team_about:
+  en: "Everyone sees this task, what it does and its runs. It uses only the team's shared accounts."
+  zh: "所有人都能看到这个任务、它要做什么和运行记录。它只使用团队共享的账号。"
+  pt-BR: "Todos veem esta tarefa, o que ela faz e as execuções dela. Ela usa só as contas compartilhadas da equipe."
+  de: "Alle sehen diese Aufgabe, was sie tut und ihre Läufe. Sie nutzt nur die gemeinsamen Konten des Teams."
+
+tasks.delete:
+  en: "Delete"
+  zh: "删除"
+  pt-BR: "Excluir"
+  de: "Löschen"
+
+tasks.delete_body:
+  en: "It won't run again, and this can't be undone. Its past runs stay in the web console."
+  zh: "它不会再运行，也无法恢复。以前的运行记录会留在网页控制台里。"
+  pt-BR: "Ela não será mais executada, e isso não pode ser desfeito. As execuções anteriores ficam no console web."
+  de: "Sie läuft nicht mehr, und das lässt sich nicht rückgängig machen. Ihre bisherigen Läufe bleiben in der Webkonsole."
+
+tasks.empty:
+  en: "No scheduled tasks yet"
+  zh: "还没有定时任务"
+  pt-BR: "Nenhuma tarefa agendada ainda"
+  de: "Noch keine geplanten Aufgaben"
+
+tasks.empty_about:
+  en: "Give Waka something to do every day or every week."
+  zh: "交给 Waka 一件每天或每周都要做的事。"
+  pt-BR: "Dê à Waka algo para fazer todo dia ou toda semana."
+  de: "Geben Sie Waka etwas, das jeden Tag oder jede Woche zu tun ist."
+
+tasks.finished_empty:
+  en: "No finished tasks"
+  zh: "没有已结束的任务"
+  pt-BR: "Nenhuma tarefa encerrada"
+  de: "Keine beendeten Aufgaben"
+
+tasks.none:
+  en: "No matching tasks"
+  zh: "没有匹配的任务"
+  pt-BR: "Nenhuma tarefa encontrada"
+  de: "Keine passenden Aufgaben"
+
+tasks.clear:
+  en: "Clear filters"
+  zh: "清除筛选"
+  pt-BR: "Limpar filtros"
+  de: "Filter zurücksetzen"
+
+tasks.older:
+  en: "Older finished tasks are not shown."
+  zh: "更早的已结束任务未显示。"
+  pt-BR: "Tarefas encerradas mais antigas não são exibidas."
+  de: "Ältere beendete Aufgaben werden nicht angezeigt."
+
+tasks.name:
+  en: "Title"
+  zh: "标题"
+  pt-BR: "Título"
+  de: "Titel"
+
+tasks.name_hint:
+  en: "e.g. Check competitor prices"
+  zh: "例如：看竞品价格"
+  pt-BR: "Ex.: Verificar preços da concorrência"
+  de: "z. B. Wettbewerberpreise prüfen"
+
+tasks.ask:
+  en: "What should Waka do?"
+  zh: "要 Waka 做什么？"
+  pt-BR: "O que a Waka deve fazer?"
+  de: "Was soll Waka tun?"
+
+tasks.ask_hint:
+  en: "e.g. Tell me which prices changed"
+  zh: "例如：告诉我哪些价格变了"
+  pt-BR: "Ex.: Me diga quais preços mudaram"
+  de: "z. B. Sag mir, welche Preise sich geändert haben"
+
+tasks.repeats:
+  en: "Repeats"
+  zh: "重复"
+  pt-BR: "Repetição"
+  de: "Wiederholung"
+
+tasks.daily:
+  en: "Every day"
+  zh: "每天"
+  pt-BR: "Todos os dias"
+  de: "Jeden Tag"
+
+tasks.weekdays:
+  en: "Every weekday"
+  zh: "每个工作日"
+  pt-BR: "De segunda a sexta"
+  de: "Werktags (Mo–Fr)"
+
+tasks.weekly:
+  en: "Every %{day}"
+  zh: "每%{day}"
+  pt-BR: "Semanal: %{day}"
+  de: "Jeden %{day}"
+
+tasks.time:
+  en: "Time"
+  zh: "时间"
+  pt-BR: "Horário"
+  de: "Uhrzeit"
+
+tasks.to:
+  en: "Send results to"
+  zh: "结果发到"
+  pt-BR: "Enviar resultados para"
+  de: "Ergebnisse senden an"
+
+tasks.create:
+  en: "Create task"
+  zh: "创建任务"
+  pt-BR: "Criar tarefa"
+  de: "Aufgabe erstellen"
+
+tasks.week_before:
+  en: "Previous week"
+  zh: "上一周"
+  pt-BR: "Semana anterior"
+  de: "Vorherige Woche"
+
+tasks.week_after:
+  en: "Next week"
+  zh: "下一周"
+  pt-BR: "Próxima semana"
+  de: "Nächste Woche"
+
+tasks.week_now:
+  en: "This week"
+  zh: "本周"
+  pt-BR: "Esta semana"
+  de: "Diese Woche"
+
+tasks.week_empty:
+  en: "Nothing runs this week."
+  zh: "这一周没有要运行的任务。"
+  pt-BR: "Nenhuma execução nesta semana."
+  de: "In dieser Woche läuft nichts."
+
+tasks.week_runs:
+  en: "%{count} runs"
+  zh: "%{count} 次"
+  pt-BR: "%{count} execuções"
+  de: "%{count} Läufe"
+
+tasks.who_check:
+  en: "It will use your own accounts. Check what it does"
+  zh: "它会使用你自己的账号。先看看它要做什么"
+  pt-BR: "Ela vai usar suas próprias contas. Confira o que ela faz"
+  de: "Sie nutzt dann Ihre eigenen Konten. Prüfen Sie, was sie tut"
+
+tasks.save:
+  en: "Save"
+  zh: "保存"
+  pt-BR: "Salvar"
+  de: "Speichern"
+
+update.to_slack:
+  en: "Waka sends it to you in Slack."
+  zh: "Waka 会在 Slack 里发给你。"
+  pt-BR: "A Waka envia para você no Slack."
+  de: "Waka schickt es Ihnen in Slack."
+
+update.to_app:
+  en: "Waka sends it to you in this app."
+  zh: "Waka 会在这个 app 里发给你。"
+  pt-BR: "A Waka envia para você neste app."
+  de: "Waka schickt es Ihnen in dieser App."
+
+update.added:
+  en: "Added"
+  zh: "已添加"
+  pt-BR: "Adicionada"
+  de: "Hinzugefügt"
+
+update.put:
+  en: "Add"
+  zh: "添加"
+  pt-BR: "Adicionar"
+  de: "Hinzufügen"
+
+activity.title:
+  en: "Activity"
+  zh: "动态"
+  pt-BR: "Atividade"
+  de: "Aktivität"
+
+activity.about:
+  en: "What needs you. Items leave the list once they are handled."
+  zh: "需要你处理的事。处理完就会从这里消失。"
+  pt-BR: "O que precisa de você. Os itens saem da lista depois de resolvidos."
+  de: "Was auf Sie wartet. Erledigtes verschwindet aus der Liste."
+
+activity.count:
+  en: "%{count} waiting for you"
+  zh: "%{count} 件等你处理"
+  pt-BR: "%{count} aguardando você"
+  de: "%{count} warten auf Sie"
+
+activity.approvals:
+  en: "Waiting for your approval"
+  zh: "等你批准"
+  pt-BR: "Aguardando sua aprovação"
+  de: "Wartet auf Ihre Freigabe"
+
+activity.questions:
+  en: "Waiting for your answer"
+  zh: "等你回答"
+  pt-BR: "Aguardando sua resposta"
+  de: "Wartet auf Ihre Antwort"
+
+activity.requests:
+  en: "Requests"
+  zh: "协作请求"
+  pt-BR: "Solicitações"
+  de: "Anfragen"
+
+activity.unfinished:
+  en: "Scheduled tasks that did not finish"
+  zh: "没做完的定时任务"
+  pt-BR: "Tarefas agendadas que não terminaram"
+  de: "Geplante Aufgaben, die nicht fertig wurden"
+
+activity.email:
+  en: "Email"
+  zh: "邮件"
+  pt-BR: "E-mail"
+  de: "E-Mail"
+
+activity.open_chat:
+  en: "Open chat"
+  zh: "打开对话"
+  pt-BR: "Abrir conversa"
+  de: "Chat öffnen"
+
+activity.open_app:
+  en: "Open %{app}"
+  zh: "打开 %{app}"
+  pt-BR: "Abrir %{app}"
+  de: "%{app} öffnen"
+
+activity.open_task:
+  en: "Open task"
+  zh: "打开任务"
+  pt-BR: "Abrir tarefa"
+  de: "Aufgabe öffnen"
+
+activity.review:
+  en: "Review"
+  zh: "查看"
+  pt-BR: "Revisar"
+  de: "Prüfen"
+
+activity.answer:
+  en: "Answer"
+  zh: "回答"
+  pt-BR: "Responder"
+  de: "Antworten"
+
+activity.dismiss:
+  en: "Dismiss"
+  zh: "忽略"
+  pt-BR: "Dispensar"
+  de: "Ausblenden"
+
+activity.dismissed:
+  en: "Dismissed: %{title}"
+  zh: "已忽略：%{title}"
+  pt-BR: "Dispensado: %{title}"
+  de: "Ausgeblendet: %{title}"
+
+activity.undo:
+  en: "Undo"
+  zh: "撤销"
+  pt-BR: "Desfazer"
+  de: "Rückgängig"
+
+activity.expired:
+  en: "%{app} sign-in expired, %{when}"
+  zh: "%{app} 登录已过期，%{when}"
+  pt-BR: "Login do %{app} expirado, %{when}"
+  de: "%{app}-Anmeldung abgelaufen, %{when}"
+
+activity.reason:
+  en: "%{when}. %{reason}"
+  zh: "%{when}。%{reason}"
+  pt-BR: "%{when}. %{reason}"
+  de: "%{when}. %{reason}"
+
+activity.goes_on:
+  en: "Waka asks whether to go on."
+  zh: "Waka 在问要不要继续。"
+  pt-BR: "A Waka pergunta se deve continuar."
+  de: "Waka fragt, ob es weitergehen soll."
+
+activity.wants:
+  en: "%{name} wants to see this document"
+  zh: "%{name}想查看这篇文档"
+  pt-BR: "%{name} quer ver este documento"
+  de: "%{name} möchte dieses Dokument sehen"
+
+activity.empty:
+  en: "Nothing is waiting for you"
+  zh: "现在没有等你处理的事"
+  pt-BR: "Nada aguarda você agora"
+  de: "Zurzeit wartet nichts auf Sie"
+
+activity.empty_about:
+  en: "When something needs your approval or answer, it appears here"
+  zh: "需要你批准或回答时，会出现在这里"
+  pt-BR: "Quando algo precisar da sua aprovação ou resposta, aparecerá aqui"
+  de: "Wenn etwas Ihre Freigabe oder Antwort braucht, erscheint es hier"
+
+activity.partial:
+  en: "It was only partly done."
+  zh: "只完成了一部分。"
+  pt-BR: "Foi concluída só em parte."
+  de: "Sie wurde nur teilweise erledigt."
+
+activity.blocked:
+  en: "Something kept Waka from finishing it."
+  zh: "Waka 遇到阻碍，没能做完。"
+  pt-BR: "Algo impediu a Waka de terminar."
+  de: "Etwas hat Waka daran gehindert, sie abzuschließen."
+
+activity.unknown:
+  en: "It is unclear whether the result arrived."
+  zh: "不清楚结果有没有送到。"
+  pt-BR: "Não está claro se o resultado chegou."
+  de: "Es ist unklar, ob das Ergebnis angekommen ist."
+
+goals.title:
+  en: "Goals"
+  zh: "目标"
+  pt-BR: "Metas"
+  de: "Ziele"
+
+goals.active:
+  en: "In progress"
+  zh: "进行中"
+  pt-BR: "Em andamento"
+  de: "In Arbeit"
+
+goals.waiting:
+  en: "Waiting for you"
+  zh: "等你决定"
+  pt-BR: "Aguardando você"
+  de: "Wartet auf Sie"
+
+goals.waiting_other:
+  en: "Waiting for an answer"
+  zh: "等待答复"
+  pt-BR: "Aguardando resposta"
+  de: "Wartet auf Antwort"
+
+goals.paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausada"
+  de: "Pausiert"
+
+goals.done:
+  en: "Done"
+  zh: "已完成"
+  pt-BR: "Concluída"
+  de: "Erledigt"
+
+goals.stopped:
+  en: "Stopped"
+  zh: "已停止"
+  pt-BR: "Encerrada"
+  de: "Beendet"
+
+goals.owner:
+  en: "%{name}’s goal"
+  zh: "%{name} 的目标"
+  pt-BR: "Meta de %{name}"
+  de: "Ziel von %{name}"
+
+goals.steps:
+  en: "%{done} of %{total} steps done"
+  zh: "共 %{total} 步，已完成 %{done} 步"
+  pt-BR: "%{done} de %{total} etapas concluídas"
+  de: "%{done} von %{total} Schritten erledigt"
+
+goals.check:
+  en: "Next check %{when}"
+  zh: "下次检查：%{when}"
+  pt-BR: "Próxima verificação: %{when}"
+  de: "Nächste Prüfung: %{when}"
+
+goals.ended:
+  en: "Ended %{when}"
+  zh: "结束于 %{when}"
+  pt-BR: "Encerrada: %{when}"
+  de: "Beendet: %{when}"
+
+goals.empty:
+  en: "No goals yet"
+  zh: "还没有目标"
+  pt-BR: "Nenhuma meta ainda"
+  de: "Noch keine Ziele"
+
+goals.empty_about:
+  en: "Give Waka a goal in the web console or in Slack. It keeps working and reports back until it’s done."
+  zh: "在网页控制台或 Slack 里交给 Waka 一个目标，它会一直跟进并向你汇报，直到完成。"
+  pt-BR: "Dê uma meta à Waka no console web ou no Slack. Ela continua trabalhando e avisa você até concluir."
+  de: "Geben Sie Waka in der Webkonsole oder in Slack ein Ziel. Waka arbeitet daran und meldet sich, bis es erreicht ist."

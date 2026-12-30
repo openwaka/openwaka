@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { defaultMaxStepsHarness, isHarness } from "eve/experimental/harness";
 
 import agent from "../agent";
 import { canAskToContinue, scheduledWrapUp } from "./scheduled-wrap-up";
-import { answerTurn, readTurnLimits, saveBeforeLimit, turnLimitReached, turnMark, turnMustStop, WRAP_UP_MINUTES, type TurnMark } from "./turn-limits";
+import { answerTurn, currentTurnMark, readTurnLimits, saveBeforeLimit, turnLimitReached, turnMark, turnMustStop, WRAP_UP_MINUTES, type TurnMark } from "./turn-limits";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
 const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
+const { assembleCoreAgent } = requireEve("#embed/bare-core-agent.js");
+const { runCoreStep } = requireEve("#execution/core/core-step.js");
+const { defaultHitlHandlers } = requireEve("#execution/hitl/intake.js");
+const { workflowToolContinuationDriver } = requireEve("#execution/tools/workflow/continuation-driver.js");
 
 const limits = { usd: 1, minutes: 15 };
 const minute = 60_000;
@@ -146,6 +151,53 @@ test("a turn whose first step is repeated gets its own mark back, not the one of
   mark = answered;
   assert.equal(await next({ scheduledOccurrenceId: "run" }), answered);
 });
+
+/** One turn on Eve's own kernel in which use_browser takes `minutes`. Lists the tools each model call was offered. */
+async function turnWithBrowser(t: TestContext, minutes: number, attributes: object) {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-05T08:00:00Z") });
+  const offered: string[][] = [];
+  const model = new MockLanguageModelV4({ doStream: async ({ tools = [] }) => {
+    const first = offered.push(tools.map(tool => tool.name).sort()) === 1;
+    return { stream: simulateReadableStream({ chunks: [{ type: "stream-start", warnings: [] },
+      ...(first ? [{ type: "tool-call" as const, toolCallId: "call", toolName: "use_browser", input: "{}" }]
+        : [{ type: "text-start" as const, id: "t" }, { type: "text-delta" as const, id: "t", delta: "Done" }, { type: "text-end" as const, id: "t" }]),
+      { type: "finish", finishReason: { unified: first ? "tool-calls" : "stop", raw: "end" },
+        usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } } }] }) };
+  } });
+  const tool = { description: "A tool", inputSchema: { type: "object", properties: {} } };
+  const runtime = assembleCoreAgent({
+    name: "waka", model, modelContextWindowTokens: 100_000, harness: scheduledWrapUp,
+    tools: { use_browser: tool, send_file: { ...tool, execute: () => null }, report_problem: { ...tool, execute: () => null } },
+    limits: { sessionUsage: (usage: Parameters<typeof turnMustStop>[2]) => turnMustStop(readTurnLimits({}), currentTurnMark(), usage, Date.now()) },
+  });
+  runtime.tools.get("use_browser").workflowId = "workflow//use_browser";
+  const workflowRuns = { start: async ({ hookToken }: { hookToken: string }) => ({ runId: "run", hookToken }), send: async () => true, interrupt: async () => {}, stop: async () => [] };
+  let saved = { session: { sessionId: "session", history: [], compaction: {} }, serializedContext: undefined };
+  const run = async (input?: object): Promise<string> => {
+    const { session, serializedContext, outcome } = await runCoreStep({ ...runtime, ...structuredClone(saved), input, maxSteps: 1, hitl: defaultHitlHandlers,
+      capabilities: { requestInput: true }, hostPorts: { host: { workflowRuns } }, continuations: [workflowToolContinuationDriver] });
+    saved = { session, serializedContext };
+    return outcome.kind === "continue" ? run() : outcome.kind;
+  };
+  await run({ message: "Check the shop", auth: { authenticator: "waka-web", principalId: "user", principalType: "user", attributes } });
+  t.mock.timers.tick(minutes * minute);
+  const outcome = await run({ continuationWakes: [{ callId: "call", payload: {
+    kind: "outcome", from: { callId: "call", runId: "run", toolName: "use_browser" }, result: { status: "completed", output: "Two pages read" } } }] });
+  t.mock.timers.reset();
+  return { outcome, later: offered.slice(1) };
+}
+
+const all = ["report_problem", "send_file", "use_browser"];
+for (const [name, attributes, atLimit] of [
+  ["a scheduled run that can ask pauses", { scheduledOccurrenceId: "run", scheduledRecipientMemberId: "member", scheduledSegmentId: "segment" }, { outcome: "waiting", later: [] }],
+  ["a scheduled run that cannot ask wraps up", { scheduledOccurrenceId: "run" }, { outcome: "settled", later: [["report_problem", "send_file"]] }],
+  ["a turn with a person in it pauses", {}, { outcome: "waiting", later: [] }],
+] as const) {
+  test(`${name} as soon as a workflow tool ends past the time limit`, async t => {
+    assert.deepEqual(await turnWithBrowser(t, 26, attributes), atLimit);
+    assert.deepEqual(await turnWithBrowser(t, 24, attributes), { outcome: "settled", later: [all] });
+  });
+}
 
 test("shared and external Slack rooms, unsupported channels and missing recipients go straight to wrap-up", () => {
   const attrs = { scheduledRecipientMemberId: "member", scheduledSegmentId: "segment" };

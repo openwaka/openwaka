@@ -29,7 +29,8 @@ import { recordAisaCallCharge, recordTurnCharge } from "./turn-credits";
 const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { ContextContainer, contextStorage } = eve("#context/container.js");
 const evaluate = eve("#dynamic/definition.js").dynamicEvaluate(goals);
-process.env.WAKA_FLAG_SLACK_GOALS = "1";
+delete process.env.FLAGS;
+delete process.env.WAKA_FLAG_SLACK_GOALS;
 after(() => db.$client.end());
 
 const proposal = { action: "start", title: "Interviews", doneWhen: "Ten confirmed interviews by January 15",
@@ -62,11 +63,26 @@ async function fixture(t: TestContext, billing = false) {
   return { f, ctx, actor, goal, row, read, tick, started };
 }
 
-test("without the flag a team cannot start a goal, and a running one still wakes with its tool", async t => {
-  const { ctx, tick } = await fixture(t);
+test("Slack offers goals by default in DMs and internal channels only", async t => {
+  const { makeContext, room } = await slackWorkspace(t);
+  for (const channel of ["DCREATOR", "CPUBLIC", "CPRIVATE"]) {
+    assert.ok((await evaluate(makeContext(channel)))?.goal, channel);
+  }
+  assert.equal(await evaluate(makeContext("GGROUP")), null);
+  room.guest = true;
+  assert.equal(await evaluate(makeContext("CGUEST")), null);
+  room.guest = false;
+  room.senderGuest = true;
+  assert.equal(await evaluate(makeContext("DGUEST")), null);
+});
+
+test("turning off Slack goals blocks starts but a running goal still wakes with its tool", async t => {
+  const { ctx, f, tick } = await fixture(t);
   process.env.WAKA_FLAG_SLACK_GOALS = "another-team";
-  t.after(() => { process.env.WAKA_FLAG_SLACK_GOALS = "1"; });
   assert.equal(await evaluate(ctx), null);
+  process.env.WAKA_FLAG_SLACK_GOALS = "0";
+  assert.equal(await evaluate(ctx), null);
+  assert.equal(await evaluate(f.makeContext("CPUBLIC")), null);
   const [job] = await tick();
   assert.ok((await evaluate({ ...ctx, session: { ...ctx.session, auth: { current: job.auth, initiator: job.auth } } })).goal);
 });
@@ -475,13 +491,14 @@ test("a wake that wraps up at its limit can still save progress, choose the next
   assert.equal((await read()).nextRunAt?.getTime(), at.getTime());
 });
 
-test("unlinked members cannot wake, and external rooms cannot create a goal", async t => {
+test("unlinked members cannot start or wake goals, and external rooms cannot create one", async t => {
   const { ctx, f, tick, row } = await fixture(t);
   f.room.external = true;
   assert.equal(await evaluate(f.makeContext("CEXTERNAL")), null);
   assert.equal(await evaluate({ ...ctx, session: { ...ctx.session, parent: {} } }), null);
   const posts = captureSlackDms(t);
   await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  assert.equal(await evaluate(f.makeContext("DCREATOR")), null);
   assert.deepEqual(await tick(), []);
   assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.status, "paused");
   assert.equal(posts.length, 1);

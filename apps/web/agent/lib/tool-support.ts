@@ -37,6 +37,14 @@ export function isExternalSlackSender(auth: MemberAuth) {
     principal.attributes.slackExternalSender === "true";
 }
 
+/** An installation-owned Slack task has no team member's Doc access, even after the audience changes. */
+export function isSlackDocGuest(auth: MemberAuth) {
+  const current = auth.current;
+  return isExternalSlackSender(auth) || (current?.authenticator === "waka-slack" &&
+    current.principalType === "service" && !!current.attributes.scheduledOccurrenceId &&
+    !current.attributes.scheduledRecipientMemberId && !current.attributes.eventRunId);
+}
+
 export function memberScope(auth: MemberAuth) {
   const principal = auth.current;
   if (!principal || !(MEMBER_AUTHENTICATORS as readonly string[]).includes(principal.authenticator) || typeof principal.attributes.orgId !== "string" || !principal.attributes.orgId) return null;

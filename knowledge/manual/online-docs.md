@@ -52,6 +52,6 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 
 ## Common misconceptions
 
-- Enabled Slack Connect channels can read team Docs. Authorized external participants can publish team Docs and revise Docs without a member creator. They get no console access. In preview mode and in guest or unverified Slack rooms, Waka sends new Doc links by DM. Sign in with your team account to preview them. Approving the Slack review makes the Docs public to anyone with the link and shares them in the thread shown in the preview. If a Doc changes after the preview, Waka posts nothing and asks you privately for a new review. **Reject** deletes only unchanged drafts. Reviews expire after 24 hours, and Waka later removes their unchanged drafts.
+- In Slack Connect, guests can create Docs and read, edit or export their own in the same channel for 180 days. They can’t list Docs or open restricted ones. Public links are read-only. An unidentified task can only create. In preview mode or unverified Slack rooms, Waka DMs members new Doc links. Sign in to review. Approval shares them in the previewed thread and lets anyone with the link view them. If a Doc changes after the preview, Waka posts nothing and asks you privately for a new review. **Reject** deletes only unchanged drafts. Reviews expire after 24 hours, and Waka later removes their unchanged drafts.
 - Renaming a Doc keeps its link.
 - A Doc is not one of your team or private files. It lives on the Docs page.

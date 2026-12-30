@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { db, ensureChat, tables, updateDoc, webThreadId } from "@waka/db";
+import { db, ensureChat, readDocPdf, tables, updateDoc, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
@@ -10,7 +10,7 @@ import { scheduledToolsContext } from "../lib/scheduled-tools-fixture";
 import { placeholderEmail } from "../lib/slack-member";
 import { slackWorkspace } from "../lib/slack-room-fixture";
 import { memberAuth, whatsappAuth } from "../lib/whatsapp-auth";
-import { deleteDocTool, listDocsTool, publishDocTool, readDocTool } from "./docs";
+import { deleteDocTool, exportDocPdfTool, listDocsTool, publishDocTool, readDocTool } from "./docs";
 
 after(() => db.$client.end());
 
@@ -58,8 +58,8 @@ test("publish_doc recognizes a WhatsApp placeholder requester", async t => {
   assert.equal(result.requesterCannotOpenTeamDoc, true);
 });
 
-test("publish_doc flags an interactive external Slack sender whose Doc is published without a member userId", async t => {
-  const { orgId, makeContext, room } = await slackWorkspace(t);
+test("Slack visitors can return to their own Docs in this channel and only read a shared public page", async t => {
+  const { orgId, userId, memberId, makeContext, room } = await slackWorkspace(t);
   process.env.FLAGS = "";
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
   room.external = true;
@@ -72,16 +72,84 @@ test("publish_doc flags an interactive external Slack sender whose Doc is publis
     allowExternalPrompt: true,
     threadReplyMode: "auto",
   });
-  const current = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
-    slackTeamId: teamId,
-    slackThreadId: "CPUBLIC:123.456",
-    slackUserId: "UEXTERNAL",
-    slackExternalSender: "true",
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId: teamId, slackChannelId: "COTHER", allowExternalPrompt: true, threadReplyMode: "auto",
   });
-  const publish = publisher();
-  const result = await publish({ ...base, session: { ...base.session, auth: { current, initiator: current } } });
-  assert.equal(result.visibility, "team");
-  assert.equal(result.requesterCannotOpenTeamDoc, true);
+  const writes: Uint8Array[] = [];
+  function visitor(slackUserId = "UEXTERNAL", channel = "CPUBLIC", ts = "123.456") {
+    const current = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
+      slackTeamId: teamId, slackThreadId: channel + ":" + ts, slackUserId, slackExternalSender: "true",
+    });
+    return { ...base, session: { ...base.session, auth: { current, initiator: current } },
+      getSandbox: async () => ({ run: async () => ({ exitCode: 0 }), writeFiles: async ({ files }: { files: { content: Uint8Array }[] }) => {
+        for (const file of files) writes.push(file.content);
+      } }),
+    } as unknown as ToolContext;
+  }
+  const blobs = new MemoryBlobStore();
+  const origin = "https://example.test";
+  const member = base as unknown as ToolContext;
+  const publish = publishDocTool(() => blobs, origin);
+  const list = listDocsTool(origin);
+  const read = readDocTool(() => blobs, origin);
+  const pdf = exportDocPdfTool(() => blobs, input => readDocPdf(input, async () => Buffer.from("PDF")), origin);
+  const saved = await publish.execute(report, member);
+  assert.ok("docId" in saved);
+  const external = visitor();
+  const own = await publish.execute({ ...report, title: "Visitor" }, external);
+  assert.ok("docId" in own);
+  const { docId } = own;
+  const change = { docId, expectedVersion: 1, markdown: "Revised" };
+  const denied = /not_found/;
+  await assert.rejects(async () => list.execute({}, external), denied);
+  await assert.rejects(async () => pdf.execute({ doc: report.title }, external), denied);
+  await assert.rejects(async () => read.execute({ docId: saved.docId }, external), denied);
+  for (const other of [visitor("UOTHER"), visitor("UEXTERNAL", "COTHER")]) {
+    await assert.rejects(async () => read.execute({ docId, version: 1 }, other), denied);
+    await assert.rejects(async () => publish.execute(change, other), denied);
+    await assert.rejects(async () => publish.execute({ ...change, attachments: [] }, other), denied);
+    await assert.rejects(async () => pdf.execute({ doc: docId }, other), denied);
+  }
+  assert.equal(writes.length, 0);
+  const again = visitor("UEXTERNAL", "CPUBLIC", "456.789");
+  await assert.rejects(async () => read.execute({ docId: own.url }, visitor("UOTHER")), denied);
+  const opened = await read.execute({ docId: own.url }, again);
+  assert.ok("canManage" in opened && opened.canManage);
+  assert.equal(Buffer.from(writes[0]).toString(), report.markdown);
+  const changed = await publish.execute(change, again);
+  assert.ok("version" in changed && changed.version === 2);
+  assert.ok("url" in await pdf.execute({ doc: docId }, again));
+  const visible = await list.execute({}, member);
+  assert.ok("items" in visible && visible.items.length === 2);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, memberId));
+  await updateDoc({ organizationId: orgId, userId }, docId, { visibility: "public" });
+  const published = await read.execute({ docId }, again);
+  assert.ok("canManage" in published && !published.canManage);
+  assert.equal(Buffer.from(writes.at(-1)!).toString(), "Revised");
+  const byLink = await read.execute({ docId: own.url }, again);
+  assert.ok("canManage" in byLink && !byLink.canManage);
+  assert.equal(Buffer.from(writes.at(-1)!).toString(), "Revised");
+  const publicVisitor = await read.execute({ docId: own.url }, visitor("UOTHER"));
+  assert.ok("canManage" in publicVisitor && !publicVisitor.canManage);
+  assert.match(Buffer.from(writes.at(-1)!).toString(), /<p>Revised<\/p>/);
+  assert.ok("url" in await pdf.execute({ doc: own.url }, again));
+  await assert.rejects(async () => publish.execute({ ...change, expectedVersion: 2 }, again), /Only the Doc creator or a workspace admin can update this Doc/);
+  await updateDoc({ organizationId: orgId, userId }, docId, { visibility: "specific", sharedMemberIds: [memberId] });
+  await assert.rejects(async () => read.execute({ docId }, again), denied);
+  await assert.rejects(async () => publish.execute({ ...change, expectedVersion: 2 }, again), denied);
+  await assert.rejects(async () => pdf.execute({ doc: docId }, again), denied);
+  await updateDoc({ organizationId: orgId, userId }, docId, { visibility: "team" });
+  await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.cacheKey, docId));
+  await assert.rejects(async () => read.execute({ docId }, again), denied);
+  await assert.rejects(async () => publish.execute({ ...change, expectedVersion: 2 }, again), denied);
+  await updateDoc({ organizationId: orgId, userId }, saved.docId, { visibility: "public" });
+  const openedLink = await read.execute({ docId: saved.url }, external);
+  assert.ok("canManage" in openedLink && !openedLink.canManage);
+  assert.match(Buffer.from(writes.at(-1)!).toString(), /Summary/);
+  await assert.rejects(async () => read.execute({ docId: saved.docId }, external), denied);
+  await assert.rejects(async () => read.execute({ docId: saved.url, version: 1 }, external), denied);
+  await assert.rejects(async () => publish.execute({ ...change, docId: saved.docId }, external), denied);
+  await assert.rejects(async () => pdf.execute({ doc: saved.url }, external), denied);
 });
 
 test("only non-web schedules check the whole team for members without console access", async t => {

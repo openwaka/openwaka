@@ -1,6 +1,6 @@
 import { jobOfThread, parseWebThreadId } from "@waka/db";
 import type { SessionAuthContext } from "eve/context";
-import { calls, deliveries, tasks, type DeliveryObservation, type SessionView } from "eve/events";
+import { calls, deliveries, position, queue, tasks, type DeliveryObservation, type SessionView } from "eve/events";
 import type { HookContext } from "eve/hooks";
 import { createHash } from "node:crypto";
 
@@ -180,6 +180,8 @@ export async function rememberStoppedRequest({ session, view }: Pick<HookContext
     if (readers.audience === undefined || readers.audience === "changed" || signal.aborted) return;
     await saveStoppedRequest({
       orgId, userId, sessionId: session.id, turnId, auth, audience: readers.audience, url, requests,
+      // Working tasks already prevent a save. An idle task can still wake up after the stop.
+      startIndex: queue(view).length || tasks(view, { status: "idle" }).length ? undefined : position(view),
       channel: auth.authenticator.replace(/^waka-/, "") as ActivityChannel,
       ...(auth.authenticator === "waka-slack" && { thread: String(auth.attributes.slackThreadId) }),
     }, signal, Math.max(1, deadline - Date.now()));

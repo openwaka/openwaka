@@ -24,6 +24,7 @@ import { fileMemory } from "eve/memory/file";
 import type { ToolContext } from "eve/tools";
 import { conversationNamespace } from "../../agent/lib/memory-slot";
 import { memoryBackend } from "../../agent/lib/memory-store";
+import { POST as previewPlugins } from "../../app/api/orgs/[orgId]/plugins/preview/route";
 import { GET as preferences } from "../../app/api/orgs/[orgId]/my-preferences/route";
 import { availableSkillNames } from "../../agent/lib/skill-command";
 import { zipFixture } from "@waka/db/testing";
@@ -634,6 +635,59 @@ describe("saving a skill's file", () => {
   });
 });
 
+describe("previewing plugin packages", () => {
+  const original = process.env.WAKA_FLAG_PLUGIN_PREVIEW;
+  before(() => { process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId; });
+  after(() => {
+    if (original === undefined) delete process.env.WAKA_FLAG_PLUGIN_PREVIEW;
+    else process.env.WAKA_FLAG_PLUGIN_PREVIEW = original;
+  });
+  function preview(form: FormData, user: string | null = carol) {
+    asUser(user);
+    return previewPlugins(new Request("http://localhost/api", { method: "POST", body: form }), { params: Promise.resolve({ orgId }) });
+  }
+
+  it("only admins can inspect a package and the preview never installs the skill", async t => {
+    const zip = () => zipForm([
+      { path: "plugin.json", data: JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "private-plugin" }) },
+      { path: "skills/preview-test/SKILL.md", data: skillMd("preview-test", "A private skill", "Do it.") },
+    ]);
+    const events = captureProductEvents(t);
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = otherOrgId;
+    try { assert.equal((await preview(zip())).status, 404); }
+    finally { process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId; }
+    assert.equal((await preview(zip(), null)).status, 401);
+    assert.equal((await preview(zip(), alice)).status, 403);
+    assert.equal((await preview(zip(), stranger)).status, 404);
+    await events.none();
+    const response = await preview(zip());
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).plugins[0].skills[0].name, "preview-test");
+    assert.equal(await has("skills/preview-test"), false);
+    const event = await events.next();
+    assert.equal(event.event, "waka_plugin_preview_finished");
+    assert.equal(event.properties.source_kind, "zip");
+    assert.equal(event.properties.outcome, "plugins");
+    assert.doesNotMatch(JSON.stringify(event), /private-plugin|preview-test|SKILL.md/);
+    const bad = zip();
+    bad.set("github", "https://github.com/example/test");
+    assert.equal((await preview(bad)).status, 400);
+    assert.equal((await events.next()).properties.outcome, "invalid");
+    await events.none();
+  });
+
+  it("distinguishes a skill from no plugin and rejects duplicate or oversized ZIPs", async () => {
+    const skill = zipForm([{ path: "SKILL.md", data: skillMd("check", "Test skill", "Do it.") }]);
+    assert.equal((await (await preview(skill)).json()).kind, "skills");
+    assert.equal((await (await preview(zipForm([{ path: "README.md", data: "ok" }]))).json()).kind, "empty");
+    skill.append("zip", new File(["bad"], "second.zip"));
+    assert.equal((await preview(skill)).status, 400);
+    const large = new FormData();
+    large.append("zip", new File([new Uint8Array(4 * 1024 * 1024 + 1)], "large.zip"));
+    assert.equal((await preview(large)).status, 413);
+  });
+});
+
 describe("importing a skill", () => {
   const md = (name: string, body = "Do it.") => skillMd(name, `The ${name} skill.`, body);
   const filesOf = (result: Imported) => result.files.map((file) => file.path);
@@ -1002,7 +1056,7 @@ describe("importing a skill", () => {
     let listed = 0;
     const fetched: string[] = [];
     const fetchMock = t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
-      assert.equal(options.redirect, "error");
+      assert.equal(options.redirect, input.startsWith(api + "/") ? "manual" : "error");
       if (input === api + "/commits/feature") return new Response(null, { status: 422 });
       if (input === api + "/commits/feature%2Fweekly") {
         assert.equal(moved, false, "only an initial preview resolves the branch");
@@ -1155,8 +1209,13 @@ describe("importing a skill", () => {
     const imported = await importSkillWith(body);
     const result = await imported.json();
     assert.equal(imported.status, 200, JSON.stringify(result));
-    assert.deepEqual(result, selected);
-    assert.ok((await rawOf("skills/brand-guidelines/SKILL.md")).includes("brand-guidelines"));
+    const { previewTextBytes, files, ...metadata } = selected as SkillImportResult;
+    assert.equal(previewTextBytes, 2 * 1024 * 1024);
+    assert.deepEqual(result, { ...metadata, files: files.map(({ path, size }) => ({ path, size })) });
+    assert.match(files.find(file => file.path === "SKILL.md")?.text ?? "", /brand-guidelines/);
+    for (const file of files) {
+      if (typeof file.text === "string") assert.equal(await rawOf(`skills/brand-guidelines/${file.path}`), file.text);
+    }
     console.info(`Public GitHub import verified at ${selected.commit} (${selected.files.length} files).`);
   });
 

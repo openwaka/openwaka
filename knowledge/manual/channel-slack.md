@@ -13,9 +13,9 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-DM or mention Waka, or reply in a followed thread. Threads default to shared. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
+DM or @mention Waka, or reply in a followed thread. Threads start shared. Send [voice notes](files-and-code.md) in DMs or verified internal rooms. See [forms](slack-forms.md), [canvases](slack-canvas.md), [lists](slack-lists.md) and [search](slack-search.md).
 
-A top-level @mention includes up to 20 messages from the last 24h (sometimes 15/min). See [saved posts](data-and-privacy.md). Ask about older messages, threads or files (up to 100 MB).
+Top-level mentions see up to 20 [posts](data-and-privacy.md) (some 15/min). Verified internal channels go back days, others 24h. Ask for older posts, threads or files (100 MB).
 
 Waka greets channels, listing internal team tools, and welcomes installers and members opening/messaging an empty DM (Auto: their locale, admin's, then English). Greetings, waves, DM `help`, `!stop`, `!mute` are free; channel `help` is billed.
 
@@ -23,7 +23,7 @@ Waka greets channels, listing internal team tools, and welcomes installers and m
 
 Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder after 1d, 7d reset, no retry on uncertain sends, no console toggle).
 
-- Check Chat apps. Admins need Slack install rights.
+- Admins need Slack install rights.
 - One team per workspace and vice versa. Disconnect to switch.
 - Verified emails match accounts. Other full members join on first DM, mention, form reply or eligible post.
 - Reconnect older Slack installs in **Manage**.
@@ -32,7 +32,7 @@ Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder afte
 
 Internal channels reply without mentions by default. Admins can disable this in **Chat apps → Slack → Manage → Edit** or chat. Use @Waka in guest or external rooms. Posts cost credits. Waka may say what it checks first.
 
-In DMs and verified internal threads, a step card appears 10s after work starts or resumes, until a reply, stop or pause.
+DMs and verified internal threads show a step card 10s after starting or resuming until reply, stop or pause.
 
 Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
 
@@ -57,7 +57,7 @@ Admins disconnect in **Chat apps → Slack → Manage → Connection**, not chat
 - Guests need an admin’s invite and matching verified Slack email.
 - Admins can pause Slack Connect or turn on **Allow external people to ask by default** (console **Access** or chat) for current and future external rooms without their own setting. Internal post requests approve there, others by DM. Only **External** team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) work there (default off; no private accounts or chat connect/disconnect).
 - Admins manage access and posting internally: replies and new posts share one mode when members-only; **+ External** locks replies to auto while new posts default to review-first. **Post and stop asking here** ends review even after renames. Members' tool approvals in external rooms always go to DM, even with auto-send on.
-- **+ External** lets outsiders ask questions. Once Waka replies, they can follow up without a mention for 7 days from an internal full member’s last @Waka in that thread. This uses team credits. Muted threads and pending requests pause replies. Outsiders can use enabled tools, approve, publish Docs, edit team/channel memory and manage scheduled team tasks (no seat/login/personal accounts).
+- **+ External** uses team credits. Once Waka replies, outsiders can follow up without @ for 7 days after a full member’s last @Waka in that thread unless muted or awaiting input. They can use enabled tools, approve actions, edit team/channel memory and manage scheduled tasks. No seat, login or personal accounts. Only their own Docs here. Public links are read-only.
 - In closed rooms, outsider asks notify up to 3 admins (or DM, 1/24h) to **Turn on** or **Not now**. Other [notices](slack-notices.md) are mostly private.
 
 ## Common misconceptions

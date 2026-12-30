@@ -135,7 +135,7 @@ export function validBranch(name: unknown): name is string {
 }
 
 // Use the exact ref endpoint. A deleted branch must never fall back to a similarly named branch, tag or HEAD.
-async function branchHead(api: string, branch: string, signal: AbortSignal) {
+async function branchHead(api: string, branch: string, signal: AbortSignal): Promise<string | null> {
   if (!validBranch(branch)) throw new Error("Invalid branch.");
   const bytes = await githubBytes(api + "/git/ref/heads/" + encodePath(branch), 16_384, signal, "application/vnd.github+json", true);
   if (!bytes) return null;
@@ -146,7 +146,7 @@ async function branchHead(api: string, branch: string, signal: AbortSignal) {
 
 /** Resolve the tracking source at discovery only. The preview itself always stays on its original commit. */
 export async function pluginBranch(github: string, ref: string, commit: string) {
-  if (/^[a-f0-9]{7,40}$/i.test(ref) && commit.startsWith(ref.toLowerCase())) return null;
+  if (SHA.test(ref) && commit === ref.toLowerCase()) return null;
   const api = "https://api.github.com/repos/" + parseRepository(github).repository;
   const signal = AbortSignal.timeout(20_000);
   let branch = ref;
@@ -154,7 +154,9 @@ export async function pluginBranch(github: string, ref: string, commit: string) 
     const repo = await githubBytes(api, 256_000, signal, "application/vnd.github+json");
     branch = JSON.parse(repo!.toString()).default_branch;
   }
-  if (await branchHead(api, branch, signal) === commit) return branch;
+  const head = await branchHead(api, branch, signal);
+  if (head === commit) return branch;
+  if (!head && /^[a-f0-9]{4,39}$/i.test(ref) && commit.startsWith(ref.toLowerCase())) return null;
   if (ref !== "HEAD") {
     const tag = await githubBytes(api + "/git/ref/tags/" + encodePath(ref), 16_384, signal, "application/vnd.github+json", true);
     if (tag && JSON.parse(tag.toString()).ref === "refs/tags/" + ref) return null;

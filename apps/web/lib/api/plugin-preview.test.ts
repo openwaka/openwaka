@@ -6,7 +6,7 @@ import sharp from "sharp";
 
 import { previewPlugins } from "./plugin-preview";
 import { zipUploadFiles } from "./skill-upload";
-import { githubFiles, pluginBranchFiles } from "./skill-github";
+import { githubFiles, pluginBranch, pluginBranchFiles } from "./skill-github";
 
 const version = "https://agent-plugins.org/schemas/1.1.0/";
 const manifest = { $schema: version + "plugin.schema.json", name: "example.tools" };
@@ -135,6 +135,21 @@ test("public directories resolve once and file reads use the returned commit", a
   assert.equal((await previewPlugins(source.files)).plugins[0].ok, true);
   await githubFiles(source.github, source.commit);
   assert.equal(calls.filter(url => url.includes("/commits/")).length, 1);
+});
+
+test("an explicit branch wins over a short SHA prefix, other commit links stay fixed", async t => {
+  const sha = "abcd" + "1".repeat(36);
+  const repo = "https://github.com/example/plugins/tree/" + sha;
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    calls.push(url);
+    if (url.endsWith("/heads/abcd111")) return Response.json({ ref: "refs/heads/abcd111", object: { type: "commit", sha } });
+    return new Response(null, { status: 404 });
+  });
+  assert.equal(await pluginBranch(repo, sha, sha), null);
+  assert.equal(await pluginBranch(repo, "abcd", sha), null);
+  assert.equal(await pluginBranch(repo, "abcd111", sha), "abcd111");
+  assert.equal(calls.length, 2);
 });
 
 test("a branch check preserves path boundaries and cannot resolve a deleted branch via HEAD or tags", async t => {

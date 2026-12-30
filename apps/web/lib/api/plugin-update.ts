@@ -1,5 +1,12 @@
-import type { selectPlugin } from "./plugin-preview";
-import { zipUploadFiles } from "./skill-upload";
+import { captureProductEvent } from "../analytics/product-server";
+import { pluginPreviewEnabled } from "../feature-flags";
+import { workspaceBlobStore } from "./blob-runtime";
+import type { OrgActor } from "./org-context";
+import { isOrgAdminRole } from "./org-role";
+import { selectPlugin } from "./plugin-preview";
+import { installedPlugins, packageKey, rememberPluginBranch } from "./plugin-store";
+import { pluginBranchFiles, validBranch } from "./skill-github";
+import { SKILL_UPLOAD_LIMITS, zipUploadFiles } from "./skill-upload";
 
 type Package = NonNullable<Awaited<ReturnType<typeof selectPlugin>>>;
 
@@ -9,7 +16,7 @@ function difference(before: string[], after: string[]) {
 }
 
 /** Compare regular files by relative path, executable bit and bytes. Never send file contents or server settings. */
-export async function comparePlugin(installed: Package["plugin"], archive: Uint8Array, candidate: Package) {
+async function comparePlugin(installed: Package["plugin"], archive: Uint8Array, candidate: Package) {
   const { plugin, contents } = candidate;
   const previous = new Map(zipUploadFiles(archive).map(file => [file.path, file]));
   const changes = new Set<string>();
@@ -46,3 +53,49 @@ export async function comparePlugin(installed: Package["plugin"], archive: Uint8
 }
 
 export type PluginComparison = Awaited<ReturnType<typeof comparePlugin>>;
+
+/** The same read-only comparison serves chat and the console. Only the console accepts an upload or branch choice. */
+export async function checkPluginUpdate(actor: OrgActor, id: string, zip: FormDataEntryValue | null = null, choice: FormDataEntryValue | null = null) {
+  if (!isOrgAdminRole(actor.role)) return { ok: false, error: "forbidden", status: 403 } as const;
+  if (!await pluginPreviewEnabled(actor.organizationId)) return { ok: false, error: "not_found", status: 404 } as const;
+  const orgId = actor.organizationId;
+  const objects = workspaceBlobStore().objects();
+  const item = (await installedPlugins(objects, orgId)).find(p => p.id === id && !p.removing);
+  if (!item) return { ok: false, error: "not_found", status: 404 } as const;
+  const record = (outcome: "changed" | "same" | "unavailable" | "invalid" | "conflict") => {
+    captureProductEvent("waka_plugin_update_checked", { orgId, userId: actor.userId, source: actor.source },
+      { source_kind: item.github ? "github" : "zip", outcome });
+  };
+  const fail = (outcome: "invalid" | "unavailable" | "conflict", error: string, status = 400) => {
+    record(outcome);
+    return { ok: false, error, status } as const;
+  };
+  const invalid = () => fail("invalid", "invalid_package");
+  const unavailable = () => fail("unavailable", "source");
+  if (actor.source === "agent" && (choice !== null || zip !== null || !item.github || !item.branch)) return invalid();
+  let candidate;
+  if (item.github) {
+    const branch = item.branch === undefined ? choice : item.branch;
+    if (zip !== null || (choice !== null && item.branch !== undefined) || !validBranch(branch)) return invalid();
+    try {
+      const repo = await pluginBranchFiles(item.github, branch);
+      const files = item.directory ? repo.files.filter(f => f.path.normalize("NFC").startsWith(item.directory + "/")) : repo.files;
+      candidate = await selectPlugin(files, item.directory);
+    } catch { return unavailable(); }
+  } else {
+    if (!(zip instanceof File) || choice !== null) return invalid();
+    if (zip.size > SKILL_UPLOAD_LIMITS.zipBytes) return fail("invalid", "too_large", 413);
+    try { candidate = await selectPlugin(zipUploadFiles(new Uint8Array(await zip.arrayBuffer())), item.directory, true); }
+    catch { return invalid(); }
+  }
+  if (!candidate || candidate.plugin.name !== item.name) return item.github ? unavailable() : invalid();
+  const archive = await objects.get(packageKey(orgId, item));
+  if (!archive) return unavailable();
+  const diff = await comparePlugin(item, archive.bytes, candidate).catch(() => null);
+  if (!diff) return unavailable();
+  if (typeof choice === "string" && !await rememberPluginBranch(objects, orgId, id, choice)) {
+    return fail("conflict", "conflict", 409);
+  }
+  record(diff.changed ? "changed" : "same");
+  return { ok: true, diff } as const;
+}

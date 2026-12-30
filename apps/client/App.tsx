@@ -36,7 +36,7 @@ import { SearchPanel } from "./src/search";
 import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token, whileOpen } from "./src/session";
 import { createSetup, FirstUpdateRow, SetupPage } from "./src/setup";
 import { Sidebar, type SettingsPlace } from "./src/sidebar";
-import { Front, FrontButton, NoTeam, SignIn } from "./src/sign-in";
+import { NoTeam, Offline, SignIn } from "./src/sign-in";
 import { SkillsPage } from "./src/skills";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { createTasks, TasksPage } from "./src/tasks";
@@ -288,7 +288,7 @@ function Shell() {
 
   /** Nothing has been read yet, and nothing can be. */
   const stranded = () => !online() && jobs.failed() && !jobs.list();
-  const again = () => { void jobs.load(); void room.chat.refresh(); };
+  const again = () => Promise.all([jobs.load(), room.chat.refresh()]);
   /** The first report and the invitations after it come first. */
   const settled = () => greets() && !stranded() && !["updates", "update", "invite"].includes(beside().name);
   hearFromServer({
@@ -335,11 +335,11 @@ function Shell() {
           else={
             <View class="flex-1 items-center justify-center gap-5 bg-background px-6">
               <Mark size={72} mood="paused" round />
-              <NoInternet><Cta class="px-8" label={t("common.retry")} onPress={again} /></NoInternet>
+              <NoInternet><Cta class="px-8" label={t("common.retry")} onPress={() => void again()} /></NoInternet>
             </View>
           }
         >
-          <Front testID="no-internet" title={t("offline.title")} about={t("offline.about")}><FrontButton label={t("common.retry")} onPress={again} /></Front>
+          <Offline onRetry={again} />
         </If>
       </If>
       <NewJobPanel open={sheet() === "new"} onClose={() => sheet.set(null)} onUpdate={() => open({ name: "updates" })} onJob={(job) => { open({ name: "job", job }); }} />

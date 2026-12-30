@@ -883,6 +883,9 @@ const channels = { body: { missingScope: false, channels: [
   { id: "C2", name: "sales", isMember: false, isExternal: false, people: 3 },
   { id: "C3", name: "partner", isMember: false, isExternal: true, people: 4 },
 ] } };
+/** The page with the invitations takes no press on the button that sends them before this many milliseconds. */
+const SETTLED = 650;
+
 const person = (index: number, state: SlackPerson["state"]) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state }) satisfies SlackPerson;
 
 const REPORT = "Next to 2 shops like yours\n\n# You're the cheapest\n\nOnce shipping is added\n\n- **Our blanket, $129** Free shipping\n- **Fernhill, $145** Free shipping";
@@ -1043,6 +1046,8 @@ test("offers a new member without tools or colleagues something to try, and what
   await app.press("id:setup >> role:button[Close]");
   await app.waitFor("id:setup", { state: "gone" });
   await openInvitations(app);
+  await app.waitFor("role:button[Invite all 2 people]");
+  await app.wait(SETTLED);
   await app.press("role:button[Invite all 2 people]");
   // A wide window stays with the members, and a phone goes back to its home page.
   await app.waitUntil(() => app.texts().some((text) => text === (wide(app) ? "Invited in Slack" : "Sent to 2 people")));
@@ -1063,6 +1068,31 @@ test("keeps the way to the invitations on the home page for whoever skipped them
   await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Competitor prices`);
   await openInvitations(app);
   await app.waitFor(wide(app) ? "id:invite-dialog >> role:button[Invite 1 person]" : "role:button[Invite 1 person]");
+}, 60_000);
+
+test("does not send the invitations with a second press meant for the page before them", async () => {
+  const server = updates(REPORT);
+  const asked: string[][] = [];
+  const app = await openHome({
+    ...server.network,
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/people`]: { body: { people: [person(0, "new"), person(1, "new")], message: "Hi Person, I'm Waka." } satisfies SlackPeople },
+    [`POST ${SLACK}/people`]: (request: Request) => { const ids = bodyOf(request).ids as string[]; asked.push(ids); return { body: { sent: ids, failed: [] } }; },
+  }, {});
+  await app.press("text:Competitor prices");
+  await app.waitFor("text:Sent to you in Slack");
+  const before = app.layout("role:button[Continue]")!;
+  await app.press("role:button[Continue]");
+  await app.press("role:button[Invite all 2 people]");
+  await app.wait(100);
+  expect([asked.length, app.count("text:This is just the start")]).toEqual([0, 1]);
+  // On a computer the pointer that pressed Continue is not over the button that writes to everyone.
+  const after = app.layout("role:button[Invite all 2 people]")!;
+  if (wide(app)) expect(after.y >= before.y + before.height || after.y + after.height <= before.y).toBe(true);
+  await app.wait(SETTLED);
+  await app.press("role:button[Invite all 2 people]");
+  await app.waitUntil(() => asked.length > 0);
+  expect(asked).toEqual([["U0", "U1"]]);
 }, 60_000);
 
 test("invites whom the admin chooses, and reminds once those who have not come", async () => {
@@ -1153,6 +1183,8 @@ test("says what the team still has to do and what a teammate brings it, until al
   else await app.press("id:ask");
   await app.waitFor("id:setup >> text:2 people don't have Waka yet");
   await app.press(wide(app) ? "id:setup >> role:button[Invite your team]" : "text:Invite your team");
+  await app.waitFor("role:button[Invite all 2 people]");
+  await app.wait(SETTLED);
   await app.press("role:button[Invite all 2 people]");
   // A wide window stays with the members.
   if (wide(app)) {

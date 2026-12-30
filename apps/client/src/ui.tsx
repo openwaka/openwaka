@@ -168,27 +168,31 @@ const LOOKS = {
   plain: { variant: "ghost", class: "", label: "text-link" },
 } as const;
 
-/** What keeps a computer's button as wide as it was while it works: the spinner stands over its hidden words. */
-const working = (busy: boolean | undefined, padding: string) => busy && dense() ? { box: padding, icon: "absolute", words: "opacity-0" } : { box: "", icon: undefined, words: "" };
+/** What keeps a computer's button as wide as it was while it works, and once it has copied: a spinner or a tick stands over its hidden words. */
+const stamped = (stamp: boolean | undefined, padding: string) => stamp && dense() ? { box: padding, icon: "absolute", words: "opacity-0" } : { box: "", icon: undefined, words: "" };
+/** A phone has the room to say it. */
+const copiedLabel = (label: string, copied: boolean | undefined) => copied && !dense() ? t("common.copied") : label;
 
-/** A button of a page or a sheet: as wide as a phone's page, and as its words on a computer. `small` ones stand side by side in a conversation. */
-export function Cta(props: { label: string; onPress: () => void; look?: keyof typeof LOOKS; small?: boolean; class?: string; disabled?: boolean; busy?: boolean }) {
+/** A button of a page or a sheet: as wide as a phone's page, and as its words on a computer. `small` ones stand side by side in a conversation. `copied` confirms what it has copied. */
+export function Cta(props: { label: string; onPress: () => void; look?: keyof typeof LOOKS; small?: boolean; class?: string; disabled?: boolean; busy?: boolean; copied?: boolean }) {
   const look = () => LOOKS[props.look ?? "solid"];
   const size = () => dense() ? "" : props.small ? "h-auto min-h-12 rounded-[15px] px-5 py-2" : props.look === "plain" ? "h-auto min-h-11 rounded-[18px] px-5 py-2" : "h-auto min-h-14 rounded-[18px] px-5 py-2";
   const words = () => dense() ? "" : `shrink whitespace-normal text-center font-semibold ${props.small || props.look === "plain" ? "text-base" : "text-[17px]"}`;
-  const busy = () => working(props.busy, props.small ? "px-3" : "px-4");
+  const stamp = () => stamped(props.busy || props.copied, props.small ? "px-3" : "px-4");
   return (
     <Button
       variant={look().variant}
       size={dense() && props.small ? "sm" : "md"}
+      accessibilityLabel={props.copied ? t("common.copied") : undefined}
+      icon={props.copied && dense() ? "check" : undefined}
       disabled={props.disabled}
       loading={props.busy}
       onPress={() => props.onPress()}
-      class={`${size()} ${look().class} ${busy().box} ${props.class ?? ""}`}
-      iconClass={busy().icon}
-      labelClass={`${words()} ${look().label} ${busy().words}`}
+      class={`${size()} ${look().class} ${stamp().box} ${props.class ?? ""}`}
+      iconClass={stamp().icon}
+      labelClass={`${words()} ${look().label} ${stamp().words}`}
     >
-      {props.label}
+      {copiedLabel(props.label, props.copied)}
     </Button>
   );
 }
@@ -196,7 +200,7 @@ export function Cta(props: { label: string; onPress: () => void; look?: keyof ty
 /** A small action of a row. `solid` marks the one a row is waiting for; `about` names that row to a screen reader. */
 export function Chip(props: { label: string; about?: string; onPress: () => void; solid?: boolean; disabled?: boolean; busy?: boolean }) {
   const look = () => props.solid ? LOOKS.solid : dense() ? LOOKS.quiet : LOOKS.pale;
-  const busy = () => working(props.busy, "px-3");
+  const stamp = () => stamped(props.busy, "px-3");
   return (
     <Button
       variant={look().variant}
@@ -205,9 +209,9 @@ export function Chip(props: { label: string; about?: string; onPress: () => void
       disabled={props.disabled}
       loading={props.busy}
       onPress={() => props.onPress()}
-      class={`${look().class} ${busy().box} ${dense() ? "" : "h-auto min-h-11 max-w-full rounded-[14px] py-1.5"}`}
-      iconClass={busy().icon}
-      labelClass={`${look().label} ${busy().words} ${dense() ? "" : "shrink whitespace-normal text-center text-[15px] font-semibold"}`}
+      class={`${look().class} ${stamp().box} ${dense() ? "" : "h-auto min-h-11 max-w-full rounded-[14px] py-1.5"}`}
+      iconClass={stamp().icon}
+      labelClass={`${look().label} ${stamp().words} ${dense() ? "" : "shrink whitespace-normal text-center text-[15px] font-semibold"}`}
     >
       {props.label}
     </Button>
@@ -322,7 +326,7 @@ export function SearchField(props: { label: string; value: string; onChange: (va
   );
 }
 
-export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; onSubmit?: () => void }) {
+export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; first?: boolean; onSubmit?: () => void }) {
   return (
     <FormField disabled={props.disabled}>
       <FieldLabel>{props.label}</FieldLabel>
@@ -330,6 +334,7 @@ export function Field(props: { label: string; value: string; onChange: (value: s
         accessibilityLabel={props.label}
         placeholder={props.placeholder}
         masked={props.secret}
+        autoFocus={props.first && dense()}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"

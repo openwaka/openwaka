@@ -9,7 +9,7 @@ import type { ConnectorsState } from "./connectors";
 import { peopleText, type People } from "./people";
 import { get, isAdmin, language, me, myTeam, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { Card, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
+import { Card, dense, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
 
 /** Where a teammate connects a tool. */
 const TOOLS_PAGE = "/connector";
@@ -75,6 +75,13 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
     const done = now.filter(Boolean).length;
     return done === now.length ? null : { done, all: now.length };
   });
+  /** The free credits of one stage, and whether the team has them. Null without the offer. */
+  const gain = (stage: string) => {
+    const found = state()?.rewards?.find((reward) => reward.stage === stage);
+    return found ? { credits: creditsText(found.credits), got: Boolean(found.unlockedAt) } : null;
+  };
+  /** Whether the first step is about the app of the whole team. Otherwise it is about the member's own. */
+  const teamApp = () => (state()?.apps ?? []).some((app) => app === "slack" || app === "teams");
   /** The free credits that the team can still get, and those it has and could have. */
   const credits = computed(() => {
     const rewards = state()?.rewards ?? [];
@@ -111,7 +118,7 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
   });
 
   return {
-    need, tool, invited, joined, bonus, earned, load, steps, meter, credits, creditsText, apps,
+    need, tool, invited, joined, bonus, earned, load, steps, meter, gain, teamApp, credits, creditsText, apps,
     fresh: () => people.at("new").length,
     /** The card has the way to the invitations, so nothing else needs to. */
     invites: () => need() === "both" || need() === "people",
@@ -208,8 +215,9 @@ export function SetupMeter(props: { setup: Setup; onPress: () => void }) {
   );
 }
 
-const Reward = (props: { credits: string | null | undefined }) => (
-  <If when={props.credits}>{(credits) => <Badge variant="info">{t("setup.plus", { credits: credits() })}</Badge>}</If>
+/** What a step brings, or has brought when the team has `got` it. */
+const Reward = (props: { credits: string | null | undefined; got?: boolean }) => (
+  <If when={props.credits}>{(credits) => <Badge variant={props.got ? "success" : "info"}>{t("setup.plus", { credits: credits() })}</Badge>}</If>
 );
 
 /** An action beside a step. */
@@ -274,20 +282,34 @@ export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () =
   const slack = () => setup.apps.slack()?.configured !== false;
   const done = (step: number) => Boolean(setup.steps()?.[step]);
   const all = () => setup.creditsText(setup.credits().all);
+  const ready = () => [0, 1, 2].every(done);
+  const gain = (stage: string) => <If when={setup.gain(stage)}>{(of) => <Reward credits={of().credits} got={of().got} />}</If>;
   return (
     <Page testID="setup-page" back={props.back} title={t("setup.page")} note={all() ? t("setup.unlocked", { credits: setup.creditsText(setup.credits().got) ?? "0", all: all()! }) : undefined}>
-      <Card class="mt-6">
+      <Card class={dense() ? "" : "mt-6"}>
         <Part first done={done(0)} icon="messageCircle" title={t(slack() ? "setup.step_slack" : "setup.step_app")} detail={t("setup.step_app_about")}>
+          {gain(setup.teamApp() ? "slack" : "chat_app")}
           <If when={!done(0)}><Act label={t("setup.connect_act")} about={t(slack() ? "setup.step_slack" : "setup.step_app")} onPress={props.onApps} /></If>
         </Part>
         <Part done={done(1)} icon="plug" title={t("setup.connect")} detail={t("setup.step_tool_about")}>
           <If when={!done(1)}><Act label={t("setup.connect_act")} about={t("setup.connect")} onPress={props.onTools} /></If>
         </Part>
         <Part done={done(2)} icon="userPlus" title={t("people.first")} detail={t("setup.step_team_about")}>
-          <If when={!done(2)}><Reward credits={setup.bonus()} /><Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} /></If>
+          {gain("team")}
+          <If when={!done(2)}><Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} /></If>
         </Part>
+        {/* No step that counts, but the free credits of the page have those of this one in them. */}
+        <If when={setup.teamApp() ? setup.gain("chat_app") : null}>
+          {(of) => (
+            <Part done={of().got} icon="messageCircle" title={t("setup.step_more")} detail={t("setup.step_more_about")}>
+              {gain("chat_app")}
+              <If when={!of().got}><Act quiet label={t("setup.connect_act")} about={t("setup.step_more")} onPress={props.onApps} /></If>
+            </Part>
+          )}
+        </If>
       </Card>
-      <View class="flex-row justify-end pt-4"><Act quiet label={t("setup.finish")} onPress={() => { setup.closeMeter(); props.onDone(); }} /></View>
+      {/* Whoever leaves before the end still has the way back in the sidebar. */}
+      <View class="flex-row justify-end pt-4"><Act quiet={!ready()} label={t(ready() ? "common.done" : "setup.later")} onPress={props.onDone} /></View>
     </Page>
   );
 }

@@ -1,4 +1,4 @@
-import { batch, Image, Scroll, signal, Text, View, type JSX } from "nsh";
+import { batch, cleanup, Image, Scroll, signal, Text, View, type JSX } from "nsh";
 import { Button, Checkbox } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -14,6 +14,9 @@ import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, Mark, onOpening, Pa
 
 /** One request writes to at most this many people. */
 const AT_ONCE = 100;
+
+/** How long the page with the invitations is there before it sends them. */
+const SETTLE_MS = 600;
 
 /** Someone of the team or of its Slack workspace. */
 type Person = Pick<SlackPerson, "id" | "name" | "image">;
@@ -183,13 +186,17 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
   const close = () => panel.set(null);
   const busy = signal(false);
   const failed = signal(0);
+  // A second press meant for the page before this one must not write to a whole team.
+  const settled = signal(false);
+  const timer = setTimeout(() => settled.set(true), SETTLE_MS);
+  cleanup(() => clearTimeout(timer));
   void people.load();
 
   const choose = () => { panel.set("people"); void people.loadGroups(); };
 
   /** Whoever it did not reach is still chosen, for another try. */
   async function send() {
-    if (busy()) return;
+    if (busy() || !settled()) return;
     busy.set(true);
     const result = await people.write(picked().map(({ id }) => id));
     batch(() => { busy.set(false); failed.set(result.failed); });
@@ -211,7 +218,7 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
               <TextButton label={t("people.see_it")} onPress={() => panel.set("message")} />
             </View>
             <If when={picked().length} else={<Cta label={t("people.choose")} onPress={choose} />}>
-              <Cta label={everyone() ? t("people.send_all", { count: picked().length }) : t("people.send", { people: peopleText(picked().length) })} disabled={busy()} onPress={() => void send()} />
+              <Cta label={everyone() ? t("people.send_all", { count: picked().length }) : t("people.send", { people: peopleText(picked().length) })} busy={busy()} onPress={() => void send()} />
             </If>
           </If>
           <Cta look="plain" label={t(people.slack() && !fresh().length ? "common.done" : invited() ? "update.not_now" : "people.skip")} onPress={props.onDone} />
@@ -229,8 +236,8 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
             <Icon name="check" size={20} class="tint-success" />
           </View>
         </If>
-        <Text role="header" class="text-pretty text-[30px] font-bold leading-9 text-foreground">{t(invited() ? "people.invite_rest" : props.begins ? "people.start" : "people.first")}</Text>
-        <Text class="pt-1.5 text-pretty text-base leading-6 text-muted-foreground">{t(props.begins && !invited() ? "people.start_about" : "people.about")}</Text>
+        <Text role="header" class={`text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{t(invited() ? "people.invite_rest" : props.begins ? "people.start" : "people.first")}</Text>
+        <Text class={`pt-1.5 text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t(props.begins && !invited() ? "people.start_about" : "people.about")}</Text>
         <Card class="mt-5 px-4">
           <Each of={WORK} key="index">
             {(work, index) => (

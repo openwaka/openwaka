@@ -252,9 +252,28 @@ test("shows an admin how far the team has come, with the credits that the server
   await app.waitFor("id:setup-meter >> text:2,500 credits to unlock");
   await app.press("id:setup-meter >> text:Set up Waka");
   await app.waitFor("id:setup-page >> text:1,000 of 3,500 free credits unlocked");
+  // Whoever leaves before the end keeps the way back.
+  await app.press("id:setup-page >> role:button[Do this later]");
+  await app.waitFor("id:setup-page", { state: "gone" });
+  await app.waitFor("id:setup-meter >> text:1/3");
   await app.press("role:button[Hide setup guide]");
   await app.waitFor("id:setup-meter", { state: "gone" });
   expect(app.storage()["setup-meter:org"]).toBe("closed");
+});
+
+test("says beside each step which credits it brings, so that they make up those of the page", async () => {
+  const rewards = [{ stage: "signup", credits: 1000, unlockedAt: "2026-12-20T08:00:00Z" }, { stage: "slack", credits: 4000, unlockedAt: null }, { stage: "chat_app", credits: 500, unlockedAt: null }, { stage: "team", credits: 2500, unlockedAt: null }] satisfies SetupState["rewards"];
+  let setup: SetupState = { tools: true, teammates: false, apps: ["slack", "telegram"], linked: [], rewards };
+  const app = await start({ [`GET ${ORG}/setup`]: () => ({ body: setup }) });
+  await app.press("id:setup-meter >> text:Set up Waka");
+  await app.waitFor("id:setup-page >> text:1,000 of 8,000 free credits unlocked");
+  expect(app.texts().filter((text) => text.startsWith("+"))).toEqual(["+4,000 credits", "+2,500 credits", "+500 credits"]);
+
+  // With every step done there is nothing to put off.
+  setup = { ...setup, teammates: true, linked: ["slack", "telegram"], rewards: rewards.map((reward) => ({ ...reward, unlockedAt: "2026-12-20T08:00:00Z" })) };
+  const done = await start({ [`GET ${ORG}/setup`]: () => ({ body: setup }) });
+  await done.wait(300);
+  expect(done.count("id:setup-meter")).toBe(0);
 });
 
 test("keeps the sidebar's setup away from members, who can do none of its steps", async () => {

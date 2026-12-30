@@ -85,20 +85,20 @@ const KindLogo = (props: { kind: MorningUpdate; size: number }) => (
 /** Asks which number the member wants to see every morning, and has them connect what it takes. */
 export function PickPage(props: { back?: Back | null; state: ConnectorsState; onStart: (update: FirstUpdate) => void; onSkip?: () => void }) {
   const { state } = props;
-  const { kinds, names, asking, pick, use } = createPicker(state, (kind, service) => {
+  const { kinds, names, ready, asking, pick, use } = createPicker(state, (kind, service) => {
     const name = service?.displayName ?? null;
     props.onStart({ kind, service: name, job: newJob({ title: t(`update.${kind.id}`), service: service?.service, quiet: true, text: request(kind, name, "report") }) });
   });
   return (
-    <Page narrow testID="updates" back={props.back} title={t("update.pick")} foot={props.onSkip && <Cta look="plain" label={t("update.skip")} onPress={() => props.onSkip?.()} />}>
+    <Page narrow testID="updates" back={props.back} title={t("update.pick")} note={dense() ? t("update.pick_about") : undefined} foot={props.onSkip && <Cta look="plain" label={t("update.skip")} onPress={() => props.onSkip?.()} />}>
       <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
-        <Card class="mt-5">
+        <Card class={dense() ? "" : "mt-5"}>
           <Each of={kinds()} key={(kind) => kind.id}>
             {(kind, index) => (
               <Row
                 class={divided(index())}
                 title={t(`update.${kind().id}`)}
-                detail={names(kind())}
+                detail={ready(kind()) ? names(kind()) : t("update.connect_first", { names: names(kind()) })}
                 lead={<View class="w-8 items-center"><KindLogo kind={kind()} size={30} /></View>}
                 onPress={() => pick(kind())}
               />
@@ -281,7 +281,7 @@ export function UpdatePage(props: {
       testID="first-update"
       back={report() && !asks() ? null : props.back}
       foot={
-        <If when={report()} else={<Cta look="plain" label={t(chat.failed() ? "common.retry" : "update.leave")} disabled={!chat.failed() && !jobs.find(job.id)} onPress={() => chat.failed() ? chat.begin() : leave()} />}>
+        <If when={report()} else={<Cta look={chat.failed() && dense() ? "solid" : "plain"} label={t(chat.failed() ? "common.retry" : "update.leave")} disabled={!chat.failed() && !jobs.find(job.id)} onPress={() => chat.failed() ? chat.begin() : leave()} />}>
           <Trouble class="pb-1 text-center" text={refused() ?? (jobs.unsaved()?.id === job.id && jobs.unsaved()?.text)} />
           <If when={!asks()}>
             <View class="flex-row items-center justify-center gap-2">
@@ -317,8 +317,8 @@ export function UpdatePage(props: {
               <Mark size={57} mood={chat.failed() ? "problem" : "working"} />
               <If when={job.service}>{(id) => <ServiceTile service={id()} size={57} />}</If>
             </View>
-            <Text role="header" accessibilityLiveRegion="polite" class="text-pretty text-[30px] font-bold leading-9 text-foreground">{t(chat.failed() ? "update.failed" : "update.working")}</Text>
-            <Text class="text-pretty text-base leading-6 text-muted-foreground">{t(chat.failed() ? "chat.failed" : "update.working_about")}</Text>
+            <Text role="header" accessibilityLiveRegion="polite" class={`text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{t(chat.failed() ? "update.failed" : "update.working")}</Text>
+            <Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t(chat.failed() ? "chat.failed" : "update.working_about")}</Text>
           </View>
         }
       >

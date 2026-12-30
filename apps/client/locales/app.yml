@@ -144,6 +144,12 @@ offline.about:
   pt-BR: "A Waka se reconecta sozinha quando a internet voltar."
   de: "Waka verbindet sich von selbst, sobald Sie wieder online sind."
 
+offline.still:
+  en: "Still offline"
+  zh: "仍未联网"
+  pt-BR: "Ainda sem internet"
+  de: "Noch immer offline"
+
 sample.sales_kind:
   en: "A web shop"
   zh: "一家网店"
@@ -864,11 +870,23 @@ setup.step_team_about:
   pt-BR: "Uma Waka para todos"
   de: "Ein Waka für alle"
 
-setup.finish:
-  en: "Finish setup"
-  zh: "完成设置"
-  pt-BR: "Concluir configuração"
-  de: "Einrichtung abschließen"
+setup.step_more:
+  en: "Write to Waka from your phone"
+  zh: "在手机的聊天应用里也能找 Waka"
+  pt-BR: "Fale com a Waka pelo celular"
+  de: "Waka vom Handy aus schreiben"
+
+setup.step_more_about:
+  en: "In WhatsApp, Telegram or iMessage"
+  zh: "WhatsApp、Telegram 或 iMessage"
+  pt-BR: "No WhatsApp, Telegram ou iMessage"
+  de: "In WhatsApp, Telegram oder iMessage"
+
+setup.later:
+  en: "Do this later"
+  zh: "以后再做"
+  pt-BR: "Fazer isso depois"
+  de: "Später erledigen"
 
 ago.now:
   en: "Now"
@@ -1355,6 +1373,18 @@ update.pick:
   zh: "每天早上想看什么？"
   pt-BR: "Escolha um resumo da manhã"
   de: "Wählen Sie ein Morgen-Update"
+
+update.pick_about:
+  en: "Waka looks it up and sends it to you in the morning."
+  zh: "Waka 早上查好发给你。"
+  pt-BR: "A Waka pesquisa e envia para você de manhã."
+  de: "Waka schaut morgens nach und schickt es Ihnen."
+
+update.connect_first:
+  en: "Connect %{names} first"
+  zh: "先连接 %{names}"
+  pt-BR: "Conecte %{names} primeiro"
+  de: "Zuerst %{names} verbinden"
 
 update.templates:
   en: "Templates"

@@ -282,6 +282,28 @@ test("makes a team for a member whose company does not use Slack or Teams, once 
   await app.waitFor("id:team-pill >> text:Green Foods");
 });
 
+test("keeps the page of a computer as it is once the message to the admin is copied", async () => {
+  const app = await open("./App.tsx", { ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context() } });
+  await app.press("text:Slack");
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  await app.waitFor("text:Slack isn't connected yet");
+  await app.press("text:My admin has to approve it");
+  await app.press("role:button[Copy message]");
+  await app.waitFor("role:button[Copied]");
+  expect([app.count("text:Your Slack admin has to say yes"), app.count("text:Waiting for your admin")]).toEqual([1, 0]);
+  await app.waitFor("role:button[Set up while you wait]");
+  await app.waitFor("role:button[Copy message]");
+  // Whoever comes back to it later finds it waiting.
+  await app.press("role:button[Back]");
+  await app.press("text:Slack");
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  await app.waitFor("text:Slack isn't connected yet");
+  await app.press("text:My admin has to approve it");
+  await app.waitFor("text:Waiting for your admin");
+});
+
 test("gives an account without a language the phone's, and keeps the time zone that the person chose", async () => {
   const saved: unknown[] = [];
   const app = await open("./App.tsx", {
@@ -713,9 +735,18 @@ test("signs in on a computer with the digits from the browser when its link open
   await app.press("role:button[Copy the link]");
   const [page, again] = app.openedUrls();
   expect([again, app.clipboard()]).toEqual([page, page]);
+  // The button says for a moment that the link is copied, and nothing moves for it.
+  const where = () => [app.layout("text:Finish in your browser")!.y, app.layout("role:button[Open it again]")!.x, app.layout("id:digits")!.y];
+  const stood = where();
+  await app.waitFor("role:button[Copied]");
+  expect(where()).toEqual(stood);
+  await app.waitFor("role:button[Copy the link]");
 
+  // The digits stand in one line.
+  expect(app.layout("id:digits")!.height).toBe(40);
   await app.type("id:digits", "048214");
   await app.waitFor("text:That didn't work. Check the code, or open the browser again.");
+  expect(where()).toEqual(stood);
   // The same request takes the right ones.
   await app.type("id:digits", "048213");
   await app.waitFor("id:ask");
@@ -1028,6 +1059,31 @@ test("goes on without its window on a computer, or ends with it when the person 
   await app.press("text:Keep running when the window is closed");
   await app.window("main").pressClose();
   expect(app.quit()).toBe(true);
+});
+
+test("shows on a computer that it tries to connect again, and that there is still no network", async () => {
+  for (const signedIn of [false, true]) {
+    let down = true;
+    const answer = <T,>(reply: T) => () => down ? { error: "offline" } : reply;
+    const app = await open("./App.tsx", {
+      ...COMPUTER, storage: signedIn ? { token: TOKEN } : undefined,
+      network: {
+        [METHODS]: answer({ body: { methods: ["google"], legal: { terms: null, privacy: null } } satisfies SignInMethods }),
+        [CONTEXT]: answer(context({ id: "org", name: "Green Foods" })), [`GET ${SERVER}/api/orgs/org/jobs`]: answer({ body: { mine: [], team: [] } satisfies JobList }), [`GET ${SERVER}/eve/v1/web`]: answer(hello()),
+      },
+    });
+    await app.setNetworkState({ kind: "none" });
+    await app.waitFor("id:no-internet");
+    const width = app.layout("role:button[Try again]")!.width;
+    await app.press("role:button[Try again]");
+    await app.wait(200);
+    // It fails at once, and still shows long enough that it has tried.
+    expect([app.count("text:Still offline"), app.layout("role:button[Try again]")!.width]).toEqual([0, width]);
+    await app.waitFor("text:Still offline");
+    down = false;
+    await app.press("role:button[Try again]");
+    await app.waitFor("id:no-internet", { state: "gone" });
+  }
 });
 
 test("says that there is no internet before anything is read, and goes on when it is back", async () => {

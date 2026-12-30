@@ -300,7 +300,7 @@ export function Sidebar(props: {
               {/* A finger cannot hover. */}
               <If when={over() || talks() || !platform.desktop}>
                 <Button
-                  testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-foreground" class="absolute right-1.5 top-1.5 hover:bg-foreground/10"
+                  testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-foreground" class="absolute right-1.5 top-1.5 hover:bg-foreground/10 active:bg-foreground/10"
                   accessibilityLabel={t("chat.new")} onPress={props.onNew} tooltip={<Hint text={t("chat.new")} keys={platform.desktop ? "mod+n" : undefined} />}
                 />
               </If>

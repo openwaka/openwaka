@@ -188,6 +188,18 @@ test("offers a teammate's task only what the member may do", async () => {
   await app.waitUntil(() => server.calls.length === 1);
 });
 
+test("shows under the pointer too which days are chosen", async () => {
+  const weekly = task("weekly", "Weekly numbers", { schedule: { kind: "weekly", time: "08:30", weekdays: [1] } });
+  const app = await show("tasks", team([weekly]).network, { ...COMPUTER, colorScheme: "light" });
+  await app.press("role:button[More Weekly numbers]");
+  await app.press("role:menuitem[Change days or time]");
+  await app.waitFor("role:button[Monday]");
+  const fill = (day: string) => app.viewStyle(`role:button[${day}]`)!.backgroundColor ?? null;
+  expect([fill("Monday"), fill("Tuesday")]).toEqual(["#e6eafdff", null]);
+  await app.hover("role:button[Monday]");
+  expect(fill("Monday")).toBe("#e6eafdcc");
+});
+
 test("changes the days and time, turns a task off, and moves it to a channel", async () => {
   const server = team(DAYS.slice(0, 1));
   const app = await show("tasks", server.network);

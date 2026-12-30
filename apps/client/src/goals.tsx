@@ -55,7 +55,7 @@ export function GoalsPage(props: { back: Back | null; goals: Goals }) {
                         <Text class={`text-foreground ${dense() ? "text-sm font-medium leading-[21px]" : "text-base font-semibold leading-[22px]"}`}>{goal().title}</Text>
                         <View class="flex-row flex-wrap items-center gap-x-2.5 gap-y-1">
                           <State text={t(goal().state === "waiting" && !goal().mine ? "goals.waiting_other" : `goals.${goal().state}`)} tone={TONES[goal().state]} />
-                          <Each of={about(goal())}>{(text) => <Text class={small("text-muted-foreground")}>{text()}</Text>}</Each>
+                          <Each of={about(goal())}>{(text) => <Text class={`shrink ${small("text-muted-foreground")}`}>{text()}</Text>}</Each>
                         </View>
                         <If when={goal().state === "waiting" && goal().waitingFor}><Text class={small("text-foreground")}>{goal().waitingFor}</Text></If>
                       </View>

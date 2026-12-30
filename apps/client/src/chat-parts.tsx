@@ -97,7 +97,7 @@ export const Act = (props: { label: string; name?: string; solid?: boolean; disa
     onPress={() => props.onPress()}
     // The server writes some of these labels, and a long one takes a second line.
     class={`h-auto max-w-full ${dense() ? "min-h-8 py-1" : "min-h-12 rounded-[15px] px-5 py-2"}`}
-    labelClass={`shrink text-center ${dense() ? "" : "text-base font-semibold"}`}
+    labelClass={`shrink whitespace-normal text-center ${dense() ? "" : "text-base font-semibold"}`}
   >
     {props.label}
   </Button>
@@ -113,7 +113,7 @@ export const Round = (props: { icon: IconName; label: string; look?: "solid" | "
     tooltip={platform.desktop ? <Tooltip>{props.label}</Tooltip> : undefined}
     disabled={props.disabled}
     onPress={() => props.onPress()}
-    class={`${round()} ${props.look === "quiet" ? `disabled:opacity-100 ${dense() ? "" : "bg-foreground/40 disabled:bg-foreground/40"}` : props.look === "dark" ? "bg-foreground hover:bg-foreground/85" : ""}`}
+    class={`${round()} ${props.look === "quiet" ? `disabled:opacity-100 ${dense() ? "" : "bg-foreground/40 disabled:bg-foreground/40"}` : props.look === "dark" ? "bg-foreground hover:bg-foreground/85 active:bg-foreground/85" : ""}`}
   >
     <Icon
       name={props.icon} size={dense() ? 18 : 22}
@@ -200,7 +200,7 @@ export function ToLatest(props: { shown: boolean; fresh: boolean; onPress: () =>
         <View style={{ opacity: rise }}>
           <Button
             testID="latest" variant="outline" shape="round" iconOnly accessibilityLabel={t(props.fresh ? "chat.latest_new" : "chat.latest")} onPress={() => props.onPress()}
-            class={`border-border shadow-md shadow-black/10 ${dense() ? "h-9 w-9" : "h-11 w-11"}`}
+            class={`border-border hover:bg-row-hover active:bg-muted shadow-md shadow-black/10 ${dense() ? "h-9 w-9" : "h-11 w-11"}`}
           >
             <Glyph name="arrowDown" size={dense() ? 18 : 20} class="tint-foreground" />
           </Button>

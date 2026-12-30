@@ -154,7 +154,7 @@ const LOOKS = {
   /** The one way on. */
   solid: { variant: "default", class: "", label: "" },
   /** The other way on. */
-  pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80", label: "text-link" },
+  pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80 active:bg-pale/80", label: "text-link" },
   /** An answer that changes nothing. */
   quiet: { variant: "outline", class: "", label: "" },
   /** The way past. */
@@ -165,7 +165,7 @@ const LOOKS = {
 export function Cta(props: { label: string; onPress: () => void; look?: keyof typeof LOOKS; small?: boolean; class?: string; disabled?: boolean; busy?: boolean }) {
   const look = () => LOOKS[props.look ?? "solid"];
   const size = () => dense() ? "" : props.small ? "h-auto min-h-12 rounded-[15px] px-5 py-2" : props.look === "plain" ? "h-auto min-h-11 rounded-[18px] px-5 py-2" : "h-auto min-h-14 rounded-[18px] px-5 py-2";
-  const words = () => dense() ? "" : `shrink text-center font-semibold ${props.small || props.look === "plain" ? "text-base" : "text-[17px]"}`;
+  const words = () => dense() ? "" : `shrink whitespace-normal text-center font-semibold ${props.small || props.look === "plain" ? "text-base" : "text-[17px]"}`;
   return (
     <Button
       variant={look().variant}
@@ -192,8 +192,8 @@ export function Chip(props: { label: string; about?: string; onPress: () => void
       disabled={props.disabled}
       loading={props.busy}
       onPress={() => props.onPress()}
-      class={`${look().class} ${dense() ? "" : "h-11 rounded-[14px]"}`}
-      labelClass={`${look().label} ${dense() ? "" : "text-[15px] font-semibold"}`}
+      class={`${look().class} ${dense() ? "" : "h-auto min-h-11 max-w-full rounded-[14px] py-1.5"}`}
+      labelClass={`${look().label} ${dense() ? "" : "shrink whitespace-normal text-center text-[15px] font-semibold"}`}
     >
       {props.label}
     </Button>
@@ -209,6 +209,7 @@ export function TextButton(props: { label: string; about?: string; onPress: () =
       accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
+      hitSlop={dense() ? undefined : 12}
       class="h-auto px-0"
       labelClass={dense() ? "text-[13px]" : "text-[15px] font-semibold"}
     >
@@ -243,7 +244,7 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
 }
 
 /** What stands over a conversation or a list: round, white, and outlined. */
-export const FLOATS = "border border-border bg-card active:bg-muted";
+export const FLOATS = "border border-border bg-card hover:bg-row-hover active:bg-muted";
 /** The same at the top of a page, where Android has a bar for it. */
 export const barItem = () => android() ? "active:opacity-60" : FLOATS;
 
@@ -453,7 +454,7 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
           <Text role="header" class={`text-pretty text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[21px] font-bold leading-7"}`}>{props.title}</Text>
           <If when={props.note}><Text class={`pt-1 text-pretty text-muted-foreground ${dense() ? "text-[13px] leading-[18px]" : "text-[15px] leading-[22px]"}`}>{props.note}</Text></If>
         </View>
-        <If when={!android()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class={dense() ? "" : "bg-muted"} tint={dense() ? "tint-muted-foreground" : undefined} /></If>
+        <If when={!android()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class={dense() ? "" : "bg-muted hover:bg-accent active:bg-accent"} tint={dense() ? "tint-muted-foreground" : undefined} /></If>
       </View>
       <If when={android()}>
         <Press accessibilityLabel={t("common.close")} onPress={props.onClose} class="absolute top-0 h-[30px] w-16 items-center justify-center self-center"><View class="h-1 w-8 rounded-full bg-muted-foreground/40" /></Press>

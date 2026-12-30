@@ -147,7 +147,7 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
         <Field>
           <FieldLabel>{t("when.days")}</FieldLabel>
           <ToggleGroup multiple class="w-full" variant="outline" accessibilityLabel={t("when.days")} value={days().map(String)} onChange={({ value }) => { if (value.length) days.set(value.map(Number).sort((a, b) => a - b)); }}>
-            <Each of={EVERY_DAY}>{(day) => <ToggleGroupItem value={String(day())} accessibilityLabel={dayName(day())} class={`flex-1 ${days().includes(day()) ? "bg-pale" : ""}`} labelClass={days().includes(day()) ? "text-link" : "text-muted-foreground"}>{dayName(day(), "short")}</ToggleGroupItem>}</Each>
+            <Each of={EVERY_DAY}>{(day) => <ToggleGroupItem value={String(day())} accessibilityLabel={dayName(day())} class={`flex-1 ${days().includes(day()) ? "bg-pale hover:bg-pale/80 active:bg-pale/80" : ""}`} labelClass={days().includes(day()) ? "text-link" : "text-muted-foreground"}>{dayName(day(), "short")}</ToggleGroupItem>}</Each>
           </ToggleGroup>
         </Field>
         <Field><FieldLabel>{t("tasks.time")}</FieldLabel><TimeInput value={time()} onChange={time.set} /></Field>

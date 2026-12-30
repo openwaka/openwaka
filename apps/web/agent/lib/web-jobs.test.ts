@@ -6,7 +6,10 @@ import { join as joinPath } from "node:path";
 import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createReminder, db, ensureChat, isJobId, jobPrefix, scheduledTriggerParts, startScheduledTurn, tables, webThreadId } from "@waka/db";
+import {
+  createReminder, db, deleteOrganizationDatabaseRecords, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
+  startScheduledTurn, tables, webThreadId,
+} from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import type { ChatHistory, NewJob } from "@waka/protocol/api";
@@ -18,7 +21,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { deleteJob, listJobs } from "../../lib/api/jobs-api";
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
-import { conversationState, linkJobTask, readJob } from "../../lib/jobs";
+import { conversationState, keepJob, linkJobTask, readJob, startJob } from "../../lib/jobs";
 import { resendResult } from "./resend-result";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
@@ -35,13 +38,13 @@ let web: Channel;
 let orgId: string;
 const userIds: string[] = [];
 
-async function join(role = "member"): Promise<Person> {
+async function join(role = "member", team = orgId): Promise<Person> {
   const userId = await makeTestUser();
   userIds.push(userId);
-  await makeTestMember(orgId, userId);
-  const memberId = `m-${orgId}-${userId}`;
+  await makeTestMember(team, userId);
+  const memberId = `m-${team}-${userId}`;
   await db.update(tables.member).set({ role }).where(eq(tables.member.id, memberId));
-  return { organizationId: orgId, userId, memberId, role };
+  return { organizationId: team, userId, memberId, role };
 }
 
 before(async () => {
@@ -533,6 +536,54 @@ test("nothing is left of a deleted job, whatever Waka was doing", async () => {
   assert.deepEqual(texts(await read(ana, job)), ["A fresh start", "Hello."]);
 });
 
+test("deleting an account ends its chats, and what settles then writes nothing back", async () => {
+  const [ana, ben] = [await join(), await join()], job = newId();
+  const { turn } = await talk(ana, undefined, "Secret plan", "Understood.");
+  await talk(ana, job, "Secret job", "Started.", { job: { title: "Secret" } });
+  // The client chooses message IDs, so one can name the session of somebody else.
+  const other = await talk(ben, undefined, "Hello", "Hi.");
+  await talk(ana, undefined, "And this", "Done.", { messageId: `reply:x:${other.turn.sessionId}:1` });
+  const running = await post(ana, undefined, "Go on");
+  const answered = await running.turn!.ask("Send the plan to Rui?");
+
+  const team = await loadKeptMemberCleanupSnapshot(ana.organizationId, ana.memberId, ana.userId);
+  await deleteUserDatabaseRecords({ userId: ana.userId, email: "ana@example.test", keptMemberships: [team], waUserIds: [] });
+  const own = [turn.sessionId, sessionIds.get(webThreadId(ana.memberId, job))!];
+  const queued = await db.query.chatStateCache.findMany({ where: { keyPrefix: "openwaka:session-to-end", cacheKey: { in: [...own, other.turn.sessionId] } } });
+  assert.deepEqual(queued.map(({ cacheKey }) => cacheKey).sort(), own.sort());
+
+  // Ending the session settles the open request and its turn.
+  await answered();
+  await running.turn!.settle("The secret plan went out.");
+  await running.done;
+  assert.deepEqual(await stored(webThreadId(ana.memberId, "")), []);
+  assert.deepEqual(texts(await read(ben)), ["Hello", "Hi."]);
+});
+
+test("what Waka was still doing when a team was deleted writes nothing back", async () => {
+  const team = await makeTestOrg();
+  const [ana, ben, cleo] = [await join("admin", team), await join("member", team), await join()];
+  await talk(ana, undefined, "Secret plan", "Understood.");
+  const writing = await post(ana, undefined, "Go on");
+  const asking = await post(ben, undefined, "Send it to Rui");
+  const elsewhere = await post(cleo, undefined, "Hello");
+
+  await deleteOrganizationDatabaseRecords(team, { memberIds: [ana.memberId, ben.memberId], waUserIds: [], slackPlaceholderUserIds: [] });
+  await writing.turn!.settle("The secret plan went out.");
+  await writing.done;
+  const answered = await asking.turn!.ask("Send the secret plan to Rui?");
+  assert.deepEqual(await stored(webThreadId(ben.memberId, "")), [], "nor does a question asked after that");
+  await answered();
+  await asking.turn!.settle(null);
+  await asking.done;
+  await elsewhere.turn!.settle("Hi.");
+  await elsewhere.done;
+
+  assert.deepEqual(await stored(webThreadId(ana.memberId, "")), []);
+  assert.deepEqual(await stored(webThreadId(ben.memberId, "")), []);
+  assert.deepEqual(texts(await read(cleo)), ["Hello", "Hi."], "another team's chat goes on");
+});
+
 type Notice = { token: string; server: string; headers: Headers; title: string; body: string; thread: string; sound: string };
 
 /** Stands in for Apple. `answer` refuses a notice, and any other is accepted. */
@@ -644,17 +695,20 @@ test("the person who made a task hears why it brought nothing to another app", a
     const parts = scheduledTriggerParts({ reminderId: id, title, instruction, scheduledAt: at, timeZone: "UTC" });
     return (await startScheduledTurn({ occurrenceId: occurrence!.id, organizationId: orgId, chatId: chat.id, createdByUserId: ana.userId, parts }))!.segmentId;
   };
-  const [own, unpaid, worked] = [await task("Stock"), await task("Weekly numbers"), await task("Daily numbers")];
+  const [own, unpaid, worked, renamed] = [await task("Stock"), await task("Weekly numbers"), await task("Daily numbers"), await task("Costs")];
   await linkJobTask(webThreadId(ana.memberId, job), own.id);
+  await startJob(ana.memberId, renamed.id, { title: "Costs", service: null, taskId: renamed.id });
+  await keepJob(ana.memberId, renamed.id, { title: "What we spend" });
   // This server has no WhatsApp number, so the first run cannot start. The chat hears of the second one's end, too.
   await dispatchDueReminders(async () => { throw new Error("No run can start."); }, undefined, { reminderIds: [own.id] });
-  await failScheduledRun(await start(unpaid), "credits_exhausted", async () => {});
+  for (const failed of [unpaid, renamed]) await failScheduledRun(await start(failed), "credits_exhausted", async () => {});
   await finishScheduledRun(await start(worked), null);
-  for (let waited = 0; sent.length < 2 && waited < 5_000; waited += 50) await sleep(50);
+  for (let waited = 0; sent.length < 3 && waited < 5_000; waited += 50) await sleep(50);
   await sleep(200);
   assert.deepEqual(sent.map(({ token, thread, title, body }) => ({ token, thread, title, body })).sort((a, b) => a.title.localeCompare(b.title)), [
     { token, thread: job, title: "Stock on WhatsApp", body: "The result didn't get to WhatsApp." },
     { token, thread: unpaid.id, title: "Weekly numbers", body: "Your team has used up its Waka credits." },
+    { token, thread: renamed.id, title: "What we spend", body: "Your team has used up its Waka credits." },
   ]);
 });
 

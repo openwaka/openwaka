@@ -41,7 +41,7 @@
       "count-foreground": "#a3a3a3", "ring": "#8c9bff", "sidebar": "#161616", "sidebar-foreground": "#e5e5e5",
       "sidebar-accent": "#262626", "sidebar-accent-foreground": "#f4f4f4", "sidebar-border": "#2e2e2e", "titlebar": "#1c1c1c",
       "bubble": "#2a2a2a", "overlay": "#00000099",
-      "tabs-list": "var(--accent)", "tabs-trigger-selected": "var(--card)", "tabs-trigger-foreground": "var(--muted-foreground)",
+      "tabs-list": "var(--accent)", "tabs-trigger-selected": "var(--card)", "tabs-trigger-selected-border": "transparent", "tabs-trigger-foreground": "var(--muted-foreground)",
       "badge-secondary-foreground": "var(--muted-foreground)", "badge-success-foreground": "var(--success)", "badge-warning": "var(--warning-bg)",
       "badge-warning-foreground": "var(--warning)", "badge-info": "var(--pale)", "badge-info-foreground": "var(--link)",
       "badge-destructive": "color-mix(in oklab, var(--destructive) 10%, transparent)", "badge-destructive-foreground": "var(--destructive)",

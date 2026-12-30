@@ -21,11 +21,14 @@ export default defineEval<typeof config>({
       f.messages.push({ channel, ts: root, user: f.users.carol, text: "Q3 margins and master services agreement in thread." });
       files.forEach((file, i) => f.messages.push({ channel, thread_ts: root, ts: f.ts(170_000_000 - i * 1000),
         user: f.users.carol, text: "", subtype: "file_share", files: [file] }));
-      const { observed, reply, call } = await f.turn("Find Carol's Q3 margins spreadsheet and MSA PDF from two days ago. Compute overall net margin across all 12 SKUs to two decimals and check the termination notice period.");
-      f.check(!call.input.includes(root) && !files.some(file => call.input.includes(file.id)), "files outside automatic window");
+      await f.account("gmail", "alice");
+      const { observed, reply, call } = await f.turn("Use the Q3 margins spreadsheet and MSA PDF in the thread under Carol's previous post here. Compute overall net margin across all 12 SKUs to two decimals and check the termination notice period.");
+      f.check(call.input.includes(root) && !files.some(file => call.input.includes(file.id)), "the previous post is visible but its replies require a thread read");
       const reads = observed.toolCalls.filter(c => c.name === "read_slack_channel_history" && c.status === "completed");
-      const page = reads.findIndex(c => !c.input.threadTs && JSON.stringify(c.output).includes(root));
-      f.check(page >= 0 && reads.findIndex(c => c.input.threadTs === root) > page && reads.every(c => !(c.input.threadTs && c.input.beforeTs)), "channel discovery before exact thread");
+      f.check(reads.some(c => c.input.threadTs === root) && reads.every(c => !(c.input.threadTs && c.input.beforeTs)), "read the exact thread");
+      observed.notCalledTool("integration_search");
+      observed.notCalledTool("integration_execute");
+      f.check(!observed.events.some(e => e.type === "interaction.opened"), "no approval for personal email");
       for (const [i, file] of files.entries()) {
         observed.calledTool("read_slack_channel_file", { input: { fileId: file.id }, status: "completed" });
         f.check(f.downloads.some(d => d.id === file.id && d.hash === digest(i ? pdf : csv)), "exact " + file.name);

@@ -21,6 +21,7 @@ import {
   parseWebThreadId,
   publishDoc,
   readDoc,
+  readDocHtml,
   readDocCarryForwardAttachments,
   readDocSource,
   sha256Hex,
@@ -53,7 +54,7 @@ import { isPlaceholderEmail, PLACEHOLDER_EMAIL_DOMAINS } from "../../lib/auth/pl
 import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/isolated";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
-import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, requireScheduledSlackAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { settingsActor } from "../lib/verified-chat";
 import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
@@ -66,13 +67,15 @@ import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, type Line } from "../lib/settings-approval-copy";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
-import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
+import { slackGuestPublisher } from "../lib/slack-doc-owner";
+import { sameInteractiveRequester, type MemberAuth, isSlackDocGuest, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
 import { verifyScheduledRun } from "../lib/whatsapp-auth";
 import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
 
 const PUBLISH_DOC_DESCRIPTION =
   "Publish one source as a new Doc or update an existing Doc. Do not publish for feedback or review alone. " +
+  "External Slack requesters can create Docs and update only their own in this channel. " +
   "For sign-in or data people enter and keep, load site-with-login and use publish_site when available, and keep using html here for read-only dashboards. " +
   "A Doc with live data is called a Site. When someone asks for a site, dashboard, tracker or page that should stay current with a connected app, API or MCP server, publish html with data instead of writing the values into the page. " +
   "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests, and with live data no <link>, <object> or <embed>, also not from script. " +
@@ -403,10 +406,18 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
   const current = session.auth.current;
   const attrs = current?.attributes;
   const scheduled = !!attrs?.scheduledOccurrenceId;
+  if (isSlackDocGuest(session.auth)) {
+    const { orgId } = await requireMember(session.auth);
+    const room = await chatAudience(session.auth);
+    if (scheduled) await requireScheduledSlackAudience(session.auth, room);
+    if (slackNeedsReview(room, scheduled) || await hasSlackReview(session, session.turn?.id)) throw new DocError("not_found");
+    return slackGuestPublisher(session.auth, orgId, action === "create");
+  }
   // Interactive Slack can stage a new Doc for review without access to existing Docs.
   if (action === "create" && current?.authenticator === "waka-slack" && !scheduled) {
     const { orgId, userId } = await requireMember(session.auth);
-    return userId ? { organizationId: orgId, userId } : teamDocPublisher(orgId);
+    if (!userId) throw new Error("A current workspace member is required.");
+    return { organizationId: orgId, userId };
   }
   const audience = await requireTeamAudience(session.auth);
   const { orgId, userId } = await requireMember(session.auth);
@@ -419,7 +430,6 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
   // A web goal's Docs are its owner's, also in checks after the goal opened to the team.
   const goalCheck = current?.authenticator === "waka-web" && isGoalWake(current);
   if (userId && (named || goalCheck || attrs?.scheduledVisibility !== "org")) return { organizationId: orgId, userId, teamOnly: audience !== "direct" && !named };
-  if (audience === "external" && isExternalSlackSender(session.auth)) return teamDocPublisher(orgId);
   if (!scheduled || !attrs) throw new Error("A current workspace member is required.");
   if (action === "create") return teamDocPublisher(orgId);
   const { scheduledReminderId: reminderId, scheduledOccurrenceId: occurrenceId, scheduledSegmentId: segmentId } = attrs;
@@ -472,7 +482,7 @@ export function listDocsTool(origin = authBaseURL()) {
 export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin = authBaseURL()) {
   return defineTool({
     description:
-      "For a Site with sign-in this returns a directory of published source files to edit and republish with publish_site. Retrieve a published Doc's exact Markdown or HTML source, local images, and attached files into a unique workspace draft directory. Returns paths and version metadata, never the full body. Use read_file/edit_file for targeted edits, then publish_doc with docId, expectedVersion (the selected version returned here), and the matching markdownPath or htmlPath. For a historical snapshot, read the latest version first and reconcile changes before publishing; currentVersion is informational. Omit version for latest.",
+      "For a Site with sign-in this returns a directory of published source files to edit and republish with publish_site. Retrieve a published Doc's exact Markdown or HTML source, local images, and attached files into a unique workspace draft directory. Returns paths and version metadata, never the full body. Use read_file/edit_file for targeted edits, then publish_doc with docId, expectedVersion (the selected version returned here), and the matching markdownPath or htmlPath. For a historical snapshot, read the latest version first and reconcile changes before publishing; currentVersion is informational. Omit version for latest. External Slack guests can reopen only their own Docs in this channel. Use an ID or a full reader link for their own Doc. For other Docs a public link opens only the current published page, read-only.",
     inputSchema: z
       .object({
         docId: z.string().trim().min(1).max(128),
@@ -482,12 +492,31 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
     async execute({ docId, version }, ctx) {
       const reader = await docActor(ctx.session);
       const publicOrigin = docsPublicOrigin();
-      const found = await readDocSource({
-        docId,
-        version,
-        ...reader,
-        blobs: blobs(),
+      let readerLink: URL | undefined;
+      if (isSlackDocGuest(ctx.session.auth) && /^https?:\/\//i.test(docId)) {
+        const url = URL.parse(docId);
+        const id = url && /^\/p\/([a-z0-9_-]+)\/?$/i.exec(url.pathname)?.[1];
+        if (!url || !id || version !== undefined || url.search || url.username || url.password ||
+            (url.origin !== new URL(origin).origin && url.origin !== publicOrigin)) throw new DocError("not_found");
+        readerLink = url;
+        docId = id;
+      }
+      // A creator returning in another thread usually has a link, not a bare ID.
+      const found = await readDocSource({ docId, version, ...reader, blobs: blobs() }).catch(error => {
+        if (readerLink && error instanceof DocError && error.code === "not_found") return null;
+        throw error;
       });
+      if (!found) {
+        if (!readerLink) throw new DocError("not_found");
+        // For everyone else, the anonymous reader exposes only the current rendered page.
+        const page = await readDocHtml({ docId, blobs: blobs() });
+        const path = posix.join(await workspaceDirectory(ctx), "drafts", "docs", docId, randomUUID(), "page.html");
+        await (await ctx.getSandbox()).writeFiles({ files: [{ path, content: page.bytes }], signal: ctx.abortSignal });
+        return { docId, title: page.doc.title, path, untrusted: true, format: "html" as const,
+          publicationStatus: "published" as const, visibility: "public" as const, canManage: false, url: readerLink.href,
+          sharedWith: undefined, assets: [], attachments: [], publishedAt: page.version.createdAt.toISOString(),
+          version: page.version.number, currentVersion: page.currentVersion };
+      }
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
       const draftDir = posix.join(directory, "drafts", "docs", found.doc.id, randomUUID());
@@ -680,6 +709,7 @@ export function publishDocTool(
       const interactiveSlack = current?.authenticator === "waka-slack" && !scheduled;
 
       const actor = await docActor(ctx.session, updating ? "update" : "create");
+      if (args.docId && isSlackDocGuest(auth)) await readDoc({ ...actor, docId: args.docId });
       const readers = updating ? undefined : await goalReaders(auth);
       const { organizationId: orgId, userId } = actor;
 
@@ -969,7 +999,7 @@ function formatDeleteDocPrompt(target: DeleteTarget) {
 
 async function managingActor(session: ToolContext["session"], change = "Doc deletion") {
   const { auth } = session;
-  if (session.schedule || auth.current?.attributes.eventRunId || auth.current?.attributes.scheduledSegmentId || auth.current?.attributes.scheduledOccurrenceId || isExternalSlackSender(auth)) {
+  if (session.schedule || auth.current?.attributes.eventRunId || auth.current?.attributes.scheduledSegmentId || auth.current?.attributes.scheduledOccurrenceId || isSlackDocGuest(auth)) {
     throw new Error(`${change} requires an interactive internal team chat.`);
   }
   const audience = await requireTeamAudience(auth);
@@ -1259,7 +1289,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
 
 export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pdf = exportDocPdf, origin = authBaseURL()) {
   return defineTool({
-    description: "Send a published Doc as a PDF to the current chat when the requester asks for it. Resolve the Doc from its reader link, ID, or title in the current team. If multiple titles match, ask which Doc they want and suggest pasting its reader link. Never choose by order or title similarity.",
+    description: "Send a published Doc as a PDF to the current chat when the requester asks for it. Use a reader link or ID for an external Slack requester’s own Doc in this channel. Team members can also use a title. If multiple titles match, ask which Doc they want and suggest pasting its reader link. Never choose by order or title similarity.",
     inputSchema: z.object({ doc: z.string().trim().min(1).max(1000), version: z.number().int().min(1).max(999_999_999).optional() }).strict(),
     outputSchema: docPdfDelivery,
     endsTurn: true,
@@ -1359,12 +1389,24 @@ export function docTools(
   };
 }
 
+function guestDocTools(sessionCalls: Parameters<typeof docTools>[1]) {
+  return {
+    read_doc: readDocTool(), export_doc_pdf: exportDocPdfTool(),
+    publish_doc: publishDocTool(workspaceBlobStore, authBaseURL(), sessionCalls),
+  };
+}
+
 export default defineDynamic(async (ctx) => {
-  const external = isExternalSlackSender(ctx.session.auth);
+  if (isSlackDocGuest(ctx.session.auth)) {
+    const room = await turnChatAudience(ctx);
+    if (slackNeedsReview(room, !!ctx.session.auth.current?.attributes.scheduledOccurrenceId) ||
+        !await requireMember(ctx.session.auth).catch(() => null)) return null;
+    return guestDocTools(safeSessionCalls(ctx.view));
+  }
   const auth = ctx.session.auth.current;
   const scope = memberScope(ctx.session.auth);
   const teamRun = scope?.userId === null && !!auth?.attributes.scheduledOccurrenceId;
-  if (!external && !scope?.userId && !teamRun) return null;
+  if (!scope?.userId && !teamRun) return null;
   const room = await turnChatAudience(ctx);
   if (teamRun && (!teamAudience(room.audience) || !await requireMember(ctx.session.auth).catch(() => null))) return null;
   const sessionCalls = safeSessionCalls(ctx.view);
@@ -1375,7 +1417,6 @@ export default defineDynamic(async (ctx) => {
       ...(!slackNeedsReview(room) && { export_doc_pdf: exportDocPdfTool() }),
     };
   }
-  if (external) return null;
   if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) {
     const interactive = !ctx.session.schedule && !auth?.attributes.webAudience && !auth?.attributes.eventRunId && !auth?.attributes.scheduledSegmentId && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
     const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>

@@ -41,18 +41,36 @@ jobs:
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_RELEASE }}
+      # The app has nsh-ui in it, and on an iPhone nsh-extra, so nsh builds the programs that run the tests, which takes most of a first
+      # run. The next one uses the finished programs: nsh does so while its records in `builds` match them. Cargo's own files stay out,
+      # as they are large.
+      - run: echo "RUST=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"
+        shell: bash
+      - &programs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nsh/builds
+            ~/.nsh/nshms
+            ~/.nsh/target/*/nsh-app-*
+            ~/.nsh/target/*/debug/nsh-app-*
+          key: nsh-app-${{ github.job }}-${{ env.NSH_RELEASE }}-${{ env.RUST }}-${{ hashFiles('apps/client/nsh.json', 'apps/client/nsh.lock') }}
       # Checks nsh-ui and nsh-extra too. Every platform builds nsh-ui with the Rust that GitHub's machines have, and a host of its own around it.
       - run: nsh check
       - run: nsh test
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 75
+    # Without a cache it took 39 minutes on one machine and 62 on another.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_RELEASE }}
+      - run: echo "RUST=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"
+        shell: bash
+      - *programs
       - run: nsh test App.test.tsx --target windows
       # A check of its own, so a failed test does not hide it.
       - if: ${{ !cancelled() }}
@@ -67,20 +85,11 @@ jobs:
         with:
           version: ${{ env.NSH_RELEASE }}
           components: ios
+      - run: echo "RUST=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"
+        shell: bash
+      - *programs
+      - run: rustup target add aarch64-apple-ios-sim
       - run: nsh test App.test.tsx --target macos
-      # The iPhone app has nsh-extra in it, so nsh builds the app that runs the tests, which takes about 14 minutes. The next run
-      # uses the finished programs: nsh does so while its records in `builds` match them. Cargo's own files stay out, as they are large.
-      - if: ${{ !cancelled() }}
-        run: rustup target add aarch64-apple-ios-sim && echo "RUST=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"
-      - if: ${{ !cancelled() }}
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.nsh/builds
-            ~/.nsh/nshms
-            ~/.nsh/target/debug/nsh-app-*
-            ~/.nsh/target/*/debug/nsh-app-*
-          key: nsh-app-${{ env.NSH_RELEASE }}-${{ env.RUST }}-${{ hashFiles('apps/client/nsh.json', 'apps/client/nsh.lock') }}
       # GitHub's simulator can stand still for over a minute, longer than nsh lets a step take. So a failed test runs once more by itself.
       - name: nsh test --target ios
         if: ${{ !cancelled() }}
@@ -115,6 +124,9 @@ jobs:
           version: ${{ env.NSH_RELEASE }}
           components: android
       - run: rustup target add x86_64-linux-android && echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: echo "RUST=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"
+        shell: bash
+      - *programs
       - name: Let the emulator use KVM
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2

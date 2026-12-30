@@ -90,6 +90,7 @@ import { askedStep } from "./scheduled-step-fixture";
 import { recordScheduledOutcome } from "./scheduled-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { slackButtonIds } from "./slack-button-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { type MemberAuth } from "./tool-support";
 import { fetchSlack, slackWebhookContext, verifySlackWebhook } from "./slack-webhook";
@@ -2318,8 +2319,8 @@ test("Slack agent session lifecycle transitions processing -> suspended -> proce
 });
 
 test("Slack budget clicks preserve direct and routed action IDs for native settlement", () => {
-  for (const prefix of ["", "route:DLOCAL:1700.1:", "route:CLOCAL:1700.2:", "code:CLOCAL:"]) {
-    const actionId = "eve_input:" + prefix + "tool-approval:lookup:button:0";
+  for (const actionId of [...["", "code:CLOCAL:"].map(prefix => "eve_input:" + prefix + "tool-approval:lookup:button:0"),
+    ...["DLOCAL:1700.1", "CLOCAL:1700.2"].flatMap(thread => [slackButtonIds(thread, "lookup")[0], slackButtonIds(thread, "lookup", JSON.stringify([thread, "team", "connection"]))[0]])]) {
     const action = { action_id: "waka_budget:2000000:" + actionId, value: "approve" };
     assert.deepEqual(slackBudgetSelection(action), {
       actionId, attributes: { budgetInteraction: "lookup", budgetMicros: "2000000" },
@@ -2391,13 +2392,15 @@ test("signed Slack DM approvals, denials, budgets and batch selections answer th
     } }),
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
-  for (const [id, value, extra] of [
+  const address = JSON.stringify([thread, "team", connection.id]);
+  for (const [form, carried] of [["tok", address], ["route", undefined]] as const) for (const [id, value, extra] of [
     ["single", "approve", {}], ["single", "deny", {}],
     ["budget", "approve", { budgetInteraction: "budget", budgetMicros: "2000000" }],
     ["batch", "approve", { batchInteraction: "batch", batchSelection: "2" }],
   ] as const) {
-    const prefix = id === "budget" ? "waka_budget:2000000:" : "";
-    const actionId = `${prefix}eve_input:route:${thread}:tool-approval:${id}:button:${value === "deny" ? 1 : 0}`;
+    const button = slackButtonIds(thread, id, carried)[value === "deny" ? 1 : 0];
+    assert.ok(button.startsWith(`eve_input:${form}:${thread}:`), button);
+    const actionId = (id === "budget" ? "waka_budget:2000000:" : "") + button;
     const group = "waka_batch:batch:0";
     const body = new URLSearchParams({ payload: JSON.stringify({
       type: "block_actions", api_app_id: "AAPP", team: { id: teamId }, user: { id: "USENDER" }, channel: { id: "DDM" },
@@ -2410,7 +2413,7 @@ test("signed Slack DM approvals, denials, budgets and batch selections answer th
     assert.equal((await slackPostRoute.handler(request, routes)).status, 200);
     await Promise.all(pending.splice(0));
     assert.deepEqual(deliveries.splice(0), [{
-      address: JSON.stringify([thread, "team", connection.id]), answers: [{ interactionId: id, optionId: value }],
+      address, answers: [{ interactionId: id, optionId: value }],
       attributes: { orgId, userId, memberId, slackTeamId: teamId, slackUserId: "USENDER", slackThreadId: thread, ...extra },
     }]);
   }
@@ -2463,13 +2466,14 @@ test("a signed View all press opens the pending input to its requester only, and
     },
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   }) as unknown as RouteHandlerArgs<SlackChannelState>;
-  async function press(id: string, { user = "USENDER", locale = "en", dm = false, app = "AAPP" } = {}) {
+  const address = JSON.stringify([thread, "team", connection.id]);
+  async function press(id: string, { user = "USENDER", locale = "en", button = `eve_input:tool-approval:${id}:button:1`, dm = false, app = "AAPP" } = {}) {
     calls.length = 0;
     const channel = dm ? "DDM" : "CROOM";
     const payload = { type: "block_actions", api_app_id: app, trigger_id: "trigger", team: { id: teamId }, user: { id: user }, channel: { id: channel },
       container: { type: "message", channel_id: channel, message_ts: "1800.1", ...(!dm && { thread_ts: "1700.000100" }) },
       message: { ts: "1800.1", ...(!dm && { thread_ts: "1700.000100" }), blocks: [] },
-      actions: [{ type: "button", action_id: `waka_view:eve_input:${dm ? `route:${thread}:` : ""}tool-approval:${id}:button:1`, value: locale, action_ts: "1800.2" }] };
+      actions: [{ type: "button", action_id: "waka_view:" + button, value: locale, action_ts: "1800.2" }] };
     const pending: Promise<unknown>[] = [];
     const request = slackRequest(new URLSearchParams({ payload: JSON.stringify(payload) }).toString(), { signedWith: secret, contentType: "application/x-www-form-urlencoded" });
     assert.equal((await slackPostRoute.handler(request, routes(pending))).status, 200);
@@ -2479,15 +2483,15 @@ test("a signed View all press opens the pending input to its requester only, and
   const lines = (view?: View) => view!.blocks.map(block => block.text.text).join("\n");
   const note = "Only the person who requested this can respond to an open request.";
 
-  for (const dm of [false, true]) for (const [locale, title, close] of [["en", "Full content", "Close"], ["zh", "完整内容", "关闭"],
+  for (const button of [undefined, slackButtonIds(thread, "rows", address)[1], slackButtonIds(thread, "rows")[1]]) for (const [locale, title, close] of [["en", "Full content", "Close"], ["zh", "完整内容", "关闭"],
     ["pt-BR", "Conteúdo completo", "Fechar"], ["de", "Vollständiger Inhalt", "Schließen"]] as const) {
-    const { calls: [opened, ...rest] } = await press("rows", { locale, dm });
+    const { calls: [opened, ...rest] } = await press("rows", { locale, button, dm: !!button });
     assert.equal(opened?.operation, "views.open");
     assert.deepEqual([opened.view!.title.text, opened.view!.close.text, opened.view!.submit], [title, close, undefined]);
     assert.match(lines(opened.view), /^range: Budget!A1:B120\nvalues:\n {2}1\. Day 1 \| Winter 1\n/);
     assert.match(lines(opened.view), /\n {2}120\. Day 120 \| Winter 120$/);
     assert.equal(rest.length, 0);
-    assert.equal(addresses.at(-1), JSON.stringify([thread, "team", connection.id]), "a card in a direct message reads the channel's session");
+    assert.equal(addresses.at(-1), address, "a card in a direct message reads the channel's session");
   }
   const { calls: [batch] } = await press("batch");
   assert.match(lines(batch!.view), /^1\.\n {2}to: a1@example\.test\n {2}body: Hello [^]*\n2\.\n {2}to: a2@example\.test\n/);
@@ -2583,7 +2587,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
     if (operation === "conversations.history") {
       reads.push(fields);
       return Response.json(reads.length === 1
-        ? { ok: true, messages: [{ ts: slackTs(Date.now() - 10_000), text: "Earlier discussion" }] }
+        ? { ok: true, messages: [{ ts: slackTs(Date.now() - 27 * 3_600_000), text: "Earlier discussion" }] }
         : { ok: false, error: "missing_scope" });
     }
     return Response.json({ ok: true, messages: [], channel, ts: root });
@@ -2611,6 +2615,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.match(sends[0].context?.join("") ?? "", /<slack_channel_context>[\s\S]*Earlier discussion/);
   assert.equal(reads[0].channel, channel);
   assert.equal(reads[0].latest, root);
+  assert.equal(reads[0].oldest, undefined);
   const sender = "<sender>\ntype: user\nid: UASK\ndisplay_name: Amber\nreal_name: Amber Reviewer\n</sender>";
   assert.ok(sends[0].message.includes(sender));
   await deliver({ type: "message", channel, channel_type: "channel", user: "ULIMITED", text: "Check the notes",
@@ -2697,6 +2702,10 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.equal(sends.length, messages + 2);
   assert.equal(sends.at(-1)!.turnPolicy, undefined, "the message waits for its own turn instead of joining the handover");
   assert.equal(profileReads, before + 3, "cached thread and DM profiles are reused; each channel mention re-verifies sender");
+  for (room of ["guest", "external", "unknown"]) {
+    await deliver({ ...mention, ts: slackTs(Date.now(), sends.length + 40) });
+    assert.ok(reads.at(-1)?.oldest, room + " must keep the 24-hour bound even for a member");
+  }
   // Slack returned an email address for every sender. No room, internal channel or DM, passes it to the model.
   for (const send of sends) {
     const prompt = send.message + (send.context?.join("") ?? "");
@@ -2828,7 +2837,10 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
     if (operation === "conversations.info") return Response.json({ ok: true, channel: { id: channel, is_ext_shared: shared } });
     if (operation === "conversations.history") {
       historyReads++;
-      return Response.json({ ok: true, messages: [{ ts: slackTs(Date.now() - 60_000), text: "Shared discussion" }] });
+      return Response.json({ ok: true, messages: [
+        { ts: slackTs(Date.now() - 60_000), text: "Shared discussion" },
+        ...(fields.latest ? [{ ts: slackTs(Date.now() - 27 * 3_600_000), text: "Older discussion" }] : []),
+      ] });
     }
     if (operation === "chat.postEphemeral") notices.push(fields.text);
     if (operation === "chat.postMessage" && fields.text?.includes("/docs/channel-slack")) helpPosts.push(fields.text);
@@ -2900,6 +2912,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   await deliver("UVISITOR", true, true);
   assert.equal(sends[3].auth.attributes.slackExternalSender, "true");
   assert.match(contexts.at(-1) ?? "", /<slack_channel_context>[\s\S]*Shared discussion/);
+  assert.doesNotMatch(contexts.at(-1) ?? "", /Older discussion/);
   assert.equal(historyReads, 1);
   assert.equal((await readCurrentSlackChannelHistory(sends[3].auth, {})).count, 1);
   assert.equal(historyReads, 2);
@@ -2931,7 +2944,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
     .where(eq(tables.slackChannelPolicy.organizationId, orgId));
   await answer("UVISITOR");
   assert.equal(answers.length, 2);
-  assert.ok((await readCurrentSlackChannelHistory(sends[3].auth, {})).error);
+  assert.ok("error" in await readCurrentSlackChannelHistory(sends[3].auth, {}));
   assert.equal(historyReads, 2, "an external session loses history access when the policy is disabled");
   assert.ok(profileReads > beforeClick, "approval clicks must recheck the sender");
   assert.equal(sends.length, 4);

@@ -13,7 +13,7 @@ ownerDoc: docs/billing.md
 
 ## What it does
 
-The team shares prepaid credits across chat apps. Model replies, tool steps, turning speech into text, suggested messages, paid AIsa calls (data, images, video and [social posts](social-media.md) at cost), automations, [agent previews](event-triggers.md), [proactive checks](proactive-updates.md) and checks of [new Slack posts](channel-slack.md) use credits. [Script](event-triggers.md) runs and previews are free. Longer chats and larger files cost more.
+Chat apps share team credits. Model replies, tool steps, [speech](files-and-code.md) transcription, suggested messages, paid AIsa calls (data, images, video and [social posts](social-media.md) at cost), automations, [agent previews](event-triggers.md), [proactive checks](proactive-updates.md) and checks of [new Slack posts](channel-slack.md) use credits. [Script](event-triggers.md) runs and previews are free. Longer chats and larger files cost more.
 
 Each account can claim starter credits once (Gmail dot and `+` aliases count as one account). Known alias, forwarding and disposable email domains are excluded, as are emails Apple hides. Up to two new teams per IP address can qualify in 24 hours. At a company or school email domain, only the first person to claim gets them. Colleagues can still join that team. Public mail such as Gmail or Outlook has no domain limit. Operators may also set an hourly cap that pauses new grants during bursts. You can still create a team. A team excluded by these checks stays ineligible, but your account keeps its chance to claim later.
 

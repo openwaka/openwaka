@@ -3516,12 +3516,6 @@ account.manage:
   pt-BR: "Gerenciar"
   de: "Verwalten"
 
-account.docs:
-  en: "What Waka has written"
-  zh: "Waka 写的文档"
-  pt-BR: "O que a Waka escreveu"
-  de: "Was Waka geschrieben hat"
-
 account.sign_out:
   en: "Waka keeps working in your chat apps"
   zh: "Waka 在聊天应用里照常工作"

@@ -57,13 +57,14 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
       >
         <Scroll contentClass="pb-1" style={{ maxHeight: panelHeight() }}>
           <Options>
-            <Each of={(["activity", "goals", "tasks"] as const).filter(has)} key="index">
-              {(place) => <Option title={placeName(place())} detail={props.counts[place()] ? t("nav.waiting", { count: props.counts[place()]! }) : undefined} onPress={() => go(place())} />}
-            </Each>
+            {/* Two in a row, so that the way out stays in sight. */}
+            <View class="flex-row flex-wrap gap-2.5">
+              <Each of={(["activity", "goals", "tasks", "docs", "skills"] as const).filter(has)} key={(place) => place}>
+                {(place) => <View class="grow basis-[45%]"><Option title={placeName(place())} detail={props.counts[place()] ? t("nav.waiting", { count: props.counts[place()]! }) : undefined} onPress={() => go(place())} /></View>}
+              </Each>
+            </View>
             <Option title={t("account.tools")} detail={tools()} action={t("account.manage")} onPress={() => go("tools")} />
             <Option title={t("apps.title")} detail={chats()} action={t("account.manage")} onPress={() => go("apps")} />
-            <Option title={t("docs.title")} detail={t("account.docs")} onPress={() => go("docs")} />
-            <Option title={placeName("skills")} onPress={() => go("skills")} />
             <If when={platform.desktop}><Option title={t("computer.title")} detail={t("computer.about")} onPress={() => go("computer")} /></If>
             <Option title={t("common.sign_out")} detail={t("account.sign_out")} onPress={() => { props.onClose(); void signOut(); }} />
             <Option look="danger" title={t("account.delete")} detail={t("account.delete_about")} onPress={() => { props.onClose(); deleting.set(true); }} />

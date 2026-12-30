@@ -168,7 +168,7 @@ export function SetupCard(props: { setup: Setup; need: Need; onTools: () => void
       <View class="absolute right-1 top-1.5"><IconButton icon="x" size={20} tint="tint-muted-foreground" label={t("common.close")} onPress={setup.close} /></View>
       <If when={props.need === "done"}>
         <Step icon="check" title={setup.tool() ? t("setup.connected", { name: setup.tool()! }) : t("setup.connected_any")} />
-        <Step icon="check" title={t("setup.everyone")} />
+        <Step icon="check" title={t("setup.everyone")} detail={setup.earned() ? t("setup.added", { credits: setup.earned()! }) : undefined} />
       </If>
       <If when={props.need === "both" || props.need === "tool"}><Step icon="plug" title={t("setup.connect")} detail={t("setup.connect_about")} onPress={props.onTools} /></If>
       <If when={setup.invites()}><Step icon="userPlus" title={setup.invited() + setup.joined() ? t("setup.more", { count: setup.fresh() }) : t("people.first")} detail={invitedText(setup)} credits={bonus()} onPress={props.onInvite} /></If>

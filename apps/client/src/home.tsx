@@ -6,6 +6,7 @@ import type { Job, TemplateList } from "../../../packages/protocol/src/api";
 import lock from "../assets/lock-filled.svg";
 import slackLogo from "../assets/slack.svg";
 import type { ChatAppsState } from "./chat-apps";
+import { Round } from "./chat-parts";
 import { report } from "./confirm";
 import { createPictures } from "./files";
 import { agoText, isPrivate, newJob, stateText, type Jobs, type OpenJob } from "./jobs";
@@ -16,7 +17,7 @@ import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { SetupCard, type Setup } from "./setup";
 import { JobMenu } from "./sidebar";
 import { askedAdmin } from "./slack";
-import { Blank, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
+import { Blank, dense, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, Tile, topSpace, Waiting } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite" | "tools";
@@ -173,7 +174,7 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
     props.onJob(newJob({ text: words }));
   };
   return (
-    <View class="mx-4 mt-4 min-h-[56px] flex-row items-end rounded-[28px] border border-border bg-card p-[5px] pl-5">
+    <View class={`mt-4 flex-row items-end border bg-card ${dense() ? "mx-5 rounded-2xl border-input p-2 pl-3.5" : "mx-4 min-h-[56px] rounded-[28px] border-border p-[5px] pl-5"}`}>
       <Input
         ref={(ref) => { input = ref; }}
         testID="new-job"
@@ -184,9 +185,9 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
         onSubmit={send}
         value={text()}
         onChange={({ value }) => text.set(value)}
-        class="max-h-28 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
+        class={`max-h-28 flex-1 text-foreground caret-link placeholder:text-muted-foreground ${dense() ? "min-h-9 py-2 text-[15px] leading-5" : "min-h-[46px] py-3 text-base"}`}
       />
-      <IconButton icon="arrowUp" label={t("job.give")} disabled={!text().trim()} onPress={send} tint="tint-white" class={`h-[46px] w-[46px] rounded-full ${text().trim() ? "bg-primary" : "bg-foreground/40"}`} />
+      <Round icon="arrowUp" label={t("job.give")} disabled={!text().trim()} look={text().trim() ? "solid" : "quiet"} onPress={send} />
     </View>
   );
 }

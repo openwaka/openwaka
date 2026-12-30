@@ -207,7 +207,7 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
           <Trouble class="pb-1 text-center" text={failed() ? t("people.failed", { people: peopleText(failed()) }) : null} />
           <If when={fresh().length}>
             <View class="flex-row flex-wrap items-center justify-center gap-x-2 pb-1">
-              <Text class="text-[15px] leading-5 text-muted-foreground">{t("people.one_message")}</Text>
+              <Text class="shrink text-[15px] leading-5 text-muted-foreground">{t("people.one_message")}</Text>
               <TextButton label={t("people.see_it")} onPress={() => panel.set("message")} />
             </View>
             <If when={picked().length} else={<Cta label={t("people.choose")} onPress={choose} />}>

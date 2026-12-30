@@ -56,13 +56,14 @@ test("history names the message Waka is working on, until its turn waits, ends o
       data: { callId, capability: { kind: "tool", name, label: "SECRET" }, owner: { runId: "run" }, ...extra },
     });
     const settle = (callId: string, outcome = "completed") => ({ type: "call.settled", scope: { turnId }, data: { callId, outcome } });
-    const render = async (...events: object[]) => {
+    const reply = async (room: { owner?: string; threadId: string } | undefined, ...events: object[]) => {
       const delivery = { sessionId, deliveryId: "sent", async *stream() {
         yield { type: "delivery.consumed", data: { deliveryId: "sent", turnId } };
         yield* events;
       } };
-      return Array.fromAsync(replyText(delivery as never, { ...member, name: "Member", role: "member", locale: "zh" }));
+      return Array.fromAsync(replyText(delivery as never, { ...member, name: "Member", role: "member", locale: "zh" }, false, false, room));
     };
+    const render = (...events: object[]) => reply(undefined, ...events);
     const start = request("a", "publish_site");
     const chunks = await render(start,
       request("b", "private_agent", { capability: { name: "private_agent", kind: "agent" } }),
@@ -81,6 +82,9 @@ test("history names the message Waka is working on, until its turn waits, ends o
       const stopped = await render(start, { type: "turn.settled", data: { turnId, outcome } });
       assert.deepEqual(stopped.filter(chunk => typeof chunk !== "string"), [steps[0], steps.at(-1)]);
     }
+    // In a goal the card is read from history. An open step would look like a cut connection.
+    const asked = await reply({ threadId }, start, { type: "interaction.opened", scope: { turnId }, data: { interactionId: "ask", request: { kind: "approval" } } });
+    assert.deepEqual(asked, [steps[0], steps.at(-1)]);
   });
   const call = (method: string, query = "", args = {}) => Reflect.get(web.routes.find(route => route.method === method)!, "handler")(
     new Request(`https://waka.example/eve/v1/web${query}`, { method }), args as never) as Promise<Response>;

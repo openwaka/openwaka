@@ -1342,6 +1342,7 @@ export async function* replyText(
     } else if (event.type === "interaction.opened") {
       if (room) {
         if (room.owner) yield* write("tail", ownerOnly(room.owner, member.locale));
+        yield* update();
         return;
       }
       // A renewed run can pause again. Its scheduled card in history carries the only valid answer route.

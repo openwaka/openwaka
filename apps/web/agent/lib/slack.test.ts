@@ -1706,7 +1706,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
   await deliver("Include returns");
   assert.equal(sends.length, 5);
   assert.equal(sends[4].auth.attributes.slackFollow, "true");
-  assert.equal(sends[4].auth.attributes.slackMessageTs, undefined, "a followed message is not marked as seen");
+  assert.equal(sends[4].auth.attributes.slackMessageTs, undefined, "a followed message defers the reaction until a visible tool");
   assert.equal(sends[4].state.quiet, true);
   assert.equal(sends[4].state.wakaTypedText, undefined);
   events.push({ type: "interaction.opened", scope: { turnId: "t1" }, data: { interactionId: "early" } });
@@ -2678,7 +2678,6 @@ test("signed Slack mentions name thread participants, limit channel context to r
   await deliver({ type: "message", subtype: "message_changed", channel, channel_type: "channel", hidden: true, ts: editTs,
     message: { ...reply, text: "What happened next?", edited: { user, ts: editTs } }, previous_message: reply });
   assert.equal(sends.at(-1)!.auth.attributes.slackSearchTs, reply.ts);
-  assert.equal(sends.at(-1)!.auth.attributes.slackEditedTs, editTs);
 
   // Re-evaluate the same thread with warm profiles when its audience changes.
   const before = profileReads;

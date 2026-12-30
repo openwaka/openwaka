@@ -644,7 +644,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
   const sessionStatuses = [];
   const ANSWER = "Answered without a mention.";
   const firstReply = Promise.withResolvers();
-  const failAfterProgress = Promise.withResolvers();
+  const workStarted = new Map();
   // One clock for inbound and outbound timestamps, in the order things happen, as Slack's are: a reply always sorts
   // after the message it answers, so thread history reaches the model in order.
   let lastMicros = 0;
@@ -660,6 +660,10 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     if (req.url === "/v1/models/catalog") {
       return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 1_000_000 }] }], providerAliases: {} });
     }
+    if (req.url?.endsWith("/decision-model")) return json({
+      answers: { forWaka: { type: "boolean", probability: 1 } }, usage: { inputTokens: 10, outputTokens: 5 },
+      providerMetadata: { gateway: { cost: "0.000041" } },
+    });
     if (req.url?.endsWith("/language-model")) {
       const input = JSON.parse(body);
       const lastUser = input.prompt.findLastIndex((message) => message.role === "user");
@@ -671,18 +675,19 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
         // No answer text yet. A steering delivery can supersede this generation.
         await firstReply.promise;
       }
-      // #e2e follow fail: the turn shows a tool's status, then the model fails.
-      if (latest.includes("#e2e follow fail") && answered("follow-fail")) {
-        await failAfterProgress.promise;
-        return res.writeHead(500).end("model down");
+      const lookup = latest.includes("#e2e follow fail") ? "follow-fail" : latest.includes("#e2e check quietly") ? "quiet-check" : null;
+      if (lookup && answered(lookup)) {
+        // Capture the first tool's feedback before the model decides what to do next.
+        if (!workStarted.has(lookup)) workStarted.set(lookup, outbound.length);
+        if (lookup === "follow-fail") return res.writeHead(500).end("model down");
       }
       // Followed replies carry guidance; mentions and scheduled runs do not.
       const unmentioned = latest.includes("<guidance>");
       const text = (value) => [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: value }, { type: "text-end", id: "r" }];
       // #e2e schedule in a mention asks for a reminder more than 7 days ahead, which needs approval. Unmentioned replies are answered only when
       // they ask for it (an edit's diff may repeat an earlier marker); otherwise the model stays quiet.
-      const parts = latest.includes("#e2e follow fail")
-        ? [{ type: "tool-call", toolCallId: "follow-fail", toolName: "list_scheduled_tasks", input: "{}" }]
+      const parts = lookup && !answered(lookup)
+        ? [{ type: "tool-call", toolCallId: lookup, toolName: "list_scheduled_tasks", input: "{}" }]
         : latest.includes("[Scheduled task") ? text("Scheduled result.")
         : answered("follow-schedule") ? text("Follow reminder saved.")
           : latest.includes("#e2e schedule") && !unmentioned ? [{
@@ -715,7 +720,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     }
     if (operation === "conversations.members") return json({ ok: true, members: ["UFIRST", "USECOND"] });
     if (operation === "users.list") return json({ ok: true, members: ["UFIRST", "USECOND"].map(id => ({ id, team_id: followTeam, is_restricted: false })) });
-    if (operation === "conversations.info") return json({ ok: true, channel: { id: fields.channel, is_channel: true, is_shared: false, is_private: false } });
+    if (operation === "conversations.info") return json({ ok: true, channel: { id: fields.channel, is_channel: true, is_shared: false, is_private: false, is_member: fields.channel === "CWORK" } });
     if (operation === "conversations.replies" || operation === "conversations.history") return json({ ok: true, messages: [], has_more: false });
     if (operation === "agents.sessions.setStatus") {
       sessionStatuses.push(fields);
@@ -725,7 +730,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       statuses.push(fields);
       return json({ ok: true });
     }
-    if (operation === "reactions.add" || operation === "chat.delete") {
+    if (operation.startsWith("reactions.") || operation === "chat.delete") {
       outbound.push({ operation, ...fields });
       return json({ ok: true });
     }
@@ -822,6 +827,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await say("UFIRST", "#e2e follow reply Waka, what can you do?", question, greeting.ts);
     const answer = await waitFor(() => posts((message) => message.text === ANSWER || message.markdown_text === ANSWER)[0], { timeout: 50_000, message: "the unmentioned answer" });
     t.assert.equal(answer.thread_ts, greeting.ts);
+    t.assert.deepEqual(reactions(entry => entry.timestamp === question), [], "a direct answer needs no working reaction");
     // The model sees the member as the sender and only that the reply has no Slack @mention. Nothing tells it the reply
     // isn't for Waka, so a reply that names Waka in plain text is left to the model like any other question.
     const firstInput = modelRequests.find(request => request.includes("#e2e follow reply"));
@@ -877,21 +883,28 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal(outbound.length, postsBefore, "nothing is posted, not even an ephemeral notice");
     t.assert.equal(await accounts(), membersBefore, "an unmentioned reply never creates a member");
 
-    // An unmentioned reply that fails after showing progress clears both the card and status.
-    const failedBefore = outbound.length;
-    await say("UFIRST", "#e2e follow fail check my tasks", slackClock(), greeting.ts);
-    await waitFor(() => statuses.some((entry) => entry.thread_ts === greeting.ts && entry.status),
-      { timeout: 50_000, message: "the failing turn's tool status" });
-    const progress = await waitFor(() => outbound.slice(failedBefore).find(entry =>
-      entry.operation === "chat.postMessage" && entry.thread_ts === greeting.ts && JSON.stringify(entry.blocks)?.includes("task_card")),
-      { timeout: 30_000, message: "a progress card in the followed thread" });
-    failAfterProgress.resolve();
-    await waitFor(() => outbound.some(entry => entry.operation === "chat.delete" && entry.ts === progress.ts),
-      { timeout: 60_000, message: "the failed turn to remove its progress card" });
-    await waitFor(() => statuses.findLast((entry) => entry.thread_ts === greeting.ts)?.status === "",
-      { timeout: 60_000, message: "the failed turn's status to be cleared" });
-    t.assert.deepEqual(outbound.slice(failedBefore).filter(entry => entry.operation !== "chat.update").map(entry => entry.operation),
-      ["chat.postMessage", "chat.delete"], "no reaction, opening line or error");
+    for (const [lookup, room, text] of [
+      ["follow-fail", channel, "#e2e follow fail check my tasks"],
+      ["quiet-check", "CWORK", "#e2e check quietly for tasks"],
+    ]) {
+      const beforeWork = outbound.length;
+      const ts = slackClock();
+      const root = room === channel ? greeting.ts : ts;
+      await receive({ type: "message", channel: room, channel_type: "channel", user: "UFIRST", text, ts,
+        ...(root !== ts && { thread_ts: root }) });
+      await waitFor(() => workStarted.has(lookup), { timeout: 50_000, message: "the lookup to finish" });
+      const signals = outbound.slice(beforeWork, workStarted.get(lookup));
+      const progress = signals.find(entry => entry.operation === "chat.postMessage" && entry.thread_ts === root);
+      t.assert.ok(JSON.stringify(progress?.blocks)?.includes("task_card"), "progress before the next model call");
+      const eyes = entry => entry.channel === room && entry.timestamp === ts && entry.name === "eyes";
+      t.assert.ok(signals.some(entry => entry.operation === "reactions.add" && eyes(entry)));
+      await waitFor(() => outbound.some(entry => entry.operation === "reactions.remove" && eyes(entry)) &&
+        outbound.some(entry => entry.operation === "chat.delete" && entry.ts === progress.ts),
+      { timeout: 60_000, message: "failure or no_reply to clear both signals" });
+      t.assert.deepEqual(outbound.slice(beforeWork).filter(entry => entry.operation !== "chat.update").map(entry => entry.operation).sort(),
+        ["chat.delete", "chat.postMessage", "reactions.add", "reactions.remove"], "no opening line, duplicate or error");
+      t.assert.equal(statuses.findLast(entry => entry.thread_ts === root)?.status, "");
+    }
 
     // A mention that Waka answers makes that thread followed too.
     await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> hello", ts: slackClock(), thread_ts: otherRoot });
@@ -993,14 +1006,13 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Follow reminder"])).length, 1);
   } finally {
     firstReply.resolve();
-    failAfterProgress.resolve();
     await web?.stop();
     await eve?.stop();
     await fake.close();
   }
 }, { timeout: 420_000 });
 
-test("Slack channel history, internal teammate lookup, a weekly task without a card and DM approvals reach the original Eve thread", async t => {
+test("Slack channel history, internal teammate lookup, a weekly task without approval and DM approvals reach the original Eve thread", async t => {
   const admin = await t.user("Slack history");
   const team = await t.team(admin, "Slack history");
   const workspace = "THISTORY";
@@ -1013,6 +1025,8 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
   const reads = [];
   const prompts = [];
   const posts = [];
+  const progress = [];
+  const deleted = [];
   const notices = [];
   const updates = [];
   const fake = await startFakeSlack({ teamId: workspace, appId, async handleRequest(req, res) {
@@ -1089,11 +1103,15 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     if (req.url.endsWith("/conversations.replies")) return json({ ok: true, messages: [], has_more: false });
     if (req.url.endsWith("/conversations.open")) return json({ ok: false, error: "missing_scope" });
     if (req.url.endsWith("/chat.update")) updates.push(input);
-    const ts = `${slackBase + 1}.${String(posts.length + 1).padStart(6, "0")}`;
+    const ts = `${slackBase + 1}.${String(posts.length + progress.length + 1).padStart(6, "0")}`;
     if (req.url.endsWith("/chat.getPermalink")) {
       return json({ ok: true, permalink: `https://slack.example.test/archives/${input.channel}/p${input.message_ts.replace(".", "")}` });
     }
-    if (req.url.endsWith("/chat.postMessage")) posts.push({ ...input, ts });
+    if (req.url.endsWith("/chat.postMessage")) {
+      const blocks = typeof input.blocks === "string" ? JSON.parse(input.blocks) : input.blocks;
+      (blocks?.[0]?.type === "task_card" ? progress : posts).push({ ...input, ts });
+    }
+    if (req.url.endsWith("/chat.delete")) deleted.push(input.ts);
     if (req.url.endsWith("/chat.postEphemeral")) notices.push({ channel: input.channel, user: input.user, text: input.text });
     return json({ ok: true, channel: input.channel === memberId ? dm : input.channel, ts });
   } });
@@ -1156,10 +1174,12 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     }]);
     t.assert.ok(JSON.stringify(posts[3]).includes("<@USTUDIO>"), "outbound Slack reply tags the looked-up colleague");
 
-    // A weekly task that stays in this internal thread is saved without a card.
+    // A weekly task that stays in this internal thread is saved without an approval card.
     await mention(channel, "#e2e weekly", `${slackBase}.000280`, rootTs);
     await waitFor(() => posts.length === 5, { message: "reply after saving the weekly task" });
     t.assert.equal(posts[4].thread_ts, rootTs);
+    t.assert.equal(progress.length, 4, "one card per mention with a visible tool");
+    await waitFor(() => progress.every(card => deleted.includes(card.ts)), { message: "all temporary cards removed" });
     t.assert.ok(!posts.some(p => JSON.stringify(p).includes("eve_input:")), "no approval card");
     t.assert.deepEqual(await t.query(`SELECT r.kind, r.visibility, c."channelId" FROM reminder r JOIN chat c ON c.id = r."chatId"
       WHERE r."organizationId" = $1 AND r.title = 'Weekly planning'`, [team.id]), [{ kind: "weekly", visibility: "org", channelId: `${channel}:${rootTs}` }]);
@@ -1190,6 +1210,7 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     t.assert.ok(JSON.stringify(review.blocks).includes("Discussed."));
     t.assert.ok(updates.some(p => p.channel === dm && p.ts === card.ts));
     t.assert.ok(!posts.some(p => p.channel === shared));
+    t.assert.ok(!progress.some(p => p.channel === shared));
     // Each time only the requester is told in the channel where to go, and nothing of the card or the draft.
     await waitFor(() => notices.length === 2, { message: "private links to the approval and the draft" });
     const inDm = ({ ts }) => `https://slack.example.test/archives/${dm}/p${ts.replace(".", "")}`;

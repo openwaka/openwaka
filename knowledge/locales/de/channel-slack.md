@@ -12,7 +12,7 @@ Bei einer @Erwähnung in einem neuen Beitrag kann Waka bis zu 20 frühere Beitr�
 
 Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
 
-In DMs und verifizierten internen Threads erscheint nach 10 Sekunden eine Fortschrittskarte, sobald Waka etwa eine Suche gestartet hat. Ohne @Waka gilt das nur für Rückfragen in einem internen Kanal-Thread. Die Zeit zählt ab dem Senden oder Bearbeiten Ihrer Antwort. Neue Kanalbeiträge ohne @Waka erhalten keine Karte. In beiden Fällen entfallen 👀 und eine einleitende Nachricht. Die Karte verschwindet, wenn Waka antwortet, sich gegen eine Antwort entscheidet, stoppt oder auf Ihre Eingabe wartet. Danach beginnen die 10 Sekunden von vorn.
+In verifizierten internen Chats reagiert Waka sofort mit 👀 auf DMs und @Erwähnungen. Bei Beiträgen und Antworten ohne @Erwähnung erscheint 👀 erst, wenn Waka etwa eine Suche startet. Eine einleitende Nachricht entfällt dann. In allen Fällen erscheint die Fortschrittskarte im Thread der ursprünglichen Nachricht, sobald Waka die Aktion beginnt oder fortsetzt. Während Waka auf Ihre Bestätigung wartet, verschwindet die Karte. Wenn die Arbeit endet, entfernt Waka die Karte und die Reaktion, auch wenn es keine Antwort gibt.
 
 ## Verfügbarkeit und Voraussetzungen
 

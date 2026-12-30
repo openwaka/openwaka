@@ -12,7 +12,7 @@ Ao mencionar o Waka em uma nova publicação, ele pode ver até 20 publicações
 
 A Waka saúda canais e lista ferramentas em canais internos verificados. Quem instala ou abre uma DM vazia recebe boas-vindas. Idioma de quem convidou ou do membro, depois do admin e inglês. Saudações, acenos, `help` em DM, `!stop` e `!mute` são grátis. No canal, `help` custa créditos.
 
-Em DMs e conversas internas verificadas, o cartão de progresso aparece após 10 segundos de espera se a Waka já iniciou uma ação, como uma busca. Sem @Waka, isso só vale para respostas em uma conversa de canal interno. O tempo conta a partir do envio ou da edição da resposta. Posts novos sem @Waka não exibem o cartão. Nos dois casos, a Waka não reage com 👀 nem envia uma mensagem inicial. O cartão some quando a Waka responde, decide não responder, para ou aguarda sua confirmação. Ao retomar o trabalho, a contagem recomeça.
+Em conversas internas verificadas, a Waka reage com 👀 assim que recebe uma DM ou @menção. Em posts e respostas sem @menção, só reage quando começa uma ação, como uma busca, e não envia uma mensagem de abertura. Em todos esses casos, o cartão de progresso aparece na conversa da mensagem original assim que a ação começa ou é retomada. O cartão some enquanto a Waka aguarda sua confirmação. Ao terminar, mesmo que decida não responder, a Waka remove o cartão e a reação.
 
 ## Disponibilidade e pré-requisitos
 

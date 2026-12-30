@@ -23,6 +23,7 @@ import { resendResult } from "./resend-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { recordSlackReplyPart } from "./final-reply";
 import { memoryGrant } from "./memory-scope";
+import { turnModel } from "./model-selection";
 import { memberAuth } from "./whatsapp-auth";
 import { closedChatTurn } from "./slack-channel-manage";
 import { readSlackRoom } from "./slack-channel-meta";
@@ -156,7 +157,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
   const ctx = {
     session, view, continuation: { token: slackSessionAddress(`${channelId}:${threadTs}`, { id: "connection" }, session.auth.current.attributes) }, state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId, triggeringUserId: "USENDER" },
     slack: { ...metadata, request: async (operation: string, fields: Record<string, string>) => {
-      if (operation === "reactions.add") calls.push({ operation, fields });
+      if (operation.startsWith("reactions.")) calls.push({ operation, fields });
       return { ok: true };
     } },
     thread: {
@@ -585,8 +586,10 @@ for (const [name, external, follow, tool, interrupted] of [
     if (follow) Object.assign(f.tool.session.auth.current.attributes, { slackFollow: "true" });
     await note(f, "Checking the budget sheet.", interrupted);
     await callTool(f, tool);
-    f.privateOnly();
+    assert.deepEqual(f.posts, []);
     assert.deepEqual(f.notices, []);
+    if (external) f.privateOnly();
+    await f.settle();
   });
 }
 
@@ -601,14 +604,14 @@ test("a failed room check costs the opening line, not the answer", async t => {
   assert.deepEqual(f.posts, ["All four are on track."]);
 });
 
-async function progressFixture(t: TestContext, channel = "CROOM", attrs: Record<string, string> = {}, external = false, now = Date.now()) {
+async function progressFixture(t: TestContext, channel = "CROOM", attrs: Record<string, string> = {}, external = false) {
   const f = await fixture(t, "zh", external, channel, false, true);
   const auth = f.tool.session.auth.current;
   Object.assign(auth.attributes, attrs);
   if (attrs.slackFollow === "true") {
     await adapter.deliver({ message: "Follow-up", state: { quiet: true }, auth }, f.ctx);
   }
-  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
   await f.emit("turn.started");
   const advance = async (ms: number) => {
     t.mock.timers.tick(ms);
@@ -619,49 +622,24 @@ async function progressFixture(t: TestContext, channel = "CROOM", attrs: Record<
     await t.waitFor(() => assert.ok(f.all(name).length > 0), { timeout: 2000 });
     return f.all(name)[0];
   }
-  /** The first card, once its write has finished and the update window has started. */
-  async function posted() {
-    const card = await sent("chat.postMessage");
-    await t.waitFor(async () => {
-      const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_PROGRESS_PREFIX, cacheKey: f.ctx.state.wakaProgress.key } });
-      assert.ok(row && JSON.parse(row.value).ts);
-    }, { timeout: 2000 });
-    await advance(0);
-    return card;
-  }
-  return { ...f, advance, sent, posted };
+  return { ...f, advance, sent };
 }
 
-test("short Slack turns never post a progress card", async t => {
-  const f = await progressFixture(t);
-  const key = f.ctx.state.wakaProgress.key;
-  await callTool(f, "read_file");
-  await f.advance(9999);
-  await f.reply("Answer");
-  await f.settle();
-  await f.advance(30_000);
-  assert.deepEqual(f.posts, ["Answer"]);
-  assert.deepEqual(f.writes(), []);
-  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_PROGRESS_PREFIX, cacheKey: key } }), undefined);
-});
-
-test("a pause on another instance blocks the original Slack progress timer", async t => {
-  const f = await progressFixture(t);
-  const timers = t.mock.method(globalThis, "setTimeout");
-  await callTool(f, "read_file");
-  const fire = timers.mock.calls.find(call => call.arguments[1] === 10_000)?.arguments[0];
-  assert.ok(typeof fire === "function");
-  timers.mock.restore();
-
-  // The pause handler has the serialized state, but a separate module has no local timer.
-  const other: typeof import("./slack-progress") = await import(new URL("./slack-progress.ts?instance=b", import.meta.url).href);
-  await f.advance(9_999);
-  await other.stopSlackProgress(structuredClone(f.ctx.state), f.ctx.session.turn.id);
-  // Await the original callback through its database write before asserting that nothing was sent.
-  t.mock.timers.setTime(Date.now() + 1);
-  await fire();
-  assert.deepEqual(f.writes(), []);
-});
+for (const channel of ["CROOM", "DROOM"]) {
+  test("Slack marks a direct request at start and posts progress on the first tool in " + channel, async t => {
+    const f = await progressFixture(t, channel, { slackMessageTs: "123.789" });
+    const eyes = { channel, timestamp: "123.789", name: "eyes" };
+    assert.deepEqual(f.all("reactions.add"), [eyes]);
+    assert.deepEqual(f.writes(), []);
+    await callTool(f, "read_file");
+    assert.equal(f.writes().length, 1);
+    await f.reply("Answer");
+    await f.settle();
+    assert.deepEqual(f.all("reactions.add"), [eyes]);
+    assert.deepEqual(f.all("reactions.remove"), [eyes]);
+    assert.equal(f.all("chat.delete").length, 1);
+  });
+}
 
 async function approve(f: Awaited<ReturnType<typeof progressFixture>>, interactionId = "approval1") {
   await f.emit("interaction.opened", { ...approval, interactionId });
@@ -670,7 +648,7 @@ async function approve(f: Awaited<ReturnType<typeof progressFixture>>, interacti
   await f.emit("interaction.settled", { interactionId, outcome: "accepted" });
 }
 
-test("Slack restarts the ten-second delay for an approved call without a second request", async t => {
+test("Slack immediately restores progress for an approved call without a second request", async t => {
   const f = await progressFixture(t, "DROOM");
   const turnId = f.ctx.session.turn.id;
   const request = { callId: "c1", owner: { runId: "r1" }, capability: { kind: "tool", name: "write_file" }, input: {} };
@@ -681,46 +659,29 @@ test("Slack restarts the ten-second delay for an approved call without a second 
     { type: "call.requested", data: request },
   ] }, view.position, { retention: "operational" });
   await f.emit("call.requested", request);
-  await f.advance(5_000);
+  assert.equal(f.writes().length, 1);
   await approve(f);
+  assert.equal(f.all("chat.delete").length, 1);
   await f.emit("call.started", { callId: "c1", clearedBy: { interactionId: "approval1" } });
-  await f.advance(9_999);
-  assert.deepEqual(f.writes(), []);
-  await f.advance(1);
-  assert.equal((await f.posted()).text, "正在写入文件…");
+  assert.equal(f.writes()[1]?.fields.text, "正在写入文件…");
   await callTool(f, "web_search");
   await f.advance(3_000);
   assert.equal((await f.sent("chat.update")).text, "正在搜索网页…");
   await f.reply("Answer");
   await f.settle();
-  assert.equal(f.writes().length, 1);
-  assert.equal(f.all("chat.delete").length, 1);
-});
-
-test("Slack skips progress when work finishes quickly after approval", async t => {
-  const f = await progressFixture(t);
-  await callTool(f, "read_file");
-  await f.advance(8_000);
-  await approve(f);
-  await callTool(f, "bash");
-  await f.advance(9_999);
-  await f.reply("Answer");
-  await f.settle();
-  await f.advance(30_000);
-  assert.deepEqual(f.writes(), []);
+  assert.equal(f.writes().length, 2);
+  assert.equal(f.all("chat.delete").length, 2);
 });
 
 test("Slack removes each card before resuming from a second approval in the same turn", async t => {
   const f = await progressFixture(t);
   await approve(f);
   await callTool(f, "read_file");
-  await f.advance(10_000);
-  await f.sent("chat.postMessage");
+  assert.equal(f.writes().length, 1);
   await approve(f, "approval2");
   assert.equal(f.all("chat.delete").length, 1);
   await callTool(f, "bash");
-  await f.advance(10_000);
-  await t.waitFor(() => assert.equal(f.writes().length, 2));
+  assert.equal(f.writes().length, 2);
   assert.equal(f.writes()[1].fields.text, "正在运行命令…");
   await f.settle();
   assert.equal(new Set(f.all("chat.delete").map(item => item.ts)).size, 2);
@@ -729,12 +690,10 @@ test("Slack removes each card before resuming from a second approval in the same
 test("Slack never stacks a resumed card over a failed pause deletion", async t => {
   const f = await progressFixture(t);
   await callTool(f, "read_file");
-  await f.advance(10_000);
-  await f.sent("chat.postMessage");
+  assert.equal(f.writes().length, 1);
   f.failNext("chat.delete");
   await approve(f);
   f.failNext("chat.delete");
-  await f.advance(10_000);
   await callTool(f, "bash");
   assert.equal(f.all("chat.delete").length, 2);
   await f.settle();
@@ -743,33 +702,28 @@ test("Slack never stacks a resumed card over a failed pause deletion", async t =
   assert.equal(new Set(f.all("chat.delete").map(item => item.ts)).size, 1);
 });
 
-test("a late timer on the paused Slack instance cannot post or edit the resumed card", async t => {
+test("a late update on a paused Slack instance cannot edit the resumed card", async t => {
   const f = await progressFixture(t);
   const timers = t.mock.method(globalThis, "setTimeout");
   await callTool(f, "read_file");
-  const fire = timers.mock.calls.find(call => call.arguments[1] === 10_000)?.arguments[0];
+  const timer = timers.mock.calls.find(call => call.arguments[1] === 3_000);
+  clearTimeout(timer?.result);
+  const fire = timer?.arguments[0];
+  timers.mock.restore();
   assert.ok(typeof fire === "function");
+  await callTool(f, "web_search");
   const other: typeof import("./slack-progress") = await import(new URL("./slack-progress.ts?instance=pause", import.meta.url).href);
   f.ctx.state = structuredClone(f.ctx.state);
   await other.stopSlackProgress(f.ctx.state, f.ctx.session.turn.id, "pause");
   await approve(f);
   await callTool(f, "bash");
-  const resumed = timers.mock.calls.findLast(call => call.arguments[1] === 10_000)?.arguments[0];
-  timers.mock.restore();
-  assert.ok(typeof resumed === "function" && resumed !== fire);
-  // Await each instance through the database write, first while the new timer waits, then after it posts.
-  t.mock.timers.setTime(Date.now() + 7_000);
-  await fire();
-  assert.deepEqual(f.writes(), []);
-  t.mock.timers.setTime(Date.now() + 3_000);
-  await resumed();
-  assert.equal(f.writes()[0]?.fields.text, "正在运行命令…");
+  assert.equal(f.writes()[1]?.fields.text, "正在运行命令…");
   t.mock.timers.setTime(Date.now() + 4_000);
   await fire();
   assert.deepEqual(f.all("chat.update"), []);
   await f.settle();
-  assert.equal(f.writes().length, 1);
-  assert.equal(f.all("chat.delete").length, 1);
+  assert.equal(f.writes().length, 2);
+  assert.equal(f.all("chat.delete").length, 2);
 });
 
 test("Stop removes the Slack card after approval", async t => {
@@ -778,7 +732,7 @@ test("Stop removes the Slack card after approval", async t => {
   await f.advance(12_000);
   assert.deepEqual(f.writes(), [], "approval alone does not show progress");
   await callTool(f, "web_search");
-  await f.sent("chat.postMessage");
+  assert.equal(f.writes().length, 1);
   await f.settle("cancelled");
   await f.advance(30_000);
   assert.equal(f.writes().length, 1);
@@ -788,14 +742,14 @@ test("Stop removes the Slack card after approval", async t => {
 test("a slow first Slack progress write still leads to the next step", async t => {
   const f = await progressFixture(t);
   const gate = Promise.withResolvers<void>();
-  await callTool(f, "read_file");
   f.delayVerification(gate.promise);
-  await f.advance(10_000);
+  const posting = callTool(f, "read_file");
   // The lookups before the write take 800 ms, so it lands later than planned.
   await f.advance(800);
   assert.deepEqual(f.writes(), []);
   gate.resolve();
-  assert.equal((await f.posted()).text, "正在读取文件…");
+  await posting;
+  assert.equal(f.all("chat.postMessage")[0]?.text, "正在读取文件…");
   await callTool(f, "web_search");
   // An update timed from the planned write would run now, and the three-second guard would drop it for good.
   await f.advance(2_200);
@@ -809,16 +763,13 @@ test("a slow first Slack progress write still leads to the next step", async t =
   assert.equal(f.all("chat.delete").length, 1);
 });
 
-test("Slack edits one localized card after ten seconds, then deletes it on reply", async t => {
+test("Slack coalesces edits to one localized card, then deletes it on reply", async t => {
   const f = await progressFixture(t);
   await note(f, "I’ll check the file.");
   await f.emit("call.requested", { callId: "c1", owner: { runId: "r1" },
     capability: { kind: "tool", name: "read_file", label: "SECRET" }, input: { path: "https://secret.example" } });
   assert.deepEqual(f.posts, ["I’ll check the file."]);
-  await f.advance(9999);
-  assert.deepEqual(f.writes(), []);
-  await f.advance(1);
-  const post = await f.posted();
+  const [post] = f.all("chat.postMessage");
   assert.equal(post.thread_ts, "123.456");
   assert.equal(post.text, "正在读取文件…");
   assert.equal(post.reply_broadcast, "false");
@@ -828,6 +779,9 @@ test("Slack edits one localized card after ten seconds, then deletes it on reply
   assert.doesNotMatch(JSON.stringify(post), /read_file|SECRET|https:/);
   await callTool(f, "web_search");
   await callTool(f, "bash");
+  // Eve freezes the dispatched state before the update timer runs.
+  Object.freeze(f.ctx.state.wakaProgress);
+  f.ctx.state = structuredClone(f.ctx.state);
   await f.advance(2999);
   assert.deepEqual(f.all("chat.update"), []);
   await f.advance(1);
@@ -842,7 +796,7 @@ test("Slack edits one localized card after ten seconds, then deletes it on reply
   assert.equal(f.all("chat.delete").length, 1);
 });
 
-test("an opening delayed past the threshold still precedes progress and survives cleanup", async t => {
+test("an opening after a long think still precedes progress and survives cleanup", async t => {
   const f = await progressFixture(t);
   await f.advance(11_000);
   await note(f, "I’ll check the report.");
@@ -858,7 +812,6 @@ for (const end of ["cancelled", "failed", "paused", "approval"] as const) {
   test("Slack removes the DM progress card when " + end, async t => {
     const f = await progressFixture(t, "DROOM");
     await callTool(f, "mcp_SECRET");
-    await f.advance(10_000);
     const post = await f.sent("chat.postMessage");
     assert.equal(post.text, "正在使用已连接的服务…");
     if (end === "paused") await f.emit("turn.paused");
@@ -871,45 +824,59 @@ for (const end of ["cancelled", "failed", "paused", "approval"] as const) {
   });
 }
 
-async function followed(t: TestContext, age = 0, reason = "") {
-  const now = Date.now();
-  const ts = ((now - age) / 1_000).toFixed(6);
-  const f = await progressFixture(t, reason === "group DM" ? "GROOM" : "CROOM", {
-    slackFollow: "true",
-    slackSearchTs: reason === "channel post" ? "123.456" : reason === "edit" ? "123.789" : ts,
-    ...(reason === "edit" && { slackEditedTs: ts }),
-  }, reason === "external", now);
+async function followed(t: TestContext, reason = "") {
+  const f = await progressFixture(t, "CROOM", {
+    slackFollow: "true", slackSearchTs: reason === "channel post" ? "123.456" : "123.789",
+  }, reason === "external");
   await note(f, "I'll check the report.");
-  t.after(() => {
-    assert.deepEqual(f.all("reactions.add"), []);
-    assert.ok(!f.posts.includes("I'll check the report."));
-  });
+  assert.deepEqual(f.all("reactions.add"), []);
+  assert.deepEqual(f.writes(), []);
+  assert.deepEqual(f.posts, []);
   return f;
 }
 
-for (const kind of ["reply", "edit"]) {
-  test("Slack times progress from the unmentioned thread " + kind, async t => {
-    const f = await followed(t, 7_000, kind);
+for (const kind of ["thread reply", "channel post"]) {
+  test("Slack marks an unmentioned " + kind + " and posts one card on the first visible tool", async t => {
+    const f = await followed(t, kind);
+    const eyes = { channel: "CROOM", timestamp: kind === "channel post" ? "123.456" : "123.789", name: "eyes" };
     await callTool(f, "web_search");
-    // Eve seals the dispatched event's state before the timer runs.
-    Object.freeze(f.ctx.state.wakaProgress);
-    f.ctx.state = structuredClone(f.ctx.state);
-    await f.advance(2_999);
-    assert.deepEqual(f.writes(), []);
-    await f.advance(1);
-    const card = await f.sent("chat.postMessage");
+    assert.deepEqual(f.all("reactions.add"), [eyes]);
+    const [card] = f.all("chat.postMessage");
     assert.equal(card.thread_ts, "123.456");
     assert.equal(card.text, "正在搜索网页…");
+    assert.equal(card.reply_broadcast, "false");
+    assert.deepEqual(f.posts, []);
+    Object.freeze(f.ctx.state.wakaProgress);
+    f.ctx.state = structuredClone(Object.freeze(f.ctx.state));
+    await Promise.all([callTool(f, "read_file"), callTool(f, "bash")]);
     await f.reply("Answer");
-    assert.equal(f.all("chat.delete").length, 1);
     await f.settle();
     assert.deepEqual(f.posts, ["Answer"]);
     assert.equal(f.writes().length, 1);
+    assert.equal(f.all("chat.delete").length, 1);
+    assert.deepEqual(f.all("reactions.add"), [eyes]);
+    assert.deepEqual(f.all("reactions.remove"), [eyes]);
   });
 }
 
+test("an unmentioned model command keeps its own reaction through parallel tools", async t => {
+  const f = await progressFixture(t, "CROOM", {
+    slackFollow: "true", slackModelCommand: "fast", slackMessageTs: "123.789", slackSearchTs: "123.789",
+  });
+  f.run(() => turnModel.update(() => ({
+    turnId: f.ctx.session.turn.id, command: "fast", commandApplied: true, internal: true,
+    modelId: "test", displayName: "Test", locale: "en",
+  })));
+  await f.emit("model.started", { runId: "r1" });
+  await Promise.all([callTool(f, "read_file"), callTool(f, "web_search")]);
+  await f.settle();
+  assert.equal(f.writes().length, 1);
+  assert.deepEqual(f.all("reactions.add").map(item => item.name), ["zap"]);
+  assert.deepEqual(f.all("reactions.remove"), f.all("reactions.add"));
+});
+
 test("a rate-limited follow-up does not retry the card on the next tool", async t => {
-  const f = await followed(t, 11_000);
+  const f = await followed(t);
   f.failNext("ratelimited");
   await callTool(f, "web_search");
   await f.advance(5_000);
@@ -920,10 +887,10 @@ test("a rate-limited follow-up does not retry the card on the next tool", async 
   assert.deepEqual(f.posts, ["Answer"]);
 });
 
-test("a quick unmentioned follow-up cancels the pending card", async t => {
+test("an unmentioned reply without tools has no reaction or card", async t => {
   const f = await followed(t);
-  await callTool(f, "web_search");
-  await f.advance(9_999);
+  await f.advance(30_000);
+  assert.deepEqual(f.all("reactions.add"), []);
   await f.reply("Answer");
   await f.settle();
   await f.advance(30_000);
@@ -935,31 +902,36 @@ for (const end of ["no_reply", "failed", "cancelled", "paused", "approval"]) {
   test("Slack clears follow-up progress on " + end, async t => {
     const f = await followed(t);
     await f.emit("call.requested", { callId: "hidden", owner: { runId: "r1" }, capability: { kind: "tool", name: "lookup", hidden: true }, input: {} });
+    await f.emit("call.requested", { callId: "nested", owner: { callId: "hidden" }, capability: { kind: "tool", name: "bash" }, input: {} });
     await f.advance(11_000);
+    assert.deepEqual(f.all("reactions.add"), []);
     assert.deepEqual(f.writes(), []);
     await callTool(f, "web_search");
-    await f.sent("chat.postMessage");
+    assert.equal(f.writes().length, 1);
+    assert.equal(f.all("reactions.add").length, 1);
     if (end === "no_reply") await callTool(f, end);
     else if (end === "paused") await f.emit("turn.paused");
     else if (end === "approval") await f.emit("interaction.opened", approval);
     else await f.settle(end);
     assert.equal(f.all("chat.delete").length, 1);
     if (end === "no_reply") await f.settle();
+    if (end !== "approval" && end !== "paused") assert.deepEqual(f.all("reactions.remove"), f.all("reactions.add"));
     if (end === "approval") assert.equal(f.posts.length, 1, "only the approval card remains");
     else assert.deepEqual(f.posts, []);
     assert.equal(f.writes().length, 1);
   });
 }
 
-for (const reason of ["channel post", "group DM", "external", "guest", "guest sender", "unverified", "no_reply"]) {
+for (const reason of ["external", "guest", "guest sender", "unverified", "no_reply"]) {
   test("Slack keeps an unmentioned message quiet for " + reason, async t => {
-    const f = await followed(t, 11_000, reason);
+    const f = await followed(t, reason);
     f.room.guest = reason === "guest";
     f.room.senderGuest = reason === "guest sender";
     f.room.unavailable = reason === "unverified";
     await callTool(f, reason === "no_reply" ? "no_reply" : "bash");
     await f.advance(12_000);
-    await f.emit("turn.paused");
+    await f.settle();
+    assert.deepEqual(f.all("reactions.add"), []);
     assert.deepEqual(f.writes(), []);
     assert.deepEqual(f.posts, []);
   });
@@ -985,8 +957,7 @@ for (const operation of ["chat.postMessage", "chat.update"]) {
     const f = await progressFixture(t);
     f.failNext(operation);
     await callTool(f, "bash");
-    await f.advance(10_000);
-    await (operation === "chat.update" ? f.posted() : f.sent("chat.postMessage"));
+    assert.equal(f.writes().length, 1);
     await callTool(f, "web_search");
     await f.advance(3_000);
     if (operation === "chat.update") await f.sent("chat.update");
@@ -1002,8 +973,7 @@ test("an interrupted Slack turn recovers only the bot's exact card without a res
   const f = await progressFixture(t);
   f.failNext("lost response");
   await callTool(f, "read_file");
-  await f.advance(10_000);
-  await f.sent("chat.postMessage");
+  assert.equal(f.writes().length, 1);
   await callTool(f, "web_search");
   await f.advance(5_000);
   await cleanSlackProgress();
@@ -1018,7 +988,6 @@ test("Slack recovers a lost post response from the bot echo and cleans up after 
   const f = await progressFixture(t);
   f.failNext("lost response");
   await callTool(f, "bash");
-  await f.advance(10_000);
   const post = await f.sent("chat.postMessage");
   const app = await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } });
   assert.ok(app);

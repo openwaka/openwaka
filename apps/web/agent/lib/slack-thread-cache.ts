@@ -905,7 +905,7 @@ const FOLLOW_PREFIX = "openwaka:slack-follow";
 export const SLACK_FOLLOW_MS = 7 * 86_400_000;
 const SLACK_TS = /^\d{1,12}\.\d{1,6}$/;
 
-export function slackTsMs(ts: string): number {
+function slackTsMs(ts: string): number {
   if (!SLACK_TS.test(ts)) return 0;
   return Math.round(Number(ts) * 1_000);
 }

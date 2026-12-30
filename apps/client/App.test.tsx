@@ -567,7 +567,7 @@ test("goes on with a job in a conversation of its own, which also holds what its
   expect(server.history.length).toBe(1);
   // The home page knows at once that the member has read it.
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
-  await app.waitFor("id:job-stock >> text:Weekdays at 18:00", { timeout: 2000 });
+  await app.waitFor("id:job-stock >> text:Every weekday at 18:00", { timeout: 2000 });
 });
 
 test("says why a job brought no result, and sends one that was kept once more", async () => {
@@ -596,7 +596,7 @@ test("says why a job brought no result, and sends one that was kept once more", 
   await app.wait(4000);
   await app.press("role:button[Send again]");
   await app.waitFor("id:run", { state: "gone" });
-  await app.waitFor("id:schedule >> text:Weekdays at 18:00, #stores");
+  await app.waitFor("id:schedule >> text:Every weekday at 18:00, #stores");
   expect(outcomes).toEqual(["failed", "delivered"]);
 });
 
@@ -698,7 +698,7 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
     },
   });
   await app.press("id:job-stock");
-  await app.waitFor("id:schedule >> text:Weekdays at 18:00");
+  await app.waitFor("id:schedule >> text:Every weekday at 18:00");
   await app.press("id:bar");
   await app.press("text:When it runs");
   await app.press("role:checkbox[Saturday]");

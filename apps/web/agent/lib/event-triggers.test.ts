@@ -2732,7 +2732,8 @@ async function gmailFollowUp(t: TestContext) {
       const { connector_execute_action: action } = await turnConnectors(call);
       return action.execute({ account: "Support", scope: "personal", actionId: "gmail.fetch_message_by_thread_id", input: { threadId } }, call);
     }
-    return { id, current, tick, cancel, result, read };
+    const update = (patch: Record<string, unknown>) => approvalCard(tools.update_scheduled_task, { id, ...patch }, ctx).execute();
+    return { id, current, tick, cancel, result, read, update };
   }
   return { ...w, save };
 }
@@ -2772,8 +2773,10 @@ for (const early of [false, true]) test("Gmail follow-up stops once on a real re
 test("Gmail follow-up keeps the deadline when a subscription fails", t => contextStorage.run(new ContextContainer(), async () => {
   const w = await gmailFollowUp(t);
   w.remote.denied = true;
-  const { result, tick } = await w.save();
+  const { result, tick, update } = await w.save();
   assert.equal(result.watching, false);
+  const edited = await update({ instruction: "Remind me about the quote." });
+  assert.doesNotMatch(String(edited.note), /alerts have stopped/i);
   assert.equal(w.deliveries.length, 0);
   await tick();
   assert.equal(w.deliveries.length, 1);
@@ -2831,6 +2834,29 @@ test("Gmail follow-up gives a deadline that won admission the only check", t => 
   assert.equal((await current()).status, "completed");
   await expireEventRuns(syncSubscription);
   assert.deepEqual(w.calls, ["create", "delete"]);
+}));
+
+test("Gmail follow-up reports when editing the instruction ends early alerts and keeps the deadline", t => contextStorage.run(new ContextContainer(), async () => {
+  const w = await gmailFollowUp(t);
+  const { update, tick } = await w.save();
+  const edited = await update({ instruction: "Remind me about the invoice and mention the quote too." });
+  assert.match(String(edited.note), /early Gmail reply alerts have stopped.*scheduled time/i);
+  await w.fire(randomUUID());
+  assert.equal(w.deliveries.length, 0);
+  await tick();
+  assert.equal(w.deliveries.length, 1);
+  assert.match(w.deliveries[0], /mention the quote/);
+}));
+
+test("Gmail follow-up keeps early alerts when only the time changes", t => contextStorage.run(new ContextContainer(), async () => {
+  const w = await gmailFollowUp(t);
+  const { update, current } = await w.save();
+  const at = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 16).replace("T", " ");
+  const edited = await update({ schedule: { kind: "once", at }, instruction: (await current()).instruction });
+  assert.doesNotMatch(String(edited.note), /alerts have stopped/i);
+  await w.fire(randomUUID());
+  assert.equal(w.deliveries.length, 1);
+  assert.match(w.deliveries[0], /Early Gmail reply check/);
 }));
 
 test("Gmail follow-up cannot cancel an edited reminder even after reading a reply", t => contextStorage.run(new ContextContainer(), async () => {

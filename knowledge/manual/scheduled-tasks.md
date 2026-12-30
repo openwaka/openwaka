@@ -29,7 +29,7 @@ Use web chat, linked apps, [Teams](channel-teams.md) or Automations. Each run co
 
 ## How to use it
 
-- In a DM, ask “Remind me in three days if nobody answers my Gmail invoice.” A reply in that thread stops the one-off reminder and Waka tells you. Automatic replies and bounces don’t count. “I’ll pay next week” isn’t payment. If alerts fail, Waka checks at the scheduled time.
+- DM “Remind me in 3 days if nobody answers my Gmail invoice.” A reply in that thread stops the reminder and alerts you. Auto-replies and bounces don’t count. “I’ll pay next week” isn’t payment. Changing only the time keeps alerts. If alerts fail or instructions change, Waka checks only at the scheduled time.
 - Ask Waka for a sample in a direct chat in the app where it runs.
 - Check the next run, time zone and destination in the reply, card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.”

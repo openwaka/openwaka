@@ -26,7 +26,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 
 ## Como usar
 
-- Em uma conversa privada, peça “Se ninguém responder à fatura que enviei pelo Gmail em três dias, me lembre”. Quando alguém responder na mesma conversa do Gmail, o Waka cancela o lembrete único e avisa você. Respostas automáticas e devoluções não contam. “Pago na semana que vem” não comprova pagamento. Se não conseguir ativar os alertas, o Waka verifica no horário marcado.
+- Em uma conversa privada, peça “Se ninguém responder à fatura que enviei pelo Gmail em três dias, me lembre”. Quando alguém responder na mesma conversa do Gmail, o Waka cancela o lembrete único e avisa você. Respostas automáticas e devoluções não contam. “Pago na semana que vem” não comprova pagamento. Se não conseguir ativar os alertas, o Waka verifica no horário marcado. Se mudar só o horário, os alertas continuam ativos. Se mudar as instruções, o Waka só verifica se houve resposta no horário marcado.
 - Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka salva e informa o que foi criado, o horário e o destino. Algumas automações pedem sua aprovação antes (veja os limites abaixo).
 - Amostra: peça uma amostra à Waka no app em que a automação é executada. Para mantê-la privada, use um chat direto.
 - Confira a próxima execução, o fuso e o destino na resposta ou no cartão ao criar, retomar, mover ou reagendar uma automação. Ao criar, editar ou duplicar no app, confira esses dados acima do botão de salvar. Se a hora passar antes da aprovação de uma automação recorrente, a Waka informa o próximo horário. O cartão de execução imediata mostra o destino. Sem cartão, a Waka informa o horário, o fuso e o destino na resposta.

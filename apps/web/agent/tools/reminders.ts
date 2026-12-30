@@ -1449,12 +1449,20 @@ export async function reminderTools(ctx: DynamicContext) {
           requireSame(next.pin);
         }
         const patch: Parameters<typeof editTrackedReminder>[4] = update.patch;
+        let stoppedReplyAlerts = false;
         try {
           const edited = await editTrackedReminder(actor, "agent", row.chat?.platform ?? "whatsapp", id, patch, now, async (locked, tx) => {
             if (actor.teamOnly && locked.visibility !== "org") {
               throw new Error("Scheduled task was not found in this workspace.");
             }
             await assertLockedReminderUpdateAllowed(tx, actor, locked, { ...patch, actions });
+            if (patch.instruction !== undefined && patch.instruction !== locked.instruction && locked.capMicros === null &&
+                locked.kind === "once" && locked.visibility === "personal") {
+              stoppedReplyAlerts = !!await tx.query.eventHandler.findFirst({
+                where: { organizationId: actor.organizationId, reminderId: id, status: "active", instruction: locked.instruction },
+                columns: { id: true },
+              });
+            }
             if (!ctx.approval && (updatePolicy(locked, update.patch, requested !== undefined) !== policy ||
                 (next && (locked.chatId !== row.chatId || locked.updatedAt.getTime() !== row.updatedAt.getTime())))) {
               throw new Error(UPDATE_APPROVAL_REQUIRED);
@@ -1512,6 +1520,8 @@ export async function reminderTools(ctx: DynamicContext) {
           ? movedNote(scheduleFromColumns(saved), saved.timeZone, reviewedAt, saved.nextRunAt) : undefined;
         const switched = update.patch.visibility === "org" && row.visibility !== "org" && effectiveContextMode(row) !== "task";
         const note = [moved, switched && "A team task runs separately each time, so its contextMode is now task.",
+          stoppedReplyAlerts && "Tell the requester that early Gmail reply alerts have stopped because the instructions changed." +
+            (saved.status === "active" ? " The reminder will still check at the scheduled time." : ""),
           next?.ended && !next.shown && `This change ended approvals its runs had. ${WITHOUT_ADVANCE_APPROVAL} Tell the person that they can approve them again in an internal chat. Do not name the steps here.`,
           next?.ended && next.shown && `This change ended approvals for these steps: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. ${WITHOUT_ADVANCE_APPROVAL} Tell the person. To approve them again, call update_scheduled_task with actions.`,
         ].filter(Boolean).join(" ");

@@ -25,14 +25,13 @@ import { AskPage, JobPage } from "./src/job";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
 import { tell } from "./src/notify";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
-import { ActivityPage, GoalsPage, SkillsPage, TasksPage } from "./src/placeholders";
 import { hearFromServer } from "./src/push";
 import { createRequests } from "./src/requests";
-import { createRoom } from "./src/room";
+import { createRoom, SIDEBAR } from "./src/room";
 import { SearchPanel } from "./src/search";
 import { isAdmin, me, moves, online, openLink, restoreSession, saveDefaults, signedOut, token } from "./src/session";
 import { createSetup, SetupPage } from "./src/setup";
-import { Sidebar, SIDEBAR, type SettingsPlace } from "./src/sidebar";
+import { Sidebar, type SettingsPlace } from "./src/sidebar";
 import { Front, FrontButton, NoTeam, SignIn } from "./src/sign-in";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { ToolsPage } from "./src/tools";
@@ -40,7 +39,7 @@ import { Cta, Mark, NoInternet, buttonsOverPage, topSpace, updateReady, wide, ty
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
 
 type Route =
-  | { name: "home" | "chat" | "activity" | "goals" | "tasks" | "team" | "tools" | "apps" | "docs" | "skills" | "account" | "computer" | "setup" | "admin" }
+  | { name: "home" | "chat" | "team" | "tools" | "apps" | "docs" | "account" | "computer" | "setup" | "admin" }
   | { name: "job"; job: OpenJob }
   | { name: "doc"; doc: Doc }
   /** `first` greets a new member, who has nowhere to go back to. */
@@ -225,10 +224,6 @@ function Shell() {
         />
       );
       case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} setup={setup} onBack={pop()} onTools={() => wide() ? go({ name: "tools" }) : nav.push({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onOpenTask={(taskId) => void openTask(taskId)} />;
-      case "activity": return <ActivityPage back={back()} />;
-      case "goals": return <GoalsPage back={back()} />;
-      case "tasks": return <TasksPage back={back()} />;
-      case "skills": return <SkillsPage back={back()} />;
       case "account": return <AccountPage back={back()} />;
       case "setup": return <SetupPage back={back()} setup={setup} onApps={() => go({ name: "apps" })} onTools={() => go({ name: "tools" })} onInvite={() => nav.push({ name: setup.fresh() ? "invite" : "team" })} onDone={home} />;
       case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onGone={home} />;
@@ -335,7 +330,7 @@ const WORDS: Record<string, () => string> = {
 };
 
 /** What the sidebar marks as open: a conversation, or the page that a deeper one belongs to. */
-const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", updates: "tasks", update: "tasks", admin: "apps", invite: "team" };
+const PARENT: Partial<Record<Route["name"], Route["name"]>> = { doc: "docs", admin: "apps", invite: "team" };
 const sideOf = (route: Route) => route.name === "job" ? route.job.id : PARENT[route.name] ?? route.name;
 const inSettings = (route: Route) => route.name === "invite" ? !route.begins : ["team", "account", "computer"].includes(route.name);
 

@@ -32,13 +32,16 @@ import { isAdmin, me, myTeam, openLink, signOut, switchTeam } from "./session";
 import { SetupMeter, type Setup } from "./setup";
 import { Face, Mark, TextButton, updateReady } from "./ui";
 
-/** How wide the sidebar of a wide window is. */
-export const SIDEBAR = 248;
 /** A window lower than this has no room for a list of its own, so the navigation scrolls with it. */
 const LOW = 720;
 
+/** Pages that only the web console has so far. */
+const WEB = { activity: "/activity", goals: "/goals", tasks: "/reminders", skills: "/skills" };
+type WebPlace = keyof typeof WEB;
+/** Pages of the client itself. */
+export type AppPlace = "chat" | "apps" | "tools" | "docs";
 /** The pages that the sidebar leads to, in its order. */
-export type Place = "chat" | "activity" | "goals" | "apps" | "tasks" | "tools" | "docs" | "skills";
+export type Place = AppPlace | WebPlace;
 export const PLACES: { name: Place; icon: ImageAsset }[] = [
   { name: "chat", icon: message }, { name: "activity", icon: inbox }, { name: "goals", icon: target }, { name: "apps", icon: phone },
   { name: "tasks", icon: calendar }, { name: "tools", icon: plug }, { name: "docs", icon: file }, { name: "skills", icon: cap },
@@ -46,6 +49,11 @@ export const PLACES: { name: Place; icon: ImageAsset }[] = [
 /** Whether the member's team has a page. The server says so for the two that not every team has. */
 export const has = (name: Place) => name === "activity" ? Boolean(me()?.activity) : name === "goals" ? Boolean(me()?.goals) : true;
 export const placeName = (name: Place) => t(`nav.${name}`);
+export const onWeb = (name: Place): name is WebPlace => name in WEB;
+/** Goes to a page: with `open` when the client has it, and otherwise in the browser. */
+export const visit = (name: Place, open: (name: AppPlace) => void) => onWeb(name) ? openLink(webPage(WEB[name])) : open(name);
+/** Marks what opens in the browser. */
+export const Leaves = () => <Glyph src={arrowUpRight} size={14} class="tint-muted-foreground" />;
 
 /** The settings, behind the gear. `web` ones are pages of the web console. */
 export type SettingsPlace = "team" | "account" | "computer";
@@ -243,13 +251,15 @@ function Recent(props: { jobs: Jobs; at: string; onJob: (job: OpenJob) => void; 
 /** What stands beside every page of a wide window: the team, the way to each page, the conversations, and the member. `at` is the open page or conversation. */
 export function Sidebar(props: {
   room: Room; jobs: Jobs; setup: Setup; at: string; counts: Partial<Record<Place, number>>; settings: boolean;
-  onOpen: (place: Place) => void; onSettings: (place: SettingsPlace) => void; onBack: () => void; onJob: (job: OpenJob) => void; onNew: () => void; onDelete: (job: Job) => void; onSetup: () => void;
+  onOpen: (place: AppPlace) => void; onSettings: (place: SettingsPlace) => void; onBack: () => void; onJob: (job: OpenJob) => void; onNew: () => void; onDelete: (job: Job) => void; onSetup: () => void;
 }) {
   const { room, jobs, setup } = props;
   const over = signal(false);
   const talks = () => props.at === "chat" || !PLACES.some(({ name }) => name === props.at);
   /** The member's main chat waits for them, or has something new, while they look at something else. */
   const calls = () => props.at !== "chat" && Boolean(room.news()) && room.mood() !== "working";
+  /** What a screen reader says after the name of a page: how much waits there, and that it is not in the app. */
+  const about = (name: Place) => [props.counts[name] ? t("nav.waiting", { count: props.counts[name]! }) : "", onWeb(name) ? t("nav.on_web") : ""].filter(Boolean).join(", ");
   const nav = () => (
     <View accessibilityLabel="Waka" role="navigation" class="gap-0.5 pt-2.5">
       <Each of={PLACES.filter(({ name }) => has(name))} key={({ name }) => name}>
@@ -257,8 +267,9 @@ export function Sidebar(props: {
           <If
             when={place().name === "chat"}
             else={
-              <NavRow testID={`nav-${place().name}`} icon={place().icon} title={placeName(place().name)} about={props.counts[place().name] ? t("nav.waiting", { count: props.counts[place().name]! }) : undefined} selected={props.at === place().name} onPress={() => props.onOpen(place().name)}>
+              <NavRow testID={`nav-${place().name}`} icon={place().icon} title={placeName(place().name)} about={about(place().name)} selected={props.at === place().name} onPress={() => visit(place().name, props.onOpen)}>
                 <Count count={props.counts[place().name] ?? 0} />
+                <If when={onWeb(place().name)}><Leaves /></If>
               </NavRow>
             }
           >
@@ -303,7 +314,7 @@ export function Sidebar(props: {
           <Each of={SETTINGS} key={({ name }) => name}>
             {(place) => (
               <NavRow testID={`settings-${place().name}`} icon={place().icon} title={t(`nav.${place().name}`)} about={place().web && t("nav.on_web")} selected={props.at === place().name} onPress={() => { const { name, web } = place(); if (web) openLink(webPage(web)); else props.onSettings(name as SettingsPlace); }}>
-                <If when={place().web}><Glyph src={arrowUpRight} size={14} class="tint-muted-foreground" /></If>
+                <If when={place().web}><Leaves /></If>
               </NavRow>
             )}
           </Each>

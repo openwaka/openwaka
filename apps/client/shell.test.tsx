@@ -23,10 +23,10 @@ async function start(network: Routes = {}, options: { platform?: "macos" | "ios"
       ...network,
       [`GET ${SERVER}/api/me/context*`]: network[`GET ${SERVER}/api/me/context*`] ?? context(),
       [`GET ${ORG}/jobs`]: network[`GET ${ORG}/jobs`] ?? { body: { mine: [job("plan", "Weekly plan"), job("stock", "Stock check", { state: "asks" })], team: [job("ads", "Ad spend", BEN)] } satisfies JobList },
-      [`GET ${SERVER}/eve/v1/web*`]: ({ url }) => {
+      [`GET ${SERVER}/eve/v1/web*`]: network[`GET ${SERVER}/eve/v1/web*`] ?? (({ url }: { url: string }) => {
         const id = new URL(url).searchParams.get("conversation") ?? "chat";
         return { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: `This is ${id}.` }] }], pending: [], handled: ["hello"] } satisfies ChatHistory };
-      },
+      }),
     },
   });
   await app.waitFor("id:ask");
@@ -41,17 +41,64 @@ test("shows the pages that the team has beside every page of a wide window, and 
     [`GET ${ORG}/activity`]: { body: { waiting: [{ unread: true }, { unread: false }], openRequests: 2 } },
     [`GET ${ORG}/goals`]: { body: { goals: [{ mine: true, state: "waiting" }, { mine: false, state: "waiting" }, { mine: true, state: "active" }] } },
   });
-  await app.waitUntil(() => app.accessibility("id:nav-activity")?.name === "Activity, 3 waiting");
-  expect(app.accessibility("id:nav-goals")?.name).toBe("Goals, 1 waiting");
+  await app.waitUntil(() => app.accessibility("id:nav-activity")?.name === "Activity, 3 waiting, opens in your browser");
+  expect(app.accessibility("id:nav-goals")?.name).toBe("Goals, 1 waiting, opens in your browser");
   const order = ["ask", "nav-activity", "nav-goals", "nav-apps", "nav-tasks", "nav-tools", "nav-docs", "nav-skills"].map((id) => top(app, `id:${id}`));
   expect(order).toEqual([...order].sort((one, other) => one - other));
   expect(selected(app, "id:ask")).toBe(true);
-  for (const place of ["activity", "goals", "apps", "tasks", "tools", "docs", "skills"]) {
+  for (const place of ["apps", "tools", "docs"]) {
     await app.press(`id:nav-${place}`);
     await app.waitUntil(() => selected(app, `id:nav-${place}`) && !selected(app, "id:ask"));
   }
   await app.press("id:ask");
   await app.waitFor("text:This is chat.");
+});
+
+test("opens the pages that only the web console has in the browser, from the sidebar and from the search, and stays where it was", async () => {
+  const app = await start({
+    [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }),
+    [`GET ${ORG}/activity`]: { body: { waiting: [], openRequests: 0 } }, [`GET ${ORG}/goals`]: { body: { goals: [] } },
+  });
+  await app.waitFor("id:nav-goals");
+  const pages = [["activity", "Activity", "/activity"], ["goals", "Goals", "/goals"], ["tasks", "Scheduled tasks", "/reminders"], ["skills", "Skills", "/skills"]] as const;
+  for (const [place, name, path] of pages) {
+    const before = app.openedUrls().length;
+    await app.press(`id:nav-${place}`);
+    await app.waitUntil(() => app.openedUrls().length === before + 1);
+    await app.keyboard.press("mod+k");
+    await app.type("label:Search chats and pages", name);
+    await app.keyboard.press("enter");
+    await app.waitUntil(() => app.openedUrls().length === before + 2);
+    await app.waitFor("id:search", { state: "gone" });
+    expect(app.openedUrls().slice(before)).toEqual([`${SERVER}${path}?org=org`, `${SERVER}${path}?org=org`]);
+    expect([selected(app, `id:nav-${place}`), selected(app, "id:ask"), app.count("text:This is chat.")]).toEqual([false, true, 1]);
+  }
+});
+
+test("asks how much waits only while a sidebar shows it, and at once when the window becomes wide", async () => {
+  const asked: string[] = [];
+  const answer = (body: object) => ({ url }: { url: string }) => { asked.push(new URL(url).pathname.split("/").at(-1)!); return { body }; };
+  const app = await start({
+    [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }),
+    [`GET ${ORG}/activity`]: answer({ waiting: [{ unread: true }], openRequests: 0 }), [`GET ${ORG}/goals`]: answer({ goals: [] }),
+  }, { platform: "ios", width: 390, height: 844 });
+  await app.press("id:job-plan");
+  await app.waitFor("text:This is plan.");
+  await app.wake();
+  await app.wait(300);
+  expect(asked).toEqual([]);
+  await app.setViewport(1180, 820);
+  await app.waitUntil(() => app.accessibility("id:nav-activity")?.name === "Activity, 1 waiting, opens in your browser");
+  expect(asked.toSorted()).toEqual(["activity", "goals"]);
+});
+
+test("gives a conversation beside the sidebar one column of 680 points, in the middle of what the sidebar leaves", async () => {
+  const words = "Words that need more than one line. ".repeat(12).trim();
+  const app = await start({ [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: words }] }], pending: [], handled: ["hello"] } satisfies ChatHistory } });
+  await app.waitFor(`text:${words}`);
+  const { x, width } = app.layout(`text:${words}`)!;
+  // The sidebar takes 248 of the 1280, and the same room is left on both sides.
+  expect([x, width]).toEqual([248 + (1280 - 248 - 680) / 2, 680]);
 });
 
 test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {

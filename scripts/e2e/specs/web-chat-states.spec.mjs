@@ -45,7 +45,9 @@ test("web chat says what became of a message: stopped, failed, offline or still 
     await box.press("Escape");
     await stopped.waitFor({ timeout: 20_000 });
     t.assert.ok(await replies.filter({ hasText: "Order the samples" }).isVisible());
-    t.assert.equal(await stop.count(), 0);
+    await stop.waitFor({ state: "detached" });
+    t.assert.equal(await pane.getByText("Still working…").count(), 0, "nothing is left to wait for");
+    await pane.getByRole("button", { name: "Send", exact: true }).waitFor();
     await t.screenshot(page, "stopped", { caption: "Escape stopped the reply. What Waka had written stays, and a quiet line says who ended it." });
     gateway.release(STEPS);
     await page.reload();
@@ -95,6 +97,16 @@ test("web chat says what became of a message: stopped, failed, offline or still 
     await replies.filter({ hasText: "both with Boxline" }).waitFor({ timeout: 60_000 });
     t.assert.equal(await pane.getByText("Sending…").count(), 0);
     await page.unroute(/\/eve\/v1\/web$/, slow);
+
+    // A first message that is refused goes back to the box, and the conversation is a new one again.
+    const refuse = (route) => route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: "internal_error" } }) : route.fallback();
+    await page.route(/\/eve\/v1\/web$/, refuse);
+    await start("What did we sell on Friday?");
+    await pane.getByRole("alert").filter({ hasText: "The message wasn't sent." }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await box.inputValue(), "What did we sell on Friday?");
+    await page.locator("main header").getByText("New chat", { exact: true }).waitFor();
+    await t.screenshot(page, "send-failed", { caption: "A message that was not sent is back in the box, with the reason and one Retry right above it." });
+    await page.unroute(/\/eve\/v1\/web$/, refuse);
 
     // The answer to a card does not arrive: the card says it, and its buttons work again.
     await start(REGION);

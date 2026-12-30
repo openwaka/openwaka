@@ -607,7 +607,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     return () => window.clearTimeout(timer);
   }, [onItsWay]);
   const sending = onItsWay && late === onItsWay ? onItsWay : undefined;
-  const working = Boolean(pending) || (!sending && (streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
+  /** The member stopped it, and the server is still winding it down. There is nothing left to wait for or to stop. */
+  const ending = !!pending && stopped.has(pending.user.id);
+  const working = (!!pending && !ending) || (!sending && (streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
   const progress = streaming && last?.role === "assistant" ? activeProgress(last) : undefined;
   const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
@@ -852,7 +854,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   }, [busy, sendMessage, setRequest, setStopFailed, place, pane]);
 
   // A guest can stop only the turn that took in their own message, and until it says something that may be another one.
-  const stoppable = busy || pending ? !place?.guest || !!(pending ? pending.started : last?.role === "assistant" && rawText(last)) : false;
+  const stoppable = (busy || pending) && !ending ? !place?.guest || !!(pending ? pending.started : last?.role === "assistant" && rawText(last)) : false;
   const stopTarget = pending?.user.id ?? (streaming ? messages.findLast(message => message.role === "user")?.id : steers[0]?.id);
   const currentTarget = React.useRef(stopTarget);
   React.useLayoutEffect(() => {
@@ -1238,7 +1240,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
               <Square aria-hidden className="size-3 fill-current" />
             </button>
           )}
-          {(!running || !emptyDraft) && (
+          {(!running || ending || !emptyDraft) && (
             <div className="flex shrink-0">
               <button
                 type="submit"

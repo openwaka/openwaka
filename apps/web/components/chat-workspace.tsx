@@ -187,6 +187,7 @@ export function useChats() {
   /** What is open, as its row shows it. The main chat and one without a message have none. */
   const row = id === undefined ? undefined : [...groups.pinned, ...groups.recent, ...groups.archived].find((chat) => chat.id === id);
   const open: OpenChat | null = here ? { id, fresh: address.fresh && !row } : null;
-  const title = !id ? t("navChat") : open?.fresh ? t("chatNew") : row?.title;
+  // One whose first message did not go out has no row. While the lists load, an unknown one says nothing yet.
+  const title = !id ? t("navChat") : row?.title ?? (open?.fresh || (data && archive) ? t("chatNew") : undefined);
   return { open, title, row, groups, jobs, loaded: !!data, failed: !data && !!error, reload, reloadArchive };
 }

@@ -23,9 +23,10 @@ export function SignInForm({ site, lang }: { site?: string; lang: keyof typeof c
     setBusy(true);
     setError("");
     const address = email.trim().toLowerCase();
-    const result = sent
-      ? await authClient.signIn.emailOtp({ email: address, otp: otp.trim() })
-      : await authClient.emailOtp.sendVerificationOtp({ email: address, type: "sign-in" });
+    // An empty or unreadable answer rejects. Show it as a failure instead of leaving the button busy.
+    const result = await (sent
+      ? authClient.signIn.emailOtp({ email: address, otp: otp.trim() })
+      : authClient.emailOtp.sendVerificationOtp({ email: address, type: "sign-in" })).catch(() => ({ error: true }));
     if (result.error) setError(sent ? text.badCode : text.notSent);
     else if (sent) return location.assign("/");
     else setSent(true);

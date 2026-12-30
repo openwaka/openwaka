@@ -109,7 +109,7 @@ function AutomationsOverviewContent() {
     if (row.reminder) return describeSchedule(row.reminder.schedule, locale);
     if (row.event) return triggerLabel(row.event.source);
     if (row.goal?.nextCheckAt) return soon(row.goal.nextCheckAt, now, viewerZone, locale);
-    return t("unifiedGoalsInProgress");
+    return "";
   };
 
   const describeResult = (row: OverviewRow): { text: string; time: string | null; isError: boolean } => {
@@ -137,6 +137,8 @@ function AutomationsOverviewContent() {
       return { text: summary, time, isError: false };
     }
     if (row.goal) {
+      if (row.goal.takeOver === "left") return { text: t("unifiedGoalsWaitTakeover"), time: null, isError: true };
+      if (row.goal.takeOver === "returned") return { text: t("unifiedGoalsWaitTakeoverReturned"), time: null, isError: true };
       if (row.goal.pausedFor === "access") return { text: t("unifiedGoalsWaitReconnect"), time: null, isError: true };
       if (row.goal.pausedFor === "credits") return { text: t("unifiedGoalsWaitCredits"), time: null, isError: true };
       const summary = row.goal.progress ? plain(row.goal.progress) : t("unifiedGoalsInProgress");

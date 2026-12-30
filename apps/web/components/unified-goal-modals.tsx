@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
   Ellipsis,
   ExternalLink,
   FileText,
@@ -75,7 +76,12 @@ import { shortDay } from "@/lib/locale";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { formatDuration, isChannelProblem } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
-import { extractGoalDocLinks, groupGoalActivityByDay, type WaitingHint } from "@/lib/unified-goals";
+import {
+  extractGoalDocLinks,
+  groupGoalActivityByDay,
+  resolveRecurringTaskModalState,
+  type WaitingHint,
+} from "@/lib/unified-goals";
 import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
 
 const RUN_POLL_MS = 5_000;
@@ -102,9 +108,12 @@ function watchIcon(on: GoalWatch["on"]) {
 
 function goalWaitingHint(goal: GoalDetail, teamOutOfCredits = false): WaitingHint | null {
   if (goal.state === "done" || goal.state === "stopped") return null;
-  // Check takeOver before pausedFor === "access": when the owner left, the API returns takeOver: "left" with pausedFor: "access".
+  // Check takeOver before pausedFor === "access": when the owner left or returned, the API returns takeOver with pausedFor: "access".
   if (goal.takeOver === "left") {
     return { kind: "takeover", tone: "warning", detail: goal.owner.name, since: goal.waitingSince };
+  }
+  if (goal.takeOver === "returned") {
+    return { kind: "takeover_returned", tone: "warning", detail: null, since: goal.waitingSince };
   }
   if (goal.pausedFor === "access") {
     return { kind: "reconnect", tone: goal.mine ? "danger" : "muted", detail: null, since: goal.waitingSince, forOwner: goal.mine ? null : goal.owner.name };
@@ -587,6 +596,9 @@ export function RecurringTaskModal({
   taskId,
   selectedRunId,
   events,
+  eventsLoading = false,
+  eventsError = null,
+  onRetryEvents,
   onClose,
   onEventChanged,
   onToggleReminder,
@@ -596,22 +608,60 @@ export function RecurringTaskModal({
   taskId: string;
   selectedRunId: string | null;
   events: readonly EventItem[];
+  eventsLoading?: boolean;
+  eventsError?: Error | null;
+  onRetryEvents?: () => Promise<unknown>;
   onClose: () => void;
   onEventChanged: () => Promise<unknown>;
   onToggleReminder: (item: ReminderItem, complete: boolean) => Promise<void>;
   onToggleEvent: (item: EventItem, complete: boolean) => Promise<void>;
   finalFocus?: React.RefObject<HTMLElement | null>;
 }) {
-  const matchedEvent = events.find((event) => event.id === taskId);
-  if (matchedEvent) {
+  const { t } = useLocale();
+  const state = resolveRecurringTaskModalState({ taskId, events, eventsLoading, eventsError });
+
+  if (state.kind === "event") {
     return (
       <EventTaskModal
-        item={matchedEvent}
+        item={state.event}
         onClose={onClose}
         onChanged={onEventChanged}
         onToggleComplete={onToggleEvent}
         finalFocus={finalFocus}
       />
+    );
+  }
+
+  if (state.kind === "loading") {
+    return (
+      <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
+        <DialogContent showCloseButton={false} finalFocus={finalFocus} className="p-6 sm:max-w-[560px]">
+          <DialogTitle className="sr-only">{t("remindersTitle")}</DialogTitle>
+          <div aria-busy="true" className="space-y-4">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-32 w-full rounded-xl" />
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  if (state.kind === "error") {
+    return (
+      <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
+        <DialogContent showCloseButton={false} finalFocus={finalFocus} className="p-6 sm:max-w-[560px]">
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <DialogTitle>{t("remindersTitle")}</DialogTitle>
+            <CloseIconButton onClick={onClose} label={t("close")} />
+          </div>
+          <PageLoadError
+            message={t("eventLoadError", { error: t(errorCopyKey(eventsError ? loadErrorText(eventsError) : "error")) })}
+            onRetry={() => void onRetryEvents?.()}
+          />
+        </DialogContent>
+      </Dialog>
     );
   }
 
@@ -772,7 +822,8 @@ function ScheduledTaskModal({
     const canReopen = !isOnce && item.canManage && item.status === "paused";
     const canCancelOnce = isOnce && item.canManage && !isCancelled && item.status !== "completed";
     const canRun = !isOnce && item.canManage && isActive && !creatorOnly;
-    const hasMenu = canEdit || canComplete || canReopen;
+    // Anyone who can view a reminder can duplicate it as their own task (matches legacy reminder-detail-view.tsx).
+    const hasMenu = true;
 
     return (
       <>
@@ -800,7 +851,11 @@ function ScheduledTaskModal({
                       {t("remindersActionEdit")}
                     </DropdownMenuItem>
                   ) : null}
-                  {canEdit && (canComplete || canReopen) ? <DropdownMenuSeparator /> : null}
+                  <DropdownMenuItem onClick={() => setFormMode({ kind: "duplicate", item })}>
+                    <Copy aria-hidden className="size-4" />
+                    {t("remindersActionDuplicate")}
+                  </DropdownMenuItem>
+                  {canComplete || canReopen ? <DropdownMenuSeparator /> : null}
                   {canComplete ? (
                     <DropdownMenuItem onClick={() => void onToggleComplete(item, true).then(() => void load())}>
                       {t("unifiedGoalsActionMarkComplete")}
@@ -1038,7 +1093,10 @@ function ScheduledTaskModal({
         <ReminderFormDialog
           mode={formMode}
           onClose={() => setFormMode(null)}
-          onSaved={() => void load()}
+          onSaved={() => {
+            void load();
+            reloadWorkbench();
+          }}
         />
         <ReminderCancelDialog
           target={cancelTarget}

@@ -83,6 +83,8 @@ export function useWaitingText() {
             : t("unifiedGoalsWaitReconnect");
         case "takeover":
           return t("unifiedGoalsWaitTakeover");
+        case "takeover_returned":
+          return t("unifiedGoalsWaitTakeoverReturned");
       }
     },
     [locale, t],

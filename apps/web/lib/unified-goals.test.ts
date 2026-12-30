@@ -12,6 +12,7 @@ import {
   filterTeamGoals,
   groupGoalActivityByDay,
   isDeliveryFailureReason,
+  resolveRecurringTaskModalState,
   teamOwners,
 } from "./unified-goals";
 
@@ -304,6 +305,68 @@ describe("buildAutomationsOverview", () => {
     assert.deepEqual(overview.stopped.map((r) => r.id).sort(), ["g_done", "r_paused"]);
     assert.equal(filterOverviewRows(overview.running, "robin").length, 1);
   });
+
+  it("keeps goals paused for credits, access, owner left, or owner returned at the top of Running even when nextCheckAt is null", () => {
+    const overview = buildAutomationsOverview({
+      goals: [
+        makeGoal({
+          id: "g_credits",
+          title: "Quarterly list",
+          state: "paused",
+          pausedFor: "credits",
+          nextCheckAt: null,
+          createdAt: "2026-12-28T00:00:00.000Z",
+        }),
+        makeGoal({
+          id: "g_access",
+          title: "Gmail follow-up",
+          state: "paused",
+          pausedFor: "access",
+          nextCheckAt: null,
+          createdAt: "2026-12-27T00:00:00.000Z",
+        }),
+        makeGoal({
+          id: "g_left",
+          title: "Former owner goal",
+          mine: false,
+          access: "team",
+          takeOver: "left",
+          state: "paused",
+          pausedFor: "access",
+          nextCheckAt: null,
+          createdAt: "2026-12-26T00:00:00.000Z",
+        }),
+        makeGoal({
+          id: "g_returned",
+          title: "Returned owner goal",
+          mine: true,
+          takeOver: "returned",
+          state: "paused",
+          pausedFor: "access",
+          nextCheckAt: null,
+          createdAt: "2026-12-25T00:00:00.000Z",
+        }),
+        makeGoal({
+          id: "g_normal",
+          title: "Normal active goal",
+          state: "active",
+          pausedFor: null,
+          nextCheckAt: "2027-01-02T01:00:00.000Z",
+          createdAt: "2026-12-30T00:00:00.000Z",
+        }),
+      ],
+      reminders: [
+        makeReminder({ id: "r_ok", title: "Morning brief", createdAt: "2026-12-30T01:00:00.000Z" }),
+      ],
+      events: [],
+    });
+
+    const topFour = overview.running.slice(0, 4);
+    assert.deepEqual(topFour.map((r) => r.id), ["g_credits", "g_access", "g_left", "g_returned"]);
+    assert.ok(topFour.every((r) => r.hasProblem === true && r.nextRunAt === null && r.running === true));
+    assert.deepEqual(overview.running.slice(4).map((r) => r.id), ["r_ok", "g_normal"]);
+    assert.equal(overview.stopped.length, 0);
+  });
 });
 
 describe("extractGoalDocLinks", () => {
@@ -417,5 +480,35 @@ describe("teamOutOfCredits hint on active/reopened goals", () => {
     assert.equal(result.team.active[0]?.waiting?.kind, "team_credits");
     assert.equal(result.team.active[0]?.waiting?.tone, "muted");
     assert.equal(result.mine.completed[0]?.waiting, null);
+  });
+});
+
+describe("resolveRecurringTaskModalState", () => {
+  it("shows loading skeleton while events load, retryable error on load failure, and only falls through to schedule once events loaded", () => {
+    const evt = makeEvent({ id: "evt_1" });
+
+    // While event list is still loading, do not query /reminders yet (prevents "Not found" flash on refresh).
+    assert.deepEqual(
+      resolveRecurringTaskModalState({ taskId: "evt_1", events: [], eventsLoading: true, eventsError: null }),
+      { kind: "loading" },
+    );
+
+    // If event list fails to load, surface a retryable error rather than "Not found".
+    assert.deepEqual(
+      resolveRecurringTaskModalState({ taskId: "evt_1", events: [], eventsLoading: false, eventsError: new Error("network") }),
+      { kind: "error" },
+    );
+
+    // Once loaded, matching event opens EventTaskModal directly.
+    assert.deepEqual(
+      resolveRecurringTaskModalState({ taskId: "evt_1", events: [evt], eventsLoading: false, eventsError: null }),
+      { kind: "event", event: evt },
+    );
+
+    // Once loaded without a matching event, fall through to ScheduledTaskModal.
+    assert.deepEqual(
+      resolveRecurringTaskModalState({ taskId: "rem_1", events: [evt], eventsLoading: false, eventsError: null }),
+      { kind: "schedule" },
+    );
   });
 });

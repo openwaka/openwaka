@@ -592,7 +592,7 @@ function UnifiedGoalsContent() {
                         type="button"
                         aria-expanded={ownerMenuOpen}
                         aria-haspopup="listbox"
-                        aria-label={`${t("unifiedGoalsOwnerLabel")}：${selectedOwnerLabel()}`}
+                        aria-label={t("unifiedGoalsOwnerFilterAria", { value: selectedOwnerLabel() })}
                         onClick={() => setOwnerMenuOpen((prev) => !prev)}
                         className={cn(
                           "inline-flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto sm:min-w-36",
@@ -769,6 +769,9 @@ function UnifiedGoalsContent() {
           taskId={openTaskId}
           selectedRunId={openRunId}
           events={rawEvents}
+          eventsLoading={!orgId || (!eventList.data && !eventList.error)}
+          eventsError={eventList.error}
+          onRetryEvents={() => eventList.reload()}
           finalFocus={lastRowRef}
           onClose={closeModal}
           onEventChanged={() => eventList.reload()}

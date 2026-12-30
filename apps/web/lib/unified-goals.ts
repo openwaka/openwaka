@@ -6,10 +6,10 @@ import type { Locale } from "@/lib/locale";
 import { failingRun, isChannelProblem, isFailing } from "@/lib/reminder-view-model";
 import type { ReminderItem } from "@/lib/state";
 
-export type UnifiedGoalKind = "goal" | "schedule" | "event";
+type UnifiedGoalKind = "goal" | "schedule" | "event";
 export type UnifiedGoalStatus = "active" | "completed";
 
-export type WaitingReasonKind =
+type WaitingReasonKind =
   | "answer"
   | "approval"
   | "credits"
@@ -17,7 +17,8 @@ export type WaitingReasonKind =
   | "delivery"
   | "run_failed"
   | "reconnect"
-  | "takeover";
+  | "takeover"
+  | "takeover_returned";
 
 const DELIVERY_FAILURE_CODES = new Set([
   "whatsapp_window_closed",
@@ -115,12 +116,19 @@ function mapGoal(goal: GoalSummary, teamOutOfCredits = false): UnifiedGoalItem |
 
   let waiting: WaitingHint | null = null;
   if (status === "active") {
-    // Check takeOver BEFORE pausedFor === "access", because the backend sets pausedFor: "access" when the owner left.
+    // Check takeOver BEFORE pausedFor === "access", because the backend sets pausedFor: "access" when the owner left or returned.
     if (isTakeOverLeft) {
       waiting = {
         kind: "takeover",
         tone: "warning",
         detail: goal.owner.name,
+        since: goal.waitingSince ?? goal.createdAt ?? null,
+      };
+    } else if (isTakeOverReturned) {
+      waiting = {
+        kind: "takeover_returned",
+        tone: "warning",
+        detail: null,
         since: goal.waitingSince ?? goal.createdAt ?? null,
       };
     } else if (goal.pausedFor === "access") {
@@ -282,7 +290,7 @@ function mapEvent(event: EventItem): UnifiedGoalItem {
 /**
  * Active ordering (L4): waiting items first (longest waiting on top), then remaining items by creation time descending.
  */
-export function sortActiveUnifiedGoals(items: readonly UnifiedGoalItem[]): UnifiedGoalItem[] {
+function sortActiveUnifiedGoals(items: readonly UnifiedGoalItem[]): UnifiedGoalItem[] {
   return [...items].sort((a, b) => {
     const aWaiting = a.waiting !== null;
     const bWaiting = b.waiting !== null;
@@ -298,7 +306,7 @@ export function sortActiveUnifiedGoals(items: readonly UnifiedGoalItem[]): Unifi
 }
 
 /** Completed ordering: most recently completed or created first. */
-export function sortCompletedUnifiedGoals(items: readonly UnifiedGoalItem[]): UnifiedGoalItem[] {
+function sortCompletedUnifiedGoals(items: readonly UnifiedGoalItem[]): UnifiedGoalItem[] {
   return [...items].sort((a, b) => {
     const diff = timestamp(b.endedAt ?? b.createdAt, 0) - timestamp(a.endedAt ?? a.createdAt, 0);
     if (diff !== 0) return diff;
@@ -384,7 +392,7 @@ export function filterTeamGoals(
 
 // ---- Automations Overview (O1–O4) ----
 
-export type OverviewRowKind = "schedule" | "event" | "once" | "goal-check";
+type OverviewRowKind = "schedule" | "event" | "once" | "goal-check";
 
 export type OverviewRow = {
   key: string;
@@ -470,14 +478,16 @@ export function buildAutomationsOverview(input: {
 
   const seenGoals = new Set<string>();
   for (const goal of input.goals) {
-    if (!goal.mine || goal.replacedBy || seenGoals.has(goal.id)) continue;
+    if ((!goal.mine && !goal.takeOver) || goal.replacedBy || seenGoals.has(goal.id)) continue;
     seenGoals.add(goal.id);
     const systemPaused =
-      goal.pausedFor === "access" ||
-      goal.pausedFor === "credits" ||
-      goal.takeOver === "left" ||
-      goal.takeOver === "returned";
-    const isRunning = Boolean(goal.nextCheckAt) && (goal.state === "active" || goal.state === "waiting" || (goal.state === "paused" && systemPaused));
+      goal.state === "paused" &&
+      (goal.pausedFor === "access" ||
+        goal.pausedFor === "credits" ||
+        goal.takeOver === "left" ||
+        goal.takeOver === "returned");
+    // System-paused goals have nextCheckAt cleared by pauseGoal, yet still belong at the top of Running with their error reason.
+    const isRunning = systemPaused || (Boolean(goal.nextCheckAt) && (goal.state === "active" || goal.state === "waiting"));
     const isStopped = !isRunning && (goal.state === "done" || goal.state === "stopped" || (goal.state === "paused" && !systemPaused));
     if (!isRunning && !isStopped) continue;
     const row: OverviewRow = {
@@ -488,7 +498,7 @@ export function buildAutomationsOverview(input: {
       goalTitle: goal.title,
       goalId: goal.id,
       running: isRunning,
-      hasProblem: isRunning && (goal.pausedFor === "access" || goal.pausedFor === "credits"),
+      hasProblem: systemPaused,
       stoppedReason: isRunning ? null : goal.state === "paused" ? "paused" : "goal_completed",
       lastRunAt: goal.endedAt,
       nextRunAt: goal.nextCheckAt,
@@ -572,7 +582,7 @@ export function extractGoalDocLinks(goal: Pick<GoalDetail, "result" | "log">): G
 
 // ---- Goal modal activity grouping (D4) ----
 
-export type GoalActivityDayEntry = {
+type GoalActivityDayEntry = {
   key: string;
   text: string;
   waiting?: boolean;
@@ -638,4 +648,29 @@ export function groupGoalActivityByDay(input: {
       if (bucket.waiting) entries.unshift(bucket.waiting);
       return { dayKey: dk, label: bucket.label, entries };
     });
+}
+
+// ---- Task modal routing state (?task={id}) ----
+
+export type RecurringTaskModalState =
+  | { kind: "event"; event: EventItem }
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "schedule" };
+
+/**
+ * Decide what RecurringTaskModal should render for `?task={id}` without flashing "Not found" while the event
+ * triggers list is still loading or failed to load.
+ */
+export function resolveRecurringTaskModalState(input: {
+  taskId: string;
+  events: readonly EventItem[];
+  eventsLoading: boolean;
+  eventsError: unknown;
+}): RecurringTaskModalState {
+  const matchedEvent = input.events.find((event) => event.id === input.taskId);
+  if (matchedEvent) return { kind: "event", event: matchedEvent };
+  if (input.eventsLoading) return { kind: "loading" };
+  if (input.eventsError) return { kind: "error" };
+  return { kind: "schedule" };
 }

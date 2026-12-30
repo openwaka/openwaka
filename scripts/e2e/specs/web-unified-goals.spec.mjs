@@ -260,14 +260,20 @@ async function seedUnifiedWorkspace(t) {
     ],
   });
 
-  // Ada's recurring daily task (E4 checkbox + 6s undo + task modal)
+  // Ada's recurring daily task (E4 checkbox + 6s undo + task modal + duplicate)
+  // Next 09:00 Asia/Shanghai matches "每天 09:00" (01:00 UTC).
+  const nextDailyNineShanghai = (() => {
+    const shanghai = new Date(Date.now() + 8 * 3_600_000);
+    const addDays = shanghai.getUTCHours() >= 9 ? 1 : 0;
+    return new Date(Date.UTC(shanghai.getUTCFullYear(), shanghai.getUTCMonth(), shanghai.getUTCDate() + addDays, 1, 0, 0)).toISOString();
+  })();
   const dailyTask = await seedReminder(ada, {
     title: "行业新闻摘要",
     instruction: "每天早上 9 点整理 3 条最重要的行业动态。",
     kind: "weekly",
     minuteOfDay: 540,
     weekdays: [1, 2, 3, 4, 5, 6, 7],
-    nextHours: 14,
+    nextRunAt: nextDailyNineShanghai,
     runs: [
       { status: "delivered", text: "今日精选 3 条行业新闻：1. AI 代理进入企业办公流程..." },
       { status: "delivered", text: "昨日精选 3 条行业新闻：云基础设施成本继续下降。" },
@@ -466,18 +472,136 @@ test(
       await page.getByRole("dialog").waitFor({ state: "detached" });
       t.assert.equal(new URL(page.url()).searchParams.get("goal"), null, "Esc clears ?goal= param");
 
-      // Modal 2: Recurring task modal (?task=) + backdrop dismiss + focus return
+      // Modal 2: Recurring task modal (?task=) + duplicate menu screenshot + Esc focus return
       const dailyBtn = page.locator(`button[data-goal-row-key="schedule:${ws.dailyTask.id}"]`);
       await dailyBtn.click();
       await page.waitForURL((u) => u.searchParams.get("task") === ws.dailyTask.id);
       const taskDialog = page.getByRole("dialog");
       await taskDialog.getByText("每次的结果").waitFor();
+      await taskDialog.getByText(/09:00/).first().waitFor();
       await taskDialog.getByRole("button", { name: "立即运行" }).waitFor();
-      await saveProof(t, page, "06-after-task-modal.png", "改后：重复目标弹层（下次时间、发到、指令、每次的结果、立即运行）");
-      await page.keyboard.press("Escape");
+      await saveProof(t, page, "06-after-task-modal.png", "改后：重复目标弹层（下次时间 09:00、发到、指令、每次的结果、立即运行）");
+
+      // Open modal ··· menu to verify "复制" (remindersActionDuplicate) and capture 15-after-duplicate-menu.png
+      await taskDialog.getByRole("button", { name: "更多" }).click();
+      await page.getByRole("menuitem", { name: "复制" }).waitFor();
+      await saveProof(t, page, "15-after-duplicate-menu.png", "改后：重复任务弹层「···」菜单含「复制」入口");
+      await page.keyboard.press("Escape"); // close dropdown menu
+      await page.keyboard.press("Escape"); // close modal
       await page.getByRole("dialog").waitFor({ state: "detached" });
       const focusedKey = await page.evaluate(() => document.activeElement?.getAttribute("data-goal-row-key"));
       t.assert.equal(focusedKey, `schedule:${ws.dailyTask.id}`, "Closing modal restores focus to originating row");
+
+      // Team tab: list, D7 colleague waiting copy, search & owner multi-select filter (T1–T3)
+      // Captured BEFORE mutating tests so zero stale toasts appear and before/after use identical seed data.
+      await page.getByRole("tab", { name: "团队" }).click();
+      await page.getByRole("button", { name: /1 月 20 日客户沙龙/ }).waitFor();
+      await page.getByText("等许宁回答：选哪个场地").waitFor();
+      await page.getByRole("button", { name: /做完新人培训课件/ }).waitFor();
+      await saveProof(t, page, "07-after-team.png", "改后：「团队」标签页（同事分享与全团队目标、等许宁回答文案与可见范围）");
+
+      await page.getByRole("button", { name: /所有负责人/ }).click();
+      await page.getByRole("option", { name: /许宁/ }).click();
+      await page.getByText("1 个结果").waitFor();
+      await saveProof(t, page, "08-after-team-filter.png", "改后：「团队」按负责人多选筛选与结果计数");
+      await page.getByRole("button", { name: "清除" }).click();
+      await page.keyboard.press("Escape");
+
+      // Automations Overview via header ··· -> 自动任务 (L9, O1–O5)
+      // Captured BEFORE mutating creditsGoalId so credits-paused goal (nextCheckAt: null) is verified live at top of Running!
+      await page.getByRole("button", { name: "更多操作" }).first().click();
+      await page.getByRole("menuitem", { name: "自动任务" }).click();
+      await page.waitForURL((u) => u.pathname === "/reminders");
+      await page.getByRole("heading", { name: "自动任务", level: 1 }).waitFor();
+      await page.getByRole("button", { name: /销售周报/ }).waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: /整理季度客户名单/ }).waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: /给 Robin 打电话/ }).waitFor({ timeout: 30_000 });
+      await page.getByText("正在读取团队数据").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
+      t.assert.equal(await page.getByRole("button", { name: "新建任务" }).count(), 0, "O2: no New automation button in overview");
+      t.assert.equal(await page.getByRole("tab", { name: "日历" }).count(), 0, "A4: calendar removed from overview");
+      // Problem rows (credits-paused goal with nextCheckAt=null + failing weekly task) sit first; one-time reminder sits last.
+      const overviewRows = await page.locator("section[aria-labelledby='overview-running-heading'] li button").allInnerTexts();
+      t.assert.ok(
+        overviewRows[0].includes("整理季度客户名单") || overviewRows[0].includes("销售周报"),
+        "O1: problem rows (credits-paused goal & failing task) sorted first in overview",
+      );
+      t.assert.ok(
+        overviewRows.slice(0, 2).some((row) => row.includes("整理季度客户名单") && row.includes("积分用完了，等你加")),
+        "Overview keeps credits-paused goal (nextCheckAt: null) at top of Running with red reason",
+      );
+      t.assert.ok(overviewRows.at(-1).includes("给 Robin 打电话"), "O3: one-time reminder sorted last in overview");
+      await saveProof(t, page, "09-after-overview.png", "改后：自动任务总览（积分停下目标与出错任务红字置顶、一次性提醒排最后、底部系统任务）");
+
+      // Expand "没在运行 N" (O4)
+      await page.getByRole("button", { name: /没在运行/ }).click();
+      await page.getByText("每月核对报销明细").waitFor();
+      await saveProof(t, page, "10-after-overview-stopped.png", "改后：自动任务总览展开「没在运行」分组");
+
+      // Open one-time reminder card over overview (O3)
+      await page.getByRole("button", { name: /给 Robin 打电话/ }).click();
+      await page.waitForURL((u) => u.pathname === "/reminders" && u.searchParams.get("task") === ws.onceTask.id);
+      await page.getByRole("dialog").getByRole("button", { name: "取消提醒" }).waitFor();
+      await saveProof(t, page, "11-after-task-card.png", "改后：一次性提醒任务卡片（总览上方打开，支持取消提醒）");
+      await page.keyboard.press("Escape");
+
+      // Dark mode verification on /goals (untouched seed state)
+      await page.goto(`${web.url}/goals`);
+      await page.getByRole("heading", { name: "目标", level: 1 }).waitFor();
+      await page.getByRole("button", { name: /约 10 场客户访谈/ }).waitFor({ timeout: 30_000 });
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      await assertNoOverflow(t, page, "desktop-dark");
+      await saveProof(t, page, "12-after-dark.png", "改后：深色模式下的「目标」页面");
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+
+      // 390px mobile browser verification (untouched seed state)
+      const mobilePage = await t.page(ws.ada, { locale: "zh", viewport: MOBILE, touch: true, timezoneId: "Asia/Shanghai" });
+      await markStarterRewardsSeen(mobilePage);
+      await mobilePage.goto(`${web.url}/goals`);
+      await mobilePage.getByRole("heading", { name: "目标", level: 1 }).waitFor({ timeout: 60_000 });
+      await mobilePage.getByRole("button", { name: /约 10 场客户访谈/ }).waitFor({ timeout: 30_000 });
+      await assertNoOverflow(t, mobilePage, "mobile-390");
+      await saveProof(t, mobilePage, "13-after-mobile-390.png", "改后：390px 手机浏览器下的「目标」页面");
+
+      // ---- 3. Interactive mutation & redirect verifications ----
+
+      // Refreshing /goals?task=<eventId> shows EventTaskModal cleanly without flashing "Not found"
+      await page.goto(`${web.url}/goals?task=${ws.eventTaskId}`);
+      await page.getByRole("dialog").getByRole("heading", { name: "大额订单提醒" }).waitFor({ timeout: 30_000 });
+      await page.reload();
+      await page.getByRole("dialog").getByRole("heading", { name: "大额订单提醒" }).waitFor({ timeout: 60_000 });
+      t.assert.equal(await page.getByText("找不到这个自动任务").count(), 0, "Event task refresh does not show Not found");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // Duplicate recurring task from modal ··· menu -> new independent task with 0 runs, original unchanged
+      await page.locator(`button[data-goal-row-key="schedule:${ws.dailyTask.id}"]`).click();
+      await page.waitForURL((u) => u.searchParams.get("task") === ws.dailyTask.id);
+      await page.getByRole("dialog").getByRole("button", { name: "更多" }).click();
+      await page.getByRole("menuitem", { name: "复制" }).click();
+      const dupDialog = page.getByRole("dialog").filter({ hasText: "复制自动任务" }).last();
+      await dupDialog.waitFor({ timeout: 15_000 });
+      const titleInput = dupDialog.locator("input").first();
+      t.assert.equal(await titleInput.inputValue(), "行业新闻摘要（副本）", "Duplicate prefills copy title matching legacy form");
+      await dupDialog.getByRole("button", { name: "创建任务" }).click();
+      await dupDialog.waitFor({ state: "detached", timeout: 30_000 });
+      await page.keyboard.press("Escape"); // close original task modal
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      // Verify duplicated task exists in Mine active list with 0 run history, while original still has its 2 runs
+      const copiedRow = page.getByRole("button", { name: /行业新闻摘要（副本）/ });
+      await copiedRow.waitFor({ timeout: 30_000 });
+      t.assert.ok((await copiedRow.innerText()).includes("每天 09:00"), "Duplicated task preserves schedule");
+      await copiedRow.click();
+      const copiedDialog = page.getByRole("dialog");
+      await copiedDialog.getByRole("heading", { name: "行业新闻摘要（副本）" }).waitFor({ timeout: 15_000 });
+      await copiedDialog.getByText("还没运行").waitFor({ timeout: 15_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+
+      await page.locator(`button[data-goal-row-key="schedule:${ws.dailyTask.id}"]`).click();
+      await page.getByRole("dialog").getByText("今日精选 3 条行业新闻").waitFor({ timeout: 15_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
 
       // Mark an active finite goal complete via real PATCH { action: "complete" }, reload to confirm server persistence,
       // then reopen it back to Active via real PATCH { action: "reopen" }.
@@ -513,54 +637,12 @@ test(
       await page.getByRole("checkbox", { name: "标为完成：整理季度客户名单" }).waitFor({ timeout: 30_000 });
 
       // E4: Check checkbox on recurring task -> immediate Completed + 6s Undo toast -> click Undo restores it
-      const dailyCheckbox = page.getByRole("checkbox", { name: "标为完成：行业新闻摘要" });
+      const dailyCheckbox = page.getByRole("checkbox", { name: "标为完成：行业新闻摘要", exact: true });
       await dailyCheckbox.click();
       const completedToast = page.locator("[data-sonner-toast]").filter({ hasText: "已完成，不再自动执行" }).first();
       await completedToast.waitFor({ timeout: 30_000 });
       await completedToast.getByRole("button", { name: "撤销" }).click();
-      await page.getByRole("checkbox", { name: "标为完成：行业新闻摘要" }).waitFor({ timeout: 30_000 });
-
-      // Team tab: list, D7 colleague waiting copy, search & owner multi-select filter (T1–T3)
-      await page.getByRole("tab", { name: "团队" }).click();
-      await page.getByRole("button", { name: /1 月 20 日客户沙龙/ }).waitFor();
-      await page.getByText("等许宁回答：选哪个场地").waitFor();
-      await page.getByRole("button", { name: /做完新人培训课件/ }).waitFor();
-      await saveProof(t, page, "07-after-team.png", "改后：「团队」标签页（同事分享与全团队目标、等许宁回答文案与可见范围）");
-
-      await page.getByRole("button", { name: /所有负责人/ }).click();
-      await page.getByRole("option", { name: /许宁/ }).click();
-      await page.getByText("1 个结果").waitFor();
-      await saveProof(t, page, "08-after-team-filter.png", "改后：「团队」按负责人多选筛选与结果计数");
-      await page.getByRole("button", { name: "清除" }).click();
-      await page.keyboard.press("Escape");
-
-      // Automations Overview via header ··· -> 自动任务 (L9, O1–O5)
-      await page.getByRole("button", { name: "更多操作" }).first().click();
-      await page.getByRole("menuitem", { name: "自动任务" }).click();
-      await page.waitForURL((u) => u.pathname === "/reminders");
-      await page.getByRole("heading", { name: "自动任务", level: 1 }).waitFor();
-      await page.getByRole("button", { name: /销售周报/ }).waitFor({ timeout: 30_000 });
-      await page.getByRole("button", { name: /给 Robin 打电话/ }).waitFor({ timeout: 30_000 });
-      await page.getByText("正在读取团队数据").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
-      t.assert.equal(await page.getByRole("button", { name: "新建任务" }).count(), 0, "O2: no New automation button in overview");
-      t.assert.equal(await page.getByRole("tab", { name: "日历" }).count(), 0, "A4: calendar removed from overview");
-      // One-time reminder appears last in Running
-      const overviewRows = await page.locator("section[aria-labelledby='overview-running-heading'] li button").allInnerTexts();
-      t.assert.ok(overviewRows[0].includes("销售周报"), "O1: failing task sorted first in overview");
-      t.assert.ok(overviewRows.at(-1).includes("给 Robin 打电话"), "O3: one-time reminder sorted last in overview");
-      await saveProof(t, page, "09-after-overview.png", "改后：自动任务总览（出错任务红字置顶、一次性提醒排最后、底部系统任务）");
-
-      // Expand "没在运行 N" (O4)
-      await page.getByRole("button", { name: /没在运行/ }).click();
-      await page.getByText("每月核对报销明细").waitFor();
-      await saveProof(t, page, "10-after-overview-stopped.png", "改后：自动任务总览展开「没在运行」分组");
-
-      // Open one-time reminder card over overview (O3)
-      await page.getByRole("button", { name: /给 Robin 打电话/ }).click();
-      await page.waitForURL((u) => u.pathname === "/reminders" && u.searchParams.get("task") === ws.onceTask.id);
-      await page.getByRole("dialog").getByRole("button", { name: "取消提醒" }).waitFor();
-      await saveProof(t, page, "11-after-task-card.png", "改后：一次性提醒任务卡片（总览上方打开，支持取消提醒）");
-      await page.keyboard.press("Escape");
+      await page.getByRole("checkbox", { name: "标为完成：行业新闻摘要", exact: true }).waitFor({ timeout: 30_000 });
 
       // E6: Legacy /reminders/{id}?tab=runs&run={runId} redirects to /goals?task={id}&run={runId}
       const targetRunId = ws.weeklyTask.runIds[1];
@@ -572,23 +654,6 @@ test(
       await page.goto(`${web.url}/reminders/${ws.onceTask.id}`);
       await page.waitForURL((u) => u.pathname === "/reminders" && u.searchParams.get("task") === ws.onceTask.id);
       await page.getByRole("dialog").getByRole("heading", { name: "给 Robin 打电话" }).waitFor();
-
-      // Dark mode verification on /goals
-      await page.goto(`${web.url}/goals`);
-      await page.getByRole("heading", { name: "目标", level: 1 }).waitFor();
-      await page.evaluate(() => document.documentElement.classList.add("dark"));
-      await assertNoOverflow(t, page, "desktop-dark");
-      await saveProof(t, page, "12-after-dark.png", "改后：深色模式下的「目标」页面");
-      await page.evaluate(() => document.documentElement.classList.remove("dark"));
-
-      // 390px mobile browser verification
-      const mobilePage = await t.page(ws.ada, { locale: "zh", viewport: MOBILE, touch: true, timezoneId: "Asia/Shanghai" });
-      await markStarterRewardsSeen(mobilePage);
-      await mobilePage.goto(`${web.url}/goals`);
-      await mobilePage.getByRole("heading", { name: "目标", level: 1 }).waitFor({ timeout: 60_000 });
-      await mobilePage.getByRole("button", { name: /约 10 场客户访谈/ }).waitFor({ timeout: 30_000 });
-      await assertNoOverflow(t, mobilePage, "mobile-390");
-      await saveProof(t, mobilePage, "13-after-mobile-390.png", "改后：390px 手机浏览器下的「目标」页面");
 
       // E26: Unauthorized colleague sees "Not found" for private goal & private reminder
       const bobPage = await t.page(ws.bob, { locale: "zh", viewport: DESKTOP, timezoneId: "Asia/Shanghai" });

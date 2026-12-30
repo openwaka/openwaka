@@ -85,6 +85,7 @@ Values live in the variables of [`globals.css`](apps/web/app/globals.css). Compo
 | Canvas | `bg-background` | `#FBFBFB` |
 | Panel, input | `bg-card` | `#FFFFFF` |
 | Sidebar / its selected row | `bg-sidebar` / `bg-sidebar-accent` | `#F7F7F7` / `#EAEAEA` |
+| Selected page in published Sites and soft accent of Docs, not in the console: block / hover / text | `--sidebar-selected` / `--sidebar-selected-hover` / `--sidebar-selected-foreground` | `#E6EAFD` / `#DCE2FC` / `#1029D6` |
 | Daily pages in the narrow sidebar | `text-sidebar-strong` | `#2B2B2B` |
 | Text: primary / secondary / weaker | `text-foreground` / `text-muted-foreground` / `text-subtle-foreground` | `#111111` / `#5E5E5E` / `#8A8A8A` |
 | Border / input border / hover border | `border-border` / `border-input` / `border-input-hover` | `#E5E5E5` / `#D6D6D6` / `#BDBDBD` |

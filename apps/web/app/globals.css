@@ -143,8 +143,12 @@
   --sidebar-accent-foreground: #111111;
   --sidebar-border: #e5e5e5;
   --sidebar-ring: #1029d6;
-  /* Main navigation: the names of the daily pages, and the page that is open. */
+  /* The names of the daily pages in the narrow sidebar. */
   --sidebar-strong: #2b2b2b;
+  /* The open page in a published Site, and the soft accent of Docs. The console's own is --sidebar-accent. */
+  --sidebar-selected: #e6eafd;
+  --sidebar-selected-hover: #dce2fc;
+  --sidebar-selected-foreground: #1029d6;
   /* Syntax colors of the skills code viewer (4.5:1 or better on --card). Everything else in code uses --foreground. */
   --code-keyword: var(--primary);
   --code-string: #0e6b4f;

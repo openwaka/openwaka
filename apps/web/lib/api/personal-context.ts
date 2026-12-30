@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { db, ObjectFileSystem, type BlobStore } from "@waka/db";
 import type { OrgActor } from "./org-context";
 import { PERSONAL_CONTEXT_LIMIT, type PersonalContext } from "./personal-context-types";
@@ -44,13 +45,51 @@ export async function savePersonalContext(actor: OrgActor, blobs: BlobStore, inp
   return { instructions, revision: saved.sha256 };
 }
 
-/** Append just the new preference. Existing private notes never pass through tool arguments or results. */
-export async function rememberPreference(actor: OrgActor, blobs: BlobStore, preference: string) {
-  const { instructions, revision } = await readPersonalContext(actor, blobs, false);
+// Keep other lines addressable after a change in the same turn. Never persist the selector in Markdown.
+function preferenceRows(actor: OrgActor, context: PersonalContext) {
+  const lines = context.instructions.split("\n");
+  const unique = new Set<string>(), duplicates = new Set<string>();
+  for (const line of lines) {
+    const key = line.trimEnd();
+    if (unique.has(key)) duplicates.add(key);
+    unique.add(key);
+  }
+  return lines.map((line, i) => {
+    // Only ordinary single-line bullets, not a continuation, a heading or a paragraph in the editor.
+    const next = lines[i + 1]?.trimEnd();
+    const standalone = /^- \S[^\r\n]{0,999}\r?$/.test(line) && (!next || next.startsWith("- ")) && !duplicates.has(line.trimEnd());
+    const ref = standalone
+      ? createHash("sha256").update(JSON.stringify([actor.organizationId, actor.userId, line])).digest("hex").slice(0, 16)
+      : null;
+    return { line, ref };
+  });
+}
+
+export function preferenceNotes(actor: OrgActor, context: PersonalContext) {
+  return preferenceRows(actor, context).map(({ line, ref }) => ref ? "[" + ref + "] " + line : line).join("\n");
+}
+
+/** Keep the old wording out of tool arguments and results. A replacement uses the same conditional save as the editor. */
+export async function rememberPreference(actor: OrgActor, blobs: BlobStore, preference: string, replace?: string) {
+  const context = await readPersonalContext(actor, blobs, false);
+  const { instructions, revision } = context;
   const line = "- " + preference.replace(/\s+/g, " ").trim();
-  if (instructions.split(/\r?\n/).includes(line)) return false;
-  const separator = instructions && !instructions.endsWith("\n") ? "\n" : "";
-  const result = await savePersonalContext(actor, blobs, { instructions: instructions + separator + line, revision });
+  let updated: string;
+  if (replace !== undefined) {
+    const rows = preferenceRows(actor, context);
+    const matches = rows.filter(r => r.ref === replace);
+    const [row] = matches;
+    if (matches.length !== 1 || !row) throw new Error("Personal context changed or the note is not standalone. Don't append. Try again later.");
+    if (row.line.trimEnd() === line) return false;
+    if (rows.some(r => r.line.trimEnd() === line)) throw new Error("That preference already exists. Ask the member to edit Personal context.");
+    row.line = line + (row.line.endsWith("\r") ? "\r" : "");
+    updated = rows.map(r => r.line).join("\n");
+  } else {
+    if (instructions.split(/\r?\n/).includes(line)) return false;
+    const separator = instructions && !instructions.endsWith("\n") ? "\n" : "";
+    updated = instructions + separator + line;
+  }
+  const result = await savePersonalContext(actor, blobs, { instructions: updated, revision });
   if (result === "full") throw new Error("Personal context is full.");
   if (result === "stale") throw new Error("Personal context changed. Try again later.");
   return true;

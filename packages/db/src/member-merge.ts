@@ -1,7 +1,7 @@
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 
-import { ensureMainChat, jobPrefix, parseWebThreadId, webThreadId } from "./chat";
+import { ensureMainChat, jobPrefix, parseWebThreadId, WEB_HISTORY_LIMIT, webThreadId } from "./chat";
 import type { Database } from "./client";
 import { webConversationOf, WEB_STATE } from "./deletion";
 import type { ObjectStore } from "./object-store";
@@ -137,6 +137,13 @@ async function moveConversations(tx: Database, from: string, to: string) {
   const kept = tx.select({ id: cache.cacheKey }).from(cache).where(eq(cache.keyPrefix, jobPrefix(to)));
   await tx.update(cache).set({ keyPrefix: jobPrefix(to) }).where(and(eq(cache.keyPrefix, jobPrefix(from)), notInArray(cache.cacheKey, kept)));
   await tx.delete(cache).where(eq(cache.keyPrefix, jobPrefix(from)));
+  // Together the main chats can exceed the limit. Expired messages take no place and are deleted too: nobody can read them, and
+  // they would only wait for the next message in any chat. A message saved between this and the commit comes on top of the limit,
+  // until the next one is saved. That is accepted: it is the person's own message, and a lock on every message is not worth it.
+  const joined = and(eq(lists.keyPrefix, "web"), eq(lists.listKey, history(to)));
+  const newest = tx.select({ seq: lists.seq }).from(lists).where(and(joined, or(isNull(lists.expiresAt), gt(lists.expiresAt, sql`now()`))))
+    .orderBy(desc(lists.seq)).limit(WEB_HISTORY_LIMIT);
+  await tx.delete(lists).where(and(joined, notInArray(lists.seq, newest)));
 }
 
 /**

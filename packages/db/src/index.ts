@@ -95,7 +95,7 @@ export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, asyncChargeId, ensureChat, ensureMainChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
+  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, WEB_HISTORY_LIMIT, asyncChargeId, ensureChat, ensureMainChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
   webThreadId,
 } from "./chat";
 export type { ChatType } from "./chat";

@@ -22,6 +22,7 @@ import {
   retireActiveNextStepActions,
   saveNextStepActionSet,
   tables,
+  WEB_HISTORY_LIMIT,
   webThreadId,
   type GoalRow,
   type StoredNextStepActionSet,
@@ -249,7 +250,7 @@ const appendToList = state.appendToList.bind(state);
 state.appendToList = async (key, value, options) => {
   const threadId = key.startsWith("msg-history:") && key.slice("msg-history:".length);
   if (!threadId || !parseWebThreadId(threadId)) return appendToList(key, value, options);
-  return appendToList(key, value, { maxLength: 500, ttlMs: await webHistoryTtl(threadId) });
+  return appendToList(key, value, { maxLength: WEB_HISTORY_LIMIT, ttlMs: await webHistoryTtl(threadId) });
 };
 
 // The adapter's threadIdFor is synchronous. Resolve once before it persists the inbound message. `deviceId` is the ID of the

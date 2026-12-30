@@ -1,18 +1,18 @@
 ---
 id: partner-program
 title: Programa de parceiros
-summary: Como consultores, agências e criadores podem indicar novas equipes para a Waka em openwaka.com e ganhar 20% de comissão, e quem e quais pagamentos são elegíveis.
+summary: Como consultores, agências e criadores podem indicar novas equipes para a Setall em openwaka.com e ganhar 20% de comissão, e quem e quais pagamentos são elegíveis.
 ---
 
 ## O que faz
 
-O programa de parceiros paga quem traz novas equipes para a Waka. Um parceiro ganha 20% dos pagamentos elegíveis que uma equipe indicada faz durante 12 meses, contados a partir do primeiro pagamento dessa equipe. O programa é pensado para consultores, agências, criadores e líderes de comunidade que apresentam a Waka aos seus clientes ou ao seu público.
+O programa de parceiros paga quem traz novas equipes para a Setall. Um parceiro ganha 20% dos pagamentos elegíveis que uma equipe indicada faz durante 12 meses, contados a partir do primeiro pagamento dessa equipe. O programa é pensado para consultores, agências, criadores e líderes de comunidade que apresentam a Setall aos seus clientes ou ao seu público.
 
 ## Disponibilidade e pré-requisitos
 
 - O programa vale para o serviço hospedado em openwaka.com, como um piloto aberto de agora até 30 de junho de 2027. Leia os detalhes e inscreva-se na página "Programa de parceiros" do site (no menu "Recursos").
 - A inscrição é feita pela plataforma de parceiros, com o seu site ou perfil nas redes sociais e uma tarefa que você mostraria a um cliente. Depois da aprovação, você ganha um contato na equipe de parcerias, que ajuda a registrar as indicações.
-- Instalações próprias da Waka não fazem parte do programa.
+- Instalações próprias da Setall não fazem parte do programa.
 
 ## Como usar
 
@@ -34,5 +34,5 @@ A página "Programa de parceiros" também tem uma calculadora que estima a comis
 ## Equívocos comuns
 
 - "A comissão acaba quando o piloto termina." Não. Um cliente atribuído a você durante o piloto continua gerando comissão pelos 12 meses completos a partir do primeiro pagamento.
-- "Não posso cobrar dos meus clientes pela configuração ou pelo treinamento." Pode. Você define e cobra os seus próprios valores; a comissão vale só sobre o que o cliente paga à Waka.
-- "A Waka pode me inscrever como parceiro pelo chat." Não. Inscreva-se na página "Programa de parceiros".
+- "Não posso cobrar dos meus clientes pela configuração ou pelo treinamento." Pode. Você define e cobra os seus próprios valores; a comissão vale só sobre o que o cliente paga à Setall.
+- "A Setall pode me inscrever como parceiro pelo chat." Não. Inscreva-se na página "Programa de parceiros".

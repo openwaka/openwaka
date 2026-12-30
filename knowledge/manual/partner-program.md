@@ -1,7 +1,7 @@
 ---
 id: partner-program
 title: Partner program
-summary: How consultants, agencies and creators can refer new teams to Waka on openwaka.com and earn a 20% commission, and who and which payments qualify.
+summary: How consultants, agencies and creators can refer new teams to Setall on openwaka.com and earn a 20% commission, and who and which payments qualify.
 category: billing
 visibility: public
 status: shipped
@@ -13,7 +13,7 @@ ownerDoc: null
 
 ## What it does
 
-The partner program pays people who bring new teams to Waka. A partner earns 20% of eligible payments a referred team makes for 12 months from that team's first payment. It suits consultants, agencies, creators and community leads who show Waka to their clients or audience.
+The partner program pays people who bring new teams to Setall. A partner earns 20% of eligible payments a referred team makes for 12 months from that team's first payment. It suits consultants, agencies, creators and community leads who show Setall to their clients or audience.
 
 ## Availability and prerequisites
 
@@ -41,5 +41,5 @@ The Partner program page also has a calculator that estimates commission from th
 ## Common misconceptions
 
 - "Commission stops when the pilot ends." No. A client attributed to you during the pilot keeps earning you commission for the full 12 months from their first payment.
-- "I cannot charge my clients for setup or training." You can. You set and bill your own fees; the commission applies only to what the client pays Waka.
-- "Waka can sign me up as a partner in chat." No. Apply on the Partner program page.
+- "I cannot charge my clients for setup or training." You can. You set and bill your own fees; the commission applies only to what the client pays Setall.
+- "Setall can sign me up as a partner in chat." No. Apply on the Partner program page.

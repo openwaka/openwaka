@@ -2,7 +2,7 @@
 
 ## Platform
 
-Web (modern desktop and mobile browsers) for the console and the public pages. The agent itself is also reachable in WhatsApp, Telegram, iMessage and Slack. In the UI the product and the agent are called "Waka".
+Web (modern desktop and mobile browsers) for the console and the public pages. The agent itself is also reachable in WhatsApp, Telegram, iMessage and Slack. In the UI the product and the agent are called "Setall".
 
 ## Users
 
@@ -21,7 +21,7 @@ Setall is a coworker, not a tool.
 
 ## Navigation Modules
 
-The console opens on Chat (`/chat`). A narrow sidebar has the main modules and stays the same on every page. Settings and Skills add a second column beside it. On a phone the sidebar is a drawer, where the settings list takes its place with "Back to Waka" on top.
+The console opens on Chat (`/chat`). A narrow sidebar has the main modules and stays the same on every page. Settings and Skills add a second column beside it. On a phone the sidebar is a drawer, where the settings list takes its place with "Back to Setall" on top.
 
 Main modules:
 

@@ -1,6 +1,6 @@
 # Replace <your-deployment> in all four URLs. Bot scopes come from apps/web/lib/slack-app-manifest.ts.
 display_information:
-  name: Waka
+  name: Setall
 features:
   app_home:
     home_tab_enabled: false
@@ -8,7 +8,7 @@ features:
     messages_tab_read_only_enabled: false
     agent_tasks_enabled: false
   bot_user:
-    display_name: Waka
+    display_name: Setall
     always_online: true
   agent_view:
     agent_description: Your team's AI coworker in Slack. Ask questions, look things up, draft documents, and run scheduled tasks.

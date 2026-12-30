@@ -1,7 +1,7 @@
 ---
 id: connect-your-tools
 title: Connect your tools
-summary: Connect accounts at outside services on the Integrations page so Waka can read and act in them when you ask in chat.
+summary: Connect accounts at outside services on the Integrations page so Setall can read and act in them when you ask in chat.
 category: integrations
 visibility: public
 status: shipped
@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Once an account is connected, Waka can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action, checks its inputs, and runs it with an account you can use. For most social media and ad platforms, a team admin signs in for the whole team; app accounts connected earlier still work.
+Once an account is connected, Setall can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action, checks its inputs, and runs it with an account you can use. For most social media and ad platforms, a team admin signs in for the whole team; app accounts connected earlier still work.
 
 ## Availability and prerequisites
 
@@ -31,11 +31,11 @@ Choosing a service on the website opens an editable chat draft after sign-in. Ac
    - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.
    - API key: paste a key from the service.
    - Enter credentials: fill in the fields the service asks for.
-4. Ask Waka in web chat, for example “Check yesterday’s orders in our shop.” After you add an account for an app such as Gmail or Notion, the page suggests events Waka can [watch for](event-triggers.md). Choose one to edit and send in web chat. In chat, Waka may offer this once.
+4. Ask Setall in web chat, for example “Check yesterday’s orders in our shop.” After you add an account for an app such as Gmail or Notion, the page suggests events Setall can [watch for](event-triggers.md). Choose one to edit and send in web chat. In chat, Setall may offer this once.
 
-Ask in web chat, Slack, Teams, Telegram, WhatsApp or iMessage. In verified internal Slack rooms, the card stays in the thread and its one-hour link opens only for you. Pick there who can use the account. It starts on team for admins and on you for others. Picking yourself also lets Waka read it there, where all see results. Slack Connect allows only **External** team accounts, and no connecting or disconnecting. Guest and unverified rooms have no access.
+Ask in web chat, Slack, Teams, Telegram, WhatsApp or iMessage. In verified internal Slack rooms, the card stays in the thread and its one-hour link opens only for you. Pick there who can use the account. It starts on team for admins and on you for others. Picking yourself also lets Setall read it there, where all see results. Slack Connect allows only **External** team accounts, and no connecting or disconnecting. Guest and unverified rooms have no access.
 
-For most services Waka reconnects a single expired account of the chosen type unless you ask for another. Check the name and approve. You can select an existing account. Signed-in owners skip that page for expired accounts. Waka resumes your request or asks first if you wrote again. If sign-in fails or expires, say “try again”.
+For most services Setall reconnects a single expired account of the chosen type unless you ask for another. Check the name and approve. You can select an existing account. Signed-in owners skip that page for expired accounts. Setall resumes your request or asks first if you wrote again. If sign-in fails or expires, say “try again”.
 
 Disconnect personal accounts in direct chat. Check the service, name and type. Only you can confirm. Revoke access to accounts you manage. Admins can disconnect any team account. Use Chat apps for new chat connections. Old ones in Integrations cannot be renewed once expired or restored after disconnection.
 
@@ -49,13 +49,13 @@ In [Teams](channel-teams.md), you can connect and use team accounts in verified 
 
 ## Limits and boundaries
 
-- If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. If the page says you are signed in to another account, switch there. Automations never send sign-in links, but link to the service’s page.
-- Only actions the service offers are available. Waka [asks before risky steps](approval-modes.md). Check each [account’s tool permissions](connected-accounts.md).
-- If a change times out, Waka cannot tell whether it happened. It checks the result before trying again.
-- For catalog services, API keys and credentials go to the integration provider that runs the sign-in and actions. Waka does not keep them.
+- If Setall cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. If the page says you are signed in to another account, switch there. Automations never send sign-in links, but link to the service’s page.
+- Only actions the service offers are available. Setall [asks before risky steps](approval-modes.md). Check each [account’s tool permissions](connected-accounts.md).
+- If a change times out, Setall cannot tell whether it happened. It checks the result before trying again.
+- For catalog services, API keys and credentials go to the integration provider that runs the sign-in and actions. Setall does not keep them.
 
 ## Common misconceptions
 
-- "To connect from the chat, I send Waka my password or key." The chat only gives you a link: you sign in at the service itself, or enter the key or credentials on the page it opens, never in chat.
+- "To connect from the chat, I send Setall my password or key." The chat only gives you a link: you sign in at the service itself, or enter the key or credentials on the page it opens, never in chat.
 - "Every service in the catalog is ready to use." A service works only after someone connects an account for it.
-- "Connected services and custom MCP servers are the same thing." Admins add custom MCP servers separately, under Add Custom. Waka can use both.
+- "Connected services and custom MCP servers are the same thing." Admins add custom MCP servers separately, under Add Custom. Setall can use both.

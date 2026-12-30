@@ -34,16 +34,16 @@ Das Hosting für [Websites mit Anmeldung](sites-with-sign-in.md) (Website und Da
 - Das Kontomenü zeigt das Guthaben. Unter **Einstellungen → Abrechnung** sehen Sie Guthabenarten, Ablauf, Tarif, Verlängerung und eine Schätzung anhand der letzten 7 Tage. Admins verwalten Abos, Käufe, automatische Aufladungen und Rechnungen.
 - **Nutzung** zeigt Credits, Läufe und aktive Tage für 7, 30 oder 90 Tage oder den laufenden Zeitraum (sonst 30 Tage). Die Übersicht gruppiert nach Kanal und Modell. Aktivität listet Chats und Automatisierungen, Automatisierungen jeden Auftrag mit Verbrauch. Admins sehen Teamwerte und Verbrauch pro Person, Mitglieder nur eigene Werte. Namen privater Chats und Automatisierungen anderer bleiben verborgen. Bei älteren Kosten kann der Modell- oder Auftragsname fehlen.
 - **Profil → Nutzung** zeigt auch Ihre Zeiten und Modelle in diesem Team.
-- Fragen Sie Waka in bestätigten internen Chats nach Guthaben, Tarif oder Nutzung. Dieselben Rechte gelten. Gemeinsame Chats verbergen private Auftragsnamen. Keine Abfrage in Slack Connect, Gastchats oder Automatisierungen.
+- Fragen Sie Setall in bestätigten internen Chats nach Guthaben, Tarif oder Nutzung. Dieselben Rechte gelten. Gemeinsame Chats verbergen private Auftragsnamen. Keine Abfrage in Slack Connect, Gastchats oder Automatisierungen.
 - Start- und Preisseite wählen nur eine verfügbare Monatsmenge vor. Admins bestätigen in USD (Brasilien in BRL). E-Mail-Angebote gelten nach Anmeldung. Codes auf der Preisseite oder in der Abrechnung eingeben. Team, ersten Monat und Verlängerung prüfen. Codes gelten nur für neue Abos, manche einmal pro Team, auch bei Adminwechsel oder erneutem Abo.
 - Der Team-Test bietet die kleinste Menge ohne Karte oder automatische Verlängerung. Ein Upgrade ändert den Ablauf des Tests nicht.
 - Tarifguthaben wird einen Monat übertragen. Zuerst zählt das früheste Ablaufdatum, dann Aufladungen, zuletzt Gratisguthaben.
 - Größere Tarife gelten sofort anteilig, kleinere ab Verlängerung. Karten und Kündigung verwalten Sie bei Stripe. Bei Kündigung enden Tarif- und Übertragsguthaben zum Periodenende. Aufladungen bleiben.
-- Bitten Sie in der Abrechnung oder [im Chat](change-settings-in-chat.md) um Guthaben und bestätigen Sie. Bei aktivem Mailversand benachrichtigt Waka Admins mit bestätigter E-Mail einmal je Mitglied in 10 Minuten. Siehe [Aufladungen und Slack-Hinweise](top-ups.md).
+- Bitten Sie in der Abrechnung oder [im Chat](change-settings-in-chat.md) um Guthaben und bestätigen Sie. Bei aktivem Mailversand benachrichtigt Setall Admins mit bestätigter E-Mail einmal je Mitglied in 10 Minuten. Siehe [Aufladungen und Slack-Hinweise](top-ups.md).
 
 ## Grenzen
 
-- Bei null stoppt Waka beim nächsten Schritt, auch Guthabenfragen pausieren. Admins erhalten einen Abrechnungslink (außer in Teams), Mitglieder einen Ansprechpartner. Chats laufen nach Aufladung [automatisch weiter](top-ups.md), wenn angekündigt. Die Abrechnung nennt Ihre gestoppten Anfragen und zählt fremde. Geplante Läufe entfallen mit Nachricht an den Ersteller. Pausierte Ereignisaufträge manuell fortsetzen.
+- Bei null stoppt Setall beim nächsten Schritt, auch Guthabenfragen pausieren. Admins erhalten einen Abrechnungslink (außer in Teams), Mitglieder einen Ansprechpartner. Chats laufen nach Aufladung [automatisch weiter](top-ups.md), wenn angekündigt. Die Abrechnung nennt Ihre gestoppten Anfragen und zählt fremde. Geplante Läufe entfallen mit Nachricht an den Ersteller. Pausierte Ereignisaufträge manuell fortsetzen.
 - Bis 0,50 US-Dollar ohne automatische Kartenaufladung läuft nur eine Anfrage zugleich. Offene Aufträge wie Videos und geplante Beiträge reservieren Credits.
 - Bei offener Verlängerung gelten 10 % der Monatsmenge (maximal 25 US-Dollar) für bis zu 7 Tage. Die Abrechnung zeigt die Frist. Zahlung stellt Rest und Laufzeit wieder her, sonst verfällt das vorläufige Guthaben. Teilweise Erstattungen oder Streitfälle begrenzen den Rest auf den unbetroffenen Anteil. Bei vollständigen sowie stornierten oder uneinbringlichen Rechnungen entfällt er.
 - Ein offenes oder aktives Stripe-Abo oder unbezahltes Pix-Upgrade blockiert die Teamlöschung, auch über das einzige Adminkonto. Zuerst in der Abrechnung kündigen. Siehe [Datenschutz](data-and-privacy.md).
@@ -51,4 +51,4 @@ Das Hosting für [Websites mit Anmeldung](sites-with-sign-in.md) (Website und Da
 
 ## Häufige Irrtümer
 
-Nur Admins kaufen Credits. Mitglieder können darum bitten und Waka kann Admins informieren. Das Guthaben gilt für alle.
+Nur Admins kaufen Credits. Mitglieder können darum bitten und Setall kann Admins informieren. Das Guthaben gilt für alle.

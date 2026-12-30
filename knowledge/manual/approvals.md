@@ -13,9 +13,9 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka can [skip cards](approval-modes.md) for clearly requested, reversible internal work. If unsure, it asks about:
+Setall can [skip cards](approval-modes.md) for clearly requested, reversible internal work. If unsure, it asks about:
 
-- Slack DMs, including groups and yourself, and your [answer](channel-slack.md) to a teammate’s DM question.
+- Slack DMs (group and self too), and your [answer](channel-slack.md) to a teammate’s DM question.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invites or [settings](change-settings-in-chat.md).
 - App sends, forwards, deletes, [SharePoint](sharepoint.md) overwrites and calendar changes with guests or notifications.
@@ -45,7 +45,7 @@ After about 25 minutes, choose **Approve** or **Stop**.
 
 An [automation](scheduled-tasks.md) continuing a private web, WhatsApp, Telegram or Slack chat reads new messages. Ask again after it runs.
 
-Only the creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Waka sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
+Only the creator can **Continue**. On **Stop here**, a new message, 24 hours of silence or no safe way to ask, Setall sends what is ready, lists gaps and answers new messages. Shared rooms and iMessage skip this card.
 
 Account switches or reconnections void approvals.
 
@@ -56,11 +56,11 @@ Only you decide. Any admin can review submitted skills. Click a button, type a l
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
 - WhatsApp: buttons or numbers. iMessage: numbers. For [email](channel-email.md), reply with a number, `approve` or `deny`, or open the link.
 - Telegram buttons apply to one request in your linked DM.
-- Authorized Slack guests approve their requests. Type only to Waka. [Slack Connect](channel-slack.md) defaults to review in the internal thread you asked in or [your DM](slack-notices.md) within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Edits need review. **Reject** discards drafts and unchanged new Docs.
+- Authorized Slack guests approve their requests. Type only to Setall. [Slack Connect](channel-slack.md) defaults to review in the internal thread you asked in or [your DM](slack-notices.md) within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Edits need review. **Reject** discards drafts and unchanged new Docs.
 
 ## How to use it
 
-Ask “Who gets this?” Waka answers first. For one pending action, use the new card or list. Old buttons expire.
+Ask “Who gets this?” Setall answers first. For one pending action, use the new card or list. Old buttons expire.
 
 “Send it” can approve once. Edits need review. Questions, hesitation, refusals and topic changes never approve. Use buttons for browser steps, more time, Auto and budgets.
 
@@ -68,17 +68,17 @@ Say “let me approve first” for direct app actions.
 
 Gmail shows inline file names and sizes. Changes need approval.
 
-Colleagues can read shared cards, only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
+Colleagues can read shared cards, only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Setall. `!stop` and `!mute` never approve.
 
-Internal [Teams](channel-teams.md) cards appear where you ask, even for [other rooms](teams-other-rooms.md). Others arrive by DM. DM Waka for missing cards. Approve external drafts there within 24 hours.
+Internal [Teams](channel-teams.md) cards appear where you ask, even for [other rooms](teams-other-rooms.md). Others arrive by DM. DM Setall for missing cards. Approve external drafts there within 24 hours.
 
 ## Limits and boundaries
 
 - Automations stop for sign-in and skip unapproved actions. Schedules can use [steps you approve ahead or when they ask](automation-approvals.md) and AIsa budgets.
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
-- Give recipients and text. Waka rejects encoded messages, headers and credentials. Use Slack’s **View all** or ask for the full text.
+- Give recipients and text. Setall rejects encoded messages, headers and credentials. Use Slack’s **View all** or ask for the full text.
 - In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer ones use web chat.
-- For 2–20 items on one account, select on web, Slack or Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp, iMessage or email. Waka reports skips and failures. Expired access stops the batch. Changes need approval.
+- For 2–20 items on one account, select on web, Slack or Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp, iMessage or email. Setall reports skips and failures. Expired access stops the batch. Changes need approval.
 - Review GitHub paths, branch, message, overwrites and deletions by repository. Contents are hidden. One commit per file.
 - [Check-ins and cover answers](proactive-updates.md) need no approval.
 

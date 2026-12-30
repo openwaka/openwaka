@@ -1,14 +1,14 @@
 ---
 id: skills
 title: Skills
-summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
+summary: Skills sind schriftliche Abläufe, die Setall beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
 ---
 
 ## Überblick
 
-Ein Skill beschreibt einen Arbeitsablauf und kann Skripte und Referenzdateien enthalten. Waka lädt den passenden Skill zuerst.
+Ein Skill beschreibt einen Arbeitsablauf und kann Skripte und Referenzdateien enthalten. Setall lädt den passenden Skill zuerst.
 
-Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
+Setall bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 
 - Word-Dokumente: Word-Dateien und Vorlagen erstellen, lesen und bearbeiten.
 - Das [Markenkit](personalization-and-brand-kit.md) bündelt wiederverwendbare Richtlinien und Dateien. Beginnen Sie in den Teameinstellungen.
@@ -31,21 +31,21 @@ Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Recherche erfordert Wakas kostenpflichtigen Webdatendienst. Mit einem verbundenen E-Mail-Konto kann Waka Leads und Influencern schreiben. Sie bestätigen den Versand.
+Recherche erfordert Setalls kostenpflichtigen Webdatendienst. Mit einem verbundenen E-Mail-Konto kann Setall Leads und Influencern schreiben. Sie bestätigen den Versand.
 
 Alle können Skills ansehen und als ZIP laden. Nur Admins verwalten Team-Skills und schalten integrierte Skills hier oder [im Chat](change-settings-in-chat.md) um. Ist das Dateilimit erreicht, schaffen Sie vor dem Ausschalten Platz für eine Datei.
 
 ## Verwendung
 
-Unter Skill-Nutzung sehen Admins zuletzt verwendete Team-Skills und die Anzahl der Aufrufe. Im Webchat zeigt /usage das Teamguthaben. Ihre Notizen bearbeiten Sie unter Profil → Persönlicher Kontext. Waka kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
+Unter Skill-Nutzung sehen Admins zuletzt verwendete Team-Skills und die Anzahl der Aufrufe. Im Webchat zeigt /usage das Teamguthaben. Ihre Notizen bearbeiten Sie unter Profil → Persönlicher Kontext. Setall kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
 
-Unter **Skills → Meine Präferenzen** sehen Sie Ihre [persönlichen Erinnerungen](memory.md) und Ihre Profilnotizen für dieses Team getrennt. Nur Sie sehen diese Inhalte, auch andere Admins haben keinen Zugriff. Sagen Sie Waka im privaten Chat, was es vergessen soll. Über **Bearbeiten** gelangen Sie zu den Notizen im Profil.
+Unter **Skills → Meine Präferenzen** sehen Sie Ihre [persönlichen Erinnerungen](memory.md) und Ihre Profilnotizen für dieses Team getrennt. Nur Sie sehen diese Inhalte, auch andere Admins haben keinen Zugriff. Sagen Sie Setall im privaten Chat, was es vergessen soll. Über **Bearbeiten** gelangen Sie zu den Notizen im Profil.
 
-Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese Tabelle“. In Slack erwähnen Sie Waka zuerst, auch in Direktnachrichten.
+Setall wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese Tabelle“. In Slack erwähnen Sie Setall zuerst, auch in Direktnachrichten.
 
 Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
-Sie können Waka auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat, in einer Slack-Direktnachricht oder in einem Slack-Kanal-Thread, der Waka erwähnt, ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Waka schreibt einen Entwurf des Skills, den Sie prüfen können. Er bleibt in Ihren privaten Dateien. Soll er für alle auf der Seite „Skills“ erscheinen, bitten Sie Waka, ihn bei den Admins [einzureichen](skill-submissions.md). Sagen Sie nur, dass Sie das jede Woche machen, bietet Waka eventuell eine Automatisierung an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Waka sieht alles auf dem Bildschirm.
+Sie können Setall auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat, in einer Slack-Direktnachricht oder in einem Slack-Kanal-Thread, der Setall erwähnt, ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Setall schreibt einen Entwurf des Skills, den Sie prüfen können. Er bleibt in Ihren privaten Dateien. Soll er für alle auf der Seite „Skills“ erscheinen, bitten Sie Setall, ihn bei den Admins [einzureichen](skill-submissions.md). Sagen Sie nur, dass Sie das jede Woche machen, bietet Setall eventuell eine Automatisierung an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Setall sieht alles auf dem Bildschirm.
 
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
 
@@ -58,10 +58,10 @@ Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein g
 - Auf der Seite Skills können Sie jede Datei in der Vorschau öffnen und ihren Originaltext einschließlich des Anweisungskopfs lesen. Alle Dateien werden aufgelistet. Binärdateien und Texte über dem Vorschau-Limit von 2 MB zeigen einen Hinweis. Dies ist Ihre Prüfung, keine Sicherheitszertifizierung.
 - Importe sind begrenzt auf einen Skill pro Upload, ein ZIP von 4 MB, 100 Dateien, 1 MB pro Datei und 5 MB pro Skill.
 - In `SKILL.md` akzeptiert `allowed-tools` durch Leerzeichen getrennte Namen oder eine Liste von Zeichenketten.
-- Änderungen gelten ab der nächsten Antwort von Waka.
-- Eine Bildschirmaufnahme darf bis zu 100 MB groß sein. Waka folgt dem, was auf dem Bildschirm passiert, hört aber vielleicht nicht, was Sie sagen. Schreiben Sie wichtige gesprochene Hinweise in Ihre Nachricht.
+- Änderungen gelten ab der nächsten Antwort von Setall.
+- Eine Bildschirmaufnahme darf bis zu 100 MB groß sein. Setall folgt dem, was auf dem Bildschirm passiert, hört aber vielleicht nicht, was Sie sagen. Schreiben Sie wichtige gesprochene Hinweise in Ihre Nachricht.
 
 ## Häufige Irrtümer
 
-- „Wenn ich einen Skill ausschalte, wird er gelöscht.“ Ausschalten blendet ihn nur für Waka aus. Seine Dateien bleiben.
+- „Wenn ich einen Skill ausschalte, wird er gelöscht.“ Ausschalten blendet ihn nur für Setall aus. Seine Dateien bleiben.
 - „Wenn ich einen integrierten Skill bearbeite, ändert er sich für alle.“ Integrierte Skills lassen sich nicht bearbeiten. Kopieren Sie sie zuerst.

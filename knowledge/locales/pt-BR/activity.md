@@ -10,8 +10,8 @@ summary: Veja em uma página as aprovações, perguntas de metas e automações 
 
 **Aguardando você** reúne:
 
-- Cartões de aprovação que a Waka enviou a você no chat na web, Slack, Teams, WhatsApp, Telegram, iMessage ou por [e-mail](channel-email.md).
-- Perguntas que a Waka faz enquanto trabalha em uma meta que você iniciou.
+- Cartões de aprovação que a Setall enviou a você no chat na web, Slack, Teams, WhatsApp, Telegram, iMessage ou por [e-mail](channel-email.md).
+- Perguntas que a Setall faz enquanto trabalha em uma meta que você iniciou.
 - Suas automações por horário cuja última execução falhou, foi perdida, ficou bloqueada ou pergunta se deve continuar.
 - Solicitações de colegas pedindo acesso a um documento restrito que você criou (ou cujo autor saiu da equipe, se você for admin). Você pode escolher **Permitir visualização** ou **Não permitir** diretamente ali. Apenas quem recebe acesso é avisado.
 

@@ -6,7 +6,7 @@ summary: Escolha uma rotina pronta, conecte ou pule as ferramentas sugeridas e t
 
 ## O que faz
 
-Comece com uma rotina como o resumo dos e-mails da manhã ou o relatório semanal de vendas. O modelo sugere o que verificar e quando. O Waka pergunta os detalhes no chat e depois salva a automação. Algumas precisam da [sua aprovação](approvals.md) antes.
+Comece com uma rotina como o resumo dos e-mails da manhã ou o relatório semanal de vendas. O modelo sugere o que verificar e quando. O Setall pergunta os detalhes no chat e depois salva a automação. Algumas precisam da [sua aprovação](approvals.md) antes.
 
 ## Disponibilidade e pré-requisitos
 
@@ -17,7 +17,7 @@ Qualquer pessoa pode explorar a galeria. Depois de entrar, qualquer membro pode 
 1. Em Automações, escolha Nova automação e abra Modelos. Outra opção é escolher Ver modelos, abrir um modelo e selecionar Instalar. Se precisar entrar, você voltará ao modelo.
 2. Busque uma rotina ou ferramenta e filtre por categoria. Confira o público, o horário sugerido e as ações previstas.
 3. Conecte cada ferramenta sugerida em outra aba e volte para verificar a conexão. Você pode escolher Pular esta ferramenta.
-4. Escolha Configurar automação. O chat web abre com a mensagem preenchida. Revise e envie. Se o Waka puder falar com você no Slack, a mensagem aparece primeiro: escolha Continuar no chat web, ou copie o texto, escolha Abrir no Slack e cole na sua mensagem direta com o Waka.
+4. Escolha Configurar automação. O chat web abre com a mensagem preenchida. Revise e envie. Se o Setall puder falar com você no Slack, a mensagem aparece primeiro: escolha Continuar no chat web, ou copie o texto, escolha Abrir no Slack e cole na sua mensagem direta com o Setall.
 5. Informe as fontes, o horário e o destino dos resultados. Confira o fuso horário, quem pode ver a automação e as instruções na resposta ou no cartão de aprovação. Gerencie a automação salva em [Automações](scheduled-tasks.md).
 
 ## Limites
@@ -26,4 +26,4 @@ Pular uma ferramenta não dá acesso a ela. Indique outra fonte disponível. Aut
 
 ## Equívocos comuns
 
-Instalado indica que alguém iniciou a configuração. A automação só roda depois que o Waka a salva. Refazer configuração inicia outra conversa sobre a rotina e mantém as automações existentes. Confira se já existe uma igual antes de configurar outra.
+Instalado indica que alguém iniciou a configuração. A automação só roda depois que o Setall a salva. Refazer configuração inicia outra conversa sobre a rotina e mantém as automações existentes. Confira se já existe uma igual antes de configurar outra.

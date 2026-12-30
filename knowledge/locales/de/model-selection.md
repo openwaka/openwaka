@@ -16,14 +16,14 @@ Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und
 
 ## Verwendung
 
-- Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Arbeitsbereichsstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team. Sie können Waka auch [im Chat](change-settings-in-chat.md) um die Änderung bitten.
+- Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Arbeitsbereichsstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team. Sie können Setall auch [im Chat](change-settings-in-chat.md) um die Änderung bitten.
 - Probieren Sie „!fast Fasse diese E-Mail zusammen“ oder „!deep Vergleiche beide Angebote“. Der Befehl kann überall als einzelnes Wort stehen. Im Webchat zeigt `!` die Modelle an.
 - Im Webchat klicken Sie im Nachrichtenfeld auf **Ausgewogen** oder **Smart**, um das Modell für Ihre nächste Nachricht zu wählen. **Ausgewogen** ist Ihr übliches Modell, **Smart** das Modell hinter `!deep`. Zeigen Sie mit der Maus darauf, um das Modell zu sehen. Nach dem Senden gilt wieder **Ausgewogen**. Ein Befehl in der Nachricht hat Vorrang.
 - Soll eine [geplante Automatisierung](scheduled-tasks.md) eines dieser Modelle verwenden, nehmen Sie `!fast` oder `!deep` in ihre Anweisung auf. Jeder Lauf nutzt das Modell, das dann für den Befehl festgelegt ist.
-- Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Verwalten** können sie für jeden Kanal, dem Waka beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch auf Zuruf in jedem verifizierten internen Chat. Geben Sie außerhalb des Kanals seinen Namen an.
-- Für Kanäle in Microsoft Teams wählen Admins das Modell unter **Chat-Apps → Microsoft Teams → Verwalten**. Alternativ bitten sie Waka [im Chat](change-settings-in-chat.md) darum. Private Kanäle haben kein eigenes Modell.
+- Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Verwalten** können sie für jeden Kanal, dem Setall beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch auf Zuruf in jedem verifizierten internen Chat. Geben Sie außerhalb des Kanals seinen Namen an.
+- Für Kanäle in Microsoft Teams wählen Admins das Modell unter **Chat-Apps → Microsoft Teams → Verwalten**. Alternativ bitten sie Setall [im Chat](change-settings-in-chat.md) darum. Private Kanäle haben kein eigenes Modell.
 
-In einem geprüften internen Slack-Chat zeigt eine vorübergehende Reaktion 👀 auf Ihrer DM oder @Erwähnung, dass Waka daran arbeitet. Bei einem aktiven Befehl erscheint stattdessen ⚡ oder 🧠. Die fertige Antwort nennt das Modell. In externen oder ungeprüften Chats bleiben diese Hinweise verborgen.
+In einem geprüften internen Slack-Chat zeigt eine vorübergehende Reaktion 👀 auf Ihrer DM oder @Erwähnung, dass Setall daran arbeitet. Bei einem aktiven Befehl erscheint stattdessen ⚡ oder 🧠. Die fertige Antwort nennt das Modell. In externen oder ungeprüften Chats bleiben diese Hinweise verborgen.
 
 ## Grenzen
 
@@ -31,7 +31,7 @@ Ein aktiver Befehl hat Vorrang. Dann folgen das Modell des Slack- oder Teams-Kan
 
 **Ausgewogen** und **Smart** fehlen im Webchat in kostenlosen Teams, bei nur einem Modell, wenn für `!deep` **Standardmodell verwenden** gewählt ist und wenn Ihr übliches Modell schon das hinter `!deep` ist. Eine mit **Ergänzen** gesendete Nachricht gehört zur laufenden Antwort und behält deren Modell. Mit **Einreihen** bekommt sie ihr eigenes.
 
-Waka ignoriert Befehle in Code und zitierten Zeilen. Bei beiden Befehlen in einer Nachricht bleibt das übliche Modell aktiv.
+Setall ignoriert Befehle in Code und zitierten Zeilen. Bei beiden Befehlen in einer Nachricht bleibt das übliche Modell aktiv.
 
 ## Häufige Irrtümer
 

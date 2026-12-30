@@ -6,7 +6,7 @@ summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança o
 
 ## O que faz
 
-A equipe divide um saldo pré-pago em todos os apps. Respostas do modelo, ferramentas, [transcrição de voz](files-and-code.md), sugestões, chamadas pagas da AIsa (dados, imagens, vídeos e [posts em redes sociais](social-media.md) pelo custo real), automações, [prévias do agente](event-triggers.md), [verificações da Waka](proactive-updates.md) e análises de [posts no Slack](channel-slack.md) consomem créditos. Execuções e prévias de [scripts](event-triggers.md) são grátis. Conversas longas e arquivos grandes custam mais.
+A equipe divide um saldo pré-pago em todos os apps. Respostas do modelo, ferramentas, [transcrição de voz](files-and-code.md), sugestões, chamadas pagas da AIsa (dados, imagens, vídeos e [posts em redes sociais](social-media.md) pelo custo real), automações, [prévias do agente](event-triggers.md), [verificações da Setall](proactive-updates.md) e análises de [posts no Slack](channel-slack.md) consomem créditos. Execuções e prévias de [scripts](event-triggers.md) são grátis. Conversas longas e arquivos grandes custam mais.
 
 Cada conta recebe créditos iniciais uma vez (aliases de ponto e `+` no Gmail contam como a mesma conta). Domínios conhecidos de e-mail temporário, alias ou redirecionamento ficam de fora, e também e-mails ocultados pela Apple. Até duas equipes novas por IP podem receber a oferta em 24 horas. Em domínios de empresa ou escola, só a primeira pessoa a resgatar recebe. Colegas ainda podem entrar nessa equipe. E-mails públicos, como Gmail ou Outlook, não têm esse limite de domínio. O operador também pode definir um teto global por hora que pausa novas concessões em picos. Você ainda pode criar uma equipe. Se ela ficar de fora por esses motivos, não receberá a oferta depois, mas a conta mantém a chance de usá-la em outra equipe.
 
@@ -34,16 +34,16 @@ A hospedagem de [sites com login](sites-with-sign-in.md) (o site e o banco de da
 - O menu da conta mostra o saldo. Em **Configurações → Cobrança**, veja tipos de crédito, validade, plano, renovação e estimativa baseada nos últimos 7 dias. Admins gerenciam planos, compras, recargas automáticas e faturas.
 - **Uso** mostra créditos, execuções e dias ativos em 7, 30 ou 90 dias ou no ciclo atual (30 dias sem ciclo). A visão geral agrupa por canal e modelo. Atividade lista chats e automações. Automações detalha cada uma que gastou créditos. Admins veem o total e o uso por pessoa. Membros veem o próprio uso. Nomes de chats e automações particulares de colegas ficam ocultos. Gastos antigos podem não indicar modelo ou automação.
 - **Perfil → Uso** inclui seus horários e modelos nesta equipe.
-- Pergunte à Waka sobre saldo, plano ou uso em chats internos verificados. Valem as mesmas permissões. Chats compartilhados ocultam nomes de automações privadas. A consulta não funciona no Slack Connect, com convidados ou em automações.
+- Pergunte à Setall sobre saldo, plano ou uso em chats internos verificados. Valem as mesmas permissões. Chats compartilhados ocultam nomes de automações privadas. A consulta não funciona no Slack Connect, com convidados ou em automações.
 - Início e Preços apenas pré-selecionam uma cota mensal disponível. Admins confirmam em USD (BRL no Brasil). Ofertas por e-mail entram após o login. Use códigos em Preços ou Cobrança. Confira equipe, primeiro mês e renovação antes de pagar. Só valem para novas assinaturas, alguns uma vez por equipe, mesmo trocando de admin ou reassinando.
 - O teste do Team compartilha a menor cota, sem cartão nem renovação automática. A assinatura mantém a validade do teste.
 - Créditos do plano acumulam por um mês. Gastam-se primeiro os que vencem antes, depois recargas e créditos grátis.
 - Aumentos valem na hora com preço proporcional. Reduções valem na renovação. Troque o cartão ou cancele no Stripe. Ao cancelar, créditos do plano e acumulados acabam no fim do ciclo. Recargas ficam.
-- Peça créditos a um admin em Cobrança ou [no chat](change-settings-in-chat.md) e confirme. Com envio de e-mail ativo, a Waka avisa admins com e-mail verificado uma vez por membro a cada 10 minutos. Veja [Recargas e avisos no Slack](top-ups.md).
+- Peça créditos a um admin em Cobrança ou [no chat](change-settings-in-chat.md) e confirme. Com envio de e-mail ativo, a Setall avisa admins com e-mail verificado uma vez por membro a cada 10 minutos. Veja [Recargas e avisos no Slack](top-ups.md).
 
 ## Limites
 
-- A zero, até consultas de saldo param. A Waka para no próximo passo. Admins recebem um link de cobrança (exceto no Teams) e membros veem quem procurar. Chats [retomam sozinhos](top-ups.md) após a recarga se o aviso disser isso. Cobrança lista seus pedidos interrompidos e conta os dos colegas. Execuções agendadas são puladas sem reposição e o criador recebe aviso. Retome manualmente automações de eventos pausadas.
+- A zero, até consultas de saldo param. A Setall para no próximo passo. Admins recebem um link de cobrança (exceto no Teams) e membros veem quem procurar. Chats [retomam sozinhos](top-ups.md) após a recarga se o aviso disser isso. Cobrança lista seus pedidos interrompidos e conta os dos colegas. Execuções agendadas são puladas sem reposição e o criador recebe aviso. Retome manualmente automações de eventos pausadas.
 - Até US$ 0,50 sem recarga automática por cartão, só roda um pedido por vez. Trabalhos pendentes, como vídeos, e posts agendados reservam créditos.
 - Renovação em aberto libera 10% da cota (até US$ 25) por até 7 dias. Cobrança mostra o prazo. Pagar restaura o restante e a validade. Sem pagamento, o saldo temporário vence. Reembolsos e contestações parciais limitam o saldo à parte intacta. Se totais, ou se a fatura for anulada ou incobrável, o saldo é retirado.
 - Assinatura Stripe pendente ou ativa ou upgrade Pix em aberto impede excluir a equipe, inclusive pela conta do único admin. Cancele em Cobrança. Veja [Dados e privacidade](data-and-privacy.md).
@@ -51,4 +51,4 @@ A hospedagem de [sites com login](sites-with-sign-in.md) (o site e o banco de da
 
 ## Equívocos comuns
 
-Só admins compram créditos. Membros podem pedir e a Waka pode avisar os admins. O saldo é comum.
+Só admins compram créditos. Membros podem pedir e a Setall pode avisar os admins. O saldo é comum.

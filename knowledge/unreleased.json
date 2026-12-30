@@ -7,7 +7,7 @@
   {
     "id": "waka-app",
     "reason": "The app for phones and computers is awaiting release.",
-    "terms": ["the Waka app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
+    "terms": ["the Setall app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
   },
   {
     "id": "pix-charges",
@@ -17,7 +17,7 @@
   {
     "id": "phone-onboarding",
     "reason": "The first steps on a phone are awaiting release.",
-    "terms": ["**Get started**", "Stop messages from Waka", "Send every weekday", "one of our ads"]
+    "terms": ["**Get started**", "Stop messages from Setall", "Send every weekday", "one of our ads"]
   },
   {
     "id": "bank-accounts",

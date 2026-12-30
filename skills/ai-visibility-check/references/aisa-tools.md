@@ -35,7 +35,7 @@ One question on all four engines costs $0.1438; 3 questions cost $0.4314.
 - Required: `body.input.assistant`, `body.input.prompt` (≤ 500 characters, written as a buyer would type it).
 - `country`: ISO-2, default `US`; localizes web search for `chatgpt`, `perplexity` and `google_ai_mode`. Omit it for `gemini`.
 - `language`: only for `google_ai_mode` (e.g. `"en"`, `"pt"`, `"de"`); the assistants answer in the prompt's language.
-- Do not add `call_id` (or any key besides `tool` and `arguments`) to a call: Waka numbers the calls itself and rejects extra keys. Results come back in the order you sent them.
+- Do not add `call_id` (or any key besides `tool` and `arguments`) to a call: Setall numbers the calls itself and rejects extra keys. Results come back in the order you sent them.
 
 ### Response fields (per call, under `data.result`)
 - `answer`: the answer text (Markdown; product names are usually **bold**).

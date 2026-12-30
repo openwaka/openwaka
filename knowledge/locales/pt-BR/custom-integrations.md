@@ -6,7 +6,7 @@ summary: Conecte um serviço da equipe pelo endereço HTTPS público, informe as
 
 ## O que faz
 
-Um admin pode conectar um serviço fora do catálogo, como o sistema de pedidos. Os membros podem pedir à Waka que consulte ou atualize um pedido com o mesmo acesso da equipe.
+Um admin pode conectar um serviço fora do catálogo, como o sistema de pedidos. Os membros podem pedir à Setall que consulte ou atualize um pedido com o mesmo acesso da equipe.
 
 ## Disponibilidade e pré-requisitos
 
@@ -15,8 +15,8 @@ Abra **Integrações → Personalizadas**. Só admins adicionam, alteram ou excl
 ## Como usar
 
 1. Escolha **Adicionar integração → API**. Informe um nome exclusivo e a URL base sem parâmetros ou fragmentos. Marque pelo menos um método. Informe um token Bearer ou a chave da API e o nome do cabeçalho. O link da documentação é opcional.
-2. Também é possível pedir à Waka em um chat interno que adicione a API. Essa opção aceita ainda usuário e senha, chave na URL ou chave de assinatura HMAC. Abra o link de uso único em até 24 horas. Entre, confira o endereço e os métodos e informe as credenciais. Depois, a Waka continua no chat em que você pediu. Só quem criou a API e ainda é membro ou um admin pode concluir. Se o link expirar, um admin pode concluir em **Configurações → Editar API**.
-3. Em **Ferramentas**, DELETE começa em Perguntar e os demais em Auto. Uma alteração que você pede é feita diretamente. A menos que você mesmo escolha Auto, a Waka ainda [pergunta](approval-modes.md) antes de movimentar dinheiro, alcançar pessoas de fora da empresa, perder algo de vez ou enviar uma solicitação que não mostra o que faz. Escolha Perguntar para confirmar sempre. Desativar um método bloqueia seu uso em todos os lugares. Restaurar os padrões remove todas as exceções.
+2. Também é possível pedir à Setall em um chat interno que adicione a API. Essa opção aceita ainda usuário e senha, chave na URL ou chave de assinatura HMAC. Abra o link de uso único em até 24 horas. Entre, confira o endereço e os métodos e informe as credenciais. Depois, a Setall continua no chat em que você pediu. Só quem criou a API e ainda é membro ou um admin pode concluir. Se o link expirar, um admin pode concluir em **Configurações → Editar API**.
+3. Em **Ferramentas**, DELETE começa em Perguntar e os demais em Auto. Uma alteração que você pede é feita diretamente. A menos que você mesmo escolha Auto, a Setall ainda [pergunta](approval-modes.md) antes de movimentar dinheiro, alcançar pessoas de fora da empresa, perder algo de vez ou enviar uma solicitação que não mostra o que faz. Escolha Perguntar para confirmar sempre. Desativar um método bloqueia seu uso em todos os lugares. Restaurar os padrões remove todas as exceções.
 4. Nas configurações, deixe as credenciais em branco para mantê-las. Ao mudar o destino ou a autenticação, informe novas credenciais. Desativar preserva a configuração. Admins também podem renomear, ativar ou desativar uma API [no chat](change-settings-in-chat.md). Excluir remove permanentemente configurações, credenciais e permissões.
 
 Administradores podem permitir ou bloquear o uso em canais externos pelo chat. Confira a conexão. Pessoas externas podem ver os resultados. Altere um método para Perguntar, Automático, Desativado ou Padrão.

@@ -6,7 +6,7 @@ an xlsx spec (Themes, Posts, Creators, Comments, Summary).
   cn_content.py report posts.json themes.json -o spec.json [--title TEXT]
   python3 ../references/build_xlsx.py spec.json outputs/<topic>-cn-content_<date>.xlsx
 
-RUN.json is either an `aisa_run` result saved by Waka ({"calls": [{"tool", "ok", "costUsd", "data"}]})
+RUN.json is either an `aisa_run` result saved by Setall ({"calls": [{"tool", "ok", "costUsd", "data"}]})
 or `aisa call --json` output ({"results": [{"tool", "successful", "customer_cost_micros_usd", "data"}]}).
 Dates are Beijing time (UTC+8). themes.json is [{"theme": "名字", "patterns": ["regex", ...]}, ...]; patterns are
 case-insensitive and the first matching theme wins, so list specific themes before broad ones. Unmatched posts land

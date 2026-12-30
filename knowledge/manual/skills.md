@@ -1,7 +1,7 @@
 ---
 id: skills
 title: Skills
-summary: Skills are written procedures that teach Waka how to do one kind of work, from Office files and research reports to your team's own workflows.
+summary: Skills are written procedures that teach Setall how to do one kind of work, from Office files and research reports to your team's own workflows.
 category: capabilities
 visibility: public
 status: shipped
@@ -13,9 +13,9 @@ ownerDoc: docs/skills.md
 
 ## What it does
 
-A skill is a short written procedure, with optional scripts and reference files, that tells Waka how to do one kind of work. When your request matches a skill, Waka loads it first.
+A skill is a short written procedure, with optional scripts and reference files, that tells Setall how to do one kind of work. When your request matches a skill, Setall loads it first.
 
-Waka comes with these built-in skills, all on by default:
+Setall comes with these built-in skills, all on by default:
 
 - Word documents: create, read and edit Word files and templates.
 - [Brand kit](personalization-and-brand-kit.md) helps you set up reusable brand guidelines and assets from Team settings.
@@ -38,21 +38,21 @@ Waka comes with these built-in skills, all on by default:
 
 ## Availability and prerequisites
 
-The research skills use Waka's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
+The research skills use Setall's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
 
 Anyone can browse and download ZIPs on Skills. Only admins can manage team skills or switch built-ins on or off there or [in chat](change-settings-in-chat.md). At the file limit, free a slot before turning a skill off.
 
 ## How to use it
 
-Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. Waka may silently shorten long notes and active team skills overnight, using credits if billing is on.
+Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. Setall may silently shorten long notes and active team skills overnight, using credits if billing is on.
 
-Only you can see **Skills → My preferences** for your team. Ask Waka privately to forget a [personal memory](memory.md). Choose **Edit** to change profile notes in Profile → Personal context.
+Only you can see **Skills → My preferences** for your team. Ask Setall privately to forget a [personal memory](memory.md). Choose **Edit** to change profile notes in Profile → Personal context.
 
-Waka picks a skill for your request. To choose one, start with its slash command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Waka first.
+Setall picks a skill for your request. To choose one, start with its slash command, like "/xlsx clean up this sheet". In Slack, even in DMs, mention Setall first.
 
 Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
 
-Teach Waka with a screen recording in web chat, a Slack DM or a channel thread mentioning Waka. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Waka to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
+Teach Setall with a screen recording in web chat, a Slack DM or a channel thread mentioning Setall. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Setall to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
 
 Admins customize built-ins by editing a renamed team copy. A same-name team skill overrides the built-in.
 
@@ -65,10 +65,10 @@ Admins customize built-ins by editing a renamed team copy. A same-name team skil
 - The web preview lists every file. Open text as source, including instruction headers. Binary files and text beyond 2 MB show a notice. This is your review, not a safety certification.
 - Import one skill at a time. Limits are 4 MB per ZIP, 100 files, 1 MB per file and 5 MB per skill.
 - In `SKILL.md`, `allowed-tools` accepts space-separated names or an array of strings.
-- Changes apply from Waka's next reply.
-- A screen recording can be up to 100 MB. Waka may miss what you say, so write important spoken details in your message.
+- Changes apply from Setall's next reply.
+- A screen recording can be up to 100 MB. Setall may miss what you say, so write important spoken details in your message.
 
 ## Common misconceptions
 
-- "Turning a skill off deletes it." Off only hides it from Waka; its files stay.
+- "Turning a skill off deletes it." Off only hides it from Setall; its files stay.
 - "Editing a built-in skill changes it for everyone." Built-in skills cannot be edited; copy them first.

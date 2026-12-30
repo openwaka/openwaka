@@ -395,7 +395,7 @@ export function ChatAppsPage(props: { back: Back | null; apps: ChatAppsState }) 
   const slack = () => apps.slack()?.configured ? apps.slack() : null;
   const teams = () => apps.teams()?.configured ? apps.teams() : null;
   const personal = () => PERSONAL_IDS.filter((id) => apps.links()[id]?.available);
-  /** What this server could offer once someone sets it up. The console lists the same apps, and leaves out Teams while it is a pilot. */
+  /** What this server could offer once someone sets it up. Teams appears only when configured and enabled for this team. */
   const unset = () => [
     ...(apps.slack()?.configured === false ? [{ id: "slack", name: "Slack", logo: slackLogo }] : []),
     ...PERSONAL_IDS.filter((id) => apps.links()[id]?.available === false).map((id) => ({ id, name: PERSONAL[id].name, logo: PERSONAL[id].logo })),

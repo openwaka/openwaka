@@ -8,7 +8,7 @@ summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail an
 
 Bitten Sie Waka um ein Kundenportal, ein Antragsformular oder eine Bestellliste. Waka veröffentlicht die Website und schickt einen Link. Eingaben bleiben bei Änderungen erhalten.
 
-Sie finden die **Website** unter Docs. Die Anmeldung nutzt die Sprache der Website, sonst die des Browsers oder Englisch.
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse. Bei neuen Websites und Änderungen verwendet Waka für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch.
 
 Für eine reine Anzeige genügt eine [Website mit Live-Daten](sites.md).
 

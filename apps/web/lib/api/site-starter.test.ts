@@ -13,6 +13,8 @@ const repo = (path: string) => readFile(new URL("../../../../" + path, import.me
 
 test("sign-in follows the Site before the browser and falls back for older or unsupported Sites", () => {
   assert.equal(signInLanguage("en", "zh-CN"), "en");
+  assert.equal(signInLanguage("en", "de-DE"), "en");
+  assert.equal(signInLanguage("auto", "de-DE"), "de");
   assert.equal(signInLanguage("zh", "en-US"), "zh");
   assert.equal(signInLanguage("pt-BR", "de"), "pt");
   const legacy = JSON.parse(text(siteFiles([page]), "app/language.json"));

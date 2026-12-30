@@ -8,7 +8,7 @@ summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e re
 
 Peça à Waka um portal de clientes, formulário ou lista de pedidos. Ela publica o site e envia o link. Os dados ficam salvos mesmo após mudanças.
 
-Abra o **Site** em Documentos. A tela de entrada usa o idioma do site, depois o do navegador ou inglês.
+O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web. Ao criar ou atualizar o site, Waka usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês.
 
 Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 

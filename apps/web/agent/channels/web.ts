@@ -27,13 +27,13 @@ import {
 } from "@waka/db";
 import type { NextStepActionSetView } from "@waka/protocol/next-step-actions";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
-import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, walkAst, type Thread } from "chat";
+import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, walkAst, type TaskUpdateChunk, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { DELETE, GET, PATCH, POST, SessionStrandedError, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
 import type { SessionAuthContext } from "eve/context";
-import { calls, deliveries, interaction, openInteractions, reply, type InteractionRequest } from "eve/events";
+import { calls, deliveries, interaction, openInteractions, reply, showsActivity, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 import { SessionNotActiveError, type Delivery } from "eve/sessions";
 import type { ChatHistory, NewJob, NextStepActionReply, NextStepReply, NextStepStateReply, NextStepUse, WaitingRequests } from "@waka/protocol/api";
@@ -105,6 +105,7 @@ import {
 import type { SignInScope } from "../lib/connector-sign-in";
 import { parseSignInTarget, signInEnding, signInProvider, type ParsedSignInTarget } from "../lib/slack-sign-in";
 import { connectedAccount, signInMember, type SignInMember } from "../lib/telegram-sign-in";
+import { progressLabels, toolProgress } from "../lib/tool-progress";
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
@@ -1251,7 +1252,16 @@ export async function* replyText(
   scheduled = false,
   /** The goal a colleague writes in. No owner when their words answer a check: its next card is the owner's and is in history. */
   room?: { owner?: string; threadId: string },
-): AsyncGenerator<string> {
+): AsyncGenerator<string | TaskUpdateChunk> {
+  // One SDK part per reply. Keep only fixed labels and restore the previous call when parallel work ends.
+  const active = new Map<string, string>();
+  let progress: string | undefined;
+  function* update(title?: string): Generator<TaskUpdateChunk> {
+    if (title === progress) return;
+    progress = title;
+    yield { type: "task_update", id: "progress", status: title ? "in_progress" : "complete", title: title ?? "" };
+  }
+
   const textParts = new Set<string>();
   const shown = new Map<string, string>();
   const open = new Map<string, InteractionRequest>();
@@ -1266,6 +1276,7 @@ export async function* replyText(
 
   function* write(partId: string, delta: string) {
     if (!delta) return;
+    if (textParts.has(partId) || partId === "tail") yield* update();
     if (current !== partId) {
       if (current !== undefined) yield "\n\n";
       // Whether text is narration is known only when the part completes, so the page needs its start to drop it.
@@ -1311,15 +1322,27 @@ export async function* replyText(
     } else if (event.type === "call.requested") {
       // The model streams a step's text before its tool calls, so text after this is narration, not an acknowledgment.
       called = true;
-      if (["export_doc_pdf", "send_file"].includes(event.data.capability.name)) fileCalls.add(event.data.callId);
-    } else if (event.type === "call.settled" && fileCalls.delete(event.data.callId) && event.data.outcome === "completed") {
-      const link = fileLink(event.data.output);
-      if (link) yield* write(event.data.callId, link);
+      const { callId, capability, owner, input } = event.data;
+      if (!scheduled && !replied && !("callId" in owner) && showsActivity(capability)) {
+        const title = toolProgress(capability, input, member.locale);
+        active.set(callId, title);
+        yield* update(title);
+      }
+      if (["export_doc_pdf", "send_file"].includes(capability.name)) fileCalls.add(callId);
+    } else if (event.type === "call.settled") {
+      if (active.delete(event.data.callId) && !replied) {
+        yield* update([...active.values()].at(-1) ?? progressLabels.thinking[member.locale]);
+      }
+      if (fileCalls.delete(event.data.callId) && event.data.outcome === "completed") {
+        const link = fileLink(event.data.output);
+        if (link) yield* write(event.data.callId, link);
+      }
     } else if (event.type === "child.opened") {
       if (event.data.name === "browser" && showsBrowser()) yield browserMarker(event.data.sessionId);
     } else if (event.type === "interaction.opened") {
       if (room) {
         if (room.owner) yield* write("tail", ownerOnly(room.owner, member.locale));
+        yield* update();
         return;
       }
       // A renewed run can pause again. Its scheduled card in history carries the only valid answer route.
@@ -1338,6 +1361,7 @@ export async function* replyText(
     }
   }
 
+  yield* update();
   // A steer can end this stream at the pause before Eve processes a queued answer.
   // The history refresh shows only cards actually posted by turn.paused.
   const [first] = withdrawn ? [] : open.entries();

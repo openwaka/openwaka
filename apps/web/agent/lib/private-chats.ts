@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { isNativeClientEnabled } from "../../lib/feature-flags";
 import { reminderChatOf } from "./identity";
+import { chartTakeaway } from "./slack-chart-reply";
 import { verifiedChat } from "./verified-chat";
 
 const cache = tables.chatStateCache;
@@ -70,7 +71,17 @@ type Events = Parameters<typeof transcriptOf>[0];
 /** What the member wrote and what Waka answered. The prompt of a scheduled run is Waka's own, so only its result is kept. */
 export function privateTranscript(events: Events, auth: Pick<SessionAuthContext, "principalId" | "issuer">) {
   const own = new Set<string>();
+  const charts = new Map<string, unknown>();
   const kept = [...events].map((event) => {
+    // Give transcriptOf only the delivered answer, so clears and conversation selection still apply.
+    if (event.type === "call.requested" && event.data.capability.name === "send_slack_chart") {
+      charts.set(event.data.callId, event.data.input);
+    }
+    if (event.type === "call.settled" && event.data.outcome === "completed") {
+      const text = chartTakeaway(charts.get(event.data.callId), event.data.output);
+      if (text) return { ...event, type: "content.completed" as const,
+        data: { partId: event.data.callId, kind: "text", phase: "reply", value: text } };
+    }
     if (event.type === "delivery.admitted") {
       // Eve records who sent a delivery without its attributes. Each scheduled run has an issuer of its own.
       const { deliveryId, principal } = event.data;

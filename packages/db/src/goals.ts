@@ -441,10 +441,14 @@ export async function startGoal(actor: GoalActor, input: {
       where: { chatId: target.id, capMicros: { isNotNull: true } }, columns: { id: true },
     })) throw new Error("Start a new conversation for another goal.");
     const board: Board = { plan: input.plan.map(step => ({ step, done: false })), log: [], postTo: actor.postTo };
+    // In the goal conversation the approval turn does the first work and can move the default check.
+    // Starts elsewhere need the check now. Both dispatchers must see the same whole-minute slot.
+    const now = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+    const first = actor.app === "web" && !input.turn ? { localStart: now, nextRunAt: now } : slot();
     const [created] = await tx.insert(reminder).values({
       title: input.title, instruction: input.instruction, capMicros: input.capMicros, board,
       organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: target.id,
-      visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
+      visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...first,
     }).onConflictDoNothing().returning();
     if (!created) throw new Error("This thread already has an unfinished goal.");
     await saveApprovedPlan(tx, created.id, input.plan);

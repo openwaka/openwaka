@@ -29,7 +29,7 @@ Also: [System routines](proactive-updates.md).
 
 Slack tasks send team results to internal channels or personal results to their creator's DM. The console has no picker yet. A first report can arrive immediately; uncertain sends are not retried.
 
-Use web chat, linked chat apps, the [Teams pilot](channel-teams.md) or Automations. Each run costs one request. WhatsApp results after 24 hours wait for a reply.
+Use web chat, linked chat apps, [Teams](channel-teams.md) or Automations. Each run costs one request. WhatsApp results after 24 hours wait for a reply.
 
 ## How to use it
 

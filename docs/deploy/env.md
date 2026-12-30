@@ -191,8 +191,8 @@ Lets members [email Waka](../channels.md#email). It is separate from the [emails
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. With `1`, people in [organizations nobody has linked](../channels.md#messages-from-an-unlinked-organization) get a reply with a setup link. |
-| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams pilot must also be enabled. |
+| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs to limit access. With `1`, people in [organizations nobody has linked](../channels.md#messages-from-an-unlinked-organization) get a reply with a setup link. |
+| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams channel must also be enabled. |
 | `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
 | `TEAMS_PACKAGE_ID` | Optional | App ID (UUID) in the manifest of the ZIP package, when it differs from the bot's `TEAMS_APP_ID`. Set it before organizations install the package: Teams treats a package with another ID as a different app. |
 | `TEAMS_STORE_APP_ID` | Optional | Teams Store app ID (UUID). Set it once Waka is listed: setup and **Chat apps** then link to the store listing instead of offering the ZIP package. |

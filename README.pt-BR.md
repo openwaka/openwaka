@@ -35,7 +35,7 @@ Com o OpenWaka, você tem acesso ao código de ponta a ponta, do agente ao conso
 | **Código e personalização** | Faça um fork do repositório e personalize o agente e o console. | Configure o espaço de trabalho no serviço hospedado pelo Viktor. |
 | **Pesquisa de mercado** | Cruze suas vendas com dados de preços, anúncios e buscas de [mais de 6.000 APIs de dados externos](#mais-de-6000-apis-de-dados-externos). | Pesquise na web e consulte os apps conectados. |
 | **Integrações** | [Mais de 1.700 apps](#mais-de-1700-integrações-com-apps) pelo [OpenConnector](https://github.com/oomol-lab/open-connector), além de qualquer servidor MCP remoto que a equipe adicionar. | Mais de 9.800 integrações. |
-| **Onde conversar** | Navegador, Slack, WhatsApp, Telegram e iMessage | Navegador, Slack, Microsoft Teams, Discord e e-mail |
+| **Onde conversar** | Navegador, Slack, Microsoft Teams, WhatsApp, Telegram e iMessage | Navegador, Slack, Microsoft Teams, Discord e e-mail |
 
 <sub>A hospedagem e o uso dos modelos são cobrados à parte. Mantenha a marca Waka e os avisos de direitos autorais na interface. Para atender mais de uma equipe na mesma instalação, é preciso ter uma licença comercial. Informações do Viktor consultadas em viktor.com em dezembro de 2026; os nomes de produtos pertencem aos seus donos.</sub>
 

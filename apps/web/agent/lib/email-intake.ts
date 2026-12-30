@@ -29,7 +29,7 @@ export function isAutomatedEmail(input: { from: string; headers?: EmailHeaders; 
     Boolean(h["x-autoreply"] || h["x-autorespond"] || h["list-id"]);
 }
 
-export function verifyInboundAuthentication(email: { authentication?: { dmarc?: unknown } | null }) {
+export function hasProviderDmarcPass(email: { authentication?: { dmarc?: unknown } | null }) {
   const result = email.authentication?.dmarc;
   return typeof result === "string" && result.toLowerCase() === "pass";
 }
@@ -41,13 +41,17 @@ const cache = tables.chatStateCache;
 async function claim(keyPrefix: string, keys: string[], days: number) {
   await db.delete(cache).where(and(eq(cache.keyPrefix, keyPrefix), inArray(cache.cacheKey, keys), lte(cache.expiresAt, sql`now()`)));
   const rows = await db.insert(cache).values(keys.map(cacheKey => ({
-    keyPrefix, cacheKey, value: "1", expiresAt: sql`now() + ${days} * interval '1 day'`,
+    keyPrefix, cacheKey, value: "1", expiresAt: sql`now() + ${days} * interval '24 hours'`,
   }))).onConflictDoNothing().returning({ key: cache.cacheKey });
   return rows.length === keys.length;
 }
 
+export function normalizedMessageId(messageId?: string | null) {
+  return messageId?.trim().replace(/^<([^<>]+)>$/, "$1").trim().toLowerCase();
+}
+
 export function claimInboundEmailDedup(emailId: string, messageId?: string | null) {
-  const mid = messageId?.trim().replace(/^<([^<>]+)>$/, "$1").trim().toLowerCase();
+  const mid = normalizedMessageId(messageId);
   return claim("openwaka:email-dedup", ["id:" + emailId, ...(mid ? ["mid:" + hash(mid)] : [])], 7);
 }
 

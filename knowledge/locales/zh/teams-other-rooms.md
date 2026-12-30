@@ -10,7 +10,7 @@ summary: 在 Microsoft Teams 里让 Waka 查看更早的消息、到其他频道
 
 ## 适用范围和前提条件
 
-适用于 [Teams 试点](channel-teams.md)的私聊和已验证的内部会话。你和 Waka 必须都在对方频道或群聊里。你在哪里提出，决定 Waka 能用到哪里：
+适用于 [Teams](channel-teams.md)的私聊和已验证的内部会话。你和 Waka 必须都在对方频道或群聊里。你在哪里提出，决定 Waka 能用到哪里：
 
 | 你在哪里提出 | Waka 能用到 |
 | --- | --- |

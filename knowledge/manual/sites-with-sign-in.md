@@ -13,15 +13,15 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Ask Waka for a client portal, request form or order list. Waka publishes the site and sends a link. Your entries stay when the site changes.
+Waka builds a **Site** with sign-in, such as a client portal or order form, and sends you the link. You can also find it on the Docs page. Updates keep your data.
 
-Find the **Site** on the Docs page. It has its own address. Sign-in uses the site’s language if known and supported, then the browser’s, then English.
+Waka uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
 
 For a read-only view of a connected account, ask for a [site with live data](sites.md).
 
 ## Availability and prerequisites
 
-- Availability depends on your installation and [plan](credits-and-billing.md) (all teams or paid Team plans). Ask your operator about team limits. Hosting and the database use no extra credits beyond the chat turns.
+- Availability depends on your installation and [plan](credits-and-billing.md) (all teams or paid Team plans). Ask your operator about team limits. Hosting and the database use no credits beyond the chat turns.
 - Ask in a direct chat with Waka or in a room only your team can read. Rooms with guests or other companies and automations cannot create or change these sites.
 - The person who created the site and team admins can change, restore, share or delete it, and manage its clients and data in chat.
 
@@ -33,7 +33,7 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 **Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can belong to one account.
 
-**Upload files.** Ask Waka for an upload button. Files can be up to 20 MB on the live site. Download one to open it. Clients can download files from their account. Teammates with access can download all files. Ask Waka to let teammates delete files. One site can use a fifth of team storage. Deleting the site deletes its files.
+**Upload files.** Ask Waka for an upload button. The limit is 20 MB, on the live site only. Clients can download files from their account, teammates with access all files. Ask Waka to let teammates delete files. One site can use a fifth of team storage.
 
 **Add or remove a client.** “Give leo@studio-b.example access for Studio B.” “Remove Ana from the client portal.” Waka asks for your approval. A removed person loses access at once, even while signed in. If an email is not on the client list, Waka tells you.
 
@@ -53,7 +53,7 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 **Restore an earlier version.** Open the site from the Docs page, choose one under **Version history**, then **Restore this version**. You can also ask Waka. Only the site itself goes back. Stored data stays as it is. This takes up to two minutes.
 
-**Delete it.** Deleting removes the site, all its versions and all data people entered. This is permanent.
+**Delete it.** Deleting removes the site, all its versions, data and files. This is permanent.
 
 ## Limits and boundaries
 

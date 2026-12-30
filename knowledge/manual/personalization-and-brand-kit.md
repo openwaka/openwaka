@@ -19,7 +19,7 @@ Choose how Waka sounds, give it standing directions and keep a shared brand kit.
 
 Every member can read the team’s style and instructions in Settings under Team or ask in an internal chat. Only admins can change them. The brand kit uses shared team files, so choose materials everyone on the team may use.
 
-In the [Microsoft Teams pilot](channel-teams.md), private chats and verified internal rooms use the same settings as other internal chats.
+In [Microsoft Teams](channel-teams.md), private chats and verified internal rooms use the same settings as other internal chats.
 
 ## How to use it
 

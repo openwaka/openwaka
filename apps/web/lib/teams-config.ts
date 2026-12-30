@@ -7,7 +7,7 @@ export function teamsEnabled(orgId: string, env: NodeJS.ProcessEnv = process.env
   return evaluateBooleanFlag("teams-channel", false, { team: { id: orgId } }, env);
 }
 
-/** Whether a team that does not exist yet could connect Teams: the app is configured and not limited to a list of pilot teams. */
+/** Whether a team that does not exist yet could connect Teams: the app is configured and not limited to specific teams. */
 export async function teamsOpenToNewTeams() {
   return !!readTeamsSettings() && await evaluateBooleanFlag("teams-channel", false);
 }
@@ -79,7 +79,7 @@ export function readTeamsSettings() {
   return { appId, appPassword, appOrigin, ...authority };
 }
 
-/** Whether this team can connect Microsoft Teams: the deployment has a Teams app and the pilot is on for the team. */
+/** Whether this team can connect Microsoft Teams: the deployment has a Teams app and the channel is enabled for the team. */
 export async function teamsOffered(orgId: string) {
   return readTeamsSettings() !== null && await teamsEnabled(orgId);
 }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, listOwnGoals, parseWebThreadId, readCreditUsd, scheduleGoalCheck, startGoal, visibleGoals, webConversationThreadId, type GoalActor,
 } from "@waka/db";
-import { defineDynamic, defineTool } from "eve/tools";
+import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
@@ -14,6 +14,7 @@ import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
 import { askInTeams, channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { dispatchDueReminders } from "../lib/scheduled-run";
 import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { chargeAnchorId } from "../lib/turn-credits";
@@ -146,6 +147,19 @@ async function review(actor: GoalActor, raw: unknown) {
     pin: JSON.stringify([actor, existing?.id, input, capMicros, grants, prompt]) };
 }
 
+/** Resolve the destination before claiming the slot. If setup fails the ordinary tick still owns a due check. */
+async function startWebCheck(ctx: ToolContext, threadId: string, id: string) {
+  try {
+    const { default: web } = await import("../channels/web");
+    const channel = ctx.to(web, { threadId });
+    await dispatchDueReminders(({ title, auth, text, occurrenceId }) =>
+      channel.send(text, { title, auth, turnPolicy: "queue", idempotencyKey: occurrenceId }), new Date(), { reminderIds: [id] });
+  } catch (error) {
+    const errorType = error instanceof Error ? error.constructor.name : "Unknown";
+    console.warn("Could not start the first web goal check immediately.", { errorType });
+  }
+}
+
 /** A colleague's turn reads the goal and brings its next check forward. Null for every other speaker. */
 async function colleagueRoom({ current }: MemberAuth, raw: unknown) {
   if (!current?.attributes.webParticipant) return null;
@@ -232,9 +246,13 @@ export const goal = defineTool({
           // Started elsewhere, the first check does all the work.
           turn: main ? undefined : chargeAnchorId(ctx.session.auth, ctx.session.id, ctx.session.turn.id) ?? undefined,
         });
-        if (main) return { ...await goalView(row), path: goalPath(actor, row.id) };
+        if (main) {
+          await startWebCheck(ctx, place.threadId, row.id);
+          return { ...await goalView(row), path: goalPath(actor, row.id) };
+        }
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
-        return goalView(row);
+        const view = await goalView(row);
+        return actor.app === "web" ? { ...view, nextStep: "Do the first step now in this turn. Set the next check for when you need it." } : view;
       }
       return goalView(await changeGoal(actor, current!.id, { action: "cap", capMicros }));
     }

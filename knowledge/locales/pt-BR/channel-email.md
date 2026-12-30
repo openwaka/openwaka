@@ -15,7 +15,8 @@ Não é preciso vincular nada. A Waka reconhece você pelo e-mail com que você 
 - O e-mail precisa estar configurado na sua instalação e ativado para a sua equipe. Se "Apps de mensagens" não mostrar "E-mail", ele ainda não está disponível para você. Fale com seu admin.
 - Escreva do endereço com que você entra na Waka. "Apps de mensagens" o mostra em "Enviando de". Aliases e outros endereços não valem.
 - Esse endereço precisa estar verificado. Se não estiver, saia e entre de novo com o código enviado para ele.
-- O domínio do seu e-mail precisa ter um registro DMARC que passe na verificação contra remetentes falsos. Os grandes provedores e a maioria das empresas têm. Se seus e-mails ficarem sem nenhuma resposta, peça a quem administra o e-mail da empresa para verificar.
+- Se a Waka não conseguir verificar a mensagem, entre na equipe que cuida dos seus e-mails em até 24 horas. Abra **Apps de mensagens → E-mail → Gerenciar** e compare a prévia com a pasta Enviados. Escolha **Eu enviei** somente se você enviou toda a mensagem e os anexos. Caso contrário, escolha **Não fui eu**. Até a confirmação, a Waka não executa o pedido nem responde. Se a Waka não conseguir baixar o e-mail ou um anexo, você pode tentar confirmar de novo antes do prazo.
+- A Waka envia um [aviso separado](email-notifications.md) ao seu endereço de login verificado. O link abre Apps de mensagens. Se não foi você, ignore o aviso. Você recebe no máximo um aviso por conta a cada 24 horas. Ao confirmar uma mensagem com sucesso, você libera o próximo aviso. A Waka só o envia quando chega outro e-mail que precisa de confirmação. Se você confirmar uma mensagem e sair, não receberá lembretes sobre as demais enquanto não chegar um e-mail assim. O limite continua valendo se você ignorar o aviso, escolher **Não fui eu** ou se a confirmação falhar.
 
 ## Como usar
 
@@ -39,8 +40,7 @@ Vale a primeira resposta. Os pedidos abertos também aparecem em [Atividade](act
 
 - A Waka responde só a você, mesmo que haja outras pessoas em Para ou Cc. Elas não veem a resposta, a menos que você a encaminhe. Para a Waka escrever a outra pessoa, conecte sua conta de e-mail e peça. Veja [Conecte suas ferramentas](connect-your-tools.md).
 - Colegas na conversa também podem escrever para a Waka, cada um do próprio endereço de login. Cada um tem uma conversa separada.
-- Um endereço que a Waka não conhece recebe uma nota curta com um link para entrar, no máximo uma vez por dia. Nenhum pedido é executado.
-- A Waka ignora respostas automáticas, newsletters, listas de e-mail e remetentes que não consegue confirmar. Ela não responde a eles.
+- A Waka ignora respostas automáticas, newsletters e listas de e-mail. Apenas mensagens autenticadas de endereços desconhecidos recebem um link para entrar, no máximo uma vez por dia. Nenhum pedido é executado.
 - Os links de aprovação valem por 24 horas e só para você, com login feito na Waka. Para qualquer outra pessoa, a página diz que o link expirou ou pertence a outra conta.
 - Não é possível criar automações por e-mail, e os resultados delas não chegam ali. Use o chat na web ou outro app de mensagens. Veja [Automações](scheduled-tasks.md).
 - Não é possível conectar uma conta por e-mail. A Waka indica a página Integrações. Depois de conectar, peça de novo.

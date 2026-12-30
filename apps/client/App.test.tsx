@@ -1441,6 +1441,12 @@ async function openIntegrations(network: object) {
   await app.waitFor("id:tools");
   return app;
 }
+/** Shows the tools of one category: from the list beside them, or from the menu that stands for it on a small screen, such as that of a Windows runner. */
+async function narrow(app: App, category: string) {
+  if (app.count("id:categories")) return app.press(`id:categories >> text:${category}`);
+  await app.press("label:Categories");
+  await app.press(`role:option[${category}]`);
+}
 const TOOLS = [
   service("shopify", "Shopify", {}, [], ["cross_border_ecommerce"]), service("hubspot", "HubSpot", {}, [], ["marketing"]),
   service("gmail", "Gmail", { active: 1 }, ["email"], ["communication"]),
@@ -1461,13 +1467,15 @@ test("shows what the member has first among all tools in a wide window, and narr
   const order = tops(app, ["apis-erp", "service-gmail", "service-shopify", "service-hubspot"]);
   expect(order).toEqual([...order].sort((one, other) => one - other));
   // A category without a name in the app keeps the server's.
-  await app.waitFor("id:categories >> text:New kind");
-  await app.press("id:categories >> text:Marketing");
+  await narrow(app, "New kind");
+  await app.waitFor("id:service-gmail", { state: "gone" });
+  await narrow(app, "Marketing");
+  await app.waitFor("id:service-hubspot");
   await app.waitFor("id:service-shopify", { state: "gone" });
   expect(app.count("id:service-hubspot")).toBe(1);
   expect(app.count("id:apis-erp")).toBe(0);
   await app.press("role:radio[Connected 1]");
-  await app.press("id:categories >> text:All");
+  await narrow(app, "All");
   await app.waitFor("id:service-gmail");
   expect(app.count("id:service-hubspot")).toBe(0);
   await app.press("role:radio[Custom 1]");

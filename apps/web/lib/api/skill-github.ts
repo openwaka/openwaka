@@ -8,8 +8,20 @@ type Result = { github: string; commit: string; directories: string[]; directory
 const SHA = /^[a-f0-9]{40}$/;
 const MAX_LIST_BYTES = 12_000_000;
 
+class MovedRepository extends Error {
+  constructor(readonly id: string) { super("The repository moved."); }
+}
+
 async function githubBytes(url: string, max: number, signal: AbortSignal, accept: string, allowMissing = false) {
-  const response = await fetch(url, { headers: { Accept: accept }, redirect: "error", cache: "no-store", signal });
+  const discover = url.startsWith("https://api.github.com/repos/");
+  const response = await fetch(url, { headers: { Accept: accept }, redirect: discover ? "manual" : "error", cache: "no-store", signal });
+  if (discover && response.status === 301) {
+    await response.body?.cancel();
+    const location = response.headers.get("location") ?? "";
+    const id = /^https:\/\/api\.github\.com\/repositories\/(\d+)\/(?:commits|git\/trees)\//.exec(location)?.[1];
+    if (!id) throw new Error("Unexpected GitHub repository redirect.");
+    throw new MovedRepository(id);
+  }
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     if (allowMissing && [404, 422].includes(response.status)) return null;
@@ -62,11 +74,24 @@ async function resolveRevision(api: string, segments: string[], signal: AbortSig
 /** Resolve one repository tree. Blobs are read lazily, always from the resolved commit. */
 async function githubTree(url: string, pinned?: string) {
   const { repository, segments } = parseRepository(url);
-  const api = `https://api.github.com/repos/${repository}`;
   const signal = AbortSignal.timeout(90_000);
   if (pinned !== undefined && (!SHA.test(pinned) || (segments.length && segments[0] !== pinned))) {
     throw new Error("Use the commit and repository URL returned by the preview.");
   }
+  try {
+    return await repositoryTree(repository, segments, signal, pinned);
+  } catch (error) {
+    if (!(error instanceof MovedRepository)) throw error;
+    // Look up the numeric repository id once. Never forward a request to a supplied redirect URL.
+    const meta = await githubBytes(`https://api.github.com/repositories/${error.id}`, 256_000, signal, "application/vnd.github+json");
+    const name = JSON.parse(meta!.toString()).full_name;
+    if (typeof name !== "string" || parseRepository("https://github.com/" + name).repository !== name) throw new Error("Invalid repository.");
+    return repositoryTree(name, segments, signal, pinned);
+  }
+}
+
+async function repositoryTree(repository: string, segments: string[], signal: AbortSignal, pinned?: string) {
+  const api = `https://api.github.com/repos/${repository}`;
   const { commit, root } = pinned !== undefined
     ? { commit: pinned, root: segments.slice(1).join("/") }
     : await resolveRevision(api, segments, signal);

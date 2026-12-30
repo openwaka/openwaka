@@ -23,7 +23,7 @@ const legacy = metadata.extend({ $schema: text, mcpServers: z.unknown().optional
 
 type FileMap = Map<string, UploadFile>;
 type Issue = { name: string; reason: string };
-type Connection = { name: string; domain: string };
+type Connection = { name: string; domain: string; oauth?: true };
 
 async function document(file: UploadFile) {
   try {
@@ -33,8 +33,8 @@ async function document(file: UploadFile) {
   }
 }
 
-async function manifest(files: FileMap) {
-  const standard = files.get("plugin.json");
+async function manifest(files: FileMap, useStandard: boolean) {
+  const standard = useStandard ? files.get("plugin.json") : undefined;
   const manifestFile = standard ?? files.get(alternate);
   if (!manifestFile) throw new Error("Missing plugin manifest.");
   const raw = await document(manifestFile);
@@ -54,11 +54,13 @@ async function services(files: FileMap, spec: string | undefined, raw: Record<st
   const connections = new Map<string, Connection>();
   const declarations = new Map<string, unknown>();
   const config = files.get(spec ? "mcp.json" : ".mcp.json");
-  const remote = z.strictObject({
+  const endpoint = {
     type: z.literal(spec ? "streamable-http" : "http"),
     url: z.string(), headers: z.record(z.string(), z.string()).optional(),
-    ...(spec === "1.1.0" ? { extensions: extensions.optional() } : {}),
-  });
+  };
+  const remote = spec
+    ? z.strictObject({ ...endpoint, ...(spec === "1.1.0" ? { extensions: extensions.optional() } : {}) })
+    : z.object({ ...endpoint, oauth: z.unknown().optional() });
   function add(value: unknown) {
     const list = object.safeParse(value);
     if (!list.success) throw new Error("Invalid server list");
@@ -80,7 +82,7 @@ async function services(files: FileMap, spec: string | undefined, raw: Record<st
         continue;
       }
       declarations.set(name, parsed);
-      connections.set(name, { name, domain: new URL(url.url).host });
+      connections.set(name, { name, domain: new URL(url.url).host, ...(!spec && !!data?.oauth && { oauth: true as const }) });
     }
   }
   if (config) {
@@ -88,7 +90,7 @@ async function services(files: FileMap, spec: string | undefined, raw: Record<st
       const data = await document(config);
       if (spec && (data.$schema !== schemas + spec + "/mcp.schema.json" ||
         Object.keys(data).some(key => key !== "$schema" && key !== "mcpServers"))) throw new Error("Invalid configuration");
-      add(data.mcpServers);
+      add(spec || Object.hasOwn(data, "mcpServers") ? data.mcpServers : data);
     } catch { skipped.push({ name: config.path, reason: "invalid_config" }); }
   }
   if (!spec && raw.mcpServers !== undefined && raw.mcpServers !== "./.mcp.json") {
@@ -108,7 +110,7 @@ async function icon(file?: UploadFile) {
   } catch { return; }
 }
 
-async function preview(directory: string, entries: UploadFile[]) {
+async function preview(directory: string, entries: UploadFile[], standard: boolean) {
   const files: FileMap = new Map();
   const limits = SKILL_UPLOAD_LIMITS;
   const skipped: Issue[] = [];
@@ -126,7 +128,7 @@ async function preview(directory: string, entries: UploadFile[]) {
     files.set(file.path, file);
   }
   if (bytes > limits.totalBytes) throw new Error("A plugin may contain at most 100 files and 5 MB.");
-  const { spec, raw, info } = await manifest(files);
+  const { spec, raw, info } = await manifest(files, standard);
   const hooks = spec ? "hooks.json" : "hooks/hooks.json";
   if (files.has(hooks) || (!spec && raw.hooks !== undefined)) skipped.push({ name: hooks, reason: "hooks" });
   if (files.has("skills")) skipped.push({ name: "skills", reason: "expected_directory" });
@@ -152,16 +154,35 @@ async function preview(directory: string, entries: UploadFile[]) {
 /** Group by the nearest package root, so nested and sibling plugins have independent limits and failures. */
 export async function previewPlugins(input: UploadFile[], offset = 0) {
   const groups = new Map<string, UploadFile[]>();
+  const standards = new Set<string>();
+  let cachedBytes = 0;
   const entries: UploadFile[] = [];
   for (const file of input) {
     const path = normalizeUploadPath(file.path);
     if (path === null) throw new Error("Invalid archive path.");
     if (!path || /(^|\/)(\.git|__MACOSX|node_modules|\.DS_Store)(\/|$)/.test(path)) continue;
-    entries.push({ ...file, path });
-    if (path === "plugin.json" || path.endsWith("/plugin.json")) {
-      const root = path.endsWith("/" + alternate) || path === alternate ? path.slice(0, -alternate.length) : path.slice(0, -"plugin.json".length);
-      if (!root.split("/").some(part => part.startsWith("."))) groups.set(root, []);
+    const entry = { ...file, path };
+    entries.push(entry);
+    if (path !== "plugin.json" && !path.endsWith("/plugin.json")) continue;
+    const alt = path.endsWith("/" + alternate) || path === alternate;
+    const root = path.slice(0, -(alt ? alternate : "plugin.json").length);
+    if (root.split("/").some(part => part.startsWith("."))) continue;
+    if (!alt) {
+      // Other tools also use plugin.json. An unrelated file must not split its parent package.
+      // Unreadable files and broken declarations still fail locally, without a silent fallback.
+      if (!file.symlink && file.size <= SKILL_UPLOAD_LIMITS.fileBytes) {
+        // Limit retained metadata across a multi-package repository. File reads remain pinned to the commit.
+        if (cachedBytes + file.size <= SKILL_UPLOAD_LIMITS.totalBytes) {
+          const bytes = Promise.resolve().then(() => file.read());
+          entry.read = () => bytes;
+          cachedBytes += file.size;
+        }
+        const json = await document(entry).catch(() => null);
+        if (json && !(typeof json.$schema === "string" && json.$schema.startsWith(schemas))) continue;
+      }
+      standards.add(root);
     }
+    groups.set(root, []);
   }
   if (!groups.size) {
     const skills = entries.filter(f => !f.symlink && /(^|\/)SKILL\.md$/.test(f.path)).map(f => f.path);
@@ -174,10 +195,10 @@ export async function previewPlugins(input: UploadFile[], offset = 0) {
   }
   const roots = [...groups.keys()].sort();
   const plugins = [];
-  // Bound the response and the number of blob reads for a repository containing many packages.
+  // Bound the response and skill and service reads for a repository containing many packages.
   for (const root of roots.slice(offset, offset + 10)) {
     const directory = root.slice(0, -1);
-    try { plugins.push(await preview(directory, groups.get(root)!)); }
+    try { plugins.push(await preview(directory, groups.get(root)!, standards.has(root))); }
     catch (error) { plugins.push({ directory, ok: false as const, error: error instanceof Error ? error.message : "Unreadable package." }); }
   }
   const next = offset + plugins.length;

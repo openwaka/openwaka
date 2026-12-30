@@ -20,7 +20,7 @@ const preview = (entries: Record<string, unknown>) => previewPlugins(files(entri
 test("an invalid standard package never falls back to an alternate manifest or stops a sibling", async () => {
   const icon = await sharp({ create: { width: 32, height: 32, channels: 3, background: "blue" } }).png().toBuffer();
   const result = await preview({
-    "a/plugin.json": { name: "missing-schema" },
+    "a/plugin.json": { ...manifest, $schema: version + "unknown.json" },
     "a/.claude-plugin/plugin.json": { name: "alternative" },
     "a/skills/find-stuff/SKILL.md": skill,
     "b/plugin.json": { ...manifest, author: { name: "Example" }, displayName: "Tools", future: true },
@@ -51,8 +51,8 @@ test("an invalid standard package never falls back to an alternate manifest or s
 });
 
 test("two supported contracts use version-specific rules, and errors are local", async () => {
-  for (const bad of [{}, { ...manifest, name: "x--y" }, { ...manifest, version: 1 }, { ...manifest, author: { role: "a" } },
-    { ...manifest, extensions: { x: {} } }, { ...manifest, $schema: "https://other.example/plugin.schema.json" }, "{"]) {
+  for (const bad of [{ ...manifest, name: "x--y" }, { ...manifest, version: 1 }, { ...manifest, author: { role: "a" } },
+    { ...manifest, extensions: { x: {} } }, { ...manifest, $schema: version + "future/plugin.schema.json" }, "{"]) {
     assert.equal((await preview({ "plugin.json": bad, "mcp.json": mcp })).plugins[0].ok, false);
   }
   const v1 = version.replace("1.1.0", "1.0.0");
@@ -133,4 +133,59 @@ test("a page can be continued, and a symbolic link cannot select the alternate m
     { path: "skills/find-stuff/SKILL.md", data: skill },
   ]));
   assert.equal((await previewPlugins(symlink)).plugins[0].ok, false);
+});
+
+test("unrelated manifests do not mask the alternate package, steal files or count as plugins", async () => {
+  for (const unrelated of [{ name: "other" }, { $schema: "https://other.example/plugin.schema.json" }]) {
+    const data = { "plugin.json": unrelated, "tools/misc/plugin.json": unrelated };
+    assert.equal((await preview(data)).kind, "empty");
+    const result = await preview({ ...data, ".claude-plugin/plugin.json": { name: "alt" }, "skills/find-stuff/SKILL.md": skill });
+    assert.equal(result.total, 1);
+    const [pkg] = result.plugins;
+    assert.ok(pkg.ok && pkg.name === "alt" && pkg.fileCount === 4);
+  }
+});
+
+test("alternate services accept direct and wrapped maps and disclose only the OAuth marker", async () => {
+  const remote = { lookup: { type: "http", url: service.url, description: "private", note: "private", oauth: { clientId: "private" } } };
+  for (const config of [remote, { mcpServers: remote }]) {
+    const [pkg] = (await preview({ ".claude-plugin/plugin.json": { name: "lookup" }, ".mcp.json": config })).plugins;
+    assert.ok(pkg.ok);
+    assert.deepEqual(pkg.connections, [{ name: "lookup", domain: "service.example.org", oauth: true }]);
+    assert.ok(!JSON.stringify(pkg).includes("private"));
+  }
+  const [strict] = (await preview({ "plugin.json": manifest, "mcp.json": { ...mcp,
+    mcpServers: { lookup: { ...service, note: "extra" } } } })).plugins;
+  assert.ok(!strict.ok && "skipped" in strict && strict.skipped[0].reason === "invalid_server");
+});
+
+test("renamed repositories use the canonical name for metadata and pinned files", async t => {
+  const sha = "f".repeat(40);
+  const old = "https://github.com/example/before";
+  const api = "https://api.github.com";
+  const contents = JSON.stringify(manifest);
+  const entry = { type: "blob", mode: "100644", path: "plugin.json", size: contents.length,
+    sha: createHash("sha1").update("blob " + contents.length + "\0" + contents).digest("hex") };
+  let destination = api + "/repositories/123";
+  const seen: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    seen.push(url);
+    if (url.startsWith(api + "/repos/example/before/")) {
+      assert.equal(options.redirect, "manual");
+      return Response.redirect(destination + url.slice((api + "/repos/example/before").length), 301);
+    }
+    if (url === api + "/repositories/123") return Response.json({ full_name: "example/after" });
+    if (url === api + "/repos/example/after/commits/HEAD") return new Response(sha);
+    if (url === api + "/repos/example/after/git/trees/" + sha + "?recursive=1") return Response.json({ tree: [entry] });
+    assert.equal(url, "https://raw.githubusercontent.com/example/after/" + sha + "/plugin.json");
+    return new Response(contents);
+  });
+  for (const pinned of [undefined, sha]) {
+    const result = await githubFiles(old, pinned);
+    assert.equal(result.github, "https://github.com/example/after/tree/" + sha);
+    assert.equal(Buffer.from(await result.files[0].read()).toString(), contents);
+  }
+  destination = "https://other.example/repositories/123";
+  await assert.rejects(githubFiles(old));
+  assert.equal(seen.some(url => url.startsWith(destination)), false);
 });

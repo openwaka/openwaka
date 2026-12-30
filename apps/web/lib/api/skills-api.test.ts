@@ -1056,7 +1056,7 @@ describe("importing a skill", () => {
     let listed = 0;
     const fetched: string[] = [];
     const fetchMock = t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
-      assert.equal(options.redirect, "error");
+      assert.equal(options.redirect, input.startsWith(api + "/") ? "manual" : "error");
       if (input === api + "/commits/feature") return new Response(null, { status: 422 });
       if (input === api + "/commits/feature%2Fweekly") {
         assert.equal(moved, false, "only an initial preview resolves the branch");

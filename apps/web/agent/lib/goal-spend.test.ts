@@ -15,7 +15,7 @@ import { goal as goalTool } from "../tools/goal";
 import { registerAisaAsyncJob, settleAisaAsyncJob } from "./aisa-async-charges";
 import { dispatchDueReminders } from "./scheduled-run";
 import { sameInteractiveRequester } from "./tool-support";
-import { recordAisaCallCharge, recordTurnCharge } from "./turn-credits";
+import { chargeAnchorId, recordAisaCallCharge, recordTurnCharge } from "./turn-credits";
 import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -154,4 +154,25 @@ for (const end of ["cap", "finish", "stop"] as const) test("the work that begins
   await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, row.id));
   assert.equal(await spent(row.id), BigInt(0));
   assert.equal(await goalTalkSpend(orgId, row.id), null);
+});
+
+for (const state of ["active", "pause", "stop", "cap"] as const) test("immediate web check races the tick once: " + state, async t => {
+  const { actor, owner, orgId, spent, read } = await fixture(t);
+  const auth = { current: owner };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"],
+    capMicros: BigInt(5_000), turn: chargeAnchorId(auth, "session", "start")! });
+  if (state === "pause" || state === "stop") await changeVisibleGoal(actor, row.id, { action: state });
+  const initial = state === "cap" ? 5_000 : 500;
+  await recordTurnCharge({ auth, sessionId: "session", turnId: "start", chargeId: "model:start", costMicrosUsd: initial });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  const dispatch = () => dispatchDueReminders(async job => { jobs.push(job); }, new Date(), { reminderIds: [row.id] });
+  await Promise.all([dispatch(), dispatch()]);
+  assert.equal(jobs.length, state === "active" ? 1 : 0);
+  if (state === "cap") assert.equal((await read(row.id)).status, "paused");
+  if (state === "active") {
+    const charge = { auth: { current: jobs[0]!.auth }, sessionId: "session", turnId: "check", chargeId: "model:check", costMicrosUsd: 900 };
+    await recordTurnCharge(charge);
+    await recordTurnCharge(charge);
+  }
+  assert.equal(await spent(row.id), BigInt(initial + (state === "active" ? 900 : 0)));
 });

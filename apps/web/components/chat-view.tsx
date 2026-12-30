@@ -106,6 +106,7 @@ export type ChatPlace = {
   conversation: string;
   loading: React.ReactNode;
   failed: (retry: () => void) => React.ReactNode;
+  historyInterval?: number;
   onHistory?: (history: { goalId?: string }) => void;
   onSend?: (kind: "message" | "answer") => void;
   /** The server refused a click or a message, or no longer has this conversation for the member. Reads again what the page shows about it. */
@@ -454,7 +455,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(conversation, place?.historyInterval, messages, streaming, interrupted, elsewhere, replied, approvalFollowUp, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
@@ -1404,11 +1405,12 @@ function AssistantText({
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
-function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
+function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_REFRESH_MS, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
   replied: React.RefObject<string | null>, approvalFollowUp: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
   const wasStreaming = React.useRef(false);
+  const previousInterval = React.useRef(interval);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
@@ -1443,14 +1445,19 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
-    if (interrupted.length || deferred.current || finishedFollowUp) void refresh();
+    // A background reply can arrive with the final status, after the last history read.
+    const ended = previousInterval.current > 0 && !interval;
+    previousInterval.current = interval;
+    if (ended || interrupted.length || deferred.current || finishedFollowUp) void refresh();
     deferred.current = streaming;
-    let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    const pending = interrupted.length || elsewhere;
+    const watch = (ms: number) => ms ? window.setInterval(() => void refresh(), ms) : undefined;
+    let timer = watch(pending ? PENDING_REFRESH_MS : interval);
     // A sign-in link the person ignores stays the last reply.
-    const slowDown = window.setTimeout(() => {
+    const slowDown = pending ? window.setTimeout(() => {
       window.clearInterval(timer);
-      timer = window.setInterval(() => void refresh(), HISTORY_REFRESH_MS);
-    }, MAX_REPLY_WAIT_MS);
+      timer = watch(interval);
+    }, MAX_REPLY_WAIT_MS) : undefined;
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
@@ -1462,7 +1469,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
+  }, [conversation, interval, streaming, interrupted, elsewhere, replied, approvalFollowUp]);
 }
 
 function AssistantAvatar() {

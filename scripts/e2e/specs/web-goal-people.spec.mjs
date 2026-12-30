@@ -68,7 +68,12 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
 
     const contract = await upload(owner, 11);
     await send(owner, "#e2e goal-start", undefined, 200, [contract]);
-    await (await card())(owner);
+    const approvePlan = await card();
+    const approved = new Date();
+    await approvePlan(owner);
+    await waitFor(async () => (await history(owner)).messages.some(m => m.parts[0]?.text === "Checking the order list."),
+      { message: "the first check to reply without a scheduler tick", timeout: 30_000 });
+    console.log("Web goal approved", approved.toISOString(), "first check replied", new Date().toISOString());
     const { goalId } = await history(owner);
     t.assert.ok(goalId);
     const path = "/api/orgs/" + team.id + "/goals/" + goalId;
@@ -81,7 +86,9 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     t.assert.equal(await download(peer, link), "site,total\nPort,11");
     t.assert.equal(await download(peer, contract.url), 404);
     const check = async () => {
-      await t.query(`UPDATE reminder SET "nextRunAt"=date_trunc('minute', now()), "localStart"=date_trunc('minute', now()) WHERE id=$1`, [goalId]);
+      // A separate slot from the immediate check, even when both run in the same minute.
+      await t.query(`UPDATE reminder SET "nextRunAt"=date_trunc('minute', "createdAt") - interval '1 minute',
+        "localStart"=date_trunc('minute', "createdAt") - interval '1 minute' WHERE id=$1`, [goalId]);
       t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
       await waitFor(async () => (await history(peer)).messages.at(-1)?.parts[0].text.includes("Where is the missing list?"), { message: "question of the check" });
     };
@@ -171,4 +178,4 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
   } finally {
     await eve.stop();
   }
-});
+}, { timeout: 300_000 });

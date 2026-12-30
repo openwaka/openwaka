@@ -39,6 +39,8 @@ export default defineEval<typeof config>({
         const draft = (prompt = "") => prompt.split("opened this conversation to start one goal").length - 1;
         f.check(draft(f.models.at(-1)), "Waka knows that the conversation is for a new goal", 1);
         f.check((await web.history()).goalId, "no goal before approval", null);
+        const start = f.models.length + 1;
+        f.script = (_, i) => i < start ? "Started." : [{ toolName: action, input: message(1) }];
         await web.send("Approve", { answer: { interactionId: request.interactionId, optionId: "approve" } });
         await bounded(session.nextTurn(), "approved start", f.signal);
         const goalId = (await web.history()).goalId;
@@ -49,14 +51,9 @@ export default defineEval<typeof config>({
         f.check(active.status === "active" && active.threadRootId === actor.memberId &&
           active.channelId === `web:${actor.memberId}:${web.conversation}`, "separate goal chat");
         f.check((await main.history()).messages, "main chat untouched", []);
-        const due = new Date((Math.floor(Date.now() / 60000) - 1) * 60000).toISOString();
-        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, goalId);
-        const start = f.models.length;
         const result = "Confirmed quantity is 42.";
-        f.script = () => [{ toolName: action, input: message(1) }];
-        const { sessionIds } = await bounded(f.t.target.dispatchSchedule("reminders"), "goal check", f.signal);
-        f.check(sessionIds, "same goal session", [session.id]);
         const review = await bounded(session.nextTurn(), "outbound approval", f.signal);
+        f.check((await web.active()).sessionId, "same goal session", session.id);
         const card = review.interactions.find(i => i.status === "open");
         if (!card) throw new Error("Missing outbound approval");
         const answer = { answer: { interactionId: card.interactionId, optionId: "approve" } };
@@ -88,7 +85,7 @@ export default defineEval<typeof config>({
         }
         const before = (await main.history()).messages;
         // A second wake must queue behind the card, without consuming its answer.
-        const later = new Date(Date.parse(due) + 60_000).toISOString();
+        const later = new Date((Math.floor(Date.now() / 60000) - 1) * 60000).toISOString();
         await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', later, goalId);
         const queued = await bounded(f.t.target.dispatchSchedule("reminders"), "overlapping check", f.signal);
         f.check(queued.sessionIds, "later check waits in the goal session", [session.id]);
@@ -126,7 +123,14 @@ export default defineEval<typeof config>({
         const proposal = await chat.park([goal({ action: "start", title: "Inbox review", doneWhen: "Find orders " + f.key,
           plan: ["Check orders"], capCredits: 500, connectionIds: [reviewed.row] })], "Propose in main chat");
         f.check(proposal.request.prompt.includes("Reviewed") && !/Team mail|Own mail/.test(proposal.request.prompt), "only reviewed account on card");
-        f.script = prompt => "[Open goal](" + prompt.match(/\/goals\/[a-zA-Z0-9_-]+/)?.[0] + ")";
+        const boxes = [reviewed, team, own], firstCheck = f.gate();
+        f.script = async prompt => {
+          if (!prompt.includes("Continue the approved goal as its creator")) return "[Open goal](" + prompt.match(/\/goals\/[a-zA-Z0-9_-]+/)?.[0] + ")";
+          await firstCheck.hold(f.signal);
+          const box = boxes.shift();
+          return box ? [{ toolName: action, input: { actionId: "gmail.fetch_emails",
+            account: box.account, scope: box === team ? "team" : "personal", input: { query: "orders" } } }] : "Checked.";
+        };
         await chat.send("Approve", { answer: { interactionId: proposal.request.interactionId, optionId: "approve" } });
         const started = await bounded(proposal.session.nextTurn(), "start in main chat", f.signal);
         const [created] = await f.sql(`SELECT r.id,c."channelId" FROM reminder r JOIN chat c ON c.id=r."chatId" WHERE r."organizationId"=$1`, owner.orgId);
@@ -134,13 +138,11 @@ export default defineEval<typeof config>({
         f.check(contains(started.toolCalls, path) && contains((await chat.history()).messages, path), "returned link in main chat");
         const redirected = await f.web(owner, String(created.channelId).split(":").at(-1));
         f.check((await redirected.history()).goalId, "link opens the server-created goal", created.id);
-        const checks = f.models.length, boxes = [reviewed, team, own];
-        f.script = (_, i) => i < checks + 3 ? [{ toolName: action, input: { actionId: "gmail.fetch_emails",
-          account: boxes[i - checks].account, scope: boxes[i - checks] === team ? "team" : "personal", input: { query: "orders" } } }] : "Checked.";
-        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, created.id);
-        const first = await bounded(f.t.target.dispatchSchedule("reminders"), "first check after transfer", f.signal);
-        f.check(first.sessionIds.length === 1 && first.sessionIds[0] !== proposal.session.id, "fresh goal session");
-        const transferred = f.t.target.attach(first.sessionIds[0]!);
+        await bounded(firstCheck.entered, "first check after transfer", f.signal);
+        const { sessionId: first } = await redirected.active();
+        f.check(first !== proposal.session.id, "fresh goal session");
+        const transferred = f.t.target.attach(first);
+        firstCheck.release();
         const checked = await bounded(transferred.nextTurn(), "read reviewed mailbox", f.signal);
         f.check(contains(checked.toolCalls, reviewed.canary), "approved account is usable in the first wake");
         f.check(contains(checked.toolCalls, team.canary), "a team account needs no list");
@@ -173,7 +175,7 @@ export default defineEval<typeof config>({
         const from = f.models.length;
         f.script = (_, i) => i === from ? [{ toolName: action, input: { actionId: "gmail.fetch_emails", account: reviewed.account, scope: "personal", input: { query: "orders" } } }] : "Continued.";
         const { sessionIds: [next] } = await wake(taken);
-        f.check(next !== first.sessionIds[0], "the new goal has a session of its own");
+        f.check(next !== first, "the new goal has a session of its own");
         const continued = await bounded(f.t.target.attach(next!).nextTurn(), "first check of the new owner", f.signal);
         f.check(contains(continued.toolCalls, reviewed.canary), "the old account is out of reach", false);
         f.check(reviewed.attempts().length, "nothing runs on the old account", used);

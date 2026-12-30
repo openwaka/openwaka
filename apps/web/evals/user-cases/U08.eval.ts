@@ -52,8 +52,11 @@ export default defineEval<typeof config>({
       for (const ownerless of [true, false]) {
         const target = await seedDoc(f, member, id(), { ownerless });
         await updateDoc({ organizationId: slack.org, userId: slack.bob.user }, target.doc.id, { visibility: "public" });
-        const result = await tool(f, guest("priya"), publishDocTool(), { ...input, docId: target.doc.id, expectedVersion: 1 }).request();
-        f.check(typeof result === "object" ? result.type : result, ownerless ? "service Doc unavailable to guests" : "member Doc unavailable", "denied");
+        const op = tool(f, guest("priya"), publishDocTool(), { ...input, docId: target.doc.id, expectedVersion: 1 });
+        const result = await op.request(), owned = ownerless ? "team Doc" : "member Doc";
+        f.check(typeof result === "object" ? result.type : result, owned + " refused without an approval", "denied");
+        f.check(await refused(() => op.execute(true), /could not be found|not_found/), owned + " refused at execution");
+        f.check((await readDoc({ docId: target.doc.id, userId: slack.bob.user })).version.number, owned + " unchanged", 1);
       }
     });
   },

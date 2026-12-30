@@ -160,14 +160,26 @@ test("one shared lookup, one daily check per installation, backoff and recovery 
   await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() - interval '1 day' WHERE
     key_prefix = 'plugin-update-check' AND starts_with(cache_key, ${second + ":"})`);
   assert.equal(await status(second), undefined);
+  // A timeout evaluating the flag also returns false. Defer the check without clearing or extending the cached result.
+  const saved = await status();
+  const queue = async () => (await db.execute<{ expiry: string; deferred: boolean }>(sql`SELECT expires_at::text AS expiry,
+    updated_at >= date_trunc('hour', now()) AS deferred FROM chat_state_cache
+    WHERE key_prefix = 'plugin-update-check' AND starts_with(cache_key, ${first + ":"})`, "objects"))[0];
+  const { expiry } = await queue();
   process.env.WAKA_FLAG_PLUGIN_PREVIEW = "0";
   await due();
   await runPluginChecks();
   assert.equal(calls.length, previous);
-  assert.equal(await status(), undefined);
+  assert.deepEqual(await queue(), { expiry, deferred: true });
+  await savePluginCheck(first, item, Date.now(), { commit: base, changed: false });
   process.env.WAKA_FLAG_PLUGIN_PREVIEW = teams.join(",");
-  assert.equal((await pluginCheckSummaries(first, [item])).size, 0);
-  await pluginCheckSummaries(first, [item], true);
+  assert.deepEqual(await status(), saved, "a manual check finishing during a flag outage preserves the last result");
+  await runPluginChecks();
+  assert.equal(calls.length, previous, "skip the deferred item until due again");
+  reply = () => head(base);
+  await due();
+  await runPluginChecks();
+  assert.equal((await status())?.changed, false, "checks resume without another admin visit");
   await registerPluginChecks(second, [installed.get(second)!]);
   reply = async () => {
     assert.ok((await changePlugin(objects, first, item.id, null)).ok);

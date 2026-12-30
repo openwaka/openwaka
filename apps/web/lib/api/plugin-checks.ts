@@ -62,11 +62,10 @@ export async function pluginCheckSummaries(orgId: string, items: Installed[], re
 /** Both console and chat publish here. A failed attempt retains the last good comparison.
  * A late poll must not supersede a manual check or recreate a row deleted while reading GitHub. */
 export async function savePluginCheck(orgId: string, item: Installed, started: number, result?: Outcome, polledValue?: string) {
-  if (!trackable(item)) return;
+  if (!trackable(item) || !await pluginPreviewEnabled(orgId)) return;
   if (polledValue === undefined) await registerPluginChecks(orgId, [item]);
   const latest = (await installedPlugins(workspaceBlobStore().objects(), orgId)).find(p => p.id === item.id);
-  if (!latest || latest.removing || latest.fingerprint !== item.fingerprint || latest.branch !== item.branch ||
-      !await pluginPreviewEnabled(orgId)) {
+  if (!latest || latest.removing || latest.fingerprint !== item.fingerprint || latest.branch !== item.branch) {
     await forgetPluginChecks(orgId, item.id, item);
     return;
   }

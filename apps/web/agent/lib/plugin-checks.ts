@@ -14,9 +14,14 @@ type Due = { cache_key: string; value: string };
 async function checkOne(row: Due, batch: GitHubCheckBatch) {
   const started = Date.now();
   const [orgId] = row.cache_key.split(":");
+  if (!await pluginPreviewEnabled(orgId)) {
+    // A flag service timeout also returns false. Move this item behind other work without renewing its expiry.
+    await db.execute(sql`UPDATE chat_state_cache SET updated_at = now() WHERE key_prefix = 'plugin-update-check'
+      AND cache_key = ${row.cache_key} AND value = ${row.value}`);
+    return;
+  }
   const objects = workspaceBlobStore().objects();
-  const item = await pluginPreviewEnabled(orgId) &&
-    (await installedPlugins(objects, orgId)).find(p => checkKey(orgId, p) === row.cache_key);
+  const item = (await installedPlugins(objects, orgId)).find(p => checkKey(orgId, p) === row.cache_key);
   if (!item || !trackable(item)) {
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'plugin-update-check'
       AND cache_key = ${row.cache_key} AND value = ${row.value}`);

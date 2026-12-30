@@ -35,7 +35,7 @@ const chargeId = z.string().regex(CHARGE_ID).describe("pay_... from create_charg
 const cpfCnpj = z.string().trim().min(11).max(20).describe("The payer's CPF or CNPJ, with or without punctuation. Only a number the person gave or a connected system holds. Never make one up.");
 
 /** What the agent may do. There is no action that sends money out, refunds, or changes the account. */
-const ACTIONS = {
+export const ACTIONS = {
   find_payer: {
     effect: "read", summary: "Find a payer in Asaas by CPF or CNPJ, or by name",
     input: z.object({ cpfCnpj: cpfCnpj.optional(), name: z.string().trim().min(2).max(100).optional() }).strict()

@@ -13,9 +13,9 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Schedule once, daily, weekly, monthly (last day in short months) or every N minutes. Waka uses your time zone at creation, then the team zone or UTC. Results go to the original chat by default.
+Run once, daily, weekly, monthly (last day in short months) or every N minutes. Waka uses your time zone at creation, then the team zone or UTC. Results default to the original chat.
 
-DMs default to personal automations. Only you see them and they can use your accounts, files and chat history. Shared rooms default to team automations, visible to all members and limited to team resources. In verified internal chats they can [update team Docs](online-docs.md) and, outside Teams, find colleagues.
+DMs default to personal automations. Only you see them. They can use your accounts, files and chat history. Shared rooms default to team automations, visible to all members and limited to team resources. In verified internal chats they can [update team Docs](online-docs.md) and, outside Teams, find colleagues.
 
 Separate runs (all team ones) use the instruction, task memory and last three outcomes. Custom creates separate personal ones for web, WhatsApp, Telegram or iMessage. Try [templates](automation-templates.md), [events](event-triggers.md) or [system routines](proactive-updates.md).
 
@@ -63,5 +63,5 @@ Use web chat, linked apps, [Teams](channel-teams.md) or Automations. Each run co
 - Silence means nothing to report, not failure.
 - A run names missed checks even if nothing changed.
 - Waka does not "remember to check later" unless it scheduled a follow-up.
-- Replying to a separately-run result continues your normal chat, which did not see that run.
+- Ask about your last 3 separate personal reminders in the same web, WhatsApp or Telegram chat within 24 hours.
 - Changing your time zone does not move existing ones.

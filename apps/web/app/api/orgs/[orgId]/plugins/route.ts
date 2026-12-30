@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+import { captureProductEvent } from "@/lib/analytics/product-server";
+import { workspaceBlobStore } from "@/lib/api/blob-runtime";
+import { json } from "@/lib/api/org-context";
+import { selectPlugin } from "@/lib/api/plugin-preview";
+import { pluginAdmin, pluginSource, type PluginParams } from "@/lib/api/plugin-source";
+import { changePlugin, installedPlugins, installPlugin } from "@/lib/api/plugin-store";
+
+export async function GET(request: Request, params: PluginParams) {
+  const actor = await pluginAdmin(request, params);
+  if (actor instanceof Response) return actor;
+  const plugins = await installedPlugins(workspaceBlobStore().objects(), actor.organizationId);
+  const response = json({ plugins });
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
+export async function POST(request: Request, params: PluginParams) {
+  const actor = await pluginAdmin(request, params);
+  if (actor instanceof Response) return actor;
+  const source = await pluginSource(request);
+  if (source.response) return source.response;
+  const { form } = source;
+  const directory = form.get("directory"), fingerprint = form.get("fingerprint");
+  if (typeof directory !== "string" || typeof fingerprint !== "string" ||
+      form.getAll("directory").length !== 1 || form.getAll("fingerprint").length !== 1 ||
+      (source.kind === "github" && !form.get("commit"))) return json({ error: "preview_required" }, 400);
+  if (source.fingerprint(directory) !== fingerprint) return json({ error: "preview_changed" }, 409);
+  const selection = await selectPlugin(source.files, directory).catch(() => null);
+  if (!selection) return json({ error: "invalid_package" }, 400);
+  const result = await installPlugin(workspaceBlobStore().objects(), actor.organizationId, selection, source.origin, fingerprint);
+  if (!result.ok) return json({ error: result.error }, result.status);
+  captureProductEvent("waka_plugin_changed", { orgId: actor.organizationId, userId: actor.userId }, { action: "install" });
+  return json({ plugin: result.plugin }, 201);
+}
+
+async function change(request: Request, params: PluginParams, remove: boolean) {
+  const actor = await pluginAdmin(request, params);
+  if (actor instanceof Response) return actor;
+  const schema = remove ? z.strictObject({ id: z.uuid() }) : z.strictObject({ id: z.uuid(), enabled: z.boolean() });
+  const body = schema.safeParse(await request.json().catch(() => null)).data;
+  if (!body) return json({ error: "invalid_input" }, 400);
+  const enabled = "enabled" in body && typeof body.enabled === "boolean" ? body.enabled : null;
+  const result = await changePlugin(workspaceBlobStore().objects(), actor.organizationId, body.id, enabled);
+  if (!result.ok) return json({ error: result.error }, result.status);
+  if (result.changed) captureProductEvent("waka_plugin_changed", { orgId: actor.organizationId, userId: actor.userId },
+    { action: remove ? "uninstall" : enabled ? "enable" : "disable" });
+  return json({ plugin: result.plugin });
+}
+
+export const PATCH = (request: Request, params: PluginParams) => change(request, params, false);
+export const DELETE = (request: Request, params: PluginParams) => change(request, params, true);

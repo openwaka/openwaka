@@ -1753,7 +1753,7 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
     f.tool.session.auth.current = auth;
     f.tool.session.auth.initiator = auth;
     const { abortSignal, session } = f.tool;
-    assert.equal((await memoryGrant("organization", session.auth, abortSignal))?.writable, false);
+    assert.equal(await memoryGrant("organization", session.auth, abortSignal), undefined);
     assert.equal(await memoryGrant("personal", session.auth, abortSignal), undefined);
     assert.equal((await memoryGrant("task", session.auth, abortSignal))?.writable, true);
     await f.emit("turn.started");

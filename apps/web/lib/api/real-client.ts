@@ -187,6 +187,7 @@ export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${
 /** Email for the caller in this team. `defaultOrgId` is null until they choose which team their emails go to. */
 export type EmailChannel = {
   configured: boolean; enabled: boolean; address: string | null; senderEmail: string; emailVerified: boolean;
+  pending: { token: string; subject: string; preview: string; attachments: number; receivedAt: string; expiresAt: string }[];
   defaultOrgId: string | null; eligibleOrgs: { orgId: string; orgName: string }[];
 };
 

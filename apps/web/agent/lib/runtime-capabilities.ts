@@ -94,7 +94,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   // A shared goal can use the owner's own accounts in the owner's turns, never those shared with the owner.
   const webOwner = !!attrs?.webAudience && !attrs.webParticipant;
   const personal = (audience === "direct" || interactiveSlackRoom(auth, room) || webOwner) && !teamsOnly;
-  const pilot = !!readTeamsSettings() && await teamsEnabled(orgId);
+  const teamsAvailable = !!readTeamsSettings() && await teamsEnabled(orgId);
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
   const [connectors, mcpServers, customApis, skills, memory, teamAdmins, slackConnection] = await Promise.all([
@@ -133,7 +133,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
     channel, audience, chatType: chat?.chatType, accountStatus: teamsOnly ? "teams_only_unlinked" : channelOnly ? "slack_only_unlinked" : "linked_member",
     memberRole, teamAdmins,
     chatApps: {
-      ...(pilot && { teams: {
+      ...(teamsAvailable && { teams: {
         configured: true,
         connected: !!await db.query.teamsConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }),
       } }),

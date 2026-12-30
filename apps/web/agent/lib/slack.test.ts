@@ -3104,7 +3104,9 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
       deliverQuiet: true,
       noReply,
     });
-    assert.deepEqual(quietTimeline.filter(([op]) => op === "agents.sessions.setStatus" || op === "thread.startTyping"), []);
+    // An empty typing write clears the indicator without showing a status.
+    assert.deepEqual(quietTimeline.filter(([op, text]) =>
+      op === "agents.sessions.setStatus" || (op === "thread.startTyping" && text !== "")), []);
   }
 });
 

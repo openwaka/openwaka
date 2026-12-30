@@ -7,6 +7,8 @@ import { PLAID_SERVICE } from "./service";
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Only a few institutions that cannot answer live need this limit. Plaid ignores it for all others. */
 const OLDEST_BALANCE_DAYS = 30;
+// Plaid's first load covers 30 days. Two days of margin for time zones.
+const FIRST_LOAD_DAYS = 28;
 
 const accountIds = z.array(z.string().min(1).max(100)).min(1).max(50).optional()
   .describe("Only these accounts, by accountId from plaid.list_accounts. Leave out for all.");
@@ -103,6 +105,15 @@ export async function runPlaidAction(
   }
   if (input.startDate > input.endDate) throw new PlaidError(400, "invalid_input", "Invalid input.", "startDate must not be after endDate.");
   const offset = input.offset ?? 0;
+  // Plaid loads the last 30 days first. Until the rest is there, /transactions/get answers without saying that rows are missing.
+  // Loaded history stays loaded, so only the first page asks.
+  if (offset === 0 && input.startDate < new Date(Date.now() - FIRST_LOAD_DAYS * DAY_MS).toISOString().slice(0, 10)) {
+    const { transactions_update_status: status } = await plaidRequest(config, "/transactions/sync", { access_token: accessToken, count: 1 }, { signal });
+    if (status !== "HISTORICAL_UPDATE_COMPLETE") {
+      throw new PlaidError(409, "app_not_ready", "Older transactions are not loaded yet.",
+        `The bank was just connected and its older transactions are still loading. Try again in a few minutes, or ask only for the last ${FIRST_LOAD_DAYS} days.`);
+    }
+  }
   const body = await plaidRequest(config, "/transactions/get", {
     access_token: accessToken, start_date: input.startDate, end_date: input.endDate, options: { ...only, count: input.limit ?? 100, offset },
   }, { signal });

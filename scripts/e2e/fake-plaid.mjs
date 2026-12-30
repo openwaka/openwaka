@@ -31,6 +31,8 @@ export function createFakePlaid() {
     calls: [],
     /** The next calls of a path fail with [status, error_type, error_code]. */
     failures: new Map(),
+    /** What /transactions/sync says about how much history is loaded. */
+    history: "HISTORICAL_UPDATE_COMPLETE",
     transactions: [
       transaction("tx_3", "2026-12-20", 25.5, { name: "COFFEE SHOP 88", merchant_name: "Coffee Shop", pending: true }),
       transaction("tx_2", "2026-12-18", -1500, { name: "PAYROLL ACME", personal_finance_category: { primary: "INCOME", detailed: "INCOME_WAGES" } }),
@@ -88,6 +90,9 @@ export function createFakePlaid() {
       const only = body.options?.account_ids;
       const accounts = ACCOUNTS.filter(({ account_id }) => !only || only.includes(account_id));
       if (path === "/accounts/get" || path === "/accounts/balance/get") return ok({ accounts, item: about });
+      if (path === "/transactions/sync") {
+        return ok({ accounts, added: state.transactions.slice(0, body.count), modified: [], removed: [], next_cursor: "cursor", has_more: true, transactions_update_status: state.history });
+      }
       if (path === "/transactions/get") {
         const { count, offset } = body.options;
         const found = state.transactions.filter((row) => row.date >= body.start_date && row.date <= body.end_date && (!only || only.includes(row.account_id)));

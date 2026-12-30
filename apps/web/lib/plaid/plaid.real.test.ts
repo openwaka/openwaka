@@ -93,13 +93,13 @@ test("connects, reads and disconnects a sandbox bank", { skip: enabled ? false :
   assert.equal(balances.accounts.length, listed.accounts.length);
   console.log(`bank: ${listed.bank}, ${listed.accounts.length} accounts; first balance:`, JSON.stringify({ ...balances.accounts[0], accountId: "…" }));
 
-  // Transactions: they load for a moment after connecting, then every page once.
+  // Transactions: they load for a moment after connecting, then every page once. Plaid limits reads per bank and minute, so the pages are not too small.
   const range = { startDate: day(-90), endDate: day(0) };
-  let first = await run("plaid.list_transactions", { ...range, limit: 10 }), waits = 0;
+  let first = await run("plaid.list_transactions", { ...range, limit: 25 }), waits = 0;
   while (!first.ok && first.error === "app_not_ready" && waits < 20) {
     waits += 1;
     await new Promise((resolve) => setTimeout(resolve, 3_000));
-    first = await run("plaid.list_transactions", { ...range, limit: 10 });
+    first = await run("plaid.list_transactions", { ...range, limit: 25 });
   }
   assert.ok(first.ok, JSON.stringify(first));
   const seen = new Map<unknown, Record<string, unknown>>();
@@ -109,7 +109,9 @@ test("connects, reads and disconnects a sandbox bank", { skip: enabled ? false :
     rows += page.rows.length;
     for (const item of page.rows) seen.set(item.transactionId, item);
     if (page.nextOffset === null) break;
-    page = (await run("plaid.list_transactions", { ...range, limit: 10, offset: page.nextOffset })).result.output;
+    const following = await run("plaid.list_transactions", { ...range, limit: 25, offset: page.nextOffset });
+    assert.ok(following.ok, JSON.stringify(following));
+    page = following.result.output;
   }
   assert.equal(rows, page.total);
   assert.equal(seen.size, page.total, "no page repeats a transaction");

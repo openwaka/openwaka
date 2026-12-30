@@ -166,6 +166,32 @@ test("reads accounts, balances and transactions with only the fields Waka names"
   assert.equal(JSON.stringify([accounts, balances, first, rest, lines]).includes(FAKE_PLAID_TOKEN), false);
 });
 
+test("never passes off the first 30 days as a complete older range", async (t) => {
+  const { plaid, connect, run } = await setup(t);
+  await connect();
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const older = { startDate: day(-90), endDate: day(0) }, recent = { startDate: day(-20), endDate: day(0) };
+  for (const status of ["INITIAL_UPDATE_COMPLETE", "NOT_READY", "TRANSACTIONS_UPDATE_STATUS_UNKNOWN"]) {
+    plaid.history = status;
+    const before = plaid.calls.length;
+    const result = await run("plaid.list_transactions", older);
+    assert.deepEqual([result.ok, result.error], [false, "app_not_ready"], status);
+    assert.match(result.detail!, /older transactions are still loading/);
+    assert.deepEqual(plaid.calls.slice(before).map(({ path }) => path), ["/transactions/sync"]);
+  }
+  plaid.history = "INITIAL_UPDATE_COMPLETE";
+  const before = plaid.calls.length;
+  assert.equal((await run("plaid.list_transactions", recent)).ok, true);
+  assert.deepEqual(plaid.calls.slice(before).map(({ path }) => path), ["/transactions/get"], "recent days need no check");
+  plaid.history = "HISTORICAL_UPDATE_COMPLETE";
+  const whole = await run("plaid.list_transactions", older);
+  assert.equal(whole.ok, true);
+  assert.deepEqual(plaid.calls.slice(-2).map(({ path, body }) => [path, body.count]), [["/transactions/sync", 1], ["/transactions/get", undefined]]);
+  const calls = plaid.calls.length;
+  await run("plaid.list_transactions", { ...older, offset: 1 });
+  assert.deepEqual(plaid.calls.slice(calls).map(({ path }) => path), ["/transactions/get"], "further pages do not ask again");
+});
+
 test("a wrong input never reaches Plaid", async (t) => {
   const { plaid, connect, run } = await setup(t);
   await connect();

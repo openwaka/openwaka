@@ -27,7 +27,7 @@ ownerDoc: docs/channels.md
 
 ## How to use it
 
-1. Open **Scheduled tasks**. Each task says whether it is active, when it runs next and where its result goes. **Failing** means that the last run failed or was missed. Filter by status, search, or choose **Finished** to see the ones that have ended. **Calendar** shows a week with what ran and what will run.
+1. Open **Scheduled tasks**. On a phone, press your picture to find all three pages. Each task says whether it is active, when it runs next and where its result goes. **Failing** means that the last run failed or was missed. Filter by status, search, or choose **Finished** to see the ones that have ended. **Calendar** shows a week with what ran and what will run.
 2. To add a task, choose **New task**. Give it a title, say what Waka should do, and choose the days, the time and where the result goes. **Browse templates** offers morning updates such as store sales or ad spend, at 8:30 in the morning. If one needs a tool, connect it there.
 3. To change a task, choose **More** at its end. On a computer you can also right-click it, and on a phone hold it. There you run it now, pause it, change its days or time, change where it goes, or delete it.
 4. **Who can see it** makes your own task visible to the whole team, or to you alone. A team task uses only the team’s shared accounts. One for you alone uses your own accounts, so the app first shows you what the task does.

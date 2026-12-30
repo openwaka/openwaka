@@ -20,7 +20,7 @@ summary: No app da Waka, veja o que roda e quando, crie ou altere uma tarefa age
 
 ## Como usar
 
-1. Abra **Tarefas agendadas**. Cada tarefa diz se está ativa, quando roda de novo e para onde vai o resultado. **Com falhas** significa que a última execução falhou ou não aconteceu. Filtre pelo status, busque ou escolha **Encerradas** para ver as que já acabaram. **Calendário** mostra uma semana com o que rodou e o que vai rodar.
+1. Abra **Tarefas agendadas**. No celular, toque na sua foto para encontrar as três páginas. Cada tarefa diz se está ativa, quando roda de novo e para onde vai o resultado. **Com falhas** significa que a última execução falhou ou não aconteceu. Filtre pelo status, busque ou escolha **Encerradas** para ver as que já acabaram. **Calendário** mostra uma semana com o que rodou e o que vai rodar.
 2. Para criar uma tarefa, escolha **Nova tarefa**. Dê um título, diga o que a Waka deve fazer e escolha os dias, o horário e o destino do resultado. **Ver modelos** oferece atualizações da manhã, como vendas da loja ou gastos com anúncios, às 8h30. Se uma delas precisar de uma ferramenta, conecte-a ali mesmo.
 3. Para alterar uma tarefa, escolha **Mais** no fim da linha. No computador você também pode clicar com o botão direito, e no celular, manter o dedo sobre ela. Ali você executa agora, pausa, altera os dias ou o horário, altera o destino ou exclui.
 4. **Quem pode ver** mostra a sua tarefa para toda a equipe ou só para você. Uma tarefa da equipe usa só as contas compartilhadas da equipe. Uma tarefa só sua usa as suas próprias contas, por isso o app mostra antes o que ela faz.

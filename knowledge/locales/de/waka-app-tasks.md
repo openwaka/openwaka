@@ -20,7 +20,7 @@ summary: Sehen Sie in der Waka-App, was wann läuft, legen Sie geplante Aufgaben
 
 ## Verwendung
 
-1. Öffnen Sie **Geplante Aufgaben**. Bei jeder Aufgabe steht, ob sie aktiv ist, wann sie das nächste Mal läuft und wohin ihr Ergebnis geht. **Fehlerhaft** heißt, dass der letzte Lauf fehlgeschlagen ist oder ausfiel. Filtern Sie nach Status, suchen Sie, oder wählen Sie **Beendet**, um abgelaufene zu sehen. **Kalender** zeigt eine Woche mit dem, was lief und was noch läuft.
+1. Öffnen Sie **Geplante Aufgaben**. Auf dem Smartphone tippen Sie auf Ihr Bild, um alle drei Seiten zu finden. Bei jeder Aufgabe steht, ob sie aktiv ist, wann sie das nächste Mal läuft und wohin ihr Ergebnis geht. **Fehlerhaft** heißt, dass der letzte Lauf fehlgeschlagen ist oder ausfiel. Filtern Sie nach Status, suchen Sie, oder wählen Sie **Beendet**, um abgelaufene zu sehen. **Kalender** zeigt eine Woche mit dem, was lief und was noch läuft.
 2. Für eine neue Aufgabe wählen Sie **Neue Aufgabe**. Geben Sie einen Titel ein, sagen Sie, was Waka tun soll, und wählen Sie Tage, Uhrzeit und Ziel des Ergebnisses. **Vorlagen ansehen** bietet Updates für den Morgen wie Shop-Umsatz oder Werbeausgaben, jeweils um 8:30 Uhr. Braucht eines ein Tool, verbinden Sie es gleich dort.
 3. Um eine Aufgabe zu ändern, wählen Sie **Mehr** am Ende der Zeile. Am Computer geht auch ein Rechtsklick, auf dem Smartphone halten Sie sie gedrückt. Dort führen Sie sie sofort aus, pausieren sie, ändern Tage, Uhrzeit oder Ziel oder löschen sie.
 4. **Wer sie sehen kann** macht Ihre eigene Aufgabe für das ganze Team sichtbar oder nur für Sie. Eine Team-Aufgabe nutzt nur die gemeinsamen Konten des Teams. Eine nur für Sie nutzt Ihre eigenen Konten, deshalb zeigt die App Ihnen vorher, was die Aufgabe tut.

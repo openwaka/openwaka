@@ -1,11 +1,16 @@
-import { batch, List, safeArea, Scroll, signal, Text, View, windowSize } from "nsh";
+import { batch, cleanup, List, safeArea, Scroll, signal, Text, View, windowSize, type JSX } from "nsh";
 import { AlertDialog, Button, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import type { ConnectorService, CustomApiList, McpServerList, SignedInSites } from "../../../packages/protocol/src/api";
+import type { ConnectorCounts, ConnectorService, CustomApiList, McpServerList, SignedInSites } from "../../../packages/protocol/src/api";
+import { createAsked } from "./ask-colleague";
 import { inUse, type ConnectorsState } from "./connectors";
-import { ServiceTile } from "./services";
+import type { Jobs, OpenJob } from "./jobs";
+import { NotListed, type MayAdd } from "./not-listed";
+import { Act, Modal, Nothing, Picker, PlacePage, Search, Segments } from "./places-ui";
+import { ServicePage } from "./service-page";
+import { Logo, ServiceTile } from "./services";
 import { api, get, openLink, teamPath } from "./session";
 import { android, Blank, Cta, Field, Icon, IconButton, menuBox, menuRow, Panel, RIPPLE, RoundBack, SearchField, Tile, topSpace, Trouble, Waiting, wide } from "./ui";
 
@@ -21,16 +26,15 @@ type Added = { id: string; name: string; about: string; remove?: { path: string;
 const host = (url: string) => URL.canParse(url) ? new URL(url).hostname : url;
 
 /** `none` says why there is nothing and no way to add something, when it is not that only admins may. */
-type AddedList = { items: Added[]; canAdd: boolean; none?: string };
+type AddedList = { items: Added[]; canAdd: boolean; none?: string; offered?: boolean };
 const READ: Record<Exclude<Kind, "tools">, () => Promise<AddedList>> = {
   sites: async () => {
     const { offered, available, signIns } = await get<SignedInSites>(await teamPath("browser-sign-ins"));
-    return { canAdd: available, none: t(offered ? "tools.sites_off" : "tools.sites_none"), items: signIns.map(({ id, site }) => ({ id, name: site, about: t("tools.site_about"), remove: { path: `browser-sign-ins/${id}`, text: t("tools.sites_remove") } })) };
+    return { canAdd: available, offered, none: t(offered ? "tools.sites_off" : "tools.sites_none"), items: signIns.map(({ id, site }) => ({ id, name: site, about: t("tools.site_about"), remove: { path: `browser-sign-ins/${id}`, text: t("tools.sites_remove") } })) };
   },
-  // A key reaches the team's API with settings that need the console, which also takes one away.
   apis: async () => {
     const { canManage, apis } = await get<CustomApiList>(await teamPath("custom-apis"));
-    return { canAdd: canManage, items: apis.map(({ id, name, baseUrl }) => ({ id, name, about: host(baseUrl) })) };
+    return { canAdd: canManage, items: apis.map(({ id, name, baseUrl }) => ({ id, name, about: host(baseUrl), ...(canManage && { remove: { path: `custom-apis/${id}`, text: t("tools.mcp_remove") } }) })) };
   },
   mcp: async () => {
     const { canManage, servers } = await get<McpServerList>(await teamPath("mcp-servers"));
@@ -167,17 +171,7 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
 
   const found = () => list()?.items.filter((item) => `${item.name} ${item.about}`.toLowerCase().includes(props.query.trim().toLowerCase())) ?? [];
 
-  async function remove({ name, remove: gone }: Added) {
-    if (!gone) return;
-    const { action } = await AlertDialog.show({
-      title: t("tools.remove_title", { name }), description: gone.text,
-      actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "remove", label: t("tools.remove"), role: "destructive" }],
-    });
-    if (action !== "remove") return;
-    const response = await teamPath(gone.path).then((path) => api(path, { method: "DELETE" })).catch(() => null);
-    if (!response?.ok) Haptics.notification("error");
-    await load();
-  }
+  const remove = async (item: Added) => { if (await takeAway(item)) await load(); };
 
   function add() {
     if (props.kind === "sites") return props.onAsk(t("tools.sites_ask"));
@@ -241,15 +235,212 @@ function Others(props: { kind: Exclude<Kind, "tools">; query: string; foot: numb
   );
 }
 
-/** What Waka can work in: the services of the catalog, and what the team added by hand. A press on the title changes the kind. */
-export function ToolsPage(props: { state: ConnectorsState; onBack?: () => void; onAsk: (text: string) => void }) {
+/** Takes something away that was added by hand, after asking. */
+async function takeAway({ name, remove: gone }: Added) {
+  if (!gone) return false;
+  const { action } = await AlertDialog.show({
+    title: t("tools.remove_title", { name }), description: gone.text,
+    actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "remove", label: t("tools.remove"), role: "destructive" }],
+  });
+  if (action !== "remove") return false;
+  const response = await teamPath(gone.path).then((path) => api(path, { method: "DELETE" })).catch(() => null);
+  if (!response?.ok) Haptics.notification("error");
+  return true;
+}
+
+/** The catalog's categories that have a name in the member's language. */
+const CATEGORIES = [
+  "cross_border_ecommerce", "marketing", "social", "finance", "data", "productivity", "communication", "documents", "ai", "storage", "design_media", "location", "developer_tools", "security",
+] as const;
+const categoryName = ({ id, displayName }: { id: string; displayName: string }) => {
+  const known = CATEGORIES.find((name) => name === id);
+  return known ? t(`category.${known}`) : displayName;
+};
+const EVERY = "";
+/** How many cards a page begins with, and how many follow near its end. */
+const CARDS = 40;
+
+const total = ({ active, reconnecting, expired }: ConnectorCounts) => active + reconnecting + expired;
+/** "1 Team · 2 Private", or that a sign-in ran out. */
+function stateOf({ accounts }: ConnectorService) {
+  if (!total(accounts)) return null;
+  if (!accounts.active && accounts.expired) return { text: t("connectors.expired"), look: "text-destructive" };
+  const parts = (["team", "shared", "personal"] as const).flatMap((scope) => { const count = total(accounts[scope]); return count ? [t(`connectors.count_${scope}`, { count })] : []; });
+  return { text: parts.join(" · "), look: "text-success" };
+}
+
+/** What a card of the grid shows: a service, or something added by hand. */
+type Entry = { id: string; name: string; about: string | null; state: { text: string; look: string } | null; service?: ConnectorService; added?: Added };
+
+function ToolCard(props: { entry: Entry; onPress: () => void }) {
+  const service = () => props.entry.service;
+  return (
+    <Button
+      testID={props.entry.id}
+      onPress={props.onPress}
+      class="min-h-[76px] flex-row items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3 active:bg-muted hover:border-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-link"
+    >
+      <If when={service()} else={<View accessibilityElementsHidden class="h-8 w-8 items-center justify-center rounded-lg bg-foreground/75"><Text class="text-sm font-semibold text-background">{props.entry.name.slice(0, 1).toUpperCase()}</Text></View>}>
+        {(one) => <View accessibilityElementsHidden class="h-8 w-8 items-center justify-center"><Logo bare service={one().service} url={one().iconUrl} name={one().displayName} size={32} /></View>}
+      </If>
+      <View class="min-w-0 shrink flex-1">
+        <Text class="truncate text-sm font-medium leading-5 text-foreground">{props.entry.name}</Text>
+        <If when={props.entry.about}>{(about) => <Text class="line-clamp-1 text-[13px] leading-5 text-muted-foreground">{about()}</Text>}</If>
+      </View>
+      <If when={props.entry.state}>{(state) => <Text class={`text-xs font-medium ${state().look}`}>{state().text}</Text>}</If>
+    </Button>
+  );
+}
+
+const Grid = (props: { children: JSX.Element }) => <View class="-mx-1.5 flex-row flex-wrap">{props.children}</View>;
+const Cell = (props: { children: JSX.Element }) => <View class="w-1/2 p-1.5">{props.children}</View>;
+
+/** Everything Waka can work in on one page, with what the member has first. */
+function Integrations(props: { state: ConnectorsState; asked: string[]; banner?: JSX.Element; onAsk: (text: string) => void }) {
+  const { state } = props;
+  const tab = signal<"all" | "connected" | "custom">("all");
+  const query = signal("");
+  const category = signal(EVERY);
+  const sort = signal<"popular" | "name">("popular");
+  const shown = signal(CARDS);
+  const adding = signal(false);
+  const opened = signal<Added | null>(null);
+  const custom = signal<Record<Exclude<Kind, "tools">, AddedList | null>>({ sites: null, apis: null, mcp: null });
+  const read = signal(false);
+
+  async function loadCustom() {
+    const [sites, apis, mcp] = await Promise.all([READ.sites(), READ.apis(), READ.mcp()].map((list) => list.catch(() => null)));
+    batch(() => { custom.set({ sites: sites ?? null, apis: apis ?? null, mcp: mcp ?? null }); read.set(true); });
+  }
+  void loadCustom();
+
+  const added = (): Entry[] => (["sites", "apis", "mcp"] as const).flatMap((kind) => custom()[kind]?.items.map((item) => ({
+    id: `${kind}-${item.id}`, name: item.name, about: item.about, added: item,
+    state: { text: t(kind === "sites" ? "connectors.count_personal" : "connectors.count_team", { count: 1 }), look: "text-success" },
+  })) ?? []);
+  const customFailed = () => read() && Object.values(custom()).some((list) => !list);
+  const may = (): MayAdd => ({ sites: custom().sites?.offered ? custom().sites!.canAdd : null, keys: custom().apis?.canAdd ?? false, mcp: custom().mcp?.canAdd ?? false });
+
+  const asEntry = (service: ConnectorService): Entry => ({
+    id: `service-${service.service}`, name: service.displayName, about: service.description, service,
+    state: stateOf(service) ?? (props.asked.includes(service.service) ? { text: t("ask.asked"), look: "text-muted-foreground" } : null),
+  });
+  const entries = (): Entry[] => {
+    const needle = query().trim().toLowerCase();
+    const byName = (list: Entry[]) => sort() === "name" ? [...list].sort((one, other) => one.name.localeCompare(other.name)) : list;
+    const fits = (service: ConnectorService) => (category() === EVERY || service.categoryIds.includes(category()))
+      && (!needle || [service.service, service.displayName, ...service.searchAliases].join(" ").toLowerCase().includes(needle));
+    const own = category() === EVERY ? added().filter(({ name, about }) => `${name} ${about}`.toLowerCase().includes(needle)) : [];
+    if (tab() === "custom") return byName(own);
+    const mine = byName(state.mine().filter(fits).map(asEntry));
+    return tab() === "connected" ? mine : [...byName(own), ...mine, ...byName(state.others().filter(fits).map(asEntry))];
+  };
+  const change = (next: () => void) => batch(() => { next(); shown.set(CARDS); });
+  const categories = () => [{ value: EVERY, label: t("tools.all") }, ...(state.catalog()?.categories.filter(({ count }) => count).map((one) => ({ value: one.id, label: categoryName(one) })) ?? [])];
+  /** Room for the categories beside the cards. */
+  const roomy = () => windowSize().width >= 1180;
+  const nothing = () => {
+    if (query().trim()) return t("tools.no_match", { name: query().trim() });
+    return tab() === "connected" ? t("tools.none_connected") : tab() === "custom" ? t("tools.none_custom") : t("connectors.no_match");
+  };
+  return (
+    <PlacePage testID="tools" width={976} title={t("tools.title")} actions={<Act label={t("tools.add_custom")} onPress={() => adding.set(true)} />} onEnd={() => { if (shown() < entries().length) shown.update((count) => count + CARDS); }}>
+      <If when={props.banner}><View class="pt-7">{props.banner}</View></If>
+      <View class={`gap-5 border-b border-border pb-5 ${props.banner ? "pt-5" : "pt-7"}`}>
+        <Segments
+          label={t("tools.show")}
+          options={[{ value: "all", label: t("tools.all") }, { value: "connected", label: t("apps.connected"), count: state.mine().length }, { value: "custom", label: t("tools.custom"), count: added().length }]}
+          value={tab()}
+          onChange={(next) => change(() => batch(() => { tab.set(next); if (next === "custom") category.set(EVERY); }))}
+        />
+        <View class="flex-row items-center justify-between gap-3">
+          <Search testID="tool-search" label={t("tools.search_all")} value={query()} onChange={(next) => change(() => query.set(next))} class="w-80 shrink" />
+          <View class="flex-row gap-2">
+            <If when={!roomy() && tab() !== "custom"}><Picker label={t("tools.categories")} options={categories()} value={category()} onChange={(next) => change(() => category.set(next))} /></If>
+            <Picker label={t("tools.sort")} options={[{ value: "popular", label: t("tools.popular") }, { value: "name", label: t("tools.by_name") }]} value={sort()} onChange={(next) => change(() => sort.set(next))} />
+          </View>
+        </View>
+      </View>
+      <View class="flex-row items-start gap-8 pt-7">
+        <View class="min-w-0 flex-1">
+          <Text role="header" class="pb-3 text-xl font-semibold leading-7 text-foreground">{tab() === "all" ? categories().find(({ value }) => value === category())?.label ?? "" : t(tab() === "custom" ? "tools.custom" : "apps.connected")}</Text>
+          <If when={tab() === "custom" ? read() : state.catalog()} else={
+            <If when={state.failed() && !state.open() && tab() !== "custom"} else={<Grid><Each of={[1, 2, 3, 4, 5, 6, 7, 8]}>{() => <Cell><View accessibilityElementsHidden class="h-[76px] rounded-xl bg-muted" /></Cell>}</Each></Grid>}>
+              <Nothing text={t("common.load_failed")} onRetry={() => void state.load()} />
+            </If>
+          }>
+            <If when={tab() === "custom" || state.catalog()?.runtime === "ready"} else={<Nothing text={t("connectors.none")} />}>
+              <If when={entries().length} else={
+                <View class="gap-3">
+                  <Nothing text={nothing()} />
+                  <If when={tab() !== "connected"}><View class="items-center"><Act look="link" label={t("tools.other_way")} onPress={() => adding.set(true)} /></View></If>
+                </View>
+              }>
+                <Grid><Each of={entries().slice(0, shown())} key={(entry) => entry.id}>{(entry) => <Cell><ToolCard entry={entry()} onPress={() => { const { service, added: own } = entry(); if (service) state.visit(service); else if (own) opened.set(own); }} /></Cell>}</Each></Grid>
+              </If>
+            </If>
+            <If when={customFailed() && tab() !== "connected"}><View class="pt-4"><Nothing text={t("tools.custom_failed")} onRetry={() => void loadCustom()} /></View></If>
+          </If>
+        </View>
+        <If when={roomy() && tab() !== "custom" && categories().length > 1}>
+          <View testID="categories" class="w-60 rounded-xl border border-border bg-card p-2">
+            <Text role="header" class="px-2.5 pb-3 pt-2 text-sm font-semibold leading-5 text-foreground">{t("tools.categories")}</Text>
+            <Each of={categories()} key={(one) => one.value}>
+              {(one) => (
+                <Button
+                  accessibilityState={{ selected: one().value === category() }}
+                  onPress={() => change(() => category.set(one().value))}
+                  class={`h-[34px] justify-center rounded-lg px-2.5 active:bg-muted hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link ${one().value === category() ? "bg-muted" : ""}`}
+                  style={{ marginBottom: 2 }}
+                >
+                  <Text class="truncate text-sm text-foreground">{one().label}</Text>
+                </Button>
+              )}
+            </Each>
+          </View>
+        </If>
+      </View>
+      <NotListed open={adding()} may={may()} name={query().trim()} onChat={props.onAsk} onSaved={() => void loadCustom()} onClose={() => adding.set(false)} />
+      <Modal
+        open={opened() !== null}
+        title={opened()?.name ?? ""}
+        note={opened()?.about}
+        onClose={() => opened.set(null)}
+        foot={<If when={opened()?.remove}><Act label={t("tools.remove")} about={opened()?.name} onPress={() => void takeAway(opened()!).then((gone) => { if (gone) { opened.set(null); void loadCustom(); } })} /></If>}
+      >
+        <Text class="text-sm leading-5 text-muted-foreground">{t(opened()?.remove ? "tools.custom_about" : "tools.custom_admin")}</Text>
+      </Modal>
+    </PlacePage>
+  );
+}
+
+/**
+ * What Waka can work in: the services of the catalog, and what was added by hand. A wide window shows them all, and a service on a
+ * page of its own. On a phone a press on the title changes the kind, and a service opens in a sheet. With `jobs`, a service says what
+ * Waka sends the member from it, and `banner` stands over the tools.
+ */
+export function ToolsPage(props: { state: ConnectorsState; onBack?: () => void; onAsk: (text: string) => void; jobs?: Jobs; onJob?: (job: OpenJob) => void; banner?: JSX.Element }) {
+  const { state } = props;
+  const { asked, add } = createAsked();
+  void state.load();
+  // Leaving the page leaves its service too.
+  cleanup(() => { if (state.paged()) state.show(null); });
+  return (
+    <If when={wide()} else={<PhoneTools state={state} onBack={props.onBack} onAsk={props.onAsk} />}>
+      <If when={state.paged() && state.open()} else={<Integrations state={state} asked={asked()} banner={props.banner} onAsk={props.onAsk} />}>
+        <ServicePage state={state} asked={asked()} onAsked={add} onBack={() => state.show(null)} jobs={props.jobs} onJob={props.onJob} />
+      </If>
+    </If>
+  );
+}
+
+function PhoneTools(props: { state: ConnectorsState; onBack?: () => void; onAsk: (text: string) => void }) {
   const { state } = props;
   const kind = signal<Kind>("tools");
   const query = signal("");
   /** The search floats over the end of the list, and on Android stands over its beginning. */
   const foot = () => (android() ? 8 : 50 + 24) + Math.max(safeArea().bottom, 16);
   const search = (look: string) => <SearchField testID="tool-search" label={t("tools.search")} value={query()} onChange={query.set} class={`rounded-full ${look}`} />;
-  void state.load();
   return (
     <View testID="tools" class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }}>
       <View class="w-full max-w-[760px] self-center px-4">

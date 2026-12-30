@@ -1,7 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, Resent, SetupState, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
+  AccountDeletion, ConnectorAccount, ConnectorCatalog, ConnectorService, CustomApiList, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, MemberList, NewTask, Resent, SetupState, SignedInSites, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
   TemplateList, WaitingRequests,
 } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
@@ -61,10 +61,12 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
 }
 
 const slack = (changes: Partial<SlackStatus> = {}) => ({ configured: true, connected: false, workspaceName: null, canManage: true, installUrl: "/api/orgs/org/channels/slack/install", openUrl: null, ...changes }) satisfies SlackStatus;
-const service = (id: string, displayName: string, accounts = {}, searchAliases: string[] = []) =>
-  ({ service: id, displayName, iconUrl: null, description: `${displayName} data`, searchAliases, accounts: { active: 0, reconnecting: 0, expired: 0, ...accounts } }) satisfies ConnectorService;
-const catalog = (services: ConnectorService[], canManage = true) => ({ body: { runtime: "ready", canManage, services } });
-const member = (name: string, role = "member") => ({ id: name, role, user: { name } });
+const none = { active: 0, reconnecting: 0, expired: 0 };
+/** The accounts are the member's own, unless `accounts` says otherwise. */
+const service = (id: string, displayName: string, accounts = {}, searchAliases: string[] = [], categoryIds: string[] = []) =>
+  ({ service: id, displayName, iconUrl: null, description: `${displayName} data`, searchAliases, categoryIds, accounts: { ...none, team: none, shared: none, personal: { ...none, ...accounts }, ...accounts } }) satisfies ConnectorService;
+const catalog = (services: ConnectorService[], canManage = true, categories: ConnectorCatalog["categories"] = []) => ({ body: { runtime: "ready", canManage, categories, services } satisfies ConnectorCatalog });
+const member = (name: string, role = "member") => ({ id: name, userId: name, role, createdAt: "2026-12-24T09:00:00Z", user: { name, email: `${name.split(" ")[0]!.toLowerCase()}@green.test`, image: null } }) satisfies MemberList["members"][number];
 
 /** A team of three without any chat app or tool. Each test sets up what it is about. */
 const TEAM = {
@@ -910,7 +912,7 @@ test("has the job of the tool that a new member just connected first on the home
   await app.press("role:button[Continue to Google Ads]");
   await app.waitFor("text:Finish in your browser, then come back");
   expect(server.sent).toEqual([]);
-  accounts = [{ id: "conn", label: "Ann's ads", accessScope: "personal", sharedBy: null, canManage: true, status: "active" }];
+  accounts = [{ id: "conn", label: "Ann's ads", accessScope: "personal", sharedBy: null, canManage: true, status: "active", addedBy: null, addedAt: "2026-12-24T09:00:00Z" }];
   // The report follows by itself once the server has the account.
   await app.waitFor("text:$9,480", { timeout: 10_000 });
   await app.waitFor("text:Finish in your browser, then come back", { state: "gone" });
@@ -1201,7 +1203,7 @@ test("an admin sees that Teams still needs the app after signing in to Microsoft
 
 const CONNECTORS = `${ORG}/connectors`;
 const connector = (displayName: string, modes: string[], fields = {}) => ({ displayName, modes, apiKeyLabel: null, apiKeyFields: [], customFields: [], ...fields });
-const account = (changes = {}) => ({ id: "conn", label: "Ann's Gmail", accessScope: "personal", sharedBy: null, canManage: true, status: "active", ...changes }) satisfies ConnectorAccount;
+const account = (changes = {}) => ({ id: "conn", label: "Ann's Gmail", accessScope: "personal", sharedBy: null, canManage: true, status: "active", addedBy: { id: "ann", name: "Ann Lee" }, addedAt: "2026-12-24T09:00:00Z", ...changes }) satisfies ConnectorAccount;
 
 test("finds a service, signs in to it in the browser and waits for the account the server confirms", async () => {
   let accounts: ConnectorAccount[] = [];
@@ -1218,10 +1220,12 @@ test("finds a service, signs in to it in the browser and waits for the account t
   await app.type("id:tool-search", "EMAIL");
   await app.waitFor("text:Shopify", { state: "gone" });
   await app.press("id:service-gmail");
-  await app.press("role:radio[Whole team]");
+  // The whole team may use a new account, unless the member keeps it to themselves.
+  await app.press("text:Only you, until you share it");
+  await app.press("text:Everyone in Green Foods can ask about it");
   await app.press("role:button[Continue to Gmail]");
   await app.waitFor("text:Finish in your browser, then come back");
-  expect(started).toEqual([{ scope: "team" }]);
+  expect(started).toEqual([{ scope: "team", label: "Gmail" }]);
   accounts = [account({ id: "other", label: "Another account" })];
   await app.wait(3000);
   // Another account of the service is not the one this sign-in is for.
@@ -1248,13 +1252,13 @@ test("connects with a key only once every required field is filled, and keeps it
   await app.type("label:Shop key", "secret");
   await expect(app.press("role:button[Connect]")).rejects.toThrow("disabled");
   // Any member may add an account for the whole team.
-  await app.press("role:radio[Whole team]");
+  await app.press("text:Everyone in Green Foods can ask about it");
   await app.type("label:Domain", "shop.test");
   await app.press("role:button[Connect]");
   await app.waitFor("text:The service didn't accept this. Check it and try again.");
   await app.press("role:button[Connect]");
   await app.waitFor("role:button[Shop]");
-  const sent = { apiKey: "secret", extra: { domain: "shop.test" }, scope: "team" };
+  const sent = { apiKey: "secret", extra: { domain: "shop.test" }, scope: "team", label: "Shop" };
   expect(saved).toEqual([sent, sent]);
 });
 
@@ -1307,6 +1311,147 @@ test("adds an MCP server for the team, and removes it after asking", async () =>
   answer(app, "Remove");
   await app.press("role:button[Remove Stock]");
   await app.waitFor("text:mcp.shop.test", { state: "gone", timeout: 10_000 });
+});
+
+/** Opens the tools in a wide window, where they fill the page beside the sidebar. */
+async function openIntegrations(network: object) {
+  const app = await openHome({ ...hello().network, ...network });
+  await app.setViewport(1280, 800);
+  await app.press("role:button[Your account]");
+  await app.press("text:Your tools");
+  await app.waitFor("text:Sign out", { state: "gone" });
+  await app.waitFor("text:Integrations");
+  return app;
+}
+const TOOLS = [
+  service("shopify", "Shopify", {}, [], ["cross_border_ecommerce"]), service("hubspot", "HubSpot", {}, [], ["marketing"]),
+  service("gmail", "Gmail", { active: 1 }, ["email"], ["communication"]),
+];
+const KINDS = [{ id: "cross_border_ecommerce", displayName: "x", count: 1 }, { id: "marketing", displayName: "x", count: 1 }, { id: "new_kind", displayName: "New kind", count: 1 }];
+const ADDED = {
+  [`GET ${ORG}/browser-sign-ins`]: { body: { offered: true, available: true, signIns: [] } satisfies SignedInSites },
+  [`GET ${ORG}/custom-apis`]: { body: { canManage: true, apis: [{ id: "erp", name: "Stock system", baseUrl: "https://stock.green.test/v1" }] } satisfies CustomApiList },
+  [`GET ${ORG}/mcp-servers`]: { body: { canManage: true, servers: [] } satisfies McpServerList },
+};
+const tops = (app: App, ids: string[]) => ids.map((id) => app.layout(`id:${id}`)!).map(({ x, y }) => y * 10_000 + x);
+
+test("shows what the member has first among all tools in a wide window, and narrows them by kind, by category and by name", async () => {
+  const app = await openIntegrations({ ...ADDED, [`GET ${CONNECTORS}`]: catalog(TOOLS, true, KINDS) });
+  await app.waitFor("id:apis-erp >> text:1 Team");
+  await app.waitFor("id:service-gmail >> text:1 Private");
+  const order = tops(app, ["apis-erp", "service-gmail", "service-shopify", "service-hubspot"]);
+  expect(order).toEqual([...order].sort((one, other) => one - other));
+  // A category without a name in the app keeps the server's.
+  await app.waitFor("id:categories >> text:New kind");
+  await app.press("id:categories >> text:Marketing");
+  await app.waitFor("id:service-shopify", { state: "gone" });
+  expect(app.count("id:service-hubspot")).toBe(1);
+  expect(app.count("id:apis-erp")).toBe(0);
+  await app.press("role:radio[Connected 1]");
+  await app.press("id:categories >> text:All");
+  await app.waitFor("id:service-gmail");
+  expect(app.count("id:service-hubspot")).toBe(0);
+  await app.press("role:radio[Custom 1]");
+  await app.waitFor("id:apis-erp");
+  expect(app.count("id:service-gmail")).toBe(0);
+  await app.press("role:radio[All]");
+  await app.type("id:tool-search", "zzz");
+  await app.waitFor("text:No match for “zzz”");
+  await app.press("role:button[Connect it another way]");
+  await app.waitFor("id:not-listed >> text:Use its website");
+});
+
+test("connects an account from a service's own page, with a name and a choice of who may use it, and stays there", async () => {
+  let accounts: ConnectorAccount[] = [account({ id: "team", label: "Gmail", accessScope: "team", addedAt: new Date().toISOString() })];
+  const started: unknown[] = [];
+  let taken = true;
+  const app = await openIntegrations({
+    ...ADDED,
+    [`GET ${CONNECTORS}`]: catalog(TOOLS, true, KINDS),
+    [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: connector("Gmail", ["oauth"]), accounts } }),
+    [`POST ${CONNECTORS}/gmail/oauth?from=app`]: (request: Request) => {
+      started.push(bodyOf(request));
+      if (taken) { taken = false; return { status: 409, body: { error: "label_taken" } }; }
+      return { body: { authorizationUrl: "https://connector.test/sign-in", connectionId: "mine" } };
+    },
+  });
+  await app.press("id:service-gmail");
+  await app.waitFor("id:service >> text:Ann Lee added it today");
+  await app.press("role:button[Add account]");
+  // The first account has the service's name already.
+  expect(app.value("label:Account name")).toBe("Gmail 2");
+  await app.press("text:Only you, until you share it");
+  await app.press("role:button[Continue]");
+  await app.waitFor("text:You already have an account with this name. Try a different one.");
+  await app.clear("label:Account name");
+  await app.type("label:Account name", "Ann's inbox");
+  await app.press("role:button[Continue]");
+  await app.waitFor("text:Finish in your browser, then come back");
+  expect(started).toEqual([{ scope: "personal", label: "Gmail 2" }, { scope: "personal", label: "Ann's inbox" }]);
+  accounts = [...accounts, account({ id: "mine", label: "Ann's inbox" })];
+  await app.waitFor("id:service >> text:Ann's inbox", { timeout: 6000 });
+  await app.waitFor("id:connect", { state: "gone" });
+  await app.waitFor("id:service >> text:Private");
+  await app.press("role:button[Integrations]");
+  await app.waitFor("id:tools");
+});
+
+test("has a message for the colleague who runs a tool, and remembers that the member asked", async () => {
+  const app = await openIntegrations({
+    ...ADDED,
+    [`GET ${CONNECTORS}`]: catalog(TOOLS, true, KINDS),
+    [`GET ${CONNECTORS}/hubspot/accounts`]: { body: { canManage: true, service: connector("HubSpot", ["oauth"]), accounts: [] } },
+    [`GET ${SERVER}/api/auth/get-session`]: { body: { user: { id: "Ann Lee", timeZone: "UTC", locale: "en" } } },
+  });
+  await app.press("id:service-hubspot");
+  await app.waitFor("text:No accounts yet.");
+  await app.press("role:button[Someone else runs it? Ask them]");
+  await app.waitFor("id:ask-colleague >> text:Ben");
+  // Nobody asks themselves.
+  expect(app.count("id:ask-colleague >> text:Ann Lee")).toBe(0);
+  await app.type("id:colleague-search", "ce");
+  await app.waitFor("id:ask-colleague >> text:Ben", { state: "gone" });
+  await app.press("id:ask-colleague >> text:Cem");
+  const words = "Hi Cem, could you connect HubSpot to Waka and share it with the team? Then Waka can work with it for all of us.";
+  await app.waitFor(`text:${words}`);
+  await app.press("role:button[Copy message]");
+  await app.waitFor("role:button[Copied]");
+  expect(app.clipboard()).toBe(`${words}\n${SERVER}/connector/hubspot`);
+  await app.press("id:ask-colleague >> role:button[Close]");
+  await app.waitFor("id:ask-colleague", { state: "gone" });
+  await app.press("role:button[Integrations]");
+  await app.waitFor("id:service-hubspot >> text:Asked");
+});
+
+test("adds a tool that is not in the list with its key, or asks Waka to sign in to its website", async () => {
+  const saved: unknown[] = [];
+  let apis: CustomApiList["apis"] = [];
+  const app = await openIntegrations({
+    ...ADDED,
+    [`GET ${CONNECTORS}`]: catalog(TOOLS, true, KINDS),
+    [`GET ${ORG}/custom-apis`]: () => ({ body: { canManage: true, apis } satisfies CustomApiList }),
+    [`POST ${ORG}/custom-apis`]: (request: Request) => {
+      saved.push(bodyOf(request));
+      if (saved.length === 1) return { status: 409, body: { error: "name_taken" } };
+      apis = [{ id: "erp", name: "Stock", baseUrl: "https://stock.green.test/v1" }];
+      return { status: 201, body: {} };
+    },
+    // An admin has not let Waka use websites.
+    [`GET ${ORG}/browser-sign-ins`]: { body: { offered: true, available: false, signIns: [] } satisfies SignedInSites },
+  });
+  await app.press("role:button[Add custom]");
+  await app.waitFor("text:A team admin can let Waka use websites in the web console");
+  await app.press("text:Use an API key");
+  await app.type("label:Tool name", "Stock");
+  await app.type("label:API address", "stock.green.test/v1");
+  await expect(app.press("id:not-listed >> role:button[Connect]")).rejects.toThrow("disabled");
+  await app.type("label:API key", "secret");
+  await app.press("id:not-listed >> role:button[Connect]");
+  await app.waitFor("text:This name is taken. Try a different one.");
+  await app.press("id:not-listed >> role:button[Connect]");
+  await app.waitFor("id:apis-erp >> text:stock.green.test");
+  const api = { name: "Stock", baseUrl: "https://stock.green.test/v1", authType: "bearer", allowedMethods: ["GET"], credentials: { secret: "secret" } };
+  expect(saved).toEqual([api, api]);
 });
 
 test("deletes the account with the code from the email, and not with a wrong one", async () => {

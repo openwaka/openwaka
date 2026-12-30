@@ -1,0 +1,120 @@
+import { signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
+
+import type { ConnectorAccount } from "../../../packages/protocol/src/api";
+import { AskPanel } from "./ask-colleague";
+import { blockedText, ConnectFields, type ConnectorsState } from "./connectors";
+import { taskText, type Jobs, type OpenJob } from "./jobs";
+import { Act, Box, dayText, Modal, Nothing, PlacePage, Section, Skeleton } from "./places-ui";
+import { Logo } from "./services";
+import { openLink } from "./session";
+import { divided, Trouble } from "./ui";
+
+/** Who can use an account, in the order of the page. */
+const SCOPES = ["team", "shared", "personal"] as const;
+const DOT = { active: "bg-success", reconnecting: "bg-muted-foreground", expired: "bg-destructive" };
+
+function Account(props: { state: ConnectorsState; account: ConnectorAccount; first: boolean }) {
+  const { busy, waiting, reconnect, disconnect } = props.state;
+  const about = () => {
+    const { status, sharedBy, addedBy, addedAt } = props.account;
+    if (waiting()?.connectionId === props.account.id) return t("apps.in_browser");
+    if (status !== "active") return t(status === "expired" ? "connectors.expired" : "connectors.reconnecting");
+    if (sharedBy) return t("connectors.shared_by", { name: sharedBy.name });
+    return addedBy ? t("connectors.added_by", { name: addedBy.name, day: dayText(addedAt) }) : t("connectors.added", { day: dayText(addedAt) });
+  };
+  return (
+    <View testID="account" class={`min-h-[70px] flex-row items-center gap-3.5 py-3 pl-5 pr-3 ${divided(props.first ? 0 : 1)}`}>
+      <View class={`h-2 w-2 rounded-full ${DOT[props.account.status]}`} />
+      <View class="min-w-0 shrink flex-1">
+        <Text class="truncate text-sm font-medium leading-5 text-foreground">{props.account.label}</Text>
+        <Text accessibilityLiveRegion="polite" class={`text-[13px] leading-5 ${props.account.status === "expired" ? "text-destructive" : "text-muted-foreground"}`}>{about()}</Text>
+      </View>
+      <If when={props.account.canManage}>
+        <If when={props.account.status === "expired"}><Act label={t("connectors.reconnect")} about={props.account.label} disabled={busy()} onPress={() => reconnect(props.account)} /></If>
+        <Act look="plain" label={t("apps.unlink")} about={props.account.label} disabled={busy()} onPress={() => void disconnect(props.account)} />
+      </If>
+    </View>
+  );
+}
+
+/** One service: what Waka sends the member from it, and its accounts by who can use them. Without `jobs` it says nothing of the updates. */
+export function ServicePage(props: { state: ConnectorsState; asked: string[]; onAsked: (service: string) => void; onBack: () => void; jobs?: Jobs; onJob?: (job: OpenJob) => void }) {
+  const { state } = props;
+  state.watch();
+  const asking = signal(false);
+  const service = () => state.open();
+  const accounts = (scope: typeof SCOPES[number]) => state.detail()?.accounts.filter(({ accessScope }) => accessScope === scope) ?? [];
+  const updates = () => props.jobs?.list()?.mine.filter((job) => job.service === service()?.service && job.task?.schedule) ?? [];
+  const again = () => { const current = service(); if (current) void state.loadDetail(current); };
+  const trouble = () => state.fault() && t(`connectors.fault_${state.fault()!}`);
+  return (
+    <PlacePage
+      testID="service"
+      back={{ label: t("tools.title"), onPress: props.onBack }}
+      title={service()?.displayName ?? ""}
+      note={service()?.description}
+      lead={<View class="h-12 w-12 items-center justify-center"><Logo bare service={service()?.service ?? ""} url={service()?.iconUrl} name={service()?.displayName} size={48} /></View>}
+      actions={<If when={state.detail() && state.methods().length}><Act look="solid" icon="plus" label={t("connectors.add")} disabled={state.busy()} onPress={state.add} /></If>}
+    >
+      <If when={updates().length}>
+        <Section title={t("connectors.updates")} testID="service-updates">
+          <Box>
+            <Each of={updates()} key={(job) => job.id}>
+              {(job, index) => (
+                <View class={`min-h-[70px] flex-row items-center gap-3.5 px-5 py-3 ${divided(index())}`}>
+                  <View class="min-w-0 shrink flex-1">
+                    <Text class="truncate text-sm font-medium leading-5 text-foreground">{job().title}</Text>
+                    <Text class="text-[13px] leading-5 text-muted-foreground">{taskText(job().task!)}</Text>
+                  </View>
+                  <If when={props.onJob}>{(open) => <Act label={t("connectors.change")} about={job().title} onPress={() => open()(job())} />}</If>
+                </View>
+              )}
+            </Each>
+          </Box>
+        </Section>
+      </If>
+      <If when={!state.form()}><Trouble class="pt-4 text-sm" text={trouble()} /></If>
+      <If when={state.detail()} else={<View class="pt-8"><If when={state.failed()} else={<Skeleton rows={2} />}><Nothing text={t("common.load_failed")} onRetry={again} /></If></View>}>
+        {(detail) => (
+          <>
+            <If when={blockedText(state)}>
+              {(text) => (
+                <View class="flex-row flex-wrap items-center gap-3 pt-6">
+                  <Text class="shrink text-pretty text-sm leading-5 text-muted-foreground">{text()}</Text>
+                  <If when={detail().canManage && detail().service.modes.includes("setup_required")}><Act label={t("connectors.console")} onPress={() => openLink(`/connector/${service()?.service ?? ""}`)} /></If>
+                </View>
+              )}
+            </If>
+            <If when={!detail().accounts.length}>
+              <View class="gap-4 pt-7">
+                <Nothing text={t("connectors.no_accounts")} />
+                <View class="items-center"><Act look="link" label={t(props.asked.includes(service()?.service ?? "") ? "ask.again" : "ask.someone")} onPress={() => asking.set(true)} /></View>
+              </View>
+            </If>
+            <Each of={SCOPES.filter((scope) => accounts(scope).length)} key={(scope) => scope}>
+              {(scope) => (
+                <Section title={t(`connectors.of_${scope()}`)}>
+                  <Box><Each of={accounts(scope())} key={(account) => account.id}>{(account, index) => <Account state={state} account={account()} first={!index()} />}</Each></Box>
+                </Section>
+              )}
+            </Each>
+          </>
+        )}
+      </If>
+      <Modal
+        open={state.form() !== null}
+        testID="connect"
+        title={t("connectors.connect", { name: service()?.displayName ?? "" })}
+        note={state.form()?.account ? undefined : t("connectors.who")}
+        onClose={state.clear}
+        foot={<Act look="solid" label={t(state.waiting() ? "connectors.open_again" : state.method() === "oauth" ? "update.continue" : "apps.connect")} disabled={state.busy() || !state.ready()} onPress={() => void state.connect()} />}
+      >
+        <If when={state.form()}>{(form) => <ConnectFields state={state} account={form().account} />}</If>
+        <If when={state.waiting()}><Text accessibilityLiveRegion="polite" class="text-[13px] leading-5 text-muted-foreground">{t("apps.in_browser")}</Text></If>
+        <Trouble class="text-sm" text={trouble()} />
+      </Modal>
+      <AskPanel open={asking()} service={service()?.service ?? ""} name={service()?.displayName ?? ""} onAsked={() => props.onAsked(service()?.service ?? "")} onClose={() => asking.set(false)} />
+    </PlacePage>
+  );
+}

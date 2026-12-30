@@ -192,16 +192,16 @@ export function SetupMeter(props: { setup: Setup; onPress: () => void }) {
           <Press
             accessibilityLabel={[t("setup.meter"), `${meter().done}/${meter().all}`, left() && t("setup.left", { credits: left()! })].filter(Boolean).join(", ")}
             onPress={props.onPress}
-            class="gap-2 rounded-xl p-3 pr-9 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link"
+            class="gap-2 rounded-xl p-3 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link"
           >
-            <View class="flex-row items-center justify-between gap-2">
+            <View class="flex-row items-center justify-between gap-2 pr-6">
               <Text class="shrink truncate text-[13px] font-medium leading-5 text-foreground">{t("setup.meter")}</Text>
               <Text class="text-[13px] leading-5 text-muted-foreground">{`${meter().done}/${meter().all}`}</Text>
             </View>
             <Progress accessibilityElementsHidden value={meter().done / meter().all * 100} trackClass="h-1" />
             <If when={left()}>{(credits) => <Text class="text-xs font-medium leading-5 text-link">{t("setup.left", { credits: credits() })}</Text>}</If>
           </Press>
-          <Button variant="ghost" size="xs" iconOnly icon="x" accessibilityLabel={t("setup.hide")} onPress={setup.closeMeter} class="absolute right-2 top-2" />
+          <Button variant="ghost" size="xs" iconOnly icon="x" accessibilityLabel={t("setup.hide")} onPress={setup.closeMeter} iconClass="size-3.5 text-muted-foreground" class="absolute right-2 top-2.5 h-6 w-6 rounded-sm" />
         </View>
       )}
     </If>

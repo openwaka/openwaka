@@ -3,7 +3,7 @@ import { Button as Press } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
-  Badge, Button, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Tooltip,
+  Badge, Button, DropdownMenu, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, Kbd, Skeleton, Spinner, Tooltip,
 } from "nsh-ui";
 
 import type { Job } from "../../../packages/protocol/src/api";
@@ -134,13 +134,13 @@ function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) =
   const name = () => me()?.user?.name || t("account.title");
   const face = () => me()?.user?.image && pictures.at(me()!.user!.image!)?.src;
   return (
-    <View class="flex-row items-center gap-1">
+    <View class="flex-row items-center gap-1 pr-0.5">
       <View class="shrink flex-1">
         <DropdownMenu
           placement="top"
           contentStyle={MENU}
           trigger={
-            <View role="button" accessibilityLabel={t("account.title")} class={`h-11 flex-row items-center gap-2.5 rounded-md px-2 hover:bg-sidebar-accent/60 aria-expanded:bg-sidebar-accent/60 ${FOCUS}`}>
+            <View role="button" accessibilityLabel={t("account.title")} class={`h-11 flex-row items-center gap-2.5 rounded-md px-1.5 hover:bg-sidebar-accent/60 aria-expanded:bg-sidebar-accent/60 ${FOCUS}`}>
               <Face round name={name()} image={face()} size={28} />
               <Text maxFontSizeMultiplier={1.3} class="shrink truncate text-sm font-medium text-foreground">{name()}</Text>
             </View>
@@ -167,15 +167,18 @@ function AccountRow(props: { settings: boolean; onOpen: (place: SettingsPlace) =
   );
 }
 
-/** What a conversation in the list says without words: blue when it waits for the member or has something new, and quiet while Waka works in it. */
-function Dot(props: { job: Job }) {
-  const calls = () => stateText(props.job).calls;
-  return (
-    <If when={calls() || props.job.state === "working"}>
-      <View accessibilityElementsHidden class={`h-1.5 w-1.5 rounded-full ${calls() ? "bg-link" : "bg-muted-foreground/50"}`} />
-    </If>
-  );
-}
+const DOTS: Partial<Record<Job["state"], string>> = { asks: "bg-warning-dot", ready: "bg-link", failed: "bg-destructive" };
+
+/** What a conversation in the list says without words, as in the console: it turns while Waka works, and is amber when it waits for the member, blue with something new and red after a failure. It stands under the buttons of the rows above. */
+const News = (props: { state: Job["state"]; class?: string }) => (
+  <If when={props.state === "working" || DOTS[props.state]}>
+    <View accessibilityElementsHidden class={`-mr-1 w-6 items-center ${props.class ?? ""}`}>
+      <If when={props.state === "working"} else={<View class={`h-1.5 w-1.5 rounded-full ${DOTS[props.state] ?? ""}`} />}>
+        <Spinner size="xs" class="text-muted-foreground" />
+      </If>
+    </View>
+  </If>
+);
 
 /** A conversation in one line. */
 function JobRow(props: { job: Job; selected: boolean; acts: JobActions; onPress: () => void }) {
@@ -196,7 +199,7 @@ function JobRow(props: { job: Job; selected: boolean; acts: JobActions; onPress:
         >
           <Text maxFontSizeMultiplier={1.3} class={`shrink flex-1 truncate text-[13px] text-foreground ${props.selected ? "font-medium" : ""}`}>{props.job.title}</Text>
           <If when={from()}><Text maxFontSizeMultiplier={1.2} class={`text-xs text-muted-foreground ${end()}`}>{from()}</Text></If>
-          <View class={end()}><Dot job={props.job} /></View>
+          <News state={props.job.state} class={end()} />
         </Press>
         <If when={choices().length}>
           <View class={`absolute inset-y-0 right-0 w-9 ${open() ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`} style={{ pointerEvents: "box-none" }}>
@@ -300,8 +303,6 @@ export function Sidebar(props: {
   onOpen: (place: Place) => void; onSettings: (place: SettingsPlace) => void; onBack: () => void; onJob: (job: OpenJob) => void; onNew: () => void; onSearch: () => void; acts: JobActions; onSetup: () => void;
 }) {
   const { room, jobs, setup } = props;
-  const over = signal(false);
-  const talks = () => props.at === "chat" || !PLACES.some(({ name }) => name === props.at);
   /** The member's main chat waits for them, or has something new, while they look at something else. */
   const calls = () => props.at !== "chat" && Boolean(room.news()) && room.mood() !== "working";
   const nav = () => (
@@ -316,17 +317,14 @@ export function Sidebar(props: {
               </NavRow>
             }
           >
-            <View class="group" onMouseEnter={() => over.set(true)} onMouseLeave={() => over.set(false)}>
+            <View class="group">
               <NavRow testID="ask" icon={place().icon} title={placeName("chat")} about={calls() ? room.news() ?? undefined : undefined} selected={props.at === "chat"} onPress={() => props.onOpen("chat")}>
                 <If when={calls()}><View accessibilityElementsHidden class="mr-7 h-1.5 w-1.5 rounded-full bg-link" /></If>
               </NavRow>
-              {/* A finger cannot hover. */}
-              <If when={over() || talks() || !platform.desktop}>
-                <Button
-                  testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-foreground" class={`${WITHIN} top-1.5`}
-                  accessibilityLabel={t("chat.new")} onPress={props.onNew} tooltip={<Hint text={t("chat.new")} keys={platform.desktop ? "mod+n" : undefined} />}
-                />
-              </If>
+              <Button
+                testID="new-chat" variant="ghost" size="xs" iconOnly icon="plus" iconClass="size-4 text-muted-foreground" class={`${WITHIN} top-1.5`}
+                accessibilityLabel={t("chat.new")} onPress={props.onNew} tooltip={<Hint text={t("chat.new")} keys={platform.desktop ? "mod+n" : undefined} />}
+              />
             </View>
           </If>
         )}

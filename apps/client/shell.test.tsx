@@ -123,6 +123,16 @@ test("leads from the ideas for a new chat to all skills", async () => {
   expect(selected(app, "id:nav-skills")).toBe(true);
 });
 
+test("gives a conversation beside the sidebar one column of 720 points, in the middle of what the sidebar leaves", async () => {
+  const words = "Words that need more than one line. ".repeat(12).trim();
+  const app = await start({ [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: words }] }], pending: [], handled: ["hello"] } satisfies ChatHistory } });
+  await app.waitFor(`text:${words}`);
+  const { x, width } = app.layout(`text:${words}`)!;
+  // The sidebar takes 248 of the 1280, and the same room is left on both sides. Waka's mark takes 42 of the column.
+  const left = 248 + (1280 - 248 - 720) / 2;
+  expect([x, x + width]).toEqual([left + 42, left + 720]);
+});
+
 test("leaves out the pages that the team does not have, and asks the server nothing about them", async () => {
   const asked: string[] = [];
   const app = await start({ [`GET ${ORG}/activity`]: ({ url }) => { asked.push(url); return { status: 404 }; }, [`GET ${ORG}/goals`]: ({ url }) => { asked.push(url); return { status: 404 }; } });

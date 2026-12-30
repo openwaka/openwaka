@@ -1418,10 +1418,13 @@ test("adds an MCP server for the team, and removes it after asking", async () =>
   await app.waitFor("text:mcp.shop.test", { state: "gone", timeout: 10_000 });
 });
 
+/** Whether the window got the size that a test asked for. The screen of a phone or its simulator keeps its own, so a test of a wide window ends there. */
+const sized = (asked: Promise<unknown>) => asked.then(() => true, (error: Error) => { if (!/device/.test(error.message)) throw error; return false; });
+
 /** Opens the tools in a wide window, where they fill the page beside the sidebar. */
 async function openIntegrations(network: object) {
   const app = await openHome({ ...hello().network, ...network });
-  await app.setViewport(1280, 800);
+  if (!await sized(app.setViewport(1280, 800))) return null;
   await app.press("id:nav-tools");
   await app.waitFor("id:tools");
   return app;
@@ -1440,6 +1443,7 @@ const tops = (app: App, ids: string[]) => ids.map((id) => app.layout(`id:${id}`)
 
 test("shows what the member has first among all tools in a wide window, and narrows them by kind, by category and by name", async () => {
   const app = await openIntegrations({ ...ADDED, [`GET ${CONNECTORS}`]: catalog(TOOLS, true, KINDS) });
+  if (!app) return;
   await app.waitFor("id:apis-erp >> text:1 Team");
   await app.waitFor("id:service-gmail >> text:1 Private");
   const order = tops(app, ["apis-erp", "service-gmail", "service-shopify", "service-hubspot"]);
@@ -1478,6 +1482,7 @@ test("connects an account from a service's own page, with a name and a choice of
       return { body: { authorizationUrl: "https://connector.test/sign-in", connectionId: "mine" } };
     },
   });
+  if (!app) return;
   await app.press("id:service-gmail");
   await app.waitFor("id:service >> text:Ann Lee added it today");
   await app.press("role:button[Add account]");
@@ -1506,6 +1511,7 @@ test("has a message for the colleague who runs a tool, and remembers that the me
     [`GET ${CONNECTORS}/hubspot/accounts`]: { body: { canManage: true, service: connector("HubSpot", ["oauth"]), accounts: [] } },
     [`GET ${SERVER}/api/auth/get-session`]: { body: { user: { id: "Ann Lee", timeZone: "UTC", locale: "en" } } },
   });
+  if (!app) return;
   await app.press("id:service-hubspot");
   await app.waitFor("text:No accounts yet.");
   await app.press("role:button[Someone else runs it? Ask them]");
@@ -1542,6 +1548,7 @@ test("adds a tool that is not in the list with its key, or asks Waka to sign in 
     // An admin has not let Waka use websites.
     [`GET ${ORG}/browser-sign-ins`]: { body: { offered: true, available: false, signIns: [] } satisfies SignedInSites },
   });
+  if (!app) return;
   await app.press("role:button[Add custom]");
   await app.waitFor("text:A team admin can let Waka use websites in the web console");
   await app.press("text:Use an API key");
@@ -1607,7 +1614,7 @@ async function openMembers(network: object, role = "admin") {
     [`GET ${ORG}/members`]: { body: { members: [member("Ann Lee", role), { ...member("Ben Sun"), user: { name: "Ben Sun", email: "u1@slack.invalid", image: null } }] } satisfies MemberList },
     ...network,
   });
-  await app.setViewport(1280, 800);
+  if (!await sized(app.setViewport(1280, 800))) return null;
   await app.press("id:team-pill");
   const item = `role:menuitem[${role === "admin" ? "Members and invitations" : "Members"}]`;
   await app.waitFor(item);
@@ -1632,6 +1639,7 @@ test("lists the members with their roles, and those who were invited with a remi
     [INVITES]: () => ({ body: emails }),
     [`POST ${SERVER}/api/auth/organization/cancel-invitation`]: (request: Request) => { written.push(bodyOf(request)); emails = []; return { body: {} }; },
   });
+  if (!app) return;
   await app.waitFor("id:team >> text:ann@green.test");
   // Whoever came from Slack has no address here, and the app they use instead.
   expect(app.count("id:team >> text:Slack")).toBe(1);
@@ -1654,6 +1662,7 @@ test("lists the members with their roles, and those who were invited with a remi
 
 test("shows a member who is no admin the team, without the invitations", async () => {
   const app = await openMembers({}, "member");
+  if (!app) return;
   await app.waitFor("id:team >> text:ann@green.test");
   expect(app.count("role:button[Invite people]")).toBe(0);
   expect(app.count("role:radio[Members 2]")).toBe(0);
@@ -1680,6 +1689,7 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
     [`GET ${ORG}/invite-link`]: () => ({ body: { token } }),
     [`POST ${ORG}/invite-link`]: () => { token = "green-1"; return { body: { token } }; },
   });
+  if (!app) return;
   await app.press("role:button[Invite people]");
   await app.waitFor("id:invite-dialog >> text:Everyone, 3 people");
   await app.press("role:button[Clear]");
@@ -1769,13 +1779,15 @@ test("starts a message with a skill, and opens one that is off on the web", asyn
 
 test("shows what Waka sends the member from a service, and asks in its own window before it disconnects an account", async () => {
   let accounts = [account({ id: "mine", label: "Ann's inbox" })];
-  const app = await openTools({
+  const opening = openTools({
     ...ADDED,
     [`GET ${ORG}/jobs`]: jobs([job("mail", "Emails to answer", { service: "gmail", task: task({ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5, 6, 7] } }) })]),
     [`GET ${CONNECTORS}`]: catalog(TOOLS, true, KINDS),
     [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: connector("Gmail", ["oauth"]), accounts } }),
     [`DELETE ${CONNECTORS}/gmail/accounts/mine`]: () => { accounts = []; return { body: {} }; },
   }, { platform: "macos", width: 1280, height: 800 });
+  if (!await sized(opening)) return;
+  const app = await opening;
   await app.press("id:service-gmail");
   await app.waitFor("id:service-updates >> text:Emails to answer");
   await app.press("role:button[Disconnect Ann's inbox]");

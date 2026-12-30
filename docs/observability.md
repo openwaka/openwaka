@@ -26,7 +26,7 @@ The [Slack Connect permissions](channels.md#slack-connect-permissions) flag `sla
 
 The [cloud browser](agent.md#cloud-browser) flag `cloud-browser` defaults to off and uses only `team.id`. [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser) offers the browser to every team (`1`) or to listed team IDs, and a team admin then switches it on. `FLAGS` alone cannot turn it on.
 
-The [weekly automation summary](scheduled-tasks.md#weekly-summaries-and-automatic-pauses) flag `task-summaries` defaults to off. It applies to the entire scheduler. When off, individual unread questions continue and the summary sweep, new automatic pauses and AI charges are disabled. The account switch and private-chat preference are available only while this flag is on.
+The [weekly automation summary](scheduled-tasks.md#weekly-summaries-and-automatic-pauses) flag `task-summaries` defaults to off. Each scheduler tick checks the flag concurrently once per relevant team using only `team.id`. Set `WAKA_FLAG_TASK_SUMMARIES` to a comma-separated list of team IDs for a pilot. With no match or on failure, the team keeps individual unread questions and skips summaries, new automatic pauses and AI charges. The account switch and private-chat setting are available only in enabled teams. The preference itself applies across the member’s teams.
 
 Both [goal](scheduled-tasks.md#goals) flags default to on and use only `team.id`. `web-goals` controls starts in web chat and Microsoft Teams. `slack-goals` controls starts in Slack. Turning either flag off leaves existing goals running. The console shows **Goals** when either flag is on or a goal is visible to the member. Slack need not be connected.
 

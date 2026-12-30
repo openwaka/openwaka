@@ -1,7 +1,7 @@
 import { db, requireRow, whereSql, type Database } from "./client";
 import * as tables from "./schema";
 
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { ensureGoalCheck, pauseGoal } from "./goals";
@@ -493,13 +493,15 @@ export type DepartedCreatorPausedTask = {
  * Pause active ordinary turn reminders whose creator is no longer a member of the organization.
  * Goals handle departure via their own board/access flow; installation-owned tasks (createdByUserId IS NULL) are left alone.
  */
-export async function pauseDepartedCreatorReminders(limit = 50): Promise<DepartedCreatorPausedTask[]> {
+export async function pauseDepartedCreatorReminders(organizationIds: string[], limit = 50): Promise<DepartedCreatorPausedTask[]> {
+  if (!organizationIds.length) return [];
   const rows = await db.execute<DepartedCreatorPausedTask>(sql`
     UPDATE reminder r
     SET status = 'paused', "nextRunAt" = NULL, "scheduleVersion" = r."scheduleVersion" + 1, "updatedAt" = now()
     WHERE r.status = 'active' AND r.id IN (
       SELECT r2.id FROM reminder r2
       WHERE r2.status = 'active'
+        AND ${inArray(sql`r2."organizationId"`, organizationIds)}
         AND r2."executionMode" = 'turn'
         AND r2."capMicros" IS NULL
         AND r2."createdByUserId" IS NOT NULL
@@ -522,7 +524,7 @@ export async function pauseDepartedCreatorReminders(limit = 50): Promise<Departe
  * Then prepare pending occurrences, including manual runs and retries.
  */
 export async function pollDueReminders(input: {
-  pauseDeparted?: boolean;
+  pauseDepartedFor?: ReadonlySet<string>;
   now?: Date;
   /** Automatic memory is opt-in. Filter before the budget so disabled tasks cannot starve ordinary tasks. */
   memoryOrganizationIds?: string[];
@@ -613,7 +615,7 @@ export async function pollDueReminders(input: {
   for (const target of pending) {
     if (!accepting()) break;
     try {
-      const result = await prepareReminderOccurrence({ occurrenceId: target.id, pauseDeparted: input.pauseDeparted, dispatch: input.dispatch, memoryOrganizationIds: input.memoryOrganizationIds });
+      const result = await prepareReminderOccurrence({ occurrenceId: target.id, pauseDeparted: input.pauseDepartedFor?.has(target.reminder.organizationId), dispatch: input.dispatch, memoryOrganizationIds: input.memoryOrganizationIds });
       outcomes.push({ reminderId: target.reminderId, occurrenceId: target.id, outcome: result.outcome, reason: result.reason });
     } catch (error) {
       const reason = errorReason(error, "execute_failed");

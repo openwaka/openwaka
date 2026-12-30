@@ -16,6 +16,7 @@ import {
   TASK_SUMMARY_STATE_PREFIX,
   webThreadId,
 } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import type { Schedule } from "@waka/db/reminder-schedule";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -46,6 +47,7 @@ import { slackWorkspace } from "./slack-room-fixture";
 import {
   answerSummaryAction,
   runScheduledTaskSummaries,
+  summaryTeamsForTick,
   SUMMARY_ACTIONS,
 } from "./task-summaries";
 import { loadWebChannel } from "./web-channel-fixture";
@@ -213,6 +215,70 @@ test("first-week stagger spreads across Mon–Fri after 09:00 local time and enf
   assert.deepEqual(claims.toSorted(), [false, true]);
   assert.equal(await claimSummaryCheckSlot(orgId, userId, "UTC", new Date(first.getTime() + 6 * DAY)), false);
   assert.equal(await claimSummaryCheckSlot(orgId, userId, "UTC", new Date(first.getTime() + 7 * DAY)), true);
+});
+
+test("a tick checks each eligible team once in parallel and bills and pauses only the pilot team", async t => {
+  await loadWebChannel();
+  const pilot = await slackWorkspace(t);
+  const orgId = await makeTestOrg(), userId = await makeTestUser();
+  const other = { orgId, userId, memberId: `m-${orgId}-${userId}` };
+  const empty = await makeTestOrg();
+  await makeTestMember(orgId, userId);
+  t.after(async () => {
+    await dropTestOrgs([orgId, empty]);
+    await dropTestUsers([userId]);
+  });
+  Object.assign(process.env, { WAKA_BILLING: "1", WAKA_FLAG_TASK_SUMMARIES: pilot.orgId });
+  const created = new Date("2026-09-01T00:00:00Z");
+  const now = new Date("2026-09-08T10:00:00Z");
+  async function seed({ orgId, userId, memberId }: typeof other, leaver: string) {
+    await grantManualCredits(orgId, BigInt(5_000_000));
+    const chat = await ensureChat({ organizationId: orgId, platform: "web", channelId: webThreadId(memberId), threadRootId: memberId, chatType: "p2p" });
+    const opts = { organizationId: orgId, chatId: chat.id, visibility: "personal" as const, instruction: "Run a check", timeZone: "UTC", schedule: DAILY_9AM, now: created };
+    const task = await createReminder({ ...opts, createdByUserId: userId, title: "Check " + orgId });
+    const departed = await createReminder({ ...opts, createdByUserId: leaver, title: "Former member" });
+    for (let day = 1; day <= 5; day++) {
+      await seedOccurrence({ reminderId: task.id, organizationId: orgId, chatId: chat.id, userId,
+        scheduledAt: new Date(created.getTime() + day * DAY), status: "failed", error: "slack_send_failed is_archived" });
+    }
+    return { task, departed };
+  }
+  const a = await seed(pilot, other.userId);
+  const b = await seed(other, pilot.userId);
+  const checked: string[] = [];
+  let concurrent = 0, active = 0;
+  const decisions = await summaryTeamsForTick(async id => {
+    checked.push(id);
+    if (id !== pilot.orgId && id !== other.orgId) return false;
+    concurrent = Math.max(concurrent, ++active);
+    await Promise.resolve();
+    active--;
+    return id === pilot.orgId;
+  });
+  assert.equal(concurrent, 2);
+  assert.deepEqual(checked.filter(id => [pilot.orgId, other.orgId, empty].includes(id)).sort(), [pilot.orgId, other.orgId].sort());
+  assert.deepEqual(decisions, new Set([pilot.orgId]));
+  const summaryTeams = await summaryTeamsForTick();
+  assert.deepEqual(summaryTeams, decisions);
+  const prompts: string[] = [];
+  const result = await runScheduledTaskSummaries({ summaryTeams, now, force: true, callModel: async ({ prompt }) => {
+    prompts.push(prompt);
+    return { text: JSON.stringify({ recommendations: { [a.task.id]: "Choose a new channel." } }),
+      finishReason: "stop", costMicrosUsd: 5000, modelId: "test-fast", inputTokens: 80, outputTokens: 20, cachedInputTokens: 0 };
+  } });
+  assert.deepEqual(result, { departedPaused: 1, autoPausedFailing: 0, digestsSent: 1, aiCalls: 1 });
+  assert.equal(prompts.length, 1);
+  assert.ok(prompts[0]!.includes(a.task.id) && !prompts[0]!.includes(b.task.id));
+  for (const [workspace, item, enabled] of [[pilot, a, true], [other, b, false]] as const) {
+    const { orgId: organizationId, userId } = workspace;
+    const usage = await readUsageBreakdown({ organizationId, userId, role: "admin" }, "7d", null);
+    assert.equal(usage.recentActivity.filter(row => row.kind === "summary").length, enabled ? 1 : 0);
+    const left = await db.query.reminder.findFirst({ where: { id: item.departed.id } });
+    assert.equal(left?.status, enabled ? "paused" : "active");
+    assert.equal(Boolean(await readFailureNoticeState(item.task.id, now)), enabled);
+    const claimed = await db.query.chatStateCache.findFirst({ where: { keyPrefix: TASK_SUMMARY_STATE_PREFIX, cacheKey: organizationId + ":" + userId } });
+    assert.equal(Boolean(claimed), enabled);
+  }
 });
 
 test("healthy recurring tasks trigger zero AI calls and zero notifications", async (t) => {
@@ -545,7 +611,7 @@ test("creator leaving pauses personal tasks silently and pauses team tasks with 
 
   // Verify due-slot dispatch pauses both immediately without failing occurrences, and notifies admin ONLY for teamTask.
   await dispatchDueReminders(async () => { throw new Error("should not dispatch"); }, new Date("2026-09-01T09:00:05Z"), {
-    reminderIds: [personalTask.id, teamTask.id], summaries: true,
+    reminderIds: [personalTask.id, teamTask.id], summaryTeams: new Set([orgId]),
   });
   assert.equal((await db.query.reminder.findFirst({ where: { id: personalTask.id } }))!.status, "paused");
   assert.equal((await db.query.reminder.findFirst({ where: { id: teamTask.id } }))!.status, "paused");
@@ -560,7 +626,7 @@ test("creator leaving pauses personal tasks silently and pauses team tasks with 
     organizationId: orgId, createdByUserId: leaverId, chatId: teamChat.id, visibility: "org",
     title: "Ops digest", instruction: "Share ops", timeZone: "UTC", schedule: DAILY_9AM, now: new Date("2026-09-10T00:00:00Z"),
   });
-  const sweep = await runScheduledTaskSummaries({ now: new Date("2026-09-01T10:00:00Z") });
+  const sweep = await runScheduledTaskSummaries({ now: new Date("2026-09-01T10:00:00Z"), summaryTeams: new Set([orgId]) });
   assert.ok(sweep.departedPaused >= 1);
   assert.equal((await db.query.reminder.findFirst({ where: { id: teamTask2.id } }))!.status, "paused");
   assert.ok(posts.some((p) => p.text.includes("Ops digest")));

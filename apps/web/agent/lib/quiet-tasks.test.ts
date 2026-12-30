@@ -14,7 +14,7 @@ import { dispatchDueReminders } from "./scheduled-run";
 import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
 import { recordSlackInboundEvent } from "./slack-thread-cache";
-import { runScheduledTaskSummaries } from "./task-summaries";
+import { runScheduledTaskSummaries, summaryTeamsForTick } from "./task-summaries";
 import { loadWebChannel } from "./web-channel-fixture";
 
 after(() => db.$client.end());
@@ -76,9 +76,9 @@ async function setup(t: TestContext, { summaries = true, schedule = EVERY_DAY, t
     outputTokens: 20,
     cachedInputTokens: 0,
   });
-  const tick = async (at: Date, run: Run = {}) => {
+  const tick = async (at: Date, run: Run = {}, summaryTeams = summaries ? new Set([organizationId]) : new Set<string>()) => {
     const now = new Date(at.getTime() + 5_000);
-    if (summaries) await runScheduledTaskSummaries({ now, force: true, scope: { organizationId, userId }, callModel: fakeModel });
+    if (summaryTeams.has(organizationId)) await runScheduledTaskSummaries({ now, force: true, scope: { organizationId, userId }, callModel: fakeModel });
     await dispatchDueReminders(async ({ auth }) => {
       const { scheduledSegmentId, scheduledAt } = auth.attributes as Record<string, string>;
       const segmentId = scheduledSegmentId!, slot = scheduledAt!;
@@ -92,7 +92,7 @@ async function setup(t: TestContext, { summaries = true, schedule = EVERY_DAY, t
       if (tool) await recordToolUse(segmentId);
       await finishScheduledRun(segmentId, failed ? "model_error" : null, text && !failed ? scheduledDeliveryParts(ts, text, []) : []);
       if (!failed) runs.push({ at: slot, ts, line });
-    }, now, { reminderIds: [task.id], summaries });
+    }, now, { reminderIds: [task.id], summaryTeams });
   };
   const reload = () => db.query.reminder.findFirst({ where: { id: task.id } }).then(found => found!);
   /** Runs every slot that comes due up to this time, as a scheduler that polls every minute would. */
@@ -186,6 +186,20 @@ test("an hourly and a weekday task also go to once a week, at the same local tim
     await item.until("2026-10-05T12:30:00Z");
     assert.deepEqual(slots(item, "2026-09-21"), ["2026-09-27T04:30:00.000Z", "2026-09-27T05:30:00.000Z", "2026-10-04T05:30:00.000Z"]);
   });
+});
+
+test("a failed flag evaluation leaves the original unread question enabled", async t => {
+  const item = await setup(t);
+  await item.until("2026-09-07T09:00:00Z");
+  const teams = await summaryTeamsForTick(async id => {
+    if (id === item.orgId) throw new Error("flag unavailable");
+    return false;
+  });
+  assert.equal(teams.size, 0);
+  await item.tick(new Date("2026-09-08T09:00:00Z"), {}, new Set(teams));
+  assert.equal(item.posts.length, 1);
+  assert.match(item.posts[0]!.text, /Should it stay as it is/);
+  assert.ok(await item.question());
 });
 
 test("without the summary rollout, an unread task still sends its original private question", async t => {

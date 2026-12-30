@@ -228,10 +228,10 @@ type Dispatch = (input: {
 /**
  * Claim and dispatch due runs. The schedule covers every task. A web start and isolated tests name their own tasks.
  */
-export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds, summaries = false }: { reminderIds?: string[]; summaries?: boolean } = {}) {
+export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds, summaryTeams }: { reminderIds?: string[]; summaryTeams?: ReadonlySet<string> } = {}) {
   const jobs: ScheduledRunJob[] = [];
   const quiet = quietTasks(now);
-  const { outcomes } = await pollDueReminders({ now, reminderIds, pauseDeparted: summaries, dispatch: (job) => jobs.push(job), passOver: quiet.passOver });
+  const { outcomes } = await pollDueReminders({ now, reminderIds, pauseDepartedFor: summaryTeams, dispatch: (job) => jobs.push(job), passOver: quiet.passOver });
   // The poll pauses a goal or ordinary task whose creator left the team, and skips with this reason.
   for (const { reminderId, outcome, reason } of outcomes) {
     if (outcome === "failed" && reason) pushFailure({ reminderId }, reason);
@@ -253,7 +253,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
     if (!turn) continue;
     await dispatchScheduledTurn(send, job, turn);
   }
-  if (!summaries) await quiet.ask();
+  await quiet.ask(summaryTeams);
   // Still a failed tick, so that the alert on it fires.
   if (errors.length) throw errors[0];
 }

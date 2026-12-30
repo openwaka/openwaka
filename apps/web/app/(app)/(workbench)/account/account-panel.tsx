@@ -117,6 +117,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
   const [summaryEnabled, setSummaryEnabled] = useState<boolean | null>(null);
   const [savingSummary, setSavingSummary] = useState(false);
   const loaded = !isPending && Boolean(user);
+  const summaryVisible = summaryEnabled !== null;
 
   useEffect(() => {
     if (!loaded) return;
@@ -124,11 +125,11 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
     fetch("/api/me/task-summary", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() as Promise<{ enabled: boolean }> : null))
       .then((data) => {
-        if (active && data && typeof data.enabled === "boolean") setSummaryEnabled(data.enabled);
+        if (active) setSummaryEnabled(typeof data?.enabled === "boolean" ? data.enabled : null);
       })
-      .catch(() => {});
+      .catch(() => { if (active) setSummaryEnabled(null); });
     return () => { active = false; };
-  }, [loaded, user?.id]);
+  }, [loaded, user?.id, workbench.orgId]);
 
   async function onToggleTaskSummary(next: boolean) {
     if (savingSummary) return;
@@ -165,7 +166,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
       window.addEventListener(type, stop, { passive: true, signal: done.signal });
     }
     return stop;
-  }, [loaded]);
+  }, [loaded, summaryVisible]);
 
   async function onPhoto(file: File | null) {
     if (savingPhoto) return;
@@ -425,7 +426,7 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
               </Button>
             ) : null}
           </SettingRow>
-          {summaryEnabled !== null ? (
+          {summaryVisible ? (
             <div id="task-summaries">
               <SwitchRow
                 label={t("accountTaskSummary")}

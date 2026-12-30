@@ -14,10 +14,11 @@ import {
 } from "@waka/db";
 import { assertLockedReminderUpdateAllowed } from "@waka/db/reminder-management";
 import { formatClock, wallClock } from "@waka/db/reminder-schedule";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { isPlaceholderEmail, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { isTaskSummaryEnabled } from "../../lib/feature-flags";
 import { formatCredits } from "../../lib/credits";
 import { emailLocale, shortDay, type Locale } from "../../lib/locale";
 import { bestEffortNotice, sendNotice } from "../../lib/notification-emails";
@@ -582,7 +583,36 @@ async function notifyTeamAdminsCreatorLeft(task: DepartedCreatorPausedTask, now:
   }
 }
 
+/** Snapshot team decisions once per tick. Any lookup failure preserves the original notification path. */
+export async function summaryTeamsForTick(
+  check: (id: string) => Promise<boolean> = isTaskSummaryEnabled,
+): Promise<ReadonlySet<string>> {
+  const enabled = new Set<string>();
+  try {
+    const teams = await db.execute<{ id: string }>(sql`
+      SELECT DISTINCT r."organizationId" AS id FROM reminder r
+      WHERE r.status = 'active' AND r."executionMode" = 'turn'
+        AND r."capMicros" IS NULL AND r."createdByUserId" IS NOT NULL
+        AND (r.kind <> 'once' OR NOT EXISTS (
+          SELECT 1 FROM member m
+          WHERE m."organizationId" = r."organizationId" AND m."userId" = r."createdByUserId"
+        ))
+    `, "objects");
+    await Promise.all(teams.map(async ({ id }) => {
+      try {
+        if (await check(id)) enabled.add(id);
+      } catch {
+        console.warn("Could not evaluate weekly automation rollout");
+      }
+    }));
+  } catch {
+    console.warn("Could not list teams for weekly automation summaries");
+  }
+  return enabled;
+}
+
 export type RunSummariesOptions = {
+  summaryTeams?: ReadonlySet<string>;
   now?: Date;
   /** Bypass 7-day cadence & Mon-Fri stagger (for targeted tests). */
   force?: boolean;
@@ -610,9 +640,13 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
   const now = options.now ?? new Date();
   const result: RunSummariesResult = { departedPaused: 0, autoPausedFailing: 0, digestsSent: 0, aiCalls: 0 };
 
+  // An explicit scope is used only by isolated tests. Missing or empty rollout sets never enable a global sweep.
+  const organizationIds = options.scope ? [options.scope.organizationId] : [...(options.summaryTeams ?? [])];
+  if (!organizationIds.length || (options.scope && options.summaryTeams && !options.summaryTeams.has(options.scope.organizationId))) return result;
+
   // 1. Creator-left auto-pause sweep (unless scoped to a single active creator in tests).
   if (!options.scope) {
-    const departed = await pauseDepartedCreatorReminders(50).catch(() => [] as DepartedCreatorPausedTask[]);
+    const departed = await pauseDepartedCreatorReminders(organizationIds, 50).catch(() => [] as DepartedCreatorPausedTask[]);
     result.departedPaused = departed.length;
     for (const task of departed) {
       if (task.visibility === "org") {
@@ -633,7 +667,8 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
         JOIN organization o ON o.id = m."organizationId"
         LEFT JOIN chat_state_cache c ON c.key_prefix = ${TASK_SUMMARY_STATE_PREFIX}
           AND c.cache_key = o.id || ':' || u.id
-        WHERE (c.updated_at IS NULL OR c.updated_at <= ${new Date(now.getTime() - SUMMARY_INTERVAL_MS)})
+        WHERE ${inArray(sql`r."organizationId"`, organizationIds)}
+          AND (c.updated_at IS NULL OR c.updated_at <= ${new Date(now.getTime() - SUMMARY_INTERVAL_MS)})
           AND NOT EXISTS (SELECT 1 FROM chat_state_cache pref WHERE pref.key_prefix = ${TASK_SUMMARY_OPT_OUT_PREFIX} AND pref.cache_key = u.id)
           AND r.status = 'active'
           AND r.kind <> 'once'

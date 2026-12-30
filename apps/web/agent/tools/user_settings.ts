@@ -92,7 +92,7 @@ async function current(auth: MemberAuth) {
   const { multiModelEnabled, personalDefaultModel, workspaceDefaultModel, deployment } = models;
   return { actor, settings: {
     name, locale, timeZone, hasPicture: memberPhotoUrl(actor.userId, user.image) !== null,
-    ...(!actor.sharedRoom && await isTaskSummaryEnabled() && { taskSummaries: !await isSummaryOptedOut(actor.userId) }),
+    ...(!actor.sharedRoom && await isTaskSummaryEnabled(actor.organizationId) && { taskSummaries: !await isSummaryOptedOut(actor.userId) }),
     ...(!actor.sharedRoom && await readMemberDepartment(actor)),
     ...(emailTeams ?? {}),
     ...(multiModelEnabled ? {

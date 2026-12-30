@@ -135,8 +135,9 @@ export function quietTasks(now: Date) {
         return false;
       }
     },
-    async ask() {
+    async ask(summaryTeams?: ReadonlySet<string>) {
       for (const task of unread) {
+        if (summaryTeams?.has(task.reminder.organizationId)) continue;
         const { reminder, chat } = task;
         try {
           if (await hasEmoji(task) || !await claimQuestion(reminder, now)) continue;

@@ -196,8 +196,9 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     await t.screenshot(page, "public-link-off", { caption: "Before public sharing is on, the only copy button also turns it on." });
     await dialog.getByRole("button", { name: "Enable and copy" }).click();
     await dialog.getByText("Link copied to clipboard.").waitFor();
+    await dialog.getByRole("button", { name: "Copied", exact: true }).waitFor();
     t.assert.equal(await page.evaluate(() => navigator.clipboard.readText()), shareOrigin + readerPath);
-    await checkLink(shareOrigin, "Public link");
+    t.assert.equal(await dialog.getByRole("textbox", { name: "Public link" }).inputValue(), shareOrigin + readerPath);
     await t.screenshot(page, "public-link", { caption: "Enabling public sharing changes both the displayed and copied link." });
     await dialog.getByRole("button", { name: "Done" }).click();
     await page.reload();

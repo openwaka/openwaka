@@ -133,7 +133,8 @@ export function ReminderView() {
   const automations = mergeAutomations(reminders, eventItems(eventList.data));
   const schedulesMissing = trigger !== "event" && !ready;
   const eventsMissing = trigger !== "schedule" && !eventList.data;
-  const loading = (schedulesMissing && !syncError) || (eventsMissing && !eventList.error);
+  // Without a schedule, only the events tell whether there is any automation, also for the calendar, which has none of them.
+  const loading = (schedulesMissing && !syncError) || ((eventsMissing || !reminders.length) && !eventList.data && !eventList.error);
 
   const others = otherCreators(automations);
   const hasOwnerless = automations.some((item) => item.createdBy === null);
@@ -276,7 +277,7 @@ export function ReminderView() {
   const choices = trigger === "system" ? [triggerChoice] : [triggerChoice, ...(showCreatorFilter ? [creatorChoice] : []), ...(view === "list" ? [sortChoice] : [])];
   const failed = Boolean(syncError || (eventList.error && trigger !== "schedule" && trigger !== "system"));
   // With no automation at all there is nothing to filter, and one button to create the first is enough.
-  const nothing = !loading && !failed && !automations.length && trigger !== "system";
+  const nothing = !loading && !failed && Boolean(eventList.data) && !automations.length && trigger !== "system";
   const newAutomation = (opener: HTMLElement, tab?: "templates") => openForm({ kind: "create", trigger: trigger === "event" ? trigger : undefined, tab }, opener);
   const createButton = (
     <Button onClick={(event) => newAutomation(event.currentTarget)}>

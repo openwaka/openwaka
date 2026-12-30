@@ -339,7 +339,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     // He leaves the channel while the form is open: nothing is saved and the field locks.
     roomPeople = ["UADA"];
     await save.click();
-    await why.waitFor();
+    await form.getByRole("alert").filter({ hasText: "Not saved. Only its creator" }).waitFor();
     t.assert.ok(await field.isDisabled());
     t.assert.equal(await field.inputValue(), RETURNS_INSTRUCTION);
     await form.getByRole("button", { name: "Cancel", exact: true }).click();

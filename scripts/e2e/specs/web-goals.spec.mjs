@@ -511,14 +511,14 @@ test("goals: from the first sentence to the result", async (t) => {
 
     await writesLong("the conversation");
 
-    // Pause and resume keep the focus on the page. Stop asks first, and Escape closes the question.
+    // Pause becomes Resume in its place and keeps the focus, and back. Stop asks first, and Escape closes the question.
     await pause.click();
     await main.getByText("Nothing happens until you resume it.").waitFor();
-    await t.waitFor(focused(chat.locator("[data-chat-end]")), { message: "the focus after Pause" });
+    await t.waitFor(focused(resume), { message: "the focus after Pause" });
     t.assert.deepEqual(await t.query('SELECT status FROM reminder WHERE id=$1', [goalId]), [{ status: "paused" }]);
     await resume.click();
     await pause.waitFor();
-    await t.waitFor(focused(chat), { message: "the focus after Resume" });
+    await t.waitFor(focused(pause), { message: "the focus after Resume" });
     await main.getByRole("button", { name: "Stop goal" }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByText(`Stop “${PLAN.title}”?`).waitFor();
@@ -1457,7 +1457,7 @@ test("goals: a goal handed over to a teammate", async (t) => {
     await t.query('INSERT INTO chat_participant ("organizationId","chatId","memberId","addedByUserId") SELECT "organizationId","chatId",$2,$3 FROM reminder WHERE id=$1', [long, members.get(bob), ada.userId]);
     await t.query('UPDATE "user" SET name=$2 WHERE id=$1', [ada.userId, "Annegret Wagenknecht-Oberschmidt"]);
     await t.query('UPDATE "user" SET name=$2 WHERE id=$1', [bob.userId, "Maximilian-Alexander Freiherr von Hohenstein"]);
-    const words = { zh: ["转交", "提出转交", "撤回", "接受"], "pt-BR": ["Transferir", "Oferecer", "Retirar oferta", "Aceitar"], de: ["Übergeben", "Anbieten", "Zurücknehmen", "Annehmen"] };
+    const words = { zh: ["转交", "转交", "撤回", "接受"], "pt-BR": ["Transferir", "Transferir", "Retirar oferta", "Aceitar"], de: ["Übergeben", "Übergeben", "Zurücknehmen", "Annehmen"] };
     for (const [locale, [hand, give, back, take]] of Object.entries(words)) {
       for (const user of [ada, bob]) await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [user.userId, locale]);
       const mine = await open(ada, members.get(ada), { locale }), theirs = await open(bob, members.get(bob), { locale });
@@ -1991,11 +1991,11 @@ test("goals: the team's goals with forty people, in every language", async (t) =
       INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,visibility,kind,"localStart","contextMode","timeZone","updatedAt")
       SELECT 'r-' || chats.id, $1, "userId", chats.id, 'PRIVATE', 'PRIVATE', 1000000, jsonb_build_object('plan', '[]'::jsonb, 'log', '[]'::jsonb, 'waitingFor', 'PRIVATE', 'waitingSince', to_char(now() - (row_number() OVER ()) * interval '2 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
         'active', 'personal', 'once', date_trunc('minute', now()), 'conversation', 'UTC', now() FROM chats JOIN joined ON joined.id = chats."threadRootId"`, [team.id]);
-    for (const [locale, title] of [["de", /Ziele warten seit über einem Tag/], ["zh", /个目标等了超过一天/], ["pt-BR", /metas esperam há mais de um dia/]]) {
+    for (const [locale, note] of [["de", /Ziele warten seit über einem Tag/], ["zh", /个目标等了超过一天/], ["pt-BR", /metas esperam há mais de um dia/]]) {
       await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, locale]);
       const local = await t.page(ada, { locale, viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
       await local.goto(web.url + "/goals?tab=team");
-      await local.getByRole("heading", { name: title, level: 1 }).waitFor({ timeout: 30_000 });
+      await local.getByRole("main").getByText(note).first().waitFor({ timeout: 30_000 });
       t.assert.equal(await local.getByRole("main").getByRole("region").first().getByRole("listitem").count(), 40);
       t.assert.deepEqual(local.errors, []);
       await looks(t, local, `team-40-${locale}`, "Forty people with private goals.");

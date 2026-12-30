@@ -16,6 +16,9 @@ import { agentDimensions } from "../lib/product-events";
 import { disabledManagedSkills, managedSkillNames, toggleManagedSkill } from "../../lib/api/managed-skills";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { setPluginEnabled } from "../../lib/api/plugin-settings";
+import { installedPlugins } from "../../lib/api/plugin-store";
+import { pluginPreviewEnabled } from "../../lib/feature-flags";
 import { routineTitle, routinesView } from "../../lib/api/proactive-routines";
 import { listSkillsForOrg, setSkillEnabledForOrg } from "../../lib/api/skills-api";
 import { cloudBrowserSwitch, setCloudBrowserEnabled, setCoverOutOfOffice } from "../../lib/api/team-settings";
@@ -41,7 +44,7 @@ import { workspaceDirectory } from "../lib/workspace";
 const FIELDS = {
   disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
   update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice", "cloudBrowserEnabled"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
-  toggle_system_routine: ["routine", "enabled"],
+  toggle_system_routine: ["routine", "enabled"], toggle_plugin: ["plugin", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
   get_teams_settings: [], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
@@ -66,6 +69,7 @@ const inputSchema = z.object({
   cloudBrowserEnabled: z.boolean().optional().describe("update_org: whether Waka may use websites in a cloud browser, which takes more credits. Only when get_settings shows it."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),
+  plugin: z.string().optional().describe("toggle_plugin: exact installed plugin name from get_settings."),
   skill: z.string().optional().describe("toggle_managed_skill, toggle_team_skill: exact name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
   api: z.string().optional().describe("manage_custom_api: exact current name."),
@@ -135,11 +139,16 @@ async function team(actor: Actor) {
   return { ...org, logo: org.logo ? digest(org.logo) : null, replyLanguage: isLocale(org.replyLanguage) ? org.replyLanguage : null };
 }
 
+async function teamPlugins(actor: Actor) {
+  if (!await pluginPreviewEnabled(actor.organizationId)) return null;
+  return (await installedPlugins(workspaceBlobStore().objects(), actor.organizationId)).filter(item => !item.removing);
+}
+
 async function readSettings(actor: Actor) {
-  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser] = await Promise.all([
+  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser, plugins] = await Promise.all([
     team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
-    routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()), cloudBrowserSwitch(actor.organizationId),
+    routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()), cloudBrowserSwitch(actor.organizationId), teamPlugins(actor),
   ]);
   const external = (item: { allowExternalChannels: boolean }) => item.allowExternalChannels && { openToExternalChannels: true };
   return {
@@ -151,6 +160,7 @@ async function readSettings(actor: Actor) {
       ...(model.paidModelsLocked && { modelRestriction: PAID_MODEL_MESSAGE }),
       availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
     } : { modelChoiceAvailable: false }),
+    ...(plugins && { plugins: plugins.map(({ name, enabled, skills }) => ({ name, enabled, skillCount: skills.length })) }),
     teamSkills: teamSkills.map(({ name, enabled }) => ({ name, enabled })),
     managedSkills: managedSkillNames.map(skill => ({ name: skill, enabled: !disabled.includes(skill) })),
     // Pick fields by name. A server's URL, header names and icon addresses can reveal credentials.
@@ -275,6 +285,25 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
       }
       const { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, cloudBrowserEnabled, ...rest } = await readSettings(actor);
       return { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, ...(cloudBrowserEnabled !== undefined && { cloudBrowserEnabled }), ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
+    },
+  };
+}
+
+async function togglePlugin(actor: Actor, { plugin, enabled }: Input): Promise<Change> {
+  requireAdmin(actor);
+  if (!plugin || enabled === undefined) throw new Error("Pass the plugin's exact name and whether it should be on.");
+  const item = (await teamPlugins(actor))?.find(p => p.name === plugin);
+  if (!item) throw new Error("This plugin is not available. Check get_settings.");
+  if (item.enabled === enabled) throw new Error("This plugin is already in that state.");
+  return {
+    heading: enabled ? "pluginOn" : "pluginOff",
+    lines: labels => [{ to: plugin }, { label: labels.status, from: enabled ? labels.off : labels.on, to: enabled ? labels.on : labels.off },
+      { label: labels.pluginSkills, to: String(item.skills.length) }, enabled ? labels.pluginOnNote : labels.pluginOffNote],
+    pin: [item.id, item.fingerprint, plugin, item.enabled, enabled],
+    async apply() {
+      const result = await setPluginEnabled(actor, item.id, enabled);
+      if (!result.ok || !result.changed) throw new Error("Plugin not changed. Check its current state and request fresh approval.");
+      return { plugin, enabled };
     },
   };
 }
@@ -530,6 +559,7 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
   switch (input.action) {
     case "disconnect_chat_app": return (await import("../lib/disconnect-chat-app")).disconnectChatApp(actor, input, ctx.session.auth.current!);
     case "update_org": return updateOrg(actor, input, ctx);
+    case "toggle_plugin": return togglePlugin(actor, input);
     case "toggle_team_skill": case "toggle_managed_skill": return toggleSkill(actor, input);
     case "toggle_system_routine": return toggleRoutine(actor, input);
     case "manage_mcp_server": return changeServer(actor, input);
@@ -549,13 +579,14 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
 
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
-export const workspaceSettings = defineTool({
+const settingsTool = (plugins: boolean) => defineTool({
   description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
     "Admins: install_team_skill (preview and approve an unpacked outside skill before installing it for the team, including replacements; always shows a card), update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
+    (plugins ? "get_settings also lists installed plugins. Admins can toggle_plugin for the whole team, with approval. " : "") +
     "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
-  inputSchema,
+  inputSchema: plugins ? inputSchema : inputSchema.omit({ plugin: true }).extend({ action: inputSchema.shape.action.exclude(["toggle_plugin"]) }),
   availableInSubagents: false,
   approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx) => {
     const { session } = ctx;
@@ -601,8 +632,12 @@ export const workspaceSettings = defineTool({
   },
 });
 
+export const workspaceSettings = settingsTool(false);
+export const workspaceSettingsWithPlugins = settingsTool(true);
+
 export default defineDynamic(async ctx => {
   if (ctx.session.schedule) return null;
   const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
-  return chat ? { workspace_settings: workspaceSettings } : null;
+  if (!chat) return null;
+  return { workspace_settings: await pluginPreviewEnabled(chat.organizationId) ? workspaceSettingsWithPlugins : workspaceSettings };
 });

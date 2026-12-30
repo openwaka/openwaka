@@ -679,9 +679,9 @@ function Composer(props: { room: Room; next?: NextStepController }) {
           <IconButton icon="mic" label={t("voice.start")} onPress={voice.start} tint="tint-muted-foreground" class="h-[46px]" />
           <If
             when={chat.sending() && !chat.greeting() && !draft().trim() && !uploads.items().length}
-            else={<IconButton icon="arrowUp" label={t("chat.send")} disabled={!ready()} onPress={() => send()} tint="tint-white" class={`h-[46px] w-[46px] ${ready() ? "bg-primary" : "bg-foreground/40"}`} />}
+            else={<IconButton icon="arrowUp" label={t("chat.send")} disabled={!ready()} onPress={() => send()} tint="tint-white" fill={ready() ? "primary" : "off"} class="h-[46px] w-[46px]" />}
           >
-            <IconButton icon="stop" label={t("chat.stop")} onPress={props.room.stop} tint="tint-background" class="h-[46px] w-[46px] bg-foreground" />
+            <IconButton icon="stop" label={t("chat.stop")} onPress={props.room.stop} tint="tint-background" fill="dark" class="h-[46px] w-[46px]" />
           </If>
         </If>
       </View>

@@ -165,7 +165,7 @@ const LOOKS = {
 export function Cta(props: { label: string; onPress: () => void; look?: keyof typeof LOOKS; small?: boolean; class?: string; disabled?: boolean; busy?: boolean }) {
   const look = () => LOOKS[props.look ?? "solid"];
   const size = () => dense() ? "" : props.small ? "h-auto min-h-12 rounded-[15px] px-5 py-2" : props.look === "plain" ? "h-auto min-h-11 rounded-[18px] px-5 py-2" : "h-auto min-h-14 rounded-[18px] px-5 py-2";
-  const words = () => dense() ? "" : `shrink text-center font-semibold ${props.small || props.look === "plain" ? "text-base" : "text-[17px]"}`;
+  const words = () => dense() ? "" : `shrink whitespace-normal text-center font-semibold ${props.small || props.look === "plain" ? "text-base" : "text-[17px]"}`;
   return (
     <Button
       variant={look().variant}
@@ -209,6 +209,7 @@ export function TextButton(props: { label: string; about?: string; onPress: () =
       accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
+      hitSlop={dense() ? undefined : 12}
       class="h-auto px-0"
       labelClass={dense() ? "text-[13px]" : "text-[15px] font-semibold"}
     >
@@ -224,8 +225,16 @@ export const Idea = (props: { text: string; onPress: () => void }) => (
   </Press>
 );
 
+/** The fills of an icon button. Each says what it is under the pointer too, or the library's own fill for that would take its place. */
+const FILLS = {
+  primary: "bg-primary hover:bg-primary-deep active:bg-primary-deep",
+  dark: "bg-foreground hover:bg-foreground/90 active:bg-foreground/90",
+  /** For a disabled one, which hears no pointer. */
+  off: "bg-foreground/40",
+};
+
 /** A button with only an icon. `label` is its name, which a computer also shows under the pointer. */
-export function IconButton(props: { icon: IconName; label: string; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
+export function IconButton(props: { icon: IconName; label: string; onPress: () => void; tint?: string; size?: number; fill?: keyof typeof FILLS; class?: string; disabled?: boolean }) {
   return (
     <Button
       variant="ghost"
@@ -234,7 +243,7 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
       accessibilityLabel={props.label}
       disabled={props.disabled}
       onPress={() => props.onPress()}
-      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}
+      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.fill ? FILLS[props.fill] : ""} ${props.class ?? ""}`}
     >
       <Icon name={props.icon} size={props.size ? dense() ? Math.min(props.size, 18) : props.size : dense() ? 18 : 22} class={props.tint ?? "tint-foreground"} />
     </Button>

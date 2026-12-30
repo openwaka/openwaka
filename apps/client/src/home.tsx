@@ -186,7 +186,7 @@ function NewJobField(props: { text: Signal<string>; onJob: (job: OpenJob) => voi
         onChange={({ value }) => text.set(value)}
         class="max-h-28 min-h-[46px] flex-1 py-3 text-base text-foreground caret-link placeholder:text-muted-foreground"
       />
-      <IconButton icon="arrowUp" label={t("job.give")} disabled={!text().trim()} onPress={send} tint="tint-white" class={`h-[46px] w-[46px] rounded-full ${text().trim() ? "bg-primary" : "bg-foreground/40"}`} />
+      <IconButton icon="arrowUp" label={t("job.give")} disabled={!text().trim()} onPress={send} tint="tint-white" fill={text().trim() ? "primary" : "off"} class="h-[46px] w-[46px] rounded-full" />
     </View>
   );
 }

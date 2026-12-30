@@ -62,9 +62,22 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.equal(opened.properties.rank_band, "first");
     t.assert.doesNotMatch(JSON.stringify(opened), /inventory|catalog\.example|SKILL\.md/);
     await t.screenshot(page, "installed", { caption: "The team admin can inspect the installed plugin and its service declarations." });
+    await button(page, "Turn off").click();
+    await button(dialog, "Cancel").click();
+    t.assert.equal((await list())[0].enabled, true);
+    for (const [action, enabled] of [["Turn off", false], ["Turn on", true]]) {
+      await button(page, action).click();
+      await dialog.getByRole("heading", { name: /inventory.*team/i }).waitFor();
+      if (!enabled) await t.screenshot(page, "pause", { caption: "Turning a plugin off for the team leaves it installed." });
+      await button(dialog, action).click();
+      await dialog.waitFor({ state: "hidden" });
+      await button(page, enabled ? "Turn off" : "Turn on").waitFor();
+      t.assert.equal((await list())[0].enabled, enabled);
+    }
     await other.goto(page.url());
     await other.getByText("Check today's inventory.", { exact: true }).waitFor({ timeout: 60_000 });
     t.assert.equal(await button(other, "Uninstall").count(), 0);
+    t.assert.equal(await button(other, "Turn off").count(), 0);
     t.assert.equal(await other.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await t.screenshot(other, "member-mobile", { fullPage: false, caption: "A member can read plugin details on a phone without admin controls." });
     await other.goto(web.url + "/connector");
@@ -103,8 +116,8 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await page.getByRole("link", { name: /shipping.*1 skill/i }).waitFor();
     t.assert.equal(await page.getByRole("link", { name: /inventory.*1 skill/i }).count(), 0);
     const changes = () => t.posthog.events.filter(e => e.event === "waka_plugin_changed" && e.properties.org_id === team.id);
-    await t.waitFor(() => changes().length === 3, { message: "two installs and one uninstall" });
-    t.assert.deepEqual(changes().map(e => e.properties.action).sort(), ["install", "install", "uninstall"]);
+    await t.waitFor(() => changes().length === 5, { message: "two installs, two state changes and one uninstall" });
+    t.assert.deepEqual(changes().map(e => e.properties.action).sort(), ["disable", "enable", "install", "install", "uninstall"]);
     t.assert.doesNotMatch(JSON.stringify(changes()), /inventory|catalog\.example|SKILL\.md|shipping/);
     t.assert.equal(t.posthog.events.filter(e => e.event === "waka_catalog_item_opened" && e.properties.catalog === "plugins").length, 1);
     t.assert.deepEqual(page.errors, []);

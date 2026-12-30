@@ -4,12 +4,15 @@ import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
 import { db, requireRow, sealChannelSecret, tables } from "@waka/db";
-import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { dropTestUsers, makeTestMember, makeTestUser, zipFixture } from "@waka/db/testing";
 import { and, eq } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { selectPlugin } from "../../lib/api/plugin-preview";
+import { changePlugin, installPlugin } from "../../lib/api/plugin-store";
+import { zipUploadFiles } from "../../lib/api/skill-upload";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
 import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
@@ -620,6 +623,7 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   const inputs = [
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
     { action: "toggle_team_skill", skill: "weekly-brief", enabled: false },
+    { action: "toggle_plugin", plugin: "inventory", enabled: false },
     { action: "disconnect_chat_app", app: "telegram" },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
     { action: "manage_custom_api", api: "Order desk", enabled: false },
@@ -756,6 +760,73 @@ test("custom API permissions are limited to existing methods and the approved re
   await first.execute();
   await assert.rejects(stale.execute(), /fresh approval/);
   assert.match(await card(input).denial(), /already/);
+});
+
+test("plugins require an opted-in team and a fresh admin decision for that exact installation", async t => {
+  const { f, ctx, peerCtx, setRole } = await setup(t);
+  const previous = process.env.WAKA_FLAG_PLUGIN_PREVIEW;
+  t.after(() => {
+    if (previous === undefined) delete process.env.WAKA_FLAG_PLUGIN_PREVIEW;
+    else process.env.WAKA_FLAG_PLUGIN_PREVIEW = previous;
+  });
+  const input = { action: "toggle_plugin", plugin: "inventory", enabled: false, language: "en" };
+  const objects = workspaceBlobStore().objects();
+  const selection = await selectPlugin(zipUploadFiles(zipFixture([
+    { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: input.plugin }) },
+    { path: "skills/count/SKILL.md", data: "---\nname: count\ndescription: Count items.\n---\nCount." },
+  ])), "");
+  assert.ok(selection);
+  const install = () => installPlugin(objects, f.orgId, selection, {}, "a".repeat(64));
+  const original = await install();
+  assert.ok(original.ok);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = "other-team";
+  const { workspace_settings: hidden } = await evaluate(ctx);
+  assert.equal(hidden.inputSchema.safeParse(input).success, false);
+  assert.equal("plugins" in await hidden.execute({ action: "get_settings" }, ctx), false);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  const { workspace_settings: tool } = await evaluate(ctx);
+  assert.equal(tool.inputSchema.safeParse(input).success, true);
+  assert.equal((await evaluate(peerCtx)).workspace_settings, tool);
+  assert.equal(tool.availableInSubagents, false);
+  const card = () => approvalCard(tool, input, ctx);
+  const read = async () => (await tool.execute({ action: "get_settings" }, peerCtx)).plugins;
+  assert.deepEqual(await read(), [{ name: "inventory", enabled: true, skillCount: 1 }]);
+  assert.match(await approvalCard(tool, input, peerCtx).denial(), /admin/);
+  await assert.rejects(card().unapproved, /fresh approval/);
+  const denied = card();
+  assert.equal(await denied.request(), "user-approval");
+  await denied.answer("deny");
+  await assert.rejects(denied.execute(), /fresh approval/);
+  const stale = card();
+  await stale.approve();
+  assert.ok((await changePlugin(objects, f.orgId, original.plugin.id, null)).ok);
+  assert.ok((await install()).ok);
+  await assert.rejects(stale.execute(), /fresh approval/);
+  const revoked = card();
+  await revoked.approve();
+  await setRole("member");
+  await assert.rejects(revoked.execute(), /admin|fresh approval/);
+  await setRole("admin");
+  const closed = card();
+  await closed.approve();
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = "other-team";
+  await assert.rejects(closed.execute(), /available|fresh approval/);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  const events = captureProductEvents(t);
+  const off = card();
+  assert.match(await off.approve(), /Turn off this plugin for the whole team\?[\s\S]*inventory\nStatus · On → Off/);
+  assert.equal((await read())[0].enabled, true);
+  await off.execute();
+  assert.equal((await read())[0].enabled, false);
+  assert.match(await card().denial(), /already/);
+  const on = approvalCard(tool, { ...input, enabled: true, language: "zh" }, ctx);
+  assert.match(await on.approve(), /为整个团队开启这个插件/);
+  await on.execute();
+  assert.equal((await read())[0].enabled, true);
+  const sent = [await events.next(), await events.next()].map(ownProperties);
+  assert.deepEqual(sent.map(({ source, action }) => [source, action]), [["agent", "disable"], ["agent", "enable"]]);
+  assert.doesNotMatch(JSON.stringify(sent), /inventory|SKILL\.md/);
+  await events.none();
 });
 
 test("team skills use the team's package and refuse stale or unauthorized changes", async t => {

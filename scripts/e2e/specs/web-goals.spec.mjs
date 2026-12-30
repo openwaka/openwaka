@@ -1,5 +1,7 @@
 // The Goals pages: a web goal from the first sentence to its result, what a teammate shares, and goals that live in Slack.
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { visitorPage } from "../analytics-page.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
@@ -670,7 +672,16 @@ test("goals: from the first sentence to the result", async (t) => {
     await main.getByText(/Finished .*, 2,500 credits used/).waitFor();
     for (const name of ["Pause", "Stop goal", "Resume", "Change cap"]) t.assert.equal(await main.getByRole("button", { name, exact: true }).count(), 0, name);
     t.assert.equal(await box.count(), 1, "one can still ask about it");
+    t.assert.equal(await chat.getByRole("table").count(), 1, "a missing reply leaves the full result");
     await t.screenshot(page, "done", { caption: "The result ends the conversation of a goal that is done." });
+    // A brief acknowledgement or an interrupted reply cannot take the place of the saved result.
+    for (const text of ["Done.", "Ten interviews are"]) {
+      talk.messages.push({ id: "reply:owner:turn", role: "assistant", metadata: { at: new Date().toISOString() }, parts: [{ type: "text", text }] });
+      await page.reload();
+      await chat.getByText(text, { exact: true }).waitFor({ timeout: 30_000 });
+      await chat.getByRole("cell", { name: "Robin" }).waitFor();
+      talk.messages.pop();
+    }
     // What is said after the end stays in sight, also after a reload.
     await box.fill("Who comes first?");
     await box.press("Enter");
@@ -2024,3 +2035,38 @@ test("goals: a visible goal follows background work through completion", async t
     await close();
   }
 }, { timeout: 420_000, billing: true });
+
+test("goals: finishing on approval shows the complete result once", async t => {
+  const ada = await t.user("Ada");
+  await t.team(ada, "Paper Kite");
+  const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
+  const web = await t.stack.startWeb("goal-result", {
+    ...env, NODE_OPTIONS: env.NODE_OPTIONS + " --import=" + fileURLToPath(new URL("../count-model-calls.mjs", import.meta.url)),
+    WAKA_E2E_FAKE_MODEL: "1", WAKA_E2E_MODEL_LOG: join(env.WAKA_LOCAL_BLOB_DIR, "..", "goal-result.log"),
+    WAKA_MODEL: "local/goals", WAKA_MODEL_CONTEXT_TOKENS: "200000", AI_GATEWAY_API_KEY: "local-only",
+    WAKA_FLAG_WEB_GOALS: "1",
+  }, { cleanEnv: true });
+  try {
+    const page = await t.page(ada, { viewport: { width: 1280, height: 900 } });
+    await page.goto(web.url + "/goals/new");
+    const ask = page.getByRole("textbox", { name: "What result do you want?" });
+    await ask.fill("#e2e goal-compare Compare confirmed orders by store.", { timeout: 90_000 });
+    await ask.press("Enter");
+    const approve = page.getByRole("button", { name: "Approve and start" });
+    await approve.waitFor({ timeout: 90_000 });
+    await t.screenshot(page, "approve", { caption: "The plan asks for one comparison of the two stores." });
+    await approve.click();
+    const log = page.getByRole("log");
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await log.getByText(/Finished /).waitFor({ timeout: 90_000 });
+      await log.getByText("Confirmed orders by store.", { exact: true }).waitFor();
+      if (!reload) await t.screenshot(page, "approval-result", { caption: "The approval turn finishes with the saved comparison." });
+      t.assert.equal(await log.getByRole("table").count(), 1, "one comparison after approval");
+      t.assert.deepEqual(await log.getByRole("cell").allInnerTexts(), ["Port", "5", "Harbor", "7"]);
+    }
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await web.stop();
+  }
+}, { timeout: 300_000 });

@@ -119,6 +119,8 @@
     ".next-e2e-web-next-step/dev/types/**/*.ts",
     ".next-e2e-web-doc-access/types/**/*.ts",
     ".next-e2e-web-doc-access/dev/types/**/*.ts",
+    ".next-e2e-goal-result/types/**/*.ts",
+    ".next-e2e-goal-result/dev/types/**/*.ts",
     ".next-e2e-web-unified/types/**/*.ts",
     ".next-e2e-web-unified/dev/types/**/*.ts",
     ".next-e2e-web-plaid/types/**/*.ts",

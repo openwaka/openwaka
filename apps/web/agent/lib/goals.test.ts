@@ -170,7 +170,11 @@ test("the board keeps step flags and 50 timestamped entries, while a wake sees o
   assert.match(job.text, /Ask before the first email outside the company/, "also when the send tool is set to Auto");
   const approvedPlan = () => db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.cacheKey, row.id), eq(tables.chatStateCache.keyPrefix, "openwaka:approved-goal-plan")));
   assert.equal(await approvedPlan(), 1);
-  await goal.execute({ action: "finish", result: "Ten confirmed" }, ctx);
+  const posts = captureSlackDms(t);
+  const finishedGoal = await goal.execute({ action: "finish", result: "Ten confirmed" }, ctx);
+  assert.deepEqual(posts.filter(([kind]) => kind === "post").map(post => post[2]), ["Ten confirmed"]);
+  assert.equal(goal.endsTurn(finishedGoal), true);
+  assert.equal(goal.endsTurn(await goal.execute({ action: "read" }, ctx)), false);
   assert.equal(await approvedPlan(), 0);
   const finished = await readOwnGoal(actor, row.id);
   assert.equal(finished?.status, "completed");

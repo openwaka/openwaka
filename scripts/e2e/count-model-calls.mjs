@@ -82,6 +82,12 @@ function fakeModelResponse({ prompt }) {
       title: "Support requests", instruction: "Summarize each new issue." };
     chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];
     reason = "tool-calls";
+  } else if (text.includes("#e2e goal-compare") && calls.length < 2) {
+    const input = calls.length
+      ? { action: "finish", result: "Confirmed orders by store.\n\n| Store | Orders |\n| --- | --- |\n| Port | 5 |\n| Harbor | 7 |" }
+      : { action: "start", title: "Compare orders", doneWhen: "Both stores are listed", plan: ["Count orders by store"], capCredits: 100 };
+    chunks = [step("tool-call", { toolCallId: "compare-" + input.action, toolName: "goal", input: JSON.stringify(input) })];
+    reason = "tool-calls";
   } else if (text.includes("[Shared goal check") && !calls.length) {
     chunks = [step("tool-call", { toolCallId: "goal-check", toolName: "ask_question", input: JSON.stringify({ question: "Where is the missing list?\n• Port\n• Harbor" }) })];
     reason = "tool-calls";
@@ -120,6 +126,8 @@ function fakeModelResponse({ prompt }) {
     // Eve can fold messages that arrive together into one turn: answer every marker.
     let reply = text.match(/PONG-[A-Z]+/g)?.join("\n") ?? "File sent.";
     if (text.includes("yes, approve it") && text.includes("added colleague") && text.includes("Robin")) reply = "Read Robin’s message.";
+    // If finish asks the model to reply again, it paraphrases the same result.
+    if (text.includes("#e2e goal-compare")) reply = "Orders confirmed for each store.\n\n| Store | Total |\n| --- | --- |\n| Port | 5 |\n| Harbor | 7 |";
     if (text.includes("The test email is ")) reply = "Got it.";
     if (text.includes("#e2e missing list")) {
       reply = "The list says " + JSON.stringify(prompt.slice(userIndex + 1)).match(/Port,\d+/)?.[0];

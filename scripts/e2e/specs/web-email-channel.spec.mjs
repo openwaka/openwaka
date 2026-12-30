@@ -1,3 +1,7 @@
+import { createHmac, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { FAKE_MCP_TOKEN } from "../fake-mcp.mjs";
 import { test } from "../harness.mjs";
 
 const address = "waka@e2e.example.test";
@@ -49,6 +53,22 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
     await t.query("INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')",
       ["openwaka:email-confirm:" + ana.userId, held.token, JSON.stringify(held)]);
     for (const width of [1280, 390]) {
+      const retry = await open(ana, `/approvals/${single}`, { locale: "zh", viewport: { width, height: 844 } });
+      let attempts = 0;
+      await retry.route("**/eve/v1/email/approvals", route => {
+        t.assert.deepEqual(route.request().postDataJSON(), { token: single, optionId: "approve" });
+        return ++attempts === 1 ? route.fulfill({ status: 503, json: { error: "response_unconfirmed" } })
+          : route.fulfill({ json: { ok: true, outcome: "approved" } });
+      });
+      await retry.getByRole("button", { name: "批准", exact: true }).click({ timeout: 60_000 });
+      await retry.getByRole("alert").getByText("暂时无法确认是否已批准。你可以重试。").waitFor();
+      t.assert.equal(attempts, 1);
+      await t.screenshot(retry, "approval-retry-" + width, { caption: "An unconfirmed answer leaves the request open for another attempt." });
+      await retry.getByRole("button", { name: "重试" }).click();
+      await retry.getByText("已批准。Waka 会继续处理，并在你的邮件会话里回复。").waitFor();
+      t.assert.equal(attempts, 2);
+      t.assert.deepEqual(retry.errors, ["HTTP 503 /eve/v1/email/approvals"]);
+      await retry.close();
       const zh = await open(ana, "/channels", { locale: "zh", viewport: { width, height: 844 } });
       const email = zh.getByRole("region", { name: "邮件", exact: true });
       await email.getByText("1 封邮件待确认").waitFor();
@@ -91,8 +111,7 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
     await request.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
     await t.screenshot(request, "approval-single", { caption: "An approval that arrived by email, on the web." });
     // The seeded request has no agent session, so the answer is mocked here.
-    await request.route(`**/api/approvals/${single}`, route => route.request().method() === "POST"
-      ? route.fulfill({ json: { ok: true, outcome: "approved" } }) : route.fallback());
+    await request.route("**/eve/v1/email/approvals", route => route.fulfill({ json: { ok: true, outcome: "approved" } }));
     await request.getByRole("button", { name: "Approve", exact: true }).click();
     await request.getByText("Approved — Waka is continuing and will reply on your email thread.").waitFor();
     await t.screenshot(request, "approval-approved", { caption: "After approving, the page says where the answer will arrive." });
@@ -110,5 +129,96 @@ test("Chat apps shows Waka's email address and an approval from an email opens f
   } finally {
     for (const page of pages) await page.close().catch(() => {});
     await web.stop();
+  }
+}, { timeout: 240_000 });
+
+// With WAKA_E2E_PREBUILT this runs next start and Eve in separate processes. Never intercept the decision POST here.
+test("web decisions and confirmed email replies resume the original Eve interaction", async t => {
+  const owner = await t.user("Order reviewer");
+  const team = await t.team(owner, "Test shop");
+  const { server } = await t.api(owner, `/api/orgs/${team.id}/mcp-servers`, {
+    method: "POST", body: { name: "Orders", url: t.mcp.url, auth: { type: "bearer", token: FAKE_MCP_TOKEN } },
+  });
+  const model = "anthropic/claude-sonnet-5.6";
+  const gateway = createServer(async (req, res) => {
+    if (req.url === "/v1/models/catalog") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+      models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }], providerAliases: {},
+    }));
+    if (!req.url.endsWith("/language-model")) return res.writeHead(404).end();
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const prompt = JSON.stringify(JSON.parse(Buffer.concat(chunks).toString()).prompt);
+    const call = prompt.includes("#e2e cancel order") && (
+      !prompt.includes("order-search") ? ["order-search", "integration_search", { source: "mcp" }]
+        : !prompt.includes("order-write") ? ["order-write", "integration_execute", { actionId: `mcp:${server.id}:cancel_order`, input: { id: "stock-17" } }] : null);
+    const parts = call ? [{ type: "tool-call", toolCallId: call[0], toolName: call[1], input: JSON.stringify(call[2]) }]
+      : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: "Order reviewed." }, { type: "text-end", id: "r" }];
+    parts.push({ type: "finish", finishReason: { unified: call ? "tool-calls" : "stop" }, providerMetadata: { gateway: { cost: "0.0001" } },
+      usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } });
+    res.writeHead(200, { "content-type": "text/event-stream" }).end(parts.map(part => `data: ${JSON.stringify(part)}\n\n`).join(""));
+  }).listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  let web;
+  try {
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
+    web = await t.stack.startWeb("email-resume", { ...env, ...EMAIL, WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_MODEL: model, WAKA_E2E_BASE_SANDBOX: "1" }, { cleanEnv: true });
+    async function receive(subject, text, parent) {
+      const id = randomUUID(), time = String(Math.floor(Date.now() / 1000));
+      const mail = { id, message_id: `<${id}@example.test>`, from: owner.email, to: [address], created_at: new Date().toISOString(),
+        subject, text, headers: parent ? { "In-Reply-To": parent.message_id } : {}, authentication: { dmarc: parent ? "fail" : "pass" }, attachments: [] };
+      t.mail.incoming.set(id, mail);
+      const body = JSON.stringify({ type: "email.received", created_at: mail.created_at, data: { ...mail, email_id: id } });
+      const signature = createHmac("sha256", "e2e-email-webhook-secret").update(`${id}.${time}.${body}`).digest("base64");
+      const accepted = await fetch(web.url + "/eve/v1/email", { method: "POST", body, headers: {
+        "content-type": "application/json", "svix-id": id, "svix-timestamp": time, "svix-signature": "v1," + signature,
+      } });
+      t.assert.equal(accepted.status, 200, await accepted.text());
+      if (parent) {
+        const headers = { cookie: owner.cookie, "content-type": "application/json" };
+        const inbox = await fetch(web.url + `/api/orgs/${team.id}/channels/email`, { headers });
+        const { pending: [held] } = await inbox.json();
+        t.assert.equal(held.preview, text);
+        const confirmed = await fetch(web.url + "/eve/v1/email/confirm", { method: "POST", headers,
+          body: JSON.stringify({ token: held.token, action: "confirm", orgId: team.id }) });
+        t.assert.equal(confirmed.status, 200, await confirmed.text());
+      }
+      return mail;
+    }
+    for (const via of ["web", "reply"]) for (const decision of ["Approve", "Deny"]) {
+      const since = t.mail.cursor(), count = t.mcp.calls.length;
+      const mail = await receive("Order " + decision, "#e2e cancel order stock-17");
+      const card = await t.mail.waitFor(row => row.to === owner.email && row.text?.includes("/approvals/"), { since, timeout: 60_000 });
+      t.assert.equal(t.mcp.calls.length, count);
+      const page = await t.page(owner);
+      await page.goto(web.url + card.text.match(/\/approvals\/[\w-]+/)[0]);
+      const outcome = decision === "Approve" ? "approved" : "denied";
+      let parent = mail;
+      if (via === "web") {
+        const answer = page.waitForResponse(response => response.request().method() === "POST" && response.url().includes("/approvals"));
+        await page.getByRole("button", { name: decision, exact: true }).click({ timeout: 60_000 });
+        const response = await answer;
+        t.assert.equal(response.status(), 200, await response.text());
+        t.assert.equal((await response.json()).outcome, outcome);
+      } else {
+        parent = await receive(card.subject, decision.toLowerCase(), card);
+      }
+      const result = await t.mail.waitFor(row => row.to === owner.email && row.text?.includes("Order reviewed."), { since, timeout: 60_000 });
+      await page.reload();
+      await page.getByText(decision === "Approve" ? "Approved" : "Denied", { exact: true }).first().waitFor();
+      await t.screenshot(page, `email-${via}-${outcome}`, { caption: `The decision by ${via} appears after reloading the request.` });
+      t.assert.deepEqual(page.errors, []);
+      for (const row of [card, result]) {
+        t.assert.equal(row.subject, "Re: " + mail.subject);
+        t.assert.equal(row.headers["In-Reply-To"], row === card ? mail.message_id : parent.message_id);
+        t.assert.ok(row.headers.References.includes(mail.message_id));
+      }
+      t.assert.deepEqual(t.mcp.calls.slice(count).map(call => call.name), decision === "Approve" ? ["cancel_order"] : []);
+      await page.close();
+    }
+  } finally {
+    await web?.stop();
+    gateway.closeAllConnections();
+    gateway.close();
   }
 }, { timeout: 240_000 });

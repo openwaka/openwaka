@@ -87,6 +87,8 @@
   "emailTeamHint": "Qual equipe cuida dos seus e-mails",
   "emailVerifyFirst": "Verifique {email} antes de escrever para a Waka: saia e entre de novo com o código enviado para esse endereço.",
   "emailApprovalTitle": "Pedido de aprovação",
+  "emailApprovalRetryApprove": "A Waka não conseguiu confirmar a aprovação. Tente novamente para aprovar.",
+  "emailApprovalRetryDeny": "A Waka não conseguiu confirmar a recusa. Tente novamente para recusar.",
   "emailApprovalMissing": "Este link de aprovação expirou ou pertence a outra conta.",
   "emailApprovalApproveAll": "Aprovar tudo ({count})",
   "emailApprovalBatchHint": "Para aprovar só alguns itens, responda ao e-mail com os números deles, por exemplo 1,3.",

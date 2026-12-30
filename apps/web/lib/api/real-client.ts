@@ -210,7 +210,7 @@ export function readEmailApproval(token: string) {
 }
 
 export function answerEmailApproval(token: string, optionId: "approve" | "deny") {
-  return sendJson(`/api/approvals/${encodeURIComponent(token)}`, "POST", { optionId });
+  return sendJson("/eve/v1/email/approvals", "POST", { token, optionId });
 }
 
 export function readTeamsConnection(orgId: string) {

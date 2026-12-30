@@ -54,7 +54,7 @@ Account switches or reconnections void approvals.
 Only you decide. Any admin can review submitted skills. Click or type a label or number.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
-- WhatsApp: buttons or numbers. iMessage: numbers. [Email](channel-email.md): numbers or link.
+- WhatsApp: buttons or numbers. iMessage: numbers. For [email](channel-email.md), reply with a number, `approve` or `deny`, or open the link.
 - Telegram buttons apply to one request in your linked DM.
 - Authorized Slack guests approve their requests. Type only to Waka. [Slack Connect](channel-slack.md) defaults to review in the internal thread you asked in or [your DM](slack-notices.md) within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Edits need review. **Reject** discards drafts and unchanged new Docs.
 

@@ -53,7 +53,7 @@ import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { reminderCopy, reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
 import { internalTaskRoom, reminderRoom } from "../lib/reminder-room";
 import { withRoomAccess } from "../lib/room-access";
-import { isDeliveryChannel } from "../../lib/channels-data";
+import { isDeliveryChannel, type DeliveryChannel } from "../../lib/channels-data";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
 import { chatAudience, teamRefusal, turnChatAudience } from "../lib/chat-audience";
@@ -337,7 +337,7 @@ const aisaBudgetUsd = z.number().finite().min(0);
 const TITLE_LIMIT = `Up to ${TITLE_MAX} characters.`;
 // Unasked, the model wrote "in Chinese" into almost every task, and that beat the team's reply language.
 const INSTRUCTION_GUIDE = `Up to ${INSTRUCTION_MAX} characters. Put longer reference material in a workspace file or Doc and name it here. ` +
-  "Name an output language only if the person asked for one. Each run already knows which language to write in.";
+  "Include names, exact conditions and completion criteria. For email include the sending account and thread ID. Specify a language only if requested.";
 
 const WITHOUT_ADVANCE_APPROVAL =
   "For a single connector step that needs approval, a run in the creator's private chat can show an approval card. " +
@@ -723,12 +723,19 @@ export function listScheduledTasksTool(offerTeam: boolean) {
   });
 }
 
+/** Only switch channels where people can follow up on a separately delivered result. */
+export function personalReminderDefault(platform: DeliveryChannel) {
+  return platform === "web" || platform === "telegram" || platform === "whatsapp" || platform === "slack"
+    ? "task" as const : "conversation" as const;
+}
+
 function createInput(
   input: NewTaskInput,
   timeZone: string,
   now: Date,
   minInterval: number,
-  defaultVisibility: "org" | "personal" = "personal",
+  defaultVisibility: "org" | "personal",
+  personalDefault: "task" | "conversation",
 ) {
   const title = textField(input.title, TITLE_MAX);
   const instruction = textField(input.instruction, INSTRUCTION_MAX);
@@ -749,7 +756,7 @@ function createInput(
   }
   return {
     title, instruction, timeZone, schedule: parsed.schedule, nextRunAt: parsed.nextRunAt, visibility,
-    contextMode: visibility === "org" ? "task" as const : (mode.mode ?? "conversation"),
+    contextMode: visibility === "org" ? "task" as const : (mode.mode ?? personalDefault),
     aisaBudgetMicros,
   };
 }
@@ -1002,6 +1009,7 @@ export async function reminderTools(ctx: DynamicContext) {
   if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
   const channel = reminderChannelNames[destination.platform];
+  const personalDefault = personalReminderDefault(platform);
   // Eve can rebuild the tools when an approval resumes. Keep the clock used to show this turn's slots.
   const reviewedAt = new Date(await ctx.memo(["reminder-clock", ctx.turn?.id ?? null], () => ctx.now.getTime()));
   let currentRoom: ReminderRoom | undefined;
@@ -1083,7 +1091,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const createPrompt = (input: NewTaskInput, callId: string) => {
     const target = postTarget(input) ? postDestinations.get().calls[callId] : undefined;
     if (postTarget(input) && !target) throw new Error("Destination unavailable.");
-    const task = createInput(input, scheduleTimeZone, reviewedAt, minInterval, target ? "org" : defaultVisibility);
+    const task = createInput(input, scheduleTimeZone, reviewedAt, minInterval, target ? "org" : defaultVisibility, personalDefault);
     const promptLocale = inferApprovalLocale(`${task.title}\n${task.instruction}`, locale);
     const timingLine = formatScheduleTiming(task.schedule, task.nextRunAt, scheduleTimeZone, promptLocale, input.at);
     return withReason([
@@ -1178,7 +1186,7 @@ export async function reminderTools(ctx: DynamicContext) {
   }
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} The server decides whether saving shows an approval card. Do not promise one. Explicit requests for later one-offs and internal channel posts may run directly. Actions, custom budgets, non-default visibility, outside audiences, a colleague joining the turn and a sixth active one-off require approval. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues ${goalChat ? "that main chat's" : "this chat's"} context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} The server decides whether saving shows an approval card. Do not promise one. Explicit requests for later one-offs and internal channel posts may run directly. Actions, custom budgets, non-default visibility, outside audiences, a colleague joining the turn and a sixth active one-off require approval. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. Omit contextMode for the default: ${personalDefault} for personal tasks, task for team tasks. Task mode starts fresh with task memory and recent results. Only a personal task can use conversation mode to continue ${goalChat ? "the main web chat" : "this chat"} when explicitly requested. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
@@ -1196,7 +1204,7 @@ export async function reminderTools(ctx: DynamicContext) {
             if (isExternalSlackSender(session.auth) && policy?.newPostsMode !== "auto") {
               return { type: "denied", reason: PREVIEW_REQUIRES_MEMBER };
             }
-            task = createInput(parsedInput, scheduleTimeZone, reviewedAt, minInterval, liveAudience === "direct" && requested === undefined ? "personal" : "org");
+            task = createInput(parsedInput, scheduleTimeZone, reviewedAt, minInterval, liveAudience === "direct" && requested === undefined ? "personal" : "org", personalDefault);
             verifyButtonSchedule(task, requested);
             const reviewed = await reviewActions(session, abortSignal, task.visibility, parsedInput.actions);
             if (requested !== undefined) post = await pinDestination(session.auth, requested, session.turn.id, callId);
@@ -1232,7 +1240,7 @@ export async function reminderTools(ctx: DynamicContext) {
         }
         const actor = await reminderActor(ctx.session.auth, input.visibility, true, post);
         const now = new Date();
-        const task = createInput(input, scheduleTimeZone, now, minInterval, actor.teamOnly ? "org" : "personal");
+        const task = createInput(input, scheduleTimeZone, now, minInterval, actor.teamOnly ? "org" : "personal", personalDefault);
         verifyButtonSchedule(task, requested);
         if (task.aisaBudgetMicros !== null && !ctx.approval) {
           throw new Error("A scheduled task with an AIsa data budget requires the user's approval.");

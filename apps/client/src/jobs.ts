@@ -76,6 +76,8 @@ export function createJobs() {
   let closed = false;
   /** How many changes the server has answered. A list that was on its way meanwhile may be older than them. */
   let answered = 0;
+  /** The archive could not be read, so it is read again with the next list. */
+  let missed = false;
 
   async function load(): Promise<void> {
     const before = answered;
@@ -88,7 +90,7 @@ export function createJobs() {
       const gone = [...heard()?.mine ?? [], ...heard()?.team ?? []].some(({ id, conversation }) => conversation && !now.has(id));
       batch(() => { heard.set(next); away.update((jobs) => jobs.filter(({ id }) => !now.has(id))); failed.set(false); });
       // One that left the list may have been archived on another device. A server without the archive says nothing about pins.
-      if (gone || first && (!now.size || keeps())) void loadArchived();
+      if (gone || missed || first && (!now.size || keeps())) void loadArchived();
     } catch {
       if (!closed) failed.set(true);
     }
@@ -97,7 +99,9 @@ export function createJobs() {
   async function loadArchived(): Promise<void> {
     const before = answered;
     const next = await teamPath("jobs?archived=1").then((path) => get<JobList>(path)).catch(() => null);
-    if (closed || !next) return;
+    if (closed) return;
+    missed = !next;
+    if (!next) return;
     if (before !== answered) return loadArchived();
     // An older server answers with the ordinary list.
     away.set(next.mine.filter(({ archivedAt }) => archivedAt));
@@ -105,11 +109,13 @@ export function createJobs() {
 
   const all = () => { const { pinned, mine, team } = groups(); return [...pinned, ...mine, ...team]; };
   const find = (id: string) => all().find((job) => job.id === id) ?? archived().find((job) => job.id === id) ?? null;
+  /** The conversation about a scheduled task, also when the member archived it, or the task itself while they have not talked about it. */
+  const ofTask = (id: string) => [...all(), ...archived()].find((job) => job.id === id || job.task?.id === id) ?? null;
   /** The server lets the member keep their conversations as they like, and search them. */
   const keeps = () => [...all(), ...archived()].some(({ pinnedAt }) => pinnedAt !== undefined);
   const patch = (id: string, change: (job: Job) => Job) => {
     const apply = (jobs: Job[]) => jobs.map((job) => job.id === id ? change(job) : job);
-    heard.update((current) => current && { mine: apply(current.mine), team: apply(current.team) });
+    batch(() => { heard.update((current) => current && { mine: apply(current.mine), team: apply(current.team) }); away.update(apply); });
   };
   /** Puts a conversation where the server says it belongs now. */
   const place = (job: Job) => batch(() => {
@@ -124,6 +130,14 @@ export function createJobs() {
   /** What its task sent elsewhere, and its latest settings. Null when it is gone or cannot be read. */
   const read = async (id: string) => get<JobDetail>(await teamPath(`jobs/${id}`)).catch(() => null);
 
+  /** Reads what the server made of a change to a conversation or its task. The list does not have an archived one. */
+  const reload = (job: Job | null) => Promise.all([load(), archived().some(({ id }) => id === job?.id) && loadArchived()]);
+  /** A task was changed, run or deleted on another page. */
+  function taskChanged(id?: string) {
+    answered++;
+    void reload(id ? ofTask(id) : null);
+  }
+
   async function save(job: Job, method: "PATCH" | "DELETE", path: string, body?: unknown) {
     unsaved.set(null);
     const response = await teamPath(path).then((full) => api(full, { method, body })).catch(() => null);
@@ -131,7 +145,8 @@ export function createJobs() {
       unsaved.set({ id: job.id, text: await refusalText(response) });
       Haptics.notification("error");
     }
-    await load();
+    answered++;
+    await reload(job);
     return Boolean(response?.ok);
   }
 
@@ -205,7 +220,7 @@ export function createJobs() {
   async function remove(job: Job, talk: boolean) {
     const about = t(talk ? "job.delete_talk_body" : job.task ? "job.delete_task" : "job.delete_body");
     if (!await confirm({ title: t("job.delete_title", { title: job.title }), about, yes: t(talk ? "job.delete_talk" : "job.delete") }) || !await save(job, "DELETE", `jobs/${job.id}`)) return false;
-    batch(() => { answered++; deleted.update((ids) => [...ids, job.id]); away.update((jobs) => jobs.filter(({ id }) => id !== job.id)); });
+    batch(() => { deleted.update((ids) => [...ids, job.id]); away.update((jobs) => jobs.filter(({ id }) => id !== job.id)); });
     return true;
   }
 
@@ -216,14 +231,14 @@ export function createJobs() {
     // Without an answer nobody knows whether it was sent.
     const status = response && !response.ok ? "failed" : sent?.status ?? "unknown";
     Haptics.notification(status === "delivered" ? "success" : status === "failed" ? "error" : "warning");
-    await load();
+    await reload(job);
     return status === "delivered" ? null : t(RESENT[status]);
   }
 
   whileOpen(REFRESH_MS, () => void load(), notifies);
   cleanup(() => { closed = true; });
 
-  return { heard, list, groups, archived, deleted, keeps, failed, unsaved, all, find, load, loadArchived, read, change, rename, pin, archive, unarchive, setActive, remove, resend };
+  return { heard, list, groups, archived, deleted, keeps, failed, unsaved, all, find, ofTask, taskChanged, load, loadArchived, read, change, rename, pin, archive, unarchive, setActive, remove, resend };
 }
 
 export type Jobs = ReturnType<typeof createJobs>;

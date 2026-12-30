@@ -435,6 +435,18 @@ test("says why a task did not finish, puts it away and takes it back, and has a 
   expect(changes).toEqual([["r2", "dismiss"], ["r2", "undo"], ["r1", "dismiss"]]);
 });
 
+test("shows only a decision that is made here as a solid button", async () => {
+  const app = await show("activity", {
+    ...team([]).network,
+    [`GET ${ORG}/activity`]: { body: { waiting: [waits("a2", "approval", "Post the weekly numbers?", { source: "slack", room: "sales", url: "https://slack.test/m" })], openRequests: 1 } satisfies Waiting },
+    [`GET ${ORG}/activity/requests`]: { body: { received: [{ docId: "plan", memberId: "ben", title: "Q3 plan", name: "Ben", state: "open", at: at(0) }] } satisfies DocRequests },
+  }, { ...COMPUTER, colorScheme: "light" });
+  await app.waitFor("role:button[Allow viewing Q3 plan]");
+  const fill = (button: string) => app.viewStyle(`role:button[${button}]`)!.backgroundColor;
+  expect(fill("Allow viewing Q3 plan")).toBe("#1029d6ff");
+  expect(fill("Open Slack Post the weekly numbers?")).not.toBe(fill("Allow viewing Q3 plan"));
+});
+
 test("lets the member answer who may read a doc", async () => {
   const ask = { docId: "plan", memberId: "ben", title: "Q3 plan", name: "Ben", state: "open", at: at(0) };
   let open = true;

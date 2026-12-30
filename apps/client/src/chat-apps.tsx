@@ -448,7 +448,7 @@ export function ChatAppsPage(props: { back: Back | null; apps: ChatAppsState }) 
   cleanup(() => apps.channels.set(null));
   const managing = signal(false);
   return (
-    <Page narrow="table" testID="chat-apps" back={props.back} title={t("apps.title")}>
+    <Page testID="chat-apps" back={props.back} title={t("apps.title")}>
       <If when={apps.loaded()} else={<WaitingRows rows={3} class="mt-7" />}>
         <If when={slack() || teams()}>
           <Section title={t("apps.team")} note={t("apps.team_about", { team: myTeam()?.name ?? "" })}>

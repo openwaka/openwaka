@@ -12,7 +12,8 @@ import { dayStart, momentText } from "./clock";
 import { confirm } from "./confirm";
 import type { ConnectorsState } from "./connectors";
 import { dayName, refusalText, scheduleText, timeText, type Jobs } from "./jobs";
-import { Form, HoldMenu, IconAct, lasting, MoreMenu, Nothing, PartIcon, Segments, State, WaitingRows, type Choice, type Tone } from "./page-parts";
+import { Form, HoldMenu, IconAct, lasting, MoreMenu, PartIcon, Segments, State, type Choice, type Tone } from "./page-parts";
+import { Nothing, WaitingRows } from "./places-ui";
 import { asSchedule, asWhen, EVERY_DAY, TimeInput, TouchTime, WhenPanel, WherePanel } from "./schedule";
 import { Logo } from "./services";
 import { api, get, language, myTeam, teamPath, whileOpen } from "./session";
@@ -267,7 +268,7 @@ export function TasksPage(props: {
             <If when={wide()} else={<View class="gap-2.5 py-4"><View class="flex-row items-center gap-2.5">{kinds()}{search("flex-1")}</View>{states()}</View>}>
               <View class="flex-row items-center gap-2.5 pb-4 pt-7">{kinds()}{states()}<View class="flex-1" />{search("w-80 shrink")}</View>
             </If>
-            <If when={tasks.list()} else={<If when={tasks.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
+            <If when={tasks.list()} else={<If when={tasks.failed()} else={<WaitingRows loose round tagged />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
               <If
                 when={found().length}
                 else={
@@ -412,7 +413,7 @@ function Calendar(props: { tasks: Tasks; from: Date; onOpenTask: (taskId: string
         <IconButton icon="chevronLeft" label={t("tasks.week_before")} onPress={() => move(-1)} />
         <IconButton icon="chevronRight" label={t("tasks.week_after")} onPress={() => move(1)} />
       </View>
-      <If when={ready()} else={<If when={tasks.failed()} else={<WaitingRows />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
+      <If when={ready()} else={<If when={tasks.failed()} else={<WaitingRows loose round tagged />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
         <If
           when={wide()}
           else={

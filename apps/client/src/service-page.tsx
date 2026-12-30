@@ -50,7 +50,7 @@ export function ServicePage(props: { state: ConnectorsState; asked: string[]; on
   const again = () => { const current = service(); if (current) void state.loadDetail(current); };
   const trouble = () => state.fault() && t(`connectors.fault_${state.fault()!}`);
   return (
-    <Page narrow="table" testID="service" back={{ label: t("tools.title"), onPress: props.onBack }}>
+    <Page testID="service" back={{ label: t("tools.title"), onPress: props.onBack }}>
       <View class="flex-row items-center gap-4 pt-3">
         <View accessibilityElementsHidden class="h-12 w-12 items-center justify-center"><Logo bare service={service()?.service ?? ""} url={service()?.iconUrl} name={service()?.displayName} size={48} /></View>
         <View class="min-w-0 flex-1">

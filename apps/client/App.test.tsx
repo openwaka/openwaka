@@ -1770,7 +1770,35 @@ test("searches the docs on the server and reads on where the list ends", async (
   expect(asked.at(-1)).toBe("planzz:0");
 });
 
-test("starts a message with a skill, and opens one that is off on the web", async () => {
+test("comes back from a doc to the place in the list, with the search and what was read", async () => {
+  const docs = Array.from({ length: 50 }, (_, index) => ({ id: `d${index}`, title: `Report ${index}`, kind: index === 1 ? "site" as const : "doc" as const, creatorName: "Ann Lee", version: { createdAt: "2026-12-20T08:00:00Z" } }));
+  let asked = 0;
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${ORG}/docs*`]: ({ url }: Request) => { asked++; return { body: { items: docs.filter(({ title }) => title.includes(new URL(url).searchParams.get("query") ?? "")), nextOffset: null, total: 50 } satisfies DocList }; },
+  }, undefined, { platform: "macos", width: 1280, height: 800 });
+  await app.press("id:nav-docs");
+  await app.waitFor("id:docs >> text:Report 40");
+  await app.type("id:doc-search", "Report");
+  await app.wait(600);
+  await app.scroll("id:doc-row >> nth=20", 900);
+  const y = app.layout("id:doc-row >> nth=20")!.y;
+  await app.press("id:doc-row >> nth=20");
+  await app.waitFor("id:doc");
+  const before = asked;
+  await app.press("id:doc >> role:button[Docs]");
+  await app.waitFor("id:docs");
+  expect(app.value("id:doc-search")).toBe("Report");
+  await app.waitUntil(() => asked > before);
+  expect(app.layout("id:doc-row >> nth=20")!.y).toBe(y);
+  // Whoever comes from the sidebar starts anew.
+  await app.press("id:nav-skills");
+  await app.press("id:nav-docs");
+  await app.waitFor("id:docs");
+  expect(app.value("id:doc-search")).toBe("");
+});
+
+test("starts a message with a skill, and only shows the details of one that is off", async () => {
   let down = true;
   const app = await openPlace("skills", "Skills", {
     [`GET ${ORG}/skills`]: () => down ? { status: 500, body: {} } : { body: {
@@ -1781,8 +1809,11 @@ test("starts a message with a skill, and opens one that is off on the web", asyn
   await app.waitFor("text:Couldn't load this");
   down = false;
   await app.press("role:button[Try again]");
-  await app.press("id:team-skills >> text:Price check");
-  await app.press("role:button[Details Pdf]");
+  // One that is off cannot start a message, so its row is no button.
+  expect(app.count("role:button[Weekly sales report Sums up the week]")).toBe(1);
+  expect(app.count("role:button[Price check Off Compares prices]")).toBe(0);
+  await app.press("role:button[Details Price check]");
+  await app.press("role:button[Details PDF]");
   expect(app.openedUrls()).toEqual([`${SERVER}/skills/price-check`, `${SERVER}/skills/pdf?source=managed`]);
   // Waka uses the team's skill of that name, so its own is not another one.
   expect(app.count("id:provided-skills >> text:Price check")).toBe(0);

@@ -363,7 +363,7 @@ nav.goals:
 nav.apps:
   en: "Chat apps"
   zh: "聊天应用"
-  pt-BR: "Apps de conversa"
+  pt-BR: "Apps de mensagens"
   de: "Chat-Apps"
 
 nav.tasks:
@@ -382,7 +382,7 @@ nav.docs:
   en: "Docs"
   zh: "文档"
   pt-BR: "Documentos"
-  de: "Dokumente"
+  de: "Docs"
 
 nav.skills:
   en: "Skills"
@@ -2559,7 +2559,7 @@ decision.revise_placeholder:
 docs.title:
   en: "Docs"
   zh: "文档"
-  pt-BR: "Docs"
+  pt-BR: "Documentos"
   de: "Docs"
 
 docs.empty:
@@ -2567,6 +2567,12 @@ docs.empty:
   zh: "还没有文档"
   pt-BR: "Nenhum doc ainda"
   de: "Noch keine Docs"
+
+docs.empty_about:
+  en: "Ask Waka to write one, and it appears here."
+  zh: "让 Waka 写一篇，就会出现在这里。"
+  pt-BR: "Peça à Waka para escrever um, e ele aparece aqui."
+  de: "Bitten Sie Waka, eines zu schreiben. Es erscheint dann hier."
 
 docs.ask:
   en: "Ask about this doc"
@@ -4454,7 +4460,7 @@ activity.goes_on:
 
 activity.wants:
   en: "%{name} wants to see this document"
-  zh: "%{name}想查看这篇文档"
+  zh: "%{name} 想查看这篇文档"
   pt-BR: "%{name} quer ver este documento"
   de: "%{name} möchte dieses Dokument sehen"
 

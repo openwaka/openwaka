@@ -1,12 +1,12 @@
-import { Scroll, Text, View, type JSX } from "nsh";
+import { Text, View, windowSize, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import {
-  Empty, EmptyContent, EmptyDescription, EmptyHeader, Field, FieldContent, FieldDescription, FieldLabel, FieldTitle, RadioGroup, RadioGroupItem, Skeleton, Tabs, TabsList, TabsTrigger,
+  Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle, Field, FieldContent, FieldDescription, FieldLabel, FieldTitle, RadioGroup, RadioGroupItem, Skeleton, Tabs, TabsList, TabsTrigger,
 } from "nsh-ui";
 
 import { language } from "./session";
-import { Card, Chip, dense, divided, Panel, panelHeight, SectionTitle, wide } from "./ui";
+import { Card, Chip, dense, DialogScroll, divided, Panel, panelHeight, SectionTitle, Waiting, wide } from "./ui";
 
 /* What several pages of the sidebar repeat, made of the component library and the parts of `ui.tsx`. */
 
@@ -23,36 +23,47 @@ export const inset = () => dense() ? "px-5" : "px-6";
 export const edge = () => dense() ? "px-5" : "px-4";
 
 /** A part of a page under a title of its own, with one line about it. */
-export const Section = (props: { title: string; note?: string; testID?: string; children: JSX.Element }) => (
+export const Section = (props: { title: string; note?: string; first?: boolean; testID?: string; children: JSX.Element }) => (
   <View testID={props.testID}>
-    <SectionTitle text={props.title} />
+    <SectionTitle first={props.first} text={props.title} />
     <If when={props.note}><Text class={`-mt-2 pb-3 text-pretty text-muted-foreground ${small()}`}>{props.note}</Text></If>
     {props.children}
   </View>
 );
 
-/** What a part of a page says in the place of its rows. */
-export const Nothing = (props: { text: string; onRetry?: () => void }) => (
-  <Empty class="flex-none border border-border py-7">
-    <EmptyHeader><EmptyDescription>{props.text}</EmptyDescription></EmptyHeader>
+/** What a page says when it has nothing to show, and the way on. With `text` instead of a `title`, a phone frames it like the rows it stands for. */
+export const Nothing = (props: { title?: string; text?: string; about?: string; onRetry?: () => void; children?: JSX.Element }) => (
+  <Empty class={`flex-none ${dense() || props.title ? "py-16" : "border border-border py-7"}`}>
+    <EmptyHeader>
+      <If when={props.title ?? (dense() && !props.onRetry && props.text)} else={<EmptyDescription>{props.text}</EmptyDescription>}>{(title) => <EmptyTitle>{title()}</EmptyTitle>}</If>
+      <If when={props.about}><EmptyDescription>{props.about}</EmptyDescription></If>
+    </EmptyHeader>
+    <If when={props.children}><EmptyContent class="flex-row flex-wrap justify-center gap-2">{props.children}</EmptyContent></If>
     <If when={props.onRetry}>{(retry) => <EmptyContent><Chip label={t("common.retry")} onPress={() => retry()()} /></EmptyContent>}</If>
   </Empty>
 );
 
-/** Rows that are still on their way. */
-export const WaitingRows = (props: { rows?: number; class?: string }) => (
-  <Card class={props.class}>
-    <Each of={Array.from({ length: props.rows ?? 4 }, (_, index) => index)}>
-      {(row) => (
-        <View accessibilityElementsHidden class={`h-[62px] flex-row items-center gap-3.5 px-5 ${divided(row())}`}>
-          <Skeleton class="h-8 w-8 rounded-full" />
-          <View class="gap-2">
-            <Skeleton class="h-3 rounded-full" style={{ width: 120 + row() % 3 * 32 }} />
-            <Skeleton class="h-2.5 w-24 rounded-full" />
-          </View>
-        </View>
-      )}
-    </Each>
+/** Rows that are still on their way: `round` for people, and `tagged` for rows with labels. `loose` is how a phone shows those of the tasks, the activity and the goals. */
+export const WaitingRows = (props: { rows?: number; round?: boolean; tagged?: boolean; loose?: boolean; class?: string }) => (
+  <Card testID="skeleton" class={props.class}>
+    <If
+      when={props.loose && !dense()}
+      else={
+        <Each of={Array.from({ length: props.rows ?? 4 }, (_, index) => index)}>
+          {(row) => (
+            <View accessibilityElementsHidden class={`flex-row items-center gap-3.5 px-5 ${!dense() ? "h-[62px]" : props.tagged ? "h-[72px]" : "h-16"} ${divided(row())}`}>
+              <Skeleton class={`h-8 w-8 ${props.round || !dense() ? "rounded-full" : "rounded-lg"}`} />
+              <View class="gap-2">
+                <Skeleton class="h-3 rounded-full" style={{ width: 120 + row() % 3 * 32 }} />
+                <Skeleton class="h-2.5 w-24 rounded-full" />
+              </View>
+            </View>
+          )}
+        </Each>
+      }
+    >
+      <Waiting class="px-5 py-[18px]" />
+    </If>
   </Card>
 );
 
@@ -83,7 +94,7 @@ export function Choices<T extends string>(props: { label: string; options: { val
       <Each of={props.options} key={(option) => option.value}>
         {(option) => (
           <View class={beside() ? "w-1/2 p-1" : "w-full"}>
-            <FieldLabel>
+            <FieldLabel class={beside() ? "h-full" : ""}>
               <Field orientation="horizontal">
                 <RadioGroupItem value={option().value} accessibilityLabel={option().title} />
                 <FieldContent>
@@ -100,10 +111,10 @@ export function Choices<T extends string>(props: { label: string; options: { val
 }
 
 /** A panel with something to fill in or to choose. `foot` holds its buttons, the main one last: at the right on a computer, and on a phone above the others. */
-export const FormPanel = (props: { open: boolean; title: string; note?: string; size?: number; testID?: string; foot?: JSX.Element; onClose: () => void; children: JSX.Element }) => (
+export const FormPanel = (props: { open: boolean; title: string; note?: string; size?: number; class?: string; testID?: string; foot?: JSX.Element; onClose: () => void; children: JSX.Element }) => (
   <Panel open={props.open} title={props.title} note={props.note} size={props.size} onClose={props.onClose}>
     <View testID={props.testID}>
-      <Scroll style={{ maxHeight: panelHeight() }} contentClass="gap-4 px-5 pb-1 pt-4" keyboardShouldPersistTaps="handled">{props.children}</Scroll>
+      <DialogScroll tall={dense() ? windowSize().height - 240 : panelHeight()} class={`gap-4 px-5 pb-1 pt-4 ${props.class ?? ""}`}>{props.children}</DialogScroll>
       <If when={props.foot}><View class={dense() ? "flex-row items-center justify-end gap-2 px-5 pb-1 pt-4" : "flex-col-reverse gap-2 px-4 pt-4"}>{props.foot}</View></If>
     </View>
   </Panel>

@@ -75,7 +75,7 @@ The same files are the ones the console shows: a skill has no table, version or 
 
 ## Request a skill by name
 
-Start a Web, WhatsApp, Telegram or iMessage message with `/skill-name`, followed by an optional request. For example, `/weekly-sales-report summarize last week` asks Waka to load the skill with `eve__skill` before answering. In Slack, start with a mention of the OpenWaka bot, as in `@OpenWaka /weekly-sales-report summarize last week`. The Web composer suggests available names as you type. Click one or use the arrow keys and Enter to insert it, then write the request and send.
+Start a Web, WhatsApp, Telegram or iMessage message with `/skill-name`, followed by an optional request. For example, `/weekly-sales-report summarize last week` asks Waka to load the skill with `eve__skill` before answering. In Slack, start with a mention of the OpenWaka bot, as in `@OpenWaka /weekly-sales-report summarize last week`. In Slack Connect, outside participants and their scheduled tasks cannot load team-created skills, either automatically or by command. Built-in and Waka-provided skills remain subject to their own access rules. The Web composer suggests available names as you type. Click one or use the arrow keys and Enter to insert it, then write the request and send.
 
 The Skills page has a button for each [connected chat app](../apps/web/components/skill-channel-links.tsx) of the member. WhatsApp and Telegram open with the command typed in. A Slack link cannot carry text, so **Use in Slack** shows the message, copies it and opens the direct message. The text starts with `@Waka`, because Slack refuses to send a message that starts with a slash.
 
@@ -176,18 +176,27 @@ The page's data hooks are [use-skills.ts](../apps/web/lib/use-skills.ts) and [sk
 
 ## Plugin package preview
 
-The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. This stage adds no console entry. It does not install anything, execute scripts, or open connections.
+The internal preview endpoint is off by default. With `plugin-preview` enabled for the team, an admin can inspect a ZIP or a public GitHub repository or directory via `POST /api/orgs/{orgId}/plugins/preview`. Preview does not write files, execute scripts, or open connections. There is no console entry yet.
 
 - Send a multipart `zip` (up to 4 MB) or `github` URL. The response distinguishes plugins, individual skills for the existing importer, and empty sources. For a large collection, request the next page with the returned `next` offset as `offset` and the same ZIP or the returned `github` and `commit`. The commit also pins future confirmation.
 - Each directory with a manifest is a separate package, limited to 100 files, 1 MB per file and 5 MB in total. Shared references belong to the package. A nested package owns its own files. One invalid package does not hide other previews.
 - Validate the standard [manifest](https://agent-plugins.org/plugin-authors/manifest) locally for 1.0.0 and 1.1.0. A root manifest declaring the standard schema namespace takes priority even when invalid. Unrelated metadata files do not define a package. Use the alternate dot-directory layout only when there is no standard manifest. Ignore and report unknown top-level metadata.
 - Show direct child skills, script paths, and remote service names and domains. Keep invalid components separate and identify unsupported hooks and local programs. The alternate format accepts direct service maps and wrapped maps. Only the presence of OAuth is shown. Server headers, full connection URLs, login parameters and file bodies stay out of the response. If a repository moves, the preview resolves its canonical name by numeric repository ID before pinning the commit.
 
+## Installed plugin packages
+
+The same team flag and admin check guard `/api/orgs/{orgId}/plugins`. These routes manage storage only. They do not load skills into conversations, start servers, run scripts or grant access to a service.
+
+- To install one valid preview, POST the same ZIP or the returned GitHub URL and commit, plus the chosen `directory` and `fingerprint`. The server revalidates the selection. A changed source or directory returns 409. An existing package name cannot be overwritten.
+- GET lists installations. PATCH with the installation `id` and a boolean `enabled` switches the whole package off or on. Disabled packages still count towards the team limit of 300 files and 10 MB across packages.
+- DELETE with the installation `id` marks it disabled and pending removal before deleting the archive. Retry with the same ID after an interrupted removal. A request referring to an old installation cannot remove its replacement.
+- The team object store holds a separate ZIP per installation under `meta/plugins/`. It contains the selected package and its shared files, excluding symbolic links and nested packages. Conditional writes to `meta/plugins.json` publish the list. Refresh after a concurrent change.
+
 ## Waka-provided skills
 
 Repository packages under `skills/<name>/` are bundled into the Web and agent deployments. Members can browse and export the original package. Admins can copy it to a new team skill or toggle it for their organization, on the page or [in chat](agent.md#settings-from-chat). A valid, enabled team package with the same name takes precedence. Disabling or deleting it reveals the enabled managed version. The original remains available to browse and export.
 
-The [brand-kit skill](../skills/brand-kit/SKILL.md) opens from Team settings as a prefilled chat request. Like the file-format utilities, it has no gallery card. It creates or refreshes `/team/brand/DESIGN.md` and `/team/brand/assets/` using ordinary shared team files. The managed skill and [automatic reminder](agent.md#workspace-personalization) are limited to verified internal chats and internal team tasks. This leaves existing [team file access](agent.md#files-and-sandbox) unchanged.
+The [brand-kit skill](../skills/brand-kit/SKILL.md) opens from Team settings as a prefilled chat request. Like the file-format utilities, it has no gallery card. It creates or refreshes `/team/brand/DESIGN.md` and `/team/brand/assets/` using ordinary shared team files. The managed skill and [automatic reminder](agent.md#workspace-personalization) require [team file access](agent.md#files-and-sandbox). In enabled Slack Connect rooms, they apply only to members and member-owned team tasks.
 
 Add a package with `pnpm new:skill <slug>` ([`scripts/new-skill.mjs`](../scripts/new-skill.mjs)). The slug uses the same rule as [`name`](#format): 1 to 64 lowercase letters, digits and single hyphens, not starting or ending with a hyphen. The command writes `skills/<slug>/SKILL.md` with that name and a description. An existing `skills/<slug>/` directory is left unchanged and the command exits with an error. `--scripts` also creates an empty `skills/<slug>/scripts/` directory. Replace the generated description and steps with the real procedure.
 

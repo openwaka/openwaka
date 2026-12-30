@@ -10,7 +10,7 @@ import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, slackWorthRetrying, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
-import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
+import { isExternalSlackSender, isSlackGuest, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
 export type SlackReviewRecipient = { userId: string; memberId: string; slackUserId: string };
 type ChatAudience = {
@@ -414,11 +414,11 @@ export async function turnNotesReader(ctx: TurnInteractiveContext) {
 /** Standing instructions apply in verified internal rooms and internal-member turns in enabled Slack Connect rooms; never for external speakers, personal tasks, guest rooms or unverified rooms. */
 export function workspaceGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
   const attrs = auth.current?.attributes;
-  if (!room.teamAllowed) return false;
+  if (!room.teamAllowed || isSlackGuest(auth)) return false;
   if (teamAudience(room.audience)) {
     return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
   }
-  if (room.audience === "external" && !isExternalSlackSender(auth)) {
+  if (room.audience === "external") {
     return attrs?.scheduledOccurrenceId
       ? attrs.scheduledVisibility === "org" && Boolean(memberScope(auth)?.memberId || attrs.scheduledRecipientMemberId)
       : Boolean(memberScope(auth)?.memberId);
@@ -429,12 +429,12 @@ export function workspaceGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
 /** Brand styling applies anywhere team files are available, except personal scheduled runs. */
 export function brandGuidanceAllowed(auth: MemberAuth, room: ChatAudience) {
   const attrs = auth.current?.attributes;
-  if (!room.teamAllowed) return false;
+  if (!room.teamAllowed || isSlackGuest(auth)) return false;
   if (teamAudience(room.audience)) {
     return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
   }
   if (room.audience === "external") {
-    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId || isExternalSlackSender(auth));
+    return attrs?.scheduledOccurrenceId ? attrs.scheduledVisibility === "org" : Boolean(memberScope(auth)?.memberId);
   }
   return false;
 }

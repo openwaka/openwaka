@@ -13,9 +13,9 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Waka can build a site with sign-in and data entry, such as a client portal, office request form or supplier order list. Waka builds and publishes the site and replies with a link. What people enter is stored, and it stays when you change the site later.
+Waka builds a **Site** with sign-in, such as a client portal or order form, and sends you the link. You can also find it on the Docs page. Updates keep your data.
 
-Find the **Site** on the Docs page. It has its own address. Sign-in uses the site’s language if known and supported, then the browser’s, then English.
+Waka uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
 
 For a read-only view of a connected account, ask for a [site with live data](sites.md).
 

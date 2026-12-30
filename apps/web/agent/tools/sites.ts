@@ -102,7 +102,7 @@ function formatDataLine(line: Line, channel: string) {
   return line.label ? `${line.label} · ${value}` : value;
 }
 
-const languageHint = 'Set app/language.json in the staged directory to the primary language of the Site content, e.g. {"language":"en"} for English. Use {"language":"auto"} to follow the browser if unsure.';
+const languageHint = 'Set app/language.json in the staged directory to the primary language of the Site content, e.g. {"language":"en"} for English. A blank or missing value means nobody has chosen a language yet, not that the Site should follow the browser. Use {"language":"auto"} only when the owner asks to follow the browser or the content has no main language.';
 
 function hasSiteLanguage(files: readonly DocAsset[]) {
   const file = files.find(file => file.path === "app/language.json");

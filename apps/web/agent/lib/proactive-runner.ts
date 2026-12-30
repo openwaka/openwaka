@@ -17,7 +17,7 @@ import { SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { slackRoutineChat } from "./slack-routine";
 import type { SlackWebhookConnection } from "./slack-webhook";
 import { fetchSlackDirectory } from "./team-directory";
-import { messageId, teamContext, teamLookup, type Person, type Room, type RoutineChat } from "./team-lookup";
+import { hasTeamTasks, messageId, teamContext, teamLookup, type Person, type Room, type RoutineChat } from "./team-lookup";
 import { markTeamsPlaceChecked, nextTeamsPlaces, SLACK_PLACE } from "./teams-history";
 import { OPEN_MS, teamsRoutineChat, teamsRoutineLink, type TeamsLink } from "./teams-routine";
 
@@ -37,7 +37,7 @@ const message = z.string().trim().min(1).max(1_500);
 const REASONS = ["sent", "nothing_new", "resolved", "being_handled", "could_not_read", "not_sure"] as const;
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-export type RoutineOutcome = "delivered" | "silent" | "failed" | "no_activity" | "quiet" | "paused" | "no_channel" | "no_credits";
+export type RoutineOutcome = "delivered" | "silent" | "failed" | "no_activity" | "quiet" | "paused" | "no_channel" | "nothing_to_read" | "no_credits";
 
 /** A proactive message never pings a whole channel, whatever the model or a message it read says. */
 export function withoutBroadcast(text: string) {
@@ -250,6 +250,15 @@ async function openPlace(kind: RoutineKind, team: RoutineTeam, teams: TeamsLink,
   return null;
 }
 
+/**
+ * Whether a run could find anything. Both routines look at what people write in channels, and Heartbeat also at the
+ * latest runs of team tasks. A channel list that cannot be loaded is not an empty one.
+ */
+async function hasSomethingToRead(kind: RoutineKind, organizationId: string, chat: RoutineChat) {
+  const channels = await chat.list().catch(() => null);
+  return !channels || channels.length > 0 || (kind === "heartbeat" && await hasTeamTasks(organizationId));
+}
+
 export async function runDueRoutine(row: RoutineState, now = new Date()): Promise<RoutineOutcome | null> {
   const team = await routineTeam(row.organizationId);
   if (!team || !await claimRoutine(row, plannedAt(row.kind, row, team, now))) return null;
@@ -278,6 +287,10 @@ export async function runDueRoutine(row: RoutineState, now = new Date()): Promis
     if (!opened) return "no_activity";
     const { chat, place } = opened;
     app = chat.app;
+    if (!await hasSomethingToRead(row.kind, team.id, chat)) {
+      if (teams && place) await markTeamsPlaceChecked(teams, place, row.kind);
+      return "nothing_to_read";
+    }
     const run = await runRoutineTurn(row.kind, team, chat, async () => {
       await markRoutineStarted(row.id, now, plannedAt(row.kind, { ...row, lastRunAt: now }, team, now));
       if (teams && place) await markTeamsPlaceChecked(teams, place, row.kind);

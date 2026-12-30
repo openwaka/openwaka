@@ -37,6 +37,9 @@ const newId = () => randomUUID().replaceAll("-", "").slice(0, 24);
 
 async function team(t: TestContext) {
   const orgId = await makeTestOrg(), userIds: string[] = [];
+  // A reply precedes the end of its run, regardless of how long the fixture writes take.
+  const now = Date.now();
+  const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000);
   t.after(async () => {
     await dropTestOrgs([orgId]);
     await dropTestUsers(userIds);
@@ -64,7 +67,7 @@ async function team(t: TestContext) {
     });
     const [row] = await db.update(tables.reminder).set({ createdAt: new Date(Date.now() - DAY), ...over }).where(eq(tables.reminder.id, created.id)).returning();
     for (const { ago, text, files = [], status = "done", error, kept } of runs) {
-      const at = new Date(Date.now() - ago * 60_000), turnId = randomUUID(), base = { turnId, organizationId: orgId, chatId: chat.id, createdAt: at };
+      const at = minutesAgo(ago), turnId = randomUUID(), base = { turnId, organizationId: orgId, chatId: chat.id, createdAt: at };
       const trigger = { reminderId: row!.id, title: row!.title, instruction: row!.instruction, scheduledAt: at.toISOString(), timeZone: "UTC", visibility: row!.visibility };
       const parts = [
         ...(text === undefined ? [] : [{ type: "tool-post_message" as const, toolCallId: "post", state: "output-available" as const, input: { text }, output: { ok: true } }]),
@@ -82,7 +85,7 @@ async function team(t: TestContext) {
   const body = async <Body,>(response: Response) => ({ status: response.status, body: await response.json() as Body });
   const get = new Request("http://localhost");
   return {
-    orgId, join, job, task,
+    orgId, join, job, task, minutesAgo,
     list: async (who: Person) => { as(who); return (await body<JobList>(await list(get, params))).body; },
     detail: async (who: Person, jobId: string) => { as(who); return body<JobDetail>(await detail(get, { params: Promise.resolve({ orgId, jobId }) })); },
     remove: async (who: Person, jobId: string) => { as(who); return (await remove(new Request(get, { method: "DELETE" }), { params: Promise.resolve({ orgId, jobId }) })).status; },
@@ -105,10 +108,10 @@ const teams = (teamsConversationId: string) => ({ platform: "teams" as const, gr
 }, true)!.channelId });
 const taskOf = (id: string) => db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
 /** A message in the member's conversation about a job, by Waka unless `member`. */
-const say = ({ memberId }: Person, jobId: string, text: string, { member = false, expiresAt = null as Date | null, ago = 0 } = {}) =>
+const say = ({ memberId }: Person, jobId: string, text: string, { member = false, expiresAt = null as Date | null, dateSent = new Date() } = {}) =>
   db.insert(tables.chatStateLists).values({
     keyPrefix: "web", listKey: "msg-history:" + webThreadId(memberId, jobId), expiresAt,
-    value: JSON.stringify({ id: randomUUID(), text, author: { isMe: !member }, metadata: { dateSent: new Date(Date.now() - ago * 60_000) } }),
+    value: JSON.stringify({ id: randomUUID(), text, author: { isMe: !member }, metadata: { dateSent } }),
   });
 
 test("each thing is listed once: the member's own, and what teammates share", async (t) => {
@@ -263,7 +266,7 @@ test("results include other web runs but never private text from another chat ap
   // What the task said in this conversation is in its history.
   const here = await w.task(ana, { to: { platform: "web", channelId: threadId }, runs: [{ ago: 1, text: "Said here" }] });
   await linkJobTask(threadId, here.id);
-  await say(ana, job, "Said here", { ago: 1.01 });
+  await say(ana, job, "Said here", { dateSent: w.minutesAgo(1.01) });
   assert.deepEqual((await w.detail(ana, job)).body.results, []);
   assert.deepEqual((await w.detail(ana, here.id)).status, 200, "its own ID still finds it");
 
@@ -285,7 +288,7 @@ test("reports that the job's own conversation no longer has can still be read, e
   const task = await w.task(ana, { status: "paused", to: { platform: "web", channelId: threadId },
     runs: [{ ago: 30, text: "Monday" }, { ago: 20, text: "Tuesday" }, { ago: 10, text: "Wednesday" }] });
   await linkJobTask(threadId, task.id);
-  for (const [ago, text] of [[30.01, "Monday"], [20.01, "Tuesday"], [10.01, "Wednesday"]] as const) await say(ana, job, text, { ago, expiresAt: new Date(Date.now() + DAY) });
+  for (const [ago, text] of [[30.01, "Monday"], [20.01, "Tuesday"], [10.01, "Wednesday"]] as const) await say(ana, job, text, { dateSent: w.minutesAgo(ago), expiresAt: new Date(Date.now() + DAY) });
   assert.deepEqual(await texts(), [], "the conversation has them all");
 
   const history = eq(tables.chatStateLists.listKey, "msg-history:" + threadId);
@@ -295,7 +298,7 @@ test("reports that the job's own conversation no longer has can still be read, e
   assert.deepEqual(await texts(), ["Monday", "Tuesday", "Wednesday"], "a new message does not hide them");
 
   await db.delete(tables.chatStateLists).where(history);
-  await say(ana, job, "Wednesday", { ago: 10.01 });
+  await say(ana, job, "Wednesday", { dateSent: w.minutesAgo(10.01) });
   assert.deepEqual(await texts(), ["Monday", "Tuesday"], "only the oldest messages were dropped");
   assert.equal((await w.detail(ben, job)).status, 404);
 });

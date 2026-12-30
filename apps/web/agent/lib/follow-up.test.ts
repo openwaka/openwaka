@@ -110,6 +110,8 @@ const recurring = [
 
 test("a later one-off runs only on request and the sixth always waits for a person", async t => {
   const who = await member();
+  // The decision includes the current minute. Keep it the same from request to execution.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { tools } = await chatTools(who);
   t.mock.property(process, "env", { ...process.env });
   const { model, say, states, logs } = scriptedDecisions(t, who.userId);

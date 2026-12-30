@@ -17,7 +17,7 @@ import { emailChannelConfigured } from "../../lib/email-channel-config";
 import { LOCALES } from "../../lib/locale";
 import { PAID_MODEL_MESSAGE } from "../../lib/model-access";
 import { isAllowedModelId } from "../../lib/model-catalog";
-import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
+import { automatedTurn, chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { deleteDefaultEmailOrg, listEmailMemberOrgs, readDefaultEmailOrg, saveDefaultEmailOrg } from "../lib/email-auth";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
@@ -88,6 +88,7 @@ export const userSettings = defineTool({
   availableInSubagents: false,
   async execute(value, ctx) {
     const { action, preference, defaultModel, website, picture, department, defaultEmailOrg, ...profile } = parseToolInput(inputSchema, value);
+    if (automatedTurn(ctx.session.auth)) throw new Error("Personal settings can only be used when the member asks, in a verified internal chat.");
     if (department !== undefined && action !== "update") throw new Error("Use update to change your department.");
     if (defaultEmailOrg !== undefined && action !== "update") throw new Error("Use update to change your default email team.");
     if (picture !== undefined && action !== "update") throw new Error("Use update to change your picture.");

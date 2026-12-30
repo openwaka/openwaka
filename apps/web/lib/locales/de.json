@@ -1811,6 +1811,7 @@
   "integrationKindApp": "App-Konto",
   "integrationConnectKind": "Was verbunden werden soll",
   "integrationConnectHint": "Verbunden wird das Konto, bei dem Ihr Browser angemeldet ist. Alle im Team können es nutzen.",
+  "integrationConnectXAccess": "X bittet um mehr Rechte als nur zum Posten: auch zum Lesen und Senden von Direktnachrichten, zum Liken und Merken von Beiträgen, zum Folgen von Konten und zum Ausblenden von Antworten.",
   "integrationConnectWaiting": "Schließen Sie die Anmeldung im neuen Fenster ab. Diese Seite aktualisiert sich von selbst.",
   "integrationAskAdmin": "Bitten Sie {admin}, ein Konto zu verbinden.",
   "integrationToolHelp": "Auto: erledigt, worum Sie gebeten haben, und fragt im Zweifel vorher. Tools ohne eigene Einstellung fragen weiterhin, bevor sie etwas ändern. Fragen: braucht jedes Mal eine Freigabe. Aus: überall gesperrt. Automatisierungen können nur lesen, auch mit Auto.",

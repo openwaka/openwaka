@@ -86,7 +86,12 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, onClose, onCo
     <DialogShell
       narrow={narrow}
       title={reconnect ? `${t("connectorReconnectAction")} · ${reconnect.label}` : t("connectorDialogConnect", { name })}
-      description={signIn ? t("integrationConnectWaiting") : t("integrationConnectHint")}
+      description={signIn ? t("integrationConnectWaiting") : (
+        <>
+          {t("integrationConnectHint")}
+          {platform[source] === "twitter" ? <span className="mt-2 block">{t("integrationConnectXAccess")}</span> : null}
+        </>
+      )}
       icon={<ServiceIcon name={name} url={platform.icon} className="size-11" />}
       onClose={onClose}
       body={signIn ? (

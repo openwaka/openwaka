@@ -12,7 +12,7 @@ import { api, get, language, randomId, teamPath, whileOpen } from "./session";
 
 const REFRESH_MS = 20_000;
 
-/** A job that begins now: its first message, and what the server keeps about it. */
+/** A job that begins now: its first message, and what the server keeps about it. Without `text` the member writes that message. */
 export type Start = NewJob & { text: string };
 /** The job whose conversation is open. `start` is set until its first message is on its way. */
 export type OpenJob = Pick<Job, "id" | "title" | "service"> & { start?: Start };
@@ -21,6 +21,9 @@ export type OpenJob = Pick<Job, "id" | "title" | "service"> & { start?: Start };
 export const newJob = (start: Start): OpenJob => ({
   id: randomId(24), title: start.title ?? start.text.split("\n")[0]!.slice(0, 80), service: start.service ?? null, start,
 });
+
+/** A conversation that waits for its first message. It is in no list before that, and gets its title from it. */
+export const emptyJob = (): OpenJob => ({ id: randomId(24), title: "", service: null, start: { text: "" } });
 
 /** What Waka does for the member, and what their teammates share with them. */
 export function createJobs() {

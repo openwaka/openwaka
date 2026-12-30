@@ -1,4 +1,4 @@
-import { cleanup, colorScheme, effect, mount, Notifications, platform, signal, Storage, untracked, View, wakeCount, type JSX } from "nsh";
+import { cleanup, colorScheme, effect, keymap, mount, Notifications, platform, signal, Storage, untracked, View, wakeCount, type JSX } from "nsh";
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -17,6 +17,7 @@ import { createChat, type Kept } from "./src/chat";
 import { ComputerPage, hideWindow, NotifyPanel, showWindow, startOnComputer, stays, UpdateBar } from "./src/computer";
 import { createConnectors, ServicePanel } from "./src/connectors";
 import { DocPage, DocsPage, type Doc } from "./src/docs";
+import { createNewChat, type Drafts } from "./src/drafts";
 import { Home, NewJobPanel } from "./src/home";
 import { AskPage, JobPage } from "./src/job";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
@@ -52,6 +53,8 @@ const welcomed = (orgId: string) => `welcomed:${orgId}`;
 /** The signed-in app. A phone shows one page over another, and a wide window keeps the home page beside the open one. */
 function Shell() {
   const kept: Kept = new Map();
+  const drafts: Drafts = new Map();
+  const emptyChat = createNewChat(kept);
   const jobs = createJobs();
   const connectors = createConnectors();
   const apps = createChatApps();
@@ -70,6 +73,13 @@ function Shell() {
 
   /** Opens a page from the home page. */
   const open = (route: Route) => wide() ? nav.setRoutes([HOME, route]) : nav.push(route);
+  function newChat() {
+    const job = emptyChat();
+    sheet.set(null);
+    if (wide()) nav.setRoutes([HOME, { name: "job", job }]);
+    else if (sideOf(beside()) !== job.id) nav.routes().length === 1 ? nav.push({ name: "job", job }) : nav.setRoutes([HOME, { name: "job", job }]);
+  }
+  keymap.bind("mod+n", newChat);
   /** Leaves everything for the home page, or in a wide window for what stands beside it. */
   const home = () => nav.popToRoot();
   /** The page beside the home page. */
@@ -168,7 +178,7 @@ function Shell() {
         />
       );
       case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} onBack={pop()} onTools={() => nav.push({ name: "tools" })} onOpenTask={(taskId) => void openTask(taskId)} />;
-      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onGone={home} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} drafts={drafts} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onOpenTask={(taskId) => void openTask(taskId)} onGone={home} />;
       case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
       case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} />;

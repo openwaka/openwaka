@@ -5,6 +5,7 @@ import { t } from "nsh/i18n";
 import type { JobResult, JobTask } from "../../../packages/protocol/src/api";
 import { createChat, type Kept } from "./chat";
 import type { Doc } from "./docs";
+import { keepDraft, type Drafts } from "./drafts";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { isPrivate, placeText, runText, scheduleText, taskText, type Jobs, type OpenJob } from "./jobs";
 import { createNextStep } from "./next-step";
@@ -52,15 +53,18 @@ function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boo
 }
 
 /** One job: what Waka did for it, when it runs, and what the member and Waka said about it. Its results can go to Slack once the team has it, and `canPost` allows channels. */
-export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; kept: Kept; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onOpenTask?: (taskId: string) => void; onGone: () => void }) {
+export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; kept: Kept; drafts: Drafts; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onOpenTask?: (taskId: string) => void; onGone: () => void }) {
   const { job, jobs, requests } = props;
   const chat = createChat(job, props.kept, () => void jobs.load());
   /** What a run of its task asks in another app, where the member can answer it here too. */
   const asked = () => requests.items().filter(({ run }) => chat.results().some((result) => result.id === run && asks(result)));
   const room = createRoom(chat, { ...requests, items: asked });
+  keepDraft(room, props.drafts);
   const next = createNextStep(room);
   room.bindReader(props.onDoc);
   const live = () => jobs.find(job.id);
+  /** Until the server has named a new conversation, its first message does. */
+  const title = () => live()?.title ?? (job.title || chat.items().find(({ role }) => role === "user")?.text.split("\n")[0] || t("chat.new"));
   const task = () => live()?.task ?? null;
   const panel = signal<"options" | "when" | "where" | "files" | null>(null);
   const close = () => panel.set(null);
@@ -152,14 +156,14 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
         room={room}
         onBack={props.onBack}
         tile={<ServiceTile service={live()?.service ?? job.service} size={35} />}
-        title={live()?.title ?? job.title}
+        title={title()}
         about={place() || seen()}
         opens={live() ? { label: t("job.options"), onPress: () => panel.set("options") } : undefined}
       >
         <If when={files().length}><IconButton icon="folder" label={t("job.files")} onPress={() => panel.set("files")} class={`h-[47px] w-[47px] ${barItem()}`} /></If>
       </Bar>
 
-      <Panel open={panel() === "options"} title={live()?.title ?? job.title} note={seen()} onClose={close}>
+      <Panel open={panel() === "options"} title={title()} note={seen()} onClose={close}>
         <Options>
           <If when={task()}>
             {(now) => (
@@ -171,7 +175,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
             )}
           </If>
           <If when={live() && (mine() || chat.loaded() && (talk() || task()?.canManage))}>
-            <Option look="danger" title={t(talk() ? "job.delete_talk" : "job.delete")} disabled={busy()} onPress={() => { const current = live(); if (current) void jobs.remove(current, talk()).then((gone) => { if (gone) { props.kept.delete(job.id); close(); props.onGone(); } }); }} />
+            <Option look="danger" title={t(talk() ? "job.delete_talk" : "job.delete")} disabled={busy()} onPress={() => { const current = live(); if (current) void jobs.remove(current, talk()).then((gone) => { if (gone) { props.kept.delete(job.id); props.drafts.delete(job.id); close(); props.onGone(); } }); }} />
           </If>
         </Options>
         <Trouble class="px-6 pt-3" text={jobs.unsaved()?.id === job.id && jobs.unsaved()?.text} />

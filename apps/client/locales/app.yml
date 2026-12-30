@@ -516,6 +516,12 @@ ago.days:
   pt-BR: "%{count} d"
   de: "%{count} T."
 
+chat.new:
+  en: "New chat"
+  zh: "新对话"
+  pt-BR: "Nova conversa"
+  de: "Neuer Chat"
+
 job.new:
   en: "New job"
   zh: "派个活"

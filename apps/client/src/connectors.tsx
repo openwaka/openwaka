@@ -3,17 +3,18 @@ import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { ConnectorAccount, ConnectorCatalog, ConnectorDetail, ConnectorField, ConnectorMethod, ConnectorService, ConnectorSignIn } from "../../../packages/protocol/src/api";
+import { ACCOUNT_NAME_MAX, suggestAccountName } from "../../../packages/protocol/src/connector-account-name";
 import { AskPanel, createAsked } from "./ask-colleague";
 import { confirm } from "./confirm";
 import { Choices, edge, inset, named, small, Views } from "./places-ui";
 import { ServiceTile } from "./services";
-import { api, get, myTeam, openLink, teamPath } from "./session";
+import { api, get, me, myTeam, openLink, teamPath, webPage } from "./session";
 import { Blank, Chip, Cta, dense, divided, Field, Panel, panelHeight, Trouble, Waiting as Loading } from "./ui";
 
 type Scope = "personal" | "team";
 type Fault = "failed" | "rejected" | "expired" | "taken";
-/** A sign-in that is open in the browser. */
-type Waiting = { connectionId: string; until: number };
+/** A sign-in that is open in the browser, and the name for its new account. */
+type Waiting = { connectionId: string; until: number; label: string };
 
 const POLL_MS = 2_500;
 /** A sign-in link of the connector service works this long. */
@@ -38,8 +39,8 @@ export function createConnectors() {
   const form = signal<{ account: ConnectorAccount | null } | null>(null);
   const picked = signal<ConnectorMethod | null>(null);
   const scope = signal<Scope>("personal");
-  /** What a new account is called. Empty leaves it to the server. */
-  const label = signal("");
+  /** What the member calls a new account. Until they write something, the form shows what it gets otherwise. */
+  const label = signal<string | null>(null);
   const values = signal<Record<string, string>>({});
   const waiting = signal<Waiting | null>(null);
   const busy = signal(false);
@@ -71,7 +72,7 @@ export function createConnectors() {
   }
 
   /** Puts the form away, with the secrets typed into it. */
-  const clear = () => batch(() => { form.set(null); picked.set(null); scope.set("personal"); label.set(""); values.set({}); waiting.set(null); fault.set(null); });
+  const clear = () => batch(() => { form.set(null); picked.set(null); scope.set("personal"); label.set(null); values.set({}); waiting.set(null); fault.set(null); });
 
   function show(service: ConnectorService | null) {
     const changed = open() !== null;
@@ -82,14 +83,15 @@ export function createConnectors() {
   /** Opens a service on a page of its own. */
   const visit = (service: ConnectorService) => batch(() => { show(service); paged.set(true); });
 
-  /** Asks for a new account, first of all who may use it. The names of a service's accounts differ. */
-  function add() {
-    const name = open()?.displayName ?? "";
-    const names = detail()?.accounts.map((account) => account.label.toLowerCase()) ?? [];
-    let next = name;
-    for (let count = 2; names.includes(next.toLowerCase()); count++) next = `${name} ${count}`;
-    batch(() => { clear(); scope.set("team"); label.set(next); form.set({ account: null }); });
-  }
+  /** Asks for a new account. It is the member's own until they choose to share it. */
+  const add = () => batch(() => { clear(); form.set({ account: null }); });
+
+  const proposed = () => suggestAccountName({ scope: scope(), userName: me()?.user?.name, service: open()?.displayName ?? "", taken: detail()?.accounts.map((account) => account.label) });
+  /**
+   * The name to ask the server for. A teammate's private account, which the member cannot see, may have the proposed one. So the server
+   * names a private account itself, in the same way and with a number when it must. It would call the team's account after the member.
+   */
+  const chosen = () => (label() ?? (scope() === "team" ? proposed() : "")).trim();
 
   const asked = () => form() ?? (!paged() && detail()?.accounts.length === 0 ? { account: null } : null);
   const methods = () => METHODS.filter((method) => detail()?.service.modes.includes(method));
@@ -134,7 +136,7 @@ export function createConnectors() {
     }
     // Nobody was asked who may use it, so it is the member's own.
     if (methods().length === 1 && method() === "oauth") {
-      batch(() => { scope.set("personal"); label.set(""); });
+      batch(() => { scope.set("personal"); label.set(null); });
       await connect();
     }
     return false;
@@ -144,7 +146,8 @@ export function createConnectors() {
     const service = open();
     const by = method();
     if (!service || !by) return "failed";
-    const target = account ? { connectionId: account.id } : { scope: scope(), ...(label().trim() && { label: label().trim() }) };
+    const name = account ? "" : chosen();
+    const target = account ? { connectionId: account.id } : { scope: scope(), ...(name && { label: name }) };
     const { [KEY]: apiKey = "", ...extra } = values();
     const response = await api(await path(`/${service.service}/${by.replace("_", "-")}?from=app`), {
       method: "POST", body: { ...target, ...(by === "api_key" ? { apiKey: apiKey.trim(), extra } : by === "custom" ? { values: extra } : {}) },
@@ -157,7 +160,7 @@ export function createConnectors() {
       return null;
     }
     if (!body.connectionId || !body.authorizationUrl?.startsWith("https://")) return "failed";
-    waiting.set({ connectionId: body.connectionId, until: Date.now() + SIGN_IN_MS });
+    waiting.set({ connectionId: body.connectionId, until: Date.now() + SIGN_IN_MS, label: name });
     void openUrl(body.authorizationUrl);
     return null;
   });
@@ -179,13 +182,24 @@ export function createConnectors() {
     return null;
   });
 
+  let naming: Waiting | null = null;
+  /** The server only checks that the name of a sign-in is free, and names the account itself. When it refuses the name now, that one stays. */
+  async function rename(service: ConnectorService, account: ConnectorAccount, name: string) {
+    await api(await path(`/${service.service}/accounts/${account.id}`), { method: "PATCH", body: { label: name } }).catch(() => null);
+  }
+
   /** Reading the accounts also makes the server ask whether the sign-in is done. */
   async function check(current: Waiting) {
     const service = open();
     const next = service && await readDetail(service).catch(() => null);
-    if (!service || !next || waiting() !== current) return;
+    if (!service || !next || waiting() !== current || naming === current) return;
     const account = next.accounts.find((item) => item.id === current.connectionId);
     if (account?.status === "active") {
+      if (current.label && current.label !== account.label) {
+        naming = current;
+        await rename(service, account, current.label);
+        if (waiting() !== current) return;
+      }
       detail.set(next);
       return connected(service);
     }
@@ -210,7 +224,7 @@ export function createConnectors() {
   const mine = () => catalog()?.services.filter(inUse) ?? [];
   const others = () => catalog()?.services.filter((service) => !inUse(service)) ?? [];
 
-  return { catalog, failed, find, mine, others, open, paged, detail, form, asked, picked, methods, method, fields, scope, label, values, ready, waiting, busy, fault, joined, load, loadDetail, show, visit, add, start, clear, connect, reconnect, disconnect, watch };
+  return { catalog, failed, find, mine, others, open, paged, detail, form, asked, picked, methods, method, fields, scope, label, proposed, values, ready, waiting, busy, fault, joined, load, loadDetail, show, visit, add, start, clear, connect, reconnect, disconnect, watch };
 }
 
 export type ConnectorsState = ReturnType<typeof createConnectors>;
@@ -239,16 +253,16 @@ function AccountRow(props: { state: ConnectorsState; account: ConnectorAccount; 
 
 /** What a service asks for before it lets Waka in: what the account is called and who may use it, the way to connect, and its fields. */
 export function ConnectFields(props: { state: ConnectorsState; account: ConnectorAccount | null }) {
-  const { methods, method, picked, fields, values, scope, label, busy } = props.state;
+  const { methods, method, picked, fields, values, scope, label, proposed, busy } = props.state;
   const name = (field: ConnectorField) => field.label ?? (field.key === KEY ? t("connectors.api_key") : field.key);
   return (
     <View testID="connect-form" class="gap-4">
       <If when={!props.account}>
-        <Field label={t("connectors.name")} value={label()} disabled={busy()} onChange={label.set} />
+        <Field label={t("connectors.name")} value={label() ?? proposed()} maxLength={ACCOUNT_NAME_MAX} disabled={busy()} onChange={label.set} />
         <Choices<Scope>
           label={t("connectors.scope")}
           disabled={busy()}
-          options={[{ value: "team", title: t("connectors.of_team"), about: t("connectors.team_about", { team: myTeam()?.name ?? "" }) }, { value: "personal", title: t("connectors.of_personal"), about: t("connectors.private_about") }]}
+          options={[{ value: "personal", title: t("connectors.of_personal"), about: t("connectors.private_about") }, { value: "team", title: t("connectors.of_team"), about: t("connectors.team_about", { team: myTeam()?.name ?? "" }) }]}
           value={scope()}
           onChange={(next) => scope.set(next)}
         />
@@ -341,7 +355,7 @@ export function ServicePanel(props: { state: ConnectorsState; onAsk?: () => void
             />
           </If>
           <If when={state.detail()?.canManage && !state.methods().length && state.detail()?.service.modes.includes("setup_required")}>
-            <Cta label={t("connectors.console")} onPress={() => openLink(`/connector/${state.open()?.service ?? ""}`)} />
+            <Cta label={t("connectors.console")} onPress={() => openLink(webPage(`/connector/${state.open()?.service ?? ""}`))} />
           </If>
           <If when={state.detail() && !state.detail()?.accounts.length && !state.waiting() ? state.open() : null}>
             {(service) => (

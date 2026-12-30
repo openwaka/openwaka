@@ -5,7 +5,7 @@ import { Badge, Button as Do } from "nsh-ui";
 
 import type { SkillList } from "../../../packages/protocol/src/api";
 import { named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
-import { get, openLink, teamPath } from "./session";
+import { get, openLink, teamPath, webPage } from "./session";
 import { Card, divided, Page, SearchField, type Back } from "./ui";
 
 type Skill = { name: string; description: string; enabled: boolean; managed: boolean };
@@ -17,7 +17,7 @@ const nameText = (name: string) => {
 };
 
 function SkillRow(props: { skill: Skill; first: boolean; onAsk: (text: string) => void }) {
-  const see = () => openLink(`/skills/${encodeURIComponent(props.skill.name)}${props.skill.managed ? "?source=managed" : ""}`);
+  const see = () => openLink(webPage(`/skills/${encodeURIComponent(props.skill.name)}${props.skill.managed ? "?source=managed" : ""}`));
   // Waka cannot use a skill that is off, so that one only shows what it is.
   const open = () => props.skill.enabled ? props.onAsk(`/${props.skill.name} `) : see();
   return (

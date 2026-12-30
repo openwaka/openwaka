@@ -7,7 +7,7 @@ import type { SetupState } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
 import { peopleText, type People } from "./people";
-import { get, isAdmin, language, me, myTeam, serverUrl, teamPath } from "./session";
+import { get, isAdmin, language, me, myTeam, serverUrl, teamPath, webPage } from "./session";
 import { createCopy } from "./slack";
 import { Card, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
 
@@ -152,7 +152,7 @@ function Step(props: { icon: IconName; title: string; detail?: string; credits?:
 /** Says on the home page what the team still has to do, until it is done or the member closes it. */
 export function SetupCard(props: { setup: Setup; need: Need; onTools: () => void; onInvite: () => void }) {
   const { setup } = props;
-  const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(TOOLS_PAGE)}`);
+  const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(webPage(TOOLS_PAGE))}`);
   const bonus = () => props.need === "tool" ? null : setup.bonus();
   const title = () => props.need === "people" ? setup.fresh() === 1 ? t("setup.people_one") : t("setup.people", { count: setup.fresh() }) : t(`setup.${props.need}`);
   const about = () => [
@@ -232,7 +232,7 @@ const Part = (props: { icon: IconName; title: string; detail?: string | null; do
 /** What Waka says at the end of the member's chat about what the team still has to do, until it is done or they close it. */
 export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: () => void }) {
   const { setup } = props;
-  const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(TOOLS_PAGE)}`);
+  const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(webPage(TOOLS_PAGE))}`);
   const title = (need: Need) => need === "people" ? setup.fresh() === 1 ? t("setup.people_one") : t("setup.people", { count: setup.fresh() }) : t(need === "both" ? "setup.page" : `setup.${need}`);
   const said = (need: Need) => need === "done" ? t("setup.done_say", { team: myTeam()?.name ?? "" }) : t(`setup.${need}_say`);
   return (

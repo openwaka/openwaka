@@ -86,6 +86,7 @@ function makeEvent(overrides: Partial<EventItem> = {}): EventItem {
     visibility: "personal",
     status: "active",
     createdAt: "2026-12-26T09:00:00.000Z",
+    consecutiveFailures: 0,
     lastRunAt: null,
     lastRun: null,
     lastError: null,

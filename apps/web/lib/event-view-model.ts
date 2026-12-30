@@ -18,12 +18,12 @@ export type EventItem = {
   visibility: "personal" | "org";
   status: "active" | "paused";
   createdAt: string;
+  consecutiveFailures: number;
   lastRunAt: string | null;
   lastRunReceivedAt?: string | null;
   inboundUrl?: string;
   lastRun: { status: "completed" | "failed" | "skipped"; output: string | null } | null;
   lastError: string | null;
-  consecutiveFailures?: number;
   canManage: boolean;
   source: EventSource;
 };

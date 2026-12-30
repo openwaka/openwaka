@@ -102,7 +102,7 @@ import {
 import { NEXT_STEP_ACTION_AUTH_ATTRS } from "../lib/next-step-dispatch";
 import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
-import { goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
+import { goalReplyAuth, goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
 import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
 import { slackEventMessage } from "../lib/slack-event-access";
@@ -655,12 +655,12 @@ async function postOpening(ctx: ChannelEventContext<SlackEventContext>, tool: st
   }
 }
 
-async function scheduledDelivery(ctx: SlackDelivery, segmentId: string) {
+async function scheduledDelivery(ctx: SlackDelivery, segmentId: string, deliveryAuth = ctx.session.auth) {
   const auth = ctx.session.auth.current;
   const target = slackDeliveryTarget(auth?.attributes, ctx.channel.slack);
   if (!auth || !target || auth.attributes.slackTeamId !== ctx.channel.state.installationTeamId) throw new Error("slack_thread_unavailable");
   await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, target.id, ctx.channel.state.installationTeamId, auth.attributes.eventRunId);
-  const room = await chatAudience({ current: auth });
+  const room = await chatAudience(deliveryAuth);
   return {
     recipient: await requireScheduledSlackAudience({ current: auth }, room),
     internal: teamAudience(room.audience),
@@ -1498,7 +1498,8 @@ const slack = slackChannel({
         const { eventRunId } = auth.attributes;
         if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
         try {
-          const { recipient, internal, externalRoom } = await scheduledDelivery(ctx, segmentId);
+          const deliveryAuth = goalReplyAuth(ctx.session.auth, ctx.view, scope?.turnId ?? ctx.session.turn.id);
+          const { recipient, internal, externalRoom } = await scheduledDelivery(ctx, segmentId, deliveryAuth);
           await recordScheduledOutcome(segmentId, undefined, true);
           if (recipient) {
             const turnId = scope?.turnId ?? ctx.session.turn.id;
@@ -2114,7 +2115,14 @@ const routes = slack.routes.map((route) => {
                   }
                   return delivery;
                 }) as typeof source.send,
-                respond: (answers, options) => args.from(sessionAddress(options.auth?.attributes)).respond(answers, options),
+                respond: (answers, options) => {
+                  // Eve can already include a scoped session key in a forwarded button. Rebuild it
+                  // once from the Slack thread and requester verified together by ownRequests.
+                  const attrs = options.auth?.attributes;
+                  const thread = attrs?.slackThreadId;
+                  if (typeof thread !== "string" || !thread) throw new Error("Slack response requires a verified thread.");
+                  return args.from(slackSessionAddress(thread, connection, attrs)).respond(answers, options);
+                },
                 async cancel(options) {
                   const sender = await resolveActor();
                   return args.from(sessionAddress(sender ?? undefined)).cancel(options);

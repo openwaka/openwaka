@@ -27,6 +27,7 @@ import { goalView, notifyWebGoal, pauseGoalWithNotice, postGoalPaused, trackGoal
 import { dispatchDueReminders } from "./scheduled-run";
 import { microsoftAccountId, teamsMembership } from "./teams-member";
 import { teamsMessaging } from "./teams-messaging";
+import { captureSlackDms } from "./slack-room-fixture";
 import { scopes, serviceUrl, teamsWorkspace } from "./teams-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -541,7 +542,9 @@ test("a goal started on the web or in Slack sends nothing to Teams", async t => 
   assert.equal((await f.stored(thread.started.id)).chat?.platform, "slack");
   assert.equal(await f.postTo(thread.started.id), undefined);
   await f.call(slack, { action: "update", plan: [{ step: "Count the orders", done: true }], progress: "Counting", waitingFor: "Which store?" });
+  const posts = captureSlackDms(t);
   await f.call(slack, { action: "finish", result: "Total: 12" });
+  assert.deepEqual(posts, [["post", "CPUBLIC", "Total: 12"]]);
   assert.equal((await f.stored(thread.started.id)).status, "completed");
   assert.deepEqual(f.state.posts, []);
 });

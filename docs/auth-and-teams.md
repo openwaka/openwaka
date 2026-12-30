@@ -345,10 +345,29 @@ Both pages work signed out. They show the team (name and avatar, plus inviter an
 | Language | `en`, `zh`, `pt-BR` or `de`. Saved on the user (`locale`) and mirrored in the `waka_locale` cookie. On the first session after sign-in the saved language wins; with none saved, the page's current language is stored ([account-locale.ts](../apps/web/lib/account-locale.ts)), or that of the [native client](channels.md#native-client). Invitation and billing emails use it. |
 | Time zone | An IANA name such as `Asia/Shanghai`; offsets like `+08:00` are rejected. Filled from the browser on the first workbench visit, or by the [native client](channels.md#native-client), if empty. Until then the console shows the team's zone, else the browser's (UTC when the browser's is not in the picker list), without saving it. Scheduled tasks use it to read wall-clock times. When unset, the team's time zone applies, then `UTC` (`resolveTimeZone` in [reminder-schedule.ts](../packages/db/src/reminder-schedule.ts)). |
 | Signed-in websites | The websites the [cloud browser](agent.md#stay-signed-in) stays signed in to for this member in the active team, with the last use and **Remove**. Hidden when there are none. Still shown while the cloud browser is off. |
+| Signed-in devices | The [devices](#signed-in-devices) this account is signed in on, with **Sign out** for each other one and **Sign out all others**. |
 | Teams | Role in each team and a switcher. |
 | Leave team | Removes the user from the active team. |
 | Delete account | Permanently deletes the user's account and personal data (with secondary confirmation). |
 | Sign out | Ends the session. |
+
+## Signed-in devices
+
+Profile lists the account's own sessions that have not expired, in every team, and ends the others. [`devices.ts`](../apps/web/lib/api/devices.ts) serves the page and the [`user_settings` tool](agent.md#settings-from-chat):
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/me/devices` | Lists `id`, `app`, `system`, `signedInAt`, `activeAt` and `current`, the session of the request first. It never returns a token, an IP address or the user agent. |
+| `DELETE /api/me/devices/{id}` | Ends one other session. An unknown id, someone else's, one that has ended and the session of the request all answer the same `404 not_found`. |
+| `DELETE /api/me/devices` | Ends every other session and returns how many devices that signed out. |
+
+- **What ends.** The session row is deleted, and its [`push_device`](channels.md#phone-notifications) with it. Sessions have no cookie cache, so the next request of that device is refused, and a page load goes to `/login`. A page that is already open stays until it asks the server again. A reply that is already streaming there runs to its end, and the next message gets 401.
+- **Expired sessions.** They are not listed, but their phone still gets notifications. **Sign out all others** deletes them too, without counting them.
+- **Names.** [`device-name.ts`](../apps/web/lib/device-name.ts) turns the user agent that Better Auth stored at sign-in into an app and a system, or "Unknown device". Only names from that file reach the page or the model, because anyone can write a user agent. Safari and Chrome on an iPad can report a Mac. The [native client](channels.md#native-client) names itself, such as `Waka (iPhone)` ([`session.ts`](../apps/client/src/session.ts)). Installed versions from before that are recognized by their network library, which on an iPhone, an iPad and a Mac is the same, so they show as "Waka app" only. A session keeps the name it started with.
+- **Times.** Better Auth writes `updatedAt` at most once a day (`updateAge`), so the last use lies between it and one day later. The page therefore says "Active in the last 24 hours" or "Last active around" a date, and no hour. Switching teams writes it too, and that is a use. Deleting a team leaves it alone for the other members.
+- **Sessions that the server starts.** The [Slack installation](#installing-from-slack-without-an-account), the link that [goes on in another browser](#going-on-in-another-browser) and the native client store the agent of the request that opened them. The last two keep the original sign-in time, and the list shows that.
+- **No recent sign-in needed.** Signing out only takes access away, and someone who lost a phone needs it to be easy. Removing a signed-in website works the same way. The 15-minute rule stays with [linking a provider](#google-slack-apple-microsoft-teams-and-aisa), changing an email and some [deletions](#self-service-account-and-team-deletion), which add a way in or cannot be undone.
+- **Better Auth's own routes are off.** `/list-sessions` answers with session tokens. It and the `/revoke-*` routes are in `DISABLED_AUTH_PATHS` ([`auth.ts`](../apps/web/lib/auth/auth.ts)).
 
 ## Member pictures
 

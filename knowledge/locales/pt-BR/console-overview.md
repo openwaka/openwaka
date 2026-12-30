@@ -22,7 +22,7 @@ Configurações:
 - Equipe: nome, imagem, fuso, nome e idioma de resposta da Waka, [estilo, instruções e kit de marca](personalization-and-brand-kit.md).
 - Membros: funções, data de entrada e vínculos com WhatsApp, Telegram ou iMessage.
 - Cobrança: saldo, plano e [solicitações interrompidas](top-ups.md), se ativa.
-- Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, conectar a conta Microsoft que você usa no Teams (se a opção aparecer), remover [sites](use-websites.md) em que você continua conectado, sair da equipe, excluir conta e sair.
+- Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, conectar a conta Microsoft que você usa no Teams (se a opção aparecer), remover [sites](use-websites.md) em que você continua conectado, ver e desconectar [dispositivos](signed-in-devices.md), sair da equipe, excluir conta e sair.
 
 A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Automações, Documentos, Arquivos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. Configurar, no fim da barra lateral, mostra o progresso. Clique para ver os créditos a liberar e voltar à configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md). Equipes criadas com uma aprovação de acesso antecipado começam direto no Chat.
 
@@ -47,8 +47,6 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 - Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md) na aba "Configurações".
 - Cobrança: todos veem saldo e plano e podem pedir créditos ao admin. Só admins alteram plano, compram créditos, configuram recarga automática e veem faturas. Uso mostra consumo pessoal e, para admins, o da equipe.
 - Perfil → Contexto pessoal: edite as notas que a Waka usa para responder aos seus pedidos nesta equipe. Em canais internos, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver as notas. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
-
-Em telas estreitas, as abas mais longas de Uso e Membros podem ocupar outra linha para manter os rótulos inteiros visíveis.
 
 ## Limites
 

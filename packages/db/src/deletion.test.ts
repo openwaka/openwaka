@@ -705,12 +705,17 @@ describe("packages/db deletion primitives", () => {
       await db.insert(tables.skillSubmission).values(submissions);
       const cardPrefixes = submissions.map(({ id }) => "openwaka:skill-card:" + id);
       await db.insert(tables.chatStateCache).values(cardPrefixes.map(keyPrefix => ({ keyPrefix, cacheKey: "slack:admin", value: "sealed" })));
+      const colleague = await seedUser(`colleague-${randomUUID()}@example.test`, "Colleague"), lastUsed = new Date("2026-01-02T03:04:05Z");
+      await db.insert(tables.session).values({ id: randomUUID(), token: randomUUID(), userId: colleague, activeOrganizationId: orgA, updatedAt: lastUsed, expiresAt: new Date(Date.now() + 60_000) });
       const orgRes = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: [],
         waUserIds: [],
         slackPlaceholderUserIds: [],
       });
       assert.equal(orgRes.deleted, true);
+      const kept = await db.query.session.findFirst({ where: { userId: colleague }, columns: { activeOrganizationId: true, updatedAt: true } });
+      assert.deepEqual(kept, { activeOrganizationId: null, updatedAt: lastUsed }, "a deleted team is no use of a colleague's device");
+      await dropTestUsers([colleague]);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, noticePrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, uploadPrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, draftPrefix)), 0);

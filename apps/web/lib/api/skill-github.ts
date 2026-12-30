@@ -8,8 +8,20 @@ type Result = { github: string; commit: string; directories: string[]; directory
 const SHA = /^[a-f0-9]{40}$/;
 const MAX_LIST_BYTES = 12_000_000;
 
+class MovedRepository extends Error {
+  constructor(readonly id: string) { super("The repository moved."); }
+}
+
 async function githubBytes(url: string, max: number, signal: AbortSignal, accept: string, allowMissing = false) {
-  const response = await fetch(url, { headers: { Accept: accept }, redirect: "error", cache: "no-store", signal });
+  const discover = url.startsWith("https://api.github.com/repos/");
+  const response = await fetch(url, { headers: { Accept: accept }, redirect: discover ? "manual" : "error", cache: "no-store", signal });
+  if (discover && response.status === 301) {
+    await response.body?.cancel();
+    const location = response.headers.get("location") ?? "";
+    const id = /^https:\/\/api\.github\.com\/repositories\/(\d+)\/(?:commits|git\/trees)\//.exec(location)?.[1];
+    if (!id) throw new Error("Unexpected GitHub repository redirect.");
+    throw new MovedRepository(id);
+  }
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     if (allowMissing && [404, 422].includes(response.status)) return null;
@@ -59,14 +71,27 @@ async function resolveRevision(api: string, segments: string[], signal: AbortSig
   throw new Error("GitHub could not resolve the branch or tag in this URL.");
 }
 
-/** Discover candidates and fetch only the selected skill, all from the same commit. */
-export async function githubSkill(url: string, pinned?: string, selected?: string): Promise<Result> {
+/** Resolve one repository tree. Blobs are read lazily, always from the resolved commit. */
+async function githubTree(url: string, pinned?: string) {
   const { repository, segments } = parseRepository(url);
-  const api = `https://api.github.com/repos/${repository}`;
   const signal = AbortSignal.timeout(90_000);
   if (pinned !== undefined && (!SHA.test(pinned) || (segments.length && segments[0] !== pinned))) {
     throw new Error("Use the commit and repository URL returned by the preview.");
   }
+  try {
+    return await repositoryTree(repository, segments, signal, pinned);
+  } catch (error) {
+    if (!(error instanceof MovedRepository)) throw error;
+    // Look up the numeric repository id once. Never forward a request to a supplied redirect URL.
+    const meta = await githubBytes(`https://api.github.com/repositories/${error.id}`, 256_000, signal, "application/vnd.github+json");
+    const name = JSON.parse(meta!.toString()).full_name;
+    if (typeof name !== "string" || parseRepository("https://github.com/" + name).repository !== name) throw new Error("Invalid repository.");
+    return repositoryTree(name, segments, signal, pinned);
+  }
+}
+
+async function repositoryTree(repository: string, segments: string[], signal: AbortSignal, pinned?: string) {
+  const api = `https://api.github.com/repos/${repository}`;
   const { commit, root } = pinned !== undefined
     ? { commit: pinned, root: segments.slice(1).join("/") }
     : await resolveRevision(api, segments, signal);
@@ -77,6 +102,34 @@ export async function githubSkill(url: string, pinned?: string, selected?: strin
   if (tree.truncated || !Array.isArray(tree.tree)) throw new Error("GitHub returned an incomplete file listing.");
   const entries = tree.tree.filter((entry) => entry?.type === "blob" && typeof entry.path === "string");
 
+  function file(entry: Entry, path: string): UploadFile {
+    if (!isRepositoryPath(path) || !Number.isSafeInteger(entry.size) || entry.size! < 0 ||
+        !SHA.test(entry.sha) || !["100644", "100755", "120000"].includes(entry.mode)) {
+      throw new Error("GitHub returned an invalid file entry.");
+    }
+    return {
+      path, size: entry.size!, executable: entry.mode === "100755", symlink: entry.mode === "120000",
+      read: async () => {
+        const raw = `https://raw.githubusercontent.com/${repository}/${commit}/${encodePath([root, entry.path].filter(Boolean).join("/"))}`;
+        const bytes = (await githubBytes(raw, entry.size!, signal, "application/octet-stream"))!;
+        const sha = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+        if (sha !== entry.sha) throw new Error("GitHub returned bytes that differ from the previewed commit.");
+        return bytes;
+      },
+    };
+  }
+  return { github, commit, root, entries, file };
+}
+
+/** Unlike a single skill, a plugin can refer to files outside any one skill's directory. */
+export async function githubFiles(url: string, pinned?: string) {
+  const { github, commit, entries, file } = await githubTree(url, pinned);
+  return { github, commit, files: entries.map(entry => file(entry, entry.path)) };
+}
+
+/** Discover candidates and fetch only the selected skill, all from the same commit. */
+export async function githubSkill(url: string, pinned?: string, selected?: string): Promise<Result> {
+  const { github, commit, root, entries, file } = await githubTree(url, pinned);
   // The repository can organize packages under .agents/skills or .claude/skills. Junk filtering is relative to the selected package.
   const paths = entries.filter((entry) => entry.mode !== "120000" && entry.path.split("/").pop() === "SKILL.md" && isRepositoryPath(entry.path))
     .map((entry) => entry.path.split("/").slice(0, -1).join("/"));
@@ -96,20 +149,7 @@ export async function githubSkill(url: string, pinned?: string, selected?: strin
     let parent = entry.path.lastIndexOf("/");
     while (parent > prefix.length && !skills.has(entry.path.slice(0, parent))) parent = entry.path.lastIndexOf("/", parent - 1);
     if (parent > prefix.length) continue;
-    if (!isRepositoryPath(path) || !Number.isSafeInteger(entry.size) || entry.size! < 0 ||
-        !SHA.test(entry.sha) || !["100644", "100755", "120000"].includes(entry.mode)) {
-      throw new Error("GitHub returned an invalid file entry.");
-    }
-    files.push({
-      path, size: entry.size!, executable: entry.mode === "100755", symlink: entry.mode === "120000",
-      read: async () => {
-        const raw = `https://raw.githubusercontent.com/${repository}/${commit}/${encodePath([root, entry.path].filter(Boolean).join("/"))}`;
-        const bytes = (await githubBytes(raw, entry.size!, signal, "application/octet-stream"))!;
-        const sha = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
-        if (sha !== entry.sha) throw new Error("GitHub returned bytes that differ from the previewed commit.");
-        return bytes;
-      },
-    });
+    files.push(file(entry, path));
   }
   return { github, commit, directories, directory, files };
 }

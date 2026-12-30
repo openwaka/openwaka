@@ -86,6 +86,4 @@ export async function emailSenderFromEnv(env: Env = process.env, fetchImpl: type
 }
 
 /** Escape user input and links before including them in email HTML. */
-export function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
+export { escapeHtml } from "./escape-html";

@@ -14,7 +14,8 @@ import { claimInboundEmailDedup, isAutomatedEmail, mailbox, normalizedHeaders, h
 
 const MAX_FILES = 10;
 const MAX_BYTES = 25 * 1024 * 1024;
-type Download = { filename?: string; content_type?: string; download_url: string; size?: number };
+type Download = { id?: string; filename?: string; content_type?: string; download_url: string; size?: number };
+type Files = { files: Attachment[]; skipped: number };
 type Received = ResendReceivedEmail & {
   authentication?: { dmarc?: unknown } | null;
   raw?: { download_url?: string } | null;
@@ -73,20 +74,24 @@ export class WakaEmailAdapter extends ResendAdapter {
     return response.json();
   }
 
-  private async download(path: string, expected: number) {
+  private async download(path: string, expected: number, confirmed?: Received["attachments"]): Promise<Files> {
     const files: Attachment[] = [];
     const budget = { remaining: MAX_BYTES };
     const list = await this.api<{ data: Download[] }>(path + "/attachments").catch(() => null);
     const items = Array.isArray(list?.data) ? list.data : [];
+    if (confirmed && (items.length !== expected || confirmed.some(file => !items.some(item => item.id === file.id)))) {
+      throw new Error("Attachment list unavailable");
+    }
     for (const item of items.slice(0, MAX_FILES)) {
       if (!item || budget.remaining <= 0 || (item.size ?? 0) > budget.remaining) continue;
       try {
         const url = new URL(item.download_url);
-        if (url.protocol !== "https:" && url.origin !== this.origin) continue;
+        if (url.protocol !== "https:" && url.origin !== this.origin) throw new Error("Invalid attachment URL");
         const buffer = await readBytes(await this.fetchImpl(url.href, { redirect: "error", signal: AbortSignal.timeout(15_000) }), budget);
         files.push({ type: "file", name: item.filename || "attachment", mimeType: item.content_type || "application/octet-stream",
           size: buffer.length, fetchData: async () => buffer });
-      } catch {
+      } catch (error) {
+        if (confirmed) throw error;
         // Keep the other files. Never pass a signed download URL or a provider error to the model.
       }
     }
@@ -122,10 +127,19 @@ export class WakaEmailAdapter extends ResendAdapter {
       if (!await held.consume()) return unavailable();
     } else {
       const { id } = held.mail;
-      const email = await this.api<Received>("/emails/receiving/" + encodeURIComponent(id));
-      if (email.id !== id || mailbox(email.from) !== held.mail.email || digest(email) !== held.mail.digest ||
-          !await held.consume()) return unavailable();
-      if (!await this.dispatch(email, options, held.mail.memberId)) return unavailable();
+      const path = "/emails/receiving/" + encodeURIComponent(id);
+      // Finish fallible reads before consuming either the confirmation or the delivery keys.
+      let email: Received;
+      let prepared: Files | undefined;
+      try {
+        email = await this.api<Received>(path);
+        if (email.id !== id || mailbox(email.from) !== held.mail.email || digest(email) !== held.mail.digest) return unavailable();
+        if (email.attachments?.length) prepared = await this.download(path, email.attachments.length, email.attachments);
+      } catch {
+        return new Response(null, { status: 503 });
+      }
+      if (!await held.consume()) return unavailable();
+      if (!await this.dispatch(email, options, { memberId: held.mail.memberId, prepared })) return unavailable();
     }
     captureProductEvent("waka_email_confirmation", { orgId, userId }, { outcome: action === "confirm" ? "confirmed" : "dismissed" });
     return Response.json({ ok: true });
@@ -163,7 +177,7 @@ export class WakaEmailAdapter extends ResendAdapter {
     await this.dispatch(email, options, undefined, event);
   }
 
-  private async dispatch(email: Received, options?: WebhookOptions, confirmedMemberId?: string, event?: ResendWebhookPayload) {
+  private async dispatch(email: Received, options?: WebhookOptions, confirmation?: { memberId: string; prepared?: Files }, event?: ResendWebhookPayload) {
     const { id } = email;
     const path = "/emails/receiving/" + encodeURIComponent(id);
     const from = mailbox(email.from);
@@ -173,7 +187,7 @@ export class WakaEmailAdapter extends ResendAdapter {
     if (!await claimInboundEmailDedup(id, mid)) return false;
     const messageId = mid && !/[\r\n]/.test(mid) ? mid : `<${id}@resend.invalid>`;
     const count = Math.max(email.attachments?.length ?? 0, event?.data.attachments?.length ?? 0);
-    const { files, skipped } = count ? await this.download(path, count) : { files: [], skipped: 0 };
+    const { files, skipped } = confirmation?.prepared ?? (count ? await this.download(path, count) : { files: [], skipped: 0 });
     const resolver = this["threadResolver"];
     // References are user-controlled. The SDK searches by message ID alone, so scope its lookup before it tracks a reply.
     const state = resolver.state;
@@ -197,7 +211,7 @@ export class WakaEmailAdapter extends ResendAdapter {
       id, threadId, text, formatted: parseMarkdown(text), isMention: true, attachments: files,
       author: { userId: from, fullName: from, userName: from, isBot: false, isMe: false },
       metadata: { dateSent: new Date(createdAt), edited: false },
-      raw: { id, messageId, from, to, cc, subject, createdAt, confirmedMemberId },
+      raw: { id, messageId, from, to, cc, subject, createdAt, confirmedMemberId: confirmation?.memberId },
     });
     this["getChat"]().processMessage(this, threadId, message, options);
     return true;

@@ -22,7 +22,8 @@ There is nothing to link. Waka knows you by the email address you sign in with.
 - Email has to be set up for your installation and turned on for your team. If Chat apps does not list Email, it is not available to you yet. Ask your admin.
 - Write from the address you sign in to Waka with. Chat apps shows it as “Sending from”. Aliases and other addresses do not count.
 - That address must be verified. If it is not, sign out and sign in again with the code sent to it.
-- If Waka cannot verify a message, sign in to the team that handles your email and open **Chat apps → Email → Manage** within 24 hours. Compare the preview with your Sent folder. Choose **I sent this** only if you sent the entire message, including attachments, or **Not mine** to dismiss it. Until you confirm, Waka does no work and sends no reply.
+- If Waka cannot verify a message, sign in to the team that handles your email and open **Chat apps → Email → Manage** within 24 hours. Compare the preview with your Sent folder. Choose **I sent this** only if you sent the entire message, including attachments, or **Not mine** to dismiss it. Until you confirm, Waka does no work and sends no reply. If Waka cannot fetch the email or an attachment, you can try confirming again before it expires.
+- Waka sends your verified sign-in address a [separate notice](email-notifications.md) at most once every 24 hours, even if someone forges your address. The link opens Chat apps. Ignore the notice if you didn’t send the message.
 
 ## How to use it
 

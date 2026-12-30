@@ -15,7 +15,8 @@ Não é preciso vincular nada. A Waka reconhece você pelo e-mail com que você 
 - O e-mail precisa estar configurado na sua instalação e ativado para a sua equipe. Se "Apps de mensagens" não mostrar "E-mail", ele ainda não está disponível para você. Fale com seu admin.
 - Escreva do endereço com que você entra na Waka. "Apps de mensagens" o mostra em "Enviando de". Aliases e outros endereços não valem.
 - Esse endereço precisa estar verificado. Se não estiver, saia e entre de novo com o código enviado para ele.
-- Se a Waka não conseguir verificar a mensagem, entre na equipe que cuida dos seus e-mails em até 24 horas. Abra **Apps de mensagens → E-mail → Gerenciar** e compare a prévia com a pasta Enviados. Escolha **Eu enviei** somente se você enviou toda a mensagem e os anexos. Caso contrário, escolha **Não fui eu**. Até a confirmação, a Waka não executa o pedido nem responde.
+- Se a Waka não conseguir verificar a mensagem, entre na equipe que cuida dos seus e-mails em até 24 horas. Abra **Apps de mensagens → E-mail → Gerenciar** e compare a prévia com a pasta Enviados. Escolha **Eu enviei** somente se você enviou toda a mensagem e os anexos. Caso contrário, escolha **Não fui eu**. Até a confirmação, a Waka não executa o pedido nem responde. Se a Waka não conseguir baixar o e-mail ou um anexo, você pode tentar confirmar de novo antes do prazo.
+- A Waka envia um [aviso separado](email-notifications.md) ao seu endereço de login verificado no máximo uma vez a cada 24 horas, mesmo que alguém use seu endereço sem permissão. O link abre Apps de mensagens. Se não foi você, ignore o aviso.
 
 ## Como usar
 

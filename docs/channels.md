@@ -398,7 +398,9 @@ To run a turn the sender must match exactly one account whose verified login ema
 
 [`email-confirmation.ts`](../apps/web/agent/lib/email-confirmation.ts) holds an ID, content digest, subject and text preview in `chat_state_cache` for 24 hours. Per account, up to five requests enter in ten minutes and ten can wait at once. Duplicate messages share a slot. Excess requests are dropped. No reply, model turn, tool call or attachment download starts while a request waits.
 
-Only the signed-in owner in the original email team can confirm or dismiss through `POST /eve/v1/email/confirm`. The current verified address, membership and team selection must still match. Confirmation re-fetches the original from Resend and compares the digest. One atomic update removes the preview and consumes the request before normal dispatch. Concurrent clicks, expired requests and attempts from other accounts return 410. A failure after consumption is never retried automatically.
+After storage, Waka attempts a [separate notice](security.md#email-channel) to the verified login address in the account language. A unique account key in the cache limits concurrent arrivals to one attempt per 24 hours, even if delivery fails. This never affects the held request.
+
+Only the signed-in owner in the original email team can confirm or dismiss through `POST /eve/v1/email/confirm`. The current verified address, membership and team selection must still match. Confirmation re-fetches the original from Resend, compares the digest and prepares attachments within the channel limits. A read failure returns 503 and leaves the same request available for another attempt until expiry. A digest mismatch returns 410 without dispatch. One atomic update removes the preview and consumes the request before normal dispatch. Concurrent clicks, expired requests and attempts from other accounts return 410. A failure after consumption is never retried automatically.
 
 ### Which team an email runs in
 

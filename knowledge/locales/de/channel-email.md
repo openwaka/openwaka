@@ -15,7 +15,8 @@ Sie müssen nichts verknüpfen. Waka erkennt Sie an der E-Mail-Adresse, mit der 
 - E-Mail muss für Ihre Installation eingerichtet und für Ihr Team eingeschaltet sein. Steht „E-Mail“ nicht unter Chat-Apps, ist es für Sie noch nicht verfügbar. Fragen Sie Ihren Admin.
 - Schreiben Sie von der Adresse, mit der Sie sich bei Waka anmelden. Chat-Apps zeigt sie unter „Absender“. Aliasse und andere Adressen zählen nicht.
 - Diese Adresse muss bestätigt sein. Falls nicht, melden Sie sich ab und mit dem Code, der an sie gesendet wird, wieder an.
-- Kann Waka eine E-Mail nicht verifizieren, melden Sie sich innerhalb von 24 Stunden im zuständigen Team an. Öffnen Sie **Chat-Apps → E-Mail → Verwalten** und vergleichen Sie die Vorschau mit Ihrem Gesendet-Ordner. Wählen Sie **Von mir gesendet** nur, wenn Sie die ganze Nachricht samt Anhängen gesendet haben, sonst **Nicht von mir**. Bis zur Bestätigung bearbeitet Waka nichts und antwortet nicht.
+- Kann Waka eine E-Mail nicht verifizieren, melden Sie sich innerhalb von 24 Stunden im zuständigen Team an. Öffnen Sie **Chat-Apps → E-Mail → Verwalten** und vergleichen Sie die Vorschau mit Ihrem Gesendet-Ordner. Wählen Sie **Von mir gesendet** nur, wenn Sie die ganze Nachricht samt Anhängen gesendet haben, sonst **Nicht von mir**. Bis zur Bestätigung bearbeitet Waka nichts und antwortet nicht. Falls Waka die Nachricht oder einen Anhang nicht abrufen kann, können Sie die Bestätigung vor Ablauf der Frist erneut versuchen.
+- Waka sendet höchstens einmal in 24 Stunden einen [separaten Hinweis](email-notifications.md) an Ihre verifizierte Anmeldeadresse, auch wenn jemand Ihre Adresse fälscht. Der Link öffnet die Chat-Apps. Ignorieren Sie den Hinweis, wenn die Nachricht nicht von Ihnen stammt.
 
 ## Verwendung
 

@@ -3,18 +3,20 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { bestEffortNotice, sendNotice } from "../../lib/notification-emails";
 import { resolveEmailMember } from "./email-auth";
-import { normalizedMessageId } from "./email-intake";
+import { normalizedMessageId, shouldSendHeldEmailNotice } from "./email-intake";
 
 const cache = tables.chatStateCache;
 const prefix = (userId: string) => "openwaka:email-confirm:" + userId;
 const live = (userId: string) => and(eq(cache.keyPrefix, prefix(userId)), gt(cache.expiresAt, sql`now()`));
-type Owner = Pick<NonNullable<Awaited<ReturnType<typeof resolveEmailMember>>>, "orgId" | "userId" | "memberId" | "email">;
+type Member = NonNullable<Awaited<ReturnType<typeof resolveEmailMember>>>;
+type Owner = Pick<Member, "orgId" | "userId" | "memberId" | "email">;
 type Preview = { subject: string; preview: string; attachments: number };
 type Pending = Preview & Owner & { id: string; token: string; digest: string };
 type Mail = Preview & { id: string; mid: string; receivedAt: string; digest: string };
 
-export async function holdEmail(owner: Owner, mail: Mail) {
+export async function holdEmail(owner: Member, mail: Mail) {
   const { orgId, userId, memberId, email } = owner;
   const { receivedAt, mid, ...message } = mail;
   // A webhook retry must not give old mail another confirmation window.
@@ -39,7 +41,13 @@ export async function holdEmail(owner: Owner, mail: Mail) {
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
     return rows.length > 0;
   });
-  if (stored) captureProductEvent("waka_email_confirmation", { orgId, userId, source: "system" }, { outcome: "held" });
+  if (!stored) return;
+  captureProductEvent("waka_email_confirmation", { orgId, userId, source: "system" }, { outcome: "held" });
+  await bestEffortNotice(async () => {
+    if (await shouldSendHeldEmailNotice(userId)) {
+      await sendNotice({ email, locale: owner.locale }, { kind: "email_confirmation", organizationId: orgId });
+    }
+  });
 }
 
 async function pending(userId: string) {

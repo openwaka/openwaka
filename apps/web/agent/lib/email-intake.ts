@@ -41,7 +41,7 @@ const cache = tables.chatStateCache;
 async function claim(keyPrefix: string, keys: string[], days: number) {
   await db.delete(cache).where(and(eq(cache.keyPrefix, keyPrefix), inArray(cache.cacheKey, keys), lte(cache.expiresAt, sql`now()`)));
   const rows = await db.insert(cache).values(keys.map(cacheKey => ({
-    keyPrefix, cacheKey, value: "1", expiresAt: sql`now() + ${days} * interval '1 day'`,
+    keyPrefix, cacheKey, value: "1", expiresAt: sql`now() + ${days} * interval '24 hours'`,
   }))).onConflictDoNothing().returning({ key: cache.cacheKey });
   return rows.length === keys.length;
 }
@@ -57,6 +57,10 @@ export function claimInboundEmailDedup(emailId: string, messageId?: string | nul
 
 export function shouldSendUnknownSenderNotice(senderEmail: string) {
   return claim("openwaka:email-unknown", [hash(mailbox(senderEmail))], 1);
+}
+
+export function shouldSendHeldEmailNotice(userId: string) {
+  return claim("openwaka:email-confirm-notice", [userId], 1);
 }
 
 const REPLY_CUTOFFS = [

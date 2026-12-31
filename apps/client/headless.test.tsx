@@ -424,7 +424,7 @@ async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23
   const stock: Job = {
     id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
-    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   };
   // Not localhost, which the app on Android calls 127.0.0.1.
   const host = "https://waka.test";
@@ -474,7 +474,7 @@ test("says where a run of a job asks, until the member has answered it there", a
   const digest = (): Job => ({
     id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
-    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   });
   const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
     [CONTEXT]: context({ id: "org", name: "Green Foods" }),
@@ -497,7 +497,7 @@ test("answers on a job's page what its run asks in another app", async () => {
   const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
     id, title, service: null, state: "asks", at, from: null,
     task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
-    reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+    cancels: 1, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   });
   const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
   let waits = true, reads = 0;
@@ -694,6 +694,44 @@ test("signs in on a computer with the digits from the browser when its link open
   expect(entered).toEqual(["048214", "048213"]);
 });
 
+test("keeps the fill of Send under the pointer and while there is nothing to send", async () => {
+  const app = await open("./App.tsx", {
+    ...COMPUTER, colorScheme: "light", storage: { token: TOKEN },
+    network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+  });
+  await app.waitFor("text:Hi, I'm Waka.");
+  const send = "role:button[Send]", fill = () => app.viewStyle(send)!.backgroundColor;
+  const off = fill();
+  // Its arrow is white, and could not be seen without one.
+  expect(off ?? null).not.toBe(null);
+  await app.hover(send);
+  expect(fill()).toBe(off);
+  await app.type("id:composer", "Compare the offers");
+  await app.hover("text:Hi, I'm Waka.");
+  expect(fill()).toBe("#1029d6ff");
+  await app.hover(send);
+  await app.wait(400);
+  expect(fill()).toBe("#0c20b0ff");
+});
+
+test("draws the button that deletes an account in the full red of each theme, on which its label can be read", async () => {
+  for (const [colorScheme, red] of [["light", "#b42318ff"], ["dark", "#f97066ff"]] as const) {
+    const app = await open("./App.tsx", {
+      colorScheme, storage: { token: TOKEN },
+      network: {
+        [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+        [`GET ${SERVER}/api/me/deletion-preview`]: { body: { canDelete: true, blockedOrgs: [], billingBlockedOrgs: [], orgsToDelete: [], verificationMode: "email_otp", sessionFresh: false } },
+        [`POST ${SERVER}/api/me/deletion-code`]: { body: {} },
+      },
+    });
+    await app.press("role:button[Your account]");
+    await app.press("text:Delete account");
+    await app.press("role:button[Email me a code]");
+    await app.type("label:Code from your email", "123456");
+    expect(app.viewStyle("role:button[Delete for good]")!.backgroundColor).toBe(red);
+  }
+});
+
 test("takes files that are pasted or dropped on a computer, and leaves pasted text in the message", async () => {
   const sent: string[] = [];
   const file = new URL("./nsh.json", import.meta.url).href;
@@ -722,7 +760,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
-  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null };
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, conversation: true, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null };
   const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false, unread: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {

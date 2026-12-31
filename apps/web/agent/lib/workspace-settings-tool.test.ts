@@ -11,7 +11,7 @@ import { emptySessionView, foldEvents } from "eve/events";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { selectPlugin } from "../../lib/api/plugin-preview";
-import { changePlugin, installPlugin } from "../../lib/api/plugin-store";
+import { changePlugin, installedPlugins, installPlugin } from "../../lib/api/plugin-store";
 import { zipUploadFiles } from "../../lib/api/skill-upload";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
@@ -624,6 +624,7 @@ test("scheduled, external, guest and unverified contexts get no team settings at
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
     { action: "toggle_team_skill", skill: "weekly-brief", enabled: false },
     { action: "toggle_plugin", plugin: "inventory", enabled: false },
+    { action: "update_plugin", plugin: "inventory" },
     { action: "disconnect_chat_app", app: "telegram" },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
     { action: "manage_custom_api", api: "Order desk", enabled: false },
@@ -631,6 +632,7 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   async function refused(context: unknown, label: string) {
     assert.equal(await evaluate(context), null, label);
     for (const input of inputs) assert.match(await card(input, context).denial(), /verified internal chat/, label);
+    await assert.rejects(tool.execute({ action: "check_plugin_update", plugin: "inventory" }, context), /verified internal chat/, label);
     for (const action of ["get_settings", "list_templates", "list_invitations", "get_teams_settings"]) await assert.rejects(tool.execute({ action }, context), /verified internal chat/, label);
   }
   for (const flag of ["external", "guest", "senderGuest", "unavailable"] as const) {
@@ -827,6 +829,170 @@ test("plugins require an opted-in team and a fresh admin decision for that exact
   assert.deepEqual(sent.map(({ source, action }) => [source, action]), [["agent", "disable"], ["agent", "enable"]]);
   assert.doesNotMatch(JSON.stringify(sent), /inventory|SKILL\.md/);
   await events.none();
+});
+
+test("chat compares the saved branch for an internal admin and never sets or replaces a source", async t => {
+  const { f, ctx, peerCtx, setRole } = await setup(t);
+  const original = process.env.WAKA_FLAG_PLUGIN_PREVIEW;
+  t.after(() => {
+    if (original === undefined) delete process.env.WAKA_FLAG_PLUGIN_PREVIEW;
+    else process.env.WAKA_FLAG_PLUGIN_PREVIEW = original;
+  });
+  const objects = workspaceBlobStore().objects();
+  const input = { action: "check_plugin_update", plugin: "inventory", language: "en" };
+  const update = { ...input, action: "update_plugin" };
+  const choice = { ...input, branch: "team/stable" };
+  const sha = "a".repeat(40);
+  let tip = "b".repeat(40);
+  const source = { github: "https://github.com/sample/catalog/tree/" + sha, commit: sha };
+  const entries = [
+    { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: input.plugin, version: "1." + "a".repeat(400) }) },
+    { path: "skills/count/SKILL.md", data: "---\nname: count\ndescription: Count items.\n---\nCount." },
+  ];
+  const selected = await selectPlugin(zipUploadFiles(zipFixture(entries)), "");
+  assert.ok(selected);
+  const read = async () => (await installedPlugins(objects, f.orgId))[0];
+  const replace = async (origin: { github?: string; commit?: string; branch?: string | null }) => {
+    const old = await read();
+    if (old) assert.ok((await changePlugin(objects, f.orgId, old.id, null)).ok);
+    assert.ok((await installPlugin(objects, f.orgId, selected, origin, "a".repeat(64))).ok);
+  };
+  await replace(source);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = "another-team";
+  const { workspace_settings: hidden } = await evaluate(ctx);
+  assert.equal(hidden.inputSchema.safeParse(input).success, false);
+  assert.equal(hidden.inputSchema.safeParse(choice).success, false);
+  assert.equal(hidden.inputSchema.safeParse(update).success, false);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  const { workspace_settings: tool } = await evaluate(ctx);
+  assert.equal(tool.inputSchema.safeParse(input).success, true);
+  assert.equal(tool.inputSchema.safeParse(choice).success, false);
+  assert.equal(tool.inputSchema.safeParse(update).success, true);
+  const card = (language = "en") => approvalCard(tool, { ...update, language }, ctx);
+  assert.match(await approvalCard(tool, update, peerCtx).denial(), /admin/);
+  assert.match(await card().denial(), /branch.*Integrations/);
+  const calls: string[] = [];
+  const real = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string, opts: RequestInit) => {
+    if (!/^https:\/\/(?:api\.github\.com|raw\.githubusercontent\.com)\//.test(url)) return real(url, opts);
+    calls.push(url);
+    if (url.endsWith("/git/ref/heads/team/stable")) return Response.json({ ref: "refs/heads/team/stable", object: { type: "commit", sha: tip } });
+    if (url.includes("/git/trees/")) return Response.json({ tree: entries.map(({ path, data }) => ({
+      path, size: data.length, type: "blob", mode: "100644",
+      sha: createHash("sha1").update("blob " + data.length + "\0" + data).digest("hex"),
+    })) });
+    if (url.startsWith("https://raw.githubusercontent.com/sample/catalog/" + tip + "/")) return new Response(entries.find(e => url.endsWith(e.path))?.data);
+    throw new Error("Unexpected source");
+  });
+  await assert.rejects(tool.execute(input, peerCtx), /admin/);
+  await assert.rejects(tool.execute(input, ctx), /branch.*Integrations/);
+  await assert.rejects(tool.execute(choice, ctx), /branch|invalid/i);
+  assert.equal((await read()).branch, undefined);
+  await replace({});
+  await assert.rejects(tool.execute(input, ctx), /ZIP.*Integrations/);
+  assert.match(await card().denial(), /ZIP.*Integrations/);
+  await replace({ ...source, branch: null });
+  await assert.rejects(tool.execute(input, ctx), /fixed/);
+  assert.match(await card().denial(), /fixed/);
+  await replace({ ...source, branch: "team/stable" });
+  const installed = await read();
+  await setRole("member");
+  await assert.rejects(tool.execute(input, ctx), /admin/);
+  await setRole("admin");
+  assert.equal(calls.length, 0);
+  const events = captureProductEvents(t);
+  entries[0].data = JSON.stringify({ name: input.plugin, version: "2." + "b".repeat(400) });
+  entries[1].data += " New unpublished instructions.";
+  const result = await tool.execute(input, ctx);
+  assert.equal(result.changed, true);
+  assert.doesNotMatch(JSON.stringify(result), /unpublished|SKILL\.md|github\.com|team\/stable/);
+  assert.equal(result.installedVersion.length, 80);
+  assert.match(result.installedVersion, /^1\.a+…$/);
+  assert.equal(result.version.length, 80);
+  assert.match(result.version, /^2\.b+…$/);
+  assert.deepEqual(result.skills.modified, ["count"]);
+  assert.deepEqual(await read(), installed);
+  assert.equal(ownProperties(await events.next()).source, "agent");
+  assert.ok(calls.some(url => url.endsWith("/git/ref/heads/team/stable")));
+  assert.equal(result.thisCheckMadeNoChanges, true);
+  const count = calls.length;
+  const summary = (await tool.execute({ action: "get_settings" }, peerCtx)).plugins[0].lastUpdateCheck;
+  assert.equal(summary.changed, true);
+  assert.ok(Date.parse(summary.checkedAt));
+  assert.doesNotMatch(JSON.stringify(summary), /github|commit|team\/stable|inventory|SKILL/);
+  assert.equal(calls.length, count);
+  entries.push({ path: ".mcp.json", data: JSON.stringify({ tools: { type: "http",
+    url: "https://ordering.example.org/hidden-config" } }) });
+  const denied = card();
+  assert.equal(await denied.request(), "user-approval");
+  await denied.answer("deny");
+  await assert.rejects(denied.execute(), /fresh approval/);
+  assert.deepEqual(await read(), installed);
+  for (const [language, title] of [["zh", "为整个团队更新"], ["de", "Dieses Plugin"], ["pt-BR", "Atualizar este plugin"]]) {
+    const translated = card(language);
+    assert.equal(await translated.request(), "user-approval");
+    assert.ok(translated.prompt().includes(title), translated.prompt());
+    await translated.answer("deny");
+  }
+  const revoked = card();
+  await revoked.approve();
+  await setRole("member");
+  await assert.rejects(revoked.execute(), /admin/);
+  await setRole("admin");
+  const closed = card();
+  await closed.approve();
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = "another-team";
+  await assert.rejects(tool.execute(input, ctx), /available/);
+  await assert.rejects(closed.execute(), /available|fresh approval/);
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = f.orgId;
+  const switched = card();
+  await switched.approve();
+  assert.ok((await changePlugin(objects, f.orgId, installed.id, false)).ok);
+  await assert.rejects(switched.execute(), /state changed after.*request the update again.*fresh approval/);
+  const replaced = card();
+  await replaced.approve();
+  await replace({ ...source, branch: "team/stable" });
+  await assert.rejects(replaced.execute(), /fresh approval/);
+  const current = await read();
+  assert.ok((await changePlugin(objects, f.orgId, current.id, false)).ok);
+  const changed = card();
+  await changed.approve();
+  entries[1].data += " Unexpected.";
+  await assert.rejects(changed.execute(), /fresh approval/);
+  assert.equal((await read()).commit, sha);
+  const swapped = card();
+  await swapped.approve();
+  await assert.rejects(swapped.execute({ ...update, plugin: "other" }), /fresh approval/);
+  const winner = card(), losing = card();
+  await losing.approve();
+  assert.equal(await winner.request(), "user-approval");
+  const prompt = winner.prompt();
+  assert.match(prompt, /Update this plugin for the whole team\?[\s\S]*inventory[\s\S]*Status · Off/);
+  assert.match(prompt, /Files .*\+1.*~2.*−0[\s\S]*Changed skills · count[\s\S]*ordering\.example\.org[\s\S]*Sign in[\s\S]*connector\?plugin=/);
+  assert.doesNotMatch(prompt, /unpublished|SKILL\.md|hidden-config|\.mcp\.json/);
+  const heads = () => calls.filter(url => url.includes("/git/ref/")).length;
+  const checks = heads();
+  assert.equal(await winner.request(), "user-approval");
+  assert.equal(winner.prompt(), prompt);
+  await winner.answer("approve");
+  assert.deepEqual(await winner.execute(), { ok: true, plugin: "inventory", enabled: false });
+  assert.equal(heads(), checks, "repeated reviews and confirmation use the exact previewed commit");
+  assert.equal((await read()).commit, tip);
+  assert.equal((await read()).id, current.id);
+  assert.equal((await read()).enabled, false);
+  await assert.rejects(winner.execute(), /fresh approval/);
+  await assert.rejects(losing.execute(), /fresh approval/);
+  assert.match(await card().denial(), /no file changes/);
+  tip = "c".repeat(40);
+  entries.pop(); // Only the service declaration disappeared.
+  for (const [language, label] of [["en", "Removed services"], ["zh", "移除的服务"],
+    ["pt-BR", "Serviços removidos"], ["de", "Entfernte Dienste"]]) {
+    const removal = card(language);
+    assert.equal(await removal.request(), "user-approval");
+    assert.ok(removal.prompt().includes(label + " · ordering.example.org"), removal.prompt());
+    assert.doesNotMatch(removal.prompt(), /hidden-config|Sign in|单独登录|faça login|separat bei/);
+    await removal.answer("deny");
+  }
 });
 
 test("team skills use the team's package and refuse stale or unauthorized changes", async t => {

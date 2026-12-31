@@ -345,8 +345,11 @@ describe("legal and support pages", () => {
 
       const privacy = JSON.stringify(privacyDoc);
       const terms = JSON.stringify(getInfoDocument("terms", locale));
-      const support = JSON.stringify(getInfoDocument("support", locale));
-      const removal = getInfoDocument("support", locale).sections.flatMap((section) => section.qa ?? [])
+      const supportDoc = getInfoDocument("support", locale);
+      const support = JSON.stringify(supportDoc);
+      const signIn = supportDoc.sections.find(section => section.id === "install-slack")?.steps?.[0];
+      assert.ok(signIn?.title.includes("openwaka.com"), `${locale} Slack setup starts on the active sign-in host`);
+      const removal = supportDoc.sections.flatMap((section) => section.qa ?? [])
         .find(({ a }) => a.includes("openwaka.com/channels") && a.includes("14"));
       assert.ok(removal?.a.includes("openwaka.com/team"), locale);
       assert.doesNotMatch(support, /setall\.com\/(channels|team)/, locale);

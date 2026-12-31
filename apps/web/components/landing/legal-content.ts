@@ -872,7 +872,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         ],
         steps: [
           {
-            title: "Sign in to setall.com",
+            title: "Sign in to openwaka.com",
             body: "Open the Setall console and create or select your team.",
           },
           {
@@ -955,7 +955,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         ],
         steps: [
           {
-            title: "登录 setall.com",
+            title: "登录 openwaka.com",
             body: "进入 Setall 控制台，创建或选择你的团队。",
           },
           {
@@ -1039,7 +1039,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         ],
         steps: [
           {
-            title: "Entre em setall.com",
+            title: "Entre em openwaka.com",
             body: "Abra o console da Setall e crie ou selecione sua equipe.",
           },
           {
@@ -1123,7 +1123,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         ],
         steps: [
           {
-            title: "Bei setall.com anmelden",
+            title: "Bei openwaka.com anmelden",
             body: "Öffnen Sie die Setall-Konsole und erstellen oder wählen Sie Ihr Team.",
           },
           {

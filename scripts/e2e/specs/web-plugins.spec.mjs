@@ -483,6 +483,7 @@ test("plugins: review uninstall, keep independent connections and open related w
     await confirm.click();
     await page.getByText("Check the installed plugins and try again.").waitFor();
     t.assert.equal((await services()).length, 2);
+    await dialog.waitFor({ state: "hidden" });
     await open();
     await dialog.getByText("Weekly count", { exact: true }).waitFor();
     t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));

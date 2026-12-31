@@ -1,8 +1,8 @@
-import { isSkillName } from "./skill-file";
+import { isPluginSkillName, isSkillName } from "./skill-file";
 import type { ObjectStore } from "./object-store";
 
 /**
- * How often Waka has read each team skill: one small JSON object per skill, `{orgId}/meta/skill-reads/<name>.json`, holding
+ * How often Waka has read each team or plugin skill: one small JSON object per skill, `{orgId}/meta/skill-reads/<name>.json`, holding
  * `{ "count": number, "lastReadAt": ISO string }`. The `skill` tool bumps it each time it loads a team skill; the Skills
  * page shows it.
  *
@@ -36,7 +36,7 @@ function parseReads(bytes: Uint8Array): SkillReads {
 
 /** A skill's counter. A missing or unreadable object, and a name that is no skill name, read as no reads. */
 export async function readSkillReads(objects: ObjectStore, organizationId: string, name: string): Promise<SkillReads> {
-  if (!isSkillName(name)) return { count: 0, lastReadAt: null };
+  if (!isSkillName(name) && !isPluginSkillName(name)) return { count: 0, lastReadAt: null };
   const found = await objects.get(skillReadsKey(organizationId, name));
   return found ? parseReads(found.bytes) : { count: 0, lastReadAt: null };
 }
@@ -47,7 +47,7 @@ export async function readSkillReads(objects: ObjectStore, organizationId: strin
  * Throws when the store fails or the writes keep being refused; the caller decides that a counter is not worth failing for.
  */
 export async function recordSkillRead(objects: ObjectStore, organizationId: string, name: string, now: Date): Promise<SkillReads> {
-  if (!isSkillName(name)) throw new Error("invalid_skill_name");
+  if (!isSkillName(name) && !isPluginSkillName(name)) throw new Error("invalid_skill_name");
   const key = skillReadsKey(organizationId, name);
   for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt += 1) {
     const found = await objects.get(key);

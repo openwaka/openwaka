@@ -40,7 +40,7 @@ Besides your main chat you can keep other private chats with your team’s Waka,
 - The main chat cannot be renamed, pinned, archived or deleted.
 - An archived chat keeps its messages as long as any other, and its automations go on. It comes back to the list by itself when Waka writes in it. A chat that waits for your answer cannot be archived.
 - The search lists up to 30 chats with a matching message. It cannot find messages that have expired.
-- Each chat shows its latest 100 messages, which expire after seven days without a new one. The chat itself stays in the list.
+- Each chat shows its latest 500 messages, which expire after 90 days without a new one. The chat itself stays in the list.
 - Waka does not read one chat while it answers in another. Your files, connections and what it remembers about you apply in all of them.
 - Unsent text and files stay with their chat while you switch. Leaving the Chat page clears them.
 - [Goals](slack-goals.md) have pages of their own and are not in the list. Automations are on the Automations page.

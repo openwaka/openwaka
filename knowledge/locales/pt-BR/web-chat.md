@@ -13,7 +13,7 @@ Uma linha no chat mostra a etapa atual, como “Gerando uma imagem…”. Ela de
 
 - Links de uma execução, de um card de Atividade ou de um email abrem o chat em que o trabalho aconteceu. Outros membros, inclusive admins, não podem ler os seus chats.
 - O chat na web não precisa de configuração. Ele funciona assim que você entra, a menos que a sua instalação peça que o admin de uma equipe nova [conclua dois passos de configuração](getting-started.md) primeiro, e a página "Chat" é onde o console abre depois do login. Criar uma equipe pode exigir [acesso antecipado](early-access.md).
-- Cada equipe tem os próprios chats; ao trocar de equipe, você vê os dela. Um chat mostra as últimas 100 mensagens, e o histórico expira após sete dias sem mensagens.
+- Cada equipe tem os próprios chats; ao trocar de equipe, você vê os dela. Um chat mostra as últimas 500 mensagens, e o histórico expira após 90 dias sem mensagens.
 
 ## Como usar
 

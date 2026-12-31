@@ -13,7 +13,7 @@ Eine Zeile im Chat zeigt den aktuellen Schritt, etwa „Erstellt ein Bild…“.
 
 - Links aus einer Ausführung, einer Aktivitätskarte oder einer E-Mail öffnen den Chat, in dem die Arbeit stattfand. Andere Mitglieder, auch Admins, können Ihre Chats nicht lesen.
 - Der Web-Chat braucht keine Einrichtung. Er funktioniert, sobald Sie angemeldet sind, außer Ihre Installation verlangt, dass Admins eines neuen Teams zuerst [zwei Einrichtungsschritte](getting-started.md) erledigen, und die Seite Chat ist die Seite, auf der sich die Konsole nach der Anmeldung öffnet. Ein neues Team zu erstellen kann [Early Access](early-access.md) erfordern.
-- Jedes Team hat eigene Chats. Nach einem Teamwechsel sehen Sie die des neuen Teams. Ein Chat zeigt die letzten 100 Nachrichten. Nach sieben Tagen ohne Nachricht verfällt der Verlauf.
+- Jedes Team hat eigene Chats. Nach einem Teamwechsel sehen Sie die des neuen Teams. Ein Chat zeigt die letzten 500 Nachrichten. Nach 90 Tagen ohne Nachricht verfällt der Verlauf.
 
 ## Verwendung
 

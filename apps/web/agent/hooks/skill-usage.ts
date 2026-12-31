@@ -1,4 +1,4 @@
-import { isBuiltinSkillName, recordSkillRead } from "@waka/db";
+import { isBuiltinSkillName, isPluginSkillName, recordSkillRead } from "@waka/db";
 import { call, calls, deliveries } from "eve/events";
 import { defineHook } from "eve/hooks";
 
@@ -19,7 +19,7 @@ export default defineHook({
       const loaded = calls(ctx.view, { kind: "skill", name: skill.name, turnId: skill.turnId });
       if (loaded.some(other => other.callId !== skill.callId && other.outcome === "completed")) return;
       // A team package can shadow a managed package with the same name.
-      const source = isBuiltinSkillName(skill.name) ? "builtin" : managedSkillNames.includes(skill.name) ? "managed_or_team" : "team";
+      const source = isBuiltinSkillName(skill.name) ? "builtin" : isPluginSkillName(skill.name) ? "plugin" : managedSkillNames.includes(skill.name) ? "managed_or_team" : "team";
       const incoming = deliveries(ctx.view, { turnId: skill.turnId });
       const requested = incoming.some(({ parts }) => parts?.[0]?.kind === "text" && hasSkillCommandInstruction(parts[0].text, skill.name));
       const invocation = requested ? "command_instruction" : incoming.some(({ parts }) => parts?.length) ? "other" : "unknown";
@@ -31,7 +31,7 @@ export default defineHook({
       if (source === "builtin") return;
       try {
         const blobs = workspaceBlobStore();
-        if (source === "team" || (await availableSkills(actor.orgId, blobs)).team.includes(skill.name)) {
+        if (source === "team" || source === "plugin" || (await availableSkills(actor.orgId, blobs)).team.includes(skill.name)) {
           await recordSkillRead(blobs.objects(), actor.orgId, skill.name, new Date());
         }
       } catch {

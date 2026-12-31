@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { changeGoal, claimGoalGrants, db, grantManualCredits, parseWebThreadId, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
@@ -137,7 +137,7 @@ test("Stop cancels only a matching receipt in the signed-in member's goal conver
   assert.equal(cancel.mock.callCount(), 2);
 });
 
-test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires", async t => {
+test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires after 90 days", async t => {
   const { web, memberId, threadId, actor, history, start } = await fixture(t);
   await web.deliverNotice(memberId, "main", "Main reply");
   await web.postWebGoalReply(threadId, "first", "Draft reply");
@@ -154,8 +154,10 @@ test("a goal keeps 500 messages across idle months, then 90 days after closing, 
   await web.postWebGoalReply(threadId, "last", "No duplicate");
   const age = (days: number) => db.execute(sql`UPDATE chat_state_lists SET expires_at=expires_at-${days} * interval '1 day'
     WHERE key_prefix='web' AND list_key IN (${key}, ${"msg-history:" + webThreadId(memberId)})`);
+  assert.equal(await db.$count(tables.chatStateLists, and(eq(tables.chatStateLists.listKey, key), isNotNull(tables.chatStateLists.expiresAt))), 0, "an open goal has no expiry");
+  await age(89);
   assert.equal((await history(true)).length, 1);
-  await age(10);
+  await age(2);
   assert.deepEqual(await history(true), []);
   const messages = await history();
   assert.equal(messages.length, 500);

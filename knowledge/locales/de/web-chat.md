@@ -13,7 +13,7 @@ Eine Zeile im Chat zeigt den aktuellen Schritt, etwa „Erstellt ein Bild…“.
 
 - Links aus einem Auftragslauf, einer Aktivitätskarte oder einer E-Mail öffnen die separate private Unterhaltung des Auftrags, mit Titel und einem Weg zurück zum Chat. Andere Mitglieder, auch Admins, können sie nicht lesen. Die Konsole bietet noch keine Schaltfläche zum Starten eines Auftrags.
 - Der Web-Chat braucht keine Einrichtung. Er funktioniert, sobald Sie angemeldet sind, außer Ihre Installation verlangt, dass Admins eines neuen Teams zuerst [zwei Einrichtungsschritte](getting-started.md) erledigen, und die Seite Chat ist die Seite, auf der sich die Konsole nach der Anmeldung öffnet. Ein neues Team zu erstellen kann [Early Access](early-access.md) erfordern.
-- Jedes Team hat einen eigenen Hauptchat. Beim Teamwechsel öffnet sich der Hauptchat des jeweiligen Teams. Er zeigt die letzten 100 Nachrichten. Nach sieben Tagen ohne Nachricht verfällt der Verlauf.
+- Jedes Team hat einen eigenen Hauptchat. Beim Teamwechsel öffnet sich der Hauptchat des jeweiligen Teams. Der Hauptchat und die Unterhaltung zu jedem Auftrag zeigen die letzten 500 Nachrichten. Nach 90 Tagen ohne Nachricht verfällt der Verlauf.
 
 ## Verwendung
 

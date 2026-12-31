@@ -9,6 +9,23 @@ export function skillPlatform(provider: string): SkillPlatform | null {
   return platform && (source === "ads" || source === "social") ? { platform, source } : null;
 }
 
+export function pluginProviders(providers: string[]) {
+  const rows = new Map<string, string>();
+  for (const provider of providers) {
+    const target = skillPlatform(provider);
+    if (!target) {
+      rows.set("app:" + provider, provider);
+      continue;
+    }
+    // Prefer the catalog ID when declared. Otherwise use a stable alias for the same platform and account type.
+    const id = target.platform.id;
+    const key = target.source + ":" + id;
+    const prior = rows.get(key);
+    if (!prior || provider === id || (prior !== id && provider < prior)) rows.set(key, provider);
+  }
+  return [...rows.values()];
+}
+
 export function catalogApp<T>(provider: string, services: ReadonlyMap<string, T>) {
   const exact = services.get(provider.toLowerCase());
   if (exact !== undefined) return exact;

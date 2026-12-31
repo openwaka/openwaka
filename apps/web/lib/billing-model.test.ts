@@ -138,7 +138,8 @@ it("projects the runway from the API's pace and the team's setup", () => {
   assert.equal(roughly(87.4), 87);
 });
 
-it("writes the runway lines of the artboard", () => {
+it("writes the runway lines of the artboard", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-01T12:00:00Z") });
   const format = billingFormat("en", "brl", PRICE);
   const text = (runwayFor: RunwaySetup, runOutAt: string, threshold?: string) =>
     runwayText(runwayOf(runwayReport(creditsToMicros(30_000, PRICE), runOutAt), runwayFor), format, threshold);
@@ -155,6 +156,9 @@ it("writes the runway lines of the artboard", () => {
   // Under one credit a day: no line.
   const slow = { ...runwayReport("1000", "2026-11-10T12:00:00.000Z"), runway: { dailyMicros: "1", runOutAt: "2026-11-10T12:00:00.000Z" } };
   assert.equal(runwayText(runwayOf(slow, card()), format), null);
+
+  t.mock.timers.setTime(Date.parse("2027-01-01T12:00:00Z"));
+  assert.equal(text(card(), "2027-01-02T12:00:00.000Z"), pace + "these last past the Nov 28, 2026 renewal.");
 });
 
 it("names only the actions an admin has when Setall is paused", () => {

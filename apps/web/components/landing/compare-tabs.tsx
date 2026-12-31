@@ -51,7 +51,7 @@ export function CompareTabs({ copy }: { copy: LandingCopy["compare"] }) {
             <div className="flex flex-1 flex-col gap-4 rounded-xl border-2 border-[#1029D6] p-6 sm:p-7">
               <span className="flex items-center gap-2 text-sm font-semibold text-[#1029D6]">
                 <WakaMark aria-hidden className="size-5" />
-                Waka
+                Setall
               </span>
               <ol className="flex flex-col gap-3">
                 {item.right.map((line) => (

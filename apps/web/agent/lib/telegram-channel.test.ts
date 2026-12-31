@@ -19,6 +19,8 @@ const question = "Which orders to Lisbon are late?";
 
 type Call = { method: string; chat_id?: string; text?: string };
 const calls: Call[] = [];
+let postFailures: ("network" | 403)[] = [];
+let attempts = 0;
 type Turn = { auth?: unknown; metadata?: Record<string, unknown>; address: string; text: string; context?: string[]; key?: string };
 const turns: Turn[] = [];
 let failure: "route" | "send" | undefined;
@@ -33,6 +35,12 @@ before(async () => {
     if (url.hostname !== "api.telegram.org") return savedFetch(input, init);
     const method = url.pathname.split("/").at(-1)!;
     const body = JSON.parse(String(init?.body ?? "{}")) as Omit<Call, "method">;
+    if (method === "sendMessage") {
+      attempts++;
+      const error = postFailures.shift();
+      if (error === "network") throw new Error("Cannot reach " + url.href);
+      if (error) return Response.json({ ok: false, error_code: error, description: "Forbidden" }, { status: error });
+    }
     calls.push({ method, ...body });
     return Response.json({ ok: true, result: method === "getMe" ? { username: "TeamBot" } : { message_id: calls.length, date: 1, chat: { id: 1, type: "private" } } });
   }) as typeof fetch;
@@ -45,6 +53,8 @@ before(async () => {
 
 beforeEach(() => {
   calls.length = 0;
+  attempts = 0;
+  postFailures = [];
   turns.length = 0;
 });
 
@@ -138,11 +148,28 @@ test("a move leaves pending text for the destination team", async () => {
   assert.equal((await telegramMemberOf(String(chat.id)))?.memberId, cafe.id);
 });
 
+for (const [errors, count, outcome] of [
+  [["network"], 2, "success"],
+  [["network", "network"], 2, "failed"],
+  [[403], 1, "failed"],
+] as const) test(`Telegram welcome after ${errors.join(", ")} records one ${outcome}`, async t => {
+  const events = captureProductEvents(t);
+  const chat = person();
+  postFailures = [...errors];
+  await chat.link();
+  assert.equal(attempts, count);
+  assert.deepEqual(chat.posts().map(call => call.text), outcome === "success" ? [linkedWelcome.en(shop.name)] : []);
+  const sent = [await events.next(), await events.next()].filter(e => e.event === "waka_channel_welcome_sent");
+  assert.deepEqual(sent.map(e => e.properties.outcome), [outcome]);
+  await events.none();
+});
+
 test("link telemetry counts one handoff, including when dispatch fails before send", async t => {
   const events = captureProductEvents(t);
   for (const fail of [undefined, "route", "send"] as const) {
     const chat = person();
     await chat.say(question);
+    if (fail) postFailures = ["network"];
     failure = fail;
     try { await chat.link(); } finally { failure = undefined; }
     if (fail) {

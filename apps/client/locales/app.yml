@@ -6,6 +6,30 @@ signin.failed:
   pt-BR: "Não foi possível entrar. Tente de novo."
   de: "Anmeldung fehlgeschlagen. Versuchen Sie es erneut."
 
+signin.welcome:
+  en: "Welcome to Setall"
+  zh: "欢迎使用 Setall"
+  pt-BR: "Boas-vindas à Setall"
+  de: "Willkommen bei Setall"
+
+signin.welcome_about:
+  en: "Sign in with the account you use on the web."
+  zh: "用你在网页版的账号登录。"
+  pt-BR: "Entre com a conta que você usa na web."
+  de: "Melden Sie sich mit dem Konto an, das Sie im Web nutzen."
+
+signin.new_team:
+  en: "New here? Set up your team"
+  zh: "第一次用？先创建团队"
+  pt-BR: "Primeira vez aqui? Crie sua equipe"
+  de: "Neu hier? Richten Sie Ihr Team ein"
+
+signin.copy_link:
+  en: "Copy the link"
+  zh: "复制链接"
+  pt-BR: "Copiar o link"
+  de: "Link kopieren"
+
 signin.signed_out:
   en: "You're signed out"
   zh: "你已退出登录"
@@ -19,16 +43,16 @@ signin.signed_out_about:
   de: "Melden Sie sich wieder an, um Ihre Updates zu bekommen."
 
 signin.title:
-  en: "Give your whole team Waka"
-  zh: "让整个团队用上 Waka"
-  pt-BR: "Waka para toda a equipe"
-  de: "Waka für Ihr ganzes Team"
+  en: "Give your whole team Setall"
+  zh: "让整个团队用上 Setall"
+  pt-BR: "Setall para toda a equipe"
+  de: "Setall für Ihr ganzes Team"
 
 signin.examples:
-  en: "What Waka does in other teams"
-  zh: "Waka 在其他团队里做的事"
-  pt-BR: "O que a Waka faz em outras equipes"
-  de: "Was Waka in anderen Teams macht"
+  en: "What Setall does in other teams"
+  zh: "Setall 在其他团队里做的事"
+  pt-BR: "O que a Setall faz em outras equipes"
+  de: "Was Setall in anderen Teams macht"
 
 signin.apple:
   en: "Continue with Apple"
@@ -108,12 +132,6 @@ signin.wrong_digits:
   pt-BR: "Não funcionou. Confira o código ou abra o navegador de novo."
   de: "Das hat nicht geklappt. Prüfen Sie den Code oder öffnen Sie den Browser noch einmal."
 
-signin.other_way:
-  en: "Sign in another way"
-  zh: "换个方式登录"
-  pt-BR: "Entrar de outro jeito"
-  de: "Anders anmelden"
-
 offline.title:
   en: "No internet"
   zh: "没有网络"
@@ -121,10 +139,16 @@ offline.title:
   de: "Kein Internet"
 
 offline.about:
-  en: "Waka reconnects by itself when you're back online."
-  zh: "网络恢复后，Waka 会自动连上。"
-  pt-BR: "A Waka se reconecta sozinha quando a internet voltar."
-  de: "Waka verbindet sich von selbst, sobald Sie wieder online sind."
+  en: "Setall reconnects by itself when you're back online."
+  zh: "网络恢复后，Setall 会自动连上。"
+  pt-BR: "A Setall se reconecta sozinha quando a internet voltar."
+  de: "Setall verbindet sich von selbst, sobald Sie wieder online sind."
+
+offline.still:
+  en: "Still offline"
+  zh: "仍未联网"
+  pt-BR: "Ainda sem internet"
+  de: "Noch immer offline"
 
 sample.sales_kind:
   en: "A web shop"
@@ -253,10 +277,10 @@ team.where_name:
   de: "Hallo %{name}, wo chattet Ihr Team?"
 
 team.where_about:
-  en: "Waka joins there, so nobody needs a new app."
-  zh: "Waka 会加入那里，谁都不用再装新应用。"
-  pt-BR: "A Waka entra lá, e ninguém precisa de um app novo."
-  de: "Waka kommt dorthin. Niemand braucht eine neue App."
+  en: "Setall joins there, so nobody needs a new app."
+  zh: "Setall 会加入那里，谁都不用再装新应用。"
+  pt-BR: "A Setall entra lá, e ninguém precisa de um app novo."
+  de: "Setall kommt dorthin. Niemand braucht eine neue App."
 
 team.elsewhere:
   en: "Somewhere else"
@@ -301,10 +325,10 @@ team.create_failed:
   de: "Das Team konnte nicht erstellt werden. Versuchen Sie es erneut."
 
 team.apply_about:
-  en: "Waka is in early access. Apply to create a team, or ask a colleague for an invitation."
-  zh: "Waka 正在内测。你可以申请内测来创建团队，或请同事邀请你。"
-  pt-BR: "A Waka está em acesso antecipado. Solicite acesso para criar uma equipe ou peça um convite a um colega."
-  de: "Waka bietet Early Access an. Beantragen Sie Zugang, um ein Team zu erstellen, oder bitten Sie einen Kollegen um eine Einladung."
+  en: "Setall is in early access. Apply to create a team, or ask a colleague for an invitation."
+  zh: "Setall 正在内测。你可以申请内测来创建团队，或请同事邀请你。"
+  pt-BR: "A Setall está em acesso antecipado. Solicite acesso para criar uma equipe ou peça um convite a um colega."
+  de: "Setall bietet Early Access an. Beantragen Sie Zugang, um ein Team zu erstellen, oder bitten Sie einen Kollegen um eine Einladung."
 
 team.apply:
   en: "Apply for early access"
@@ -324,17 +348,245 @@ team.yours:
   pt-BR: "Sua equipe"
   de: "Ihr Team"
 
+nav.chat:
+  en: "Chat"
+  zh: "对话"
+  pt-BR: "Conversa"
+  de: "Chat"
+
+nav.activity:
+  en: "Activity"
+  zh: "动态"
+  pt-BR: "Atividade"
+  de: "Aktivität"
+
+nav.goals:
+  en: "Goals"
+  zh: "目标"
+  pt-BR: "Metas"
+  de: "Ziele"
+
+nav.apps:
+  en: "Chat apps"
+  zh: "聊天应用"
+  pt-BR: "Apps de mensagens"
+  de: "Chat-Apps"
+
+nav.tasks:
+  en: "Automations"
+  zh: "自动任务"
+  pt-BR: "Automações"
+  de: "Automatisierungen"
+
+nav.tools:
+  en: "Integrations"
+  zh: "集成"
+  pt-BR: "Integrações"
+  de: "Integrationen"
+
+nav.docs:
+  en: "Docs"
+  zh: "文档"
+  pt-BR: "Documentos"
+  de: "Docs"
+
+nav.files:
+  en: "Files"
+  zh: "文件"
+  pt-BR: "Arquivos"
+  de: "Dateien"
+
+nav.skills:
+  en: "Skills"
+  zh: "技能"
+  pt-BR: "Habilidades"
+  de: "Skills"
+
+nav.recent:
+  en: "Recent"
+  zh: "最近"
+  pt-BR: "Recentes"
+  de: "Zuletzt"
+
+nav.recent_none:
+  en: "Your chats will be here."
+  zh: "你的对话会出现在这里。"
+  pt-BR: "Suas conversas aparecem aqui."
+  de: "Hier stehen Ihre Chats."
+
+nav.pinned:
+  en: "Pinned"
+  zh: "已置顶"
+  pt-BR: "Fixadas"
+  de: "Angeheftet"
+
+nav.archived:
+  en: "Archived"
+  zh: "已归档"
+  pt-BR: "Arquivadas"
+  de: "Archiviert"
+
+nav.shared:
+  en: "From your team"
+  zh: "团队共享"
+  pt-BR: "Da sua equipe"
+  de: "Aus Ihrem Team"
+
+nav.switch_team:
+  en: "Current team"
+  zh: "当前团队"
+  pt-BR: "Equipe atual"
+  de: "Aktuelles Team"
+
+nav.admin:
+  en: "Admin"
+  zh: "管理员"
+  pt-BR: "Admin"
+  de: "Admin"
+
+nav.member:
+  en: "Member"
+  zh: "成员"
+  pt-BR: "Membro"
+  de: "Mitglied"
+
+nav.invite:
+  en: "Members and invitations"
+  zh: "成员与邀请"
+  pt-BR: "Membros e convites"
+  de: "Mitglieder und Einladungen"
+
+nav.settings:
+  en: "Settings"
+  zh: "设置"
+  pt-BR: "Configurações"
+  de: "Einstellungen"
+
+nav.back:
+  en: "Back to Setall"
+  zh: "返回 Setall"
+  pt-BR: "Voltar para a Setall"
+  de: "Zurück zu Setall"
+
+nav.group:
+  en: "Team"
+  zh: "团队"
+  pt-BR: "Equipe"
+  de: "Team"
+
+nav.team:
+  en: "Members"
+  zh: "成员"
+  pt-BR: "Membros"
+  de: "Mitglieder"
+
+nav.billing:
+  en: "Billing"
+  zh: "账单"
+  pt-BR: "Cobrança"
+  de: "Abrechnung"
+
+nav.account:
+  en: "Profile"
+  zh: "个人资料"
+  pt-BR: "Perfil"
+  de: "Profil"
+
+nav.computer:
+  en: "This computer"
+  zh: "这台电脑"
+  pt-BR: "Este computador"
+  de: "Dieser Computer"
+
+nav.on_web:
+  en: "opens in your browser"
+  zh: "在浏览器中打开"
+  pt-BR: "abre no navegador"
+  de: "öffnet im Browser"
+
+nav.waiting:
+  en: "%{count} waiting"
+  zh: "%{count} 项待处理"
+  pt-BR: "%{count} aguardando"
+  de: "%{count} offen"
+
+nav.row_menu:
+  en: "More for “%{title}”"
+  zh: "“%{title}”的更多操作"
+  pt-BR: "Mais sobre “%{title}”"
+  de: "Mehr zu „%{title}“"
+
+nav.search:
+  en: "Search chats and pages"
+  zh: "搜索对话和页面"
+  pt-BR: "Buscar conversas e páginas"
+  de: "Chats und Seiten suchen"
+
+nav.search_none:
+  en: "Nothing found"
+  zh: "没有找到"
+  pt-BR: "Nada encontrado"
+  de: "Nichts gefunden"
+
+nav.chats:
+  en: "Chats"
+  zh: "对话"
+  pt-BR: "Conversas"
+  de: "Chats"
+
+nav.search_failed:
+  en: "Couldn't search your messages"
+  zh: "没能搜索消息内容"
+  pt-BR: "Não foi possível buscar nas mensagens"
+  de: "Nachrichten nicht durchsucht"
+
+nav.pages:
+  en: "Pages"
+  zh: "页面"
+  pt-BR: "Páginas"
+  de: "Seiten"
+
+menu.file:
+  en: "File"
+  zh: "文件"
+  pt-BR: "Arquivo"
+  de: "Ablage"
+
+menu.edit:
+  en: "Edit"
+  zh: "编辑"
+  pt-BR: "Editar"
+  de: "Bearbeiten"
+
+menu.window:
+  en: "Window"
+  zh: "窗口"
+  pt-BR: "Janela"
+  de: "Fenster"
+
+menu.search:
+  en: "Search"
+  zh: "搜索"
+  pt-BR: "Buscar"
+  de: "Suchen"
+
 home.title:
   en: "Home"
   zh: "首页"
   pt-BR: "Início"
   de: "Start"
 
+home.search:
+  en: "Search chats"
+  zh: "搜索对话"
+  pt-BR: "Buscar conversas"
+  de: "Chats durchsuchen"
+
 home.ask:
-  en: "Ask Waka"
-  zh: "问 Waka"
-  pt-BR: "Falar com a Waka"
-  de: "Waka fragen"
+  en: "Ask Setall"
+  zh: "问 Setall"
+  pt-BR: "Falar com a Setall"
+  de: "Setall fragen"
 
 home.mine:
   en: "Jobs from me"
@@ -349,10 +601,10 @@ home.team:
   de: "Aufträge vom Team"
 
 home.slack_about:
-  en: "Your whole team gets Waka"
-  zh: "整个团队都能用上 Waka"
-  pt-BR: "Toda a equipe recebe a Waka"
-  de: "Ihr ganzes Team bekommt Waka"
+  en: "Your whole team gets Setall"
+  zh: "整个团队都能用上 Setall"
+  pt-BR: "Toda a equipe recebe a Setall"
+  de: "Ihr ganzes Team bekommt Setall"
 
 home.slack_approved:
   en: "Connect Slack once they approve"
@@ -361,10 +613,10 @@ home.slack_approved:
   de: "Nach der Freigabe Slack verbinden"
 
 setup.both:
-  en: "Waka can't help your team yet"
-  zh: "Waka 还帮不上你的团队"
-  pt-BR: "A Waka ainda não consegue ajudar sua equipe"
-  de: "Waka kann Ihrem Team noch nicht helfen"
+  en: "Setall can't help your team yet"
+  zh: "Setall 还帮不上你的团队"
+  pt-BR: "A Setall ainda não consegue ajudar sua equipe"
+  de: "Setall kann Ihrem Team noch nicht helfen"
 
 setup.both_about:
   en: "It needs tools to work with and people to help."
@@ -373,10 +625,10 @@ setup.both_about:
   de: "Es braucht Tools zum Arbeiten und Menschen, denen es hilft."
 
 setup.tool:
-  en: "Waka needs a tool to work with"
-  zh: "Waka 要接上工具才能干活"
-  pt-BR: "A Waka precisa de uma ferramenta para trabalhar"
-  de: "Waka braucht ein Tool zum Arbeiten"
+  en: "Setall needs a tool to work with"
+  zh: "Setall 要接上工具才能干活"
+  pt-BR: "A Setall precisa de uma ferramenta para trabalhar"
+  de: "Setall braucht ein Tool zum Arbeiten"
 
 setup.tool_about:
   en: "Without one, it can't see your numbers or do any work for your team."
@@ -385,16 +637,16 @@ setup.tool_about:
   de: "Ohne Tool sieht es Ihre Zahlen nicht und kann Ihrem Team nichts abnehmen."
 
 setup.people:
-  en: "%{count} people don't have Waka yet"
-  zh: "还有 %{count} 人没用上 Waka"
-  pt-BR: "%{count} pessoas ainda não têm a Waka"
-  de: "%{count} Personen haben Waka noch nicht"
+  en: "%{count} people don't have Setall yet"
+  zh: "还有 %{count} 人没用上 Setall"
+  pt-BR: "%{count} pessoas ainda não têm a Setall"
+  de: "%{count} Personen haben Setall noch nicht"
 
 setup.people_one:
-  en: "1 person doesn't have Waka yet"
-  zh: "还有 1 人没用上 Waka"
-  pt-BR: "1 pessoa ainda não tem a Waka"
-  de: "1 Person hat Waka noch nicht"
+  en: "1 person doesn't have Setall yet"
+  zh: "还有 1 人没用上 Setall"
+  pt-BR: "1 pessoa ainda não tem a Setall"
+  de: "1 Person hat Setall noch nicht"
 
 setup.people_about:
   en: "It helps most when everyone on your team can use it."
@@ -403,10 +655,10 @@ setup.people_about:
   de: "Es hilft am meisten, wenn alle im Team es nutzen können."
 
 setup.done:
-  en: "Waka is ready for your whole team"
-  zh: "整个团队都能用上 Waka 了"
-  pt-BR: "A Waka está pronta para toda a equipe"
-  de: "Waka ist bereit für Ihr ganzes Team"
+  en: "Setall is ready for your whole team"
+  zh: "整个团队都能用上 Setall 了"
+  pt-BR: "A Setall está pronta para toda a equipe"
+  de: "Setall ist bereit für Ihr ganzes Team"
 
 setup.bonus:
   en: "When the first teammate joins, your team gets %{credits} free credits."
@@ -487,10 +739,160 @@ setup.asked:
   de: "Kopiert. Schicken Sie es jemandem im Team."
 
 setup.ask_message:
-  en: "Could you connect a tool you use to Waka and share it with the whole team? Then Waka can work with our numbers."
-  zh: "能把你在用的工具连到 Waka，并共享给全团队吗？这样它就能用我们的数据干活了。"
-  pt-BR: "Você pode conectar à Waka uma ferramenta que usa e compartilhar com toda a equipe? Assim ela trabalha com nossos números."
-  de: "Können Sie ein Tool, das Sie nutzen, mit Waka verbinden und für das ganze Team freigeben? Dann kann Waka mit unseren Zahlen arbeiten."
+  en: "Could you connect a tool you use to Setall and share it with the whole team? Then Setall can work with our numbers."
+  zh: "能把你在用的工具连到 Setall，并共享给全团队吗？这样它就能用我们的数据干活了。"
+  pt-BR: "Você pode conectar à Setall uma ferramenta que usa e compartilhar com toda a equipe? Assim ela trabalha com nossos números."
+  de: "Können Sie ein Tool, das Sie nutzen, mit Setall verbinden und für das ganze Team freigeben? Dann kann Setall mit unseren Zahlen arbeiten."
+
+setup.page:
+  en: "Get Setall working for your team"
+  zh: "让 Setall 为团队开始工作"
+  pt-BR: "Coloque a Setall para trabalhar com sua equipe"
+  de: "Setall für Ihr Team startklar machen"
+
+setup.both_say:
+  en: "I can't help your team yet. I need tools to work with and people to help."
+  zh: "我还帮不上你的团队。我要有工具可用，也要有同事来用。"
+  pt-BR: "Ainda não consigo ajudar sua equipe. Preciso de ferramentas para trabalhar e de pessoas para ajudar."
+  de: "Ich kann Ihrem Team noch nicht helfen. Ich brauche Tools zum Arbeiten und Menschen, denen ich helfe."
+
+setup.tool_say:
+  en: "I have no tools to work with. Without one, I can't see your numbers or do any work for your team."
+  zh: "我还没有工具可用。没有工具，我看不到你们的数据，也没法替团队做事。"
+  pt-BR: "Ainda não tenho ferramentas para trabalhar. Sem uma, não vejo seus números nem trabalho para sua equipe."
+  de: "Mir fehlen noch Tools. Ohne Tool sehe ich Ihre Zahlen nicht und kann Ihrem Team nichts abnehmen."
+
+setup.people_say:
+  en: "I help most when everyone on your team can use me."
+  zh: "团队里人人都能用我，我才最有用。"
+  pt-BR: "Ajudo mais quando toda a equipe pode me usar."
+  de: "Ich helfe am meisten, wenn alle im Team mich nutzen können."
+
+setup.done_say:
+  en: "That's everything I need. I can help all of %{team} now."
+  zh: "需要的都齐了。现在我能帮到 %{team} 的每个人。"
+  pt-BR: "É tudo de que preciso. Agora posso ajudar toda a equipe %{team}."
+  de: "Mehr brauche ich nicht. Jetzt kann ich allen bei %{team} helfen."
+
+setup.meter:
+  en: "Set up Setall"
+  zh: "设置 Setall"
+  pt-BR: "Configurar a Setall"
+  de: "Setall einrichten"
+
+setup.running:
+  en: "Setting up Setall"
+  zh: "正在设置 Setall"
+  pt-BR: "Configurando a Setall"
+  de: "Setall wird eingerichtet"
+
+setup.tools_one:
+  en: "1 tool connected so far"
+  zh: "已连接 1 个工具"
+  pt-BR: "1 ferramenta conectada até agora"
+  de: "Bisher 1 Tool verbunden"
+
+setup.tools:
+  en: "%{count} tools connected so far"
+  zh: "已连接 %{count} 个工具"
+  pt-BR: "%{count} ferramentas conectadas até agora"
+  de: "Bisher %{count} Tools verbunden"
+
+setup.first_update:
+  en: "Show my first update"
+  zh: "看我的第一份更新"
+  pt-BR: "Ver minha primeira atualização"
+  de: "Mein erstes Update zeigen"
+
+setup.left:
+  en: "%{credits} credits to unlock"
+  zh: "还能解锁 %{credits} 积分"
+  pt-BR: "%{credits} créditos para liberar"
+  de: "Noch %{credits} Credits möglich"
+
+setup.hide:
+  en: "Hide setup guide"
+  zh: "隐藏设置引导"
+  pt-BR: "Ocultar guia de configuração"
+  de: "Einrichtung ausblenden"
+
+setup.plus:
+  en: "+%{credits} credits"
+  zh: "+%{credits} 积分"
+  pt-BR: "+%{credits} créditos"
+  de: "+%{credits} Credits"
+
+setup.added:
+  en: "%{credits} credits added"
+  zh: "已到账 %{credits} 积分"
+  pt-BR: "%{credits} créditos adicionados"
+  de: "%{credits} Credits gutgeschrieben"
+
+setup.unlocked:
+  en: "%{credits} of %{all} free credits unlocked"
+  zh: "已解锁 %{credits} / %{all} 免费积分"
+  pt-BR: "%{credits} de %{all} créditos grátis liberados"
+  de: "%{credits} von %{all} kostenlosen Credits erhalten"
+
+setup.ask_short:
+  en: "Ask a teammate"
+  zh: "请同事接"
+  pt-BR: "Pedir a um colega"
+  de: "Team fragen"
+
+setup.connect_act:
+  en: "Connect"
+  zh: "连接"
+  pt-BR: "Conectar"
+  de: "Verbinden"
+
+setup.step_slack:
+  en: "Add Setall to Slack"
+  zh: "把 Setall 加到 Slack"
+  pt-BR: "Adicionar a Setall ao Slack"
+  de: "Setall zu Slack hinzufügen"
+
+setup.step_app:
+  en: "Connect a chat app"
+  zh: "连接一个聊天应用"
+  pt-BR: "Conectar um app de conversa"
+  de: "Chat-App verbinden"
+
+setup.step_app_about:
+  en: "Setall in your chats"
+  zh: "在聊天里就能找 Setall"
+  pt-BR: "A Setall nas suas conversas"
+  de: "Setall in Ihren Chats"
+
+setup.step_tool_about:
+  en: "Answers from your own data"
+  zh: "用你们自己的数据回答"
+  pt-BR: "Respostas com seus próprios dados"
+  de: "Antworten aus Ihren eigenen Daten"
+
+setup.step_team_about:
+  en: "One Setall for everyone"
+  zh: "人人共用一个 Setall"
+  pt-BR: "Uma Setall para todos"
+  de: "Ein Setall für alle"
+
+setup.step_more:
+  en: "Write to Setall from your phone"
+  zh: "在手机的聊天应用里也能找 Setall"
+  pt-BR: "Fale com a Setall pelo celular"
+  de: "Setall vom Handy aus schreiben"
+
+setup.step_more_about:
+  en: "In WhatsApp, Telegram or iMessage"
+  zh: "WhatsApp、Telegram 或 iMessage"
+  pt-BR: "No WhatsApp, Telegram ou iMessage"
+  de: "In WhatsApp, Telegram oder iMessage"
+
+setup.later:
+  en: "Do this later"
+  zh: "以后再做"
+  pt-BR: "Fazer isso depois"
+  de: "Später erledigen"
 
 ago.now:
   en: "Now"
@@ -516,6 +918,12 @@ ago.days:
   pt-BR: "%{count} d"
   de: "%{count} T."
 
+chat.new:
+  en: "New chat"
+  zh: "新对话"
+  pt-BR: "Nova conversa"
+  de: "Neuer Chat"
+
 job.new:
   en: "New job"
   zh: "派个活"
@@ -523,10 +931,10 @@ job.new:
   de: "Neuer Auftrag"
 
 job.give:
-  en: "Give Waka a job"
-  zh: "给 Waka 派个活"
-  pt-BR: "Dê uma tarefa à Waka"
-  de: "Waka einen Auftrag geben"
+  en: "Give Setall a job"
+  zh: "给 Setall 派个活"
+  pt-BR: "Dê uma tarefa à Setall"
+  de: "Setall einen Auftrag geben"
 
 job.idea:
   en: "Compare 2 competitors"
@@ -649,10 +1057,10 @@ job.resume:
   de: "Wieder einschalten"
 
 job.delete:
-  en: "Delete job"
+  en: "Delete"
   zh: "删除"
-  pt-BR: "Excluir tarefa"
-  de: "Auftrag löschen"
+  pt-BR: "Excluir"
+  de: "Löschen"
 
 job.delete_title:
   en: "Delete “%{title}”?"
@@ -668,7 +1076,7 @@ job.delete_body:
 
 job.delete_task:
   en: "It stops running, and your conversation about it is deleted too. This can't be undone."
-  zh: "它不会再执行，你和 Waka 关于它的对话也会一并删除，无法恢复。"
+  zh: "它不会再执行，你和 Setall 关于它的对话也会一并删除，无法恢复。"
   pt-BR: "Ela deixa de ser feita, e a sua conversa sobre ela também será excluída. Isso não pode ser desfeito."
   de: "Er läuft nicht mehr, und Ihr Chat dazu wird mit gelöscht. Das lässt sich nicht rückgängig machen."
 
@@ -680,15 +1088,81 @@ job.delete_talk:
 
 job.delete_talk_body:
   en: "Only your conversation about it is deleted. The job itself stays. This can't be undone."
-  zh: "只删除你和 Waka 关于它的对话，这个活本身不受影响。对话无法恢复。"
+  zh: "只删除你和 Setall 关于它的对话，这个活本身不受影响。对话无法恢复。"
   pt-BR: "Só a sua conversa sobre ela será excluída. A tarefa em si permanece. Isso não pode ser desfeito."
   de: "Nur Ihr Chat dazu wird gelöscht. Der Auftrag selbst bleibt. Das lässt sich nicht rückgängig machen."
+
+job.rename:
+  en: "Rename"
+  zh: "重命名"
+  pt-BR: "Renomear"
+  de: "Umbenennen"
+
+job.rename_title:
+  en: "Rename chat"
+  zh: "重命名对话"
+  pt-BR: "Renomear conversa"
+  de: "Chat umbenennen"
+
+job.rename_about:
+  en: "Only you see this name. The automation keeps its own."
+  zh: "只有你会看到这个名称，自动任务的名称不变。"
+  pt-BR: "Só você vê este nome. A automação mantém o dela."
+  de: "Nur Sie sehen diesen Namen. Die Automatisierung behält ihren."
+
+job.name:
+  en: "Name"
+  zh: "名称"
+  pt-BR: "Nome"
+  de: "Name"
+
+job.pin:
+  en: "Pin"
+  zh: "置顶"
+  pt-BR: "Fixar"
+  de: "Anheften"
+
+job.unpin:
+  en: "Unpin"
+  zh: "取消置顶"
+  pt-BR: "Desafixar"
+  de: "Lösen"
+
+job.archive:
+  en: "Archive"
+  zh: "归档"
+  pt-BR: "Arquivar"
+  de: "Archivieren"
+
+job.unarchive:
+  en: "Unarchive"
+  zh: "移出归档"
+  pt-BR: "Desarquivar"
+  de: "Aus dem Archiv holen"
+
+job.archived:
+  en: "Archived “%{title}”"
+  zh: "已归档「%{title}」"
+  pt-BR: "“%{title}” foi arquivada"
+  de: "„%{title}“ archiviert"
 
 job.files:
   en: "Files"
   zh: "文件"
   pt-BR: "Arquivos"
   de: "Dateien"
+
+run.undelivered:
+  en: "Couldn't deliver the result"
+  zh: "结果没送到"
+  pt-BR: "O resultado não foi entregue"
+  de: "Ergebnis nicht zugestellt"
+
+run.failed:
+  en: "The last run didn't work"
+  zh: "上次没做成"
+  pt-BR: "A última execução não deu certo"
+  de: "Der letzte Lauf hat nicht geklappt"
 
 run.saved:
   en: "The result is saved. Sending it again uses no credits."
@@ -721,10 +1195,10 @@ run.unsure:
   de: "Vielleicht ist es schon angekommen. Sehen Sie nach, bevor Sie es erneut senden."
 
 run.asks_chat:
-  en: "Answer it in your chat with Waka."
-  zh: "请在你和 Waka 的对话里回复。"
-  pt-BR: "Responda na sua conversa com a Waka."
-  de: "Antworten Sie in Ihrem Chat mit Waka."
+  en: "Answer it in your chat with Setall."
+  zh: "请在你和 Setall 的对话里回复。"
+  pt-BR: "Responda na sua conversa com a Setall."
+  de: "Antworten Sie in Ihrem Chat mit Setall."
 
 schedule.once:
   en: "Once, %{at}"
@@ -757,7 +1231,7 @@ schedule.daily:
   de: "Täglich um %{time}"
 
 schedule.weekdays:
-  en: "Weekdays at %{time}"
+  en: "Every weekday at %{time}"
   zh: "工作日 %{time}"
   pt-BR: "Dias úteis às %{time}"
   de: "Montag bis Freitag um %{time}"
@@ -798,6 +1272,12 @@ when.on:
   pt-BR: "Semanal: %{days} às"
   de: "Jeden %{days} um"
 
+when.days:
+  en: "Days"
+  zh: "日期"
+  pt-BR: "Dias"
+  de: "Tage"
+
 when.hour:
   en: "Hour"
   zh: "小时"
@@ -822,11 +1302,23 @@ when.save:
   pt-BR: "Salvar, %{time}"
   de: "Speichern, %{time}"
 
+when.save_resume:
+  en: "Save and resume, %{time}"
+  zh: "保存并恢复，%{time}"
+  pt-BR: "Salvar e reativar, %{time}"
+  de: "Speichern und fortsetzen, %{time}"
+
+when.resume:
+  en: "Save and resume"
+  zh: "保存并恢复"
+  pt-BR: "Salvar e reativar"
+  de: "Speichern und fortsetzen"
+
 when.off:
-  en: "Turn off"
-  zh: "关掉"
-  pt-BR: "Desativar"
-  de: "Ausschalten"
+  en: "Pause"
+  zh: "暂停"
+  pt-BR: "Pausar"
+  de: "Pausieren"
 
 where.title:
   en: "Where should it go?"
@@ -858,17 +1350,23 @@ where.failed:
   pt-BR: "Não foi possível ler os canais do Slack"
   de: "Ihre Slack-Kanäle konnten nicht gelesen werden"
 
+where.one_way:
+  en: "Once results go to Slack, they can't come back to this app. For that, create a new automation."
+  zh: "结果改发到 Slack 后，就不能再改回应用里。想发回来，要新建一个自动任务。"
+  pt-BR: "Depois que os resultados vão para o Slack, não podem voltar para o app. Para isso, crie uma nova automação."
+  de: "Gehen die Ergebnisse einmal an Slack, können sie nicht zurück in die App. Dafür brauchen Sie eine neue Automatisierung."
+
 where.refused:
-  en: "Waka can't post in that channel. Choose another one."
-  zh: "Waka 不能在那个频道里发消息，换一个频道。"
-  pt-BR: "A Waka não pode publicar nesse canal. Escolha outro."
-  de: "Waka kann in diesem Kanal nicht posten. Wählen Sie einen anderen."
+  en: "Setall can't post in that channel. Choose another one."
+  zh: "Setall 不能在那个频道里发消息，换一个频道。"
+  pt-BR: "A Setall não pode publicar nesse canal. Escolha outro."
+  de: "Setall kann in diesem Kanal nicht posten. Wählen Sie einen anderen."
 
 where.no_member:
-  en: "Waka didn't find you in this Slack. Use the same email address in both."
-  zh: "在这个 Slack 里没找到你。Waka 和 Slack 要用同一个邮箱。"
-  pt-BR: "A Waka não encontrou você neste Slack. Use o mesmo e-mail nos dois."
-  de: "Waka hat Sie in diesem Slack nicht gefunden. Nutzen Sie in beiden dieselbe E-Mail-Adresse."
+  en: "Setall didn't find you in this Slack. Use the same email address in both."
+  zh: "在这个 Slack 里没找到你。Setall 和 Slack 要用同一个邮箱。"
+  pt-BR: "A Setall não encontrou você neste Slack. Use o mesmo e-mail nos dois."
+  de: "Setall hat Sie in diesem Slack nicht gefunden. Nutzen Sie in beiden dieselbe E-Mail-Adresse."
 
 where.me:
   en: "Only me"
@@ -877,16 +1375,16 @@ where.me:
   de: "Nur an mich"
 
 where.me_about:
-  en: "In your Slack chat with Waka"
-  zh: "发到你和 Waka 的 Slack 私聊"
-  pt-BR: "Na sua conversa com a Waka no Slack"
-  de: "In Ihrem Slack-Chat mit Waka"
+  en: "In your Slack chat with Setall"
+  zh: "发到你和 Setall 的 Slack 私聊"
+  pt-BR: "Na sua conversa com a Setall no Slack"
+  de: "In Ihrem Slack-Chat mit Setall"
 
 where.no_scope:
-  en: "Waka is missing a permission in Slack. An admin has to connect Slack again."
-  zh: "Waka 在 Slack 里少一项权限。请管理员重新连接一次 Slack。"
-  pt-BR: "A Waka precisa de mais uma permissão no Slack. Um administrador precisa conectar o Slack de novo."
-  de: "Waka fehlt in Slack eine Berechtigung. Ein Admin muss Slack erneut verbinden."
+  en: "Setall is missing a permission in Slack. An admin has to connect Slack again."
+  zh: "Setall 在 Slack 里少一项权限。请管理员重新连接一次 Slack。"
+  pt-BR: "A Setall precisa de mais uma permissão no Slack. Um administrador precisa conectar o Slack de novo."
+  de: "Setall fehlt in Slack eine Berechtigung. Ein Admin muss Slack erneut verbinden."
 
 where.no_answer:
   en: "Slack didn't answer. Try again."
@@ -911,6 +1409,24 @@ update.pick:
   zh: "每天早上想看什么？"
   pt-BR: "Escolha um resumo da manhã"
   de: "Wählen Sie ein Morgen-Update"
+
+update.pick_about:
+  en: "Setall looks it up and sends it to you in the morning."
+  zh: "Setall 早上查好发给你。"
+  pt-BR: "A Setall pesquisa e envia para você de manhã."
+  de: "Setall schaut morgens nach und schickt es Ihnen."
+
+update.connect_first:
+  en: "Connect %{names} first"
+  zh: "先连接 %{names}"
+  pt-BR: "Conecte %{names} primeiro"
+  de: "Zuerst %{names} verbinden"
+
+update.templates:
+  en: "Templates"
+  zh: "模板"
+  pt-BR: "Modelos"
+  de: "Vorlagen"
 
 update.skip:
   en: "Skip for now"
@@ -1001,6 +1517,12 @@ update.leave:
   zh: "先不等了"
   pt-BR: "Não esperar"
   de: "Nicht warten"
+
+update.lost:
+  en: "“%{title}” didn't start. Choose it again."
+  zh: "“%{title}”没有开始，请重新选一次。"
+  pt-BR: "“%{title}” não começou. Escolha de novo."
+  de: "„%{title}“ ist nicht gestartet. Wählen Sie es noch einmal."
 
 update.another:
   en: "Choose another"
@@ -1164,6 +1686,12 @@ people.joined:
   pt-BR: "%{count} de %{all} já entraram"
   de: "%{count} von %{all} sind dabei"
 
+people.came:
+  en: "%{count} joined out of %{all} invited"
+  zh: "已邀请 %{all} 人，%{count} 人已加入"
+  pt-BR: "Já entraram %{count} de %{all} convidados"
+  de: "%{count} von %{all} Eingeladenen sind dabei"
+
 people.and_more:
   en: "%{names} and %{count} more"
   zh: "%{names} 和另外 %{count} 人"
@@ -1213,16 +1741,16 @@ people.start:
   de: "Das ist erst der Anfang"
 
 people.start_about:
-  en: "Waka can do this for your team too."
-  zh: "Waka 也能为你的团队做这些。"
-  pt-BR: "A Waka também pode fazer isso pela sua equipe."
-  de: "Das kann Waka auch für Ihr Team."
+  en: "Setall can do this for your team too."
+  zh: "Setall 也能为你的团队做这些。"
+  pt-BR: "A Setall também pode fazer isso pela sua equipe."
+  de: "Das kann Setall auch für Ihr Team."
 
 people.about:
-  en: "Waka takes work off every team."
-  zh: "Waka 能帮每个团队省事。"
-  pt-BR: "A Waka tira trabalho de todas as equipes."
-  de: "Waka nimmt jedem Team Arbeit ab."
+  en: "Setall takes work off every team."
+  zh: "Setall 能帮每个团队省事。"
+  pt-BR: "A Setall tira trabalho de todas as equipes."
+  de: "Setall nimmt jedem Team Arbeit ab."
 
 people.ads:
   en: "Stop ads that waste money"
@@ -1320,6 +1848,258 @@ people.reminded:
   pt-BR: "Lembrete enviado"
   de: "Erinnert"
 
+people.no_match:
+  en: "No matching people"
+  zh: "没有匹配的成员"
+  pt-BR: "Nenhuma pessoa encontrada"
+  de: "Keine passenden Personen"
+
+people.admin:
+  en: "Admin"
+  zh: "管理员"
+  pt-BR: "Admin"
+  de: "Admin"
+
+people.member:
+  en: "Member"
+  zh: "成员"
+  pt-BR: "Membro"
+  de: "Mitglied"
+
+people.members:
+  en: "Members"
+  zh: "成员"
+  pt-BR: "Membros"
+  de: "Mitglieder"
+
+people.invites:
+  en: "Invites"
+  zh: "邀请"
+  pt-BR: "Convites"
+  de: "Einladungen"
+
+people.invite_people:
+  en: "Invite people"
+  zh: "邀请成员"
+  pt-BR: "Convidar pessoas"
+  de: "Personen einladen"
+
+people.uses:
+  en: "Uses Setall in %{app}"
+  zh: "在 %{app} 里用 Setall"
+  pt-BR: "Usa a Setall no %{app}"
+  de: "Nutzt Setall in %{app}"
+
+people.how:
+  en: "How to invite"
+  zh: "邀请方式"
+  pt-BR: "Como convidar"
+  de: "So laden Sie ein"
+
+people.from_slack:
+  en: "From Slack"
+  zh: "从 Slack"
+  pt-BR: "Do Slack"
+  de: "Aus Slack"
+
+people.link:
+  en: "Invite link"
+  zh: "邀请链接"
+  pt-BR: "Link de convite"
+  de: "Einladungslink"
+
+people.clear:
+  en: "Clear"
+  zh: "清空"
+  pt-BR: "Limpar"
+  de: "Leeren"
+
+people.select_all:
+  en: "Select all"
+  zh: "全选"
+  pt-BR: "Selecionar todas"
+  de: "Alle auswählen"
+
+people.on_behalf:
+  en: "Each gets one Slack message from Setall, on your behalf."
+  zh: "每人会收到一条 Setall 以你的名义发的 Slack 消息。"
+  pt-BR: "Cada pessoa recebe uma mensagem da Setall no Slack, em seu nome."
+  de: "Alle bekommen eine Slack-Nachricht von Setall, in Ihrem Namen."
+
+people.emails:
+  en: "Emails"
+  zh: "邮箱"
+  pt-BR: "E-mails"
+  de: "E-Mail-Adressen"
+
+people.emails_about:
+  en: "Separate emails with commas or new lines. Each person accepts after signing in with that address."
+  zh: "多个邮箱用逗号或换行隔开。对方用这个邮箱登录后接受。"
+  pt-BR: "Separe os e-mails por vírgulas ou quebras de linha. Cada pessoa aceita após entrar com esse endereço."
+  de: "Trennen Sie Adressen durch Kommas oder Zeilenumbrüche. Jede Person nimmt nach der Anmeldung mit dieser Adresse an."
+
+people.send_emails:
+  en: "Send invitations"
+  zh: "发送邀请"
+  pt-BR: "Enviar convites"
+  de: "Einladungen senden"
+
+people.wrong_emails:
+  en: "Not emails: %{emails}"
+  zh: "这些不是邮箱：%{emails}"
+  pt-BR: "E-mails inválidos: %{emails}"
+  de: "Ungültige E-Mail-Adresse(n): %{emails}"
+
+people.too_many:
+  en: "Invite up to %{max} emails at a time"
+  zh: "一次最多邀请 %{max} 个邮箱"
+  pt-BR: "Convide até %{max} e-mails por vez"
+  de: "Laden Sie höchstens %{max} Adressen auf einmal ein"
+
+people.daily_limit:
+  en: "The team reached today's limit for invitations. Not invited: %{emails}"
+  zh: "团队今天的邀请数已到上限。没有邀请：%{emails}"
+  pt-BR: "A equipe atingiu o limite de convites de hoje. Não convidados: %{emails}"
+  de: "Das Team hat das heutige Limit für Einladungen erreicht. Nicht eingeladen: %{emails}"
+
+people.not_invited:
+  en: "Not invited: %{emails}. They may be on the team already."
+  zh: "没有邀请：%{emails}。对方可能已经在团队里。"
+  pt-BR: "Não convidados: %{emails}. Talvez já estejam na equipe."
+  de: "Nicht eingeladen: %{emails}. Vielleicht sind sie schon im Team."
+
+people.link_about:
+  en: "Anyone with a Setall account who opens this link joins as a member. Reset it if it leaks."
+  zh: "任何人用 Setall 账号打开这个链接都能以成员身份加入。链接泄露时请重置。"
+  pt-BR: "Qualquer pessoa com uma conta Setall que abrir este link entrará como membro. Redefina o link se ele for divulgado indevidamente."
+  de: "Jede Person mit einem Setall-Konto, die diesen Link öffnet, tritt als Mitglied bei. Setzen Sie ihn zurück, falls er in falsche Hände gerät."
+
+people.link_create:
+  en: "Create link"
+  zh: "生成链接"
+  pt-BR: "Criar link"
+  de: "Link erstellen"
+
+people.link_reset:
+  en: "Reset"
+  zh: "重置"
+  pt-BR: "Redefinir"
+  de: "Zurücksetzen"
+
+people.link_reset_title:
+  en: "Reset the invite link?"
+  zh: "重置邀请链接？"
+  pt-BR: "Redefinir o link de convite?"
+  de: "Einladungslink zurücksetzen?"
+
+people.link_reset_body:
+  en: "The old link stops working right away. People who already joined stay."
+  zh: "旧链接会立即失效，已经加入的成员不受影响。"
+  pt-BR: "O link antigo deixará de funcionar imediatamente. Quem já entrou permanece na equipe."
+  de: "Der alte Link funktioniert sofort nicht mehr. Wer bereits beigetreten ist, bleibt im Team."
+
+people.link_off:
+  en: "Turn off link"
+  zh: "关闭链接"
+  pt-BR: "Desativar link"
+  de: "Link deaktivieren"
+
+people.link_off_title:
+  en: "Turn off the invite link?"
+  zh: "关闭邀请链接？"
+  pt-BR: "Desativar o link de convite?"
+  de: "Einladungslink deaktivieren?"
+
+people.link_off_body:
+  en: "People who have it can no longer join. Those who already joined stay."
+  zh: "已收到链接的人将无法加入，已经加入的成员不受影响。"
+  pt-BR: "Quem tem o link não poderá mais entrar. Quem já entrou permanece na equipe."
+  de: "Wer den Link hat, kann nicht mehr beitreten. Wer bereits beigetreten ist, bleibt im Team."
+
+people.link_failed:
+  en: "Invite link not changed"
+  zh: "邀请链接没有改成"
+  pt-BR: "O link de convite não foi alterado"
+  de: "Einladungslink nicht geändert"
+
+people.expires:
+  en: "Expires %{date}"
+  zh: "%{date} 过期"
+  pt-BR: "Expira em %{date}"
+  de: "Läuft ab am %{date}"
+
+people.expired:
+  en: "Expired"
+  zh: "已过期"
+  pt-BR: "Expirado"
+  de: "Abgelaufen"
+
+people.revoke:
+  en: "Revoke"
+  zh: "撤销"
+  pt-BR: "Revogar"
+  de: "Zurückziehen"
+
+people.revoke_title:
+  en: "Revoke the invitation for %{email}?"
+  zh: "撤销给 %{email} 的邀请？"
+  pt-BR: "Revogar o convite para %{email}?"
+  de: "Einladung für %{email} zurückziehen?"
+
+people.revoke_body:
+  en: "The link in the email stops working."
+  zh: "邮件里的链接会失效。"
+  pt-BR: "O link do e-mail deixa de funcionar."
+  de: "Der Link in der E-Mail funktioniert dann nicht mehr."
+
+people.revoke_failed:
+  en: "Could not revoke the invitation"
+  zh: "没能撤销邀请"
+  pt-BR: "Não foi possível revogar o convite"
+  de: "Die Einladung konnte nicht zurückgezogen werden"
+
+people.again:
+  en: "Send again"
+  zh: "重新发送"
+  pt-BR: "Enviar de novo"
+  de: "Erneut senden"
+
+people.again_failed:
+  en: "Couldn't send it again. Try once more."
+  zh: "没能重新发送，再试一次。"
+  pt-BR: "Não foi possível enviar de novo. Tente outra vez."
+  de: "Konnte nicht erneut gesendet werden. Versuchen Sie es noch einmal."
+
+people.no_invites:
+  en: "No pending invites"
+  zh: "没有待接受的邀请"
+  pt-BR: "Nenhum convite pendente"
+  de: "Keine offenen Einladungen"
+
+people.emails_failed:
+  en: "Couldn't load the invitations by email"
+  zh: "没能读取邮件邀请"
+  pt-BR: "Não foi possível carregar os convites por e-mail"
+  de: "Einladungen per E-Mail konnten nicht geladen werden"
+
+people.asked_slack:
+  en: "Invited in Slack"
+  zh: "已在 Slack 里邀请"
+  pt-BR: "Convite enviado no Slack"
+  de: "In Slack eingeladen"
+
+people.late:
+  en: "%{people} haven't come after a day"
+  zh: "%{people}过了一天还没进来"
+  pt-BR: "%{people} ainda não entraram após um dia"
+  de: "%{people} nach einem Tag noch nicht dabei"
+
+people.remind_all:
+  en: "Remind everyone"
+  zh: "提醒所有人"
+  pt-BR: "Lembrar todas"
+  de: "Alle erinnern"
+
 slack.connect:
   en: "Connect Slack"
   zh: "连接 Slack"
@@ -1381,10 +2161,10 @@ slack.ask:
   de: "Ihr Slack-Admin muss zustimmen"
 
 slack.ask_about:
-  en: "They do it once, and your whole team gets Waka."
-  zh: "只要批准一次，整个团队就能用上 Waka。"
-  pt-BR: "Basta aprovar uma vez, e toda a equipe recebe a Waka."
-  de: "Einmal genügt, dann hat Ihr ganzes Team Waka."
+  en: "They do it once, and your whole team gets Setall."
+  zh: "只要批准一次，整个团队就能用上 Setall。"
+  pt-BR: "Basta aprovar uma vez, e toda a equipe recebe a Setall."
+  de: "Einmal genügt, dann hat Ihr ganzes Team Setall."
 
 slack.waiting:
   en: "Waiting for your admin"
@@ -1417,10 +2197,10 @@ slack.message_label:
   de: "Nachricht an Ihren Admin"
 
 slack.ask_message:
-  en: "Could you approve Waka for our Slack? It's an AI assistant for the whole team."
-  zh: "能批准一下，把 Waka 加进我们的 Slack 吗？它是给整个团队用的 AI 助手。"
-  pt-BR: "Você pode aprovar a Waka no nosso Slack? É uma assistente de IA para toda a equipe."
-  de: "Können Sie Waka für unser Slack freigeben? Das ist ein KI-Assistent für das ganze Team."
+  en: "Could you approve Setall for our Slack? It's an AI assistant for the whole team."
+  zh: "能批准一下，把 Setall 加进我们的 Slack 吗？它是给整个团队用的 AI 助手。"
+  pt-BR: "Você pode aprovar a Setall no nosso Slack? É uma assistente de IA para toda a equipe."
+  de: "Können Sie Setall für unser Slack freigeben? Das ist ein KI-Assistent für das ganze Team."
 
 slack.copy_message:
   en: "Copy message"
@@ -1549,10 +2329,10 @@ voice.settings:
   de: "Einstellungen"
 
 voice.denied:
-  en: "Waka can't use the microphone. Allow it in system settings."
-  zh: "用不了麦克风。请在系统设置里允许 Waka 使用。"
-  pt-BR: "A Waka não pode usar o microfone. Permita nos ajustes do sistema."
-  de: "Waka darf das Mikrofon nicht nutzen. Erlauben Sie es in den Systemeinstellungen."
+  en: "Setall can't use the microphone. Allow it in system settings."
+  zh: "用不了麦克风。请在系统设置里允许 Setall 使用。"
+  pt-BR: "A Setall não pode usar o microfone. Permita nos ajustes do sistema."
+  de: "Setall darf das Mikrofon nicht nutzen. Erlauben Sie es in den Systemeinstellungen."
 
 voice.no_microphone:
   en: "No microphone found"
@@ -1579,16 +2359,16 @@ voice.failed:
   de: "Das hat nicht geklappt. Ihre Aufnahme ist noch da."
 
 voice.no_credits:
-  en: "Your team has used up its Waka credits. Your recording is still here."
-  zh: "团队的 Waka 积分用完了，录音还在。"
-  pt-BR: "Sua equipe usou todos os créditos da Waka. Sua gravação foi mantida."
-  de: "Das Waka-Guthaben Ihres Teams ist leer. Ihre Aufnahme ist noch da."
+  en: "Your team has used up its Setall credits. Your recording is still here."
+  zh: "团队的 Setall 积分用完了，录音还在。"
+  pt-BR: "Sua equipe usou todos os créditos da Setall. Sua gravação foi mantida."
+  de: "Das Setall-Guthaben Ihres Teams ist leer. Ihre Aufnahme ist noch da."
 
 chat.placeholder:
-  en: "Message Waka"
-  zh: "跟 Waka 说"
-  pt-BR: "Fale com a Waka"
-  de: "Nachricht an Waka"
+  en: "Message Setall"
+  zh: "跟 Setall 说"
+  pt-BR: "Fale com a Setall"
+  de: "Nachricht an Setall"
 
 chat.suggested:
   en: "Suggested next message: \"%{text}\"."
@@ -1620,6 +2400,12 @@ chat.attach:
   pt-BR: "Adicionar imagens ou arquivos"
   de: "Bilder oder Dateien hinzufügen"
 
+chat.camera:
+  en: "Take photo"
+  zh: "拍照"
+  pt-BR: "Tirar foto"
+  de: "Foto aufnehmen"
+
 chat.photos:
   en: "Photos"
   zh: "照片"
@@ -1643,6 +2429,12 @@ chat.stop:
   zh: "停下"
   pt-BR: "Parar"
   de: "Stopp"
+
+chat.stopping:
+  en: "Stopping…"
+  zh: "正在停下…"
+  pt-BR: "Parando…"
+  de: "Wird gestoppt …"
 
 chat.failed:
   en: "That didn't go through. Check your connection and try again."
@@ -1692,6 +2484,144 @@ chat.idea:
   pt-BR: "O que você sabe fazer?"
   de: "Was kannst du alles?"
 
+chat.yours:
+  en: "Your message"
+  zh: "你的消息"
+  pt-BR: "Sua mensagem"
+  de: "Ihre Nachricht"
+
+chat.answer_below:
+  en: "Answer it below"
+  zh: "在下方回答"
+  pt-BR: "Responda abaixo"
+  de: "Unten beantworten"
+
+chat.copy:
+  en: "Copy"
+  zh: "复制"
+  pt-BR: "Copiar"
+  de: "Kopieren"
+
+chat.copy_all:
+  en: "Copy message"
+  zh: "复制整条消息"
+  pt-BR: "Copiar mensagem"
+  de: "Nachricht kopieren"
+
+chat.copy_selected:
+  en: "Copy selection"
+  zh: "复制所选"
+  pt-BR: "Copiar seleção"
+  de: "Auswahl kopieren"
+
+chat.open_link:
+  en: "Open link"
+  zh: "打开链接"
+  pt-BR: "Abrir link"
+  de: "Link öffnen"
+
+chat.copy_failed:
+  en: "Couldn't copy this"
+  zh: "没能复制"
+  pt-BR: "Não foi possível copiar"
+  de: "Das konnte nicht kopiert werden"
+
+chat.edit:
+  en: "Edit"
+  zh: "编辑"
+  pt-BR: "Editar"
+  de: "Bearbeiten"
+
+chat.reuse:
+  en: "Edit as new message"
+  zh: "重新编辑"
+  pt-BR: "Editar como nova mensagem"
+  de: "Als neue Nachricht bearbeiten"
+
+chat.edit_waits:
+  en: "Send or clear what you're writing first"
+  zh: "先发送或清空正在写的内容"
+  pt-BR: "Primeiro envie ou apague o que está escrevendo"
+  de: "Erst senden oder leeren, was Sie gerade schreiben"
+
+chat.latest:
+  en: "Go to the latest message"
+  zh: "回到最新消息"
+  pt-BR: "Ir para a mensagem mais recente"
+  de: "Zur neuesten Nachricht"
+
+chat.latest_new:
+  en: "New message. Go to it"
+  zh: "有新消息，去看看"
+  pt-BR: "Mensagem nova. Ir até ela"
+  de: "Neue Nachricht. Dorthin springen"
+
+chat.today:
+  en: "Today"
+  zh: "今天"
+  pt-BR: "Hoje"
+  de: "Heute"
+
+chat.yesterday:
+  en: "Yesterday"
+  zh: "昨天"
+  pt-BR: "Ontem"
+  de: "Gestern"
+
+chat.loading:
+  en: "Loading the conversation"
+  zh: "正在加载对话"
+  pt-BR: "Carregando a conversa"
+  de: "Unterhaltung wird geladen"
+
+chat.empty:
+  en: "What can I take off your hands?"
+  zh: "有什么可以交给我？"
+  pt-BR: "O que eu posso fazer por você?"
+  de: "Was kann ich Ihnen abnehmen?"
+
+chat.waits:
+  en: "Waiting for your approval"
+  zh: "等你批准"
+  pt-BR: "Aguardando sua aprovação"
+  de: "Wartet auf Ihre Freigabe"
+
+chat.connect_now:
+  en: "Connect"
+  zh: "连接"
+  pt-BR: "Conectar"
+  de: "Verbinden"
+
+chat.try:
+  en: "Try one of these"
+  zh: "试试这些"
+  pt-BR: "Experimente uma destas"
+  de: "Probieren Sie etwas davon"
+
+chat.skills:
+  en: "Browse all skills"
+  zh: "查看全部技能"
+  pt-BR: "Ver todas as habilidades"
+  de: "Alle Skills ansehen"
+
+chat.uses:
+  en: "Uses %{tools}"
+  zh: "会用到 %{tools}"
+  pt-BR: "Usa %{tools}"
+  de: "Nutzt %{tools}"
+
+chat.idea_about:
+  en: "See what Setall does best"
+  zh: "看看 Setall 擅长什么"
+  pt-BR: "Veja o que a Setall faz de melhor"
+  de: "Sehen Sie, was Setall am besten kann"
+
+chat.compare_about:
+  en: "Prices and shipping, no tool needed"
+  zh: "比价格和运费，不用连接工具"
+  pt-BR: "Preços e frete, sem precisar de ferramenta"
+  de: "Preise und Versand, ohne Tool"
+
 upload.uploading:
   en: "Uploading…"
   zh: "正在上传…"
@@ -1740,6 +2670,18 @@ upload.remove:
   pt-BR: "Remover %{name}"
   de: "%{name} entfernen"
 
+upload.camera_denied:
+  en: "Setall can't use the camera. Allow it in system settings."
+  zh: "用不了相机。请在系统设置里允许 Setall 使用。"
+  pt-BR: "A Setall não pode usar a câmera. Permita nos ajustes do sistema."
+  de: "Setall darf die Kamera nicht nutzen. Erlauben Sie es in den Systemeinstellungen."
+
+upload.camera_failed:
+  en: "Couldn't take the photo"
+  zh: "没拍成"
+  pt-BR: "Não foi possível tirar a foto"
+  de: "Das Foto hat nicht geklappt"
+
 upload.skipped:
   en: "A message takes %{most} files. Left out: %{count}."
   zh: "一条消息最多带 %{most} 个文件，有 %{count} 个没加上。"
@@ -1779,7 +2721,7 @@ decision.revise_placeholder:
 docs.title:
   en: "Docs"
   zh: "文档"
-  pt-BR: "Docs"
+  pt-BR: "Documentos"
   de: "Docs"
 
 docs.empty:
@@ -1787,6 +2729,12 @@ docs.empty:
   zh: "还没有文档"
   pt-BR: "Nenhum doc ainda"
   de: "Noch keine Docs"
+
+docs.empty_about:
+  en: "Ask Setall to write one, and it appears here."
+  zh: "让 Setall 写一篇，就会出现在这里。"
+  pt-BR: "Peça à Setall para escrever um, e ele aparece aqui."
+  de: "Bitten Sie Setall, eines zu schreiben. Es erscheint dann hier."
 
 docs.ask:
   en: "Ask about this doc"
@@ -1799,6 +2747,18 @@ docs.about:
   zh: "关于「%{title}」："
   pt-BR: "Sobre “%{title}”: "
   de: "Zu „%{title}“: "
+
+docs.search:
+  en: "Search docs"
+  zh: "搜索文档"
+  pt-BR: "Buscar docs"
+  de: "Docs suchen"
+
+docs.no_match:
+  en: "No matching docs"
+  zh: "没有匹配的文档"
+  pt-BR: "Nenhum doc encontrado"
+  de: "Keine passenden Docs"
 
 apps.title:
   en: "Chat apps"
@@ -1849,22 +2809,22 @@ apps.unlink_title:
   de: "%{app} trennen?"
 
 apps.unlink_body:
-  en: "Waka stops answering you there, and results from your automations no longer arrive there."
-  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里。"
-  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá."
-  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an."
+  en: "Setall stops answering you there, and results of your automations no longer arrive there."
+  zh: "断开后 Setall 不会再在那里回复你，自动任务的结果也不会再发到那里。"
+  pt-BR: "A Setall deixa de responder por lá, e os resultados das suas automações não chegam mais lá."
+  de: "Setall antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an."
 
 apps.unlink_history:
-  en: "Waka stops answering you there, and results from your automations no longer arrive there. That chat's history with Waka is deleted too."
-  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
-  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá. O histórico dessa conversa também será apagado."
-  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
+  en: "Setall stops answering you there, and results of your automations no longer arrive there. That chat's history with Setall is deleted too."
+  zh: "断开后 Setall 不会再在那里回复你，自动任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
+  pt-BR: "A Setall deixa de responder por lá, e os resultados das suas automações não chegam mais lá. O histórico dessa conversa também será apagado."
+  de: "Setall antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
 
 apps.personal_about:
-  en: "Talk to Waka in your own %{app}"
-  zh: "在你自己的 %{app} 里跟 Waka 说话"
-  pt-BR: "Fale com a Waka no seu %{app}"
-  de: "Mit Waka in Ihrem %{app} sprechen"
+  en: "Talk to Setall in your own %{app}"
+  zh: "在你自己的 %{app} 里跟 Setall 说话"
+  pt-BR: "Fale com a Setall no seu %{app}"
+  de: "Mit Setall in Ihrem %{app} sprechen"
 
 apps.whatsapp_regions:
   en: "Works with numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye"
@@ -1883,6 +2843,12 @@ apps.failed:
   zh: "%{app} 没连上，再试一次。"
   pt-BR: "Não foi possível conectar o %{app}. Tente de novo."
   de: "%{app} konnte nicht verbunden werden. Versuchen Sie es erneut."
+
+apps.unlink_failed:
+  en: "Couldn't disconnect %{app}. Try again."
+  zh: "没能断开 %{app}，再试一次。"
+  pt-BR: "Não foi possível desconectar o %{app}. Tente de novo."
+  de: "%{app} konnte nicht getrennt werden. Versuchen Sie es erneut."
 
 apps.telegram_send:
   en: "Tap Start in Telegram, then come back"
@@ -1915,10 +2881,10 @@ apps.whatsapp_blocked:
   de: "WhatsApp erlaubt mit dieser Nummer keinen KI-Chat. Nutzen Sie eine andere Chat-App."
 
 apps.imessage_send:
-  en: "Send the code, then reply YES when Waka asks"
-  zh: "发出关联码，Waka 问你时回复 YES"
-  pt-BR: "Envie o código e responda YES quando a Waka perguntar"
-  de: "Senden Sie den Code und antworten Sie mit YES, wenn Waka fragt"
+  en: "Send the code, then reply YES when Setall asks"
+  zh: "发出关联码，Setall 问你时回复 YES"
+  pt-BR: "Envie o código e responda YES quando a Setall perguntar"
+  de: "Senden Sie den Code und antworten Sie mit YES, wenn Setall fragt"
 
 apps.imessage_scan:
   en: "Scan with your iPhone, send the code, then reply YES"
@@ -1951,10 +2917,10 @@ apps.expired:
   de: "Der Link ist abgelaufen. Verbinden Sie erneut."
 
 apps.slack_about:
-  en: "Bring Waka into your team's Slack"
-  zh: "让 Waka 进到团队的 Slack"
-  pt-BR: "Leve a Waka para o Slack da equipe"
-  de: "Waka in das Slack Ihres Teams holen"
+  en: "Bring Setall into your team's Slack"
+  zh: "让 Setall 进到团队的 Slack"
+  pt-BR: "Leve a Setall para o Slack da equipe"
+  de: "Setall in das Slack Ihres Teams holen"
 
 apps.in_browser:
   en: "Finish in your browser, then come back"
@@ -1975,16 +2941,16 @@ apps.ask_any:
   de: "Bitten Sie einen Team-Admin, es zu verbinden"
 
 apps.teams_about:
-  en: "Bring Waka into Microsoft Teams. You need a Microsoft Global Administrator account."
-  zh: "让 Waka 进到 Microsoft Teams，需要用微软全局管理员账号登录"
-  pt-BR: "Leve a Waka para o Microsoft Teams. É preciso uma conta de Administrador Global da Microsoft."
-  de: "Waka in Microsoft Teams holen. Dafür brauchen Sie ein Konto als globaler Microsoft-Administrator."
+  en: "Bring Setall into Microsoft Teams. You need a Microsoft Global Administrator account."
+  zh: "让 Setall 进到 Microsoft Teams，需要用微软全局管理员账号登录"
+  pt-BR: "Leve a Setall para o Microsoft Teams. É preciso uma conta de Administrador Global da Microsoft."
+  de: "Setall in Microsoft Teams holen. Dafür brauchen Sie ein Konto als globaler Microsoft-Administrator."
 
 apps.teams_install:
-  en: "Microsoft is connected. Now install Waka in Teams."
-  zh: "微软账号已连接，还要在 Teams 里装上 Waka"
-  pt-BR: "A Microsoft está conectada. Agora instale a Waka no Teams."
-  de: "Microsoft ist verbunden. Installieren Sie jetzt Waka in Teams."
+  en: "Microsoft is connected. Now install Setall in Teams."
+  zh: "微软账号已连接，还要在 Teams 里装上 Setall"
+  pt-BR: "A Microsoft está conectada. Agora instale a Setall no Teams."
+  de: "Microsoft ist verbunden. Installieren Sie jetzt Setall in Teams."
 
 apps.teams_continue:
   en: "Continue setup"
@@ -2011,10 +2977,10 @@ apps.channels_empty:
   de: "Noch keine öffentlichen Kanäle"
 
 apps.channels_private:
-  en: "For a private channel, send /invite @Waka in it."
-  zh: "私密频道：在频道里发送 /invite @Waka。"
-  pt-BR: "Em um canal privado, envie /invite @Waka nele."
-  de: "In einem privaten Kanal senden Sie dort /invite @Waka."
+  en: "For a private channel, send /invite @Setall in it."
+  zh: "私密频道：在频道里发送 /invite @Setall。"
+  pt-BR: "Em um canal privado, envie /invite @Setall nele."
+  de: "In einem privaten Kanal senden Sie dort /invite @Setall."
 
 apps.channels_failed:
   en: "Slack didn't accept every channel. Try again."
@@ -2029,10 +2995,22 @@ apps.joined:
   de: "Hinzugefügt"
 
 apps.join:
-  en: "Add Waka (%{count})"
-  zh: "让 Waka 加入（%{count}）"
-  pt-BR: "Adicionar a Waka (%{count})"
-  de: "Waka hinzufügen (%{count})"
+  en: "Add to %{count} channels"
+  zh: "加入 %{count} 个频道"
+  pt-BR: "Adicionar a %{count} canais"
+  de: "Zu %{count} Kanälen hinzufügen"
+
+apps.join_one:
+  en: "Add to 1 channel"
+  zh: "加入 1 个频道"
+  pt-BR: "Adicionar a 1 canal"
+  de: "Zu 1 Kanal hinzufügen"
+
+apps.join_idle:
+  en: "Add to channels"
+  zh: "加入频道"
+  pt-BR: "Adicionar aos canais"
+  de: "Zu Kanälen hinzufügen"
 
 apps.join_none:
   en: "Choose channels"
@@ -2041,16 +3019,112 @@ apps.join_none:
   de: "Kanäle auswählen"
 
 apps.about:
-  en: "Talk to Waka where you already chat"
-  zh: "在你常用的聊天应用里跟 Waka 说话"
-  pt-BR: "Fale com a Waka nos apps que você já usa"
-  de: "Sprechen Sie mit Waka, wo Sie schon chatten"
+  en: "Talk to Setall where you already chat"
+  zh: "在你常用的聊天应用里跟 Setall 说话"
+  pt-BR: "Fale com a Setall nos apps que você já usa"
+  de: "Sprechen Sie mit Setall, wo Sie schon chatten"
 
 apps.unlink_slack:
-  en: "Waka stops working in Slack for the whole team."
-  zh: "断开后，整个团队都不能在 Slack 里用 Waka。"
-  pt-BR: "A Waka deixa de funcionar no Slack para toda a equipe."
-  de: "Waka funktioniert in Slack dann für das ganze Team nicht mehr."
+  en: "Setall stops working in Slack for the whole team."
+  zh: "断开后，整个团队都不能在 Slack 里用 Setall。"
+  pt-BR: "A Setall deixa de funcionar no Slack para toda a equipe."
+  de: "Setall funktioniert in Slack dann für das ganze Team nicht mehr."
+
+apps.team:
+  en: "Team"
+  zh: "团队"
+  pt-BR: "Equipe"
+  de: "Team"
+
+apps.team_about:
+  en: "Everyone in %{team} can use these."
+  zh: "%{team} 的每个人都能用。"
+  pt-BR: "Todos em %{team} podem usar."
+  de: "Alle in %{team} können diese nutzen."
+
+apps.personal:
+  en: "Personal"
+  zh: "个人"
+  pt-BR: "Pessoais"
+  de: "Persönlich"
+
+apps.personal_see:
+  en: "Only you see these chats."
+  zh: "只有你能看到这些聊天。"
+  pt-BR: "Só você vê essas conversas."
+  de: "Nur Sie sehen diese Chats."
+
+apps.waka:
+  en: "Setall app"
+  zh: "Setall 应用"
+  pt-BR: "App da Setall"
+  de: "Setall-App"
+
+apps.waka_about:
+  en: "Say yes from anywhere, and get updates as notifications."
+  zh: "随时随地点同意，新结果会以通知送达。"
+  pt-BR: "Aprove de qualquer lugar e receba as novidades como notificações."
+  de: "Stimmen Sie von überall zu, und erhalten Sie Updates als Mitteilungen."
+
+apps.waka_now:
+  en: "You're using it now"
+  zh: "你正在使用"
+  pt-BR: "Você está usando agora"
+  de: "Sie nutzen sie gerade"
+
+apps.this_computer:
+  en: "This computer"
+  zh: "这台电脑"
+  pt-BR: "Este computador"
+  de: "Dieser Computer"
+
+apps.this_phone:
+  en: "This phone"
+  zh: "这部手机"
+  pt-BR: "Este celular"
+  de: "Dieses Telefon"
+
+apps.not_connected:
+  en: "Not connected"
+  zh: "未连接"
+  pt-BR: "Não conectado"
+  de: "Nicht verbunden"
+
+apps.open_chat:
+  en: "Open chat"
+  zh: "打开聊天"
+  pt-BR: "Abrir conversa"
+  de: "Chat öffnen"
+
+apps.manage:
+  en: "Manage"
+  zh: "管理"
+  pt-BR: "Gerenciar"
+  de: "Verwalten"
+
+apps.since:
+  en: "%{workspace}, since %{day}"
+  zh: "%{workspace}，%{day}连接"
+  pt-BR: "%{workspace}, desde %{day}"
+  de: "%{workspace}, seit %{day}"
+
+apps.channels_about:
+  en: "Where people can mention Setall"
+  zh: "大家可以在这些频道里 @Setall"
+  pt-BR: "Onde as pessoas podem mencionar a Setall"
+  de: "Wo alle Setall erwähnen können"
+
+apps.connection:
+  en: "Connection"
+  zh: "连接"
+  pt-BR: "Conexão"
+  de: "Verbindung"
+
+apps.teams_admin:
+  en: "You need a Microsoft Global Administrator account."
+  zh: "需要 Microsoft 全局管理员账号。"
+  pt-BR: "É preciso uma conta de administrador global da Microsoft."
+  de: "Sie brauchen ein Konto als globaler Microsoft-Administrator."
 
 tools.tools:
   en: "Tools"
@@ -2118,6 +3192,12 @@ tools.remove_title:
   pt-BR: "Remover %{name}?"
   de: "%{name} entfernen?"
 
+tools.remove_failed:
+  en: "Couldn't remove %{name}. Try again."
+  zh: "没能移除 %{name}，再试一次。"
+  pt-BR: "Não foi possível remover %{name}. Tente de novo."
+  de: "%{name} konnte nicht entfernt werden. Versuchen Sie es erneut."
+
 tools.site_about:
   en: "Signed in"
   zh: "已登录"
@@ -2131,22 +3211,22 @@ tools.sites_add:
   de: "Bei einer Website anmelden"
 
 tools.sites_about:
-  en: "Tell Waka which one"
-  zh: "告诉 Waka 是哪个"
-  pt-BR: "Diga à Waka qual"
-  de: "Sagen Sie Waka, bei welcher"
+  en: "Tell Setall which one"
+  zh: "告诉 Setall 是哪个"
+  pt-BR: "Diga à Setall qual"
+  de: "Sagen Sie Setall, bei welcher"
 
 tools.sites_none:
-  en: "Waka can't open websites here yet"
-  zh: "Waka 在这里还不能打开网站"
-  pt-BR: "A Waka ainda não abre sites aqui"
-  de: "Waka kann hier noch keine Websites öffnen"
+  en: "Setall can't open websites here yet"
+  zh: "Setall 在这里还不能打开网站"
+  pt-BR: "A Setall ainda não abre sites aqui"
+  de: "Setall kann hier noch keine Websites öffnen"
 
 tools.sites_off:
-  en: "A team admin can let Waka use websites in the web console"
-  zh: "团队管理员可以在网页控制台里允许 Waka 使用网站"
-  pt-BR: "Um administrador da equipe pode permitir que a Waka use sites no console web"
-  de: "Ein Team-Admin kann Waka in der Web-Konsole erlauben, Websites zu nutzen"
+  en: "A team admin can let Setall use websites in the web console"
+  zh: "团队管理员可以在网页控制台里允许 Setall 使用网站"
+  pt-BR: "Um administrador da equipe pode permitir que a Setall use sites no console web"
+  de: "Ein Team-Admin kann Setall in der Web-Konsole erlauben, Websites zu nutzen"
 
 tools.sites_ask:
   en: "Sign in to this website for me: "
@@ -2155,10 +3235,10 @@ tools.sites_ask:
   de: "Melde dich für mich bei dieser Website an: "
 
 tools.sites_remove:
-  en: "Waka signs out there and needs a new sign-in to use it again."
-  zh: "Waka 会退出这个网站，再用时要重新登录。"
-  pt-BR: "A Waka sai deste site e precisará de um novo login para usá-lo."
-  de: "Waka wird dort abgemeldet und braucht danach eine neue Anmeldung."
+  en: "Setall signs out there and needs a new sign-in to use it again."
+  zh: "Setall 会退出这个网站，再用时要重新登录。"
+  pt-BR: "A Setall sai deste site e precisará de um novo login para usá-lo."
+  de: "Setall wird dort abgemeldet und braucht danach eine neue Anmeldung."
 
 tools.apis_add:
   en: "Add an API"
@@ -2167,10 +3247,10 @@ tools.apis_add:
   de: "API hinzufügen"
 
 tools.apis_about:
-  en: "In the web console"
-  zh: "在网页控制台里"
-  pt-BR: "No console web"
-  de: "In der Web-Konsole"
+  en: "Name, address and key"
+  zh: "名称、地址和 key"
+  pt-BR: "Nome, endereço e chave"
+  de: "Name, Adresse und Key"
 
 tools.mcp_add:
   en: "Add an MCP server"
@@ -2185,10 +3265,10 @@ tools.mcp_about:
   de: "Adresse einfügen"
 
 tools.mcp_remove:
-  en: "Nobody in the team can use it through Waka any more."
-  zh: "团队里的人都不能再通过 Waka 使用它。"
-  pt-BR: "Ninguém da equipe poderá mais usá-lo pela Waka."
-  de: "Niemand im Team kann ihn mehr über Waka nutzen."
+  en: "Nobody in the team can use it through Setall any more."
+  zh: "团队里的人都不能再通过 Setall 使用它。"
+  pt-BR: "Ninguém da equipe poderá mais usá-lo pela Setall."
+  de: "Niemand im Team kann ihn mehr über Setall nutzen."
 
 tools.mcp_refused:
   en: "Couldn't add it. Check the address and try again."
@@ -2213,6 +3293,216 @@ tools.address:
   zh: "服务器地址"
   pt-BR: "Endereço do servidor"
   de: "Serveradresse"
+
+tools.title:
+  en: "Integrations"
+  zh: "集成"
+  pt-BR: "Integrações"
+  de: "Integrationen"
+
+tools.add_custom:
+  en: "Add custom"
+  zh: "添加自定义"
+  pt-BR: "Adicionar outra"
+  de: "Eigene hinzufügen"
+
+tools.show:
+  en: "Show"
+  zh: "显示"
+  pt-BR: "Mostrar"
+  de: "Anzeigen"
+
+tools.all:
+  en: "All"
+  zh: "全部"
+  pt-BR: "Todas"
+  de: "Alle"
+
+tools.custom:
+  en: "Custom"
+  zh: "自定义"
+  pt-BR: "Personalizadas"
+  de: "Eigene"
+
+tools.search_all:
+  en: "Search integrations"
+  zh: "搜索集成"
+  pt-BR: "Buscar integrações"
+  de: "Integrationen suchen"
+
+tools.sort:
+  en: "Sort"
+  zh: "排序"
+  pt-BR: "Ordenar"
+  de: "Sortieren"
+
+tools.by_name:
+  en: "Name A–Z"
+  zh: "名称 A–Z"
+  pt-BR: "Nome A–Z"
+  de: "Name A–Z"
+
+tools.categories:
+  en: "Categories"
+  zh: "分类"
+  pt-BR: "Categorias"
+  de: "Kategorien"
+
+tools.all_categories:
+  en: "All categories"
+  zh: "全部分类"
+  pt-BR: "Todas as categorias"
+  de: "Alle Kategorien"
+
+tools.none_connected:
+  en: "No integrations connected yet"
+  zh: "还没有连接任何集成"
+  pt-BR: "Nenhuma integração conectada ainda"
+  de: "Noch keine Integrationen verbunden"
+
+tools.none_custom:
+  en: "Nothing added by hand yet"
+  zh: "还没有自己添加的工具"
+  pt-BR: "Nada adicionado manualmente ainda"
+  de: "Noch nichts selbst hinzugefügt"
+
+tools.no_match:
+  en: "No match for “%{name}”"
+  zh: "没有找到“%{name}”"
+  pt-BR: "Nada encontrado para “%{name}”"
+  de: "Kein Treffer für „%{name}“"
+
+tools.other_way:
+  en: "Connect it another way"
+  zh: "换个方式连接"
+  pt-BR: "Conectar de outro jeito"
+  de: "Anders verbinden"
+
+tools.custom_failed:
+  en: "Couldn't load what was added by hand"
+  zh: "没能读取自己添加的工具"
+  pt-BR: "Não foi possível carregar o que foi adicionado manualmente"
+  de: "Selbst Hinzugefügtes konnte nicht geladen werden"
+
+tools.custom_about:
+  en: "Setall can work with it. Its settings are in the web console."
+  zh: "Setall 可以用它干活。它的设置在网页控制台里。"
+  pt-BR: "A Setall pode trabalhar com isso. As configurações ficam no console web."
+  de: "Setall kann damit arbeiten. Die Einstellungen sind in der Web-Konsole."
+
+tools.custom_admin:
+  en: "Setall can work with it. Only a team admin can change it."
+  zh: "Setall 可以用它干活。只有团队管理员能修改它。"
+  pt-BR: "A Setall pode trabalhar com isso. Só quem administra a equipe pode alterar."
+  de: "Setall kann damit arbeiten. Nur Team-Admins können es ändern."
+
+tools.not_listed:
+  en: "Connect a tool that isn't listed"
+  zh: "连接列表里没有的工具"
+  pt-BR: "Conectar uma ferramenta que não está na lista"
+  de: "Ein Tool verbinden, das nicht in der Liste ist"
+
+tools.how:
+  en: "How to connect it"
+  zh: "怎么连接"
+  pt-BR: "Como conectar"
+  de: "So verbinden Sie es"
+
+tools.way_site:
+  en: "Use its website"
+  zh: "用它的网站"
+  pt-BR: "Usar o site"
+  de: "Über die Website"
+
+tools.way_site_about:
+  en: "You sign in on its own page"
+  zh: "你在它自己的页面上登录"
+  pt-BR: "Você entra na página da ferramenta"
+  de: "Sie melden sich auf der eigenen Seite an"
+
+tools.way_key:
+  en: "Use an API key"
+  zh: "用 API key"
+  pt-BR: "Usar uma chave de API"
+  de: "Mit einem API-Key"
+
+tools.way_key_about:
+  en: "Find it in the tool's settings"
+  zh: "在工具的设置里找到它"
+  pt-BR: "Fica nas configurações da ferramenta"
+  de: "Er steht in den Einstellungen des Tools"
+
+tools.way_mcp:
+  en: "Use an MCP server"
+  zh: "用 MCP 服务器"
+  pt-BR: "Usar um servidor MCP"
+  de: "Mit einem MCP-Server"
+
+tools.way_mcp_about:
+  en: "Paste the server's address"
+  zh: "粘贴服务器地址"
+  pt-BR: "Cole o endereço do servidor"
+  de: "Adresse des Servers einfügen"
+
+tools.way_ask:
+  en: "Ask someone to connect it"
+  zh: "请人来连接"
+  pt-BR: "Pedir para alguém conectar"
+  de: "Jemanden bitten, es zu verbinden"
+
+tools.way_ask_about:
+  en: "Pick whoever runs the tool"
+  zh: "选出管这个工具的人"
+  pt-BR: "Escolha quem cuida da ferramenta"
+  de: "Wählen Sie, wer das Tool betreut"
+
+tools.tool_name:
+  en: "Tool name"
+  zh: "工具名称"
+  pt-BR: "Nome da ferramenta"
+  de: "Name des Tools"
+
+tools.name_example:
+  en: "e.g. Stock system"
+  zh: "例如：库存系统"
+  pt-BR: "ex.: Sistema de estoque"
+  de: "z. B. Lagersystem"
+
+tools.web_address:
+  en: "Web address"
+  zh: "网址"
+  pt-BR: "Endereço do site"
+  de: "Webadresse"
+
+tools.site_example:
+  en: "e.g. stock.example.com"
+  zh: "例如：stock.example.com"
+  pt-BR: "ex.: estoque.exemplo.com"
+  de: "z. B. lager.example.com"
+
+tools.api_address:
+  en: "API address"
+  zh: "API 地址"
+  pt-BR: "Endereço da API"
+  de: "Adresse der API"
+
+tools.key_reads:
+  en: "Setall can read with this key. For anything else:"
+  zh: "Setall 用这个 key 只能读取。其他设置："
+  pt-BR: "Com esta chave, a Setall só lê. Para outras opções:"
+  de: "Mit diesem Key kann Setall lesen. Für alles andere:"
+
+tools.open_chat:
+  en: "Open the site and sign in"
+  zh: "打开网站并登录"
+  pt-BR: "Abrir o site e entrar"
+  de: "Website öffnen und anmelden"
+
+tools.name_taken:
+  en: "This name is taken. Try a different one."
+  zh: "这个名称已经有了，换一个。"
+  pt-BR: "Este nome já existe. Escolha outro."
+  de: "Dieser Name ist vergeben. Versuchen Sie einen anderen."
 
 connectors.no_match:
   en: "No integrations match"
@@ -2245,16 +3535,16 @@ connectors.reconnect:
   de: "Neu verbinden"
 
 connectors.unlink_body:
-  en: "Waka can no longer use this account. To use it again, add it again."
-  zh: "断开后 Waka 就用不了这个账号，要用得重新添加。"
-  pt-BR: "A Waka não poderá mais usar esta conta. Para usar de novo, adicione-a outra vez."
-  de: "Waka kann dieses Konto nicht mehr nutzen. Um es wieder zu nutzen, fügen Sie es erneut hinzu."
+  en: "Setall can no longer use this account. To use it again, add it again."
+  zh: "断开后 Setall 就用不了这个账号，要用得重新添加。"
+  pt-BR: "A Setall não poderá mais usar esta conta. Para usar de novo, adicione-a outra vez."
+  de: "Setall kann dieses Konto nicht mehr nutzen. Um es wieder zu nutzen, fügen Sie es erneut hinzu."
 
 connectors.add:
-  en: "Add another account"
-  zh: "再加一个账号"
-  pt-BR: "Adicionar outra conta"
-  de: "Weiteres Konto hinzufügen"
+  en: "Add account"
+  zh: "添加账号"
+  pt-BR: "Adicionar conta"
+  de: "Konto hinzufügen"
 
 connectors.continue:
   en: "Continue to %{name}"
@@ -2341,10 +3631,10 @@ connectors.console:
   de: "Web-Konsole öffnen"
 
 connectors.unsupported:
-  en: "Waka can't connect this service yet."
-  zh: "Waka 暂时还不能连接这个服务。"
-  pt-BR: "A Waka ainda não consegue conectar este serviço."
-  de: "Waka kann diesen Dienst noch nicht verbinden."
+  en: "Setall can't connect this service yet."
+  zh: "Setall 暂时还不能连接这个服务。"
+  pt-BR: "A Setall ainda não consegue conectar este serviço."
+  de: "Setall kann diesen Dienst noch nicht verbinden."
 
 connectors.fault_failed:
   en: "That didn't work. Try again."
@@ -2370,6 +3660,144 @@ connectors.someone_else:
   pt-BR: "Convidar quem cuida disso"
   de: "Zuständige Person einladen"
 
+connectors.name:
+  en: "Account name"
+  zh: "账号名"
+  pt-BR: "Nome da conta"
+  de: "Kontoname"
+
+connectors.of_team:
+  en: "Team"
+  zh: "全团队"
+  pt-BR: "Equipe"
+  de: "Team"
+
+connectors.of_shared:
+  en: "Shared"
+  zh: "小团队共享"
+  pt-BR: "Compartilhado"
+  de: "Geteilt"
+
+connectors.of_personal:
+  en: "Private"
+  zh: "仅自己"
+  pt-BR: "Privado"
+  de: "Privat"
+
+connectors.team_about:
+  en: "Everyone in %{team} can ask about it"
+  zh: "%{team} 的每个人都能问它"
+  pt-BR: "Todos em %{team} podem perguntar sobre ela"
+  de: "Alle in %{team} können danach fragen"
+
+connectors.private_about:
+  en: "Only you, until you share it"
+  zh: "只有你能用，直到你共享它"
+  pt-BR: "Só você, até compartilhar"
+  de: "Nur Sie, bis Sie es teilen"
+
+connectors.sees_all:
+  en: "Through Setall, teammates can see everything in this account."
+  zh: "同事能通过 Setall 看到这个账号里的全部内容。"
+  pt-BR: "Pela Setall, colegas podem ver tudo o que há nesta conta."
+  de: "Über Setall können andere im Team alles in diesem Konto sehen."
+
+connectors.sees_all_mail:
+  en: "Through Setall, teammates can see everything in this account, including emails with sign-in codes and password resets."
+  zh: "同事能通过 Setall 看到这个账号里的全部内容，包括验证码和重置密码的邮件。"
+  pt-BR: "Pela Setall, colegas podem ver tudo o que há nesta conta, inclusive e-mails com códigos de acesso e de redefinição de senha."
+  de: "Über Setall können andere im Team alles in diesem Konto sehen, auch E-Mails mit Anmeldecodes und zum Zurücksetzen von Passwörtern."
+
+connectors.count_team:
+  en: "%{count} Team"
+  zh: "%{count} 团队"
+  pt-BR: "%{count} da equipe"
+  de: "%{count} Team"
+
+connectors.count_shared:
+  en: "%{count} Shared"
+  zh: "%{count} 共享"
+  pt-BR: "%{count} compartilhados"
+  de: "%{count} Geteilt"
+
+connectors.count_personal:
+  en: "%{count} Private"
+  zh: "%{count} 私有"
+  pt-BR: "%{count} privados"
+  de: "%{count} Privat"
+
+connectors.one_team:
+  en: "1 Team"
+  zh: "1 团队"
+  pt-BR: "1 da equipe"
+  de: "1 Team"
+
+connectors.one_shared:
+  en: "1 Shared"
+  zh: "1 共享"
+  pt-BR: "1 compartilhado"
+  de: "1 Geteilt"
+
+connectors.one_personal:
+  en: "1 Private"
+  zh: "1 私有"
+  pt-BR: "1 privado"
+  de: "1 Privat"
+
+connectors.added_by:
+  en: "%{name} added it %{day}"
+  zh: "%{name}添加 · %{day}"
+  pt-BR: "Adicionada por %{name} · %{day}"
+  de: "Hinzugefügt von %{name} · %{day}"
+
+connectors.added:
+  en: "Added %{day}"
+  zh: "添加时间：%{day}"
+  pt-BR: "Adicionada · %{day}"
+  de: "Hinzugefügt · %{day}"
+
+connectors.updates:
+  en: "Your updates"
+  zh: "你的更新"
+  pt-BR: "Suas atualizações"
+  de: "Ihre Updates"
+
+connectors.change:
+  en: "Change"
+  zh: "修改"
+  pt-BR: "Alterar"
+  de: "Ändern"
+
+connectors.no_accounts:
+  en: "No accounts yet."
+  zh: "还没有账号。"
+  pt-BR: "Nenhuma conta ainda."
+  de: "Noch keine Konten."
+
+connectors.connect:
+  en: "Connect %{name}"
+  zh: "连接 %{name}"
+  pt-BR: "Conectar %{name}"
+  de: "%{name} verbinden"
+
+connectors.who:
+  en: "Who can use this account?"
+  zh: "谁可以用这个账号？"
+  pt-BR: "Quem pode usar esta conta?"
+  de: "Wer kann dieses Konto nutzen?"
+
+connectors.open_again:
+  en: "Open it again"
+  zh: "重新打开"
+  pt-BR: "Abrir de novo"
+  de: "Erneut öffnen"
+
+connectors.fault_taken:
+  en: "Your team already has an account with this name. Try a different one."
+  zh: "团队里已经有同名的账号，换一个名字。"
+  pt-BR: "Sua equipe já tem uma conta com esse nome. Escolha outro."
+  de: "Ihr Team hat bereits ein Konto mit diesem Namen. Versuchen Sie einen anderen."
+
 account.title:
   en: "Your account"
   zh: "你的账号"
@@ -2389,10 +3817,10 @@ account.member:
   de: "Mitglied von %{team}"
 
 account.tools:
-  en: "Your tools"
-  zh: "你的工具"
-  pt-BR: "Suas ferramentas"
-  de: "Ihre Tools"
+  en: "Tools"
+  zh: "工具"
+  pt-BR: "Ferramentas"
+  de: "Tools"
 
 account.no_tools:
   en: "None connected yet"
@@ -2412,17 +3840,11 @@ account.manage:
   pt-BR: "Gerenciar"
   de: "Verwalten"
 
-account.docs:
-  en: "What Waka has written"
-  zh: "Waka 写的文档"
-  pt-BR: "O que a Waka escreveu"
-  de: "Was Waka geschrieben hat"
-
 account.sign_out:
-  en: "Waka keeps working in your chat apps"
-  zh: "Waka 在聊天应用里照常工作"
-  pt-BR: "A Waka continua nos seus apps de mensagens"
-  de: "Waka arbeitet in Ihren Chat-Apps weiter"
+  en: "Setall keeps working in your chat apps"
+  zh: "Setall 在聊天应用里照常工作"
+  pt-BR: "A Setall continua nos seus apps de mensagens"
+  de: "Setall arbeitet in Ihren Chat-Apps weiter"
 
 account.delete:
   en: "Delete account"
@@ -2437,10 +3859,10 @@ account.delete_about:
   de: "Löscht Ihr Konto und Ihre Daten endgültig"
 
 account.erases:
-  en: "Your account, private chats, personal files, memory, tasks and integrations are deleted at once and for good."
-  zh: "你的账号、私聊、个人文件、记忆、任务和集成会立即永久删除，无法恢复。"
-  pt-BR: "Sua conta, conversas privadas, arquivos pessoais, memória, tarefas e integrações serão excluídos de imediato e para sempre."
-  de: "Ihr Konto, private Chats, persönliche Dateien, Gedächtnis, Aufgaben und Integrationen werden sofort und endgültig gelöscht."
+  en: "Your account, private chats, personal files, memory, automations and integrations are deleted at once and for good."
+  zh: "你的账号、私聊、个人文件、记忆、自动任务和集成会立即永久删除，无法恢复。"
+  pt-BR: "Sua conta, conversas privadas, arquivos pessoais, memória, automações e integrações serão excluídos de imediato e para sempre."
+  de: "Ihr Konto, private Chats, persönliche Dateien, Gedächtnis, Automatisierungen und Integrationen werden sofort und endgültig gelöscht."
 
 account.erases_teams:
   en: "These teams go with it: %{teams}"
@@ -2461,10 +3883,10 @@ account.blocked_billing:
   de: "Für %{teams} läuft noch ein Abonnement, oder eine Rechnung ist offen. Klären Sie das zuerst."
 
 account.sign_in_again:
-  en: "Sign out and sign in again first, so Waka knows it's you."
-  zh: "请先退出再重新登录，让 Waka 确认是你本人。"
-  pt-BR: "Saia e entre de novo primeiro, para a Waka saber que é você."
-  de: "Melden Sie sich zuerst ab und wieder an, damit Waka weiß, dass Sie es sind."
+  en: "Sign out and sign in again first, so Setall knows it's you."
+  zh: "请先退出再重新登录，让 Setall 确认是你本人。"
+  pt-BR: "Saia e entre de novo primeiro, para a Setall saber que é você."
+  de: "Melden Sie sich zuerst ab und wieder an, damit Setall weiß, dass Sie es sind."
 
 account.send_code:
   en: "Email me a code"
@@ -2483,6 +3905,18 @@ account.code:
   zh: "邮箱里的验证码"
   pt-BR: "Código do e-mail"
   de: "Code aus Ihrer E-Mail"
+
+account.sent_to:
+  en: "Sent to %{email}"
+  zh: "已发送到 %{email}"
+  pt-BR: "Enviado para %{email}"
+  de: "Gesendet an %{email}"
+
+account.sent:
+  en: "Sent. Look in your email."
+  zh: "已发送，请查看邮箱。"
+  pt-BR: "Enviado. Confira seu e-mail."
+  de: "Gesendet. Sehen Sie in Ihre E-Mails."
 
 account.password:
   en: "Your password"
@@ -2514,6 +3948,12 @@ account.delete_now:
   pt-BR: "Excluir para sempre"
   de: "Endgültig löschen"
 
+account.edit:
+  en: "Edit on the web"
+  zh: "在网页版修改"
+  pt-BR: "Editar na web"
+  de: "Im Web bearbeiten"
+
 account.on_web:
   en: "Open your account on the web"
   zh: "在网页上打开账号"
@@ -2527,10 +3967,10 @@ computer.title:
   de: "Dieser Computer"
 
 computer.about:
-  en: "Notifications, and when Waka opens"
-  zh: "通知，以及 Waka 什么时候打开"
-  pt-BR: "Notificações e quando a Waka abre"
-  de: "Mitteilungen und wann Waka startet"
+  en: "Notifications, and when Setall opens"
+  zh: "通知，以及 Setall 什么时候打开"
+  pt-BR: "Notificações e quando a Setall abre"
+  de: "Mitteilungen und wann Setall startet"
 
 computer.notify:
   en: "Notifications"
@@ -2539,16 +3979,22 @@ computer.notify:
   de: "Mitteilungen"
 
 computer.notify_about:
-  en: "When Waka needs your yes, or an update is ready"
-  zh: "Waka 等你点头，或者有新结果时"
-  pt-BR: "Quando a Waka precisa do seu sim ou algo fica pronto"
-  de: "Wenn Waka Ihr Ja braucht oder etwas fertig ist"
+  en: "When Setall needs your yes, or an update is ready"
+  zh: "Setall 等你点头，或者有新结果时"
+  pt-BR: "Quando a Setall precisa do seu sim ou algo fica pronto"
+  de: "Wenn Setall Ihr Ja braucht oder etwas fertig ist"
 
 computer.notify_denied:
   en: "Turned off in your computer's settings. Turn them on there."
   zh: "在电脑的系统设置里关掉了，请到那里打开。"
   pt-BR: "Desativadas nos ajustes do computador. Ative por lá."
   de: "In den Einstellungen Ihres Computers ausgeschaltet. Schalten Sie sie dort ein."
+
+computer.unavailable:
+  en: "Not available on this computer"
+  zh: "这台电脑上不可用"
+  pt-BR: "Não disponível neste computador"
+  de: "Auf diesem Computer nicht verfügbar"
 
 computer.login:
   en: "Open when the computer starts"
@@ -2568,6 +4014,12 @@ computer.login_about:
   pt-BR: "Para você não perder nada"
   de: "Damit Sie nichts verpassen"
 
+computer.login_failed:
+  en: "Couldn't change this. Allow Setall in your computer's settings."
+  zh: "没改成，请在电脑的系统设置里允许 Setall。"
+  pt-BR: "Não foi possível alterar. Permita a Setall nos ajustes do computador."
+  de: "Das ging nicht. Erlauben Sie Setall in den Einstellungen des Computers."
+
 computer.stays:
   en: "Keep running when the window is closed"
   zh: "关掉窗口后继续运行"
@@ -2581,22 +4033,22 @@ computer.stays_about:
   de: "Mitteilungen kommen weiterhin an"
 
 computer.stays_about_windows:
-  en: "Waka stays in the corner of the taskbar, and notifications still arrive"
-  zh: "Waka 会留在任务栏角落，照样能收到通知"
-  pt-BR: "A Waka fica no canto da barra de tarefas, e as notificações continuam chegando"
-  de: "Waka bleibt in der Ecke der Taskleiste, und Mitteilungen kommen weiterhin an"
+  en: "Setall stays in the corner of the taskbar, and notifications still arrive"
+  zh: "Setall 会留在任务栏角落，照样能收到通知"
+  pt-BR: "A Setall fica no canto da barra de tarefas, e as notificações continuam chegando"
+  de: "Setall bleibt in der Ecke der Taskleiste, und Mitteilungen kommen weiterhin an"
 
 computer.ask:
-  en: "Know when Waka needs you"
-  zh: "Waka 找你时，马上知道"
-  pt-BR: "Saiba quando a Waka precisa de você"
-  de: "Wissen, wann Waka Sie braucht"
+  en: "Know when Setall needs you"
+  zh: "Setall 找你时，马上知道"
+  pt-BR: "Saiba quando a Setall precisa de você"
+  de: "Wissen, wann Setall Sie braucht"
 
 computer.ask_about:
-  en: "Get a notification when Waka needs your yes, or when an update is ready."
-  zh: "Waka 等你点头，或者有新结果时，会发通知告诉你。"
-  pt-BR: "Receba uma notificação quando a Waka precisar do seu sim ou quando algo ficar pronto."
-  de: "Sie bekommen eine Mitteilung, wenn Waka Ihr Ja braucht oder etwas fertig ist."
+  en: "Get a notification when Setall needs your yes, or when an update is ready."
+  zh: "Setall 等你点头，或者有新结果时，会发通知告诉你。"
+  pt-BR: "Receba uma notificação quando a Setall precisar do seu sim ou quando algo ficar pronto."
+  de: "Sie bekommen eine Mitteilung, wenn Setall Ihr Ja braucht oder etwas fertig ist."
 
 computer.turn_on:
   en: "Turn on notifications"
@@ -2611,16 +4063,16 @@ computer.not_now:
   de: "Jetzt nicht"
 
 computer.open:
-  en: "Open Waka"
-  zh: "打开 Waka"
-  pt-BR: "Abrir a Waka"
-  de: "Waka öffnen"
+  en: "Open Setall"
+  zh: "打开 Setall"
+  pt-BR: "Abrir a Setall"
+  de: "Setall öffnen"
 
 computer.update:
-  en: "A new version of Waka is ready."
-  zh: "Waka 有新版本了。"
-  pt-BR: "Há uma nova versão da Waka."
-  de: "Eine neue Version von Waka ist bereit."
+  en: "A new version of Setall is ready."
+  zh: "Setall 有新版本了。"
+  pt-BR: "Há uma nova versão da Setall."
+  de: "Eine neue Version von Setall ist bereit."
 
 computer.update_failed:
   en: "The new version couldn't start. Try again."
@@ -2669,6 +4121,12 @@ common.load_failed:
   zh: "没加载出来"
   pt-BR: "Não foi possível carregar"
   de: "Konnte nicht geladen werden"
+
+common.pull_failed:
+  en: "Couldn't refresh. Try again in a moment."
+  zh: "没刷新成功，稍后再试。"
+  pt-BR: "Não foi possível atualizar. Tente de novo daqui a pouco."
+  de: "Aktualisieren fehlgeschlagen. Versuchen Sie es gleich noch einmal."
 
 common.retry:
   en: "Try again"
@@ -2723,3 +4181,1257 @@ common.nothing_changed:
   zh: "什么都没改动。"
   pt-BR: "Nada foi alterado."
   de: "Es wurde nichts geändert."
+
+common.loading:
+  en: "Loading"
+  zh: "正在加载"
+  pt-BR: "Carregando"
+  de: "Wird geladen"
+
+common.clear:
+  en: "Clear"
+  zh: "清除"
+  pt-BR: "Limpar"
+  de: "Löschen"
+
+common.no_results:
+  en: "No results"
+  zh: "没有结果"
+  pt-BR: "Nenhum resultado"
+  de: "Keine Ergebnisse"
+
+common.select_all:
+  en: "Select all"
+  zh: "全选"
+  pt-BR: "Selecionar tudo"
+  de: "Alle auswählen"
+
+common.show_password:
+  en: "Show password"
+  zh: "显示密码"
+  pt-BR: "Mostrar senha"
+  de: "Passwort anzeigen"
+
+moment.next:
+  en: "%{day}, %{time}"
+  zh: "%{day} %{time}"
+  pt-BR: "%{day}, %{time}"
+  de: "%{day}, %{time}"
+
+moment.past:
+  en: "%{day} at %{time}"
+  zh: "%{day} %{time}"
+  pt-BR: "%{day} às %{time}"
+  de: "%{day} um %{time}"
+
+tasks.title:
+  en: "Automations"
+  zh: "自动任务"
+  pt-BR: "Automações"
+  de: "Automatisierungen"
+
+tasks.view:
+  en: "View"
+  zh: "视图"
+  pt-BR: "Visualização"
+  de: "Ansicht"
+
+tasks.list:
+  en: "List"
+  zh: "列表"
+  pt-BR: "Lista"
+  de: "Liste"
+
+tasks.calendar:
+  en: "Calendar"
+  zh: "日历"
+  pt-BR: "Calendário"
+  de: "Kalender"
+
+tasks.templates:
+  en: "Browse templates"
+  zh: "浏览模板"
+  pt-BR: "Ver modelos"
+  de: "Vorlagen ansehen"
+
+tasks.new:
+  en: "New automation"
+  zh: "新建任务"
+  pt-BR: "Nova automação"
+  de: "Neue Automatisierung"
+
+tasks.new_title:
+  en: "New automation"
+  zh: "新建自动任务"
+  pt-BR: "Nova automação"
+  de: "Neue Automatisierung"
+
+tasks.trigger:
+  en: "Filter by trigger"
+  zh: "按触发方式筛选"
+  pt-BR: "Filtrar por gatilho"
+  de: "Nach Auslöser filtern"
+
+tasks.any_trigger:
+  en: "All triggers"
+  zh: "全部触发方式"
+  pt-BR: "Todos os gatilhos"
+  de: "Alle Auslöser"
+
+tasks.on_schedule:
+  en: "On a schedule"
+  zh: "按时间"
+  pt-BR: "Por horário"
+  de: "Nach Zeitplan"
+
+tasks.on_event:
+  en: "On an event"
+  zh: "有事件时"
+  pt-BR: "Por evento"
+  de: "Bei einem Ereignis"
+
+tasks.finished:
+  en: "Finished"
+  zh: "已结束"
+  pt-BR: "Encerradas"
+  de: "Beendet"
+
+tasks.status:
+  en: "Status"
+  zh: "状态"
+  pt-BR: "Status"
+  de: "Status"
+
+tasks.all:
+  en: "All"
+  zh: "全部"
+  pt-BR: "Todas"
+  de: "Alle"
+
+tasks.active:
+  en: "Active"
+  zh: "启用中"
+  pt-BR: "Ativas"
+  de: "Aktiv"
+
+tasks.paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausadas"
+  de: "Pausiert"
+
+tasks.is_active:
+  en: "Active"
+  zh: "启用中"
+  pt-BR: "Ativa"
+  de: "Aktiv"
+
+tasks.is_paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausada"
+  de: "Pausiert"
+
+tasks.is_failing:
+  en: "Failing"
+  zh: "失败"
+  pt-BR: "Com falhas"
+  de: "Fehlerhaft"
+
+tasks.is_done:
+  en: "Completed"
+  zh: "已完成"
+  pt-BR: "Concluída"
+  de: "Abgeschlossen"
+
+tasks.search:
+  en: "Search automations"
+  zh: "搜索任务"
+  pt-BR: "Buscar automações"
+  de: "Automatisierungen suchen"
+
+tasks.only_you:
+  en: "%{app}, only you"
+  zh: "%{app}，仅自己可见"
+  pt-BR: "%{app}, só você"
+  de: "%{app}, nur Sie"
+
+tasks.web:
+  en: "Web chat"
+  zh: "网页聊天"
+  pt-BR: "Chat na web"
+  de: "Web-Chat"
+
+tasks.next:
+  en: "Next run %{when}"
+  zh: "下次运行：%{when}"
+  pt-BR: "Próxima execução: %{when}"
+  de: "Nächster Lauf: %{when}"
+
+tasks.running:
+  en: "Running now"
+  zh: "正在运行"
+  pt-BR: "Em execução"
+  de: "Läuft gerade"
+
+tasks.run:
+  en: "Run now"
+  zh: "立即运行"
+  pt-BR: "Executar agora"
+  de: "Jetzt ausführen"
+
+tasks.run_failed:
+  en: "It didn't start. Try again."
+  zh: "没有开始运行，再试一次。"
+  pt-BR: "Não começou. Tente de novo."
+  de: "Sie ist nicht gestartet. Versuchen Sie es erneut."
+
+tasks.more:
+  en: "More"
+  zh: "更多"
+  pt-BR: "Mais"
+  de: "Mehr"
+
+tasks.open:
+  en: "Open"
+  zh: "打开"
+  pt-BR: "Abrir"
+  de: "Öffnen"
+
+tasks.when:
+  en: "Change days or time"
+  zh: "改日期或时间"
+  pt-BR: "Alterar dias ou horário"
+  de: "Tage oder Uhrzeit ändern"
+
+tasks.where:
+  en: "Change where it goes"
+  zh: "改发送位置"
+  pt-BR: "Alterar o destino"
+  de: "Ziel ändern"
+
+tasks.who:
+  en: "Who can see it"
+  zh: "谁能看到"
+  pt-BR: "Quem pode ver"
+  de: "Wer sie sehen kann"
+
+tasks.who_me:
+  en: "Only me"
+  zh: "只有我"
+  pt-BR: "Só eu"
+  de: "Nur ich"
+
+tasks.who_me_about:
+  en: "Nobody else sees this automation or its runs. It uses your own accounts."
+  zh: "别人看不到这个任务，也看不到它的运行记录。它使用你自己的账号。"
+  pt-BR: "Ninguém mais vê esta automação nem as execuções dela. Ela usa suas próprias contas."
+  de: "Niemand sonst sieht diese Automatisierung und ihre Läufe. Sie nutzt Ihre eigenen Konten."
+
+tasks.who_team_about:
+  en: "Everyone sees this automation, what it does and its runs. It uses only the team's shared accounts."
+  zh: "所有人都能看到这个任务、它要做什么和运行记录。它只使用团队共享的账号。"
+  pt-BR: "Todos veem esta automação, o que ela faz e as execuções dela. Ela usa só as contas compartilhadas da equipe."
+  de: "Alle sehen diese Automatisierung, was sie tut und ihre Läufe. Sie nutzt nur die gemeinsamen Konten des Teams."
+
+tasks.delete:
+  en: "Delete"
+  zh: "删除"
+  pt-BR: "Excluir"
+  de: "Löschen"
+
+tasks.delete_body:
+  en: "It won't run again, and this can't be undone. Its past runs stay in the web console."
+  zh: "它不会再运行，也无法恢复。以前的运行记录会留在网页控制台里。"
+  pt-BR: "Ela não será mais executada, e isso não pode ser desfeito. As execuções anteriores ficam no console web."
+  de: "Sie läuft nicht mehr, und das lässt sich nicht rückgängig machen. Ihre bisherigen Läufe bleiben in der Webkonsole."
+
+tasks.delete_failed:
+  en: "Couldn't delete the automation. Try again."
+  zh: "没能删除任务，再试一次。"
+  pt-BR: "Não foi possível excluir a automação. Tente de novo."
+  de: "Die Automatisierung wurde nicht gelöscht. Versuchen Sie es erneut."
+
+tasks.empty:
+  en: "No automations yet"
+  zh: "暂无自动任务"
+  pt-BR: "Nenhuma automação ainda"
+  de: "Noch keine Automatisierungen"
+
+tasks.empty_about:
+  en: "Give Setall something to do every day or every week."
+  zh: "交给 Setall 一件每天或每周都要做的事。"
+  pt-BR: "Dê à Setall algo para fazer todo dia ou toda semana."
+  de: "Geben Sie Setall etwas, das jeden Tag oder jede Woche zu tun ist."
+
+tasks.finished_empty:
+  en: "No finished automations"
+  zh: "没有已结束的自动任务"
+  pt-BR: "Nenhuma automação encerrada"
+  de: "Keine beendeten Automatisierungen"
+
+tasks.none:
+  en: "No matching automations"
+  zh: "没有匹配的自动任务"
+  pt-BR: "Nenhuma automação encontrada"
+  de: "Keine passenden Automatisierungen"
+
+tasks.clear:
+  en: "Clear filters"
+  zh: "清除筛选"
+  pt-BR: "Limpar filtros"
+  de: "Filter zurücksetzen"
+
+tasks.older:
+  en: "Older finished automations are not shown."
+  zh: "更早的已结束任务未显示。"
+  pt-BR: "Automações encerradas mais antigas não são exibidas."
+  de: "Ältere beendete Automatisierungen werden nicht angezeigt."
+
+tasks.behind:
+  en: "Your change is done, but the list didn't refresh."
+  zh: "改动已生效，但列表没有刷新成功。"
+  pt-BR: "A alteração foi feita, mas a lista não foi atualizada."
+  de: "Die Änderung ist übernommen, aber die Liste wurde nicht aktualisiert."
+
+tasks.missing:
+  en: "Couldn't load automations that run on a schedule."
+  zh: "按时间运行的任务没有加载出来。"
+  pt-BR: "Não foi possível carregar as automações por horário."
+  de: "Automatisierungen nach Zeitplan konnten nicht geladen werden."
+
+tasks.name:
+  en: "Title"
+  zh: "标题"
+  pt-BR: "Título"
+  de: "Titel"
+
+tasks.name_hint:
+  en: "e.g. Check competitor prices"
+  zh: "例如：看竞品价格"
+  pt-BR: "Ex.: Verificar preços da concorrência"
+  de: "z. B. Wettbewerberpreise prüfen"
+
+tasks.name_max:
+  en: "%{count} characters at most"
+  zh: "最多 %{count} 个字"
+  pt-BR: "No máximo %{count} caracteres"
+  de: "Höchstens %{count} Zeichen"
+
+tasks.ask:
+  en: "What should Setall do?"
+  zh: "要 Setall 做什么？"
+  pt-BR: "O que a Setall deve fazer?"
+  de: "Was soll Setall tun?"
+
+tasks.ask_hint:
+  en: "e.g. Tell me which prices changed"
+  zh: "例如：告诉我哪些价格变了"
+  pt-BR: "Ex.: Me diga quais preços mudaram"
+  de: "z. B. Sag mir, welche Preise sich geändert haben"
+
+tasks.schedule:
+  en: "When it runs"
+  zh: "什么时候做"
+  pt-BR: "Quando é feita"
+  de: "Wann sie läuft"
+
+tasks.repeats:
+  en: "Repeats"
+  zh: "重复"
+  pt-BR: "Repetição"
+  de: "Wiederholung"
+
+tasks.daily:
+  en: "Every day"
+  zh: "每天"
+  pt-BR: "Todos os dias"
+  de: "Jeden Tag"
+
+tasks.weekdays:
+  en: "Every weekday"
+  zh: "每个工作日"
+  pt-BR: "De segunda a sexta"
+  de: "Werktags (Mo–Fr)"
+
+tasks.weekly:
+  en: "Every %{day}"
+  zh: "每%{day}"
+  pt-BR: "Semanal: %{day}"
+  de: "Jeden %{day}"
+
+tasks.time:
+  en: "Time"
+  zh: "时间"
+  pt-BR: "Horário"
+  de: "Uhrzeit"
+
+tasks.to:
+  en: "Send results to"
+  zh: "结果发到"
+  pt-BR: "Enviar resultados para"
+  de: "Ergebnisse senden an"
+
+tasks.create:
+  en: "Create automation"
+  zh: "创建任务"
+  pt-BR: "Criar automação"
+  de: "Automatisierung erstellen"
+
+tasks.create_failed:
+  en: "Couldn't create the automation. Try again."
+  zh: "没能创建任务，再试一次。"
+  pt-BR: "Não foi possível criar a automação. Tente de novo."
+  de: "Die Automatisierung wurde nicht erstellt. Versuchen Sie es erneut."
+
+tasks.week_before:
+  en: "Previous week"
+  zh: "上一周"
+  pt-BR: "Semana anterior"
+  de: "Vorherige Woche"
+
+tasks.week_after:
+  en: "Next week"
+  zh: "下一周"
+  pt-BR: "Próxima semana"
+  de: "Nächste Woche"
+
+tasks.week_now:
+  en: "This week"
+  zh: "本周"
+  pt-BR: "Esta semana"
+  de: "Diese Woche"
+
+tasks.week_empty:
+  en: "Nothing is scheduled this week."
+  zh: "这一周没有按时间运行的任务。"
+  pt-BR: "Nada programado para esta semana."
+  de: "Für diese Woche ist nichts geplant."
+
+tasks.week_next:
+  en: "Only the next run of each automation is shown."
+  zh: "这里只显示每个任务的下一次运行。"
+  pt-BR: "Só a próxima execução de cada automação aparece aqui."
+  de: "Hier steht nur der nächste Lauf jeder Automatisierung."
+
+tasks.week_runs:
+  en: "%{count} runs"
+  zh: "%{count} 次"
+  pt-BR: "%{count} execuções"
+  de: "%{count} Läufe"
+
+tasks.who_check:
+  en: "It will use your own accounts. Check what it does"
+  zh: "它会使用你自己的账号。先看看它要做什么"
+  pt-BR: "Ela vai usar suas próprias contas. Confira o que ela faz"
+  de: "Sie nutzt dann Ihre eigenen Konten. Prüfen Sie, was sie tut"
+
+tasks.save:
+  en: "Save"
+  zh: "保存"
+  pt-BR: "Salvar"
+  de: "Speichern"
+
+events.missing:
+  en: "Couldn't load automations that start on an event."
+  zh: "按事件触发的任务没有加载出来。"
+  pt-BR: "Não foi possível carregar as automações iniciadas por eventos."
+  de: "Automatisierungen, die durch ein Ereignis starten, konnten nicht geladen werden."
+
+events.page:
+  en: "When %{page} changes, checked every %{every}"
+  zh: "%{page} 有变化时（每 %{every}检查一次）"
+  pt-BR: "Quando %{page} mudar, com verificação a cada %{every}"
+  de: "Wenn sich %{page} ändert (Prüfintervall: %{every})"
+
+events.webhook:
+  en: "When a webhook arrives"
+  zh: "收到 Webhook 时"
+  pt-BR: "Quando chega um webhook"
+  de: "Wenn ein Webhook eingeht"
+
+events.message:
+  en: "When %{channel} gets a message"
+  zh: "%{channel} 有新消息时"
+  pt-BR: "Quando chega uma mensagem em %{channel}"
+  de: "Wenn in %{channel} eine Nachricht eingeht"
+
+events.any_slack:
+  en: "When any readable Slack channel gets a message"
+  zh: "任一可读的 Slack 频道有新消息时"
+  pt-BR: "Quando chega uma mensagem em qualquer canal acessível do Slack"
+  de: "Wenn in einem lesbaren Slack-Kanal eine Nachricht eingeht"
+
+events.email:
+  en: "When Gmail gets a new email"
+  zh: "Gmail 收到新邮件时"
+  pt-BR: "Quando chega um e-mail no Gmail"
+  de: "Wenn in Gmail eine E-Mail eingeht"
+
+events.app:
+  en: "When something new happens in %{app}"
+  zh: "%{app} 有新动态时"
+  pt-BR: "Quando há novidades em %{app}"
+  de: "Wenn es in %{app} etwas Neues gibt"
+
+events.slack_dm:
+  en: "Slack DM"
+  zh: "Slack 私信"
+  pt-BR: "DM no Slack"
+  de: "Slack-DM"
+
+events.slack_channel:
+  en: "Slack channel"
+  zh: "Slack 频道"
+  pt-BR: "Canal do Slack"
+  de: "Slack-Kanal"
+
+events.checked:
+  en: "Last check: %{when}"
+  zh: "上次检查：%{when}"
+  pt-BR: "Última verificação: %{when}"
+  de: "Zuletzt geprüft: %{when}"
+
+events.ran:
+  en: "Last run: %{when}"
+  zh: "上次运行：%{when}"
+  pt-BR: "Última execução: %{when}"
+  de: "Letzter Lauf: %{when}"
+
+events.received:
+  en: "Last event: %{when}"
+  zh: "最近事件：%{when}"
+  pt-BR: "Último evento: %{when}"
+  de: "Letztes Ereignis: %{when}"
+
+events.source:
+  en: "Event source: %{name}"
+  zh: "事件来源：%{name}"
+  pt-BR: "Origem do evento: %{name}"
+  de: "Ereignisquelle: %{name}"
+
+events.skipped:
+  en: "Nothing to send"
+  zh: "无需发送"
+  pt-BR: "Nada a enviar"
+  de: "Nichts zu senden"
+
+events.failed:
+  en: "Last run failed"
+  zh: "上次运行失败"
+  pt-BR: "A última execução falhou"
+  de: "Letzter Lauf fehlgeschlagen"
+
+events.page_unread:
+  en: "Could not read this page."
+  zh: "无法读取此页面。"
+  pt-BR: "Não foi possível ler esta página."
+  de: "Seite konnte nicht gelesen werden."
+
+events.page_slow:
+  en: "The page timed out."
+  zh: "读取页面超时。"
+  pt-BR: "A página demorou demais para responder."
+  de: "Zeitüberschreitung beim Laden der Seite."
+
+events.page_private:
+  en: "The address or a redirect is not public."
+  zh: "地址或跳转目标不公开。"
+  pt-BR: "O endereço ou redirecionamento não é público."
+  de: "Die Adresse oder Weiterleitung ist nicht öffentlich."
+
+events.page_large:
+  en: "The page exceeds 5 MB."
+  zh: "页面超过 5 MB。"
+  pt-BR: "A página excede 5 MB."
+  de: "Die Seite ist größer als 5 MB."
+
+events.page_locked:
+  en: "Sign-in required or access blocked."
+  zh: "需要登录或访问被拒绝。"
+  pt-BR: "É preciso entrar ou o acesso foi bloqueado."
+  de: "Anmeldung erforderlich oder Zugriff blockiert."
+
+events.page_empty:
+  en: "No readable text. The page may need JavaScript."
+  zh: "没有可读文字，页面可能需要 JavaScript。"
+  pt-BR: "Sem texto legível. A página pode exigir JavaScript."
+  de: "Kein lesbarer Text. Die Seite benötigt eventuell JavaScript."
+
+events.no_access:
+  en: "Check the account connection and sharing. New events will run when access returns."
+  zh: "请检查账号连接和共享范围。权限恢复后会自动处理新事件。"
+  pt-BR: "Verifique a conexão e o compartilhamento da conta. Novos eventos serão processados quando o acesso voltar."
+  de: "Prüfen Sie Verbindung und Freigabe. Sobald der Zugriff wieder möglich ist, werden neue Ereignisse verarbeitet."
+
+events.not_paused:
+  en: "The subscription could not be paused. Check the app connection."
+  zh: "暂停订阅失败，请检查应用连接。"
+  pt-BR: "Não foi possível pausar a assinatura. Verifique a conexão do app."
+  de: "Das Abo konnte nicht pausiert werden. Prüfen Sie die Verbindung."
+
+events.disconnected:
+  en: "The account was disconnected or the creator left the team. Create the automation again in chat."
+  zh: "账号已断开或创建者已离开团队。请在聊天中重新创建任务。"
+  pt-BR: "A conta foi desconectada ou quem criou a automação saiu da equipe. Crie a automação de novo no chat."
+  de: "Das Konto wurde getrennt oder die erstellende Person hat das Team verlassen. Erstellen Sie die Automatisierung im Chat neu."
+
+events.reconnected:
+  en: "The account was reconnected. Check the account, then turn the automation on again."
+  zh: "账号已重新连接。请核对账号后重新打开任务。"
+  pt-BR: "A conta foi reconectada. Confira a conta e reative a automação."
+  de: "Das Konto wurde neu verbunden. Prüfen Sie das Konto und schalten Sie die Automatisierung wieder ein."
+
+events.delete_body:
+  en: "This deletes the automation and its run history. The event source and other automations stay in place."
+  zh: "这会删除该任务和运行记录。事件来源和其他任务会保留。"
+  pt-BR: "A automação e seu histórico serão excluídos. A origem do evento e as outras automações serão mantidas."
+  de: "Die Automatisierung und ihr Verlauf werden gelöscht. Die Ereignisquelle und andere Automatisierungen bleiben erhalten."
+
+events.delete_page:
+  en: "This deletes the watch, its saved version and its run history."
+  zh: "这会删除网页监控、已保存的版本和运行记录。"
+  pt-BR: "Isso exclui o monitoramento, a versão salva e o histórico de execuções."
+  de: "Die Überwachung, die gespeicherte Version und der Verlauf werden gelöscht."
+
+events.delete_app:
+  en: "This deletes the automation and its run history. If no other automation uses this source, Setall also stops watching the app and removes the source."
+  zh: "这会删除该任务和运行记录。如果没有其他任务使用这个来源，Setall 也会停止监听这个应用并移除来源。"
+  pt-BR: "A automação e seu histórico serão excluídos. Se nenhuma outra automação usar esta origem, a Setall também deixa de acompanhar o app e remove a origem."
+  de: "Die Automatisierung und ihr Verlauf werden gelöscht. Nutzt keine andere Automatisierung diese Quelle, beobachtet Setall die App nicht mehr und entfernt die Quelle."
+
+update.to_slack:
+  en: "Setall sends it to you in Slack."
+  zh: "Setall 会在 Slack 里发给你。"
+  pt-BR: "A Setall envia para você no Slack."
+  de: "Setall schickt es Ihnen in Slack."
+
+update.to_app:
+  en: "Setall sends it to you in this app."
+  zh: "Setall 会在这个 app 里发给你。"
+  pt-BR: "A Setall envia para você neste app."
+  de: "Setall schickt es Ihnen in dieser App."
+
+update.added:
+  en: "Added"
+  zh: "已添加"
+  pt-BR: "Adicionada"
+  de: "Hinzugefügt"
+
+update.put:
+  en: "Add"
+  zh: "添加"
+  pt-BR: "Adicionar"
+  de: "Hinzufügen"
+
+activity.title:
+  en: "Activity"
+  zh: "动态"
+  pt-BR: "Atividade"
+  de: "Aktivität"
+
+activity.about:
+  en: "What needs you. Items leave the list once they are handled."
+  zh: "需要你处理的事。处理完就会从这里消失。"
+  pt-BR: "O que precisa de você. Os itens saem da lista depois de resolvidos."
+  de: "Was auf Sie wartet. Erledigtes verschwindet aus der Liste."
+
+activity.count:
+  en: "%{count} waiting for you"
+  zh: "%{count} 件等你处理"
+  pt-BR: "%{count} aguardando você"
+  de: "%{count} warten auf Sie"
+
+activity.approvals:
+  en: "Waiting for your approval"
+  zh: "等你批准"
+  pt-BR: "Aguardando sua aprovação"
+  de: "Wartet auf Ihre Freigabe"
+
+activity.questions:
+  en: "Waiting for your answer"
+  zh: "等你回答"
+  pt-BR: "Aguardando sua resposta"
+  de: "Wartet auf Ihre Antwort"
+
+activity.requests:
+  en: "Requests"
+  zh: "协作请求"
+  pt-BR: "Solicitações"
+  de: "Anfragen"
+
+activity.unfinished:
+  en: "Automations that did not finish"
+  zh: "没做完的自动任务"
+  pt-BR: "Automações que não terminaram"
+  de: "Automatisierungen, die nicht fertig wurden"
+
+activity.email:
+  en: "Email"
+  zh: "邮件"
+  pt-BR: "E-mail"
+  de: "E-Mail"
+
+activity.open_chat:
+  en: "Open chat"
+  zh: "打开对话"
+  pt-BR: "Abrir conversa"
+  de: "Chat öffnen"
+
+activity.open_app:
+  en: "Open %{app}"
+  zh: "打开 %{app}"
+  pt-BR: "Abrir %{app}"
+  de: "%{app} öffnen"
+
+activity.open_task:
+  en: "Open automation"
+  zh: "打开任务"
+  pt-BR: "Abrir automação"
+  de: "Automatisierung öffnen"
+
+activity.review:
+  en: "Review"
+  zh: "查看"
+  pt-BR: "Revisar"
+  de: "Prüfen"
+
+activity.answer:
+  en: "Answer"
+  zh: "回答"
+  pt-BR: "Responder"
+  de: "Antworten"
+
+activity.dismiss:
+  en: "Dismiss"
+  zh: "忽略"
+  pt-BR: "Dispensar"
+  de: "Ausblenden"
+
+activity.dismissed:
+  en: "Dismissed: %{title}"
+  zh: "已忽略：%{title}"
+  pt-BR: "Dispensado: %{title}"
+  de: "Ausgeblendet: %{title}"
+
+activity.undo:
+  en: "Undo"
+  zh: "撤销"
+  pt-BR: "Desfazer"
+  de: "Rückgängig"
+
+activity.expired:
+  en: "%{app} sign-in expired, %{when}"
+  zh: "%{app} 登录已过期，%{when}"
+  pt-BR: "Login do %{app} expirado, %{when}"
+  de: "%{app}-Anmeldung abgelaufen, %{when}"
+
+activity.reason:
+  en: "%{when}. %{reason}"
+  zh: "%{when}。%{reason}"
+  pt-BR: "%{when}. %{reason}"
+  de: "%{when}. %{reason}"
+
+activity.goes_on:
+  en: "Setall asks whether to go on."
+  zh: "Setall 在问要不要继续。"
+  pt-BR: "A Setall pergunta se deve continuar."
+  de: "Setall fragt, ob es weitergehen soll."
+
+activity.wants:
+  en: "%{name} wants to see this document"
+  zh: "%{name} 想查看这篇文档"
+  pt-BR: "%{name} quer ver este documento"
+  de: "%{name} möchte dieses Dokument sehen"
+
+activity.empty:
+  en: "Nothing is waiting for you"
+  zh: "现在没有等你处理的事"
+  pt-BR: "Nada aguarda você agora"
+  de: "Zurzeit wartet nichts auf Sie"
+
+activity.empty_about:
+  en: "When something needs your approval or answer, it appears here"
+  zh: "需要你批准或回答时，会出现在这里"
+  pt-BR: "Quando algo precisar da sua aprovação ou resposta, aparecerá aqui"
+  de: "Wenn etwas Ihre Freigabe oder Antwort braucht, erscheint es hier"
+
+activity.partial:
+  en: "It was only partly done."
+  zh: "只完成了一部分。"
+  pt-BR: "Foi concluída só em parte."
+  de: "Sie wurde nur teilweise erledigt."
+
+activity.blocked:
+  en: "Something kept Setall from finishing it."
+  zh: "Setall 遇到阻碍，没能做完。"
+  pt-BR: "Algo impediu a Setall de terminar."
+  de: "Etwas hat Setall daran gehindert, sie abzuschließen."
+
+activity.unknown:
+  en: "It is unclear whether the result arrived."
+  zh: "不清楚结果有没有送到。"
+  pt-BR: "Não está claro se o resultado chegou."
+  de: "Es ist unklar, ob das Ergebnis angekommen ist."
+
+goals.title:
+  en: "Goals"
+  zh: "目标"
+  pt-BR: "Metas"
+  de: "Ziele"
+
+goals.active:
+  en: "In progress"
+  zh: "进行中"
+  pt-BR: "Em andamento"
+  de: "In Arbeit"
+
+goals.waiting:
+  en: "Waiting for you"
+  zh: "等你决定"
+  pt-BR: "Aguardando você"
+  de: "Wartet auf Sie"
+
+goals.waiting_other:
+  en: "Waiting for an answer"
+  zh: "等待答复"
+  pt-BR: "Aguardando resposta"
+  de: "Wartet auf Antwort"
+
+goals.paused:
+  en: "Paused"
+  zh: "已暂停"
+  pt-BR: "Pausada"
+  de: "Pausiert"
+
+goals.done:
+  en: "Done"
+  zh: "已完成"
+  pt-BR: "Concluída"
+  de: "Erledigt"
+
+goals.stopped:
+  en: "Stopped"
+  zh: "已停止"
+  pt-BR: "Encerrada"
+  de: "Beendet"
+
+goals.owner:
+  en: "%{name}’s goal"
+  zh: "%{name} 的目标"
+  pt-BR: "Meta de %{name}"
+  de: "Ziel von %{name}"
+
+goals.steps:
+  en: "%{done} of %{total} steps done"
+  zh: "共 %{total} 步，已完成 %{done} 步"
+  pt-BR: "%{done} de %{total} etapas concluídas"
+  de: "%{done} von %{total} Schritten erledigt"
+
+goals.check:
+  en: "Next check %{when}"
+  zh: "下次检查：%{when}"
+  pt-BR: "Próxima verificação: %{when}"
+  de: "Nächste Prüfung: %{when}"
+
+goals.ended:
+  en: "Ended %{when}"
+  zh: "结束于 %{when}"
+  pt-BR: "Encerrada: %{when}"
+  de: "Beendet: %{when}"
+
+goals.empty:
+  en: "No goals yet"
+  zh: "还没有目标"
+  pt-BR: "Nenhuma meta ainda"
+  de: "Noch keine Ziele"
+
+goals.empty_about:
+  en: "Give Setall a goal in the web console or in Slack. It keeps working and reports back until it’s done."
+  zh: "在网页控制台或 Slack 里交给 Setall 一个目标，它会一直跟进并向你汇报，直到完成。"
+  pt-BR: "Dê uma meta à Setall no console web ou no Slack. Ela continua trabalhando e avisa você até concluir."
+  de: "Geben Sie Setall in der Webkonsole oder in Slack ein Ziel. Setall arbeitet daran und meldet sich, bis es erreicht ist."
+
+places.today:
+  en: "today"
+  zh: "今天"
+  pt-BR: "hoje"
+  de: "heute"
+
+places.yesterday:
+  en: "yesterday"
+  zh: "昨天"
+  pt-BR: "ontem"
+  de: "gestern"
+
+places.show_more:
+  en: "Show more"
+  zh: "显示更多"
+  pt-BR: "Mostrar mais"
+  de: "Mehr anzeigen"
+
+ask.who:
+  en: "Who runs %{tool}?"
+  zh: "%{tool} 由谁管？"
+  pt-BR: "Quem cuida de %{tool}?"
+  de: "Wer betreut %{tool}?"
+
+ask.who_runs:
+  en: "Who runs it?"
+  zh: "由谁管？"
+  pt-BR: "Quem cuida disso?"
+  de: "Wer betreut es?"
+
+ask.about:
+  en: "Pick someone, and get a message to send them."
+  zh: "选一个人，把写好的消息发给对方。"
+  pt-BR: "Escolha alguém e receba uma mensagem para enviar."
+  de: "Wählen Sie jemanden, und Sie bekommen eine Nachricht zum Weiterleiten."
+
+ask.message:
+  en: "Hi %{name}, could you connect %{tool} to Setall and share it with the team? Then Setall can work with it for all of us."
+  zh: "%{name}，你好！能把 %{tool} 连到 Setall，并共享给团队吗？这样 Setall 就能帮大家用它干活了。"
+  pt-BR: "Oi, %{name}! Você pode conectar %{tool} à Setall e compartilhar com a equipe? Assim ela trabalha com isso para todo mundo."
+  de: "Hallo %{name}, können Sie %{tool} mit Setall verbinden und für das Team freigeben? Dann kann Setall für uns alle damit arbeiten."
+
+ask.message_for:
+  en: "Message to %{name}"
+  zh: "给 %{name} 的消息"
+  pt-BR: "Mensagem para %{name}"
+  de: "Nachricht an %{name}"
+
+ask.someone:
+  en: "Someone else runs it? Ask them"
+  zh: "由别人管？请对方来连接"
+  pt-BR: "Outra pessoa cuida disso? Peça a ela"
+  de: "Betreut es jemand anderes? Fragen Sie nach"
+
+ask.again:
+  en: "You asked someone. Ask again"
+  zh: "你已经请人连接。再请一次"
+  pt-BR: "Você já pediu a alguém. Pedir de novo"
+  de: "Sie haben schon gefragt. Noch einmal fragen"
+
+ask.asked:
+  en: "Asked"
+  zh: "已请人连接"
+  pt-BR: "Pedido feito"
+  de: "Angefragt"
+
+ask.alone:
+  en: "Nobody else is on the team yet"
+  zh: "团队里还没有其他人"
+  pt-BR: "Ainda não há mais ninguém na equipe"
+  de: "Noch ist niemand sonst im Team"
+
+category.cross_border_ecommerce:
+  en: "E-commerce"
+  zh: "跨境电商"
+  pt-BR: "Comércio eletrônico"
+  de: "E-Commerce"
+
+category.marketing:
+  en: "Marketing"
+  zh: "营销"
+  pt-BR: "Marketing"
+  de: "Marketing"
+
+category.social:
+  en: "Social"
+  zh: "社交"
+  pt-BR: "Redes sociais"
+  de: "Social Media"
+
+category.finance:
+  en: "Finance"
+  zh: "金融"
+  pt-BR: "Finanças"
+  de: "Finanzen"
+
+category.data:
+  en: "Data & analytics"
+  zh: "数据分析"
+  pt-BR: "Dados e análises"
+  de: "Daten & Analytics"
+
+category.productivity:
+  en: "Productivity"
+  zh: "效率办公"
+  pt-BR: "Produtividade"
+  de: "Produktivität"
+
+category.communication:
+  en: "Communication"
+  zh: "沟通"
+  pt-BR: "Comunicação"
+  de: "Kommunikation"
+
+category.documents:
+  en: "Docs & content"
+  zh: "文档与内容"
+  pt-BR: "Documentos e conteúdo"
+  de: "Docs & Inhalte"
+
+category.ai:
+  en: "AI"
+  zh: "AI"
+  pt-BR: "IA"
+  de: "KI"
+
+category.storage:
+  en: "Storage"
+  zh: "存储"
+  pt-BR: "Armazenamento"
+  de: "Speicher"
+
+category.design_media:
+  en: "Design & media"
+  zh: "设计与媒体"
+  pt-BR: "Design e mídia"
+  de: "Design & Medien"
+
+category.location:
+  en: "Maps & location"
+  zh: "地图与位置"
+  pt-BR: "Mapas e localização"
+  de: "Karten & Standort"
+
+category.developer_tools:
+  en: "Developer tools"
+  zh: "开发工具"
+  pt-BR: "Ferramentas de desenvolvimento"
+  de: "Entwickler-Tools"
+
+category.security:
+  en: "Security & identity"
+  zh: "安全与身份"
+  pt-BR: "Segurança e identidade"
+  de: "Sicherheit & Identität"
+
+files.about:
+  en: "Attachments you sent and files Setall finished. Drafts are not listed."
+  zh: "你们发来的附件和 Setall 做好的文件。草稿不在这里。"
+  pt-BR: "Anexos enviados e arquivos que a Setall concluiu. Rascunhos não aparecem."
+  de: "Gesendete Anhänge und fertige Dateien von Setall. Entwürfe stehen hier nicht."
+
+files.team:
+  en: "Team files"
+  zh: "团队文件"
+  pt-BR: "Arquivos da equipe"
+  de: "Teamdateien"
+
+files.personal:
+  en: "Only you"
+  zh: "仅你可见"
+  pt-BR: "Só você"
+  de: "Nur Sie"
+
+files.folders:
+  en: "Folders"
+  zh: "文件夹导航"
+  pt-BR: "Pastas"
+  de: "Ordner"
+
+files.received:
+  en: "Received"
+  zh: "收到的"
+  pt-BR: "Recebidos"
+  de: "Empfangen"
+
+files.received_about:
+  en: "Attachments sent to Setall in chat."
+  zh: "在聊天里发给 Setall 的附件。"
+  pt-BR: "Anexos enviados à Setall no chat."
+  de: "Anhänge, die im Chat an Setall gesendet wurden."
+
+files.made:
+  en: "Made by Setall"
+  zh: "做好的"
+  pt-BR: "Feitos pela Setall"
+  de: "Von Setall erstellt"
+
+files.made_about:
+  en: "Reports, sheets and other finished files."
+  zh: "报告、表格等做好的文件。"
+  pt-BR: "Relatórios, planilhas e outros arquivos prontos."
+  de: "Berichte, Tabellen und andere fertige Dateien."
+
+files.empty:
+  en: "No files yet"
+  zh: "还没有文件"
+  pt-BR: "Nenhum arquivo ainda"
+  de: "Noch keine Dateien"
+
+files.empty_about:
+  en: "Ask Setall in chat to save a file here."
+  zh: "可以在聊天里请 Setall 把文件存到这里。"
+  pt-BR: "Peça à Setall no chat para salvar um arquivo aqui."
+  de: "Bitten Sie Setall im Chat, eine Datei hier zu speichern."
+
+files.no_storage:
+  en: "No file storage"
+  zh: "还没有文件存储"
+  pt-BR: "Sem armazenamento de arquivos"
+  de: "Kein Dateispeicher"
+
+files.no_storage_about:
+  en: "This installation has no workspace storage. Ask your deployment admin to enable it, then ask Setall to save a file."
+  zh: "此安装尚未配置文件存储。请联系部署管理员启用，再请 Setall 保存文件。"
+  pt-BR: "Esta instalação não tem armazenamento de arquivos. Peça ao administrador para ativá-lo e depois peça à Setall para salvar um arquivo."
+  de: "Diese Installation hat keinen Dateispeicher. Bitten Sie die Administration, ihn einzurichten, und anschließend Setall, eine Datei zu speichern."
+
+files.closed:
+  en: "Files are unavailable. Check your team and access, then retry."
+  zh: "无法读取文件。请确认团队和访问权限后重试。"
+  pt-BR: "Arquivos indisponíveis. Confira sua equipe e seu acesso e tente novamente."
+  de: "Dateien sind nicht verfügbar. Prüfen Sie Ihr Team und Ihren Zugriff und versuchen Sie es erneut."
+
+files.offline:
+  en: "No internet. Try again once you're back online."
+  zh: "没有网络，连上后再试。"
+  pt-BR: "Sem internet. Tente de novo quando a conexão voltar."
+  de: "Kein Internet. Versuchen Sie es wieder, sobald Sie online sind."
+
+files.gone:
+  en: "This file was deleted or moved."
+  zh: "这个文件已被删除或移走。"
+  pt-BR: "Este arquivo foi excluído ou movido."
+  de: "Diese Datei wurde gelöscht oder verschoben."
+
+files.refresh:
+  en: "Refresh the list"
+  zh: "刷新列表"
+  pt-BR: "Atualizar a lista"
+  de: "Liste aktualisieren"
+
+files.lost:
+  en: "Couldn't download this file."
+  zh: "没下载成功。"
+  pt-BR: "Não foi possível baixar este arquivo."
+  de: "Diese Datei konnte nicht heruntergeladen werden."
+
+files.unsaved:
+  en: "Couldn't save it there. Choose another place."
+  zh: "没能存到那里，换个位置再试。"
+  pt-BR: "Não foi possível salvar ali. Escolha outro lugar."
+  de: "Dort konnte nicht gespeichert werden. Wählen Sie einen anderen Ort."
+
+files.unshown:
+  en: "This picture can't be shown here. Download it to open it."
+  zh: "这张图片在这里打不开，可以下载后再看。"
+  pt-BR: "Esta imagem não pode ser exibida aqui. Baixe-a para abrir."
+  de: "Dieses Bild lässt sich hier nicht anzeigen. Laden Sie es herunter, um es zu öffnen."
+
+files.left:
+  en: "Couldn't download “%{name}”"
+  zh: "“%{name}”没下载成功"
+  pt-BR: "Não foi possível baixar “%{name}”"
+  de: "„%{name}“ wurde nicht heruntergeladen"
+
+files.download:
+  en: "Download"
+  zh: "下载"
+  pt-BR: "Baixar"
+  de: "Herunterladen"
+
+files.share:
+  en: "Share"
+  zh: "分享"
+  pt-BR: "Compartilhar"
+  de: "Teilen"
+
+files.downloading:
+  en: "Downloading…"
+  zh: "正在下载…"
+  pt-BR: "Baixando…"
+  de: "Wird heruntergeladen…"
+
+files.saved:
+  en: "Saved"
+  zh: "已保存"
+  pt-BR: "Salvo"
+  de: "Gespeichert"
+
+files.show_finder:
+  en: "Show in Finder"
+  zh: "在 Finder 中显示"
+  pt-BR: "Mostrar no Finder"
+  de: "Im Finder zeigen"
+
+files.show_folder:
+  en: "Show in folder"
+  zh: "在文件夹中显示"
+  pt-BR: "Mostrar na pasta"
+  de: "Im Ordner anzeigen"
+
+files.moved:
+  en: "The saved file was moved or deleted."
+  zh: "存好的文件已被移走或删除。"
+  pt-BR: "O arquivo salvo foi movido ou excluído."
+  de: "Die gespeicherte Datei wurde verschoben oder gelöscht."
+
+files.again:
+  en: "Download again"
+  zh: "重新下载"
+  pt-BR: "Baixar de novo"
+  de: "Erneut herunterladen"
+
+files.unrevealed:
+  en: "It's saved, but its folder didn't open."
+  zh: "文件已存好，但没能打开它所在的文件夹。"
+  pt-BR: "O arquivo foi salvo, mas a pasta não abriu."
+  de: "Die Datei ist gespeichert, aber ihr Ordner ließ sich nicht öffnen."
+
+files.kept:
+  en: "Saved “%{name}”"
+  zh: "“%{name}”已保存"
+  pt-BR: "“%{name}” foi salvo"
+  de: "„%{name}“ gespeichert"
+
+skills.title:
+  en: "Skills"
+  zh: "技能"
+  pt-BR: "Habilidades"
+  de: "Skills"
+
+skills.about:
+  en: "Press one to use it in a message to Setall."
+  zh: "点一个，就能在给 Setall 的消息里用它。"
+  pt-BR: "Escolha uma para usar em uma mensagem à Setall."
+  de: "Wählen Sie einen aus, um ihn in einer Nachricht an Setall zu nutzen."
+
+skills.search:
+  en: "Search skills"
+  zh: "搜索技能"
+  pt-BR: "Buscar habilidades"
+  de: "Skills suchen"
+
+skills.off:
+  en: "Off"
+  zh: "已停用"
+  pt-BR: "Desativada"
+  de: "Aus"
+
+skills.see:
+  en: "Details"
+  zh: "详情"
+  pt-BR: "Detalhes"
+  de: "Details"
+
+skills.provided:
+  en: "Provided by Setall"
+  zh: "Setall 提供"
+  pt-BR: "Fornecidas pela Setall"
+  de: "Von Setall bereitgestellt"
+
+skills.no_match:
+  en: "No matching skills"
+  zh: "没有匹配的技能"
+  pt-BR: "Nenhuma habilidade encontrada"
+  de: "Keine passenden Skills"
+
+skills.empty:
+  en: "No skills yet"
+  zh: "还没有技能"
+  pt-BR: "Nenhuma habilidade ainda"
+  de: "Noch keine Skills"

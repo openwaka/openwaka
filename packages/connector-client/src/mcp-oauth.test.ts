@@ -94,7 +94,7 @@ test("authorizes with dynamic registration, PKCE and a resource indicator, then 
       logoUri: "https://waka.example/apple-icon.png",
       options: open,
     });
-    assert.equal(fake.oauth!.registrations[1]!.client_name, "Waka");
+    assert.equal(fake.oauth!.registrations[1]!.client_name, "Setall");
     assert.equal(fake.oauth!.registrations[1]!.client_uri, "https://waka.example");
     assert.equal(fake.oauth!.registrations[1]!.logo_uri, "https://waka.example/apple-icon.png");
   } finally {
@@ -142,7 +142,7 @@ test("drops the grant when the authorization server refuses the refresh token", 
   }
 });
 
-test("uses Waka's client ID metadata document when supported, and refuses servers that support no way of registering", async () => {
+test("uses Setall's client ID metadata document when supported, and refuses servers that support no way of registering", async () => {
   const closed = await startFakeMcpServer({ tools: [], oauth: { dynamicRegistration: false } });
   const cimd = await startFakeMcpServer({ tools: [], oauth: { clientIdMetadataDocuments: true } });
   try {
@@ -218,4 +218,22 @@ test("reads only well-formed state and drops everything else", () => {
     grant: { authorizationServer: "https://as.example", client: { client_id: "c" }, tokens: { accessToken: "a", tokenType: "Bearer", expiresAt: 5 } },
   });
   assert.ok(new McpClientError("unauthorized", "x"));
+});
+
+test("a registered client signs in without dynamic registration and keeps its secret off the consent URL", async () => {
+  const fake = await startFakeMcpServer({ tools: [], oauth: { dynamicRegistration: false } });
+  try {
+    const client = { clientId: "registered-app", clientSecret: "fixture-only" };
+    const begun = await beginMcpAuthorization({ serverUrl: fake.url, redirectUrl, state: "s", current: {}, registeredClient: client, options: open });
+    assert.equal(new URL(begun.authorizationUrl).searchParams.get("client_id"), client.clientId);
+    assert.ok(!begun.authorizationUrl.includes(client.clientSecret));
+    assert.equal(fake.oauth!.registrations.length, 0);
+    const current = await finishMcpAuthorization({ current: begun.next, code: await approve(begun.authorizationUrl),
+      codeVerifier: begun.codeVerifier, redirectUrl, options: open });
+    assert.ok(current.grant?.tokens.accessToken);
+    assert.equal(current.grant?.client.client_id, client.clientId);
+    assert.equal(current.grant?.client.client_secret, client.clientSecret);
+  } finally {
+    await fake.close();
+  }
 });

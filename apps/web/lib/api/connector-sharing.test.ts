@@ -91,7 +91,7 @@ async function setup(t: TestContext) {
   const calls: { userId?: string }[] = [];
   /** What the connector service answers: an error for the next actions, and the team's own OAuth apps. */
   const remote: { errorCode?: string; configs: Record<string, unknown>[] } = { configs: [] };
-  /** Every email Waka sent. Tests that expect one set up the mail service first. */
+  /** Every email Setall sent. Tests that expect one set up the mail service first. */
   const emails: { to: string[]; subject: string; text: string; html: string }[] = [];
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string | URL | Request, options?: RequestInit) => {
@@ -295,6 +295,30 @@ async function withCatalog(t: TestContext) {
   });
   return fixture;
 }
+
+test("a refused write respects shared account ownership and keeps names and settings out of external advice", async t => {
+  const { f, orgId, mate, share, chat, connect, remote, tools } = await setup(t);
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://waka.test", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
+  await share(mate);
+  remote.errorCode = "policy_denied";
+  const run = async (ctx: unknown, scope: string, account: string) => {
+    const card = approvalCard(tools.connector_execute_action, { ...outside, scope, account }, ctx);
+    await card.approve();
+    const result = await card.execute();
+    assert.equal(result.error, "policy_denied");
+    assert.equal(result.httpStatus, 403);
+    return JSON.stringify(result);
+  };
+  const borrowed = await run(chat(mate), "personal", label);
+  assert.match(borrowed, /Only Olivia.*can reconnect/);
+  assert.doesNotMatch(borrowed, /integration_connect/);
+  const team = await connect(null, "Company");
+  await db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, team));
+  f.room.external = true;
+  const external = await run(f.makeContext("CPARTNER"), "team", "Company");
+  assert.match(external, /check access/);
+  assert.doesNotMatch(external, /Olivia|Company|Admin|connector|integration_connect/);
+});
 
 test("a shared account works for the picked teammate in private chats and stays hidden from everyone else", async (t) => {
   const { owner, mate, peer, admin, id, share, visible, chat, run, tools, request, patch, calls } = await setup(t);

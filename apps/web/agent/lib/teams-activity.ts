@@ -71,11 +71,11 @@ export async function teamsMessageFor(raw: unknown): Promise<{ activity: object;
   return {
     source: { kind: "reaction", askedAt: asked.askedAt },
     activity: {
-      ...event, type: "message", id: "reaction:" + event.replyToId, text: "<at>Waka</at> 👍",
+      ...event, type: "message", id: "reaction:" + event.replyToId, text: "<at>Setall</at> 👍",
       from: { aadObjectId: asked.aadObjectId, ...event.from },
       conversation: { ...conversation, id: asked.conversationId, conversationType: asked.conversationType },
       replyToId: asked.replyToId || undefined, attachments: [],
-      entities: [{ type: "mention", mentioned: { id: event.recipient.id }, text: "<at>Waka</at>" }],
+      entities: [{ type: "mention", mentioned: { id: event.recipient.id }, text: "<at>Setall</at>" }],
     },
   };
 }

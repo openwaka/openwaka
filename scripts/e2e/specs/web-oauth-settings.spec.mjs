@@ -35,7 +35,7 @@ test("team OAuth: administrator saves an application and members authorize priva
   t.assert.equal(await page.getByRole("group", { name: "Requested permissions", exact: true }).count(), 0);
   t.assert.equal(await page.getByLabel("Callback URL", { exact: true }).inputValue(), `${t.stack.webUrl}/api/connector-oauth/callback`);
   t.assert.equal(await page.getByLabel("Client Secret", { exact: true }).getAttribute("type"), "password");
-  await t.screenshot(page, "admin-oauth-empty-en", { caption: "管理员复制 Waka 域名下的回调地址到第三方后台；应用凭据由 OOMOL 保存。" });
+  await t.screenshot(page, "admin-oauth-empty-en", { caption: "管理员复制 Setall 域名下的回调地址到第三方后台；应用凭据由 OOMOL 保存。" });
   await page.getByRole("button", { name: "Save configuration only", exact: true }).click();
   await page.getByRole("alert").filter({ hasText: "Enter Client ID and Client Secret." }).waitFor();
   await t.screenshot(page, "admin-oauth-required-en", { caption: "缺少必填凭据时就地提示，不创建远端配置。" });
@@ -76,7 +76,7 @@ test("team OAuth: administrator saves an application and members authorize priva
   await t.screenshot(memberPage, "member-oauth-ready", { caption: "团队应用保存后，普通成员直接选择 OAuth 授权，无需填写 Client ID 或 Secret。" });
   await dialog.getByRole("button", { name: /Connect|Authorize|Continue/, exact: false }).last().click();
   await memberPage.getByRole("link", { name: "Attio sales", exact: true }).waitFor({ timeout: 45_000 });
-  t.assert.equal(forwarded, true, "authorization completes through Waka's 302 forwarder");
+  t.assert.equal(forwarded, true, "authorization completes through Setall's 302 forwarder");
   await t.screenshot(memberPage, "member-private-account-connected", { caption: "成员授权成功后得到自己的私有账号；共享应用配置不会共享账号访问权。" });
   const own = await t.api(member, `/api/orgs/${team.id}/connectors/attio/accounts`);
   t.assert.equal(own.accounts[0].scope, "personal");
@@ -254,7 +254,7 @@ test("OAuth callback forwards unauthenticated success and cancellation without c
   t.assert.equal(JSON.stringify(t.otel.findSpans(() => true)).includes("callback-log-canary"), false, "authorization query is absent from exported telemetry");
 }, {});
 
-test("Reddit requires an app, then connects through the Waka callback", async (t) => {
+test("Reddit requires an app, then connects through the Setall callback", async (t) => {
   const admin = await t.user("Reddit Admin");
   const team = await t.team(admin, "Reddit OAuth test");
   const member = await t.member(admin, team, "Reddit Member");
@@ -284,7 +284,7 @@ test("Reddit requires an app, then connects through the Waka callback", async (t
   await memberPage.getByRole("dialog").getByRole("button", { name: /Connect|Authorize|Continue/, exact: false }).last().click();
   await memberPage.getByRole("link", { name: "Reddit Member's Reddit", exact: true }).waitFor({ timeout: 45_000 });
   t.assert.equal(forwarded, true);
-  await t.screenshot(memberPage, "reddit-private-account", { caption: "模拟第三方授权经 Waka 302 回调入口返回 OOMOL，再回到 Waka；成员得到独立的私有 Reddit 账号。" });
+  await t.screenshot(memberPage, "reddit-private-account", { caption: "模拟第三方授权经 Setall 302 回调入口返回 OOMOL，再回到 Setall；成员得到独立的私有 Reddit 账号。" });
   const own = await t.api(member, `/api/orgs/${team.id}/connectors/reddit/accounts`);
   t.assert.equal(own.accounts[0].status, "active");
   t.assert.equal(own.accounts[0].scope, "personal");

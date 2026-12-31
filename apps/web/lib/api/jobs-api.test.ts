@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test, type TestContext } from "node:test";
+import { inspect } from "node:util";
 import { createReminder, db, ensureChat, eveMemoryObjectKey, LocalDirObjectStore, retryPrivateStorageCleanup, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, seedWebConversation, webConversation } from "@waka/db/testing";
 import type { Job, JobDetail, JobList, JobSearch } from "@waka/protocol/api";
@@ -15,10 +16,12 @@ import { teamsDestination } from "../../agent/lib/teams-scheduled";
 import { loadWebChannel } from "../../agent/lib/web-channel-fixture";
 import { GET as list } from "../../app/api/orgs/[orgId]/jobs/route";
 import { DELETE as remove, GET as detail, PATCH as change } from "../../app/api/orgs/[orgId]/jobs/[jobId]/route";
+import { POST as search } from "../../app/api/orgs/[orgId]/jobs/search/route";
 import { POST as createTask } from "../../app/api/orgs/[orgId]/reminders/route";
 import { GET as readTask } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
 import { GET as readGoal } from "../../app/api/orgs/[orgId]/goals/[goalId]/route";
 import { setSessionResolverForTests } from "../auth/session-user";
+import { searchMessages } from "../job-search";
 import { linkJobTask, markJobOpened, readJob, startJob, trackJob, trackReply } from "../jobs";
 import { workspaceBlobStore } from "./blob-runtime";
 
@@ -81,13 +84,21 @@ async function team(t: TestContext) {
     return row!;
   }
   const params = { params: Promise.resolve({ orgId }) };
-  const as = ({ userId }: Person) => setSessionResolverForTests(async () => userId);
+  const as = ({ userId }: Pick<Person, "userId">) => setSessionResolverForTests(async () => userId);
   const body = async <Body,>(response: Response) => ({ status: response.status, body: await response.json() as Body });
   const get = new Request("http://localhost");
   return {
     orgId, join, job, task, minutesAgo,
     list: async (who: Person, query = "") => { as(who); return (await body<JobList>(await list(new Request("http://localhost" + query), params))).body; },
-    search: async (who: Person, text: string) => {
+    /** `input` is sent as it is when it is a string. */
+    ask: async (who: Pick<Person, "userId">, input: unknown) => {
+      as(who);
+      const request = new Request("http://localhost", { method: "POST", body: typeof input === "string" ? input : JSON.stringify(input) });
+      return body<JobSearch & { error?: string }>(await search(request, params));
+    },
+    search(who: Person, text: string) { return this.ask(who, { q: text }); },
+    /** As clients do that were installed before the route for it. */
+    searchByAddress: async (who: Person, text: string) => {
       as(who);
       return body<JobSearch>(await list(new Request("http://localhost?" + new URLSearchParams({ q: text })), params));
     },
@@ -167,7 +178,7 @@ test("each thing is listed once: the member's own, and what teammates share", as
   assert.deepEqual(byId(anas.team), [shared.id]);
   const find = (id: string) => [...anas.mine, ...anas.team].find((job) => job.id === id)!;
   assert.deepEqual({ ...find(talk), at: "" }, {
-    id: talk, title: "Compare offers", service: "gmail", state: "idle", at: "", from: null, task: null,
+    id: talk, title: "Compare offers", service: "gmail", state: "idle", at: "", from: null, task: null, cancels: 0,
     reply: "Paused in Google Ads. The campaign “Spring sale” stays off until you turn it on…", news: null, problem: null,
     conversation: true, pinnedAt: null, archivedAt: null,
   });
@@ -175,6 +186,10 @@ test("each thing is listed once: the member's own, and what teammates share", as
   assert.deepEqual([find(watch).conversation, find(own.id).conversation, find(shared.id).conversation], [true, undefined, undefined], "a task alone has nothing to rename");
   assert.deepEqual([find(own.id).title, find(own.id).task?.canManage, find(own.id).task?.schedule], ["Own", true, { kind: "weekly", time: "09:00", weekdays: [1] }]);
   assert.equal(find(paused.id).state, "paused");
+  // What the console lists as conversations, and how many tasks end with each: here its own and the one that only sends there.
+  assert.deepEqual(byId([...anas.mine, ...anas.team].filter(({ conversation }) => conversation)), [talk, watch].sort());
+  assert.deepEqual([watch, own.id, paused.id, shared.id].map((id) => find(id).cancels), [2, 1, 1, 0]);
+  assert.equal((await w.detail(ana, watch)).body.cancels, 2);
   assert.deepEqual([find(shared.id).from, find(shared.id).task?.canManage, find(shared.id).task?.visibility], [{ name: "Ben", image: null }, false, "org"]);
   const times = anas.mine.map(({ at }) => at);
   assert.deepEqual(times, times.toSorted().reverse(), "the latest come first");
@@ -188,7 +203,7 @@ test("each thing is listed once: the member's own, and what teammates share", as
   // The page of a job tells the same. An expired history is gone, and a card only asks.
   const replies = async () => [(await w.list(ana)).mine.find(({ id }) => id === talk)?.reply, (await w.detail(ana, talk)).body.reply];
   assert.deepEqual(await replies(), [find(talk).reply, find(talk).reply]);
-  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, talk)));
+  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, talk)));
   assert.deepEqual(await replies(), [null, null]);
   await say(ana, talk, `Turn the sale on again?\n\n1. Yes\n2. No\n${promptAnswers("i1", ["yes", "no"])}`);
   assert.deepEqual(await replies(), [null, null]);
@@ -206,6 +221,8 @@ test("each thing is listed once: the member's own, and what teammates share", as
   // A question about a colleague's task stays with that task, and with the member once the team no longer has it.
   await startJob(ana.memberId, shared.id, { title: "Shared", service: null, taskId: shared.id });
   assert.deepEqual([byId((await w.list(ana)).team), (await w.list(ana)).mine.length], [[shared.id], anas.mine.length]);
+  const about = (await w.list(ana)).team[0]!;
+  assert.deepEqual([about.conversation, about.cancels], [true, 0], "deleting that conversation leaves the colleague's task alone");
   await db.update(tables.reminder).set({ visibility: "personal" }).where(eq(tables.reminder.id, shared.id));
   assert.deepEqual([(await w.list(ana)).team, (await w.list(ana)).mine.length], [[], anas.mine.length + 1]);
 });
@@ -513,7 +530,7 @@ test("the member's title stays, whatever happens in the conversation or to its t
   assert.equal((await w.detail(ana, job)).body.news?.title, "Chairs");
 });
 
-test("changes of the member and of Waka at the same time do not lose each other", async (t) => {
+test("changes of the member and of Setall at the same time do not lose each other", async (t) => {
   const w = await team(t), ana = await w.join("Ana"), job = await w.job(ana, "Offers"), threadId = webThreadId(ana.memberId, job);
   const task = await w.task(ana, { to: slack("C1") }), read = new Date(Date.now() + 1_000), replied = new Date();
   for (let round = 0; round < 5; round++) {
@@ -531,7 +548,7 @@ test("changes of the member and of Waka at the same time do not lose each other"
   }
 });
 
-test("an archived conversation leaves the list until Waka writes there, and never hides a question", async (t) => {
+test("an archived conversation leaves the list until Setall writes there, and never hides a question", async (t) => {
   const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben");
   const job = await w.job(ana, "Offers"), threadId = webThreadId(ana.memberId, job), other = await w.job(ana, "Other");
   const places = async (id: string) => {
@@ -598,7 +615,7 @@ test("search finds a member's own conversations by title and by what their pages
 
   const { status, body: { items } } = await w.search(ana, "  chairs ");
   assert.equal(status, 200);
-  assert.deepEqual(items.map(({ id, title }) => [id, title]), [[offers, "Office CHAIRS"], ["chat", "Waka"], [sale, "Spring"]], "the latest first");
+  assert.deepEqual(items.map(({ id, title }) => [id, title]), [[offers, "Office CHAIRS"], ["chat", "Setall"], [sale, "Spring"]], "the latest first");
   assert.deepEqual([items[0]!.excerpt, items[1]!.excerpt, items[1]!.at, items[2]!.at], [null, "You asked about chairs in March.", w.minutesAgo(6).toISOString(), w.minutesAgo(8).toISOString()]);
   assert.match(items[2]!.excerpt!, /^….*Before that\. The grey \*\*Chairs\*\* cost 20% less, "today" only\. After.*…$/);
   assert.ok(items[2]!.excerpt!.length < 170);
@@ -614,10 +631,36 @@ test("search finds a member's own conversations by title and by what their pages
   await w.change(ana, offers, { title: "ÜBERBLICK", archived: true });
   assert.deepEqual([await ids("überblick"), await ids("office")], [[offers], []]);
 
-  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, sale)));
+  await db.update(tables.chatStateLists).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(ana.memberId, sale)));
   assert.deepEqual(await ids("20%"), [], "an expired history is gone");
   await w.remove(ana, offers);
   assert.deepEqual(await ids("überblick"), []);
+});
+
+test("search takes the words in the body, only from a member, and still answers clients that put them in the address", async (t) => {
+  const w = await team(t), elsewhere = await team(t), ana = await w.join("Ana"), eve = await elsewhere.join("Eve", "owner");
+  const job = await w.job(ana, "Office chairs");
+  await elsewhere.job(eve, "Chairs there");
+  const found = await w.ask(ana, { q: "chairs" });
+  assert.deepEqual([found.status, found.body.items.map(({ id }) => id)], [200, [job]]);
+  assert.deepEqual(await w.ask(ana, { q: " " }), { status: 200, body: { items: [] } });
+  const invalid = { status: 400, body: { error: "invalid_input" } };
+  for (const input of [{ q: "x".repeat(201) }, {}, { q: 7 }, { q: null }, ["chairs"], null, "chairs", "{", ""]) assert.deepEqual(await w.ask(ana, input), invalid, JSON.stringify(input));
+  // Someone from another team learns nothing about this one, also not from a request that is invalid.
+  for (const input of [{ q: "chairs" }, "{"]) assert.deepEqual(await w.ask(eve, input), { status: 404, body: { error: "not_found" } });
+  assert.deepEqual(await w.ask({ userId: "" }, { q: "chairs" }), { status: 401, body: { error: "unauthorized" } });
+
+  assert.deepEqual(await w.searchByAddress(ana, "chairs"), found);
+  assert.deepEqual([await w.searchByAddress(ana, ""), await w.searchByAddress(ana, "x".repeat(201))], [{ status: 200, body: { items: [] } }, invalid]);
+});
+
+test("a search that the database fails keeps the words out of its error, which the server logs", async (t) => {
+  t.mock.method(db.$client, "query", async () => { throw new Error("Connection terminated"); });
+  await assert.rejects(searchMessages("member", [], "zeppelin"), (error) => {
+    assert.match(inspect(error), /Connection terminated/);
+    assert.doesNotMatch(inspect(error, { depth: null, showHidden: true }), /zeppelin/);
+    return true;
+  });
 });
 
 test("search leaves out what the page wrote itself and the markup of cards", async (t) => {
@@ -636,9 +679,9 @@ test("search leaves out what the page wrote itself and the markup of cards", asy
   await say(ana, undefined, WEB_CHAT_INTRO, { member: true });
   for (const text of ["waka", "session.ask", "<br>", "answers", "intro", "the emails"]) assert.deepEqual(await found(text), [], text);
   assert.deepEqual(await found("send 2"), [["job", "Send 2 emails? - mia@example.test Hello <Mia> - owen@example.test 1. Approve 2. Deny"]]);
-  await say(ana, job, "Waka sent both.", { member: true });
-  await say(ana, job, `Go on?\n\n1. Yes\n2. No\n${promptAnswers("waka", ["yes", "no"])}`);
-  assert.deepEqual(await found("waka"), [["job", "Waka sent both."]], "a newer card does not hide the words before it");
+  await say(ana, job, "Setall sent both.", { member: true });
+  await say(ana, job, `Go on?\n\n1. Yes\n2. No\n${promptAnswers("setall", ["yes", "no"])}`);
+  assert.deepEqual(await found("setall"), [["job", "Setall sent both."]], "a newer card does not hide the words before it");
 
   await say(ana, job, "May I use more credits?", { id: "run-1" });
   assert.equal((await found("more credits")).length, 1);

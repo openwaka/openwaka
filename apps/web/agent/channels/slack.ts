@@ -92,6 +92,7 @@ import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued
 import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import { answerSummaryAction, SUMMARY_ACTIONS } from "../lib/task-summaries";
 import { scheduledSlackReply } from "../lib/slack-scheduled-reply";
 import { repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import {
@@ -104,7 +105,7 @@ import { NEXT_STEP_ACTION_AUTH_ATTRS } from "../lib/next-step-dispatch";
 import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalReplyAuth, goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
-import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { sharedSlackThread, slackMemberAuth, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
 import { slackEventMessage } from "../lib/slack-event-access";
 import {
@@ -144,7 +145,7 @@ import {
   slackTeamLocale,
 } from "../lib/slack-follow";
 import { parseModelCommand, turnModel } from "../lib/model-selection";
-import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
+import { buildSlackReplyPayload, linkifySlackMarkdown, localSlackSources } from "../lib/slack-markdown";
 import { slackRelayCard } from "../lib/slack-relay-card";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS, slackPausedNotice } from "../lib/slack-external-access";
@@ -184,17 +185,6 @@ import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 import { audioFile } from "../lib/audio-file";
 import { SLACK_FILE_LIMIT } from "../lib/whatsapp-files";
-
-function slackMemberAuth(connection: SlackWebhookConnection, member: NonNullable<Awaited<ReturnType<typeof resolveSlackMember>>>,
-  slackUserId: string, slackThreadId: string, extra?: Record<string, string>) {
-  const auth = memberAuth("waka-slack", member, {
-    slackTeamId: connection.slackTeamId, slackUserId, slackThreadId, ...extra,
-  });
-  // Eve persists the principal (including issuer), but not its attributes, on delivery.admitted.
-  // Bind a shared caller to the exact Slack account and membership even after relinking.
-  if (sharedSlackThread(slackThreadId, connection)) auth.issuer = `slack:${connection.id}:${member.memberId}:${slackUserId}`;
-  return auth;
-}
 
 function externalAuth(orgId: string, slackTeamId: string, slackUserId: string, slackThreadId: string) {
   const store = slackWebhookContext.getStore();
@@ -263,7 +253,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   const withHistory = async (result: NonNullable<SlackMentionResult>) => {
     store.sender = result.auth?.attributes;
     if (isDirectMessage && !ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId)) {
-      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId)) });
+      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId), connection.botUserId) });
       captureProductEvent("waka_help_opened", { userId: sender && "member" in sender ? sender.member.userId : null, orgId, source: "slack", key: JSON.stringify([orgId, channelId, message.ts]) }, { surface: "direct_message", channel: "slack" });
       return null;
     }
@@ -545,6 +535,9 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     }
     return null;
   }
+  if (!ctx.edit && !topLevel) {
+    void retireSlackNextStepActions(member.orgId, member.memberId, connection.slackTeamId, channelId, threadTs);
+  }
   // Evaluate the original mrkdwn before Eve wraps the text in thread context and guidance.
   store.keepInteractionOpen = shouldKeepSlackInteractionOpen(message.text, connection.botUserId);
   if (state?.interactions.size && store.keepInteractionOpen) return null;
@@ -612,7 +605,8 @@ type ReviewState = SlackChannelState & {
 // Mark the message being answered until the turn settles. Best effort, and only in verified internal rooms.
 async function reactToRequest(ctx: ChannelEventContext<SlackEventContext>, name: string) {
   const state = ctx.channel.state as ReviewState;
-  const timestamp = ctx.session.auth.current?.attributes.slackMessageTs;
+  const attrs = ctx.session.auth.current?.attributes;
+  const timestamp = attrs?.slackMessageTs ?? attrs?.slackSearchTs;
   if (state.wakaReaction || state.wakaExternal || !state.wakaInternal || typeof timestamp !== "string") return;
   state.wakaReaction = { timestamp, name };
   await ctx.channel.slack.request("reactions.add", { channel: ctx.channel.slack.channelId, timestamp, name }).catch(() => {});
@@ -627,9 +621,9 @@ function privateApprovalTurn(ctx: { channel: { state: ReviewState } }) {
 }
 
 const DIRECT_CARD: Record<Locale, (card: string) => string> = {
-  en: card => `This needs a step from you. I sent it to your DM with Waka.${card && ` <${card}|Open it>`}`,
-  zh: card => `需要你处理一步，已发到你和 Waka 的私信。${card && `<${card}|去处理>`}`,
-  "pt-BR": card => `Falta um passo seu. Enviei para sua conversa direta com a Waka.${card && ` <${card}|Abrir>`}`,
+  en: card => `This needs a step from you. I sent it to your DM with Setall.${card && ` <${card}|Open it>`}`,
+  zh: card => `需要你处理一步，已发到你和 Setall 的私信。${card && `<${card}|去处理>`}`,
+  "pt-BR": card => `Falta um passo seu. Enviei para sua conversa direta com a Setall.${card && ` <${card}|Abrir>`}`,
   de: card => `Hier fehlt noch ein Schritt von Ihnen. Ich habe ihn per Direktnachricht geschickt.${card && ` <${card}|Öffnen>`}`,
 };
 
@@ -796,7 +790,7 @@ async function slackReplyMarkdown(ctx: SlackDelivery, value: string, internal: b
         ? await slackChannelMentionLookup(orgId, slackTeamId, ctx.channel.slack.channelId)
         : undefined
     : undefined;
-  const text = linkifySlackMarkdown(value, { mentions }) + footer;
+  const text = linkifySlackMarkdown(internal ? value : localSlackSources(value, ctx.channel.slack.channelId), { mentions }) + footer;
   return { text, table: text.includes("|") ? buildSlackReplyPayload(text) : null };
 }
 
@@ -883,10 +877,10 @@ const FORM_UNCONFIRMED: Record<Locale, string> = {
 };
 
 const FORM_STALLED: Record<Locale, string> = {
-  en: "Your answers are in the thread, but Waka couldn't continue. Mention Waka there to pick it up.",
-  zh: "你的答案已经发到话题里，但 Waka 没能接着处理。请在话题里 @Waka 让它继续。",
-  "pt-BR": "Suas respostas estão na conversa, mas a Waka não conseguiu continuar. Mencione a Waka lá para retomar.",
-  de: "Ihre Antworten stehen im Thread, aber Waka konnte nicht weitermachen. Erwähnen Sie Waka dort, um fortzufahren.",
+  en: "Your answers are in the thread, but Setall couldn't continue. Mention @Setall there to pick it up.",
+  zh: "你的答案已经发到话题里，但 Setall 没能接着处理。请在话题里 @Setall 让它继续。",
+  "pt-BR": "Suas respostas estão na conversa, mas a Setall não conseguiu continuar. Mencione a @Setall lá para retomar.",
+  de: "Ihre Antworten stehen im Thread, aber Setall konnte nicht weitermachen. Erwähnen Sie @Setall dort, um fortzufahren.",
 };
 
 /** Returns what to tell the person privately, or nothing when the answers arrived and Waka went on. */
@@ -939,7 +933,7 @@ async function postFormAnswers(connection: SlackWebhookConnection, form: SlackFo
 }
 
 const slack = slackChannel({
-  botName: "Waka",
+  botName: "Setall",
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
   turnPolicy: "steer",
   // Eve's default plus the run a reply continues, so that a second message during the turn keeps it.
@@ -993,7 +987,7 @@ const slack = slackChannel({
       console.warn("Slack form submission failed");
       await requestSlack(connection, "chat.postEphemeral", {
         channel: form.channelId, thread_ts: form.threadTs, user: event.user.id,
-        text: notice[await slackTeamLocale(connection.organizationId)],
+        text: notice[await slackTeamLocale(connection.organizationId)].replace("@Setall", `<@${connection.botUserId}>`),
       }).catch(() => {});
     })());
   },
@@ -1084,15 +1078,15 @@ const slack = slackChannel({
         state.wakaReviewId = undefined;
         state.wakaReaction = undefined;
         state.wakaOpening = undefined;
-        const started = Date.now();
+        const attrs = ctx.session.auth.current?.attributes;
         ctx.waitUntil(stopSlackProgress(state));
         await checkReplyAudience(ctx, event.data.turnId);
-        // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
-        if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
+        // Model commands wait for model selection. Unmentioned messages wait for visible work.
+        if (!attrs?.slackModelCommand && attrs?.slackFollow !== "true") await reactToRequest(ctx, "eyes");
         state.wakaActiveTurnKey = await trackSlackReply(
           ctx.session.auth.current, slackContinuationToken(ctx.channel.slack), ctx.session.id, event.data.turnId,
         ).catch(() => { console.warn("Could not register the Slack Stop target"); return undefined; });
-        if (state.wakaInternal && !state.wakaExternal) startSlackProgress(ctx, event.data.turnId, state.wakaActiveTurnKey, started);
+        if (state.wakaInternal && !state.wakaExternal) startSlackProgress(ctx, event.data.turnId, state.wakaActiveTurnKey);
         // Scheduled runs must stay quiet and must not call agents.sessions.setStatus or typing indicators.
         if (isScheduledSlackTurn(ctx.session.auth.current)) {
           state.quietStatus = true;
@@ -1411,7 +1405,10 @@ const slack = slackChannel({
         await postOpening(ctx, event.data.capability.name);
         const turnId = event.scope?.turnId ?? ctx.session.turn.id;
         if (event.data.capability.name === "no_reply") ctx.waitUntil(stopSlackProgress(ctx.channel.state, turnId));
-        else refreshSlackProgress(ctx, turnId, event.data);
+        else if (refreshSlackProgress(ctx, turnId, event.data)) {
+          const attrs = ctx.session.auth.current?.attributes;
+          if (attrs?.slackFollow === "true" && !attrs.slackModelCommand) ctx.waitUntil(reactToRequest(ctx, "eyes"));
+        }
         await next();
       },
       async "call.progress"(_event, ctx, next) {
@@ -1843,25 +1840,25 @@ installApprovalSteering(slackAdapter);
 
 const CONTROL_NOTICE: Record<Locale, { idle: string; chat: string; unfollowed: string; channel(command: string): string }> = {
   en: {
-    idle: "There's no reply I can stop right now. Scheduled tasks and goals keep running. You can pause them in Waka, under Automations and Goals.",
+    idle: "There's no reply I can stop right now. Scheduled tasks and goals keep running. You can pause them in Setall, under Automations and Goals.",
     chat: "`!mute` works in channel threads. To stop a reply here, send `!stop`.",
     unfollowed: "I'm not following this thread. I only answer here when someone mentions me.",
     channel: command => `Send \`${command}\` as a reply in the thread it's for.`,
   },
   zh: {
-    idle: "现在没有我能停下的回复。定时任务和目标不受影响，可以在 Waka 的「自动任务」和「目标」页面暂停。",
+    idle: "现在没有我能停下的回复。定时任务和目标不受影响，可以在 Setall 的「自动任务」和「目标」页面暂停。",
     chat: "`!mute` 只在频道的话题里有用。想停止这里的回复，请发 `!stop`。",
     unfollowed: "我没有在跟进这个话题，只有被 @ 时才会回复。",
     channel: command => `请在对应的话题里发 \`${command}\`。`,
   },
   "pt-BR": {
-    idle: "Não há nenhuma resposta que eu possa interromper agora. Tarefas agendadas e metas continuam. Para pausar, abra Automações ou Metas na Waka.",
+    idle: "Não há nenhuma resposta que eu possa interromper agora. Tarefas agendadas e metas continuam. Para pausar, abra Automações ou Metas na Setall.",
     chat: "`!mute` funciona nas conversas dos canais. Para interromper uma resposta aqui, envie `!stop`.",
     unfollowed: "Não estou acompanhando esta conversa. Só respondo aqui quando alguém me menciona.",
     channel: command => `Envie \`${command}\` como resposta na conversa a que se refere.`,
   },
   de: {
-    idle: "Gerade gibt es keine Antwort, die ich stoppen kann. Geplante Aufgaben und Ziele laufen weiter. Pausieren können Sie sie in Waka unter „Automatisierungen“ und „Ziele“.",
+    idle: "Gerade gibt es keine Antwort, die ich stoppen kann. Geplante Aufgaben und Ziele laufen weiter. Pausieren können Sie sie in Setall unter „Automatisierungen“ und „Ziele“.",
     chat: "`!mute` funktioniert in Kanal-Threads. Um eine Antwort hier abzubrechen, senden Sie `!stop`.",
     unfollowed: "Ich verfolge diesen Thread nicht. Ich antworte hier nur, wenn mich jemand erwähnt.",
     channel: command => `Senden Sie \`${command}\` als Antwort in dem Thread, um den es geht.`,
@@ -2231,10 +2228,28 @@ const routes = slack.routes.map((route) => {
                 responseUrl: payload.response_url,
                 connection,
                 args,
+                waitsFor: async (address, auth) => {
+                  const session = await args.resolveSession(address);
+                  return !!session && [...(await slackSessionState(session, auth)).interactions.values()].some(Boolean);
+                },
               }).catch(() => console.warn("Slack next-step action failed")));
             }
             return new Response("ok");
           }
+          if (action?.action_id === SUMMARY_ACTIONS.pause || action?.action_id === SUMMARY_ACTIONS.keep) {
+            const { action_id: id, value } = action;
+            const responseUrl = payload.response_url;
+            if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
+              args.waitUntil((async () => {
+                const member = await resolveSlackMember(userId, teamId, false, true);
+                const answer = member && await answerSummaryAction(member, id, value, payload.message?.blocks);
+                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
+              })().catch(() => console.warn("Slack task summary action failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id === SUMMARY_ACTIONS.open) return new Response("ok");
           if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause || action?.action_id === WEEKDAYS_ACTION) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;
@@ -2242,8 +2257,8 @@ const routes = slack.routes.map((route) => {
               args.waitUntil((async () => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
                 const answer = member && await (id === WEEKDAYS_ACTION
-                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause));
-                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value));
+                if (answer && "card" in answer && answer.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
                 else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
               })().catch(() => console.warn("Slack automation answer failed")));
             }
@@ -2341,7 +2356,7 @@ const routes = slack.routes.map((route) => {
             if (typeof channel === "string") await restartSlackSaving(connection.id, channel).catch(() => {});
           });
           await recordWakaSlackEcho(connection, payload)
-            .catch((err) => console.warn("Could not record Waka's Slack post", err));
+            .catch((err) => console.warn("Could not record Setall's Slack post", err));
           timing.step("cache_ms");
         }
         if (!form && isWakaChannelJoin(connection, payload)) {

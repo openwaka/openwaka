@@ -7,7 +7,7 @@ license: Complete terms in LICENSE.txt
 
 # XLSX creation, editing, and analysis
 
-**OpenWaka workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Review the workbook and any companion images before sending anything. Never run `send_file` in parallel with generation or review. After inspecting the results and fixing any defects, send each final file once in the originating chat.
+**Setall workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Review the workbook and any companion images before sending anything. Never run `send_file` in parallel with generation or review. After inspecting the results and fixing any defects, send each final file once in the originating chat.
 
 
 | Task | Approach |

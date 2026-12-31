@@ -18,11 +18,11 @@ export async function turnFailureNotice({ outcome, error }: TurnFailure, session
   if (readiness) {
     await recordAiReadiness(readiness).catch(() => console.warn("Could not record AI Gateway readiness"));
     if (readiness === "payment_required") return inTeams
-      ? "Waka’s AI is unavailable right now. Ask your deployment admin to check Vercel AI Gateway."
-      : "Waka’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway.";
+      ? "Setall’s AI is unavailable right now. Ask your deployment admin to check Vercel AI Gateway."
+      : "Setall’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway.";
     return usesModelEndpoint(process.env)
-      ? "Waka’s current AI model is unavailable at the configured model endpoint. Ask your deployment admin to choose an available model."
-      : `Waka’s current AI model is unavailable${inTeams ? "" : " on this plan"}. Ask your deployment admin to choose an available model.`;
+      ? "Setall’s current AI model is unavailable at the configured model endpoint. Ask your deployment admin to choose an available model."
+      : `Setall’s current AI model is unavailable${inTeams ? "" : " on this plan"}. Ask your deployment admin to choose an available model.`;
   }
   const message = error && REFUSED.test(error.message)
     ? "The AI model declined this request, so I could not finish it. Sending the same message again will probably not help. Please rephrase it or ask in a new conversation."

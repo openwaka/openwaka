@@ -17,8 +17,8 @@ test("Teams recognizes room files and excludes message renderings and adaptive c
   assert.equal(isTeamsRoomFile({ contentType: "application/pdf", name: "agenda.pdf" }), true);
   assert.equal(isTeamsRoomFile({ contentType: "TEXT/HTML; charset=utf-8", contentUrl: "https://example.test/markup" }), false);
   assert.equal(isTeamsRoomFile({ contentType: "application/vnd.microsoft.card.adaptive" }), false);
-  for (const [locale, label] of [["zh", "上传到 Waka"], ["pt-BR", "Enviar para a Waka"],
-    ["de", "Bei Waka hochladen"], ["unknown", "Upload to Waka"]]) {
+  for (const [locale, label] of [["zh", "上传到 Setall"], ["pt-BR", "Enviar para a Setall"],
+    ["de", "Bei Setall hochladen"], ["unknown", "Upload to Setall"]]) {
     assert.deepEqual(teamsUploadCard(locale, "https://waka.test/upload").content?.buttons,
       [{ type: "openUrl", title: label, value: "https://waka.test/upload" }]);
   }

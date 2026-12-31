@@ -1,8 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { databaseSecret } from "@waka/db";
 
 import { appBaseURL } from "./auth/origin";
+import { retryDelay, transient } from "./channel-retry";
 
 export const TELEGRAM_WEBHOOK_PATH = "/eve/v1/telegram";
 
@@ -31,14 +33,20 @@ async function botRequest(
   signal = AbortSignal.timeout(5000),
 ) {
   try {
-    const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    const request = () => fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST",
       headers: body instanceof FormData ? undefined : { "content-type": "application/json" },
       body: body instanceof FormData ? body : body && JSON.stringify(body),
       signal,
     });
-    const result = await response.json();
-    if (response.ok && result?.ok === true) return result.result;
+    let response = await request().catch(() => undefined);
+    // Both setup attempts and the backoff share the original deadline.
+    if ((method === "getMe" || method === "setWebhook") && transient(response?.status ?? "network") && !signal.aborted) {
+      await sleep(await retryDelay(response, "telegram"), undefined, { signal });
+      response = await request();
+    }
+    const result = await response?.json();
+    if (response?.ok && result?.ok === true) return result.result;
   } catch {
     // Transport errors can include the credential-bearing Bot API URL.
   }

@@ -1,4 +1,4 @@
-import { claimDueAisaAsyncJobs, db, expireAisaAsyncJobs, grantManualCredits, holdSocialPost, readAvailableCredits, readCreditBalance, tables, toolPolicyStore } from "@waka/db";
+import { claimDueAisaAsyncJobs, claimDueSocialPosts, db, expireAisaAsyncJobs, grantManualCredits, holdSocialPost, readAvailableCredits, readCreditBalance, tables, toolPolicyStore } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -61,7 +61,7 @@ const accounts: { id: string; platform: string; profileId: string; displayName: 
 const profiles: { id: string; name: string; createdAt: string }[] = [];
 let seen: Seen[] = [];
 /** `cost` is the charge header of the next priced calls; undefined leaves it out. */
-let fake: { cost?: string; change: "ok" | "unknown" | "refused"; socialOff: boolean };
+let fake: { onSubmit?: () => Promise<void>; cost?: string; change: "ok" | "unknown" | "refused"; socialOff: boolean };
 
 const price = (platform: string) => (platform === "twitter" ? X : OTHER);
 const pendingCharge = (platform: string): Charge => ({ status: "pending", reservedMicrosUsd: price(platform), customerCostMicrosUsd: null });
@@ -101,6 +101,7 @@ const server = createServer(async (req, res) => {
       if (media.some((item) => item.mediaId && item.url) || (body!.platforms as object[]).some((item) => "status" in item || "charge" in item)) return fail(400, "invalid_request");
       return send(200, { estimated_cost_micros_usd: (body!.platforms as Target[]).reduce((sum, item) => sum + price(item.platform), 0) });
     }
+    await fake.onSubmit?.();
     if (fake.change !== "ok") return fake.change === "unknown" ? fail(502, "outcome_unknown") : fail(422, "invalid_request");
     const post = { ...body, id: "pst_" + randomUUID().replaceAll("-", ""), status: "draft" } as unknown as Post;
     post.platforms = post.platforms.map((target) => ({ ...target, status: "pending" }));
@@ -173,12 +174,12 @@ async function team(t: TestContext, credits = 1_000_000) {
   const session = { id: randomUUID(), turn: { id: "turn" }, auth: { current: auth, initiator: auth } };
 
   /** Runs a call the way the chat does: a change shows its card, the member approves, then it runs. */
-  async function run(input: Record<string, unknown>, { callId = randomUUID(), meanwhile }: { callId?: string; meanwhile?: () => void } = {}) {
+  async function run(input: Record<string, unknown>, { callId = randomUUID(), meanwhile, abortSignal = signal }: { callId?: string; meanwhile?: () => void; abortSignal?: AbortSignal } = {}) {
     // A free draft is first checked against what the member asked for, which reads the state of the turn.
     const asked = await contextStorage.run(new ContextContainer(), () => execute.approval.request({ session, toolInput: input, abortSignal: signal, callId }));
     if (asked === "user-approval") await execute.approval.response({ session, request: { principal: auth, callId }, response: { principal: auth, decision: "approve" } });
     meanwhile?.();
-    return execute.execute(input, { session, callId, abortSignal: signal, ...(asked === "user-approval" && { approval: { responder: { type: "user", id: auth.principalId } } }) });
+    return execute.execute(input, { session, callId, abortSignal, ...(asked === "user-approval" && { approval: { responder: { type: "user", id: auth.principalId } } }) });
   }
   /** Publishes now unless the body says otherwise. */
   const create = async (body: Record<string, unknown> = {}) => {
@@ -393,7 +394,7 @@ test("a published post deleted before AIsa names its cost is reported, not charg
   assert.deepEqual([await status(publishing), await charges(a.orgId), warns()], ["settled", [], ["post_charge_missing", "post_charge_missing"]]);
 });
 
-test("a post cancelled or deleted outside Waka is released and reported, and an outage is not mistaken for that", async (t) => {
+test("a post cancelled or deleted outside Setall is released and reported, and an outage is not mistaken for that", async (t) => {
   const warns = warnings(t);
   const a = await team(t);
   const deleted = await a.create();
@@ -464,8 +465,42 @@ test("one run reads 20 posts at most", async (t) => {
     return result.value;
   });
   for (const id of ids) await passed(id);
+  // The limit holds under a plan that repeats a subquery for every row, which Postgres may pick for a small table.
+  let taken = 0;
+  await assert.rejects(db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT set_config(name, 'off', true) FROM unnest(ARRAY['enable_hashjoin', 'enable_mergejoin', 'enable_hashagg', 'enable_sort', 'enable_material', 'enable_memoize']) AS name`);
+    taken = (await claimDueSocialPosts(20, tx)).length;
+    tx.rollback();
+  }), { name: "TransactionRollbackError" });
+  assert.equal(taken, 20);
   assert.equal((await pollSocialPosts()).read, 20);
   assert.equal(ids.reduce((sum, id) => sum + reads(id), 0), 20);
+});
+
+test("a stopped submission keeps one reservation until the post takes it over", { timeout: 10_000 }, async t => {
+  const a = await team(t);
+  const stop = new AbortController();
+  const sent = Promise.withResolvers<void>();
+  const receipt = Promise.withResolvers<void>();
+  fake.onSubmit = () => { sent.resolve(); return receipt.promise; };
+  const input = { operationId: "createPost", body: { content: "Hello", publishNow: true, platforms: [a.x, a.linkedin] } };
+  const caller = a.run(input, { abortSignal: stop.signal });
+  try {
+    await sent.promise;
+    stop.abort();
+    await assert.rejects(caller, { name: "AbortError" });
+    assert.deepEqual(await a.credits(), [1_000_000, X + OTHER]);
+  } finally {
+    receipt.resolve();
+  }
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (await db.query.aisaAsyncJob.findFirst({ where: { organizationId: a.orgId } })) break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const pending = await db.query.aisaAsyncJob.findMany({ where: { organizationId: a.orgId } });
+  assert.equal(pending.length, 1);
+  assert.deepEqual(await a.credits(), [1_000_000, X + OTHER]);
+  assert.equal(seen.filter(item => item.method === "POST" && !item.headers["x-aisa-cost-mode"]).length, 1);
 });
 
 test("a submission without a usable answer is reported, and a draft that may have gone out is followed", async (t) => {
@@ -476,7 +511,10 @@ test("a submission without a usable answer is reported, and a draft that may hav
   assert.deepEqual([warns(), await a.credits()], [[], [1_000_000, 0]]);
   fake.change = "unknown";
   await a.create();
-  assert.deepEqual([warns(), await a.credits()], [["post_outcome_unknown"], [1_000_000, 0]]);
+  assert.deepEqual([warns(), await a.credits()], [["post_outcome_unknown"], [1_000_000, X + OTHER]]);
+  // The temporary reservation expires without charging the estimate.
+  await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() - interval '1 second' WHERE key_prefix = ${"aisa-credit-hold:" + a.orgId}`);
+  assert.deepEqual(await a.credits(), [1_000_000, 0]);
 
   fake.change = "ok";
   const draft = await a.create({ isDraft: true });

@@ -91,7 +91,7 @@ export async function welcomeWithoutCredits(member: Pick<WebMember, "orgId" | "n
   const team = await db.query.organization.findFirst({ where: { id: member.orgId }, columns: { wakaName: true } });
   const plain = (name: string) => sanitizeDisplayText(name.replace(/[\\[\]()<>*_`~#|]/g, ""), 60);
   const copy = WELCOME_WITHOUT_CREDITS[member.locale];
-  return `${copy.hello(plain(member.name), plain(team?.wakaName ?? "") || "Waka")}\n\n${isOrgAdminRole(member.role) ? copy.admin : copy.member}`;
+  return `${copy.hello(plain(member.name), plain(team?.wakaName ?? "") || "Setall")}\n\n${isOrgAdminRole(member.role) ? copy.admin : copy.member}`;
 }
 
 /** What the model reads instead of the hidden first message. The member never sees it. */
@@ -113,7 +113,7 @@ export async function webIntroduction(
   const chatApps = teamChatApps(Boolean(team?.slackConnection), env);
   const localeCopy = LOCALE_INTRO_COPY[member.locale];
   const memberName = sanitizeDisplayText(member.name, 80) || member.name;
-  const wakaName = sanitizeDisplayText(team?.wakaName ?? "Waka", 60) || "Waka";
+  const wakaName = sanitizeDisplayText(team?.wakaName ?? "Setall", 60) || "Setall";
   const teamName = sanitizeDisplayText(team?.name ?? "team", 80) || "team";
   const {
     list: connectedList,

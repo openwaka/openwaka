@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "25e3a6af-ba1c-4464-ab33-502f95922c2c",
+  "prevIds": [
+    "0edc6d7b-c4d8-42bc-903b-3a5d7239fc22"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "early_access_application",
+        "region"
+      ],
+      "writes": [
+        "s|col|public.early_access_application.region",
+        "n|col|public.early_access_application.region",
+        "e|col|public.early_access_application.region"
+      ],
+      "reads": [
+        "n|tbl|public.early_access_application",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "early_access_application",
+        "targetMarkets"
+      ],
+      "writes": [
+        "s|col|public.early_access_application.targetMarkets",
+        "n|col|public.early_access_application.targetMarkets",
+        "e|col|public.early_access_application.targetMarkets"
+      ],
+      "reads": [
+        "n|tbl|public.early_access_application",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "early_access_application",
+        "name": "region",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "early_access_application",
+        "name": "targetMarkets",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

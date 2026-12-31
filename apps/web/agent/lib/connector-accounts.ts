@@ -5,7 +5,7 @@ import { MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
 
 /**
  * Whether a one-to-one chat in this channel may use accounts shared with the member's department. A new channel does not
- * compile until someone decides. Email is out: a reply is kept and forwarded outside Waka.
+ * compile until someone decides. Email is out: a reply is kept and forwarded outside Setall.
  */
 const DEPARTMENT_CHANNEL: Record<(typeof MEMBER_AUTHENTICATORS)[number], boolean> = {
   "waka-web": true, "waka-whatsapp": true, "waka-telegram": true, "waka-imessage": true, "waka-slack": true, "waka-teams": true,

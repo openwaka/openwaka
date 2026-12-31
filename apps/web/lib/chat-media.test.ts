@@ -43,7 +43,7 @@ describe("chatMediaLink", () => {
 });
 
 describe("chatFileLink", () => {
-  it("names any file Waka sent, with its lower-case extension", () => {
+  it("names any file Setall sent, with its lower-case extension", () => {
     assert.deepEqual(chatFileLink(`${ORIGIN}/api/orgs/org-1/files/${HASH}/b2b-leads.CSV`, ORIGIN), { filename: "b2b-leads.CSV", ext: "csv" });
     assert.deepEqual(chatFileLink(`/api/orgs/org-1/files/${HASH}/README`, ORIGIN), { filename: "README", ext: "" });
     assert.equal(chatFileLink(`https://evil.example/api/orgs/org-1/files/${HASH}/a.csv`, ORIGIN), null);

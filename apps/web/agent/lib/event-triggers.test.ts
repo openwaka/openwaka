@@ -11,7 +11,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
   eveMemoryObjectKey, loadOrgDeletionSnapshot, loadKeptMemberCleanupSnapshot, webhookMemoryKeys,
-  cancelReminder, editReminder, changeGoal, pollDueReminders, setGoalApproval, startScheduledTurn, setConnectionToolPolicy, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
+  cancelReminder, editReminder, changeGoal, changeVisibleGoal, pollDueReminders, setGoalApproval, startScheduledTurn, setConnectionToolPolicy, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
   grantManualCredits, issueWebhookSetup, listGoals, openChannelSecret, readCreditBalance, recordAisaAsyncJob, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, makeTestOrg, dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
@@ -24,6 +24,7 @@ import { triggerRequest } from "../../lib/api/event-triggers";
 import { startJob } from "../../lib/jobs";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { scheduledReply } from "@waka/protocol/web-chat";
+import { changeGoalForMember } from "../../lib/api/goals-api";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
 import slackGoalReply from "../tools/slack_goal_reply";
@@ -200,6 +201,29 @@ test("three consecutive failures including timeouts pause only the failed handle
   assert.match(item.lastError!, /timed out/);
   assert.equal((await enqueueEvent(orgId, sourceId, 0)).runs.length, 0);
   assert.equal((await changeEventHandler(actor, handlerId, { status: "active" }))?.consecutiveFailures, 0);
+});
+
+test("pausing a failed automation again clears the streak but keeps its last error", async t => {
+  const { actor, orgId } = await workspace(t);
+  const { handlerId, sourceId } = await createEventTrigger(actor, webhook, instruction);
+  const next = async () => (await enqueueEvent(orgId, sourceId, 1)).runs[0].id;
+  const late = await next();
+  for (let i = 1; i <= 3; i++) {
+    const result = await finishEventRun(await next(), "failed", "Delivery failed");
+    assert.deepEqual([result?.failures, result?.paused], [i, i === 3]);
+  }
+  const paused = await changeEventHandler(actor, handlerId, { status: "paused" });
+  assert.deepEqual([paused?.status, paused?.consecutiveFailures, paused?.lastError], ["paused", 0, "Delivery failed"]);
+  assert.equal((await finishEventRun(late, "failed", "Late failure"))?.failures, 0);
+});
+
+test("a late success cannot hide a failure pause", async t => {
+  const { actor, orgId } = await workspace(t);
+  const { sourceId } = await createEventTrigger(actor, webhook, instruction);
+  const next = async () => (await enqueueEvent(orgId, sourceId, 1)).runs[0].id;
+  const late = await next();
+  for (let i = 0; i < 3; i++) await finishEventRun(await next(), "failed", "Failed");
+  assert.equal((await finishEventRun(late, "completed"))?.failures, 3);
 });
 
 test("rolling admission counts events once and bounds concurrent workspace backlog across sources", async t => {
@@ -897,6 +921,31 @@ test("reconnect keeps the source, pauses all handlers and uses the new grant onl
   assert.deepEqual(calls, ["create", "delete", "create"]);
 });
 
+test("only an automation the reconnect stopped says so, until someone completes or resumes it", async t => {
+  const { actor, connection, review, input } = await appWorkspace(t);
+  const { handlerId, sourceId } = await (await review())();
+  const completed = await (await review({ ...input, sourceId }))();
+  const sibling = await (await review({ ...input, sourceId }))();
+  await changeEventHandler(actor, completed.handlerId, { status: "paused" }, syncSubscription);
+  const { runs } = await enqueueEvent(actor.organizationId, sourceId, 10);
+  await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+  // A second reconnect and a run that finishes late do not change why it stopped.
+  await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+  for (const run of runs) await finishEventRun(run.id, "failed", "Failed");
+  const item = async (id: string) => {
+    const { status, pausedFor, consecutiveFailures } = (await eventTriggers(actor)).items.find(row => row.id === id)!;
+    return [status, pausedFor, consecutiveFailures];
+  };
+  assert.deepEqual(await item(handlerId), ["paused", "reconnected", 0]);
+  assert.deepEqual(await item(sibling.handlerId), ["paused", "reconnected", 0]);
+  assert.deepEqual(await item(completed.handlerId), ["paused", null, 0]);
+  await changeEventHandler(actor, handlerId, { status: "active" }, syncSubscription);
+  assert.deepEqual(await item(handlerId), ["active", null, 0]);
+  assert.deepEqual(await item(sibling.handlerId), ["paused", "reconnected", 0]);
+  await changeEventHandler(actor, sibling.handlerId, { status: "paused" }, syncSubscription);
+  assert.deepEqual(await item(sibling.handlerId), ["paused", null, 0]);
+});
+
 test("a failed replacement save compensates the subscription and leaves the handler paused", async t => {
   const { actor, connection, review } = await appWorkspace(t, true);
   const { handlerId } = await (await review())();
@@ -1134,7 +1183,7 @@ test("a channel with people from outside hears neither who can fix the source ac
   }
 });
 
-test("a same-channel listener ignores Waka and redelivery, and a changed or deleted destination cannot redirect a run", async t => {
+test("a same-channel listener ignores Setall and redelivery, and a changed or deleted destination cannot redirect a run", async t => {
   const w = await workspace(t);
   w.room.members.push("USENDER");
   const connection = (await db.query.slackConnection.findFirst({ where: { organizationId: w.orgId } }))!;
@@ -1163,6 +1212,48 @@ test("a same-channel listener ignores Waka and redelivery, and a changed or dele
   assert.match((await eventTriggers(w.actor)).items[0].lastError!, /unavailable/);
   const web = await db.select().from(tables.chatStateLists).where(like(tables.chatStateLists.listKey, `%${w.memberId}%`));
   assert.equal(web.length, 1);
+});
+
+for (const personal of [true, false]) test("event source scope follows the destination for " + (personal ? "personal" : "team") + " accounts", async t => {
+  const w = await appWorkspace(t, personal);
+  Object.assign(process.env, { FLAGS: "", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: w.orgId });
+  w.room.members.push("USENDER");
+  w.room.external = true;
+  const toChannel = { ...w.input, ...chatDelivery };
+  const install = await w.review(toChannel);
+  await assert.rejects(install, /internal Slack channel/);
+  assert.deepEqual(w.calls, []);
+  assert.equal((await eventTriggers(w.actor)).items.length, 0);
+
+  w.room.external = false;
+  const { handlerId } = await (await w.review(toChannel))();
+  const { saveSlackChannelPolicies } = await import("../../lib/slack-channel-policy");
+  await saveSlackChannelPolicies(w.orgId, w.userId, { updates: [{ channelId: "CPUBLIC", newPostsMode: "auto" }] });
+  w.room.external = true;
+  const destination = await eventDestination(w.actor, chatDelivery);
+  const move = () => changeEventHandler(w.actor, handlerId, { deliveryChannel: "chat", destination });
+  await assert.rejects(move, /internal Slack channel/);
+  assert.equal(await w.fire(randomUUID()), 202);
+  assert.equal(w.deliveries.length, 0);
+  if (personal) return;
+  const share = (allowExternalChannels: boolean) => db.update(tables.connection).set({ allowExternalChannels })
+    .where(eq(tables.connection.id, w.connection.id));
+  await share(true);
+  w.room.unavailable = true;
+  await assert.rejects(eventDestination(w.actor, chatDelivery));
+  assert.equal(await w.fire(randomUUID()), 202);
+  assert.equal(w.deliveries.length, 0);
+  w.room.unavailable = false;
+  assert.ok(await move());
+  assert.equal(await w.fire(randomUUID()), 202);
+  assert.equal(w.deliveries.length, 1);
+  const { requireScheduledSlackAudience } = await import("./chat-audience");
+  const auth = { current: w.principals[0] };
+  assert.equal(await requireScheduledSlackAudience(auth), undefined);
+  await share(false);
+  await assert.rejects(requireScheduledSlackAudience(auth), /slack_task_audience_unavailable/);
+  assert.equal(await w.fire(randomUUID()), 202);
+  assert.equal(w.deliveries.length, 1);
 });
 
 test("an external agent reply needs the creator’s private preview unless automatic posting is enabled", async t => {
@@ -1445,7 +1536,8 @@ test("the third failure in a row pauses an automation and tells its creator once
   await finishEventRun(runs[0].id, "failed", "Failed");
   await finishEventRun(runs[1].id, "failed", "Failed");
   await changeEventHandler(w.actor, own.handlerId, { status: "paused" });
-  assert.equal((await finishEventRun(runs[2].id, "failed", "Failed"))?.paused, false);
+  const result = await finishEventRun(runs[2].id, "failed", "Failed");
+  assert.deepEqual([result?.paused, result?.failures], [false, 2]);
 });
 
 test("a chat gets every webhook, even with the same body, unless the sender repeats an event ID", async t => {
@@ -1590,7 +1682,7 @@ test("a webhook's setup link goes to the person's Slack DM, and to web chat only
     assert.doesNotMatch(JSON.stringify(created), /webhook-setup/, "the model and the room never get the link");
     return created;
   };
-  for (const [channel, said, openUrl] of [["DCREATOR", /in this chat/, false], ["CPUBLIC", /own Slack chat with Waka/, true]] as const) {
+  for (const [channel, said, openUrl] of [["DCREATOR", /in this chat/, false], ["CPUBLIC", /own Slack chat with Setall/, true]] as const) {
     dms.length = 0;
     const created = await create(channel);
     assert.match(String(created.setupLink), said);
@@ -1640,7 +1732,7 @@ test("a channel listener is refused in a room before any card, with the link to 
   const ctx = w.makeContext("CPUBLIC");
   const { create_event_trigger: tool } = await evaluate(ctx);
   assert.match(await approvalCard(tool, { ...instruction, kind: "slack_channel", slackChannel: "CPUBLIC" }, ctx).denial(),
-    /own chat with Waka\. Nothing changed\. Give the person this link .*https:\/\/slack\.com\/app_redirect\?app=AAPP&team=/);
+    /own chat with Setall\. Nothing changed\. Give the person this link .*https:\/\/slack\.com\/app_redirect\?app=AAPP&team=/);
 });
 
 test("an unlinked private destination is rejected and changing the link invalidates approval", async t => {
@@ -1684,7 +1776,7 @@ async function gmailGoal(t: TestContext) {
   const w = await appWorkspace(t, true);
   const g = await createGoal(w, [w.connection.id]);
   const watch = { action: "watch", at: followUp(), config: w.input.config, connectionId: w.connection.id, match: { threadId: [gmailEvent.threadId] } };
-  const current = async () => (await listGoals(g.actor))[0];
+  const current = async () => (await listGoals(g.actor, g.row.id))[0];
   const checks: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
   const tick = async (at: Date) => dispatchDueReminders(async job => { checks.push(job); w.deliveries.push(job.text); }, at, { reminderIds: [g.row.id] });
   return { ...w, ...g, watch, current, tick, checks };
@@ -1753,11 +1845,12 @@ test("Gmail goal keeps one follow-up and tells the owner if subscription fails",
   assert.equal(deliveries.length, 1);
 }));
 
-async function gmailDeadline(t: TestContext) {
+async function gmailDeadline(t: TestContext, start = Date.now()) {
+  t.mock.timers.enable({ apis: ["Date"], now: start });
   const w = await gmailGoal(t);
   await w.goal.execute(w.watch, w.ctx);
   const due = Date.parse(w.watch.at);
-  t.mock.timers.enable({ apis: ["Date"], now: due });
+  t.mock.timers.setTime(due);
   await w.tick(new Date());
   assert.match(w.deliveries[0], /Gmail follow-up is due/);
   const auth = { current: w.checks[0].auth };
@@ -1801,10 +1894,14 @@ test("Gmail deadline settlement lets a reply two hours later wake the remaining 
 }));
 
 test("Gmail deadline queues a reply behind an approval even if the owner answers two days later", t => contextStorage.run(new ContextContainer(), async () => {
-  const { actor, fire, deliveries, principals, policies, due, settle, current, tick } = await gmailDeadline(t);
+  // The watch sets its deadline one day after setup. Start three days ago so
+  // the shared expiry sweep leaves fresh runs from other test files alone.
+  const now = Date.now(), day = 86_400_000;
+  const { actor, fire, deliveries, principals, policies, due, settle, current, tick } = await gmailDeadline(t, now - 3 * day);
   await setGoalApproval(actor, "Send another invitation?");
   await fire(randomUUID());
-  t.mock.timers.setTime(due + 2 * 86400_000);
+  t.mock.timers.setTime(due + 2 * day);
+  assert.ok(Date.now() <= now, "only expire runs as of the real clock");
   await expireEventRuns();
   assert.equal((await current()).board?.approval, "Send another invitation?");
   await setGoalApproval(actor, null);
@@ -1860,8 +1957,8 @@ test("Gmail goal rechecks access at each read and does not confuse blocked reads
   assert.equal(reads.length, 0);
 }));
 
-for (const ending of ["stop", "finish"] as const) test("Gmail goal catches up once on resume and removes watches on " + ending, t => contextStorage.run(new ContextContainer(), async () => {
-  const { goal, ctx, actor, watch, row, fire, tick, deliveries, current } = await gmailGoal(t);
+for (const ending of ["stop", "finish", "complete", "pause"] as const) test("Gmail goal catches up once on resume and handles watches on " + ending, t => contextStorage.run(new ContextContainer(), async () => {
+  const { goal, ctx, actor, watch, row, fire, tick, deliveries, current, calls } = await gmailGoal(t);
   await goal.execute(watch, ctx);
   const at = new Date(Date.parse(watch.at) + 3600_000).toISOString();
   await goal.execute({ ...watch, at }, ctx);
@@ -1876,11 +1973,57 @@ for (const ending of ["stop", "finish"] as const) test("Gmail goal catches up on
   await tick(new Date(watch.at));
   assert.equal(deliveries.length, 1);
   assert.equal((await current()).nextRunAt?.toISOString(), at);
-  await changeGoal(actor, row.id, ending === "stop" ? { action: ending } : { action: ending, result: "All booked" });
-  assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), 0);
+  if (ending === "complete") await changeVisibleGoal(actor, row.id, { action: "complete" });
+  else await changeGoal(actor, row.id, ending === "finish" ? { action: ending, result: "All booked" } : { action: ending });
+  assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), ending === "stop" ? 0 : 1);
   await fire(randomUUID());
   await tick(new Date(at));
   assert.equal(deliveries.length, 1);
+  if (ending !== "stop") {
+    const finished = ending !== "pause";
+    const handler = () => db.query.eventHandler.findFirst({ where: { reminderId: row.id } });
+    assert.equal((await handler())!.status, finished ? "paused" : "active");
+    await expireEventRuns(syncSubscription);
+    assert.deepEqual(calls, finished ? ["create", "paused"] : ["create"]);
+    const reopen = () => changeGoalForMember({ ...actor, role: "member" }, row.id, { action: "reopen" });
+    if (ending === "finish") {
+      const other = await startGoal(actor, { title: "Other", instruction: "Later", plan: ["Check"], capMicros: row.capMicros! });
+      assert.deepEqual(await reopen(), { ok: false, error: "conflict" });
+      assert.equal((await handler())!.status, "paused");
+      assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))!.status, "completed");
+      assert.deepEqual(calls, ["create", "paused"], "a rejected reopen cannot restart the subscription");
+      await changeGoal(actor, other.id, { action: "stop" });
+    }
+    assert.deepEqual(await reopen(), { ok: true });
+    assert.deepEqual(calls, finished ? ["create", "paused", "active"] : ["create"]);
+    assert.equal((await handler())!.status, "active");
+    assert.equal((await current()).board?.gmailCheck, true);
+    assert.equal((await current()).nextRunAt?.toISOString(), at);
+    await tick(new Date());
+    assert.equal(deliveries.length, 1, "no catch-up on reopen");
+    assert.equal(await fire(randomUUID()), 202);
+    assert.equal(deliveries.length, 2, "new mail wakes the reopened goal");
+    await tick(new Date(at));
+    await tick(new Date(at));
+    assert.equal(deliveries.length, 3, "the original deadline fires once");
+  }
+}));
+
+test("a failed subscription restart leaves both filters and source paused, with the Gmail deadline intact", t => contextStorage.run(new ContextContainer(), async () => {
+  const { goal, ctx, actor, row, watch, current, tick, deliveries, remote, calls } = await gmailGoal(t);
+  const { sourceId } = await goal.execute(watch, ctx);
+  await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+  await expireEventRuns(syncSubscription);
+  remote.pauseUnavailable = true;
+  await changeVisibleGoal(actor, row.id, { action: "reopen" }, syncSubscription);
+  assert.deepEqual(calls, ["create", "paused", "active"]);
+  assert.equal((await db.query.eventHandler.findFirst({ where: { reminderId: row.id } }))!.status, "paused");
+  assert.equal((await db.query.eventSource.findFirst({ where: { id: sourceId } }))!.status, "paused");
+  assert.equal((await current()).nextRunAt?.toISOString(), watch.at);
+  await tick(new Date(watch.at));
+  await tick(new Date(watch.at));
+  assert.equal(deliveries.length, 1);
+  assert.match(deliveries[0], /Gmail follow-up is due/);
 }));
 
 test("Gmail filters before admission, reuses a sibling subscription, and wakes the original goal for each distinct reply", async t => {
@@ -2118,6 +2261,16 @@ test("web chat, introduction, timer, other goal and ordinary task cannot use a S
   assert.equal(posts.length, 0);
 });
 
+test("only marking a goal complete allows the admitted Slack check to finish its reply", async t => {
+  const { w, row, card, posts } = await slackGoalCheck(t);
+  const owner = { ...w.actor, memberId: w.memberId };
+  await changeVisibleGoal(owner, row.id, { action: "complete" });
+  assert.equal((await card.unapproved()).status, "posted");
+  assert.equal(posts.length, 1);
+  await changeVisibleGoal(owner, row.id, { action: "pause" });
+  await assert.rejects(card.unapproved(), /no longer active/);
+});
+
 test("a Slack goal reply rechecks both memberships, archived channels, deleted messages, pause and disconnect", async t => {
   const { w, row, card, posts, room, state } = await slackGoalCheck(t);
   room.members = ["UBOT", "ULISTENER"];
@@ -2228,6 +2381,18 @@ test("a matching event queues a web goal in its own conversation as the creator"
   await dispatchEvents(to as unknown as RouteHandlerArgs["to"], runs, '{"id":42}');
   assert.deepEqual(sent, [[{ threadId }, w.userId, row.id, threadId, "queue"]]);
   assert.equal((await db.query.eventHandlerRun.findFirst({ where: { id: runs[0].id } }))?.status, "completed");
+});
+
+test("a late failure still counts for a completed goal's watch and prevents its restart", async t => {
+  const { actor, row } = await createGoal(await workspace(t));
+  const { sourceId, handlerId } = await createEventTrigger(actor, webhook, { ...instruction, goal: { id: row.id, match: { id: [42] } } });
+  const next = async () => (await enqueueEvent(actor.organizationId, sourceId, 10, undefined, undefined, { id: 42 })).runs[0].id;
+  for (let i = 0; i < 2; i++) await finishEventRun(await next(), "failed", "Failed");
+  const late = await next();
+  await changeVisibleGoal(actor, row.id, { action: "complete" });
+  assert.equal((await finishEventRun(late, "failed", "Failed"))?.failures, 3);
+  await changeVisibleGoal(actor, row.id, { action: "reopen" });
+  assert.equal((await db.query.eventHandler.findFirst({ where: { id: handlerId } }))?.status, "paused");
 });
 
 test("a queued event pauses its goal if the creator leaves before dispatch", async t => {

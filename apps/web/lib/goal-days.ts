@@ -1,3 +1,4 @@
+import { spaced } from "./dates";
 import { localeTag, type Locale } from "./locale";
 
 const DAY = 24 * 60 * 60_000;
@@ -17,7 +18,7 @@ export function clock(at: number | string, timeZone: string): string {
 }
 
 export function dateLabel(at: number | string, timeZone: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(localeTag(locale), { timeZone, month: locale === "zh" ? "long" : "short", day: "numeric" }).format(new Date(at));
+  return spaced(new Intl.DateTimeFormat(localeTag(locale), { timeZone, month: locale === "zh" ? "long" : "short", day: "numeric" }).format(new Date(at)), locale);
 }
 
 /** "today 16:00", "tomorrow 09:00", or the date with its time. */
@@ -33,6 +34,14 @@ export function waited(since: string, now: number, locale: Locale): string {
   const minutes = Math.max(1, Math.floor((now - Date.parse(since)) / 60_000));
   const [value, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 24 * 60 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / (24 * 60)), "day"];
   const text = new Intl.NumberFormat(localeTag(locale), { style: "unit", unit, unitDisplay: "long" }).format(value as number);
+  return locale === "zh" ? text.replace(/(\d)(?=\D)/, "$1 ") : text;
+}
+
+/** How long ago something was, in its largest unit: "2 days ago". */
+export function timeAgo(at: string, now: number, locale: Locale): string {
+  const minutes = Math.max(1, Math.floor((now - Date.parse(at)) / 60_000));
+  const [value, unit] = minutes < 60 ? [minutes, "minute"] as const : minutes < 24 * 60 ? [Math.floor(minutes / 60), "hour"] as const : [Math.floor(minutes / (24 * 60)), "day"] as const;
+  const text = new Intl.RelativeTimeFormat(localeTag(locale), { numeric: "always" }).format(-value, unit);
   return locale === "zh" ? text.replace(/(\d)(?=\D)/, "$1 ") : text;
 }
 

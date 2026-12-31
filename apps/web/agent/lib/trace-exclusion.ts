@@ -36,17 +36,33 @@ export function serviceMention(services: string[]) {
 /** Set for the rest of a session once it may contain a transcript or excluded service content. Eve saves it with the session. */
 const excludedContent = defineState("waka.trace.excludedContent", () => false);
 
+/** Set for the rest of a session once its team has an excluded service connected. Eve saves it with the session. */
+const connectedTeam = defineState("waka.trace.connectedTeam", () => false);
+
 export function excludeSessionContent() {
   excludedContent.update(() => true);
 }
 
-/** The session's mark, or undefined where no session state can be read. */
-export function sessionExcluded(): boolean | undefined {
+function read(state: { get(): boolean }): boolean | undefined {
   try {
-    return excludedContent.get();
+    return state.get();
   } catch {
     return undefined;
   }
+}
+
+/** The session's mark, or undefined where no session state can be read. */
+export const sessionExcluded = () => read(excludedContent);
+
+/**
+ * Whether the session's team had an excluded service connected, or undefined where no session state can be read. Unlike
+ * sessionExcluded, a transcript or a mention of the service in a team without it does not count.
+ */
+export const teamExcluded = () => read(connectedTeam);
+
+function excludeTeamSession() {
+  connectedTeam.update(() => true);
+  excludedContent.update(() => true);
 }
 
 // These carry content between sessions, and a session cannot read another one's mark.
@@ -66,15 +82,16 @@ type Session = Pick<HookContext["session"], "auth">;
 /** Marks the session when one of these calls used or returned something of an excluded service. */
 export async function markCalls(seen: (CallObservation | undefined)[], session: Session) {
   const services = excludedServices();
-  if (!services.length || sessionExcluded()) return;
+  if (!services.length || teamExcluded()) return;
   const mentioned = serviceMention(services);
   // The product manual names many services and returns none of their data.
   const checked = seen.filter(call => call?.name !== "manual");
-  const found = checked.some(call => mentioned(JSON.stringify([call?.input, call?.output, call?.error])))
-    // A value Eve saved apart from the event cannot be read here.
-    || (checked.some(call => !call || call.kind === "agent" || FROM_OTHER_SESSIONS.has(call.name) || call.inputRef || call.outputRef)
-      && await teamConnected(services, session.auth.current?.attributes.orgId));
-  if (found) excludedContent.update(() => true);
+  const named = checked.some(call => mentioned(JSON.stringify([call?.input, call?.output, call?.error])));
+  // A value Eve saved apart from the event cannot be read here.
+  const unread = checked.some(call => !call || call.kind === "agent" || FROM_OTHER_SESSIONS.has(call.name) || call.inputRef || call.outputRef);
+  if (!named && !unread) return;
+  if (await teamConnected(services, session.auth.current?.attributes.orgId)) excludeTeamSession();
+  else if (named) excludeSessionContent();
 }
 
 /**
@@ -84,9 +101,10 @@ export async function markCalls(seen: (CallObservation | undefined)[], session: 
  */
 export async function markTurnStart(view: SessionView, session: Session, turnId: string) {
   const services = excludedServices();
-  if (!services.length || sessionExcluded()) return;
+  if (!services.length || teamExcluded()) return;
+  if (await teamConnected(services, session.auth.current?.attributes.orgId)) return excludeTeamSession();
+  if (sessionExcluded()) return;
   const used = serviceUse(services);
-  if (deliveries(view, { turnId }).some(({ parts }) => used(JSON.stringify(parts ?? [])))
-    || await teamConnected(services, session.auth.current?.attributes.orgId)) excludedContent.update(() => true);
+  if (deliveries(view, { turnId }).some(({ parts }) => used(JSON.stringify(parts ?? [])))) excludeSessionContent();
   else await markCalls([...calls(view)], session);
 }

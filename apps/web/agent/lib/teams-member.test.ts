@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { bindTeams, setTeamsAccess, teamsStatus } from "../../lib/api/teams-connection";
@@ -110,7 +110,7 @@ test("Teams verifies the sender and audience before matching or creating a membe
   await command(alice, true, sent + 1);
   await follow(admin);
   assert.equal(messages.length, beforeCommands);
-  assert.deepEqual(notices.splice(0), ["此频道已关闭免提及追问。", "只有 Waka 团队管理员可以更改追问设置。"]);
+  assert.deepEqual(notices.splice(0), ["此频道已关闭免提及追问。", "只有 Setall 团队管理员可以更改追问设置。"]);
   const event = await events.next();
   assert.equal(event.event, "waka_channel_policy_changed");
   assert.deepEqual(ownProperties(event), { product: "waka", source: "agent", org_id: org,
@@ -250,9 +250,18 @@ test("external mentions require a known audience and an existing internal member
     assert.equal(await fingerprint(), null);
   }
   graphRoster = [graphMember, graphGuest];
+  // Other tests use the same notice prefix. Reset only this room's member and guest limits.
+  const keys = [person.id, null].map(id => createHash("sha256").update(JSON.stringify([connectionId, room, id])).digest("hex"));
+  const resetNotices = async () => {
+    await db.delete(tables.chatStateCache).where(and(
+      eq(tables.chatStateCache.keyPrefix, "openwaka:teams-refusal"),
+      inArray(tables.chatStateCache.cacheKey, keys),
+    ));
+  };
+  t.after(resetNotices);
   // The first notice to a person holds back the others for 10 minutes.
   const refused = async (changes: Partial<TeamsMessageActivity>, stopping = false) => {
-    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-refusal"));
+    await resetNotices();
     notices.length = 0;
     for (let times = 0; times < 2; times++) assert.equal(await admit(changes, stopping), null);
     return notices.splice(0);

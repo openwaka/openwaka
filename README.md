@@ -240,7 +240,7 @@ If the first build reports missing `WAKA_S3_*` variables, the one-click setup ma
 
 ### Why can I open the console but get no reply?
 
-**With Docker Compose**, check `AI_GATEWAY_API_KEY` in `docker/.env` and run `docker compose up -d` again. **From source**, check it in the repository-root `.env` and restart `pnpm dev:all`. **On Vercel**, if you see “Waka’s AI needs a payment method before it can reply,” ask your admin to add a card in **AI Gateway** and check the team’s credits.
+**With Docker Compose**, check `AI_GATEWAY_API_KEY` in `docker/.env` and run `docker compose up -d` again. **From source**, check it in the repository-root `.env` and restart `pnpm dev:all`. **On Vercel**, if you see “Setall’s AI needs a payment method before it can reply,” ask your admin to add a card in **AI Gateway** and check the team’s credits.
 
 ## Community and contributing
 

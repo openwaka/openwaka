@@ -81,7 +81,7 @@ test("only a verified recovery re-enables a silent result after a problem", asyn
   }
 });
 
-test("a scheduled run stays silent only when nobody wrote to Waka during it", async () => {
+test("a scheduled run stays silent only when nobody wrote to Setall during it", async () => {
   const run = async (...joined: Record<string, string>[]) => {
     const { auth } = session({ scheduledOccurrenceId: "occ" });
     const ctx = { session: { auth: { ...auth, steeredBy: joined.length ? joined.map(attributes => ({ attributes })) : undefined } } };

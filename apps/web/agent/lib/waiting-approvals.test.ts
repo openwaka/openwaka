@@ -218,7 +218,7 @@ test("a title is one readable line", () => {
   assert.equal(approvalTitle("x".repeat(300)).length, 200);
 });
 
-test("a Slack card links to its own message, or to Waka when Slack gives no link", async t => {
+test("a Slack card links to its own message, or to Setall when Slack gives no link", async t => {
   const f = await fixture(t);
   const fetch = globalThis.fetch;
   let works = true;

@@ -13,16 +13,16 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Every connected account belongs to your team. It can be used by:
+Your team owns each connection. Access:
 
 - **Only me** (private). Any member can add one. Nobody else sees it, admins included.
-- **Specific teammates** (shared). Up to 50 people chosen by the owner have access. Other members, including admins, cannot see it. Removal is immediate.
+- **Specific teammates** (shared). The owner selects up to 50 people. Nobody else, even admins, can see it. Removal is immediate.
 - **My department** (shared). Its confirmed members can [read with it](department-accounts.md).
 - **Whole team** (team). Every member and team automations can use it. Any member can add one, or turn their own account into one.
 
 The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
 
-A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters, unique for that service in the team. Waka uses it to pick one.
+Your team can have several accounts per service, each with a unique name (1–40 characters).
 
 ## Availability and prerequisites
 
@@ -32,34 +32,37 @@ You can switch a team account you manage back to one of the first three. It beco
 
 ## How to use it
 
-- Name the account when it matters: "post this on the EU shop account".
-- To change who can use your account, open it and choose an option under **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Waka in a direct chat to add them. For **Whole team**, confirm with **Share with whole team**. You and team admins can change it.
-- An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in a direct chat, ends access you got by name.
-- If several accounts match and the choice matters, Waka asks which to use.
-- Direct chats support all types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. Enabled [Slack Connect](channel-slack.md) rooms allow only **External** team accounts. Unverified rooms have no access.
+- Before connecting or reconnecting, check the team. Switch if prompted.
+- Name the account to use. If several match and it matters, Setall asks which one.
+- If Gmail might replace a requested sender with the mailbox address, Setall names that address and asks you to choose before approval. You can confirm a verified alias.
+- You and team admins manage **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Setall to add them in direct chat. For **Whole team**, confirm with **Share with whole team**.
+- An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in direct chat, ends access given by name.
+- Direct chats support all types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Setall prefers a matching team account otherwise. If only your account matches, Setall uses it. Enabled [Slack Connect](channel-slack.md) rooms allow only **External** team accounts. Unverified rooms have no access.
 - In Integrations, rename, reconnect or disconnect an account. In chat, rename up to 20 per service, or disconnect one and approve. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.
 
-Check the name in Integrations. Reconnect accounts you manage there or in chat. For others, Waka names who can and links there. One expired account keeps its name and access unless you ask for another. Choose if several expired. Sign in within an hour. Waka finishes work it can do before offering to connect a missing account. [Old chat connections](old-chat-connections.md) cannot be renewed or added back. Chat apps cannot restore them.
+Check the name in Integrations. Reconnect accounts you manage there or in chat. For others, Setall names who can and links there. One expired account keeps its name and access unless you ask for another. Choose if several expired. Sign in within an hour. Setall finishes work it can do before offering to connect a missing account. [Old chat connections](old-chat-connections.md) cannot be renewed or added back. Chat apps cannot restore them.
 
-Waka may ask for details, such as a project ID. If a permission is missing, Waka sends you a link to sign in again with it, or names who can. If it is still missing, an admin enables it for the team's sign-in app in service settings. Then add the account again.
+Setall may ask for details such as a project ID. If a permission is missing, Setall may send a sign-in link or tell you who can help.
 
-In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who gets access. They see everything in it, even sign-in codes in a mailbox or all your [SharePoint](sharepoint.md) sites.
+Signing in again can’t grant access the app doesn’t request. Ask Setall for the content to use yourself, or ask an admin to enable access in the team’s app. Then add the account as new.
+
+In direct chat ask Setall to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who gets access. They see everything in it, even sign-in codes in a mailbox or all your [SharePoint](sharepoint.md) sites.
 
 ## Limits and boundaries
 
 - In an internal Slack thread, approve the first use of each personal account, even a read. Connecting it from that thread covers reads. Everyone there sees results. Names stay hidden unless you must choose. A shared account’s card names its owner. Then your settings apply.
 - Personal automations recheck access to private and shared accounts. Team ones use neither. Event ones posting to a channel only read the event's account.
 - In [Teams](channel-teams.md), internal rooms can connect and use team accounts. Automations there can use them. External rooms use **External** accounts if an admin allows it.
-- If the kind of account you asked for is missing, Waka asks before using another.
-- Open **Integrations**, choose an account and open **Tools**. Search, change one or set all listed tools. **Reset to defaults** removes custom settings. For tools nobody set, Waka [decides when to ask](approval-modes.md): for a calendar invitation, not for a private event.
+- If the kind of account you asked for is missing, Setall asks before using another.
+- In **Integrations**, open an account's **Tools**. Search, change one or set all listed tools. **Reset to defaults** removes custom settings. For tools nobody set, Setall [decides when to ask](approval-modes.md): for a calendar invitation, not for a private event.
 - **Off** blocks a tool. **Ask** always asks, except [steps approved ahead](automation-approvals.md). **Auto** runs what you ask for, also in automations. Batches, unapproved personal accounts in a Slack thread and [approve-first](approvals.md) actions still ask.
-- In a verified internal chat, ask “Turn off refunds on our team shop account.” Only account managers can approve changes.
+- In a verified internal chat, ask “Turn off refunds on our team shop account.” Only its managers can approve changes.
 - Removing a member removes their own accounts and their access to other people's. Deleting the team removes all its accounts.
 
 ## Common misconceptions
 
 - "An admin can use my private or shared account." Only you and those you share it with can.
-- "If my private account expired, Waka will use the team account instead." Waka asks before switching account types.
+- "If my private account expired, Setall will use the team account instead." Setall asks before switching account types.
 - "Teammates can change an account I share." They can only use it or remove it from their list.
 - "An admin can turn my account into a team account." Only you can.
 - "Sharing with the whole team hands my account to the admins." You keep managing it unless an admin reconnects it or makes it their own.

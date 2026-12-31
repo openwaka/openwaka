@@ -54,8 +54,8 @@ function partsOf(message: string): { says: string[]; asks: string[] } {
 }
 
 /**
- * What a notification says about a message of Waka's: its point, and under it what Waka asks or adds. When neither the point
- * nor the question fits into one line, both go under `name`, which is the job's title or Waka's own name. Null when the
+ * What a notification says about a message of Setall's: its point, and under it what Setall asks or adds. When neither the point
+ * nor the question fits into one line, both go under `name`, which is the job's title or Setall's own name. Null when the
  * message has no words.
  */
 export function newsOf(message: string, name: string): News | null {

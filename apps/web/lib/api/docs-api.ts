@@ -27,8 +27,8 @@ const HEADERS = {
   "x-robots-tag": DOC_ROBOTS_HEADER,
 };
 const DOC_ERROR_CSP = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
-/** `frame` is the snapshot inside the reader page; `inline` and `attachment` are the stored bytes unchanged. */
-export type DocFileMode = "frame" | "inline" | "attachment";
+/** The browser reader frames the page. Installed apps display the file in their own WebView. */
+type DocFileMode = "frame" | "app" | "attachment";
 
 export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), frame = false) {
   const sources = new Set<string>();
@@ -182,13 +182,12 @@ export async function docDeleteResponse(actor: DocActor, docId: string, blobs: B
   await clearSitePreviewBlobs(blobs, actor.organizationId, docId);
   return docJson(deleted);
 }
-export function docInlineFailure(error: unknown, login?: { docId: string; version?: number }, locale: Locale = "en") {
-  const next = login && docReaderPath(login.docId, login.version);
+export function docInlineFailure(error: unknown, locale: Locale = "en") {
   const copy = {
-    en: { title: "Document unavailable", retry: "Refresh or sign in with an authorized account.", signIn: "Sign in" },
-    zh: { title: "文档暂时无法显示", retry: "请刷新重试，或使用有权限的账号登录。", signIn: "登录" },
-    "pt-BR": { title: "Documento indisponível", retry: "Atualize ou entre com uma conta autorizada.", signIn: "Entrar" },
-    de: { title: "Dokument nicht verfügbar", retry: "Aktualisieren Sie die Seite oder melden Sie sich mit einem berechtigten Konto an.", signIn: "Anmelden" },
+    en: { title: "Document unavailable", retry: "Refresh or sign in with an authorized account." },
+    zh: { title: "文档暂时无法显示", retry: "请刷新重试，或使用有权限的账号登录。" },
+    "pt-BR": { title: "Documento indisponível", retry: "Atualize ou entre com uma conta autorizada." },
+    de: { title: "Dokument nicht verfügbar", retry: "Aktualisieren Sie die Seite oder melden Sie sich mit einem berechtigten Konto an." },
   }[locale];
   if (error instanceof DocError && error.code === "browser_outdated") Object.assign(copy, {
     en: { title: "Update your browser to see this site", retry: "This site shows live data. Open it in a current version of Chrome, Edge, Safari or Firefox, or download it as a PDF." },
@@ -196,9 +195,7 @@ export function docInlineFailure(error: unknown, login?: { docId: string; versio
     "pt-BR": { title: "Atualize seu navegador para ver este site", retry: "Este site mostra dados ao vivo. Abra em uma versão atual do Chrome, Edge, Safari ou Firefox, ou baixe em PDF." },
     de: { title: "Aktualisieren Sie Ihren Browser, um diese Website zu sehen", retry: "Diese Website zeigt Live-Daten. Öffnen Sie sie in einer aktuellen Version von Chrome, Edge, Safari oder Firefox oder laden Sie sie als PDF herunter." },
   }[locale]);
-  const signIn = next ? `<a href="/login?next=${encodeURIComponent(next)}">${copy.signIn}</a>` : "";
-
-  return new Response(`<!doctype html><html lang="${htmlLanguage(locale)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${copy.title}</title><body style="font:16px system-ui;padding:32px"><h1>${copy.title}</h1><p>${copy.retry}</p>${signIn}</body></html>`, { status: docFailure(error).status, headers: { ...HEADERS, "content-type": "text/html; charset=utf-8", "content-security-policy": DOC_ERROR_CSP } });
+  return new Response(`<!doctype html><html lang="${htmlLanguage(locale)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${copy.title}</title><body style="font:16px system-ui;padding:32px"><h1>${copy.title}</h1><p>${copy.retry}</p></body></html>`, { status: docFailure(error).status, headers: { ...HEADERS, "content-type": "text/html; charset=utf-8", "content-security-policy": DOC_ERROR_CSP } });
 }
 export function docFileHeaders(title: string, version: number, format: "html" | "pdf", disposition = "attachment") {
   const name = encodeURIComponent(`${title}-v${version}.${format}`).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -262,7 +259,7 @@ export async function docFileResponse(input: DocFileInput) {
   if (live) return docLiveFileResponse(input, f, live.sources);
   return new Response(frame ? withDocFrameScript(f.body, interactive ? f.version.size : undefined) : f.body, {
     headers: {
-      ...docFileHeaders(f.doc.title, f.version.number, "html", input.mode === "attachment" || !input.mode ? "attachment" : "inline"),
+      ...docFileHeaders(f.doc.title, f.version.number, "html", frame || input.mode === "app" ? "inline" : "attachment"),
       ...(frame ? {} : { "content-length": String(f.version.size) }),
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": interactive ? docHtmlContentCsp(input.origin, frame) : docContentCsp(input.origin, undefined, frame),

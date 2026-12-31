@@ -148,7 +148,7 @@ test("a private draft leaves one neutral note in the external room", async t => 
   assert.doesNotMatch(f.notes[0]!, /草稿|审核|confidential|wakaDraft/);
 });
 
-test("a room whose people changed while Waka was writing gets neither the draft nor a note", async t => {
+test("a room whose people changed while Setall was writing gets neither the draft nor a note", async t => {
   const f = await fixture(t);
   f.guest.id = "changed";
   assert.equal(await f.review("confidential preview"), false, "the caller still owes the requester an answer");

@@ -36,9 +36,12 @@ export type SubscriptionAction = {
   create(input: SubscriptionInput): SubscriptionCreation;
   undo(creation: SubscriptionCreation): Promise<void>;
 };
+/** Saved as the failure count when a reconnect pauses a running automation. Resuming or marking it complete resets the count, and
+ * late runs leave it alone, so an automation its owner paused never carries it. */
+export const RECONNECT_PAUSE = -1;
 const pauseFailed = "Could not pause the app subscription.";
 export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
-  | { channelId: string; connectionId: string }
+  | { channelId: string; connectionId: string; external?: boolean }
   | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string }
   | { platform: "teams"; channelId: string; memberId: string; chatType: ChatType } };
 type Instruction = EventDelivery & { goal?: { id: string; followUp?: boolean; match: NonNullable<Handler["match"]> } } & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
@@ -110,11 +113,35 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
+    consecutiveFailures: Math.max(item.consecutiveFailures, 0),
+    pausedFor: item.status === "paused" && item.consecutiveFailures === RECONNECT_PAUSE ? "reconnected" as const : null,
     // Only the creator can inspect script output in the console.
     lastRunReceivedAt,
     lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },
   }));
   return { sources, items };
+}
+
+/** Channel policy controls the destination. A connected source must also allow that audience. */
+export async function eventSourceAllowsExternal(organizationId: string, sourceId: string, tx: Database = db) {
+  const item = await tx.query.eventSource.findFirst({
+    where: { organizationId, id: sourceId, ownerMemberId: { isNull: true } },
+    columns: { kind: true, connectionId: true, appTriggerId: true },
+  });
+  if (!item) return false;
+  if (item.kind === "webhook") return true;
+  if (item.kind !== "app") return false;
+  if (!item.connectionId) return isBuiltInSource(item);
+  const account = await tx.query.connection.findFirst({
+    where: { organizationId, id: item.connectionId, ownerMemberId: { isNull: true }, allowExternalChannels: true },
+  });
+  return !!account && connectionAccountStatus(account, new Date()) === "active";
+}
+
+async function checkEventSource(tx: Database, organizationId: string, sourceId: string, { destination }: EventDelivery) {
+  if (destination && "external" in destination && destination.external && !await eventSourceAllowsExternal(organizationId, sourceId, tx)) {
+    throw new EventHandlerConfigError("Choose an internal Slack channel or a private chat for this source.");
+  }
 }
 
 async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { deliveryChannel: channel, destination }: EventDelivery) {
@@ -244,6 +271,7 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
       }).returning({ id: source.id, kind: source.kind });
       parent = { ...created, personal: input.kind !== "webhook" };
     }
+    await checkEventSource(tx, actor.organizationId, parent.id, instruction);
     if (goal?.followUp && (!("appTriggerId" in parent) || parent.appTriggerId !== "gmail.on_message_received" ||
         Object.keys(goal.match).length !== 1 || goal.match.threadId?.length !== 1)) {
       throw new EventHandlerConfigError("A follow-up requires a Gmail thread.");
@@ -267,6 +295,27 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
   };
   return client ? write(client) : transaction(write);
+}
+
+/** A successful reopen already has a scheduled check. Restore each watch together with its source.
+ * Lock in the same order as watch creation and recheck the goal in case its owner has since stopped it.
+ * A disconnected or repeatedly failing watch needs fresh setup. */
+export async function restoreGoalWatch(id: string, sourceId: string, sync?: SubscriptionAction) {
+  try {
+    await transaction(async tx => {
+      const [goal] = await tx.select({ id: reminder.id }).from(reminder)
+        .where(and(eq(reminder.id, id), isNotNull(reminder.capMicros), eq(reminder.status, "active"))).for("update");
+      if (!goal) return;
+      const app = await lockApp(tx, sourceId);
+      if (app && !app.subscription) return;
+      const [changed] = await tx.update(handler).set({ status: "active" }).where(and(eq(handler.reminderId, id),
+        eq(handler.sourceId, sourceId), eq(handler.status, "paused"), lt(handler.consecutiveFailures, 3))).returning({ id: handler.id });
+      if (changed && app) await syncApp(tx, app, sync);
+    });
+  } catch {
+    // A failed provider request rolls back the handler too. The scheduled check can set it up again.
+    console.warn("Could not resume a goal watch. The scheduled check remains in place.");
+  }
 }
 
 export async function removeGoalWatch(actor: Actor, reminderId: string, sourceId: string, sync: SubscriptionAction) {
@@ -307,6 +356,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     if ("deliveryChannel" in change && change.deliveryChannel === "chat" && !current.isCreator) {
       throw new EventHandlerConfigError("Only the creator can select a chat.");
     }
+    if ("deliveryChannel" in change) await checkEventSource(tx, actor.organizationId, current.sourceId, change);
     const patch = "status" in change ? change : {
       instruction: change.instruction, scriptSource: change.scriptSource, deliveryChannel: change.deliveryChannel,
       targetChatId: await checkDelivery(tx, actor, change),
@@ -316,6 +366,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     const [next] = await tx.update(handler).set({
       ...patch,
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
+      ...("status" in change && change.status === "paused" && current.status === "paused" && { consecutiveFailures: 0 }),
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
     if (next && app && isBuiltInSource(app)) {
@@ -590,16 +641,18 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
   const countFailure = failed && options?.countFailure !== false;
   const app = countFailure && options?.sync && await lockApp(tx, done.sourceId);
   const [before] = countFailure ? await tx.select({ status: handler.status }).from(handler).where(eq(handler.id, done.handlerId)).for("update") : [];
+  // Late runs must not change why a standalone handler paused. Goal watches still count failures for reopening.
+  const paused = and(eq(handler.status, "paused"), isNull(handler.reminderId));
   const [{ handlerType, failures, state }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
     ...(failed
       ? countFailure
         ? {
-          consecutiveFailures: sql`${handler.consecutiveFailures} + 1`,
+          consecutiveFailures: sql`${handler.consecutiveFailures} + case when ${paused} then 0 else 1 end`,
           status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END`,
         }
         : {}
-      : { consecutiveFailures: 0 }),
+      : { consecutiveFailures: sql`case when ${paused} then ${handler.consecutiveFailures} else 0 end` }),
   }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures, state: handler.status });
   if (app && failures >= 3) {
     try {
@@ -670,7 +723,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     const recipient = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
     if (!recipient || !userId || (parent.ownerMemberId && parent.ownerMemberId !== recipient.id)) {
       if (item.reminderId) {
-        const paused = await pauseGoal(organizationId, item.reminderId, undefined, tx);
+        const paused = await pauseGoal(organizationId, item.reminderId, { reason: "access" }, tx);
         await settleRun(tx, id, "skipped");
         return paused ? { pausedGoalId: item.reminderId } : undefined;
       }

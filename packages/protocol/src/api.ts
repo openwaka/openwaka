@@ -4,17 +4,18 @@ import type { NextStepActionSetView } from "./next-step-actions";
 import type { News } from "./news";
 
 /**
- * `GET /eve/v1/web`: the member's own conversation with Waka, or with `?conversation={jobId}` the one about a job. With
- * `?watch={messageId}` also whether Waka still works on that message or has handled it.
+ * `GET /eve/v1/web`: the member's own conversation with Setall, or with `?conversation={jobId}` the one about a job. With
+ * `?watch={messageId}` also whether Setall still works on that message or has handled it.
  */
 export type ChatHistory = {
   messages: {
     id: string;
     role: "user" | "assistant";
-    metadata?: { at: string };
+    /** Only the server's sign-in interaction is eligible for a native sign-in card. */
+    metadata?: { at: string; issuedSignIn?: boolean };
     parts: ({ type: "text"; text: string } | { type: "file"; url: string; filename: string })[];
   }[];
-  /** The member's message that Waka works on now, and since when. Not while it waits for an answer. */
+  /** The member's message that Setall works on now, and since when. Not while it waits for an answer. */
   running?: { messageId: string; elapsedMs: number };
   pending?: string[];
   handled?: string[];
@@ -27,26 +28,27 @@ export type ChatHistory = {
 export type NewJob = { title?: string; service?: string; quiet?: boolean };
 
 /**
- * `GET /api/orgs/{orgId}/jobs`: what Waka does for the member, and what teammates share with them. The latest come first.
+ * `GET /api/orgs/{orgId}/jobs`: what Setall does for the member, and what teammates share with them. The latest come first.
  * Archived ones are left out. `?archived=1` returns only those, all of them in `mine`.
  */
 export type JobList = { mine: Job[]; team: Job[] };
 /**
- * `GET /api/orgs/{orgId}/jobs?q=`: the member's own conversations, also archived ones, whose title or kept messages contain
- * this text of up to 200 characters. At most 30, the latest first.
+ * `POST /api/orgs/{orgId}/jobs/search` with `{ q }`: the member's own conversations, also archived ones, whose title or kept
+ * messages contain this text of up to 200 characters. At most 30, the latest first. `GET /api/orgs/{orgId}/jobs?q=` answers
+ * the same for clients installed before it, and puts the text in the address, which hosts log.
  */
 export type JobSearch = { items: JobMatch[] };
 export type JobMatch = {
   /** The job's, or `chat` for the member's main chat. */
   id: string;
-  /** The main chat has no title of its own, and is called Waka here. */
+  /** The main chat has no title of its own, and goes by the name of the product here. */
   title: string;
   /** Plain text around the match in the latest message that has one. Null when only the title does. */
   excerpt: string | null;
   /** When that message was sent, or without one when something last happened in the conversation. */
   at: string;
 };
-/** Something Waka was given to do: a conversation of its own, a scheduled task, or both. */
+/** Something Setall was given to do: a conversation of its own, a scheduled task, or both. */
 export type Job = {
   /** Also names its conversation: `id` in `POST /eve/v1/web`, and `?conversation=` in that route's other methods. */
   id: string;
@@ -57,13 +59,15 @@ export type Job = {
   state: "idle" | "working" | "asks" | "ready" | "failed" | "paused";
   /** When something last happened in it. */
   at: string;
-  /** The teammate who gave it to Waka. Null for the member's own. */
+  /** The teammate who gave it to Setall. Null for the member's own. */
   from: { name: string; image: string | null } | null;
   /** The scheduled task that runs it. */
   task: JobTask | null;
-  /** How Waka's latest reply in this conversation begins, or null for a task, a card or expired history. */
+  /** How many scheduled tasks are cancelled when the member deletes it. */
+  cancels: number;
+  /** How Setall's latest reply in this conversation begins, or null for a task, a card or expired history. */
   reply: string | null;
-  /** What Waka last wrote while the conversation waits for the member. */
+  /** What Setall last wrote while the conversation waits for the member. */
   news: News | null;
   /** Why the last run failed outside this conversation. Null unless `state` is about that run. */
   problem: string | null;
@@ -71,7 +75,7 @@ export type Job = {
   conversation?: true;
   /** Since when the member keeps the conversation at the top. The list is not sorted by it. */
   pinnedAt: string | null;
-  /** Since when the conversation is archived. Null again once Waka writes there, and while something waits for the member's answer. */
+  /** Since when the conversation is archived. Null again once Setall writes there, and while something waits for the member's answer. */
   archivedAt: string | null;
 };
 /**
@@ -118,7 +122,7 @@ export type SlackJoin = { joined: string[]; alreadyIn: string[]; failed: { id: s
 /** `GET /api/orgs/{orgId}/channels/slack/people`: the workspace's full members other than the admin who asks. */
 export type SlackPeople = {
   people: SlackPerson[];
-  /** What Waka would write to the first new person. Null when nobody is new. */
+  /** What Setall would write to the first new person. Null when nobody is new. */
   message: string | null;
   /** With `?groups`, smaller public channels and their members. */
   groups?: { id: string; name: string; people: string[] }[];
@@ -142,13 +146,18 @@ export type SignInMethods = { methods: SignInMethod[]; legal: { terms: string | 
 /** What `/native-sign-in?method=` starts at once. */
 export type SignInMethod = "slack" | "google" | "apple" | "microsoft" | "aisa" | "email";
 
-/** `GET /api/me/context?user`: the member, their teams, and the team this session works in. */
+/**
+ * `GET /api/me/context?user`: the member, their teams, and the team this session works in. With `&goals` and `&activity` also
+ * whether the console shows them those pages.
+ */
 export type MemberContext = {
   orgId: string | null;
   organizations: { id: string; name: string; role: string }[];
   user?: { name: string; image: string | null };
   /** The server can notify the app on an iPhone. */
   push?: true;
+  goals?: true;
+  activity?: true;
 };
 
 /**
@@ -157,7 +166,7 @@ export type MemberContext = {
  */
 export type Resent = { ok: true; status: "delivered" | "awaiting_approval" | "awaiting_reply" | "failed" | "unknown" };
 
-/** `GET /eve/v1/web/requests`: what waits for the member in their private chats with Waka in other apps. */
+/** `GET /eve/v1/web/requests`: what waits for the member in their private chats with Setall in other apps. */
 export type WaitingRequests = {
   items: {
     key: string;
@@ -207,8 +216,134 @@ export type NextStepActionReply = { status: "dispatched"; messageId: string; tex
  */
 export type NewTask = { reminder: Task; firstResultSent?: boolean };
 
-/** `GET /api/orgs/{orgId}/docs`: the docs the member can open. */
-export type DocList = { items: (Doc & { creatorName: string | null })[] };
+/**
+ * `GET /api/orgs/{orgId}/reminders`: the scheduled tasks that the member can see, the newest first. `PATCH …/{id}` with a `schedule`
+ * or a `status` changes one, and `DELETE …/{id}` ends it for good.
+ */
+export type TaskList = {
+  items: ScheduledTask[];
+  /** Older finished tasks were left out. */
+  hasMore: boolean;
+  /** Where a new task can send its results. The team's Slack connection says whether Slack can have them too. */
+  targets: { platform: "web" | "whatsapp" | "telegram" | "imessage" }[];
+  /** With `?from=` and `?to=`, at most eight days apart: when each active task runs in that time. */
+  upcoming?: { id: string; at: string[] }[];
+};
+export type ScheduledTask = Task & {
+  /** What Setall does each time. */
+  instruction: string;
+  /** Where the times of its schedule count. */
+  timeZone: string;
+  channel: JobTask["channel"];
+  /** Null for the creator's own WhatsApp chat. */
+  chatId: string | null;
+  chatType: string | null;
+  mine: boolean;
+  /** Null for a task made in a chat by someone Setall does not know. */
+  createdBy: { id: string; name: string; image: string | null } | null;
+  createdAt: string;
+  nextRunAt: string | null;
+  /** Its latest runs, the last one first. */
+  runs: { id: string; status: string; reason: string | null; trigger: "schedule" | "manual"; runAt: string }[];
+};
+/** `POST /api/orgs/{orgId}/reminders/{taskId}/run`. `reused` is a run that was asked for in the last minute. */
+export type TaskRunStarted = { ok: true; occurrenceId: string; reused: boolean; status: string };
+
+/**
+ * `GET /api/orgs/{orgId}/event-triggers`: the automations that start when something happens, as far as the member can see them. `PATCH
+ * …/handlers/{id}` with a `status` pauses one or turns it on again, and `DELETE …/handlers/{id}` ends it for good.
+ */
+export type EventList = { items: EventAutomation[] };
+export type EventAutomation = {
+  id: string;
+  title: string;
+  /** What Setall does each time. */
+  instruction: string;
+  /** Which events it is for, in the words of whoever made it. */
+  filterDescription: string | null;
+  status: "active" | "paused";
+  /** Null once the person has left Setall. */
+  createdBy: ScheduledTask["createdBy"];
+  createdAt: string;
+  /** Its creator and admins. Nobody else may pause it. */
+  canManage: boolean;
+  /** `slack_dm` is the creator's own chat there, and `chat` a conversation in the app `deliveryPlatform`, one of `JobTask["channel"]`. */
+  deliveryChannel: "web" | "slack_dm" | "chat";
+  deliveryPlatform: string | null;
+  lastRunAt: string | null;
+  /** Its last run that has ended: `completed`, `failed` or, without anything to do for Setall, `skipped`. */
+  lastRun: { status: string } | null;
+  /** Why its last run failed. */
+  lastError: string | null;
+  source: EventSource;
+};
+/** What starts it. */
+export type EventSource = {
+  name: string;
+  kind: "webhook" | "slack_channel" | "teams_channel" | "app";
+  /** Without one, a source in Slack is every channel that Setall can read. */
+  slackChannelId: string | null;
+  /** The kind of event in an app. `web.page_changed` is a page that Setall reads every so often, with `{ url, everyMinutes }`. */
+  appTriggerId: string | null;
+  appTriggerConfig: Record<string, unknown> | null;
+  /** The account that an app is read with. Null when it is gone. */
+  connectionId: string | null;
+  /** The app sends no events until the automation is turned on again. */
+  missingSubscription: boolean;
+  lastEventAt: string | null;
+  /** When Setall last read the page. */
+  lastCheckAt: string | null;
+  /** Why no events come. */
+  lastError: string | null;
+};
+
+/** `GET /api/orgs/{orgId}/activity`: what waits for the member. `PATCH` there with `{ id, change }` puts one away for them alone. */
+export type Waiting = { waiting: WaitingItem[]; openRequests?: number };
+export type WaitingItem = {
+  id: string;
+  /** `run` is a run of the member's own task that did not finish. */
+  kind: "approval" | "question" | "run";
+  source: "slack" | "teams" | "whatsapp" | "telegram" | "imessage" | "email" | "web" | "goal" | "task";
+  /** The first line of the approval, the goal's title or the task's. */
+  title: string;
+  at: string | null;
+  /** Where it is handled: a link to another app, or a path on this server. */
+  url: string | null;
+  href: string | null;
+  room: string | null;
+  /** What the goal asks. */
+  question: string | null;
+  run: { status: string; taskOutcome: string | null; reason: string | null } | null;
+};
+export type WaitingChange = "seen" | "dismiss" | "remove" | "undo";
+/** `GET /api/orgs/{orgId}/activity/requests`: who asked to open a doc that the member may share. `POST /eve/v1/doc-access/decision` answers one. */
+export type DocRequests = { received: { docId: string; memberId: string; title: string; name: string | null; state: string; at: string }[] };
+
+/** `GET /api/orgs/{orgId}/goals`: the member's goals, and those shared with them. */
+export type GoalList = { goals: Goal[] };
+export type Goal = {
+  id: string;
+  title: string;
+  state: "active" | "waiting" | "paused" | "done" | "stopped";
+  mine: boolean;
+  owner: { name: string };
+  steps: { done: number; total: number };
+  /** What it waits for. */
+  waitingFor?: string | null;
+  nextCheckAt: string | null;
+  endedAt: string | null;
+};
+
+/** `GET /api/orgs/{orgId}/docs`: the docs the member can open, whose title has `query`. More of them follow from `nextOffset`. */
+export type DocList = { items: (Doc & { creatorName: string | null })[]; nextOffset: number | null; total: number };
+/**
+ * `GET /api/orgs/{orgId}/workspace-files?space={team|personal}&path=workspace/…`: one part of a folder of the team's files, or of those
+ * that only the member sees. The next part follows from `next`, and a part may be empty before the last one. Without storage nothing
+ * is `available`. `GET …/workspace-files/download` with the path of a file returns its bytes.
+ */
+export type WorkspaceListing = { available: boolean; entries: WorkspaceEntry[]; next: string | null };
+/** `path` is where a file is under the open folder, when its name alone does not say so. */
+export type WorkspaceEntry = { name: string; path?: string; kind: "directory" | "file"; size: number | null; updatedAt: string | null };
 /** `GET /api/docs/{docId}` */
 export type Doc = { id: string; title: string; kind: "doc" | "site"; version: { createdAt: string } | null };
 /**
@@ -219,8 +354,16 @@ export type DocRequest = DocRequestNames & { state: DocRequestState };
 /** What came of that answer. */
 export type DocRequestReply = { state: DocRequestAnswer };
 
+/**
+ * `GET /api/orgs/{orgId}/skills`: the team's own skills, and those that come with Setall. `shadowed` says that Setall uses a team skill of
+ * the same name instead.
+ */
+export type SkillList = {
+  skills: { name: string; description: string; enabled: boolean }[];
+  managed: { name: string; description: string; enabled: boolean; shadowed: boolean }[];
+};
 /** `GET /api/orgs/{orgId}/members` */
-export type MemberList = { members: { id: string; role: string; user: { name: string } }[] };
+export type MemberList = { members: { id: string; userId: string; role: string; createdAt: string; user: { name: string; email: string; image: string | null } }[] };
 
 /** `GET /api/orgs/{orgId}/invite-link`, and `POST` for a new one: what follows `/join/`, null while there is no link. For admins. */
 export type InviteLink = { token: string | null };
@@ -230,6 +373,7 @@ export type SlackStatus = {
   configured: boolean;
   connected: boolean;
   workspaceName: string | null;
+  connectedAt: string | null;
   canManage: boolean;
   /** Where an admin connects the workspace, a path on this server. */
   installUrl: string | null;
@@ -255,6 +399,8 @@ export type WhatsappLinkStatus = {
   regionRestricted: boolean;
   /** False for a linked number that cannot. */
   aiChatAvailable: boolean | null;
+  /** ISO codes of the countries WhatsApp delivers none of our messages to now. For a linked member, their own number's country at most. */
+  blockedCountries: string[];
   openUrl: string | null;
   /** When the open link expires. A link issued on another screen changes it. */
   pendingUntil: string | null;
@@ -262,15 +408,25 @@ export type WhatsappLinkStatus = {
 /** `POST /api/orgs/{orgId}/channels/whatsapp`: a link that opens the chat with a code typed in, and the same link as a QR code. */
 export type WhatsappLink = { link: string; qrImage: string; expiresAt: string };
 
-/** `GET /api/orgs/{orgId}/connectors`: the services Waka can work in. */
-export type ConnectorCatalog = { runtime: "ready" | "unconfigured"; canManage: boolean; services: ConnectorService[] };
+/** `GET /api/orgs/{orgId}/connectors`: the services Setall can work in. */
+export type ConnectorCatalog = {
+  runtime: "ready" | "unconfigured";
+  canManage: boolean;
+  /** In the order to show them. */
+  categories: { id: string; displayName: string; count: number }[];
+  /** The most used first. */
+  services: ConnectorService[];
+};
+export type ConnectorCounts = { active: number; reconnecting: number; expired: number };
 export type ConnectorService = {
   service: string;
   displayName: string;
   iconUrl: string | null;
   description: string | null;
   searchAliases: string[];
-  accounts: { active: number; reconnecting: number; expired: number };
+  categoryIds: string[];
+  /** All of them, then the same by who can use the account. */
+  accounts: ConnectorCounts & Record<ConnectorAccount["accessScope"], ConnectorCounts>;
 };
 /** `GET /api/orgs/{orgId}/connectors/{service}/accounts`: how to connect a service, and the accounts the member can use. */
 export type ConnectorDetail = {
@@ -295,22 +451,28 @@ export type ConnectorAccount = {
   sharedBy: { name: string } | null;
   canManage: boolean;
   status: "active" | "reconnecting" | "expired";
+  /** Null once that person's account is gone. */
+  addedBy: { id: string; name: string } | null;
+  addedAt: string;
 };
 /** `POST /api/orgs/{orgId}/connectors/{service}/oauth`: the sign-in to open in the browser. */
 export type ConnectorSignIn = { authorizationUrl: string; connectionId: string };
 
 /** `GET /api/orgs/{orgId}/mcp-servers`: the team's own MCP servers. An admin adds one with `POST { name, url }` and takes one away with `DELETE …/{id}`. */
 export type McpServerList = { canManage: boolean; servers: { id: string; name: string; url: string; enabled: boolean; auth: { type: string; authorized?: boolean } }[] };
-/** `GET /api/orgs/{orgId}/custom-apis`: the APIs the team described to Waka. */
+/** `GET /api/orgs/{orgId}/custom-apis`: the APIs the team described to Setall. */
 export type CustomApiList = { canManage: boolean; apis: { id: string; name: string; baseUrl: string }[] };
 /**
- * `GET /api/orgs/{orgId}/browser-sign-ins`: the websites Waka stays signed in to for the member. `DELETE …/{id}` signs it out of one.
- * `offered` says that an admin may let Waka use websites here, and `available` that one has.
+ * `GET /api/orgs/{orgId}/browser-sign-ins`: the websites Setall stays signed in to for the member. `DELETE …/{id}` signs it out of one.
+ * `offered` says that an admin may let Setall use websites here, and `available` that one has.
  */
 export type SignedInSites = { offered: boolean; available: boolean; signIns: { id: string; site: string; lastUsedAt: string }[] };
 
-/** `GET /api/orgs/{orgId}/setup`: what the team has done to get Waka working. Reading it adds the free credits that a step has just earned. */
+/** `GET /api/orgs/{orgId}/setup`: what the team has done to get Setall working. Reading it adds the free credits that a step has just earned. */
 export type SetupState = {
+  /** The chat apps that this server offers, and those the team or the member has connected. */
+  apps?: string[];
+  linked?: string[];
   /** The member can use a connected account, a custom API or an MCP server. */
   tools: boolean;
   /** The team has another member. */
@@ -319,7 +481,7 @@ export type SetupState = {
   rewards: { stage: string; credits: number; unlockedAt: string | null }[] | null;
 };
 
-/** `GET /api/orgs/{orgId}/automation-templates`: work to give Waka, in the request's language. `setupPrompt` starts one. */
+/** `GET /api/orgs/{orgId}/automation-templates`: work to give Setall, in the request's language. `setupPrompt` starts one. */
 export type TemplateList = { items: { id: string; title: string; summary: string; suggestedCadence: string; setupPrompt: string; recommendedTools: string[] }[] };
 
 /** `GET /api/me/deletion-preview`: what goes with the member's account, and how `DELETE /api/me` checks that it is them. */

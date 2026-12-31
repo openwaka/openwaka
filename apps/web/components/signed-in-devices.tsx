@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SignedInDevice } from "@/lib/api/devices";
 import { signOutDevices } from "@/lib/api/real-client";
+import { dayText } from "@/lib/dates";
 import { deviceName } from "@/lib/device-name";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
@@ -36,7 +37,7 @@ export function SignedInDevices() {
   }
   // A session's time is written at most once a day, so it cannot name the hour of the last use.
   const lastActive = (at: string) => openedAt - Date.parse(at) < DAY_MS ? t("deviceActiveDay")
-    : t("deviceActiveAround", { date: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(at)) });
+    : t("deviceActiveAround", { date: dayText(at, locale) });
   return (
     <SettingsSection
       title={t("devices")}

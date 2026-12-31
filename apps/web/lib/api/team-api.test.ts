@@ -120,7 +120,7 @@ describe("team settings validation", () => {
     }
   });
 
-  it("normalizes names, clears an empty Waka name, and rejects bad languages, logos and names", () => {
+  it("normalizes names, clears an empty Setall name, and rejects bad languages, logos and names", () => {
     assert.deepEqual(normalizeTeamPatch({ name: "  North \n wind ", wakaName: "  ", replyLanguage: null }), {
       ok: true,
       data: { name: "North wind", wakaName: null, replyLanguage: null },
@@ -172,7 +172,7 @@ describe("team settings through Better Auth", () => {
     assert.equal(saved.workspaceInstructions, null);
   });
 
-  it("lets an admin rename the team and set its avatar, Waka name and reply language; a member cannot", async () => {
+  it("lets an admin rename the team and set its avatar, Setall name and reply language; a member cannot", async () => {
     const auth = await getAuth();
     const t = await team();
     const updated = await call(() =>

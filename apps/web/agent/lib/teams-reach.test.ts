@@ -141,7 +141,7 @@ test("only places the requester belongs to are listed, and shared conversations 
   assert.deepEqual(await names(w, personal(w), "sales"), [], "leaving a team takes effect at once");
   await trackTeamsRooms({ type: "conversationUpdate", channelId: "msteams", recipient: { id: "bot" }, conversation: { id: group, conversationType: "groupChat" },
     channelData: { tenant: { id: w.tenant } }, membersRemoved: [{ id: "bot" }] });
-  assert.deepEqual(await names(w, personal(w)), ["Operations › General"], "a group chat goes when Waka is removed");
+  assert.deepEqual(await names(w, personal(w)), ["Operations › General"], "a group chat goes when Setall is removed");
   await trackTeamsRooms({ type: "conversationUpdate", channelId: "msteams", recipient: { id: "bot" }, conversation: { id: group, conversationType: "groupChat" },
     channelData: { tenant: { id: w.tenant } }, membersAdded: [{ id: "bot" }] });
   assert.equal((await names(w, personal(w))).length, 2);
@@ -196,12 +196,12 @@ test("a post goes to the approved place with the sender's name, and same-named c
   assert.equal(w.sent.length, 0);
 
   const post = await approve(w, "post_to_teams_room", { room: "sales > deals", text: "Pipeline review at 3." });
-  assert.equal(post.card, "Post to Sales › Deals in Teams?\nPipeline review at 3.\n\n_From Sam Ortiz via Waka_");
+  assert.equal(post.card, "Post to Sales › Deals in Teams?\nPipeline review at 3.\n\n_From Sam Ortiz via Setall_");
   await assert.rejects(post.run!({ room: "sales > deals", text: "Something else" }), /changed/);
   assert.deepEqual(await post.run!(), { ok: true, status: "sent", to: "Sales › Deals" });
   assert.equal(w.sent.length, 1);
   assert.equal(w.sent[0]!.path.endsWith(`/v3/conversations/${deals}/activities`), true, "a new post, not a reply");
-  assert.equal(w.sent[0]!.body.text, "Pipeline review at 3.\n\n_From Sam Ortiz via Waka_");
+  assert.equal(w.sent[0]!.body.text, "Pipeline review at 3.\n\n_From Sam Ortiz via Setall_");
 
   // Access is checked again after the click.
   const late = await approve(w, "post_to_teams_room", { room: "Deals", text: "Late" });
@@ -270,7 +270,7 @@ test("a private message needs one clear recipient who shares a place with the re
   assert.match((await approve(w, "send_teams_dm", { recipient: "Pat Guest", text: "Hi" })).denied!, /No colleague/);
 
   const dm = await approve(w, "send_teams_dm", { recipient: w.kim.email.toUpperCase(), text: "请看一下合同" });
-  assert.equal(dm.card, `给 Kim Lee 发送 Teams 私信吗？\n收件人：Kim Lee (${w.kim.email})\n请看一下合同\n\n_由 Sam Ortiz 通过 Waka 发送_`);
+  assert.equal(dm.card, `给 Kim Lee 发送 Teams 私信吗？\n收件人：Kim Lee (${w.kim.email})\n请看一下合同\n\n_由 Sam Ortiz 通过 Setall 发送_`);
   assert.deepEqual(await dm.run!(), { ok: true, status: "sent", to: "Kim Lee" });
   assert.deepEqual(w.sent.map(item => item.path.split("/v3/")[1]), ["conversations", "conversations/dm-new/activities"]);
   assert.deepEqual(w.sent[0]!.body.members, [{ id: w.kim.id }]);
@@ -302,7 +302,7 @@ test("channel history reads the verified channel, its replies and one thread", a
   await assert.rejects(read(w, {}), /Say which/);
   assert.equal(w.graph.length, before, "nothing is requested for a place that is not available");
   w.onGraph(() => ({ status: 403 }));
-  await assert.rejects(read(w, { room: "Deals" }), /has not granted Waka message access/);
+  await assert.rejects(read(w, { room: "Deals" }), /has not granted Setall message access/);
 });
 
 test("group chat history stops where Teams stopped sharing it with the reader", async t => {
@@ -330,9 +330,9 @@ test("group chat history stops where Teams stopped sharing it with the reader", 
 });
 
 test("message text is readable without markup", () => {
-  assert.equal(teamsMessageText('<at id="0">Waka</at>QA-266, <at id="1">Sam</at>.'), "@Waka QA-266, @Sam.");
-  assert.equal(teamsMessageText('<p>Hi <at id="0">Waka</at> <emoji alt="👍"></emoji></p><ul><li>one</li><li>two &#39;x&#39; &unknown;</li></ul><img src="x">'),
-    "Hi @Waka 👍\n- one\n- two 'x' &unknown;\n[image]");
+  assert.equal(teamsMessageText('<at id="0">Setall</at>QA-266, <at id="1">Sam</at>.'), "@Setall QA-266, @Sam.");
+  assert.equal(teamsMessageText('<p>Hi <at id="0">Setall</at> <emoji alt="👍"></emoji></p><ul><li>one</li><li>two &#39;x&#39; &unknown;</li></ul><img src="x">'),
+    "Hi @Setall 👍\n- one\n- two 'x' &unknown;\n[image]");
 });
 
 test("a Teams reply names the channel and the current thread", async t => {

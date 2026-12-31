@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureMainChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
+import { pluginToolReviewPrefix } from "./plugin-services";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
+import { deleteToolPolicies } from "./service-tool-policy";
 import { conversationFilePrefix } from "./fs/object-fs";
 import {
   deleteNextStepActionsForMember,
@@ -16,6 +18,7 @@ import type { ObjectStore } from "./object-store";
 import { queuePrivateStorageCleanup, type PrivateStorageCleanup } from "./private-storage-cleanup";
 import { queueSessionEnds } from "./session-ends";
 import * as tables from "./schema";
+import { setTeamsAccountBlock } from "./teams-directory";
 import { openChannelSecret } from "./channel-secret";
 import { starterClaimHashes } from "./starter-claim";
 
@@ -352,6 +355,16 @@ export const USAGE_ALERT_PREFIX = "openwaka:usage-alert";
 export const SLACK_INVITATION_PREFIX = "openwaka:slack-invitation";
 /** `chat_state_cache` prefix of the question whether a recurring task is still needed, keyed by task ID. */
 export const QUIET_TASK_PREFIX = "openwaka:quiet-task";
+/** `chat_state_cache` prefix of the per-creator 7-day summary cadence state, keyed by `organizationId:userId`. */
+export const TASK_SUMMARY_STATE_PREFIX = "openwaka:task-summary";
+/** `chat_state_cache` prefix of users who turned off weekly scheduled-task summaries, keyed by `userId`. */
+export const TASK_SUMMARY_OPT_OUT_PREFIX = "openwaka:task-summary-opt-out";
+/** `chat_state_cache` prefix of confirmed delivered failure warnings for auto-pause tracking, keyed by task ID. */
+export const TASK_SUMMARY_FAIL_PREFIX = "openwaka:task-summary-fail";
+/** `chat_state_cache` prefix of 90-day "Keep" snoozes from periodic task summaries, keyed by task ID. */
+export const TASK_SUMMARY_KEEP_PREFIX = "openwaka:task-summary-keep";
+/** `chat_state_cache` prefix deduplicating admin notices when a team task is paused because its creator left, keyed by `reminderId:scheduleVersion`. */
+export const TASK_SUMMARY_LEFT_NOTICE_PREFIX = "openwaka:task-summary-left-notice";
 /** The steps a person approved when a goal started, by goal ID. See goals.ts. */
 export const GOAL_PLAN_PREFIX = "openwaka:approved-goal-plan";
 /** The charges of the work that began when a goal was approved, by goal ID. It stays after the goal ends. See goals.ts. */
@@ -607,9 +620,9 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-slack-access' AND cache_key LIKE ${`${orgId}:%`}`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-script-org' AND cache_key = ${orgId}`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_PURGE_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
-    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${USAGE_ALERT_PREFIX}, ${SLACK_INVITATION_PREFIX}) AND starts_with(cache_key, ${orgId + ":"})`);
-    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${QUIET_TASK_PREFIX}, ${GOAL_PLAN_PREFIX}, ${GOAL_START_PREFIX}) AND cache_key IN (SELECT id FROM reminder WHERE "organizationId" = ${orgId})`);
-    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${RUN_NOTICE_PREFIX} AND split_part(cache_key, ':', 1) IN (SELECT id FROM reminder WHERE "organizationId" = ${orgId})`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${USAGE_ALERT_PREFIX}, ${SLACK_INVITATION_PREFIX}, ${TASK_SUMMARY_STATE_PREFIX}) AND starts_with(cache_key, ${orgId + ":"})`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${QUIET_TASK_PREFIX}, ${GOAL_PLAN_PREFIX}, ${GOAL_START_PREFIX}, ${TASK_SUMMARY_FAIL_PREFIX}, ${TASK_SUMMARY_KEEP_PREFIX}) AND cache_key IN (SELECT id FROM reminder WHERE "organizationId" = ${orgId})`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${RUN_NOTICE_PREFIX}, ${TASK_SUMMARY_LEFT_NOTICE_PREFIX}) AND split_part(cache_key, ':', 1) IN (SELECT id FROM reminder WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DOC_OPENED_PREFIX} AND cache_key IN (SELECT id FROM doc WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (SELECT 'openwaka:skill-card:' || id FROM skill_submission WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
@@ -624,6 +637,7 @@ export async function deleteOrganizationDatabaseRecords(
       .returning({ id: tables.organization.id });
     if (removed.length === 0) return { deleted: false, storageCleanupIds: [] };
     await tx.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [
+      pluginToolReviewPrefix(orgId),
       "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId, "openwaka:teams-upload:" + orgId,
       "openwaka:teams-draft:" + orgId,
       "openwaka:slack-doc:" + orgId, "openwaka:slack-doc-task:" + orgId,
@@ -644,7 +658,8 @@ export async function deleteOrganizationDatabaseRecords(
     }
     const storageCleanupIds = input.storageCleanup ? await queuePrivateStorageCleanup(tx, input.storageCleanup) : [];
     return { deleted: true, storageCleanupIds };
-  }, { timeout: 15_000 });
+    // Each membership, also one that ended, takes a pass over the chat state of all teams.
+  }, { timeout: 60_000 });
 }
 
 /** The content-free rows that anchor the charges of these chats. */
@@ -692,7 +707,7 @@ export async function deleteJobConversations(tx: Database, organizationId: strin
   );
   const ids = (await tx.select({ id: chat.id }).from(chat).where(chats)).map(({ id }) => id);
   if (ids.length) {
-    const own = await ensureChat({ organizationId, platform: "web", channelId: webThreadId(memberId), threadRootId: memberId, chatType: "p2p" }, tx);
+    const own = await ensureMainChat(organizationId, memberId, tx);
     await tx.update(reminder).set({ chatId: own.id }).where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, ids)));
     await tx.update(message).set({ chatId: own.id }).where(chargeAnchors(tx, organizationId, chats));
     await tx.delete(chat).where(chats);
@@ -717,6 +732,12 @@ async function deleteMemberOrgDatabaseRecords(tx: Database, input: KeptTeam & { 
   // Before the goals go, by themselves or with their chat.
   await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${GOAL_PLAN_PREFIX}, ${GOAL_START_PREFIX})
     AND cache_key IN (SELECT id FROM reminder WHERE "organizationId" = ${input.organizationId} AND "createdByUserId" = ${input.userId})`);
+  await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${TASK_SUMMARY_FAIL_PREFIX}, ${TASK_SUMMARY_KEEP_PREFIX})
+    AND cache_key IN (SELECT id FROM reminder WHERE "organizationId" = ${input.organizationId} AND visibility = 'personal' AND "createdByUserId" = ${input.userId})`);
+  await tx.delete(tables.chatStateCache).where(and(
+    eq(tables.chatStateCache.keyPrefix, TASK_SUMMARY_STATE_PREFIX),
+    eq(tables.chatStateCache.cacheKey, `${input.organizationId}:${input.userId}`),
+  ));
   const privateChats = and(
     eq(tables.chat.organizationId, input.organizationId),
     eq(tables.chat.chatType, "p2p"),
@@ -751,6 +772,18 @@ async function deleteMemberOrgDatabaseRecords(tx: Database, input: KeptTeam & { 
     ),
     tx,
   );
+  const removedMcp = memberIds.length ? await tx.delete(tables.mcpServer)
+    .where(and(eq(tables.mcpServer.organizationId, input.organizationId), inArray(tables.mcpServer.ownerMemberId, memberIds)))
+    .returning({ id: tables.mcpServer.id }) : [];
+  if (removedMcp.length) {
+    await deleteToolPolicies({ organizationId: input.organizationId, source: "mcp", targetIds: removedMcp.map((r) => r.id) }, tx);
+  }
+  const removedApis = memberIds.length ? await tx.delete(tables.customApi)
+    .where(and(eq(tables.customApi.organizationId, input.organizationId), inArray(tables.customApi.ownerMemberId, memberIds)))
+    .returning({ id: tables.customApi.id }) : [];
+  if (removedApis.length) {
+    await deleteToolPolicies({ organizationId: input.organizationId, source: "custom_api", targetIds: removedApis.map((r) => r.id) }, tx);
+  }
   await deleteChatStateForMembers(tx, {
     memberIds,
     waUserIds: input.waUserId ? [input.waUserId] : [],
@@ -851,6 +884,7 @@ export async function deleteUserDatabaseRecords(input: {
       .where(inArray(tables.organization.id, input.keptMemberships.map((team) => team.organizationId)))
       .orderBy(tables.organization.id).for("key share")).map(({ id }) => id));
     for (const team of input.keptMemberships.filter(({ organizationId }) => staying.has(organizationId))) {
+      if (!team.left) await setTeamsAccountBlock(tx, team.organizationId, input.userId, true);
       const prefixes = await deleteMemberOrgDatabaseRecords(tx, { ...team, userId: input.userId });
       conversationPrefixes.push(...prefixes);
     }
@@ -885,8 +919,9 @@ export async function deleteUserDatabaseRecords(input: {
         AND split_part(cache_key, ':', 2) = 'personal' AND split_part(cache_key, ':', 3) = ${input.userId}
     `);
     await tx.delete(tables.chatStateCache).where(and(
-      inArray(tables.chatStateCache.keyPrefix, ["openwaka:google-click", "openwaka:meta-click"]), eq(tables.chatStateCache.cacheKey, input.userId),
+      inArray(tables.chatStateCache.keyPrefix, ["openwaka:google-click", "openwaka:meta-click", TASK_SUMMARY_OPT_OUT_PREFIX]), eq(tables.chatStateCache.cacheKey, input.userId),
     ));
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${TASK_SUMMARY_STATE_PREFIX} AND split_part(cache_key, ':', 2) = ${input.userId}`);
     await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, DOC_REQUEST_SENT_PREFIX + input.userId));
     if (input.waUserIds.length > 0) {
       await tx.delete(tables.whatsappLogin).where(inArray(tables.whatsappLogin.waUserId, [...input.waUserIds]));

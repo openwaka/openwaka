@@ -13,10 +13,17 @@ test("skills showcase: browse Playbook Gallery, filter categories, launch into c
   await page.getByRole("heading", { name: "Amazon Category First-Batch Report" }).waitFor();
   // Built-in file-format utilities (pdf/pptx/xlsx/docx) stay active in chat but are not shown as gallery cards or sidebar items.
   t.assert.equal(await page.getByRole("button", { name: /Documents/ }).count(), 0);
-  const managedTree = page.getByRole("tree", { name: "Provided by Waka" });
-  for (const hidden of ["docx", "pdf", "pptx", "xlsx"]) {
+  const managedTree = page.getByRole("tree", { name: "Provided by Setall" });
+  for (const hidden of ["Docx", "Pdf", "Pptx", "Xlsx"]) {
     t.assert.equal(await managedTree.getByRole("treeitem", { name: hidden, exact: true }).count(), 0, `${hidden} should be hidden from sidebar`);
   }
+  // The list on the left has the same names as the cards. The name to type in chat is found too.
+  const search = page.getByRole("searchbox", { name: "Search skills" });
+  await search.fill("ad-library-spy");
+  await managedTree.getByRole("treeitem", { name: "Competitor Ad Library Teardown", exact: true }).waitFor();
+  t.assert.equal(await managedTree.getByRole("treeitem", { name: "Influencer Discovery & Outreach", exact: true }).count(), 0);
+  await search.fill("");
+  await managedTree.getByRole("treeitem", { name: "Influencer Discovery & Outreach", exact: true }).waitFor();
   await t.screenshot(page, "01-gallery-en", {
     caption: "英文版技能首页升级为实战场景卡片墙：只展示业务场景卡（达人发现、竞品广告拆解、B2B 获客、亚马逊类目报告等），不再展示 PDF/PPT/Excel/Word 等基础文件格式卡。",
   });
@@ -35,7 +42,7 @@ test("skills showcase: browse Playbook Gallery, filter categories, launch into c
   await page.waitForURL((url) => url.pathname === "/skills/influencer-outreach");
   const banner = page.getByRole("region", { name: "Influencer Discovery & Outreach" });
   await banner.waitFor({ timeout: 30_000 });
-  await banner.getByText("Uses AIsa data · No OAuth").waitFor();
+  await banner.getByText("Uses AIsa data · No sign-in needed").waitFor();
   await banner.getByRole("link", { name: "references/aisa-tools.md" }).waitFor();
   await banner.getByRole("link", { name: "references/practice-tips.md" }).waitFor();
   // No external channels connected yet -> only Web Chat primary CTA shows (no terminal copy button or disconnected channel buttons).
@@ -78,7 +85,7 @@ test("skills showcase: browse Playbook Gallery, filter categories, launch into c
   // Click "Try in chat" -> navigates to /chat, pre-fills composer with /influencer-outreach ..., and cleans URL.
   await page.getByRole("link", { name: "Try in chat" }).first().click();
   await page.waitForURL((url) => url.pathname === "/chat");
-  const composer = page.getByRole("textbox", { name: "Message Waka" });
+  const composer = page.getByRole("textbox", { name: "Message Setall" });
   await composer.waitFor({ timeout: 30_000 });
   const prefilled = await composer.inputValue();
   t.assert.ok(prefilled.startsWith("/influencer-outreach "), `expected prefilled slash command, got: ${prefilled}`);

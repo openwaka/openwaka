@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
+import { copy } from "../copy.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { seedDocPdf, test, waitFor } from "../harness.mjs";
 
@@ -95,6 +96,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
   const unexpected = [];
   const threadHistory = [];
   const followTurns = [];
+  const workspaceUrl = "https://e2e-team.slack.com/";
   let historyError;
   // Waka's posts sort right after the newest inbound message, as in Slack, so a reply never precedes what it answers.
   let latestTs = 0;
@@ -134,7 +136,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
       const reminder = request.includes("#e2e schedule") && !prompt.includes("schedule-test") && !trigger;
       const reply = trigger ? "Slack reminder delivered."
         : prompt.includes("schedule-test") ? "Slack reminder saved."
-          : prompt.includes("First Slack DM") ? "Welcome from OpenWaka." : "Hello from OpenWaka.";
+          : prompt.includes("First Slack DM") ? "Welcome from Setall." : "Hello from Setall.";
       const exportPdf = request.includes("#e2e export PDF") && !prompt.includes("slack-pdf-call");
       const publish = request.includes("#e2e new Slack Doc") && !prompt.includes("slack-doc-call");
       const file = request.includes("#e2e workspace file") && workspaceFileCall(prompt);
@@ -174,6 +176,8 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
         { id: shared, name: "partners", is_member: true, is_private: false, is_shared: true, is_ext_shared: true },
       ] });
     }
+    // The address of the workspace, for the links to the messages in a thread's history.
+    if (operation === "auth.test") return json({ ok: true, team_id: teamId, url: workspaceUrl });
     if (operation === "reactions.add" || operation === "reactions.remove") {
       reactions.push([operation, fields.channel, fields.timestamp, fields.name]);
       return json({ ok: true });
@@ -235,7 +239,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     if (["assistant.threads.setStatus", "agents.sessions.setStatus", "agents.sessions.rename"].includes(operation)) return json({ ok: true });
     if (operation === "chat.delete") return json({ ok: true });
     if (["chat.postMessage", "chat.postEphemeral", "chat.update", "chat.startStream", "chat.appendStream", "chat.stopStream"].includes(operation)) {
-      if (operation === "chat.postMessage" && fields.markdown_text === "Hello from OpenWaka." &&
+      if (operation === "chat.postMessage" && fields.markdown_text === "Hello from Setall." &&
           (++replyAttempts === 1 || rejectReplies)) {
         return res.writeHead(429, { "content-type": "application/json", "retry-after": "0" })
           .end(JSON.stringify({ ok: false, error: "ratelimited" }));
@@ -325,7 +329,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
 
     // Verified internal channels share one session per thread across members.
     await mention(memberId, "/aisa Hello", rootTs);
-    const reply = await waitForReply("Hello from OpenWaka.");
+    const reply = await waitForReply("Hello from Setall.");
     t.assert.equal(replyAttempts, 2);
     t.assert.equal(reply.channel, channel);
     t.assert.equal(reply.thread_ts, rootTs);
@@ -349,7 +353,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
 
     t.assert.deepEqual(await t.query('SELECT id FROM "user" WHERE email = $1', ["outsider@example.test"]), []);
     await receive({ type: "message", channel: dm, channel_type: "im", user: outsiderId, text: "First Slack DM", ts: `${slackBase}.000200` });
-    const welcome = await waitForReply("Welcome from OpenWaka.");
+    const welcome = await waitForReply("Welcome from Setall.");
     t.assert.equal(welcome.channel, dm);
     t.assert.equal(modelRequests.length, 2);
     t.assert.ok(userTexts(JSON.parse(modelRequests[1])).at(-1).includes(sender(outsiderId)));
@@ -458,7 +462,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     t.assert.ok(history.at(-1).includes(sender(outsiderId)));
     t.assert.ok(!modelRequests.slice(beforeGuest).some((prompt) => JSON.stringify(JSON.parse(prompt).filter((message) => message.role === "user").at(-1)).includes("<guidance>")),
       "a guest's unmentioned message starts no turn");
-    t.assert.ok(first.some(message => message.role === "assistant" && JSON.stringify(message.content).includes("Hello from OpenWaka.")));
+    t.assert.ok(first.some(message => message.role === "assistant" && JSON.stringify(message.content).includes("Hello from Setall.")));
     t.assert.ok(modelRequests.some(prompt => JSON.parse(prompt).some(message => message.role === "tool"
       && JSON.stringify(message.content).includes(doc.id))));
     t.assert.ok(!JSON.stringify(first).includes("Other thread: indigo"), "other threads stay isolated");
@@ -508,10 +512,10 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     await t.query('UPDATE credit_grant SET "remainingMicros" = "amountMicros" WHERE "organizationId" = $1', [team.id]);
     const chatPage = await t.page(user);
     await chatPage.goto(web.url + "/chat");
-    await chatPage.locator(".is-assistant", { hasText: "Hello from OpenWaka." }).waitFor({ timeout: 60_000 });
+    await chatPage.locator(".is-assistant", { hasText: "Hello from Setall." }).waitFor({ timeout: 60_000 });
     await chatPage.getByRole("button", { name: "Send" }).waitFor();
-    await chatPage.getByRole("note").getByText("You can also chat with Waka in Slack.").waitFor({ timeout: 60_000 });
-    await t.screenshot(chatPage, "slack-chat-hint", { caption: "团队把 Waka 添加到 Slack 后，成员的网页聊天底部提示「也可以在 Slack 里和 Waka 聊」。" });
+    await chatPage.getByRole("note").getByText("You can also chat with Setall in Slack.").waitFor({ timeout: 60_000 });
+    await t.screenshot(chatPage, "slack-chat-hint", { caption: "团队把 Setall 添加到 Slack 后，成员的网页聊天底部提示「也可以在 Slack 里和 Setall 聊」。" });
     await t.screenshot(bots, "slack-before-uninstall", { caption: "卸载前：管理员在 Chat apps 里看到 Slack「Connected to E2E Slack」。" });
 
     const members = await t.page(admin);
@@ -549,7 +553,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const inShared = (operation) => outbound.filter(message => message.channel === shared && message.operation === operation);
     const hint = await waitFor(() => inShared("chat.postEphemeral")[0], { message: "private link to the Slack Doc review" });
     t.assert.equal(hint.user, memberId);
-    t.assert.equal(hint.text, "I sent a draft to your DM with Waka. It's posted here only after you approve it. " +
+    t.assert.equal(hint.text, "I sent a draft to your DM with Setall. It's posted here only after you approve it. " +
       `<https://slack.example.test/archives/${dm}/p${review.ts.replace(".", "")}|Review it>`);
     t.assert.ok(!JSON.stringify(hint).includes(draft.id));
     t.assert.deepEqual(outbound.filter(message => message.channel === shared), [hint]);
@@ -575,7 +579,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
       t.assert.ok(restricted.includes(sender(memberId)) && restricted.includes(sender(outsiderId)));
       t.assert.ok(restricted.includes("<sender>\ntype: user\nid: UUNAVAILABLE\n</sender>") && restricted.includes("Another note"));
       t.assert.doesNotMatch(restricted, /email:|@example\.test/);
+      t.assert.ok(!restricted.includes(workspaceUrl), "no links to messages where people outside the team may read them");
     }
+    t.assert.ok(modelRequests.some(prompt => prompt.includes(`${workspaceUrl}archives/${channel}/p`)), "the history of the team's own channel has links to its messages");
 
     // The channel must see the exact decision made by the dynamic model for this signed message.
     const fastTs = `${slackBase + 40}.000100`;
@@ -638,12 +644,19 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     UGUEST: { email: "guest@example.test", is_restricted: true }, UNEW: { email: "new-teammate@example.test" },
   };
   const outbound = [];
+  /** What only the person who pressed a button is told. */
+  const notices = [];
   const modelRequests = [];
   const fullPrompts = [];
   const statuses = [];
   const sessionStatuses = [];
   const ANSWER = "Answered without a mention.";
   const firstReply = Promise.withResolvers();
+  const workStarted = new Map();
+  const historyStarted = Promise.withResolvers();
+  const eyesAdded = Promise.withResolvers();
+  const lookupThread = `${slackBase - 20}.000100`;
+  let cardStillPending = false;
   // One clock for inbound and outbound timestamps, in the order things happen, as Slack's are: a reply always sorts
   // after the message it answers, so thread history reaches the model in order.
   let lastMicros = 0;
@@ -657,8 +670,12 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const body = Buffer.concat(chunks).toString();
     const json = (value) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (req.url === "/v1/models/catalog") {
-      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }], providerAliases: {} });
+      return json({ models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 1_000_000 }] }], providerAliases: {} });
     }
+    if (req.url?.endsWith("/decision-model")) return json({
+      answers: { forWaka: { type: "boolean", probability: 1 } }, usage: { inputTokens: 10, outputTokens: 5 },
+      providerMetadata: { gateway: { cost: "0.000041" } },
+    });
     if (req.url?.endsWith("/language-model")) {
       const input = JSON.parse(body);
       const lastUser = input.prompt.findLastIndex((message) => message.role === "user");
@@ -670,15 +687,20 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
         // No answer text yet. A steering delivery can supersede this generation.
         await firstReply.promise;
       }
-      // #e2e follow fail: the turn shows a tool's status, then the model fails.
-      if (latest.includes("#e2e follow fail") && answered("follow-fail")) return res.writeHead(500).end("model down");
+      const lookup = latest.includes("#e2e follow fail") ? "follow-fail" : latest.includes("#e2e check quietly") ? "quiet-check" : null;
+      if (lookup && answered(lookup)) {
+        // Capture the first tool's feedback before the model decides what to do next.
+        if (!workStarted.has(lookup)) workStarted.set(lookup, outbound.length);
+        if (lookup === "follow-fail") return res.writeHead(500).end("model down");
+      }
       // Followed replies carry guidance; mentions and scheduled runs do not.
       const unmentioned = latest.includes("<guidance>");
       const text = (value) => [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: value }, { type: "text-end", id: "r" }];
       // #e2e schedule in a mention asks for a reminder more than 7 days ahead, which needs approval. Unmentioned replies are answered only when
       // they ask for it (an edit's diff may repeat an earlier marker); otherwise the model stays quiet.
-      const parts = latest.includes("#e2e follow fail")
-        ? [{ type: "tool-call", toolCallId: "follow-fail", toolName: "list_scheduled_tasks", input: "{}" }]
+      const parts = latest.includes("clicked a suggested follow-up") ? text("Follow-up received.")
+        : lookup && !answered(lookup)
+        ? [{ type: "tool-call", toolCallId: lookup, toolName: "read_slack_channel_history", input: JSON.stringify({ threadTs: lookupThread }) }]
         : latest.includes("[Scheduled task") ? text("Scheduled result.")
         : answered("follow-schedule") ? text("Follow reminder saved.")
           : latest.includes("#e2e schedule") && !unmentioned ? [{
@@ -695,6 +717,10 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       return res.writeHead(200, { "content-type": "text/event-stream" }).end(parts.map((part) => `data: ${JSON.stringify(part)}\n\n`).join(""));
     }
     const url = new URL(req.url, "http://localhost");
+    if (url.pathname.startsWith("/actions/")) {
+      notices.push({ to: url.pathname.split("/").at(-1), text: JSON.parse(body).text });
+      return json({ ok: true });
+    }
     const operation = url.pathname.slice("/api/".length);
     const fields = req.headers["content-type"]?.includes("application/json") ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
     if (req.headers.authorization !== `Bearer ${followToken}`) return json({ ok: false, error: "invalid_auth" });
@@ -711,7 +737,9 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     }
     if (operation === "conversations.members") return json({ ok: true, members: ["UFIRST", "USECOND"] });
     if (operation === "users.list") return json({ ok: true, members: ["UFIRST", "USECOND"].map(id => ({ id, team_id: followTeam, is_restricted: false })) });
-    if (operation === "conversations.info") return json({ ok: true, channel: { id: fields.channel, is_channel: true, is_shared: false, is_private: false } });
+    if (operation === "conversations.info") return json({ ok: true, channel: { id: fields.channel, is_channel: true, is_shared: false, is_private: false, is_member: fields.channel === "CWORK" || fields.channel === "CFOLLOW" } });
+    if (operation === "reactions.add" && fields.channel === "CWORK" && fields.name === "eyes") eyesAdded.resolve();
+    if (operation === "conversations.replies" && fields.channel === "CWORK" && fields.ts === lookupThread) historyStarted.resolve();
     if (operation === "conversations.replies" || operation === "conversations.history") return json({ ok: true, messages: [], has_more: false });
     if (operation === "agents.sessions.setStatus") {
       sessionStatuses.push(fields);
@@ -721,13 +749,18 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       statuses.push(fields);
       return json({ ok: true });
     }
-    if (operation === "reactions.add") {
+    if (operation.startsWith("reactions.") || operation === "chat.delete") {
       outbound.push({ operation, ...fields });
       return json({ ok: true });
     }
     if (["chat.postMessage", "chat.postEphemeral", "chat.update", "chat.startStream", "chat.appendStream", "chat.stopStream"].includes(operation)) {
       const ts = fields.ts ?? slackClock();
       outbound.push({ operation, ...fields, ts });
+      if (operation === "chat.postMessage" && fields.channel === "CWORK" && JSON.stringify(fields.blocks)?.includes("task_card")) {
+        // Withhold the card response until Slack sees both the reaction and the tool's own API call.
+        await Promise.all([historyStarted.promise, eyesAdded.promise]);
+        cardStillPending = !res.destroyed;
+      }
       return json({ ok: true, ts, message_ts: ts, channel: fields.channel, message: { ...fields, ts, user: "UBOT", app_id: followApp } });
     }
     return json({ ok: false, error: "unknown_method" });
@@ -747,7 +780,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const bots = await t.page(admin);
     await bots.goto(web.url + "/channels");
     const slackCard = bots.getByRole("region", { name: "Team chat apps" }).getByRole("region", { name: "Slack" });
-    await slackCard.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
+    await slackCard.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 120_000 });
     await bots.waitForURL((url) => url.origin === origin && url.pathname === "/oauth/v2/authorize");
     await bots.getByRole("link", { name: "Allow", exact: true }).click();
     await bots.getByRole("button", { name: "Skip for now" }).click();
@@ -767,6 +800,9 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     });
     const receive = (event) => signedPost(envelope(event));
     const channel = "CFOLLOW";
+    // Require a mention for new posts, even though Waka is a member. A button in a thread is an explicit request.
+    await t.query("INSERT INTO slack_channel_policy (id, organization_id, slack_team_id, slack_channel_id, reply_without_mention) VALUES ($1,$2,$3,$4,false)",
+      [randomUUID(), team.id, followTeam, channel]);
     const say = (user, text, ts, threadTs) => receive({ type: "message", channel, channel_type: "channel", user, text, ts, ...threadTs && { thread_ts: threadTs } });
     const posts = (filter) => outbound.filter((message) => message.operation === "chat.postMessage" && filter(message));
     const credits = async () => {
@@ -779,14 +815,15 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const join = envelope({ type: "member_joined_channel", user: "UBOT", channel, channel_type: "C", team: followTeam });
     await signedPost(join);
     const greeting = await waitFor(() => posts((message) => message.channel === channel)[0], { message: "the channel greeting" });
-    t.assert.match(greeting.text, /^Hi, I'm Waka/);
+    const hello = `Hi, I'm ${copy.en.appName}, `;
+    t.assert.ok(greeting.text.startsWith(hello), greeting.text);
     t.assert.equal(greeting.thread_ts, undefined);
     await signedPost(join, { "x-slack-retry-num": "1" });
     await receive({ type: "member_joined_channel", user: "UFIRST", channel, channel_type: "C", team: followTeam });
     await t.query('UPDATE organization SET "replyLanguage" = $1 WHERE id = $2', ["zh", team.id]);
     await receive({ type: "member_joined_channel", user: "UBOT", channel: "CCHINESE", channel_type: "C", team: followTeam });
     const chinese = await waitFor(() => posts((message) => message.channel === "CCHINESE")[0], { message: "the Chinese greeting" });
-    t.assert.match(chinese.text, /^大家好，我是 Waka/);
+    t.assert.ok(chinese.text.startsWith(`大家好，我是 ${copy.zh.appName}，`), chinese.text);
     t.assert.equal(posts((message) => message.channel === channel).length, 1);
     t.assert.equal(modelRequests.length, 0, "the greeting calls no model");
     await t.query('UPDATE organization SET "replyLanguage" = NULL WHERE id = $1', [team.id]);
@@ -815,16 +852,17 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     // An unmentioned question under the greeting reaches Waka as the sender and is answered in that thread.
     const before = await credits();
     const question = slackClock();
-    await say("UFIRST", "#e2e follow reply Waka, what can you do?", question, greeting.ts);
+    await say("UFIRST", "#e2e follow reply Setall, what can you do?", question, greeting.ts);
     const answer = await waitFor(() => posts((message) => message.text === ANSWER || message.markdown_text === ANSWER)[0], { timeout: 50_000, message: "the unmentioned answer" });
     t.assert.equal(answer.thread_ts, greeting.ts);
+    t.assert.deepEqual(reactions(entry => entry.timestamp === question), [], "a direct answer needs no working reaction");
     // The model sees the member as the sender and only that the reply has no Slack @mention. Nothing tells it the reply
     // isn't for Waka, so a reply that names Waka in plain text is left to the model like any other question.
-    const firstInput = modelRequests[0];
+    const firstInput = modelRequests.find(request => request.includes("#e2e follow reply"));
     t.assert.match(firstInput, /<sender>\\ntype: user\\nid: UFIRST\\n/);
     t.assert.match(firstInput, /mentioned: false/);
     t.assert.ok(firstInput.includes("no Slack @mention of you, but people also address you by name"), firstInput);
-    t.assert.ok(!firstInput.includes("doesn't mention you"), "the guidance doesn't deny that the reply is for Waka");
+    t.assert.ok(!firstInput.includes("doesn't mention you"), "the guidance doesn't deny that the reply is for Setall");
     await waitFor(async () => await credits() < before, { message: "the unmentioned turn to be billed" });
     // Charges are recorded per member, so the billed member identifies who the turn ran as.
     const billedMembers = async () => (await t.query(
@@ -840,7 +878,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await waitFor(() => modelRequests.find((request) => request.includes("Lunch at noon?")), { timeout: 50_000, message: "the chatter's model call" });
     // The shared session keeps the greeting, first question, answer and chatter in order.
     const chatterInput = fullPrompts.find((prompt) => prompt.includes("Lunch at noon?"));
-    const order = ["Hi, I'm Waka", "Waka, what can you do?", ANSWER, "Lunch at noon?"].map((text) => chatterInput.indexOf(text));
+    const order = [hello, "Setall, what can you do?", ANSWER, "Lunch at noon?"].map((text) => chatterInput.indexOf(text));
     t.assert.ok(order.every((index, position) => index >= 0 && (position === 0 || index > order[position - 1])), `thread history in order: ${order}`);
     await waitFor(async () => await credits() < billedBefore, { message: "the quiet turn to be billed" });
     t.assert.deepEqual((await billedMembers()).sort(), [first.userId, second.userId].sort(), "each member runs as themselves");
@@ -851,7 +889,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await receive({
       type: "message", subtype: "message_changed", channel, channel_type: "channel", hidden: true, ts: edited, event_ts: edited,
       message: { type: "message", user: "UFIRST", text: "What else can you do, edited?", ts: question, thread_ts: greeting.ts, edited: { user: "UFIRST", ts: edited } },
-      previous_message: { type: "message", user: "UFIRST", text: "#e2e follow reply Waka, what can you do?", ts: question, thread_ts: greeting.ts },
+      previous_message: { type: "message", user: "UFIRST", text: "#e2e follow reply Setall, what can you do?", ts: question, thread_ts: greeting.ts },
     });
     const edit = await waitFor(() => modelRequests.find((request) => request.includes("What else can you do, edited?")), { timeout: 50_000, message: "the followed edit" });
     t.assert.ok(edit.includes("no Slack @mention of you"));
@@ -873,14 +911,29 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal(outbound.length, postsBefore, "nothing is posted, not even an ephemeral notice");
     t.assert.equal(await accounts(), membersBefore, "an unmentioned reply never creates a member");
 
-    // A reply turn that showed a tool's status and then failed posts nothing and clears the status.
-    const failedBefore = outbound.length;
-    await say("UFIRST", "#e2e follow fail check my tasks", slackClock(), greeting.ts);
-    await waitFor(() => statuses.some((entry) => entry.thread_ts === greeting.ts && entry.status),
-      { timeout: 50_000, message: "the failing turn's tool status" });
-    await waitFor(() => statuses.findLast((entry) => entry.thread_ts === greeting.ts)?.status === "",
-      { timeout: 60_000, message: "the failed turn's status to be cleared" });
-    t.assert.equal(outbound.length, failedBefore, "a failed unmentioned turn posts no error");
+    for (const [lookup, room, text] of [
+      ["follow-fail", channel, "#e2e follow fail check my tasks"],
+      ["quiet-check", "CWORK", "#e2e check quietly for tasks"],
+    ]) {
+      const beforeWork = outbound.length;
+      const ts = slackClock();
+      const root = room === channel ? greeting.ts : ts;
+      await receive({ type: "message", channel: room, channel_type: "channel", user: "UFIRST", text, ts,
+        ...(root !== ts && { thread_ts: root }) });
+      await waitFor(() => workStarted.has(lookup), { timeout: 50_000, message: "the lookup to finish" });
+      if (room === "CWORK") t.assert.ok(cardStillPending, "the tool and reaction run while the card post is pending");
+      const signals = outbound.slice(beforeWork, workStarted.get(lookup));
+      const progress = signals.find(entry => entry.operation === "chat.postMessage" && entry.thread_ts === root);
+      t.assert.ok(JSON.stringify(progress?.blocks)?.includes("task_card"), "progress before the next model call");
+      const eyes = entry => entry.channel === room && entry.timestamp === ts && entry.name === "eyes";
+      t.assert.ok(signals.some(entry => entry.operation === "reactions.add" && eyes(entry)));
+      await waitFor(() => outbound.some(entry => entry.operation === "reactions.remove" && eyes(entry)) &&
+        outbound.some(entry => entry.operation === "chat.delete" && entry.ts === progress.ts),
+      { timeout: 60_000, message: "failure or no_reply to clear both signals" });
+      t.assert.deepEqual(outbound.slice(beforeWork).filter(entry => entry.operation !== "chat.update").map(entry => entry.operation).sort(),
+        ["chat.delete", "chat.postMessage", "reactions.add", "reactions.remove"], "no opening line, duplicate or error");
+      t.assert.equal(statuses.findLast(entry => entry.thread_ts === root)?.status, "");
+    }
 
     // A mention that Waka answers makes that thread followed too.
     await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> hello", ts: slackClock(), thread_ts: otherRoot });
@@ -921,6 +974,22 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
 
     // A teammate cannot answer or displace the open request, even by mentioning Waka.
     const approvalRoot = slackClock();
+    const [{ id: memberRow }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, first.userId]);
+    // An existing suggestion in this thread must never count as the answer to a newer confirmation, nor withdraw it.
+    const suggestionTs = slackClock(), token = randomUUID();
+    const suggestion = {
+      orgId: team.id, memberId: memberRow, token, userId: first.userId, requesterName: first.name, locale: "en",
+      channel: "slack", conversationKey: [followTeam, channel, approvalRoot].join(":"), status: "open",
+      auth: { authenticator: "slack", principalId: first.userId, principalType: "user", attributes: {} },
+      messageRef: { channel: "slack", channelId: channel, teamId: followTeam, ts: suggestionTs, threadTs: approvalRoot },
+      actions: [{ kind: "prompt", label: "Yes", message: "Hidden suggestion details" }],
+      createdAt: new Date().toISOString(), sessionId: "earlier", replyId: randomUUID(),
+    };
+    const ask = user => signedPost(new URLSearchParams({ payload: JSON.stringify({
+      type: "block_actions", api_app_id: followApp, user: { id: user }, team: { id: followTeam }, channel: { id: channel },
+      message: { ts: suggestionTs, thread_ts: approvalRoot }, response_url: `https://hooks.slack.com/actions/${followTeam}/1/${user}`,
+      actions: [{ action_id: "waka_next_step:0", value: JSON.stringify({ t: token, i: 0 }), type: "button", action_ts: slackClock() }],
+    }) }).toString(), { "content-type": "application/x-www-form-urlencoded" });
     const card = await requestReminder(approvalRoot);
     await say("UFIRST", "<@USECOND> #e2e follow reply sounds good", slackClock(), approvalRoot);
     await say("USECOND", "#e2e follow reply I'm curious too", slackClock(), approvalRoot);
@@ -930,6 +999,20 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal((await reminders()).length, 0);
     t.assert.equal(modelRequests.some(request => request.includes("I'm curious too")), false);
     t.assert.equal(modelRequests.filter((request) => request.includes("sounds good")).length, 0, "the requester's chatter did not reach the paused turn");
+    await t.query(
+      "INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at) VALUES ('openwaka:next-step-actions', $1, $2, now() + interval '7 days')",
+      [[team.id, memberRow, token].join(":"), JSON.stringify(suggestion)],
+    );
+    const receipts = () => posts(m => m.thread_ts === approvalRoot && m.text?.includes("asked “Yes”"));
+    const answers = () => posts(m => m.thread_ts === approvalRoot && (m.text ?? m.markdown_text) === "Follow-up received.");
+    // Eve withdraws an open request when the person it waits for writes, even in a queued message. So the owner is asked to decide first.
+    await ask("UFIRST");
+    await waitFor(() => notices.some(({ to, text }) => to === "UFIRST" && text.includes("still waiting for you in this thread")), { message: "the owner's private notice while the approval waits" });
+    await ask("USECOND");
+    await waitFor(() => receipts().length === 1, { message: "a teammate's separate question in the same thread" });
+    t.assert.equal(answers().length, 0, "neither suggestion displaced the decision");
+    t.assert.equal(outbound.some(m => m.operation === "chat.update" && m.ts === card.ts), false, "the card still waits for the owner");
+    t.assert.equal((await reminders()).length, 0, "clicking Yes did not approve a pending task");
     const button = findApproval(typeof card.blocks === "string" ? JSON.parse(card.blocks) : card.blocks);
     t.assert.ok(button, "the card still has its approve button");
     const timestamp = String(Math.floor(Date.now() / 1_000));
@@ -948,6 +1031,19 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       { timeout: 60_000, message: "the approved reminder to be saved" });
     await waitFor(() => posts((message) => message.thread_ts === approvalRoot && (message.text ?? message.markdown_text) === "Follow reminder saved.")[0],
       { timeout: 50_000, message: "the requester's turn to finish" });
+    await waitFor(() => answers().length === 1, { timeout: 50_000, message: "the teammate's question after the decision" });
+    await ask("UFIRST");
+    await waitFor(() => answers().length === 2, { timeout: 50_000, message: "the owner's question after the decision" });
+    t.assert.equal(receipts().length, 2);
+    t.assert.ok(receipts()[0].text.includes("Slack follow second"));
+    t.assert.ok(receipts()[1].text.includes("Slack follow first"));
+    const questions = modelRequests.filter(text => text.includes("clicked a suggested follow-up"));
+    t.assert.equal(questions.length, 2);
+    for (const [i, id] of ["USECOND", "UFIRST"].entries()) {
+      t.assert.ok(questions[i].includes("id: " + id));
+      t.assert.ok(questions[i].includes("Yes"));
+      t.assert.ok(!questions[i].includes("Hidden suggestion details"));
+    }
     await say("UFIRST", "#e2e follow reply thanks, one more thing", slackClock(), approvalRoot);
     await waitFor(() => modelRequests.find((request) => request.includes("one more thing")), { timeout: 50_000, message: "the requester heard again after the approval" });
     t.assert.equal(posts(message => message.thread_ts === fresh).length, 1, "the interrupted generation posted no extra reply");
@@ -956,7 +1052,6 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
 
     // A scheduled result posted in a thread Waka never spoke in makes that thread followed.
     const scheduledRoot = slackClock();
-    const [{ id: memberRow }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, first.userId]);
     const [{ id: chatRow }] = await t.query(`INSERT INTO chat (id, "organizationId", platform, "channelId", "chatType", "threadRootId")
       VALUES ($1, $2, 'slack', $3, 'group', $4) RETURNING id`, [randomUUID(), team.id, `${channel}:${scheduledRoot}`, memberRow]);
     const [{ id: scheduled }] = await t.query(`INSERT INTO reminder (id, "organizationId", "createdByUserId", title, instruction, kind, "localStart",
@@ -982,13 +1077,15 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Follow reminder"])).length, 1);
   } finally {
     firstReply.resolve();
+    historyStarted.resolve();
+    eyesAdded.resolve();
     await web?.stop();
     await eve?.stop();
     await fake.close();
   }
 }, { timeout: 420_000 });
 
-test("Slack channel history, internal teammate lookup, a weekly task without a card and DM approvals reach the original Eve thread", async t => {
+test("Slack channel history, internal teammate lookup, a weekly task without approval and DM approvals reach the original Eve thread", async t => {
   const admin = await t.user("Slack history");
   const team = await t.team(admin, "Slack history");
   const workspace = "THISTORY";
@@ -1001,6 +1098,8 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
   const reads = [];
   const prompts = [];
   const posts = [];
+  const progress = [];
+  const deleted = [];
   const notices = [];
   const updates = [];
   const fake = await startFakeSlack({ teamId: workspace, appId, async handleRequest(req, res) {
@@ -1077,11 +1176,15 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     if (req.url.endsWith("/conversations.replies")) return json({ ok: true, messages: [], has_more: false });
     if (req.url.endsWith("/conversations.open")) return json({ ok: false, error: "missing_scope" });
     if (req.url.endsWith("/chat.update")) updates.push(input);
-    const ts = `${slackBase + 1}.${String(posts.length + 1).padStart(6, "0")}`;
+    const ts = `${slackBase + 1}.${String(posts.length + progress.length + 1).padStart(6, "0")}`;
     if (req.url.endsWith("/chat.getPermalink")) {
       return json({ ok: true, permalink: `https://slack.example.test/archives/${input.channel}/p${input.message_ts.replace(".", "")}` });
     }
-    if (req.url.endsWith("/chat.postMessage")) posts.push({ ...input, ts });
+    if (req.url.endsWith("/chat.postMessage")) {
+      const blocks = typeof input.blocks === "string" ? JSON.parse(input.blocks) : input.blocks;
+      (blocks?.[0]?.type === "task_card" ? progress : posts).push({ ...input, ts });
+    }
+    if (req.url.endsWith("/chat.delete")) deleted.push(input.ts);
     if (req.url.endsWith("/chat.postEphemeral")) notices.push({ channel: input.channel, user: input.user, text: input.text });
     return json({ ok: true, channel: input.channel === memberId ? dm : input.channel, ts });
   } });
@@ -1144,10 +1247,12 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     }]);
     t.assert.ok(JSON.stringify(posts[3]).includes("<@USTUDIO>"), "outbound Slack reply tags the looked-up colleague");
 
-    // A weekly task that stays in this internal thread is saved without a card.
+    // A weekly task that stays in this internal thread is saved without an approval card.
     await mention(channel, "#e2e weekly", `${slackBase}.000280`, rootTs);
     await waitFor(() => posts.length === 5, { message: "reply after saving the weekly task" });
     t.assert.equal(posts[4].thread_ts, rootTs);
+    t.assert.equal(progress.length, 4, "one card per mention with a visible tool");
+    await waitFor(() => progress.every(card => deleted.includes(card.ts)), { message: "all temporary cards removed" });
     t.assert.ok(!posts.some(p => JSON.stringify(p).includes("eve_input:")), "no approval card");
     t.assert.deepEqual(await t.query(`SELECT r.kind, r.visibility, c."channelId" FROM reminder r JOIN chat c ON c.id = r."chatId"
       WHERE r."organizationId" = $1 AND r.title = 'Weekly planning'`, [team.id]), [{ kind: "weekly", visibility: "org", channelId: `${channel}:${rootTs}` }]);
@@ -1178,12 +1283,13 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     t.assert.ok(JSON.stringify(review.blocks).includes("Discussed."));
     t.assert.ok(updates.some(p => p.channel === dm && p.ts === card.ts));
     t.assert.ok(!posts.some(p => p.channel === shared));
+    t.assert.ok(!progress.some(p => p.channel === shared));
     // Each time only the requester is told in the channel where to go, and nothing of the card or the draft.
     await waitFor(() => notices.length === 2, { message: "private links to the approval and the draft" });
     const inDm = ({ ts }) => `https://slack.example.test/archives/${dm}/p${ts.replace(".", "")}`;
     t.assert.deepEqual(notices, [
-      { channel: shared, user: memberId, text: `This needs a step from you. I sent it to your DM with Waka. <${inDm(card)}|Open it>` },
-      { channel: shared, user: memberId, text: `I sent a draft to your DM with Waka. It's posted here only after you approve it. <${inDm(review)}|Review it>` },
+      { channel: shared, user: memberId, text: `This needs a step from you. I sent it to your DM with Setall. <${inDm(card)}|Open it>` },
+      { channel: shared, user: memberId, text: `I sent a draft to your DM with Setall. It's posted here only after you approve it. <${inDm(review)}|Review it>` },
     ]);
     t.assert.deepEqual(await t.query(`SELECT c."channelId" FROM reminder r JOIN chat c ON c.id = r."chatId"
       WHERE r."organizationId" = $1 AND r.title = 'Shared reminder'`, [team.id]), [{ channelId: `${shared}:${root}` }]);

@@ -7,7 +7,7 @@ import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../
 /** The local web app. A release build needs the hosted address here. */
 const DEFAULT_SERVER = "http://localhost:3000";
 /** Says who this is. A 401 from here always means signed out. */
-const CONTEXT = "/api/me/context?user";
+const CONTEXT = "/api/me/context?user&goals&activity";
 /** Kept from the first time the app is open on this device. */
 const OPENED = "opened";
 /** Where the open sign-in is kept, because the system may close the app while the person is in the browser. */
@@ -19,11 +19,11 @@ let server = DEFAULT_SERVER;
 /** The first screen has its opening still to play. */
 let fresh = false;
 /** The sign-in that is open in the browser. */
-let pending: { state: string; verifier: string; method?: SignInMethod } | null = null;
+let pending: { state: string; verifier: string; method?: SignInMethod; newTeam?: boolean } | null = null;
 
 /** undefined while the stored session loads, null when signed out. */
 export const token = signal<string | null | undefined>(undefined);
-/** The session here has ended, whoever ended it, and with it what Waka tells the person. */
+/** The session here has ended, whoever ended it, and with it what Setall tells the person. */
 export const signedOut = signal(false);
 export const signInError = signal(false);
 /** Grows when the browser sends the person back to choose another way to sign in. */
@@ -77,10 +77,13 @@ export const language = () => {
 export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
 
 const DEVICES: Partial<Record<typeof platform.os, string>> = { ios: "iPhone", macos: "Mac", windows: "Windows", android: "Android" };
-/** Names this device in the person's list of signed-in devices. The server reads it at sign-in (apps/web/lib/device-name.ts). */
+/**
+ * Names this device in the person's list of signed-in devices. The server reads it at sign-in (apps/web/lib/device-name.ts), and
+ * one from before the app was called Setall knows only the former name.
+ */
 const userAgent = () => `Waka (${platform.idiom === "pad" ? "iPad" : DEVICES[platform.os] ?? platform.os})`;
 
-/** Calls the Waka API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
+/** Calls the Setall API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
 export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; as?: string } = {}) {
   const sent = init.as ?? token();
   const bytes = init.body instanceof Blob ? init.body : null;
@@ -105,7 +108,7 @@ export async function api(path: string, init: { method?: string; body?: unknown;
   return response;
 }
 
-/** Reads JSON from the Waka API, and throws unless it answers 200. */
+/** Reads JSON from the Setall API, and throws unless it answers 200. */
 export async function get<T>(path: string): Promise<T> {
   const response = await api(path);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -130,7 +133,7 @@ export const myTeam = computed(() => me()?.organizations.find((organization) => 
 export const isAdmin = () => myTeam()?.role === "admin";
 
 /**
- * Scheduled tasks run in the member's own time zone, and Waka's own notices are in their language. Where the account has none
+ * Scheduled tasks run in the member's own time zone, and Setall's own notices are in their language. Where the account has none
  * yet, it gets the phone's, as it gets the browser's on the first visit of the web console.
  */
 export async function saveDefaults() {
@@ -209,18 +212,23 @@ export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
 /** How to sign in to this server, and what the person agrees to. */
 export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/methods");
 
-/** Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). */
-export async function startSignIn(method?: SignInMethod) {
-  pending = { state: secret(), verifier: secret(), method };
+/**
+ * Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). With
+ * `newTeam` the person sets up a team there first.
+ */
+export async function startSignIn(method?: SignInMethod, newTeam = false) {
+  pending = { state: secret(), verifier: secret(), method, newTeam };
   await Storage.setItem(SIGN_IN, JSON.stringify(pending));
   await openSignIn();
 }
 
 /** The page that answers the open sign-in, in whichever browser. */
 export function signInPage() {
-  const { state, verifier, method } = pending!;
+  const { state, verifier, method, newTeam } = pending!;
   const challenge = base64url(createHash("sha256").update(verifier).digest());
-  return `${server}/native-sign-in?${new URLSearchParams({ challenge, state, ...(method && { method }) })}`;
+  const page = `/native-sign-in?${new URLSearchParams({ challenge, state, ...(method && { method }) })}`;
+  // The page for a new team leads on to `next`, by way of the login page when nobody is signed in (createTeamHref in apps/web).
+  return server + (newTeam ? `/onboarding/org?next=${encodeURIComponent(page)}` : page);
 }
 
 export async function openSignIn() {
@@ -254,14 +262,28 @@ export async function finishSignIn(code: string) {
   batch(() => { token.set(issued); signedOut.set(false); });
 }
 
-/** `gone` says that the account has ended, too. */
+/** Where this device keeps what the member wrote and has not sent. */
+export const WRITTEN = "written";
+
+/** `gone` says that the account has ended, too. The next person on this device must not find what this one wrote. */
 export async function forgetSession(gone = false) {
   batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
   await Storage.removeItem("token");
+  await Storage.removeItem(WRITTEN);
 }
 
-/** A path on the Waka server, or another site's address unchanged. */
+/** A path on the Setall server, or another site's address unchanged. */
 export const serverUrl = (path: string) => new URL(path, server).toString();
+
+/** A page of the web console in the team of this session, because the browser may have another one open. */
+export function webPage(path: string) {
+  const team = me()?.orgId;
+  if (!team) return path;
+  const [page, query] = path.split("?");
+  const params = new URLSearchParams(query);
+  params.set("org", team);
+  return `${page}?${params}`;
+}
 
 /** Opens a link from a reply or a doc in the browser. Replies are untrusted, so other schemes do nothing. */
 export function openLink(link: string) {

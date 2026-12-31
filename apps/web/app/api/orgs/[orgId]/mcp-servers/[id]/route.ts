@@ -17,7 +17,7 @@ export async function PATCH(request: Request, { params }: Params) {
     return json({ error: "invalid_json" }, 400);
   }
   const result = await editMcpServer(ctx.actor, id, body);
-  if (!result.ok) return json({ error: result.error }, result.status);
+  if (!result.ok) return json({ error: result.error, pluginName: result.pluginName }, result.status);
   return json({ server: result.server });
 }
 

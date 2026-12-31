@@ -5,7 +5,7 @@ import { test } from "../harness.mjs";
 const app = { clientId: "e2e-microsoft-app", clientSecret: "e2e-microsoft-value" };
 const stopped = "<title>Need admin approval</title><h1>Need admin approval</h1><p>Test page in place of Microsoft's.</p>";
 
-test("web: a Microsoft administrator approves Waka from a link, then members connect", async (t) => {
+test("web: a Microsoft administrator approves Setall from a link, then members connect", async (t) => {
   const admin = await t.user("Alex Chen");
   const team = await t.team(admin, "Northwind");
   const member = await t.member(admin, team, "Mia Silva");
@@ -32,7 +32,7 @@ test("web: a Microsoft administrator approves Waka from a link, then members con
   const first = await authorize(hosted);
   await first.getByRole("heading", { name: "Need admin approval" }).waitFor();
   await first.close();
-  await hosted.getByText("ask your organization's Microsoft administrator to connect their own account in Waka first").waitFor();
+  await hosted.getByText("ask your organization's Microsoft administrator to connect their own account in Setall first").waitFor();
   t.assert.equal(await hosted.getByRole("button", { name: "Copy approval link" }).count(), 0);
   await t.screenshot(hosted, "hosted-client", { caption: "With the hosted sign-in app: after the Microsoft window closes, the dialog says what the administrator can do." });
 
@@ -63,11 +63,11 @@ test("web: a Microsoft administrator approves Waka from a link, then members con
     const boss = await visitorPage(t);
     await boss.goto(answer({ error: "access_denied", error_description: "declined" }));
     await boss.getByRole("heading", { name: "Not approved yet" }).waitFor({ timeout: 60_000 });
-    await t.screenshot(boss, "declined", { caption: "The administrator declined. Nothing changed in Waka." });
+    await t.screenshot(boss, "declined", { caption: "The administrator declined. Nothing changed in Setall." });
     await boss.goto(answer({ admin_consent: "True", tenant: "00000000-0000-0000-0000-000000000000" }));
     await boss.getByRole("heading", { name: "Approved", exact: true }).waitFor();
     t.assert.equal(new URL(boss.url()).pathname, "/connect/admin-approval");
-    await t.screenshot(boss, "approved", { caption: "The administrator approved once for the whole organization. No Waka account is needed." });
+    await t.screenshot(boss, "approved", { caption: "The administrator approved once for the whole organization. No Setall account is needed." });
     await boss.setViewportSize({ width: 390, height: 844 });
     await t.screenshot(boss, "approved-phone", { caption: "The same page on a phone." });
     t.assert.deepEqual(await t.query(`SELECT id FROM connection WHERE "organizationId" = $1 AND status = 'active'`, [team.id]), [], "the answer unlocks nothing by itself");

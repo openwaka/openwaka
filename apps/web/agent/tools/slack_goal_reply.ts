@@ -1,5 +1,5 @@
 import { db, tables } from "@waka/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
@@ -36,11 +36,14 @@ async function plan(auth: MemberAuth, input: unknown, signal: AbortSignal) {
   const { goalSlackRunId, goalSlackTeam, goalSlackChannel: channel, goalSlackTs: ts, goalSlackThread: threadTs, goalId } = event;
   const { organizationId, memberId, userId } = actor;
   // The handler finishes when the check queues. Its turn still identifies the exact watch that admitted it.
-  const { eventHandlerRun: run, eventHandler: handler, eventSource: watch } = tables;
+  const { eventHandlerRun: run, eventHandler: handler, eventSource: watch, reminder: goal } = tables;
   const [live] = await db.select({ types: watch.slackEventTypes }).from(run)
     .innerJoin(handler, eq(handler.id, run.handlerId)).innerJoin(watch, eq(watch.id, run.sourceId))
+    .innerJoin(goal, eq(goal.id, handler.reminderId))
     .where(and(eq(run.id, goalSlackRunId), eq(run.organizationId, organizationId), eq(run.turnMessageId, event.scheduledTurnId),
-      inArray(run.status, ["running", "completed"]), eq(handler.reminderId, goalId), eq(handler.status, "active"),
+      inArray(run.status, ["running", "completed"]), eq(handler.reminderId, goalId),
+      // Marking complete pauses the watch for new events. Only this already admitted goal check can still reply.
+      or(eq(handler.status, "active"), and(eq(goal.status, "paused"), sql`${goal.board} ->> 'finishCurrentCheck' = 'true'`, lt(handler.consecutiveFailures, 3))),
       eq(handler.createdByUserId, userId), eq(watch.kind, "slack_channel"), eq(watch.status, "active"),
       eq(watch.ownerMemberId, memberId), eq(watch.slackTeamId, goalSlackTeam), eq(watch.slackChannelId, channel)));
   if (!live?.types?.includes("message")) throw new Error("This Slack watch is no longer available for this goal.");
@@ -51,7 +54,7 @@ async function plan(auth: MemberAuth, input: unknown, signal: AbortSignal) {
   const target = await resolveJoinedChannel(connection, slackUserId, channel, { action: "post", scheduled: true, requireMembership: true }, signal);
   if (!target.ok) {
     if (target.error === "channel_archived") throw new Error("The watched Slack channel is archived. Nothing was posted.");
-    if (target.error === "not_in_channel") throw new Error("The goal creator and Waka must both be in the watched Slack channel.");
+    if (target.error === "not_in_channel") throw new Error("The goal creator and Setall must both be in the watched Slack channel.");
     throw new Error(target.message);
   }
   const { text } = parseToolInput(inputSchema, input);
@@ -63,7 +66,7 @@ async function plan(auth: MemberAuth, input: unknown, signal: AbortSignal) {
 
 const replyTool = defineTool({
   availableInSubagents: false,
-  description: "When the approved goal calls for it, reply once in the Slack thread that triggered this check. Supply plain text only. Waka mentions just the goal creator. You know only that a new message arrived, not what it says, so never describe or guess its content.",
+  description: "When the approved goal calls for it, reply once in the Slack thread that triggered this check. Supply plain text only. Setall mentions just the goal creator. You know only that a new message arrived, not what it says, so never describe or guess its content.",
   inputSchema,
   approval: reviewedApproval("goal-slack-reply-target", async (raw, { session, abortSignal }) => {
     const { actor, target, pin, channel, reply, threadTs } = await plan(session.auth, raw, abortSignal);

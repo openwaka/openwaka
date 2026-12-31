@@ -18,7 +18,7 @@ function openTab(path: string) {
 
 afterEach(() => { Reflect.deleteProperty(globalThis, "window"); });
 
-describe("the sign-in method chosen in the Waka app", () => {
+describe("the sign-in method chosen in the Setall app", () => {
   it("starts its provider once: Back and a reload find the ordinary login page", () => {
     for (const method of ["slack", "google", "apple", "microsoft", "aisa"]) {
       const tab = openTab(nativeLoginHref({ ...fromApp, method }));
@@ -82,7 +82,7 @@ describe("the sign-in method chosen in the Waka app", () => {
   });
 });
 
-describe("the way back to the Waka app", () => {
+describe("the way back to the Setall app", () => {
   it("is there whenever the login page was opened for the app, also after an error", () => {
     const login = nativeLoginHref({ ...fromApp, method: "slack" });
     for (const [href, leads] of [[login, true], [`${login}&via=slack&error=access_denied`, true], ["/login", false], ["/login?next=/chat", false]] as const) {

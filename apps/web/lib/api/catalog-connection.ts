@@ -59,7 +59,7 @@ import {
 import { lockManagedAccount } from "./connector-tools";
 import type { OrgActor } from "./org-context";
 import { canManageAccount, isOrgAdminRole } from "./org-role";
-import { appBaseURL } from "../auth/origin";
+import { appBaseURL, oauthCallbackOrigin } from "../auth/origin";
 import { isTeamPlaceholderEmail } from "../auth/placeholder-email";
 import {
   appClientConfigFields,
@@ -228,7 +228,7 @@ export type OAuthApplicationSettings = {
   scopeOptions: OAuthScopeOption[];
 };
 
-type Failure = { ok: false; status: number; error: string };
+type Failure = { ok: false; status: number; error: string; detail?: string };
 /** `label` is the name a new account asks for before sign-in. It is validated by checkTarget; a reconnect never takes one. */
 type ConnectionTarget = { connectionId?: string; scope?: ConnectionScope; label?: string };
 
@@ -1283,6 +1283,20 @@ export async function saveCatalogCustom(
   return saveCredential(actor, service, "custom", { values, ...target }, options);
 }
 
+// Credential submissions carry the provider's errorMessage in message. The client
+// replaces messages that echo a secret with a generic failure. Check again after normalization.
+function credentialRefusalDetail(error: OomolConnectorError, secrets: string[]): string | undefined {
+  const line = (text: string) => text.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
+  const reason = line(error.message).slice(0, 500).trimEnd();
+  const summary = reason.toLowerCase().replace(/[.!]+$/, "")
+    .replace(/^(?:http(?: status)?|status(?: code)?|request failed with status code)?[: ]*\d{3}\b[: -]*/, "");
+  if (!/\p{L}/u.test(summary) || summary === error.errorCode) return;
+  if (["connector request failed", "request failed", "provider error", "unknown error", "error",
+    "bad request", "unauthorized", "forbidden", "not found", "unprocessable entity", "unprocessable content"].includes(summary)) return;
+  if (secrets.some((value) => value && (error.message.includes(value) || reason.includes(line(value))))) return;
+  return reason;
+}
+
 async function saveCredential(
   actor: OrgActor,
   service: string,
@@ -1354,12 +1368,22 @@ async function saveCredential(
   } catch (error) {
     const marked = await failAttempt(row.id, attemptId);
     if (!marked) return { ok: false, status: 409, error: "connection_changed" };
-    const rejected = submittingCredential && error instanceof OomolConnectorError && [400, 401, 403, 422].includes(error.status) &&
-        ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode);
+    // A mistyped account address, such as a Freshdesk domain, reaches a provider that answers 404.
+    const rejected = submittingCredential && error instanceof OomolConnectorError &&
+        ([400, 401, 403, 422].includes(error.status) &&
+          ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode) ||
+        error.status === 404 && error.errorCode === "provider_error");
     captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
       kind: "connector", provider_class: "catalog", phase: "submit", reason: rejected ? "credential" : "provider",
     });
-    if (rejected) return { ok: false, status: 422, error: "credential_rejected" };
+    if (rejected) {
+      const detail = credentialRefusalDetail(error, [
+        credential.apiKey ?? "",
+        ...Object.values(credential.extra ?? {}),
+        ...Object.values(credential.values ?? {}),
+      ]);
+      return { ok: false, status: 422, error: "credential_rejected", ...(detail && { detail }) };
+    }
     return failure(error, actor.organizationId);
   }
 }
@@ -1767,7 +1791,7 @@ function failure(error: unknown, orgId?: string): Failure {
 function canonicalConnectorReturnUri(pathname: "/connector/callback" | "/connect/callback" | "/connect/app" | "/api/connector-oauth/callback" = "/connector/callback"):
   | { ok: true; uri: string }
   | { ok: false; error: "canonical_origin_missing" | "canonical_origin_invalid" } {
-  const base = appBaseURL();
+  const base = pathname === "/api/connector-oauth/callback" ? oauthCallbackOrigin() : appBaseURL();
   if (process.env.NODE_ENV === "production" && base === undefined) {
     return { ok: false, error: "canonical_origin_missing" };
   }

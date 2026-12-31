@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   AtSign,
+  Search,
   Banknote,
   Code,
   FileText,
@@ -26,20 +27,26 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
-import { errorCopyKey } from "@/lib/error-copy";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RevealMore } from "@/components/reveal-more";
 import { fetchConnectorCatalog, fetchIntegrations } from "@/lib/api/real-client";
 import { DICTIONARY, useLocale, type TranslationKey } from "@/lib/i18n";
+import { CATEGORY_LABEL_KEYS } from "@/lib/connector-categories";
 import { useDemo } from "@/lib/state";
-import { isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
+import { isCatalogList, isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
-import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
+import { AddCustom, CustomList, matchCustom, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 import { PluginImport } from "./plugin-import";
-import { InstalledPlugins, PluginDetail, usePluginCatalog } from "./plugin-catalog";
+import { RemovedPlugin, type RemovalNotice } from "./plugin-removal";
+import { InstalledPluginCard, InstalledPlugins, PluginDetail, usePluginCatalog } from "./plugin-catalog";
+import { pluginDirectory } from "@/lib/plugin-directory";
+import { ListedPluginCard, searchListedPlugins } from "./plugin-list";
+import { listedPlugins } from "@/lib/plugin-list";
 import { Badge } from "@/components/ui/badge";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
@@ -63,7 +70,7 @@ export type CatalogListItem = {
   accounts: AccountCounts & Partial<Record<ConnectionScope | "shared" | "department", AccountCounts>>;
   /** Ready without an account. It stays first in every order. */
   builtIn?: true;
-  /** A custom API or MCP server the team added, with its own page. The note says why it does not work yet. */
+  /** A custom API or MCP server of the team or of this member, with its own page. The note says why it does not work yet. */
   custom?: { kind: "custom_api" | "mcp"; href: string; note?: TranslationKey };
 };
 
@@ -73,12 +80,6 @@ export type CatalogList = {
   categories: CatalogCategory[];
   services: CatalogListItem[];
 };
-
-function isCatalogList(value: unknown): value is CatalogList {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Record<string, unknown>;
-  return (row.runtime === "ready" || row.runtime === "unconfigured") && Array.isArray(row.services) && Array.isArray(row.categories);
-}
 
 /** Cards rendered at a time. One batch is taller than a large screen; the next is added before its end scrolls into view. */
 const BATCH = 48;
@@ -103,8 +104,7 @@ export function ConnectorView() {
   const [revealed, setRevealed] = React.useState(() => lastShown);
   const mcp = useMcpServers();
   const rest = useCustomApis();
-  // The role is known before the custom list arrives, so the button never appears late and pushes the page down.
-  const [importing, setImporting] = React.useState<string>();
+  const [importing, setImporting] = React.useState<{ team: string; listed?: string }>();
   const [loaded, setLoaded] = React.useState<(Loaded & { orgId: string }) | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   /** Bumped by Retry to read the catalog again. */
@@ -114,18 +114,32 @@ export function ConnectorView() {
   const [pluginAccess, setPluginAccess] = React.useState<{ orgId: string; admin: boolean }>();
   const pluginTeam = pluginAccess?.orgId === organizationId ? organizationId : null;
   const pluginAdmin = canManageOrg && pluginAccess?.admin === true;
-  const plugins = usePluginCatalog(pluginTeam, found?.list.runtime === "unconfigured" ? "" : query);
+  const plugins = usePluginCatalog(pluginTeam, query);
+  // Keep the receipt here: the plugin's detail view and its last catalog row both disappear.
+  const [removed, setRemoved] = React.useState<RemovalNotice>();
+  const receipt = pluginAdmin && removed && removed.orgId === pluginTeam &&
+    <RemovedPlugin notice={removed} dismiss={() => setRemoved(undefined)} />;
   const pluginCount = plugins.visible?.length ?? 0;
-  const pluginTotal = plugins.items?.length ?? 0;
   const pluginId = searchParams.get("plugin");
-  const addCustom = canManageOrg && <AddCustom key={organizationId}
-    install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined} reload={() => { mcp.reload(); rest.reload(); }} />;
-  const installDialog = pluginAdmin && pluginTeam && importing === pluginTeam
-    ? <PluginImport key={pluginTeam} orgId={pluginTeam} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
-  const catalog = React.useMemo(
-    () => found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]),
-    [found, locale],
-  );
+  const canAddPersonal = Boolean(mcp.body?.canAddPersonal ?? rest.canAddPersonal);
+  // An admin has the button from the start. Whether a member has it is a team setting, which arrives with the custom list.
+  const canAddCustom = canManageOrg || canAddPersonal;
+  const customActions = {
+    canAddTeam: canManageOrg, canAddPersonal,
+    install: pluginAdmin && pluginTeam ? () => setImporting({ team: pluginTeam }) : undefined,
+    reload: () => { mcp.reload(); rest.reload(); },
+  };
+  const addCustom = canAddCustom && <AddCustom key={organizationId} {...customActions} />;
+  const installDialog = pluginAdmin && pluginTeam && importing?.team === pluginTeam
+    ? <PluginImport key={pluginTeam} orgId={pluginTeam} listed={importing.listed} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
+  const catalog = React.useMemo(() => {
+    const all = found && unifyCatalog(found.list, found.all, (key) => DICTIONARY[locale][key]);
+    if (!all || !pluginTeam) return all;
+    // Every recommended plugin can be filtered, also when no service shares its category.
+    const missing = [...new Set(listedPlugins.map((plugin) => plugin.category))].filter((id) => !all.categories.some((item) => item.id === id));
+    return { ...all, categories: [...all.categories, ...missing.map((id) => (
+      { id, displayName: id, count: listedPlugins.filter((plugin) => plugin.category === id).length }))] };
+  }, [found, locale, pluginTeam]);
   // A shared link or a team switch can name a category this catalog does not have. It shows everything then.
   const category = catalog && !catalog.categories.some((item) => item.id === pickedCategory) ? null : pickedCategory;
 
@@ -172,23 +186,34 @@ export function ConnectorView() {
 
   const initialLoading = !error && catalog === null;
   const trimmedQuery = query.trim();
-  const categories = catalog?.categories ?? [];
-  const catalogTotal = catalog ? catalog.services.length : null;
+  // While someone searches, every count is of what matches, so an empty list never stands beside a full category.
+  const matching = React.useMemo(() => {
+    const needle = trimmedQuery.toLowerCase();
+    return (catalog?.services ?? []).filter(item => !needle || searchText(item).includes(needle) ||
+      (pluginTeam && (isConnected(item) || item.custom) && matchesQuery(item, needle)));
+  }, [catalog, pluginTeam, trimmedQuery]);
+  const directory = pluginTeam ? pluginDirectory(matching, plugins.items ?? [], plugins.visible ?? [],
+    searchListedPlugins(query, null, locale, t), tab === "all" && catalog ? category : null, sort === "name") : null;
+  const categories = (catalog?.categories ?? []).map(item => ({
+    ...item,
+    count: directory ? directory.count(item.id) : matching.filter(({ categoryIds }) => categoryIds.includes(item.id)).length,
+  }));
+  const catalogTotal = catalog ? matching.length : null;
+  const custom = mcp.body && rest.apis ? matchCustom(query, mcp.body.servers, rest.apis) : null;
   // The catalog names the category. Until it arrives, the ID gives the label of a known one.
   const selectedLabel = category ? categoryLabel(categories.find((item) => item.id === category) ?? { id: category, displayName: category }, t) : t("connectorSectionAll");
 
   const results = React.useMemo(() => {
-    const needle = trimmedQuery.toLowerCase();
-    const filtered = (catalog?.services ?? []).filter(
-      (item) => (!category || item.categoryIds.includes(category)) && (!needle || searchText(item).includes(needle)),
-    );
+    const filtered = matching.filter((item) => !category || item.categoryIds.includes(category));
     // "Popular" is the order the server sends.
     return sort === "name" ? filtered.sort(byName) : filtered;
-  }, [catalog, category, sort, trimmedQuery]);
+  }, [category, matching, sort]);
   const connected = React.useMemo(() => (catalog?.services ?? []).filter(isConnected).sort(byName), [catalog]);
   const visibleConnected = trimmedQuery ? connected.filter((item) => matchesQuery(item, trimmedQuery)) : connected;
+  const resultCount = tab === "all" ? (directory ? directory.added.length + directory.more.length : results.length)
+    : directory?.addedCount ?? visibleConnected.length;
   useCatalogSearch("connectors", organizationId, trimmedQuery, tab === "all" ? category : null,
-    catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" ? (tab === "all" ? results.length + (category ? 0 : pluginCount) : visibleConnected.length) : null);
+    catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" && (!pluginTeam || plugins.items) ? resultCount : null);
   const listKey = [organizationId, category, sort, trimmedQuery].join("\n");
   const shown = revealed.list === listKey ? revealed.count : BATCH;
   const revealMore = () => {
@@ -204,23 +229,109 @@ export function ConnectorView() {
     setCategory(next);
     showStart();
   };
+  const clearFilters = () => {
+    setQuery("");
+    setCategory(null);
+  };
+  const noResults = <EmptyState title={t("connectorNoResults")} action={<Button type="button" variant="outline" onClick={clearFilters}>{t("clear")}</Button>} />;
   const pickSort = (next: CatalogSort) => {
     setSort(next);
     showStart();
   };
 
   if (pluginTeam && pluginId) return <PluginDetail key={pluginTeam + "/" + pluginId} catalog={plugins} id={pluginId} orgId={pluginTeam}
-    admin={pluginAdmin} back={() => window.history.replaceState(null, "", "/connector")} />;
-  const installed = pluginTeam && tab !== "connected" && (tab === "mcp" || !category)
-    && <InstalledPlugins catalog={plugins} />;
+    admin={pluginAdmin} onRemoved={setRemoved} back={() => window.history.replaceState(null, "", "/connector")} />;
+  if (pluginTeam && directory) {
+    const filter = { directory: true, categories, total: directory.total, value: category, onChange: pickCategory };
+    const first = !trimmedQuery && (tab !== "all" || !category) && plugins.items && !error && catalog &&
+      !directory.added.some(item => !("builtIn" in item && item.builtIn));
+    const starters = catalog?.services.filter(item => ["gmail", "shopify"].includes(item.service)) ?? [];
+    const empty = !initialLoading && !error && plugins.items && !directory.added.length &&
+      (tab === "connected" || !directory.more.length);
+    const suggestion = first && <li className={cn("flex min-h-[76px] flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border px-4 py-3",
+      directory.added.length ? "@min-[572px]:col-start-2 @min-[572px]:-col-end-1" : "col-span-full")}>
+      <div className="min-w-0 flex-1 basis-48 text-sm">
+        <p className="font-medium">{t("pluginDirectoryFirst")}</p>
+        {tab === "all" && <p className="text-2sm text-muted-foreground">{t("pluginDirectoryTry")}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {starters.map((item, index) => <Link key={item.service} href={"/connector/" + item.service}
+          className={buttonVariants({ size: "sm", variant: index ? "outline" : "default" })}
+          onNavigate={() => openCatalogItem("connectors", index, "browse", organizationId)}>
+          {t("pluginDirectoryConnect", { name: item.displayName })}
+        </Link>)}
+        {tab === "connected" && <Button variant="outline" size="sm" onClick={() => setTab("all")}>{t("connectorBrowseAll")}</Button>}
+      </div>
+    </li>;
+    const cards = (items: typeof directory.added, added: boolean) =>
+      <ul className={cn(GRID_CLASS, "items-start")}>
+        {items.map((item, index) => {
+          if ("service" in item) return <li key={"service:" + item.service}>
+            <ServiceCard service={item} directory onOpen={() => openCatalogItem(catalogOf(item), index,
+              trimmedQuery || (tab === "all" && category) ? "search" : added ? "connected" : "browse", organizationId)} />
+          </li>;
+          if ("source" in item) return <li key={"installed:" + item.id}>
+            <InstalledPluginCard item={item} catalog={plugins} index={index} directory />
+          </li>;
+          return <ListedPluginCard key={"listed:" + item.id} plugin={item} index={index} catalog={plugins} orgId={pluginTeam}
+            linked={searchParams.get("listed") === item.id && trimmedQuery === item.name}
+            install={pluginAdmin ? plugin => setImporting({ team: pluginTeam, listed: plugin.id }) : undefined} />;
+        })}
+        {added && suggestion}
+      </ul>;
+    return (
+      <Tabs value={tab} onValueChange={value => setTab(tabParam(typeof value === "string" ? value : null))} className="@container min-w-0 gap-6">
+        <PageHeader title={t("pluginDirectory")} actions={addCustom}
+          description={t(pluginAdmin ? "pluginDirectoryAdmin" : "pluginDirectoryMember")} />
+        {installDialog}
+        {receipt}
+        <div className="flex flex-wrap items-center gap-3">
+          <TabsList className="mr-auto h-auto max-w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto @max-[640px]:w-full max-[26rem]:*:gap-1 max-[26rem]:*:px-1.5 max-[26rem]:*:text-[13px]">
+            <TabsTrigger value="all">{t("connectorCategoryAll")}{catalog && plugins.items && <TabCount value={directory.total} />}</TabsTrigger>
+            <TabsTrigger value="connected">{t("pluginDirectoryAdded")}{catalog && plugins.items && <TabCount value={directory.addedCount} />}</TabsTrigger>
+            <TabsTrigger value="mcp">{t("pluginDirectoryCustom")}{custom && plugins.items && <TabCount value={custom.servers.length + custom.apis.length + pluginCount} />}</TabsTrigger>
+          </TabsList>
+          {tab === "all" && <CategorySelect {...filter} label={category ? selectedLabel : t("connectorCategoryAll")} />}
+          {tab !== "mcp" && <SortSelect value={sort} onChange={pickSort} />}
+          <SearchInput wrapperClassName="w-full @max-[844px]:order-first @min-[844px]:w-70" value={query}
+            placeholder={t("pluginDirectorySearch")} onChange={event => setQuery(event.target.value)} />
+        </div>
+        {tab !== "mcp" && <TabsContent value={tab} className="min-w-0 space-y-8">
+          {error && <PageLoadError error={error} onRetry={() => setRevision(value => value + 1)} />}
+          {plugins.items === null && <PageLoadError message={t("pluginLoadFailed")} onRetry={plugins.reload} />}
+          {catalog?.runtime === "unconfigured" && <p className="text-sm text-muted-foreground">{t("connectorRuntimeMissing")}</p>}
+          {(directory.added.length > 0 || first) && <section aria-labelledby="added-plugins" className="space-y-3">
+            <h2 id="added-plugins" className="flex items-center gap-2 text-lg font-semibold">{t("pluginDirectoryAdded")}<SectionCount count={directory.added.length} /></h2>
+            {cards(directory.added, true)}
+          </section>}
+          {tab === "all" && (directory.more.length > 0 || category) && <section aria-labelledby="connector-all" className="scroll-mt-15 space-y-3 md:scroll-mt-3">
+            <h2 id="connector-all" className="text-lg font-semibold">{t("pluginDirectoryMore")}</h2>
+            <CategoryPills {...filter} />
+            {directory.more.length > 0 && cards(directory.more.slice(0, shown), false)}
+            {directory.more.length > shown && <RevealMore key={listKey + "\n" + shown} onReveal={revealMore} />}
+          </section>}
+          {initialLoading && <GridSkeleton />}
+          {empty && !first && <EmptyState className="min-w-0 border-none bg-transparent px-2 [overflow-wrap:anywhere]"
+            title={<>
+              <Search aria-hidden className="mx-auto mb-3 size-11 rounded-xl border border-border p-3 text-muted-foreground" />
+              <span className="text-lg font-semibold">{trimmedQuery ? t("pluginDirectoryNoMatch", { query: trimmedQuery }) : t("connectorNoResults")}</span>
+            </>}
+            description={<Button size="sm" variant="link" onClick={clearFilters}>{t("clear")}</Button>}
+            action={canAddCustom && <AddCustom {...customActions} inline />} />}
+        </TabsContent>}
+        <TabsContent value="mcp" className="space-y-6">
+          <InstalledPlugins catalog={plugins} />
+          <CustomList rest={rest} query={query} state={mcp} pluginCount={pluginCount} onClear={clearFilters} />
+        </TabsContent>
+      </Tabs>
+    );
+  }
 
   // Without the connector service there is no catalog to browse or filter; custom integrations still work.
   if (catalog?.runtime === "unconfigured") {
     return (
       <div className="space-y-8">
         <PageHeader actions={addCustom} title={t("connectorTitle")} description={t("connectorRuntimeMissing")} />
-        {installDialog}
-        {pluginTeam && <InstalledPlugins catalog={plugins} />}
         <section aria-labelledby="connector-mcp" className="space-y-4">
           <h2 id="connector-mcp" className="text-base font-semibold text-foreground">{t("customTab")}</h2>
           <CustomList rest={rest} query="" state={mcp} />
@@ -231,38 +342,36 @@ export function ConnectorView() {
 
   return (
     <Tabs value={tab} onValueChange={(value) => setTab(tabParam(typeof value === "string" ? value : null))} className="gap-0">
-      {installDialog}
       <div className="mb-7">
         <PageHeader actions={addCustom} title={t("connectorTitle")} />
       </div>
       <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <TabsList className="max-w-full flex-wrap *:transition-colors group-data-[orientation=horizontal]/tabs:h-auto max-sm:w-full max-[24rem]:*:gap-1 max-[24rem]:*:px-1.5 max-[24rem]:*:text-[13px]">
-          <TabsTrigger value="all">
-            {t("connectorCategoryAll")}
-            {initialLoading || catalogTotal === null ? null : <TabCount value={catalogTotal + pluginTotal} />}
-          </TabsTrigger>
-          <TabsTrigger value="connected">
-            {t("connectorSectionConnected")}
-            {initialLoading ? null : <TabCount value={connected.length} />}
-          </TabsTrigger>
-          <TabsTrigger value="mcp">
-            {t("customTab")}
-            {mcp.body && rest.apis ? <TabCount value={mcp.body.servers.length + rest.apis.length + pluginTotal} /> : null}
-          </TabsTrigger>
-        </TabsList>
         <SearchInput
           wrapperClassName="sm:w-80"
           value={query}
           placeholder={t("connectorSearchPlaceholder")}
           onChange={(event) => setQuery(event.target.value)}
         />
+        <TabsList className="max-w-full flex-wrap *:transition-colors group-data-[orientation=horizontal]/tabs:h-auto max-sm:w-full max-[24rem]:*:gap-1 max-[24rem]:*:px-1.5 max-[24rem]:*:text-[13px]">
+          <TabsTrigger value="all">
+            {t("connectorCategoryAll")}
+            {initialLoading || catalogTotal === null ? null : <TabCount value={catalogTotal} />}
+          </TabsTrigger>
+          <TabsTrigger value="connected">
+            {t("connectorSectionConnected")}
+            {initialLoading ? null : <TabCount value={visibleConnected.length} />}
+          </TabsTrigger>
+          <TabsTrigger value="mcp">
+            {t("customTab")}
+            {custom ? <TabCount value={custom.servers.length + custom.apis.length} /> : null}
+          </TabsTrigger>
+        </TabsList>
       </div>
 
       <div className="space-y-10 pt-7">
-        {installed}
         {/* Custom integrations do not come from the OOMOL catalog, so their tab never waits for it or shows its errors. */}
         {tab !== "mcp" && error ? (
-          <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={() => setRevision((value) => value + 1)} />
+          <PageLoadError error={error} onRetry={() => setRevision((value) => value + 1)} />
         ) : null}
 
         <TabsContent value="all" className="@container">
@@ -286,7 +395,7 @@ export function ConnectorView() {
                 {!catalog ? (
                   <GridSkeleton />
                 ) : results.length === 0 ? (
-                  (!category && pluginCount ? null : <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>)
+                  noResults
                 ) : (
                   <>
                     <ServiceGrid services={results.slice(0, shown)} onOpen={(index) => openCatalogItem(catalogOf(results[index]), index, trimmedQuery || category ? "search" : "browse", organizationId)} />
@@ -302,14 +411,15 @@ export function ConnectorView() {
           {initialLoading ? (
             <GridSkeleton />
           ) : !catalog ? null : visibleConnected.length === 0 ? (
-            <EmptyGrid>{t(trimmedQuery ? "connectorNoResults" : "connectorConnectedEmpty")}</EmptyGrid>
+            trimmedQuery ? noResults
+              : <EmptyState title={t("connectorConnectedEmpty")} action={<Button type="button" variant="outline" onClick={() => setTab("all")}>{t("connectorBrowseAll")}</Button>} />
           ) : (
             <ServiceGrid services={visibleConnected} onOpen={(index) => openCatalogItem(catalogOf(visibleConnected[index]), index, trimmedQuery ? "search" : "connected", organizationId)} />
           )}
         </TabsContent>
 
         <TabsContent value="mcp">
-          <CustomList rest={rest} query={query} state={mcp} pluginCount={pluginCount} />
+          <CustomList rest={rest} query={query} state={mcp} onClear={clearFilters} />
         </TabsContent>
       </div>
     </Tabs>
@@ -318,9 +428,7 @@ export function ConnectorView() {
 
 function TabCount({ value }: { value: number }) {
   return (
-    <span className="rounded-full bg-count px-[7px] py-px text-xs font-medium text-count-foreground tabular-nums max-[24rem]:px-1 [[data-active]_&]:bg-divider-subtle">
-      {value}
-    </span>
+    <span className="font-normal text-muted-foreground tabular-nums">{value}</span>
   );
 }
 
@@ -341,26 +449,9 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   security: ShieldCheck,
 };
 
-const CATEGORY_LABEL_KEYS: Record<string, TranslationKey> = {
-  cross_border_ecommerce: "connectorCatEcommerce",
-  marketing: "connectorCatMarketing",
-  social: "connectorCatSocial",
-  finance: "connectorCatFinance",
-  data: "connectorCatData",
-  productivity: "connectorCatProductivity",
-  communication: "connectorCatCommunication",
-  documents: "connectorCatDocuments",
-  ai: "connectorCatAi",
-  storage: "connectorCatStorage",
-  design_media: "connectorCatDesignMedia",
-  location: "connectorCatLocation",
-  developer_tools: "connectorCatDeveloperTools",
-  security: "connectorCatSecurity",
-};
-
 /** OOMOL supplies English category names. Localize known categories and use OOMOL's name for new ones. */
 function categoryLabel(category: { id: string; displayName: string }, t: (key: TranslationKey) => string): string {
-  const key = CATEGORY_LABEL_KEYS[category.id];
+  const key = (CATEGORY_LABEL_KEYS as Record<string, TranslationKey>)[category.id];
   return key ? t(key) : category.displayName;
 }
 
@@ -380,6 +471,7 @@ function SortSelect({ value, onChange }: { value: CatalogSort; onChange: (next: 
 }
 
 type CategoryFilterProps = {
+  directory?: boolean;
   categories: CatalogCategory[];
   total: number | null;
   value: string | null;
@@ -387,18 +479,31 @@ type CategoryFilterProps = {
 };
 
 /** The rows of both category controls: All first, then every category with how many services it has. */
-function useCategoryRows({ categories, total }: Pick<CategoryFilterProps, "categories" | "total">) {
+function useCategoryRows({ categories, total, directory }: Pick<CategoryFilterProps, "categories" | "total" | "directory">) {
   const { t } = useLocale();
   return [
-    { id: null, label: t("connectorSectionAll"), count: total, Icon: LayoutGrid },
+    { id: null, label: t(directory ? "connectorCategoryAll" : "connectorSectionAll"), count: total, Icon: LayoutGrid },
     ...categories.map((item) => ({ id: item.id, label: categoryLabel(item, t), count: item.count, Icon: CATEGORY_ICONS[item.id] ?? LayoutGrid })),
   ] satisfies { id: string | null; label: string; count: number | null; Icon: LucideIcon }[];
 }
 
-/** The categories where no column fits beside two cards. It also names the list, so the heading is hidden there. */
-function CategorySelect({ categories, total, value, label: selectedLabel, onChange }: CategoryFilterProps & { label: string }) {
+function CategoryPills({ categories, total, value, onChange }: CategoryFilterProps) {
   const { t } = useLocale();
-  const rows = useCategoryRows({ categories, total });
+  const rows = useCategoryRows({ categories, total, directory: true });
+  return <div role="group" aria-label={t("connectorCategoriesTitle")} className="hidden flex-wrap gap-2 @min-[844px]:flex">
+    {rows.map(({ id, label, count }) => (
+      <button type="button" key={id ?? ALL_CATEGORIES} aria-pressed={value === id} onClick={() => onChange(id)}
+        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-2sm text-muted-foreground hover:bg-accent aria-pressed:border-foreground aria-pressed:font-medium aria-pressed:text-foreground">
+        {label} <span className="text-xs tabular-nums">{count}</span>
+      </button>
+    ))}
+  </div>;
+}
+
+/** The categories where no column fits beside two cards. It also names the list, so the heading is hidden there. */
+function CategorySelect({ categories, total, directory, value, label: selectedLabel, onChange }: CategoryFilterProps & { label: string }) {
+  const { t } = useLocale();
+  const rows = useCategoryRows({ categories, total, directory });
   const selectedCount = rows.find((row) => row.id === value)?.count ?? null;
   return (
     <Select value={value ?? ALL_CATEGORIES} onValueChange={(next) => onChange(next === ALL_CATEGORIES ? null : next)}>
@@ -514,14 +619,6 @@ function CategoryList({ categories, total, value, onChange }: CategoryFilterProp
   );
 }
 
-function EmptyGrid({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border border-dashed border-input bg-card px-6 py-11 text-center text-[15px] font-medium text-foreground">
-      {children}
-    </div>
-  );
-}
-
 /** The first load has the same card geometry as the results. */
 function GridSkeleton() {
   return (
@@ -554,7 +651,7 @@ export function ServiceGrid({ services, onOpen }: { services: CatalogListItem[];
 }
 
 /** Keep the service name on its own row; metadata and account state share the second. */
-function ServiceCard({ service, onOpen }: { service: CatalogListItem; onOpen: () => void }) {
+function ServiceCard({ service, onOpen, directory }: { service: CatalogListItem; onOpen: () => void; directory?: boolean }) {
   const { t } = useLocale();
   const description = service.description?.trim();
   const CustomIcon = service.custom && (service.custom.kind === "mcp" ? Server : Code);
@@ -569,24 +666,30 @@ function ServiceCard({ service, onOpen }: { service: CatalogListItem; onOpen: ()
       onFocus={prefetch}
       onTouchStart={prefetch}
       href={service.custom?.href ?? `/connector/${encodeURIComponent(service.service)}`}
-      className={cn("flex min-h-[76px] min-w-0 items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent", service.builtIn && "col-span-full border-primary/25 bg-primary/5 hover:bg-primary/8 dark:hover:bg-primary/10")}
+      className={cn("flex min-h-[76px] min-w-0 cursor-default items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent", !directory && service.builtIn && "col-span-full border-primary/25 bg-primary/5 hover:bg-primary/8 dark:hover:bg-primary/10")}
     >
       {CustomIcon ? <CustomIcon aria-hidden className="size-[38px] shrink-0 rounded-lg bg-muted p-2 text-muted-foreground" /> : <ServiceIcon name={service.displayName} url={service.iconUrl} />}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span title={service.displayName} className="truncate text-[15px] font-medium text-foreground">{service.displayName}</span>
-          {service.builtIn ? <Badge variant="info">{t("integrationBuiltIn")}</Badge> : null}
+          {directory && service.custom && <Badge variant="secondary">{t("pluginDirectoryCustom")}</Badge>}
+          {!directory && service.builtIn ? <Badge variant="info">{t("integrationBuiltIn")}</Badge> : null}
         </span>
-        <span className="flex min-w-0 items-center gap-2">
+        {directory ? <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+          {service.builtIn ? <span>{t("pluginDirectoryReady")}</span> : <>
+            {service.custom || !isConnected(service) ? <span title={description} className="truncate">{description}</span> : null}
+            {service.custom?.note ? <span>{t(service.custom.note)}</span> : <AccountState accounts={service.accounts} directory />}
+          </>}
+        </span> : <span className="flex min-w-0 items-center gap-2">
           <span title={description} className={cn("min-w-0 flex-1 text-[13px] text-muted-foreground", !service.builtIn && "truncate")}>{description}</span>
           {service.custom?.note ? <span className="shrink-0 text-[13px] font-medium text-muted-foreground">{t(service.custom.note)}</span> : <AccountState accounts={service.accounts} />}
-        </span>
+        </span>}
       </span>
     </Link>
   );
 }
 
-function AccountState({ accounts }: { accounts: CatalogListItem["accounts"] }) {
+function AccountState({ accounts, directory }: { accounts: CatalogListItem["accounts"]; directory?: boolean }) {
   const { t } = useLocale();
   const { active, expired, reconnecting } = accounts;
   if (active > 0) {
@@ -600,6 +703,11 @@ function AccountState({ accounts }: { accounts: CatalogListItem["accounts"] }) {
           sharedCount > 0 && t(sharedCount === 1 ? "connectorAccountsSharedOne" : "connectorAccountsShared", { count: sharedCount }),
           privateCount > 0 && t(privateCount === 1 ? "connectorAccountsPrivateOne" : "connectorAccountsPrivate", { count: privateCount }),
         ].filter(Boolean).join(" · ");
+    if (directory) return <>
+      <span>{label}</span>
+      {expired > 0 && <span className="font-medium text-warning">{t("connectorStatusExpired")}</span>}
+      {reconnecting > 0 && <span>{t("connectorStatusReconnecting")}</span>}
+    </>;
     return (
       <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-success">
         <Check className="size-3.5 shrink-0" strokeWidth={1.7} aria-hidden />

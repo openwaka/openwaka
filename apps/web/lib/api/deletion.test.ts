@@ -214,7 +214,7 @@ describe("self-service account and team deletion", () => {
     assert.deepEqual(delBody.deletedOrgIds, [orgId]);
     await verifyRemoval();
     assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
-    assert.deepEqual(notices, [`Your Waka account was deleted -> ${email}`]);
+    assert.deepEqual(notices, [`Your Setall account was deleted -> ${email}`]);
 
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
     assert.equal(await db.$count(tables.session, eq(tables.session.userId, userId)), 0);
@@ -545,6 +545,8 @@ describe("self-service account and team deletion", () => {
     await db.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value)
       VALUES ('skill-refine:', ${orgId}, '2026-10-10'),
+             ('plugin-update-check', ${orgId + ":stale:archive"}, '{}'),
+             ('plugin-update-preview', ${orgId + ":review"}, '{}'),
              ('skill-refine-file:', ${orgId + ":team:/skills/brief/SKILL.md"}, 'processed'),
              ('openwaka:slack-thread', ${`${slackConn!.id}:C123:1700000000.000100`}, '{}'),
              ('openwaka:stopped-request', ${`${orgId}:session`}, ${JSON.stringify({ orgId, userId: adminId })}),
@@ -671,6 +673,8 @@ describe("self-service account and team deletion", () => {
     const cacheLeft = await db.execute<{ c: bigint }>(sql`
       SELECT count(*)::bigint AS c FROM chat_state_cache
       WHERE (key_prefix = 'skill-refine:' AND cache_key = ${orgId})
+         OR (key_prefix = 'plugin-update-check' AND cache_key = ${orgId + ":stale:archive"})
+         OR (key_prefix = 'plugin-update-preview' AND cache_key = ${orgId + ":review"})
          OR (key_prefix = 'skill-refine-file:' AND cache_key = ${orgId + ":team:/skills/brief/SKILL.md"})
          OR (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})
          OR (key_prefix = 'openwaka:stopped-request' AND cache_key = ${`${orgId}:session`})

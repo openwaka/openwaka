@@ -145,7 +145,7 @@ test("DM requests use joined channels, bounded name lookup and verified private 
     assert.equal((await f.send(channel)).status, "posted");
   }
   assert.deepEqual(f.all().map(m => m.channel), [...Array(5).fill("COTHER"), "CPRIVATE"]);
-  assert.equal(f.all()[0].markdown_text, "Digest\n\n_From Member via Waka_");
+  assert.equal(f.all()[0].markdown_text, "Digest\n\n_From Member via Setall_");
   assert.equal(f.all("conversations.list")[1].cursor, "next");
   assert.equal(f.all("conversations.list")[0].types, "public_channel,private_channel");
   for (const channel of [undefined, "DNO", "<#DNO|direct>"]) assert.equal((await f.send(channel)).error, "channel_required");
@@ -165,9 +165,9 @@ test("channel posts and thread replies resolve workspace names after leaving the
   const [message] = f.all();
   assert.equal(message.thread_ts, undefined);
   assert.equal(message.markdown_text,
-    "<@U00000001> <@U0123ALEX> <@W01234SAM|Sam> <@U0123RORY> quoted “@Alex” @twitter_handle alex@example.com\n\n_From Member via Waka_");
+    "<@U00000001> <@U0123ALEX> <@W01234SAM|Sam> <@U0123RORY> quoted “@Alex” @twitter_handle alex@example.com\n\n_From Member via Setall_");
   assert.equal((await f.send("COTHER", "@maya lin", threadTs)).status, "posted");
-  assert.equal(f.all()[1].markdown_text, "<@U00000001>\n\n_From Member via Waka_");
+  assert.equal(f.all()[1].markdown_text, "<@U00000001>\n\n_From Member via Setall_");
   assert.equal(f.all("users.list").length, 1);
 });
 
@@ -185,8 +185,8 @@ test("DM requests post attributed replies and follow the destination root, not t
   assert.doesNotMatch(JSON.stringify(sent), /COTHER|U0123ALEX|Confirmed|1797783817|From Member/);
   await f.send("#other", "已确认。", threadTs);
   assert.deepEqual(f.all().map(m => [m.channel, m.thread_ts, m.markdown_text]), [
-    ["COTHER", threadTs, "<@U0123ALEX> Confirmed.\n\n_From Member via Waka_"],
-    ["COTHER", threadTs, "已确认。\n\n_由 Member 通过 Waka 发送_"],
+    ["COTHER", threadTs, "<@U0123ALEX> Confirmed.\n\n_From Member via Setall_"],
+    ["COTHER", threadTs, "已确认。\n\n_由 Member 通过 Setall 发送_"],
   ]);
 });
 
@@ -195,10 +195,10 @@ test("only a different thread in the same channel needs attribution, exactly onc
   assert.ok(!("threadTs" in await f.send()));
   await f.send("#sales", "Here", "123.456");
   await f.send(undefined, "There", threadTs);
-  await f.send("CROOM", "There\n\n_From Member via Waka_  ", link("CROOM"));
+  await f.send("CROOM", "There\n\n_From Member via Setall_  ", link("CROOM"));
   assert.deepEqual(f.all().map(m => [m.thread_ts, m.markdown_text]), [
     [undefined, "Digest"], ["123.456", "Here"],
-    [threadTs, "There\n\n_From Member via Waka_"], [threadTs, "There\n\n_From Member via Waka_"],
+    [threadTs, "There\n\n_From Member via Setall_"], [threadTs, "There\n\n_From Member via Setall_"],
   ]);
 });
 
@@ -209,15 +209,15 @@ for (const [length, mention] of [
   const prefix = "a".repeat(length);
   assert.equal((await f.send("COTHER", prefix + mention, threadTs)).status, "posted");
   assert.deepEqual(f.all().map(m => m.thread_ts), [threadTs, threadTs]);
-  assert.equal(f.all()[1].markdown_text, mention + "\n\n_From Member via Waka_");
+  assert.equal(f.all()[1].markdown_text, mention + "\n\n_From Member via Setall_");
   assert.equal(f.all()[0].markdown_text, prefix);
 });
 
 test("channel attribution uses the member locale and a safe name when available", async t => {
   const f = await setup(t);
   for (const [locale, name, expected] of [
-    ["pt-BR", "<Ana\tSilva>\n", "42\n\n_De Ana Silva via Waka_"],
-    ["de", "A".repeat(101), "42\n\n_Von " + "A".repeat(100) + " über Waka_"],
+    ["pt-BR", "<Ana\tSilva>\n", "42\n\n_De Ana Silva via Setall_"],
+    ["de", "A".repeat(101), "42\n\n_Von " + "A".repeat(100) + " über Setall_"],
     ["en", " <>\r\n ", "42"],
   ] as const) {
     await db.update(tables.user).set({ name, locale }).where(eq(tables.user.id, f.userId));
@@ -279,7 +279,7 @@ for (const channel of ["CSHARED", "CGUEST"]) test(`a targeted ${channel} reply p
   assert.equal(dm.thread_ts, undefined);
   assert.ok(dm.text.includes(`<${link(channel)}|this thread>`));
   const blocks = JSON.parse(f.all("chat.update")[0].blocks);
-  assert.equal(blocks[0].text, "Draft\n\n_From Member via Waka_");
+  assert.equal(blocks[0].text, "Draft\n\n_From Member via Setall_");
   assert.equal(blocks.at(-1).elements[0].text.text, "Post to #" + names[channel]);
   f.allowed.delete(channel);
   await f.approve();
@@ -331,7 +331,7 @@ for (const [source, channel, warning] of [
   assert.deepEqual(f.all(), [], "no preview goes to the DM");
   assert.equal(post.prompt().split("\n")[0], `Post this in #${names[channel]}?`);
   assert.ok(post.prompt().includes(warning));
-  assert.ok(post.prompt().endsWith("\n**Digest** for @Maya Lin\n\n_From Member via Waka_"));
+  assert.ok(post.prompt().endsWith("\n**Digest** for @Maya Lin\n\n_From Member via Setall_"));
   assert.equal((await post.execute(true, { text: "Changed" })).error, "destination_changed");
   f.allowed.delete(channel);
   assert.equal((await post.execute()).error, "not_in_channel", "membership is checked again after the approval");
@@ -342,7 +342,7 @@ for (const [source, channel, warning] of [
   assert.equal(result.url, link(channel));
   const [message] = f.all();
   assert.equal(message.channel, channel);
-  assert.equal(message.markdown_text, "**Digest** for @Maya Lin\n\n_From Member via Waka_");
+  assert.equal(message.markdown_text, "**Digest** for @Maya Lin\n\n_From Member via Setall_");
 });
 
 test("the card and the answer in a thread leave the name of a private channel to Slack", async t => {
@@ -368,16 +368,16 @@ test("the card in the thread links the target thread, names who can stop the que
   assert.doesNotMatch(long.prompt(), /without asking/, "the team has no admin to name");
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   await long.request();
-  assert.match(long.prompt(), /To post there without asking, tell Waka or change it in Chat apps → Slack\./);
+  assert.match(long.prompt(), /To post there without asking, tell Setall or change it in Chat apps → Slack\./);
 });
 
-test("a draft for a private channel that Waka was removed from says to invite it back", async t => {
+test("a draft for a private channel that Setall was removed from says to invite it back", async t => {
   const f = await setup(t);
   assert.equal((await f.send("CGUEST")).status, "pending_review");
   const sent = f.all().length;
   f.unreadable.CGUEST = "channel_not_found";
   await f.approve();
-  assert.deepEqual(f.told.splice(0), ["Nothing was posted. Waka isn't in <#CGUEST>. Invite @Waka there, then press the button again."]);
+  assert.deepEqual(f.told.splice(0), ["Nothing was posted. Setall isn't in <#CGUEST>. Invite <@UBOT> there, then press the button again."]);
   assert.equal((await f.send("CGUEST")).error, "not_in_channel");
   for (const error of ["ratelimited", "internal_error", "missing_scope"]) {
     f.unreadable.CGUEST = error;
@@ -388,6 +388,25 @@ test("a draft for a private channel that Waka was removed from says to invite it
   delete f.unreadable.CGUEST;
   await f.approve();
   assert.equal(f.all().length, sent + 1);
+});
+
+for (const mode of ["preview", "auto"] as const) test(`Slack Connect refuses a post with another channel's link before ${mode} delivery`, async t => {
+  const f = await setup(t);
+  await f.policy(mode);
+  const channel = "CSHARED";
+  const text = `Confirmed [details](${link(channel)}) [guide](https://example.test/guide)`;
+  const blocked = await f.proposal({ channel, text: text + ` [#sales](${link("CROOM")})` });
+  assert.equal(await blocked.request(), "not-applicable");
+  const refusal = await blocked.execute(false);
+  assert.equal(refusal.error, "cross_channel_link");
+  assert.match(refusal.message, /other Slack channels/);
+  assert.deepEqual(f.all(), []);
+
+  const allowed = await f.proposal({ channel, text });
+  assert.equal(await allowed.request(), mode === "preview" ? "user-approval" : "not-applicable");
+  assert.equal((await allowed.execute(mode === "preview")).status, "posted");
+  assert.equal(f.all().length, 1);
+  assert.ok(f.all()[0].markdown_text.startsWith(text));
 });
 
 test("a post that needs no review or is refused shows no card", async t => {

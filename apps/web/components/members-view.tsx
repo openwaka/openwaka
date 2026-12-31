@@ -4,87 +4,45 @@ import { accessFailureReason } from "@/lib/analytics/access-reason";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { isSlackPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "@/lib/auth/placeholder-email";
-import type { Locale } from "@/lib/locale";
+import { dayText } from "@/lib/dates";
 
 import { useState } from "react";
-import { Copy, Link2, Loader2, Mail, RefreshCw, Send, Undo2, UserMinus, UserPlus, X } from "lucide-react";
-import { toast } from "sonner";
+import { Link2, Loader2, Mail, Send, Undo2, UserMinus, UserPlus, X } from "lucide-react";
 import { errorCopyKey } from "@/lib/error-copy";
 
+import { EmptyState } from "@/components/empty-state";
+import { asRole, ConfirmDialog, InvitePeopleButton, inviteLink, roleKey, ROLES, useCopyInviteLink, type Role } from "@/components/invite-people";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
 import { ChannelLogo } from "@/components/brand-icons";
 import { PersonAvatar } from "@/components/person-avatar";
 import { TeamMemberSettings } from "@/components/team-member-settings";
 import { DataTable, RowActionsMenu, type DataTableColumn } from "@/components/data-table";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { useWorkbenchOrg } from "@/components/workbench-state";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { batchInviteOrgMembers, confirmMemberDepartment, disableInviteLink, fetchInviteLink, resetInviteLink } from "@/lib/api/real-client";
+import { confirmMemberDepartment } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { DEPARTMENT_NAME, isDepartment } from "@/lib/departments";
-import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { INVITE_BATCH_MAX, parseInviteEmails } from "@/lib/invite-emails";
+import { useLocale } from "@/lib/i18n";
 import type { MemberChatAppsRow } from "@/lib/member-chat-apps";
 import type { InvitationRow, MemberRow } from "@/lib/members-data";
 import { membersResource, useOrgResource } from "@/lib/org-data";
 import { cn, visibleEmail } from "@/lib/utils";
 
-type Role = "admin" | "member";
 type AuthError = { code?: string; message?: string; status?: number } | null | undefined;
 type MembersTab = "members" | "invites" | "settings";
-type InviteTab = "email" | "link";
-/** Per-address result for a batch of email invitations. */
-type InviteResult = { email: string; link: string | null; error: TranslationKey | null };
-
-const ROLES: Role[] = ["member", "admin"];
 type RoleFilter = "all" | Role;
+/** What is asked before it is done. */
+type Confirm = { kind: "remove" | "admin" | "department"; member: MemberRow } | { kind: "revoke"; invitation: InvitationRow };
 
 /** Override the DataTable defaults with a 42px header, 13px header text and 16px horizontal row padding. */
-const HEAD = "h-[42px] text-[13px]";
+const HEAD = "h-[42px] text-2sm";
 const CELL = "py-3";
-
-function asRole(role: string | null): Role {
-  return role === "admin" ? "admin" : "member";
-}
-
-function roleKey(role: string | null): TranslationKey {
-  return asRole(role) === "admin" ? "orgsRoleAdmin" : "orgsRoleMember";
-}
-
-/** The invitation ID identifies the link. Invitees open it with the email address on the invitation. */
-function inviteLink(origin: string, invitationId: string): string {
-  return `${origin}/invite/${encodeURIComponent(invitationId)}`;
-}
-
-/** Anyone signed in can use this reusable team invite link to join as a member. */
-function joinLink(origin: string, token: string): string {
-  return `${origin}/join/${encodeURIComponent(token)}`;
-}
 
 /**
  * The Members page reads and writes via Better Auth's organization API. Only admins can invite, change roles or
@@ -102,120 +60,54 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
 
   const loaded = useOrgResource(organizationId ? membersResource(organizationId, isAdmin) : null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState<MemberRow | null>(null);
-  const [confirmDepartment, setConfirmDepartment] = useState<MemberRow | null>(null);
+  /** The question that was asked last, which stays while its dialog closes, and why the answer to it did not work. */
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  /** What the last small action did, written in the row it was about. */
+  const [note, setNote] = useState<{ id: string; text: string; failed?: boolean } | null>(null);
+  const { copyLink } = useCopyInviteLink(organizationId);
   const [tab, setTab] = useState<MembersTab>("members");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [query, setQuery] = useState("");
   const [now] = useState(() => Date.now());
 
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteTab, setInviteTab] = useState<InviteTab>("email");
-  const [emailsText, setEmailsText] = useState("");
-  const [emailError, setEmailError] = useState<string | null>(null);
-  const [inviteRole, setInviteRole] = useState<Role>("member");
-  const [results, setResults] = useState<InviteResult[] | null>(null);
-  /** Reusable invite token. Undefined means it has not loaded yet. Null means there is no link. */
-  const [joinToken, setJoinToken] = useState<string | null | undefined>(undefined);
-  /**
-   * Why the last read of the link failed. A failed read is not "no link": the tab then offers a retry instead of
-   * Create, which would replace a link people may already have.
-   */
-  const [joinTokenError, setJoinTokenError] = useState<string | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-
   const reload = () => void loaded.reload();
 
-  async function run(
-    key: string,
-    action: () => Promise<{ error?: AuthError }>,
-    messages: { error: string; success?: string },
-  ): Promise<boolean> {
-    if (busy) return false;
+  async function run(key: string, action: () => Promise<{ error?: AuthError }>): Promise<string | null> {
     setBusy(key);
     const result = await action().catch((error: unknown) => ({ error: { message: error instanceof Error ? error.message : undefined } }));
     setBusy(null);
-    if (result.error) {
-      toast.error(messages.error, { description: t(errorCopyKey(result.error)) });
-      return false;
-    }
-    if (messages.success) toast.success(messages.success);
+    if (result.error) return t(errorCopyKey(result.error));
     reload();
-    return true;
+    return null;
   }
 
-  function openInvite() {
-    setEmailsText("");
-    setEmailError(null);
-    setInviteRole("member");
-    setResults(null);
-    setInviteTab("email");
-    setInviteOpen(true);
+  async function changeRole(member: MemberRow, role: Role) {
+    if (!organizationId || busy) return null;
+    setNote(null);
+    return run(`role:${member.id}`, () => authClient.organization.updateMemberRole({ memberId: member.id, role, organizationId }));
   }
 
-  const parsedInvite = parseInviteEmails(emailsText);
-  const parsedInviteCount = parsedInvite.emails.length;
-  const overBatchLimit = parsedInviteCount > INVITE_BATCH_MAX;
-  const liveEmailError = overBatchLimit ? t("membersInviteTooMany", { max: INVITE_BATCH_MAX }) : emailError;
-
-  /**
-   * Submit up to INVITE_BATCH_MAX email addresses in a single backend batch request so each batch consumes
-   * one HTTP request while still enforcing permission, member-cap and per-team 24-hour email limits.
-   * Show success or failure separately for each address.
-   */
-  async function onInvite(event: React.FormEvent) {
-    event.preventDefault();
-    if (!organizationId || busy) return;
-    const { emails, invalid } = parsedInvite;
-    if (emails.length > INVITE_BATCH_MAX) {
-      setEmailError(t("membersInviteTooMany", { max: INVITE_BATCH_MAX }));
-      return;
-    }
-    if (invalid.length > 0) {
-      setEmailError(t("membersInviteEmailInvalid", { emails: invalid.slice(0, 3).join(", ") }));
-      return;
-    }
-    if (emails.length === 0) {
-      setEmailError(t("membersInviteEmailRequired"));
-      return;
-    }
-    setBusy("invite");
-    const response = await batchInviteOrgMembers(organizationId, { emails, role: inviteRole });
-    setBusy(null);
-    if (response.status === 400 && response.body.error === "invite_batch_limit") {
-      setEmailError(t("membersInviteTooMany", { max: INVITE_BATCH_MAX }));
-      return;
-    }
-    let done: InviteResult[];
-    if (response.status === 200 && Array.isArray(response.body.results)) {
-      done = response.body.results.map((row) => ({
-        email: row.email,
-        link: row.id ? inviteLink(window.location.origin, row.id) : null,
-        error: row.error ? errorCopyKey(row.error) : null,
-      }));
-    } else {
-      const code =
-        typeof response.body.code === "string"
-          ? response.body.code
-          : typeof response.body.error === "string"
-            ? response.body.error
-            : undefined;
-      const fallbackError = errorCopyKey({ code, status: response.status || undefined });
-      done = emails.map((target) => ({ email: target, link: null, error: fallbackError }));
-    }
-    const sentCount = done.filter((row) => !row.error).length;
-    if (sentCount === done.length) toast.success(t("membersInviteSentCount", { count: sentCount }));
-    else if (sentCount === 0) toast.error(t("membersErrorInvite"));
-    else toast.warning(t("membersInvitePartial", { sent: sentCount, total: done.length }));
-    setResults(done);
-    if (sentCount > 0) reload();
+  /** A member may change their department meanwhile. The list is read again either way, so the admin sees the one they have now. */
+  async function saveDepartment(member: MemberRow, confirmed: boolean) {
+    if (!organizationId || busy || !member.department) return null;
+    const { department } = member;
+    setNote(null);
+    const failure = await run(`department:${member.id}`, async () => {
+      const { status, body } = await confirmMemberDepartment(organizationId, member.id, department, confirmed);
+      return status === 200 ? {} : { error: { status, code: typeof body.error === "string" ? body.error : undefined } };
+    });
+    if (failure) reload();
+    return failure;
   }
 
   /** Resending extends an active invitation's expiry and sends another email. Replace an expired invitation before revoking the old one. */
   async function onResend(invitation: InvitationRow) {
-    if (!organizationId) return;
+    if (!organizationId || busy) return;
+    setNote(null);
     const expired = new Date(invitation.expiresAt).getTime() <= now;
-    await run(
+    const failure = await run(
       `resend:${invitation.id}`,
       async () => {
         const resent = await authClient.organization.inviteMember({
@@ -231,85 +123,34 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
         }
         return resent;
       },
-      { error: t("membersErrorResend"), success: t("membersInviteResent", { email: invitation.email }) },
     );
+    setNote(failure ? { id: invitation.id, text: `${t("membersErrorResend")}. ${failure}`, failed: true } : { id: invitation.id, text: t("membersInviteResent") });
   }
 
-  async function loadJoinToken() {
-    if (!organizationId) return;
-    setJoinTokenError(null);
-    const result = await fetchInviteLink(organizationId).catch(() => null);
-    const token = result?.status === 200 ? result.body?.token : undefined;
-    if (typeof token === "string" || token === null) setJoinToken(token);
-    else setJoinTokenError(result ? String(result.body?.error ?? `HTTP ${result.status}`) : "NETWORK_ERROR");
+  function ask(question: Confirm) {
+    setNote(null);
+    setConfirmError(null);
+    setConfirm(question);
+    setConfirmOpen(true);
   }
 
-  async function onResetLink() {
-    if (!organizationId || busy) return;
-    setBusy("link");
-    const result = await resetInviteLink(organizationId).catch(() => null);
-    setBusy(null);
-    setConfirmReset(false);
-    if (result?.status !== 200 || typeof result.body?.token !== "string") {
-      toast.error(t("membersErrorLink"), { description: t(errorCopyKey(result ? String(result.body?.error ?? `HTTP ${result.status}`) : "NETWORK_ERROR")) });
-      return;
-    }
-    const created = joinToken === null;
-    setJoinToken(result.body.token);
-    toast.success(created ? t("membersLinkCreated") : t("membersLinkReset"));
-  }
-
-  async function onDisableLink() {
-    if (!organizationId || busy) return;
-    setBusy("link");
-    const result = await disableInviteLink(organizationId).catch(() => null);
-    setBusy(null);
-    if (result?.status !== 200) {
-      toast.error(t("membersErrorLink"), { description: t(errorCopyKey(result ? String(result.body?.error ?? `HTTP ${result.status}`) : "NETWORK_ERROR")) });
-      return;
-    }
-    setJoinToken(null);
-    toast.success(t("membersLinkDisabled"));
-  }
-
-  async function copyLink(link: string, kind: "link" | "email") {
-    try {
-      await navigator.clipboard.writeText(link);
-      trackProductEvent("waka_invite_link_copied", { org_id: organizationId, link_kind: kind });
-      toast.success(t("membersLinkCopied"));
-    } catch {
-      toast.error(t("membersCopyFailed"), { description: link });
-    }
-  }
-
-  async function onConfirmRemove() {
-    if (!organizationId || !confirmRemove) return;
-    const member = confirmRemove;
-    const ok = await run(
-      `remove:${member.id}`,
-      () => authClient.organization.removeMember({ memberIdOrEmail: member.id, organizationId }),
-      { error: t("membersErrorRemove"), success: t("membersRemoved", { name: member.user.name }) },
-    );
-    if (ok) {
-      setConfirmRemove(null);
-      setJoinToken(null);
-    }
-  }
-
-  /** A member may change their department meanwhile. The list is read again either way, so the admin sees the one they have now. */
-  async function saveDepartment(member: MemberRow, confirmed: boolean) {
-    if (!organizationId || busy || !member.department) return;
-    setBusy(`department:${member.id}`);
-    const { status, body } = await confirmMemberDepartment(organizationId, member.id, member.department, confirmed);
-    setBusy(null);
-    setConfirmDepartment(null);
-    if (status === 200) toast.success(t(confirmed ? "membersDepartmentConfirmed" : "membersDepartmentWithdrawn", { name: member.user.name, department: departmentName(member) }));
-    else toast.error(t("membersErrorDepartment"), { description: t(errorCopyKey(typeof body.error === "string" ? body.error : { status })) });
-    reload();
+  async function onConfirm() {
+    if (!organizationId || !confirm || busy) return;
+    setConfirmError(null);
+    const failure = confirm.kind === "remove"
+      ? await run("confirm", () => authClient.organization.removeMember({ memberIdOrEmail: confirm.member.id, organizationId }))
+      : confirm.kind === "revoke"
+        ? await run("confirm", () => authClient.organization.cancelInvitation({ invitationId: confirm.invitation.id }))
+        : confirm.kind === "department"
+          ? await saveDepartment(confirm.member, true)
+          : await changeRole(confirm.member, "admin");
+    if (failure) return setConfirmError(failure);
+    setConfirmOpen(false);
   }
 
   if (!organizationId) return null;
 
+  const nameOf = (member: MemberRow) => member.user.name || visibleEmail(member.user.email);
   const departmentName = ({ department }: MemberRow) => (isDepartment(department) ? t(DEPARTMENT_NAME[department]) : "—");
   const members = loaded.error ? null : (loaded.data?.members ?? null);
   const invitations = loaded.error ? null : (loaded.data?.invitations ?? null);
@@ -340,7 +181,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
             </Badge>
           ) : null}
         </p>
-        <p className="truncate text-[13px] text-muted-foreground">{isSlackPlaceholderEmail(member.user.email) ? "Slack" : isTeamsPlaceholderEmail(member.user.email) ? "Teams" : visibleEmail(member.user.email)}</p>
+        <p className="truncate text-2sm text-muted-foreground">{isSlackPlaceholderEmail(member.user.email) ? "Slack" : isTeamsPlaceholderEmail(member.user.email) ? "Teams" : visibleEmail(member.user.email)}</p>
       </div>
     </div>
   );
@@ -348,26 +189,21 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
   const renderRole = (member: MemberRow) => {
     const role = asRole(member.role);
     if (!isAdmin || member.userId === myUserId || isTeamPlaceholderEmail(member.user.email)) {
-      return <span className="text-[13px] font-medium text-foreground">{t(roleKey(member.role))}</span>;
+      return <span className="text-2sm font-medium text-foreground">{t(roleKey(member.role))}</span>;
     }
-    return (
+    return (<>
       <Select
         value={role}
         disabled={busy !== null}
         onValueChange={(next) => {
           if (next !== "admin" && next !== "member") return;
           if (next === role) return;
-          void run(
-            `role:${member.id}`,
-            () => authClient.organization.updateMemberRole({ memberId: member.id, role: next, organizationId: organizationId ?? "" }),
-            {
-              error: t("membersErrorRole"),
-              success: t("membersRoleChanged", { name: member.user.name, role: t(roleKey(next)) }),
-            },
-          );
+          // An admin sees the bills and can delete the team, so making one is asked first. Going back is not.
+          if (next === "admin") return ask({ kind: "admin", member });
+          void changeRole(member, next).then((failure) => failure && setNote({ id: member.id, text: `${t("membersErrorRole")}. ${failure}`, failed: true }));
         }}
       >
-        <SelectTrigger size="sm" className="w-28 text-[13px] font-medium" aria-label={t("membersRoleLabel")}>
+        <SelectTrigger size="sm" className="w-28 text-2sm font-medium" aria-label={t("membersRoleLabel")}>
           {busy === `role:${member.id}` ? <Loader2 className="animate-spin text-muted-foreground" /> : null}
           <SelectValue>{(value) => t(roleKey(value as string))}</SelectValue>
         </SelectTrigger>
@@ -379,20 +215,22 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
           ))}
         </SelectContent>
       </Select>
-    );
+      {note?.id === member.id ? <p role="alert" className="mt-1 max-w-56 text-2sm text-destructive">{note.text}</p> : null}
+    </>);
   };
 
-  const renderDepartment = (member: MemberRow) => (
+  const renderDepartment = (member: MemberRow) => (<>
     <span className="flex items-center gap-2">
-      <span className={cn("text-[13px]", member.departmentWaiting || !member.department ? "text-muted-foreground" : "text-foreground")}>{departmentName(member)}</span>
+      <span className={cn("text-2sm", member.departmentWaiting || !member.department ? "text-muted-foreground" : "text-foreground")}>{departmentName(member)}</span>
       {member.departmentWaiting ? (
-        <Button variant="outline" size="xs" disabled={busy !== null} onClick={() => setConfirmDepartment(member)}
-          aria-label={t("membersDepartmentConfirmTitle", { name: member.user.name, department: departmentName(member) })}>
+        <Button variant="outline" size="xs" disabled={busy !== null} onClick={() => ask({ kind: "department", member })}
+          aria-label={t("membersDepartmentConfirmTitle", { name: nameOf(member), department: departmentName(member) })}>
           {t("membersDepartmentConfirm")}
         </Button>
       ) : null}
     </span>
-  );
+    {note?.id === `department:${member.id}` ? <p role="alert" className="mt-1 max-w-56 text-2sm text-destructive">{note.text}</p> : null}
+  </>);
 
   const renderActions = (member: MemberRow) => {
     if (member.userId === myUserId) return <span className="inline-block size-8" aria-hidden />;
@@ -400,12 +238,12 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     return (
       <RowActionsMenu label={t("rowActions")} disabled={busy !== null}>
         {confirmed ? (
-          <DropdownMenuItem onClick={() => void saveDepartment(member, false)}>
+          <DropdownMenuItem onClick={() => void saveDepartment(member, false).then((failure) => failure && setNote({ id: `department:${member.id}`, text: `${t("membersErrorDepartment")}. ${failure}`, failed: true }))}>
             <Undo2 />
             {t("membersDepartmentWithdraw")}
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem variant="destructive" onClick={() => setConfirmRemove(member)}>
+        <DropdownMenuItem variant="destructive" onClick={() => ask({ kind: "remove", member })}>
           <UserMinus />
           {t("membersRemove")}
         </DropdownMenuItem>
@@ -462,7 +300,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       firstDirection: "desc",
       headClassName: `${HEAD} w-[140px] max-xl:hidden`,
       cellClassName: `${CELL} max-xl:hidden`,
-      cell: (member) => <span className="text-[13px] text-foreground/80 tabular-nums">{formatDate(member.createdAt, locale)}</span>,
+      cell: (member) => <span className="text-2sm text-foreground/80 tabular-nums">{dayText(member.createdAt, locale)}</span>,
     },
     ...(isAdmin
       ? [
@@ -477,12 +315,9 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       : []),
   ];
 
-  const departmentBusy = confirmDepartment ? busy === `department:${confirmDepartment.id}` : false;
-  const removeBusy = confirmRemove ? busy === `remove:${confirmRemove.id}` : false;
-
   const roleSelect = (
     <Select value={roleFilter} onValueChange={(next) => setRoleFilter((next as RoleFilter | null) ?? "all")}>
-      <SelectTrigger className="h-[38px] w-full sm:w-36" aria-label={t("membersFilterRoleLabel")}>
+      <SelectTrigger className="w-full sm:w-36" aria-label={t("membersFilterRoleLabel")}>
         <SelectValue>{(value) => (value === "all" ? t("membersFilterAll") : t(roleKey(value as string)))}</SelectValue>
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="end">
@@ -493,6 +328,19 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
         ))}
       </SelectContent>
     </Select>
+  );
+
+  const clearFilters = (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => {
+        setRoleFilter("all");
+        setQuery("");
+      }}
+    >
+      {t("membersClearFilters")}
+    </Button>
   );
 
   const membersTable = (
@@ -518,24 +366,16 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
         </>
       )}
       empty={
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-4 py-8 text-center">
-          <p className="text-sm text-muted-foreground">{t("membersSearchEmpty")}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setRoleFilter("all");
-              setQuery("");
-            }}
-          >
-            {t("membersClearFilters")}
-          </Button>
-        </div>
+        <EmptyState title={t("membersSearchEmpty")} action={clearFilters} />
       }
     />
   );
 
-  const invitesPanel = (
+  const INVITE_COLUMNS = "xl:grid-cols-[minmax(0,1fr)_100px_160px_200px_32px]";
+  const invitesPanel = invitations && visibleInvitations.length === 0 ? (
+    invitations.length ? <EmptyState title={t("membersSearchEmpty")} action={clearFilters} />
+      : <EmptyState title={t("membersInvitesEmpty")} description={t("membersInvitesEmptyHint")} />
+  ) : (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       {invitations === null ? (
         <div aria-busy="true" className="divide-y divide-border">
@@ -546,15 +386,11 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
             </div>
           ))}
         </div>
-      ) : visibleInvitations.length === 0 ? (
-        <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-          {invitations.length === 0 ? t("membersInvitesEmpty") : t("membersSearchEmpty")}
-        </p>
       ) : (
         <>
           <div
             aria-hidden
-            className="hidden h-[42px] grid-cols-[minmax(0,1fr)_90px_120px_130px_240px] items-center gap-3 border-b border-border bg-muted/30 pr-3 pl-4 text-[13px] font-medium text-muted-foreground xl:grid"
+            className={cn("hidden h-[42px] items-center gap-3 border-b border-border bg-muted/30 pr-3 pl-4 text-2sm font-medium text-muted-foreground xl:grid", INVITE_COLUMNS)}
           >
             <span>{t("membersInviteEmail")}</span>
             <span>{t("membersRoleLabel")}</span>
@@ -568,70 +404,38 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
               return (
                 <li
                   key={invitation.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-row-hover xl:grid xl:min-h-[62px] xl:grid-cols-[minmax(0,1fr)_90px_120px_130px_240px] xl:pr-3"
+                  className={cn("relative flex flex-wrap items-center gap-x-3 gap-y-1 py-3 pr-14 pl-4 hover:bg-row-hover xl:grid xl:min-h-[62px] xl:gap-y-0 xl:pr-3", INVITE_COLUMNS)}
                 >
-                  <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+                  <div className="flex w-full min-w-0 items-center gap-3">
                     <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
                       <Mail className="size-4" aria-hidden />
                     </span>
-                    <span className="min-w-0 truncate text-sm font-medium text-foreground">{invitation.email}</span>
+                    <span className="min-w-0 truncate text-sm font-medium text-foreground" title={invitation.email}>{invitation.email}</span>
                   </div>
-                  <span className="text-[13px] font-medium text-foreground">{t(roleKey(invitation.role))}</span>
-                  <span className="truncate text-[13px] text-foreground/80">{inviterName(invitation.inviterId)}</span>
-                  <span className="text-[13px]">
-                    {expired ? (
-                      <Badge variant="warning">{t("membersInviteExpired")}</Badge>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        {t("membersInviteExpires", { date: formatDate(invitation.expiresAt, locale) })}
-                      </span>
-                    )}
-                  </span>
-                  <div className="ml-auto flex items-center justify-end gap-1.5">
-                    {emailInvites ? <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy !== null}
-                      onClick={() => void onResend(invitation)}
-                    >
-                      {busy === `resend:${invitation.id}` ? <Loader2 className="animate-spin" /> : <Send />}
-                      {t("membersResendInvite")}
-                    </Button> : null}
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            variant="outline"
-                            size="icon-sm"
-                            aria-label={t("membersCopyLink")}
-                            onClick={() => void copyLink(inviteLink(window.location.origin, invitation.id), "email")}
-                          />
-                        }
-                      >
-                        <Link2 />
-                      </TooltipTrigger>
-                      <TooltipContent>{t("membersCopyLink")}</TooltipContent>
-                    </Tooltip>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:bg-destructive/5 hover:text-destructive"
-                      disabled={busy !== null}
-                      onClick={() =>
-                        void run(
-                          `cancel:${invitation.id}`,
-                          () => authClient.organization.cancelInvitation({ invitationId: invitation.id }),
-                          {
-                            error: t("membersErrorCancel"),
-                            success: t("membersInviteCancelled", { email: invitation.email }),
-                          },
-                        )
-                      }
-                    >
-                      {busy === `cancel:${invitation.id}` ? <Loader2 className="animate-spin" /> : <X />}
-                      {t("membersCancelInvite")}
-                    </Button>
+                  <div className="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-[46px] xl:contents">
+                    <span className="text-2sm font-medium text-foreground">{t(roleKey(invitation.role))}</span>
+                    <span className="truncate text-2sm text-foreground/80">{inviterName(invitation.inviterId)}</span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-2sm text-muted-foreground">
+                      {busy === `resend:${invitation.id}` ? <Loader2 role="img" aria-label={t("membersInviteResending")} className="size-3.5 animate-spin" /> : null}
+                      {expired ? <Badge variant="warning">{t("membersInviteExpired")}</Badge>
+                        : <span className="truncate">{t("membersInviteExpires", { date: dayText(invitation.expiresAt, locale) })}</span>}
+                    </span>
                   </div>
+                  <div className="max-xl:absolute max-xl:top-3 max-xl:right-3">
+                    <RowActionsMenu label={t("membersInviteActions", { email: invitation.email })} disabled={busy !== null}>
+                      {emailInvites ? <DropdownMenuItem onClick={() => void onResend(invitation)}><Send />{t("membersResendInvite")}</DropdownMenuItem> : null}
+                      <DropdownMenuItem onClick={() => void copyLink(inviteLink(window.location.origin, invitation.id), "email", invitation.id)
+                        .then((ok) => ok && setNote({ id: invitation.id, text: t("membersLinkCopied") }))}>
+                        <Link2 />{t("membersCopyLink")}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onClick={() => ask({ kind: "revoke", invitation })}><X />{t("membersCancelInvite")}</DropdownMenuItem>
+                    </RowActionsMenu>
+                  </div>
+                  <p role={note?.id === invitation.id && note.failed ? "alert" : "status"}
+                    className={cn("w-full pl-[46px] text-2sm empty:hidden xl:col-span-full", note?.failed ? "text-destructive" : "text-muted-foreground")}>
+                    {note?.id === invitation.id ? note.text : null}
+                  </p>
                 </li>
               );
             })}
@@ -641,23 +445,27 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     </div>
   );
 
+  const question = !confirm ? null
+    : confirm.kind === "remove" ? { title: t("membersRemoveConfirmTitle", { name: nameOf(confirm.member) }), body: t("membersRemoveConfirmBody"), action: t("membersRemove") }
+    : confirm.kind === "revoke" ? { title: t("membersRevokeTitle", { email: confirm.invitation.email }), body: t("membersRevokeBody"), action: t("membersCancelInvite") }
+    : confirm.kind === "department" ? { title: t("membersDepartmentConfirmTitle", { name: nameOf(confirm.member), department: departmentName(confirm.member) }), body: t("membersDepartmentConfirmBody"), action: t("membersDepartmentConfirm"), safe: true }
+    : { title: t("membersAdminTitle", { name: nameOf(confirm.member) }), body: t("membersAdminMeans"), action: t("membersAdminBtn"), safe: true };
+
   const tabCount = (count: number | undefined) =>
     count === undefined ? null : (
-      <span className="rounded-full bg-black/[0.06] px-[7px] py-px text-xs font-medium text-foreground/80 tabular-nums dark:bg-white/10">
-        {count}
-      </span>
+      <span className="text-muted-foreground tabular-nums">{count}</span>
     );
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
         title={t("membersTitle")}
         actions={
           isAdmin ? (
-            <Button size="lg" onClick={openInvite}>
+            <InvitePeopleButton key={organizationId} organizationId={organizationId} emailInvites={emailInvites} onInvited={reload}>
               <UserPlus />
               {t("membersInviteBtn")}
-            </Button>
+            </InvitePeopleButton>
           ) : null
         }
       />
@@ -669,279 +477,50 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       ) : null}
 
       {loaded.error ? (
-        <PageLoadError message={t("membersLoadError")} onRetry={reload} />
+        <PageLoadError error={loaded.error} onRetry={reload} />
       ) : (
-        <Tabs value={shownTab} onValueChange={(next) => setTab(next as MembersTab)} className="gap-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <TabsList className="h-10 self-start">
-              <TabsTrigger value="members" className="px-3">
-                {t("membersTitle")}
-                {tabCount(members?.length)}
+        <Tabs value={shownTab} onValueChange={(next) => { setNote(null); setTab(next as MembersTab); }} className="gap-4">
+          <TabsList className="h-10 self-start">
+            <TabsTrigger value="members" className="px-3">
+              {t("membersTitle")}
+              {tabCount(members?.length)}
+            </TabsTrigger>
+            {isAdmin ? (
+              <TabsTrigger value="invites" className="px-3">
+                {t("membersTabInvites")}
+                {tabCount(invitations?.length)}
               </TabsTrigger>
-              {isAdmin ? (
-                <TabsTrigger value="invites" className="px-3">
-                  {t("membersTabInvites")}
-                  {tabCount(invitations?.length)}
-                </TabsTrigger>
-              ) : null}
-              <TabsTrigger value="settings" className="px-3">{t("membersTabSettings")}</TabsTrigger>
-            </TabsList>
-            {shownTab === "settings" ? null : <div className="flex max-w-full flex-col gap-3 sm:ml-auto sm:flex-row sm:items-center">
-              {showInvites ? null : roleSelect}
+            ) : null}
+            <TabsTrigger value="settings" className="px-3">{t("membersTabSettings")}</TabsTrigger>
+          </TabsList>
+          {shownTab === "settings" || (showInvites && !invitations?.length) ? null : (
+            <div className="flex max-w-full flex-col gap-3 sm:flex-row sm:items-center">
               <SearchInput
                 wrapperClassName="sm:w-[280px]"
                 placeholder={t("membersSearchPlaceholder")}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
-            </div>}
-          </div>
+              {showInvites ? null : roleSelect}
+            </div>
+          )}
           <TabsContent value="members">{membersTable}</TabsContent>
           {isAdmin ? <TabsContent value="invites">{invitesPanel}</TabsContent> : null}
           <TabsContent value="settings"><TeamMemberSettings key={organizationId} orgId={organizationId} /></TabsContent>
         </Tabs>
       )}
 
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent className="sm:max-w-[520px]">
-          {results ? (
-            <>
-              <DialogHeader>
-                <DialogTitle>{t("membersInviteResultTitle")}</DialogTitle>
-                {results.some((row) => !row.error) ? <DialogDescription>{t(emailInvites ? "membersInviteResultDesc" : "membersInviteShareLink")}</DialogDescription> : null}
-              </DialogHeader>
-              <ul className="max-h-72 divide-y divide-border overflow-y-auto border border-border" aria-label={t("membersInviteResultTitle")}>
-                {results.map((row) => (
-                  <li key={row.email} className="flex min-h-12 items-center gap-3 px-3 py-2">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-foreground">{row.email}</span>
-                      {row.error ? <span className="block text-[13px] text-destructive">{t(row.error)}</span> : null}
-                    </span>
-                    {row.link ? (
-                      <Button type="button" variant="outline" size="sm" onClick={() => void copyLink(row.link ?? "", "email")}>
-                        <Copy />
-                        {t("membersCopyLink")}
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={openInvite}>
-                  {t("membersInviteAnother")}
-                </Button>
-                <Button type="button" onClick={() => setInviteOpen(false)}>
-                  {t("membersInviteDone")}
-                </Button>
-              </DialogFooter>
-            </>
-          ) : (
-            <Tabs
-              value={inviteTab}
-              onValueChange={(next) => {
-                const value = next === "link" ? "link" : "email";
-                setInviteTab(value);
-                if (value === "link" && joinToken === undefined) void loadJoinToken();
-              }}
-              className="gap-5"
-            >
-              <DialogHeader>
-                <DialogTitle>{t("membersInviteTitle")}</DialogTitle>
-              </DialogHeader>
-              <TabsList className="h-10 self-start">
-                <TabsTrigger value="email" className="px-3">
-                  {t("membersInviteTabEmail")}
-                </TabsTrigger>
-                <TabsTrigger value="link" className="px-3">
-                  {t("membersInviteTabLink")}
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="email">
-                <form className="grid gap-5" noValidate onSubmit={(event) => void onInvite(event)}>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="invite-email" className="text-sm font-medium text-foreground">
-                        {t("membersInviteEmails")}
-                      </label>
-                      <span
-                        id="invite-email-count"
-                        aria-live="polite"
-                        className={cn(
-                          "text-xs tabular-nums",
-                          overBatchLimit ? "font-medium text-destructive" : "text-muted-foreground",
-                        )}
-                      >
-                        {parsedInviteCount} / {INVITE_BATCH_MAX}
-                      </span>
-                    </div>
-                    <Textarea
-                      id="invite-email"
-                      autoComplete="off"
-                      autoFocus
-                      rows={3}
-                      className="max-h-48"
-                      placeholder={t("membersInviteEmailsPlaceholder")}
-                      value={emailsText}
-                      aria-invalid={liveEmailError ? true : undefined}
-                      aria-describedby={liveEmailError ? "invite-email-count invite-email-error" : "invite-email-count invite-email-hint"}
-                      onChange={(event) => {
-                        setEmailsText(event.target.value);
-                        if (emailError) setEmailError(null);
-                      }}
-                    />
-                    {liveEmailError ? (
-                      <p id="invite-email-error" role="alert" className="text-[13px] text-destructive">
-                        {liveEmailError}
-                      </p>
-                    ) : (
-                      <p id="invite-email-hint" className="text-[13px] text-muted-foreground">
-                        {t(emailInvites ? "membersInviteDesc" : "membersInviteLinkHint")}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <span id="invite-role-label" className="block text-sm font-medium text-foreground">
-                      {t("membersRoleLabel")}
-                    </span>
-                    <Select value={inviteRole} onValueChange={(next) => setInviteRole(asRole(next as string))}>
-                      <SelectTrigger className="w-40" aria-labelledby="invite-role-label">
-                        <SelectValue>{(value) => t(roleKey(value as string))}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLES.map((item) => (
-                          <SelectItem key={item} value={item}>
-                            {t(roleKey(item))}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
-                      {t("cancel")}
-                    </Button>
-                    <Button type="submit" disabled={busy === "invite" || overBatchLimit}>
-                      {busy === "invite" ? <Loader2 className="animate-spin" /> : null}
-                      {t(emailInvites ? "membersInviteSubmit" : "membersInviteCreate")}
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </TabsContent>
-              <TabsContent value="link" className="grid gap-4">
-                <p className="text-sm text-muted-foreground">{t("membersLinkDesc")}</p>
-                {joinTokenError ? (
-                  <PageLoadError
-                    message={t("syncError", { error: t(errorCopyKey(joinTokenError)) })}
-                    onRetry={() => void loadJoinToken()}
-                  />
-                ) : joinToken === undefined ? (
-                  <Skeleton className="h-9 w-full" />
-                ) : joinToken ? (
-                  <>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Input
-                        readOnly
-                        value={joinLink(window.location.origin, joinToken)}
-                        aria-label={t("membersInviteTabLink")}
-                        className="min-w-0 flex-1 bg-muted/50 text-[13px]"
-                        onFocus={(event) => event.currentTarget.select()}
-                      />
-                      <Button type="button" variant="outline" onClick={() => void copyLink(joinLink(window.location.origin, joinToken), "link")}>
-                        <Copy />
-                        {t("membersCopyLink")}
-                      </Button>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => setConfirmReset(true)}>
-                        <RefreshCw />
-                        {t("membersLinkResetBtn")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:bg-destructive/5 hover:text-destructive"
-                        disabled={busy !== null}
-                        onClick={() => void onDisableLink()}
-                      >
-                        <X />
-                        {t("membersLinkDisableBtn")}
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <Button type="button" className="self-start" disabled={busy !== null} onClick={() => void onResetLink()}>
-                    {busy === "link" ? <Loader2 className="animate-spin" /> : <Link2 />}
-                    {t("membersLinkCreateBtn")}
-                  </Button>
-                )}
-              </TabsContent>
-            </Tabs>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog open={confirmReset} onOpenChange={(open) => (busy === "link" ? undefined : setConfirmReset(open))}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("membersLinkResetTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("membersLinkResetBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy === "link"}>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={busy === "link"} onClick={() => void onResetLink()}>
-              {busy === "link" ? <Loader2 className="animate-spin" /> : null}
-              {t("membersLinkResetBtn")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        open={confirmDepartment !== null}
-        onOpenChange={(open) => {
-          if (!open && !departmentBusy) setConfirmDepartment(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmDepartment ? t("membersDepartmentConfirmTitle", { name: confirmDepartment.user.name, department: departmentName(confirmDepartment) }) : ""}</AlertDialogTitle>
-            <AlertDialogDescription>{t("membersDepartmentConfirmBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={departmentBusy}>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={departmentBusy} onClick={() => { if (confirmDepartment) void saveDepartment(confirmDepartment, true); }}>
-              {departmentBusy ? <Loader2 className="animate-spin" /> : null}
-              {t("membersDepartmentConfirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        open={confirmRemove !== null}
-        onOpenChange={(open) => {
-          if (!open && !removeBusy) setConfirmRemove(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmRemove ? t("membersRemoveConfirmTitle", { name: confirmRemove.user.name }) : ""}</AlertDialogTitle>
-            <AlertDialogDescription>{t("membersRemoveConfirmBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={removeBusy}>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground [background-image:none] hover:bg-destructive/90"
-              disabled={removeBusy}
-              onClick={() => void onConfirmRemove()}
-            >
-              {removeBusy ? <Loader2 className="animate-spin" /> : null}
-              {t("membersRemove")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmOpen}
+        title={question?.title}
+        body={question?.body}
+        action={question?.action}
+        safe={question?.safe}
+        busy={busy !== null}
+        error={confirmError}
+        onConfirm={() => void onConfirm()}
+        onClose={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }
@@ -954,7 +533,7 @@ function ChatAppsCell({ row, known }: { row: MemberChatAppsRow | null; known: bo
     row.telegram ? (["telegram", t("membersChatAppTelegram")] as const) : null,
     row.imessage ? (["imessage", t("membersChatAppImessage")] as const) : null,
   ].filter((app) => app !== null)) : [];
-  if (linked.length === 0) return <span className="text-[13px] text-subtle-foreground">—</span>;
+  if (linked.length === 0) return <span className="text-2sm text-subtle-foreground">—</span>;
   return (
     <span className="inline-flex items-center gap-1.5">
       {linked.map(([id, label]) => (
@@ -968,10 +547,4 @@ function ChatAppsCell({ row, known }: { row: MemberChatAppsRow | null; known: bo
       ))}
     </span>
   );
-}
-
-function formatDate(value: string | Date, locale: Locale): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en", { year: "numeric", month: "short", day: "numeric" }).format(date);
 }

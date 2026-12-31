@@ -67,6 +67,7 @@ test("enabled Slack Connect applies brand kit and gates workspace instructions t
   await db.insert(tables.slackChannelPolicy).values({
     organizationId: f.orgId, slackTeamId, slackChannelId: "CEXTERNAL", allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto",
   });
+  f.room.members.push("USENDER");
   f.room.external = true;
   assert.equal((await turnChatAudience(external as never)).teamAllowed, true);
   // Internal member in an enabled Slack Connect room gets workspace instructions (with non-disclosure reminder) and brand kit.

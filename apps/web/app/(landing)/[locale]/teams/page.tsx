@@ -3,9 +3,10 @@ import { getMessages } from "next-intl/server";
 import { ArrowRight, ArrowUpRight, MessagesSquare, ShieldCheck } from "lucide-react";
 import { keepWords } from "@/components/landing/keep-words";
 import { LANDING_FRAME, LandingPageShell } from "@/components/landing/landing-primitives";
+import { getLandingMessages } from "@/components/landing/messages";
 import { MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
-import { docHref, SUPPORT_PATH, TEAMS_PATH } from "@/lib/landing-path";
+import { docHref, PRIVACY_PATH, SUPPORT_PATH, TEAMS_PATH } from "@/lib/landing-path";
 import { teamsAiNotice } from "@/lib/teams-ai";
 import type { Locale } from "@/lib/locale";
 
@@ -20,6 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function TeamsPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   const { Teams: copy } = await getMessages();
+  const { landing: { footer } } = await getLandingMessages();
   return (
     <LandingPageShell path={TEAMS_PATH} locale={locale}>
       <section aria-labelledby="teams-title" className={`${LANDING_FRAME} grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-2 lg:gap-14`}>
@@ -46,10 +48,10 @@ export default async function TeamsPage({ params }: Props) {
           </figcaption>
           <div className="ms-auto mt-5 max-w-[92%] rounded-xl rounded-tr-sm bg-[#ded9ef] p-4">
             <p className="mb-1 text-sm font-semibold">Mia</p>
-            <p className="leading-relaxed"><strong className="text-[#493477]">@Waka</strong> {copy.sample.prompt}</p>
+            <p className="leading-relaxed"><strong className="text-[#493477]">@Setall</strong> {copy.sample.prompt}</p>
           </div>
           <div className="mt-3 max-w-[95%] rounded-xl rounded-tl-sm border border-[#d6d1e7] bg-white p-4 sm:p-5">
-            <p className="mb-2 text-sm font-semibold text-[#493477]">Waka</p>
+            <p className="mb-2 text-sm font-semibold text-[#493477]">Setall</p>
             <p className="font-semibold">{copy.sample.reply}</p>
             <ul className="mt-2 list-disc space-y-1 ps-5 leading-relaxed marker:text-[#706098]">
               {copy.sample.items.map((item) => <li key={item}>{item}</li>)}
@@ -75,6 +77,10 @@ export default async function TeamsPage({ params }: Props) {
           <div className="max-w-[86ch]">
             <h3 id="teams-permissions" className="text-lg font-semibold">{keepWords(copy.permissions.title)}</h3>
             <p className={`mt-2 leading-[1.65] ${MUTED}`}>{copy.permissions.body}</p>
+            <div className="flex flex-wrap gap-x-6 pt-3 text-[15px] font-semibold text-[var(--blue)]">
+              <a className="hover:underline" href={localePath(PRIVACY_PATH, locale)}>{footer.privacy}</a>
+              <a className="hover:underline" href={localePath(SUPPORT_PATH, locale)}>{footer.support}</a>
+            </div>
           </div>
         </aside>
       </section>

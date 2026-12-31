@@ -40,35 +40,35 @@ export function connectedLine(locale: Locale, connected?: ConnectedSummary): str
  */
 export const linkedWelcome: Record<Locale, (team: string, connected?: ConnectedSummary) => string> = {
   en: (team, connected) => [
-    `Linked to Waka for ${teamName(team)}. I'm your team's AI assistant. Just tell me what you need, for example:`,
+    `Linked to Setall for ${teamName(team)}. I'm your team's AI assistant. Just tell me what you need, for example:`,
     "1. What did our competitors announce this week?",
     "2. Summarize this contract (send me the file)",
     "3. Every Monday at 9, remind me to send my weekly report",
     connectedLine("en", connected) ?? (connected?.canConnect ? "To work with your own data too, say “connect Gmail” and I'll send you a link."
-      : "Connect your team's tools in Waka and I can work with your own data too."),
+      : "Connect your team's tools in Setall and I can work with your own data too."),
   ].join("\n"),
   zh: (team, connected) => [
-    `已关联 ${teamName(team)} 的 Waka。我是团队的 AI 助手，直接告诉我要做的事就行，比如：`,
+    `已关联 ${teamName(team)} 的 Setall。我是团队的 AI 助手，直接告诉我要做的事就行，比如：`,
     "1. 查一下竞品这周有什么新动态",
     "2. 把这份合同总结成要点（直接把文件发给我）",
     "3. 每周一 9 点提醒我交周报",
     connectedLine("zh", connected) ?? (connected?.canConnect ? "想让我查你们自己的数据，直接说「连接 Gmail」，我就发链接给你。"
-      : "在 Waka 里连上团队的工具后，我还能直接查你们自己的数据。"),
+      : "在 Setall 里连上团队的工具后，我还能直接查你们自己的数据。"),
   ].join("\n"),
   "pt-BR": (team, connected) => [
-    `Sua conta Waka está vinculada à equipe ${teamName(team)}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
+    `Sua conta Setall está vinculada à equipe ${teamName(team)}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
     "1. O que os concorrentes anunciaram esta semana?",
     "2. Resuma este contrato (me envie o arquivo)",
     "3. Toda segunda às 9h, me lembre de enviar o relatório semanal",
     connectedLine("pt-BR", connected) ?? (connected?.canConnect ? "Para eu trabalhar também com os dados de vocês, diga “conectar Gmail” e eu envio um link."
-      : "Conecte as ferramentas da equipe na Waka e eu também trabalho com os dados de vocês."),
+      : "Conecte as ferramentas da equipe na Setall e eu também trabalho com os dados de vocês."),
   ].join("\n"),
   de: (team, connected) => [
-    `Mit Waka im Team ${teamName(team)} verknüpft. Ich bin der KI-Assistent Ihres Teams. Sagen Sie mir einfach, was Sie brauchen, zum Beispiel:`,
+    `Mit Setall im Team ${teamName(team)} verknüpft. Ich bin der KI-Assistent Ihres Teams. Sagen Sie mir einfach, was Sie brauchen, zum Beispiel:`,
     "1. Was haben unsere Wettbewerber diese Woche angekündigt?",
     "2. Eine Zusammenfassung dieses Vertrags (Datei einfach schicken)",
     "3. Jeden Montag um 9 Uhr eine Erinnerung an meinen Wochenbericht",
     connectedLine("de", connected) ?? (connected?.canConnect ? "Damit ich auch mit Ihren eigenen Daten arbeite, schreiben Sie „Gmail verbinden“, dann schicke ich Ihnen einen Link."
-      : "Verbinden Sie in Waka die Tools Ihres Teams, dann arbeite ich auch mit Ihren eigenen Daten."),
+      : "Verbinden Sie in Setall die Tools Ihres Teams, dann arbeite ich auch mit Ihren eigenen Daten."),
   ].join("\n"),
 };

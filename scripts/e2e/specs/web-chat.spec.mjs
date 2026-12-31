@@ -58,7 +58,7 @@ async function disconnectNextChatStream(page) {
   });
 }
 
-const INTRO = "Hi, I'm Waka, your team's AI coworker. I can research the web, work with team files and use connected apps. Link WhatsApp in Chat apps to chat from your phone.";
+const INTRO = "Hi, I'm Setall, your team's AI coworker. I can research the web, work with team files and use connected apps. Link WhatsApp in Chat apps to chat from your phone.";
 
 test("web chat approves a scheduled task and shows its background result on the open page and after reload", async (t) => {
   const owner = await t.user("Web Schedule Owner");
@@ -121,12 +121,12 @@ test("web chat approves a scheduled task and shows its background result on the 
     }, { cleanEnv: true });
     const page = await visitorPage(t, owner);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 60_000 });
     await input.fill("Schedule the morning stock check");
     await input.press("Enter");
-    await replies.filter({ hasText: `Schedule ${title}?` }).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
+    await replies.filter({ hasText: `Schedule “${title}”?` }).getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, title]), []);
     await page.getByRole("button", { name: "Send" }).waitFor();
     await input.fill("1");
@@ -318,7 +318,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       // Hold the reply mid-stream so the test sees the first words before the turn ends.
       res.write(sse({ type: "text-start", id: "hello" }) + sse({ type: "text-delta", id: "hello", delta: "Hello from " }));
       await firstReplyHeld;
-      res.end(sse({ type: "text-delta", id: "hello", delta: "**Waka**." }) + sse({ type: "text-end", id: "hello" }) + sse(finish(false)));
+      res.end(sse({ type: "text-delta", id: "hello", delta: "**Setall**." }) + sse({ type: "text-end", id: "hello" }) + sse(finish(false)));
       return;
     }
     if (said.includes("#e2e right away")) {
@@ -389,7 +389,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
 
     const page = await t.page(admin);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     // The first visit opens with Waka's introduction.
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 60_000 });
@@ -399,13 +399,13 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await replies.filter({ hasText: "Hello from" }).waitFor({ timeout: 60_000 });
     // Still streaming: the first words are shown and the turn can be stopped.
     await page.getByRole("button", { name: "Stop" }).waitFor();
-    t.assert.equal(await replies.filter({ hasText: "Waka." }).count(), 0);
+    t.assert.equal(await replies.filter({ hasText: "Setall." }).count(), 0);
     await t.screenshot(page, "streaming", { caption: "The first words of the reply stream in while the turn is still running." });
 
     // Send to the same thread from a second tab while the first model reply is held open.
     const secondTab = await t.page(admin);
     await secondTab.goto(web.url + "/chat");
-    const secondInput = secondTab.getByRole("textbox", { name: "Message Waka" });
+    const secondInput = secondTab.getByRole("textbox", { name: "Message Setall" });
     const secondMessage = "#e2e second tab";
     // Saving this tab's replies takes three seconds, so the page asks for its history before the reply is in it.
     await t.query(`CREATE FUNCTION slow_reply() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(3); RETURN NEW; END $$`);
@@ -420,7 +420,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.equal(modelRequests.filter((request) => lastUserText(request.prompt) === secondMessage).length, 0);
     releaseFirstReply();
     // The reply finishes as rendered markdown.
-    await replies.filter({ hasText: "Hello from Waka." }).waitFor({ timeout: 30_000 });
+    await replies.filter({ hasText: "Hello from Setall." }).waitFor({ timeout: 30_000 });
     t.assert.equal(await replies.filter({ hasText: "**" }).count(), 0);
     await page.getByRole("button", { name: "Send" }).waitFor();
     await secondTab.locator(".is-assistant", { hasText: `echo: ${secondMessage}` }).waitFor({ timeout: 30_000 });
@@ -458,7 +458,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     }, { message: "the web turn's model cost to be deducted with markup" });
     const { messages: connectedHistory } = await (await page.request.get(web.url + "/eve/v1/web")).json();
     t.assert.equal(connectedHistory.filter(message => message.role === "assistant" &&
-      message.parts[0].text === "Hello from **Waka**.").length, 1);
+      message.parts[0].text === "Hello from **Setall**.").length, 1);
     const chats = await t.query('SELECT platform, "threadRootId" FROM chat WHERE "organizationId" = $1', [team.id]);
     const [adminMember] = await t.query('SELECT m.id FROM member m JOIN "user" u ON u.id = m."userId" WHERE m."organizationId" = $1 AND u.email = $2', [team.id, admin.email]);
     t.assert.deepEqual(chats, [{ platform: "web", threadRootId: adminMember.id }]);
@@ -527,7 +527,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     // A rejected click unlocks the choices. A successful double click sends one answer.
     await page.route(/\/eve\/v1\/web$/, chatPost);
     await approve.click();
-    await page.getByRole("alert").filter({ hasText: "The message wasn't sent." }).waitFor();
+    await page.getByRole("alert").filter({ hasText: "Your answer didn't go through. Try again." }).waitFor();
     t.assert.ok(await approve.isEnabled() && await deny.isEnabled());
     await page.unroute(/\/eve\/v1\/web$/, chatPost);
     await approve.evaluate(button => { button.click(); button.click(); });
@@ -544,7 +544,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await replies.filter({ hasText: "Order stock-17 is cancelled." }).waitFor({ timeout: 30_000 });
     await page.locator(".is-user", { hasText: "Say hello" }).waitFor();
     // Replies keep their markdown after the reload.
-    await replies.locator("strong", { hasText: "Waka" }).or(replies.locator(".font-semibold", { hasText: "Waka" })).first().waitFor();
+    await replies.locator("strong", { hasText: "Setall" }).or(replies.locator(".font-semibold", { hasText: "Setall" })).first().waitFor();
     const reloadedApproval = replies.filter({ hasText: "Test orders · cancel_order" });
     t.assert.equal(await reloadedApproval.locator("ol > li").count(), 0);
     await reloadedApproval.locator('[data-slot="chat-approval-status"][data-outcome="approved"]').getByText("Approved", { exact: true }).waitFor();
@@ -578,12 +578,12 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     const closingPage = await t.page(admin);
     await closingPage.goto(web.url + "/chat");
     await disconnectNextChatStream(closingPage);
-    const closingInput = closingPage.getByRole("textbox", { name: "Message Waka" });
+    const closingInput = closingPage.getByRole("textbox", { name: "Message Setall" });
     await closingInput.fill("#e2e disconnect");
     await closingInput.press("Enter");
     await closingPage.getByText("Still working…").waitFor();
     await closingPage.getByRole("button", { name: "Stop" }).waitFor();
-    await t.screenshot(closingPage, "waiting-for-history", { caption: "The stream has closed. Waka is still working, and Stop is available." });
+    await t.screenshot(closingPage, "waiting-for-history", { caption: "The stream has closed. Setall is still working, and Stop is available." });
     const historyRead = () => closingPage.waitForRequest(request =>
       request.method() === "GET" && new URL(request.url()).searchParams.has("watch"), { timeout: 9_000 });
     await historyRead();
@@ -591,7 +591,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await disconnectNextChatStream(closingPage);
     await closingInput.fill(followUp);
     await t.screenshot(closingPage, "send-while-waiting", { caption: "上一轮在后台处理时，同一页面可停止它，也可以继续发送新消息。" });
-    await closingPage.getByRole("button", { name: "Send · Steer", exact: true }).click();
+    await closingPage.getByRole("button", { name: "Send · Add now", exact: true }).click();
     const joined = await waitFor(() => modelRequests.find(request => lastUserText(request.prompt).includes(followUp)),
       { message: "the follow-up to steer the blocked generation" });
     t.assert.ok(JSON.stringify(joined.prompt).includes("#e2e disconnect"));
@@ -676,9 +676,9 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.equal(await other.locator(".is-user").count(), 0);
     // The member hasn't linked WhatsApp, the only chat app set up here, so a quiet hint points to Chat apps.
     const hint = other.getByRole("note");
-    await hint.getByText("You can also chat with Waka in WhatsApp.").waitFor();
+    await hint.getByText("You can also chat with Setall in WhatsApp.").waitFor();
     t.assert.equal(await hint.getByRole("link", { name: "Chat apps →" }).getAttribute("href"), "/channels?connect=whatsapp");
-    await t.screenshot(other, "introduction", { caption: "A new member's first visit: Waka introduces itself, and the hint links to Chat apps." });
+    await t.screenshot(other, "introduction", { caption: "A new member's first visit: Setall introduces itself, and the hint links to Chat apps." });
     const introRequests = modelRequests.filter((request) => lastUserText(request.prompt).includes("for the first time"));
     t.assert.equal(introRequests.length, 2);
     t.assert.ok(lastUserText(introRequests[1].prompt).includes("Web Chat Teammate") && lastUserText(introRequests[1].prompt).includes("English"));
@@ -712,7 +712,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     // The teammate's conversation is separate from the admin's.
     t.assert.equal(await other.getByText("Say hello").count(), 0);
     t.assert.equal(await other.getByText("Order stock-17 is cancelled.").count(), 0);
-    const otherInput = other.getByRole("textbox", { name: "Message Waka" });
+    const otherInput = other.getByRole("textbox", { name: "Message Setall" });
     const privateText = "Only mine https://test.invalid/join/e2e-secret-invite?state=e2e-secret-state https://assets.invalid/report(final).pdf?X-Amz-Signature=e2e-secret-asset “https://test.invalid/file?rlkey=e2e-secret-share” https://test.invalid/#access_token=e2e-secret-fragment";
     await otherInput.fill(privateText);
     await otherInput.press("Enter");
@@ -857,7 +857,7 @@ test("web chat ends one admin reply with a held low-credit warning, and a member
       const idle = () => page.getByRole("button", { name: "Send" }).waitFor();
       const send = async (text) => {
         await idle();
-        const input = page.getByRole("textbox", { name: "Message Waka" });
+        const input = page.getByRole("textbox", { name: "Message Setall" });
         await input.fill(text);
         await input.press("Enter");
         const reply = replies.filter({ hasText: `echo: ${text}` });
@@ -883,7 +883,7 @@ test("web chat ends one admin reply with a held low-credit warning, and a member
 
     // The admin's next reply ends with it while it streams, without a reload.
     const warned = await own.send("Admin turn with the warning");
-    await warned.getByText(/Your team has [\d,]+ credits left\. Add credits in Billing before Waka pauses\.$/).waitFor({ timeout: 10_000 });
+    await warned.getByText(/Your team has [\d,]+ credits left\. Add credits in Billing before Setall pauses\.$/).waitFor({ timeout: 10_000 });
     t.assert.equal(await warned.getByRole("link", { name: "Billing" }).getAttribute("href"), "/billing");
     await settlesAtBottom(own.page);
     await t.screenshot(own.page, "low-credits-live", { caption: "Credits are running low and no auto top-up will refill them: the admin's next reply ends with the credits left and a Billing link." });
@@ -1014,7 +1014,7 @@ test("personal scheduled tasks share web chat context without leaking across con
 
     const page = await t.page(owner);
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 60_000 });
     await page.getByRole("button", { name: "Send" }).waitFor();
@@ -1148,7 +1148,7 @@ test("personal scheduled tasks share web chat context without leaking across con
     await otherPage.goto(web.url + "/chat");
     const otherReplies = otherPage.locator(".is-assistant");
     await otherReplies.filter({ hasText: scheduleFirstReply }).waitFor({ timeout: 60_000 });
-    const otherInput = otherPage.getByRole("textbox", { name: "Message Waka" });
+    const otherInput = otherPage.getByRole("textbox", { name: "Message Setall" });
     await otherInput.fill(manualAfterSchedulePrompt);
     await otherInput.press("Enter");
     await otherReplies.filter({ hasText: manualAfterScheduleReply }).waitFor({ timeout: 60_000 });
@@ -1202,7 +1202,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
   const approval = "Run this paid request for an estimated 55 credits?";
   const detail = "• Keyword overview — 3 keywords (tenda, tenda atacado, …) · Brazil · pt";
   const done = "Paid lookup complete.";
-  const budget = "Waka paused this conversation as a safety check";
+  const budget = "Setall paused this conversation as a safety check";
   const calls = [{
     tool: "post_dataforseo_labs_google_keyword_overview_live",
     arguments: { body: [{ keywords: ["tenda", "tenda atacado", "tenda ofertas"], location_name: "Brazil", language_code: "pt" }] },
@@ -1269,7 +1269,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 60_000 });
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     await input.fill(task);
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const approve = (text) => replies.filter({ hasText: text }).getByRole("button", { name: "Approve", exact: true });
@@ -1370,7 +1370,7 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
     }, { cleanEnv: true });
     const page = await t.page(admin, { viewport: { width: 1280, height: 900 } });
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const replies = page.locator(".is-assistant");
     const reply = (text) => replies.filter({ hasText: text });
     const send = async (text) => { await input.fill(text); await input.press("Enter"); };
@@ -1400,7 +1400,7 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
     const mails = () => connector.attempts.map((call) => call.input);
     t.assert.deepEqual(mails(), [mail]);
     await settlesAtBottom(page);
-    await t.screenshot(page, "stopped", { caption: "The notice says that Waka continues by itself after a top-up, and how to call it off." });
+    await t.screenshot(page, "stopped", { caption: "The notice says that Setall continues by itself after a top-up, and how to call it off." });
 
     // Billing lists the request and leads back to it.
     await page.goto(web.url + "/billing");
@@ -1432,7 +1432,7 @@ test("web chat finishes a request that ran out of credits once a top-up is paid,
     };
     const live = await shown();
     await settlesAtBottom(page);
-    await t.screenshot(page, "continued", { caption: "After the top-up Waka says once that it continues, and finishes the request in the same conversation." });
+    await t.screenshot(page, "continued", { caption: "After the top-up Setall says once that it continues, and finishes the request in the same conversation." });
     await page.reload();
     t.assert.deepEqual(await shown(), live);
     t.assert.equal(await page.locator(".is-user", { hasText: request }).count(), 1, "nobody seems to have asked again");

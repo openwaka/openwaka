@@ -11,17 +11,19 @@ import {
   roundMinuteOfDay,
 } from "./next-step-actions";
 
-test("normalizeMemberPrompt requires Waka prefix and rejects bad content", () => {
-  assert.equal(normalizeMemberPrompt("Waka, check three more competitors"), "Check three more competitors");
-  assert.equal(normalizeMemberPrompt("Waka，再查三家同行"), "再查三家同行");
+test("normalizeMemberPrompt requires Setall prefix and rejects bad content", () => {
+  assert.equal(normalizeMemberPrompt("Setall, check three more competitors"), "Check three more competitors");
+  assert.equal(normalizeMemberPrompt("Setall，再查三家同行"), "再查三家同行");
+  assert.equal(normalizeMemberPrompt("Waka, continue"), "Continue", "written under the former name");
   assert.equal(normalizeMemberPrompt("Should I schedule this?"), null);
-  assert.equal(normalizeMemberPrompt("Waka, https://example.com/a"), null);
-  assert.equal(normalizeMemberPrompt("Waka, /skill run"), null);
-  assert.equal(normalizeMemberPrompt('Waka, "quoted whole thing"'), null);
-  assert.equal(normalizeMemberPrompt("Waka, NONE"), null);
+  assert.equal(normalizeMemberPrompt("Setall, https://example.com/a"), null);
+  assert.equal(normalizeMemberPrompt("Setall, /skill run"), null);
+  assert.equal(normalizeMemberPrompt('Setall, "quoted whole thing"'), null);
+  assert.equal(normalizeMemberPrompt("Setall, NONE"), null);
 });
 
-test("normalizeActionLabel strips optional Waka prefix and enforces length", () => {
+test("normalizeActionLabel strips optional Setall prefix and enforces length", () => {
+  assert.equal(normalizeActionLabel("Setall, save as skill"), "Save as skill");
   assert.equal(normalizeActionLabel("Waka, save as skill"), "Save as skill");
   assert.equal(normalizeActionLabel("存成技能"), "存成技能");
   assert.equal(normalizeActionLabel("x".repeat(45)), null);

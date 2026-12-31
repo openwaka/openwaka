@@ -30,14 +30,14 @@ When someone asks ChatGPT or Gemini for "the best tool for my team", they get a 
 
 ### How it works
 #### From your brand and a few questions to a ranked answer grid
-1. **Name your brand and buyer questions**: Tell Waka your brand, category, market and the 3–5 questions buyers ask. No questions yet? Waka drafts them for you.
-2. **Approve the cost once**: Waka shows the price of asking every engine before anything runs, and keeps to your budget.
-3. **Ask every engine and compare**: Waka collects each answer and lines up who is named, in what order, how you're described, and which sites are cited.
-4. **Get the verdict and three fixes**: Waka tells you in chat where you stand and what to change first, and sends a spreadsheet with every answer, mention and source.
+1. **Name your brand and buyer questions**: Tell Setall your brand, category, market and the 3–5 questions buyers ask. No questions yet? Setall drafts them for you.
+2. **Approve the cost once**: Setall shows the price of asking every engine before anything runs, and keeps to your budget.
+3. **Ask every engine and compare**: Setall collects each answer and lines up who is named, in what order, how you're described, and which sites are cited.
+4. **Get the verdict and three fixes**: Setall tells you in chat where you stand and what to change first, and sends a spreadsheet with every answer, mention and source.
 
 ### What you get
 #### What the Asana check found
-Here is a real run from December 7, 2026: Asana in project-management software, 3 buyer questions asked to ChatGPT, Gemini, Perplexity and Google AI Mode in the US. Waka sent back a short verdict with three fixes and a spreadsheet of all 12 answers, for $0.4314 in data costs (model usage not included).
+Here is a real run from December 7, 2026: Asana in project-management software, 3 buyer questions asked to ChatGPT, Gemini, Perplexity and Google AI Mode in the US. Setall sent back a short verdict with three fixes and a spreadsheet of all 12 answers, for $0.4314 in data costs (model usage not included).
 
 | What we checked | Asana, project-management software (US) | Where |
 | --- | --- | --- |
@@ -53,18 +53,18 @@ Here is a real run from December 7, 2026: Asana in project-management software, 
 
 ### FAQ
 - **Do I need accounts for ChatGPT, Gemini or Perplexity?**
-  No. Waka asks each engine through its built-in data tools and pays per answer from your Waka credits. You approve the cost before anything runs.
+  No. Setall asks each engine through its built-in data tools and pays per answer from your Setall credits. You approve the cost before anything runs.
 - **Will I get the same answer if I ask tomorrow?**
   Not always. AI answers change between runs, so the spreadsheet stamps every answer with its date and engine model. Re-running the same questions each month shows whether you are moving up.
-- **Does Waka score my "AI visibility" or guess at traffic?**
-  No. Waka only reports what the answers actually say: whether you are named, your position among the brands named, the sentence that describes you and the sites cited. The fixes are recommendations tied to those findings.
+- **Does Setall score my "AI visibility" or guess at traffic?**
+  No. Setall only reports what the answers actually say: whether you are named, your position among the brands named, the sentence that describes you and the sites cited. The fixes are recommendations tied to those findings.
 - **How much does a check cost?**
   ChatGPT and Gemini cost about six cents per answer, Perplexity about one cent, and Google AI Mode half a cent. Three questions on all four come to $0.4314; up to five questions on Perplexity and Google AI Mode alone stay under $0.09.
 
 ### CTA
-- label: Try it in OpenWaka
+- label: Try it in Setall
 - heading: Find out if AI assistants recommend you
-- body: Open Waka chat with /ai-visibility-check and the Asana example prefilled, or swap in your own brand, category and buyer questions.
+- body: Open Setall chat with /ai-visibility-check and the Asana example prefilled, or swap in your own brand, category and buyer questions.
 
 ## zh
 
@@ -90,14 +90,14 @@ Here is a real run from December 7, 2026: Asana in project-management software, 
 
 ### How it works
 #### 从品牌和几个问题，到一张排名对照表
-1. **说出品牌和买家问题**：告诉 Waka 你的品牌、品类、市场，以及买家常问的 3–5 个问题。还没想好问题，Waka 先帮你拟。
-2. **先确认一次费用**：开跑前 Waka 先报出问遍所有 AI 的价格，严格守住你的预算。
-3. **逐家提问并对比**：Waka 收齐每个回答，对比谁被提到、先后顺序、怎么描述你、引用了哪些网站。
-4. **拿到结论和三条建议**：Waka 在聊天里告诉你现在的位置和最该先改什么，再发一张表，列出每个回答、每次提及和每个来源。
+1. **说出品牌和买家问题**：告诉 Setall 你的品牌、品类、市场，以及买家常问的 3–5 个问题。还没想好问题，Setall 先帮你拟。
+2. **先确认一次费用**：开跑前 Setall 先报出问遍所有 AI 的价格，严格守住你的预算。
+3. **逐家提问并对比**：Setall 收齐每个回答，对比谁被提到、先后顺序、怎么描述你、引用了哪些网站。
+4. **拿到结论和三条建议**：Setall 在聊天里告诉你现在的位置和最该先改什么，再发一张表，列出每个回答、每次提及和每个来源。
 
 ### What you get
 #### 这次 Asana 体检查到了什么
-下面是 2026 年 12 月 7 日的一次真实运行：在美国市场，就项目管理软件问了 3 个买家问题，分别问 ChatGPT、Gemini、Perplexity 和 Google AI 模式，看 Asana 的位置。Waka 发回一段简短结论、三条改进建议和一张汇总 12 个回答的表，数据花费 $0.4314（不含模型用量）。
+下面是 2026 年 12 月 7 日的一次真实运行：在美国市场，就项目管理软件问了 3 个买家问题，分别问 ChatGPT、Gemini、Perplexity 和 Google AI 模式，看 Asana 的位置。Setall 发回一段简短结论、三条改进建议和一张汇总 12 个回答的表，数据花费 $0.4314（不含模型用量）。
 
 | 检查项 | Asana · 项目管理软件（美国） | 位置 |
 | --- | --- | --- |
@@ -113,18 +113,18 @@ Here is a real run from December 7, 2026: Asana in project-management software, 
 
 ### FAQ
 - **需要我自己的 ChatGPT、Gemini 或 Perplexity 账号吗？**
-  不需要。Waka 通过内置的数据工具去问每家 AI，按回答数从 Waka 额度里扣费。开跑前你会先看到价格并确认。
+  不需要。Setall 通过内置的数据工具去问每家 AI，按回答数从 Setall 额度里扣费。开跑前你会先看到价格并确认。
 - **明天再问，答案会一样吗？**
   不一定。AI 的回答每次都可能变，所以表里每个回答都标了日期和模型版本。每月用同一组问题再跑一次，就能看出排名有没有上升。
-- **Waka 会给我打一个“AI 曝光分”或估算流量吗？**
-  不会。Waka 只报告回答里真实写了什么：有没有提到你、在被提到的品牌里排第几、用哪句话介绍你、引用了哪些网站。三条建议都对应具体发现，属于建议，不是保证。
+- **Setall 会给我打一个“AI 曝光分”或估算流量吗？**
+  不会。Setall 只报告回答里真实写了什么：有没有提到你、在被提到的品牌里排第几、用哪句话介绍你、引用了哪些网站。三条建议都对应具体发现，属于建议，不是保证。
 - **跑一次要多少钱？**
   ChatGPT 和 Gemini 每个回答约 6 美分，Perplexity 约 1 美分，Google AI 模式约 0.5 美分。3 个问题问遍四家共 $0.4314；只问 Perplexity 和 Google AI 模式，5 个问题也不到 $0.09。
 
 ### CTA
-- label: 在 OpenWaka 中试用
+- label: 在 Setall 中试用
 - heading: 看看 AI 会不会推荐你
-- body: 打开 Waka 对话，自动带上 /ai-visibility-check 和 Asana 示例，换成你自己的品牌、品类和买家问题就能开跑。
+- body: 打开 Setall 对话，自动带上 /ai-visibility-check 和 Asana 示例，换成你自己的品牌、品类和买家问题就能开跑。
 
 ## pt-BR
 
@@ -150,14 +150,14 @@ Quando alguém pede ao ChatGPT ou ao Gemini "a melhor ferramenta para o meu time
 
 ### How it works
 #### Da sua marca e algumas perguntas a um quadro de posições
-1. **Informe a marca e as perguntas**: Diga à Waka sua marca, categoria, mercado e as 3 a 5 perguntas que os clientes fazem. Ainda não tem perguntas? A Waka sugere.
-2. **Aprove o custo uma vez**: A Waka mostra quanto custa perguntar a todas as IAs antes de rodar, sem passar do seu orçamento.
-3. **Pergunte a cada IA e compare**: A Waka reúne as respostas e compara quem foi citado, em que ordem, como a sua marca é descrita e quais sites aparecem como fonte.
-4. **Receba o veredito e três ajustes**: A Waka diz no chat onde você está e o que mudar primeiro, e envia uma planilha com cada resposta, menção e fonte.
+1. **Informe a marca e as perguntas**: Diga à Setall sua marca, categoria, mercado e as 3 a 5 perguntas que os clientes fazem. Ainda não tem perguntas? A Setall sugere.
+2. **Aprove o custo uma vez**: A Setall mostra quanto custa perguntar a todas as IAs antes de rodar, sem passar do seu orçamento.
+3. **Pergunte a cada IA e compare**: A Setall reúne as respostas e compara quem foi citado, em que ordem, como a sua marca é descrita e quais sites aparecem como fonte.
+4. **Receba o veredito e três ajustes**: A Setall diz no chat onde você está e o que mudar primeiro, e envia uma planilha com cada resposta, menção e fonte.
 
 ### What you get
 #### O que o teste da Asana encontrou
-Veja uma execução real de 7 de dezembro de 2026: Asana em software de gestão de projetos, 3 perguntas de clientes feitas ao ChatGPT, Gemini, Perplexity e Modo IA do Google nos EUA. A Waka enviou um veredito curto com três ajustes e uma planilha com as 12 respostas, por $0.4314 em dados (sem contar o uso do modelo).
+Veja uma execução real de 7 de dezembro de 2026: Asana em software de gestão de projetos, 3 perguntas de clientes feitas ao ChatGPT, Gemini, Perplexity e Modo IA do Google nos EUA. A Setall enviou um veredito curto com três ajustes e uma planilha com as 12 respostas, por $0.4314 em dados (sem contar o uso do modelo).
 
 | O que checamos | Asana, software de gestão de projetos (EUA) | Onde |
 | --- | --- | --- |
@@ -173,23 +173,23 @@ Veja uma execução real de 7 de dezembro de 2026: Asana em software de gestão 
 
 ### FAQ
 - **Preciso de conta no ChatGPT, Gemini ou Perplexity?**
-  Não. A Waka pergunta a cada IA pelas ferramentas de dados integradas e cobra por resposta dos seus créditos na Waka. Você aprova o custo antes de rodar.
+  Não. A Setall pergunta a cada IA pelas ferramentas de dados integradas e cobra por resposta dos seus créditos na Setall. Você aprova o custo antes de rodar.
 - **Se eu perguntar amanhã, a resposta será a mesma?**
   Nem sempre. As respostas das IAs mudam de uma vez para outra, por isso a planilha registra a data e o modelo de cada resposta. Repetir as mesmas perguntas todo mês mostra se você está subindo.
-- **A Waka dá uma "nota de visibilidade" ou estima tráfego?**
-  Não. A Waka só mostra o que as respostas dizem de fato: se a marca é citada, a posição entre as marcas citadas, a frase que a descreve e os sites usados como fonte. Os ajustes são recomendações ligadas a esses achados.
+- **A Setall dá uma "nota de visibilidade" ou estima tráfego?**
+  Não. A Setall só mostra o que as respostas dizem de fato: se a marca é citada, a posição entre as marcas citadas, a frase que a descreve e os sites usados como fonte. Os ajustes são recomendações ligadas a esses achados.
 - **Quanto custa um teste?**
   ChatGPT e Gemini custam cerca de 6 centavos de dólar por resposta, o Perplexity cerca de 1 centavo e o Modo IA do Google meio centavo. Três perguntas nas quatro IAs saem por $0.4314; até cinco perguntas só no Perplexity e no Modo IA do Google ficam abaixo de $0.09.
 
 ### CTA
-- label: Testar no OpenWaka
+- label: Testar no Setall
 - heading: Descubra se as IAs recomendam sua marca
-- body: Abra o chat da Waka com /ai-visibility-check e o exemplo da Asana preenchido, ou troque pela sua marca, categoria e perguntas dos clientes.
+- body: Abra o chat da Setall com /ai-visibility-check e o exemplo da Asana preenchido, ou troque pela sua marca, categoria e perguntas dos clientes.
 
 ## de
 
 - title: Check der KI-Sichtbarkeit
-- tagline: Nennen Sie Ihre Marke und typische Käuferfragen. Waka fragt ChatGPT, Gemini, Perplexity und Google AI Mode und zeigt, wer empfohlen wird und was zu tun ist.
+- tagline: Nennen Sie Ihre Marke und typische Käuferfragen. Setall fragt ChatGPT, Gemini, Perplexity und Google AI Mode und zeigt, wer empfohlen wird und was zu tun ist.
 - blurb: Sehen Sie, ob KI-Assistenten Sie empfehlen und was Sie verbessern sollten.
 - deliverable: Wo KI-Assistenten Sie einordnen, plus drei Verbesserungen
 - cover: /solutions/ai-visibility-check/cover.png
@@ -210,14 +210,14 @@ Wer ChatGPT oder Gemini nach „dem besten Tool für mein Team“ fragt, bekommt
 
 ### How it works
 #### Von Ihrer Marke und einigen Fragen zu einem Antwortraster mit Rangfolge
-1. **Marke und Käuferfragen nennen**: Sagen Sie Waka Ihre Marke, Kategorie, Ihren Markt und die 3 bis 5 Fragen, die Käufer stellen. Noch keine Fragen? Waka entwirft sie für Sie.
-2. **Kosten einmal freigeben**: Waka zeigt den Preis, alle Engines zu fragen, bevor etwas läuft, und hält Ihr Budget ein.
-3. **Jede Engine fragen und vergleichen**: Waka sammelt jede Antwort und stellt gegenüber, wer genannt wird, in welcher Reihenfolge, wie Sie beschrieben werden und welche Websites zitiert werden.
-4. **Urteil und drei Verbesserungen erhalten**: Waka sagt Ihnen im Chat, wo Sie stehen und was Sie zuerst ändern sollten, und sendet eine Tabelle mit jeder Antwort, Nennung und Quelle.
+1. **Marke und Käuferfragen nennen**: Sagen Sie Setall Ihre Marke, Kategorie, Ihren Markt und die 3 bis 5 Fragen, die Käufer stellen. Noch keine Fragen? Setall entwirft sie für Sie.
+2. **Kosten einmal freigeben**: Setall zeigt den Preis, alle Engines zu fragen, bevor etwas läuft, und hält Ihr Budget ein.
+3. **Jede Engine fragen und vergleichen**: Setall sammelt jede Antwort und stellt gegenüber, wer genannt wird, in welcher Reihenfolge, wie Sie beschrieben werden und welche Websites zitiert werden.
+4. **Urteil und drei Verbesserungen erhalten**: Setall sagt Ihnen im Chat, wo Sie stehen und was Sie zuerst ändern sollten, und sendet eine Tabelle mit jeder Antwort, Nennung und Quelle.
 
 ### What you get
 #### Was der Asana-Check ergab
-Hier ein echter Lauf vom 7. Dezember 2026: Asana bei Projektmanagement-Software, 3 Käuferfragen an ChatGPT, Gemini, Perplexity und Google AI Mode in den USA. Waka lieferte ein kurzes Urteil mit drei Verbesserungen und eine Tabelle mit allen 12 Antworten, für 0,4314 $ an Datenkosten (Modellnutzung nicht eingerechnet).
+Hier ein echter Lauf vom 7. Dezember 2026: Asana bei Projektmanagement-Software, 3 Käuferfragen an ChatGPT, Gemini, Perplexity und Google AI Mode in den USA. Setall lieferte ein kurzes Urteil mit drei Verbesserungen und eine Tabelle mit allen 12 Antworten, für 0,4314 $ an Datenkosten (Modellnutzung nicht eingerechnet).
 
 | Was wir geprüft haben | Asana, Projektmanagement-Software (USA) | Wo |
 | --- | --- | --- |
@@ -233,15 +233,15 @@ Hier ein echter Lauf vom 7. Dezember 2026: Asana bei Projektmanagement-Software,
 
 ### FAQ
 - **Brauche ich Konten bei ChatGPT, Gemini oder Perplexity?**
-  Nein. Waka fragt jede Engine über seine integrierten Datentools und bezahlt pro Antwort aus Ihrem Waka-Guthaben. Sie geben die Kosten frei, bevor etwas läuft.
+  Nein. Setall fragt jede Engine über seine integrierten Datentools und bezahlt pro Antwort aus Ihrem Setall-Guthaben. Sie geben die Kosten frei, bevor etwas läuft.
 - **Bekomme ich morgen dieselbe Antwort, wenn ich erneut frage?**
   Nicht immer. KI-Antworten ändern sich von Lauf zu Lauf, deshalb versieht die Tabelle jede Antwort mit Datum und Engine-Modell. Wenn Sie dieselben Fragen jeden Monat erneut stellen, sehen Sie, ob Sie aufsteigen.
-- **Bewertet Waka meine „KI-Sichtbarkeit“ oder schätzt er Traffic?**
-  Nein. Waka berichtet nur, was die Antworten tatsächlich sagen: ob Sie genannt werden, Ihre Position unter den genannten Marken, den Satz, der Sie beschreibt, und die zitierten Websites. Die Verbesserungen sind Empfehlungen, die an diese Befunde gebunden sind.
+- **Bewertet Setall meine „KI-Sichtbarkeit“ oder schätzt er Traffic?**
+  Nein. Setall berichtet nur, was die Antworten tatsächlich sagen: ob Sie genannt werden, Ihre Position unter den genannten Marken, den Satz, der Sie beschreibt, und die zitierten Websites. Die Verbesserungen sind Empfehlungen, die an diese Befunde gebunden sind.
 - **Was kostet ein Check?**
   ChatGPT und Gemini kosten etwa sechs Cent pro Antwort, Perplexity etwa einen Cent und Google AI Mode einen halben Cent. Drei Fragen an alle vier ergeben 0,4314 $; bis zu fünf Fragen nur an Perplexity und Google AI Mode bleiben unter 0,09 $.
 
 ### CTA
-- label: In OpenWaka ausprobieren
+- label: In Setall ausprobieren
 - heading: Finden Sie heraus, ob KI-Assistenten Sie empfehlen
-- body: Öffnen Sie den Waka-Chat mit /ai-visibility-check und dem vorausgefüllten Asana-Beispiel, oder setzen Sie stattdessen Ihre eigene Marke, Kategorie und Ihre Käuferfragen ein.
+- body: Öffnen Sie den Setall-Chat mit /ai-visibility-check und dem vorausgefüllten Asana-Beispiel, oder setzen Sie stattdessen Ihre eigene Marke, Kategorie und Ihre Käuferfragen ein.

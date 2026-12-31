@@ -32,7 +32,7 @@ export default defineEval<typeof config>({
         const thread = f.ts(5000), follow = mode === "follow";
         if (follow) await f.echo(channel, thread, "Previous answer.");
         const start = f.accepted.length, traces = f.setup.slack.telemetry.length;
-        await f.message(mode === "channelHelp" ? "help" : "Waka, check release progress.", { actor, channel, ...(follow && { thread, follow }) });
+        await f.message(mode === "channelHelp" ? "help" : "Setall, check release progress.", { actor, channel, ...(follow && { thread, follow }) });
         const trace = await until("pre-model cancellation " + mode, () => f.setup.slack.telemetry.slice(traces)
           .find((r: { event: string }) => r.event === "waka.agent.turn"), f.signal, 15000);
         await until("notice rendered", async () => !(await f.active()).length, f.signal);
@@ -58,7 +58,7 @@ export default defineEval<typeof config>({
       const help = async (thread?: string) => {
         const start = f.accepted.length, count = f.models.length, debit = await cost(), credit = await balance();
         await f.message("help", { channel: f.rooms.dm, thread });
-        f.check(f.accepted.length === start + 1 && f.accepted[start].text === slackHelp("zh") && f.models.length === count &&
+        f.check(f.accepted.length === start + 1 && f.accepted[start].text === slackHelp("zh", f.users.bot) && f.models.length === count &&
           await cost() === debit && await balance() === credit, "Chinese team DM help is free");
       };
       await help();

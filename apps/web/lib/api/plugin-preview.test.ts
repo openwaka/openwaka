@@ -6,16 +6,35 @@ import sharp from "sharp";
 
 import { previewPlugins } from "./plugin-preview";
 import { zipUploadFiles } from "./skill-upload";
-import { githubFiles } from "./skill-github";
+import { githubFiles, pluginBranch, pluginBranchFiles } from "./skill-github";
 
 const version = "https://agent-plugins.org/schemas/1.1.0/";
 const manifest = { $schema: version + "plugin.schema.json", name: "example.tools" };
-const service = { type: "streamable-http", url: "https://service.example.org/mcp?key=private" };
+const service = { type: "streamable-http", url: "https://service.example.org/mcp?region=private" };
 const mcp = { $schema: version + "mcp.schema.json", mcpServers: { search: service } };
 const skill = "---\nname: find-stuff\ndescription: Find a record.\n---\nUse the index.";
 const files = (entries: Record<string, unknown>) => zipUploadFiles(zipFixture(Object.entries(entries).map(([path, data]) =>
   ({ path, data: typeof data === "string" || data instanceof Uint8Array ? data : JSON.stringify(data) }))));
 const preview = (entries: Record<string, unknown>) => previewPlugins(files(entries));
+
+test("only supported manifests expose usable HTTPS links to the publisher's policies", async () => {
+  const privacyPolicyUrl = "https://publisher.example.org/privacy#rights";
+  const termsOfServiceUrl = "https://publisher.example.org/terms";
+  const policies = { privacyPolicyUrl, termsOfServiceUrl };
+  for (const [path, input, expected] of [
+    ["plugin.json", { ...manifest, ...policies }, policies],
+    ["plugin.json", { ...manifest, ...policies, $schema: version.replace("1.1", "1.0") + "plugin.schema.json" }, {}],
+    [".claude-plugin/plugin.json", { name: "alternate", ...policies }, policies],
+    [".claude-plugin/plugin.json", { name: "alternate", displayName: {}, privacyPolicyUrl: 42 }, {}],
+    ["plugin.json", { ...manifest, privacyPolicyUrl: "http://publisher.example.org", termsOfServiceUrl: "invalid" }, {}],
+    ["plugin.json", { ...manifest, privacyPolicyUrl: "https://name@publisher.example.org", termsOfServiceUrl }, { termsOfServiceUrl }],
+  ] as const) {
+    const { plugins: [item] } = await preview({ [path]: input, "skills/find-stuff/SKILL.md": skill });
+    assert.ok(item.ok);
+    const actual = Object.fromEntries(Object.entries(item).filter(([key, value]) => key in policies && value !== undefined));
+    assert.deepEqual(actual, expected);
+  }
+});
 
 test("an invalid standard package never falls back to an alternate manifest or stops a sibling", async () => {
   const icon = await sharp({ create: { width: 32, height: 32, channels: 3, background: "blue" } }).png().toBuffer();
@@ -73,12 +92,13 @@ test("two supported contracts use version-specific rules, and errors are local",
 test("alternate package at depth keeps shared files, accepts inline and dotfile HTTP only once", async () => {
   const remote = { lookup: { type: "http", url: "https://example.org/api" } };
   const [pkg] = (await preview({
-    "repo/vendor/sub/.claude-plugin/plugin.json": { name: "shipping", version: "1.0", mcpServers: remote },
+    "repo/vendor/sub/.claude-plugin/plugin.json": { name: "shipping", displayName: "Shipping", version: "1.0", mcpServers: remote },
     "repo/vendor/sub/.mcp.json": { mcpServers: remote },
     "repo/vendor/sub/skills/find-stuff/SKILL.md": skill, "repo/vendor/sub/skills/shared/readme.md": "reference",
     "repo/vendor/sub/hooks/hooks.json": {}, "repo/elsewhere/SKILL.md": skill,
   })).plugins;
   assert.ok(pkg.ok && pkg.directory === "repo/vendor/sub" && pkg.fileCount === 5);
+  assert.equal(pkg.displayName, "Shipping");
   assert.deepEqual(pkg.connections, [{ name: "lookup", domain: "example.org" }]);
   assert.deepEqual(pkg.skipped.map(s => s.name), ["hooks/hooks.json"]);
 });
@@ -115,6 +135,85 @@ test("public directories resolve once and file reads use the returned commit", a
   assert.equal((await previewPlugins(source.files)).plugins[0].ok, true);
   await githubFiles(source.github, source.commit);
   assert.equal(calls.filter(url => url.includes("/commits/")).length, 1);
+});
+
+test("an explicit branch wins over a short SHA prefix, other commit links stay fixed", async t => {
+  const sha = "abcd" + "1".repeat(36);
+  const repo = "https://github.com/example/plugins/tree/" + sha;
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    calls.push(url);
+    if (url.endsWith("/heads/abcd111")) return Response.json({ ref: "refs/heads/abcd111", object: { type: "commit", sha } });
+    return new Response(null, { status: 404 });
+  });
+  assert.equal(await pluginBranch(repo, sha, sha), null);
+  assert.equal(await pluginBranch(repo, "abcd", sha), null);
+  assert.equal(await pluginBranch(repo, "abcd111", sha), "abcd111");
+  assert.equal(calls.length, 2);
+});
+
+test("qualified branch and tag links keep their meaning without overriding literal branch names", async t => {
+  const commit = "1".repeat(40), repo = "https://github.com/example/store/tree/" + commit;
+  const api = "https://api.github.com/repos/example/store/git/ref/";
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const ref = url.slice(api.length);
+    if (["heads/release/v1", "heads/heads/literal", "heads/tags/literal", "tags/v1", "tags/tags/old"].includes(ref)) {
+      return Response.json({ ref: "refs/" + ref, object: { type: "commit", sha: commit } });
+    }
+    return new Response(null, { status: 404 });
+  });
+  for (const prefix of ["refs/", ""]) {
+    assert.equal(await pluginBranch(repo, prefix + "heads/release/v1", commit), "release/v1");
+    assert.equal(await pluginBranch(repo, prefix + "tags/v1", commit), null);
+  }
+  assert.equal(await pluginBranch(repo, "tags/old", commit), null);
+  for (const branch of ["heads/literal", "tags/literal"]) assert.equal(await pluginBranch(repo, branch, commit), branch);
+  await assert.rejects(pluginBranch(repo, "refs/heads/release/v1", "2".repeat(40)));
+  await assert.rejects(pluginBranch(repo, "refs/heads/gone", commit));
+  await assert.rejects(pluginBranch(repo, "refs/tags/gone", commit));
+});
+
+test("update checks resolve a moved repository by ID and keep the saved branch and directory", async t => {
+  const api = "https://api.github.com", sha = "2".repeat(40);
+  const repo = "https://github.com/old/store/tree/" + "1".repeat(40) + "/sample";
+  const seen: string[] = [];
+  let target = api + "/repositories/42/git/ref/heads/team/live";
+  t.mock.method(globalThis, "fetch", async (url: string, opts: RequestInit) => {
+    seen.push(url);
+    if (url === api + "/repos/old/store/git/ref/heads/team/live") {
+      assert.equal(opts.redirect, "manual");
+      return Response.redirect(target, 301);
+    }
+    if (url === api + "/repositories/42") return Response.json({ full_name: "new/store" });
+    if (url === api + "/repos/new/store/git/ref/heads/team/live") return Response.json({ ref: "refs/heads/team/live", object: { type: "commit", sha } });
+    if (url === api + "/repos/new/store/git/trees/" + sha + "%3Asample?recursive=1") return Response.json({ tree: [] });
+    throw new Error("Unexpected URL");
+  });
+  const result = await pluginBranchFiles(repo, "team/live");
+  assert.equal(result.github, "https://github.com/new/store/tree/" + sha + "/sample");
+  assert.equal(seen.length, 4);
+  target = "https://example.org/repositories/42/git/ref/heads/team/live";
+  await assert.rejects(pluginBranchFiles(repo, "team/live"), /Unexpected GitHub repository redirect/);
+  assert.equal(seen.length, 5);
+});
+
+test("a branch check preserves path boundaries and cannot resolve a deleted branch via HEAD or tags", async t => {
+  const installed = "https://github.com/example/plugins/tree/" + "1".repeat(40) + "/a%20b/sample";
+  const sha = "2".repeat(40), calls: string[] = [];
+  const api = "https://api.github.com/repos/example/plugins";
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    calls.push(url);
+    if (url.endsWith("/git/ref/heads/all/stable")) return Response.json({ ref: "refs/heads/all/stable", object: { type: "commit", sha } });
+    if (url.includes("/git/trees/")) return Response.json({ tree: [] });
+    return new Response(null, { status: 404 });
+  });
+  const source = await pluginBranchFiles(installed, "all/stable");
+  assert.equal(source.github, installed.replace("1".repeat(40), sha));
+  await assert.rejects(pluginBranchFiles(installed, "gone"));
+  for (const branch of ["", "..", "main/../other", "main//next", "next?ref=main", "HEAD", "a#b/.."]) {
+    await assert.rejects(pluginBranchFiles(installed, branch));
+  }
+  assert.deepEqual(calls, [api + "/git/ref/heads/all/stable", api + "/git/trees/" + sha + "%3Aa%20b%2Fsample?recursive=1", api + "/git/ref/heads/gone"]);
 });
 
 test("a page can be continued, and a symbolic link cannot select the alternate manifest", async () => {

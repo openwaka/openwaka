@@ -172,8 +172,8 @@ describe("imessage channel", { concurrency: 1 }, () => {
     const chatId = `chat-${randomUUID()}`;
     const handle = `+1415${(Date.now() + 1).toString().slice(-7)}`;
     const { code } = await startImessageBinding(memberId);
-    await deliver(signed(received(chatId, handle, `Link me to Waka: ${code}`)));
-    assert.match(sent.at(-1)!.body.message?.parts?.[0]?.value ?? "", /^Link this number to Waka for Corner Shop\? Reply YES/);
+    await deliver(signed(received(chatId, handle, `Link me to Setall: ${code}`)));
+    assert.match(sent.at(-1)!.body.message?.parts?.[0]?.value ?? "", /^Link this number to Setall for Corner Shop\? Reply YES/);
     assert.equal(await imessageMemberOf(handle), null);
     await deliver(signed(received(chatId, handle, "YES")));
     assert.equal(sent.at(-1)!.body.message?.parts?.[0]?.value, linkedWelcome.en("Corner Shop"));
@@ -248,7 +248,7 @@ describe("imessage channel", { concurrency: 1 }, () => {
     assert.match(content, /Uncertain speaker.*answer questions.*confirm.*approvals/i);
   });
 
-  it("gives Waka a file the member sends, downloaded from Linq when the turn needs it", async () => {
+  it("gives Setall a file the member sends, downloaded from Linq when the turn needs it", async () => {
     const chatId = `chat-${randomUUID()}`;
     const handle = newHandle();
     await link(chatId, handle);
@@ -313,6 +313,18 @@ describe("imessage channel", { concurrency: 1 }, () => {
     await run(() => adapter["interaction.settled"]({ type: "interaction.settled", data: { interactionId: "i1", outcome: "accepted" } }, chat));
     assert.equal(texts()[1], "✅ Gmail 已连接\n正在接着处理你刚才的请求…");
     assert.equal(sent.length, 2);
+  });
+
+  it("delivers a video link to the original iMessage thread", async () => {
+    const chatId = randomUUID(), handle = newHandle();
+    await link(chatId, handle);
+    const threadId = `linq:${chatId}`;
+    const auth = imessageAuth((await imessageMemberOf(handle))!, { handle, threadId });
+    const { postVideoNotice } = await import("./video-notice");
+    const text = "Your video is ready.\n\nhttps://example.com/wave.mp4";
+    await postVideoNotice(auth, { platform: "imessage", channelId: threadId, chatType: "p2p" }, text, randomUUID());
+    assert.ok(sent.at(-1)?.path.endsWith(`/chats/${chatId}/messages`));
+    assert.equal(sent.at(-1)?.body.message?.parts?.[0]?.value, text);
   });
 
   it("adds the link to the run to a stopped run and to a result with a gap", async () => {

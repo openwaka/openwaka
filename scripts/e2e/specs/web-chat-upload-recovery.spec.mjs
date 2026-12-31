@@ -36,7 +36,7 @@ test("failed chat attachments block sending until retried or explicitly removed"
   });
   await page.goto("/chat");
   await page.getByText("Ready for files.").waitFor();
-  const input = page.getByRole("textbox", { name: "Message Waka" });
+  const input = page.getByRole("textbox", { name: "Message Setall" });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const picker = page.locator('input[type=file]');
   const chips = page.locator('form li[data-status]');

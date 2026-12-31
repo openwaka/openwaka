@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SlackApiOptions } from "@chat-adapter/slack/api";
-import { applyDocReview, db, deletePrefixObjects, DocError, settleWaitingApproval, type ApprovalOutcome } from "@waka/db";
+import { applyDocReview, db, deletePrefixObjects, DocError, eventSourceAllowsExternal, settleWaitingApproval, type ApprovalOutcome } from "@waka/db";
 import { sql, type SQL } from "drizzle-orm";
 import type { ChannelEventContext } from "eve/channels";
 import type { SlackEventContext } from "eve/channels/slack";
@@ -23,7 +23,7 @@ import { slackDeliveryTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { slackPausedNotice } from "./slack-external-access";
 import { slackTeamLocale } from "./slack-follow";
-import { buildSlackReplyPayload, slackMarkdownChunks, type SlackMentionLookup } from "./slack-markdown";
+import { buildSlackReplyPayload, localSlackSources, slackMarkdownChunks, type SlackMentionLookup } from "./slack-markdown";
 import { adminNames } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { postSlackResponseNotice } from "./slack-sign-in";
@@ -74,8 +74,8 @@ function reviewActor(review: Review, key: string) {
 const copy = {
   en: {
     legacyWarning: (channel: string) => `The thread in <#${channel}> may include external people. Review before posting.`,
-    legacyDocWarning: (channel: string) => `Approval makes these Docs public. Anyone with the link can view them. Waka will post the links in <#${channel}>.`,
-    newPost: (channel: string) => `Once you approve, Waka will publish a new post in <#${channel}>.`,
+    legacyDocWarning: (channel: string) => `Approval makes these Docs public. Anyone with the link can view them. Setall will post the links in <#${channel}>.`,
+    newPost: (channel: string) => `Once you approve, Setall will publish a new post in <#${channel}>.`,
     legacyPost: "Post here",
     warning: (channel: string, link?: string) =>
       `Posts in <#${channel}>${link ? ` as a reply in <${link}|this thread>` : ""} once you approve.`,
@@ -89,29 +89,29 @@ const copy = {
     partial: "Only part of the draft was posted. Check the thread before sending anything else.",
     adminHint: (admins: string) => `To post directly, ask an admin (${admins}) to change it in Chat apps → Slack.`,
     valid: "Valid for 24 hours.",
-    sent: (card?: string | null, channel?: string) => `I sent a draft to your DM with Waka. It's posted ${channel ? `in <#${channel}>` : "here"} only after you approve it.${card ? ` <${card}|Review it>` : ""}`,
+    sent: (card?: string | null, channel?: string) => `I sent a draft to your DM with Setall. It's posted ${channel ? `in <#${channel}>` : "here"} only after you approve it.${card ? ` <${card}|Review it>` : ""}`,
     posted: (channel: string, link?: string | null) => `Posted in <#${channel}>${link ? ` · <${link}|View>` : ""}`,
     discarded: "Draft discarded. Nothing was posted.",
     expired: (thread?: string | null) => `This draft expired and wasn't posted.${thread ? ` <${thread}|Open the thread>` : ""}`,
     handled: "This draft was already handled or has expired.",
     automationOff: "Nothing was posted. The automation behind this draft is off or was changed. Turn it back on and press the button again, or reject the draft.",
     archived: (channel: string) => `Nothing was posted. <#${channel}> is archived.`,
-    wakaMissing: (channel: string) => `Nothing was posted. Waka isn't in <#${channel}>. Invite @Waka there, then press the button again.`,
+    wakaMissing: (channel: string, botUserId: string) => `Nothing was posted. Setall isn't in <#${channel}>. Invite <@${botUserId}> there, then press the button again.`,
     memberMissing: (channel: string) => `Nothing was posted. You aren't in <#${channel}>. Join it, then press the button again.`,
     unverified: "Nothing was posted. Slack didn't confirm who can see this channel. Wait a minute, then press the button again.",
     paused: (notice: string) => `Nothing was posted. ${notice}`,
     postAuto: "Post and stop asking here",
     autoConfirmTitle: "Post directly from now on?",
-    autoConfirm: (channel?: string) => `Waka will post replies and new messages in ${channel ? "#" + channel : "this channel"} without asking you first. Email, automations and paid lookups still need approval. You can switch back any time by telling Waka.`,
+    autoConfirm: (channel?: string) => `Setall will post replies and new messages in ${channel ? "#" + channel : "this channel"} without asking you first. Email, automations and paid lookups still need approval. You can switch back any time by telling Setall.`,
     autoConfirmYes: "Post directly", autoConfirmNo: "Cancel",
-    autoOn: (channel: string, settings?: string) => `Posted. From now on Waka replies in <#${channel}> directly. To review replies first again, tell Waka in a DM, or change it in ${settings ? `<${settings}|Chat apps>` : "Chat apps"}.`,
-    autoFailed: (settings?: string) => `Posted, but the channel setting didn't change. Waka will keep asking you first. Try again from ${settings ? `<${settings}|Chat apps>` : "Chat apps"}.`,
-    autoNotAdmin: "Posted. Only team admins can turn on direct posting, so Waka will keep asking you first here.",
+    autoOn: (channel: string, settings?: string) => `Posted. From now on Setall replies in <#${channel}> directly. To review replies first again, tell Setall in a DM, or change it in ${settings ? `<${settings}|Chat apps>` : "Chat apps"}.`,
+    autoFailed: (settings?: string) => `Posted, but the channel setting didn't change. Setall will keep asking you first. Try again from ${settings ? `<${settings}|Chat apps>` : "Chat apps"}.`,
+    autoNotAdmin: "Posted. Only team admins can turn on direct posting, so Setall will keep asking you first here.",
   },
   zh: {
     legacyWarning: (channel: string) => `<#${channel}> 的原消息串中可能有外部人员，请确认后再发送。`,
-    legacyDocWarning: (channel: string) => `确认后，这些文档将公开，任何有链接的人都能查看。Waka 会把链接发到 <#${channel}> 的原消息串。`,
-    newPost: (channel: string) => `确认后，Waka 会在 <#${channel}> 发布一条新消息。`,
+    legacyDocWarning: (channel: string) => `确认后，这些文档将公开，任何有链接的人都能查看。Setall 会把链接发到 <#${channel}> 的原消息串。`,
+    newPost: (channel: string) => `确认后，Setall 会在 <#${channel}> 发布一条新消息。`,
     legacyPost: "发送到群里",
     warning: (channel: string, link?: string) =>
       `确认后将以回复形式发送到 <#${channel}> 的${link ? `<${link}|原消息串>` : "原消息串"}。`,
@@ -125,32 +125,32 @@ const copy = {
     partial: "草稿只发送了一部分。请先查看原消息串，再决定是否补发。",
     adminHint: (admins: string) => `想直接发送，请找管理员（${admins}）在「聊天应用 → Slack」里开启。`,
     valid: "24 小时内有效。",
-    sent: (card?: string | null, channel?: string) => `草稿已发到你和 Waka 的私信，你确认后才会发到${channel ? ` <#${channel}>` : "这里"}。${card ? `<${card}|去确认>` : ""}`,
+    sent: (card?: string | null, channel?: string) => `草稿已发到你和 Setall 的私信，你确认后才会发到${channel ? ` <#${channel}>` : "这里"}。${card ? `<${card}|去确认>` : ""}`,
     posted: (channel: string, link?: string | null) => `已发到 <#${channel}>${link ? ` · <${link}|查看>` : ""}`,
     discarded: "已放弃这份草稿，没有发出。",
     expired: (thread?: string | null) => `草稿已过期，没有发出。${thread ? `<${thread}|查看原消息串>` : ""}`,
     handled: "这份草稿已处理或已过期。",
     automationOff: "没有发出。这份草稿来自的自动任务已停用或改过设置。重新启用后再点一次，或者点「拒绝」放弃草稿。",
     archived: (channel: string) => `没有发出。<#${channel}> 已归档。`,
-    wakaMissing: (channel: string) => `没有发出。Waka 不在 <#${channel}> 里。请先在频道里邀请 @Waka，再点一次。`,
+    wakaMissing: (channel: string, botUserId: string) => `没有发出。Setall 不在 <#${channel}> 里。请先在频道里邀请 <@${botUserId}>，再点一次。`,
     memberMissing: (channel: string) => `没有发出。你不在 <#${channel}> 里。请先加入频道，再点一次。`,
     unverified: "没有发出。暂时没能向 Slack 确认谁能看到这个频道。请过一分钟再点一次。",
     paused: (notice: string) => `没有发出。${notice}`,
     postAuto: "发送，以后这个群直接发",
     autoConfirmTitle: "以后直接发送？",
-    autoConfirm: (channel?: string) => `以后 Waka 在${channel ? " #" + channel + " " : "这个频道"}的回复和新消息都会直接发出，不再先给你确认。发邮件、自动任务、付费查询仍需批准。随时可以跟 Waka 说改回来。`,
+    autoConfirm: (channel?: string) => `以后 Setall 在${channel ? " #" + channel + " " : "这个频道"}的回复和新消息都会直接发出，不再先给你确认。发邮件、自动任务、付费查询仍需批准。随时可以跟 Setall 说改回来。`,
     autoConfirmYes: "直接发送", autoConfirmNo: "取消",
-    autoOn: (channel: string, settings?: string) => `已发送。以后 Waka 在 <#${channel}> 会直接回复。想改回先确认，私聊 Waka 说一声，或在${settings ? ` <${settings}|聊天应用> ` : "聊天应用里"}修改。`,
-    autoFailed: (settings?: string) => `已发送，但频道设置没有改成功，Waka 仍会先给你确认。请在${settings ? ` <${settings}|聊天应用> ` : "聊天应用"}里再试一次。`,
-    autoNotAdmin: "已发送。只有团队管理员能改成直接发送，所以这里 Waka 仍会先给你确认。",
+    autoOn: (channel: string, settings?: string) => `已发送。以后 Setall 在 <#${channel}> 会直接回复。想改回先确认，私聊 Setall 说一声，或在${settings ? ` <${settings}|聊天应用> ` : "聊天应用里"}修改。`,
+    autoFailed: (settings?: string) => `已发送，但频道设置没有改成功，Setall 仍会先给你确认。请在${settings ? ` <${settings}|聊天应用> ` : "聊天应用"}里再试一次。`,
+    autoNotAdmin: "已发送。只有团队管理员能改成直接发送，所以这里 Setall 仍会先给你确认。",
   },
   "pt-BR": {
     legacyWarning: (channel: string) => `A conversa em <#${channel}> pode incluir pessoas externas. Revise antes de publicar.`,
-    legacyDocWarning: (channel: string) => `Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los. A Waka publicará os links em <#${channel}>.`,
-    newPost: (channel: string) => `Quando você aprovar, a Waka publicará uma nova mensagem em <#${channel}>.`,
+    legacyDocWarning: (channel: string) => `Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los. A Setall publicará os links em <#${channel}>.`,
+    newPost: (channel: string) => `Quando você aprovar, a Setall publicará uma nova mensagem em <#${channel}>.`,
     legacyPost: "Publicar aqui",
     warning: (channel: string, link?: string) =>
-      `Ao aprovar, a Waka publica a resposta em <#${channel}>${link ? ` <${link}|nesta conversa>` : ""}.`,
+      `Ao aprovar, a Setall publica a resposta em <#${channel}>${link ? ` <${link}|nesta conversa>` : ""}.`,
     note: "Canais externos passam por revisão por padrão, para evitar compartilhar dados internos.",
     docWarning: "Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los.",
     post: (name?: string) => name ? `Publicar em #${name}` : "Publicar no canal", reject: "Rejeitar",
@@ -161,29 +161,29 @@ const copy = {
     partial: "Só parte do rascunho foi publicada. Confira a conversa antes de enviar mais conteúdo.",
     adminHint: (admins: string) => `Para publicar direto, peça a um admin (${admins}) que altere isso em Apps de mensagem → Slack.`,
     valid: "Válido por 24 horas.",
-    sent: (card?: string | null, channel?: string) => `Enviei um rascunho para sua conversa direta com a Waka. Ele só será publicado ${channel ? `em <#${channel}>` : "aqui"} depois que você aprovar.${card ? ` <${card}|Revisar>` : ""}`,
+    sent: (card?: string | null, channel?: string) => `Enviei um rascunho para sua conversa direta com a Setall. Ele só será publicado ${channel ? `em <#${channel}>` : "aqui"} depois que você aprovar.${card ? ` <${card}|Revisar>` : ""}`,
     posted: (channel: string, link?: string | null) => `Publicado em <#${channel}>${link ? ` · <${link}|Ver>` : ""}`,
     discarded: "Rascunho descartado. Nada foi publicado.",
     expired: (thread?: string | null) => `Este rascunho expirou e não foi publicado.${thread ? ` <${thread}|Abrir a conversa>` : ""}`,
     handled: "Este rascunho já foi tratado ou expirou.",
     automationOff: "Nada foi publicado. A automação deste rascunho está desativada ou foi alterada. Ative-a de novo e clique outra vez, ou rejeite o rascunho.",
     archived: (channel: string) => `Nada foi publicado. <#${channel}> está arquivado.`,
-    wakaMissing: (channel: string) => `Nada foi publicado. A Waka não está em <#${channel}>. Convide @Waka para o canal e clique de novo.`,
+    wakaMissing: (channel: string, botUserId: string) => `Nada foi publicado. A Setall não está em <#${channel}>. Convide <@${botUserId}> para o canal e clique de novo.`,
     memberMissing: (channel: string) => `Nada foi publicado. Você não está em <#${channel}>. Entre no canal e clique de novo.`,
     unverified: "Nada foi publicado. O Slack não confirmou quem pode ver este canal. Espere um minuto e clique de novo.",
     paused: (notice: string) => `Nada foi publicado. ${notice}`,
     postAuto: "Publicar e não perguntar mais aqui",
     autoConfirmTitle: "Publicar direto daqui em diante?",
-    autoConfirm: (channel?: string) => `A Waka vai publicar respostas e novas mensagens ${channel ? "em #" + channel : "neste canal"} sem perguntar antes. E-mails, automações e consultas pagas ainda precisam de aprovação. Você pode voltar atrás a qualquer momento falando com a Waka.`,
+    autoConfirm: (channel?: string) => `A Setall vai publicar respostas e novas mensagens ${channel ? "em #" + channel : "neste canal"} sem perguntar antes. E-mails, automações e consultas pagas ainda precisam de aprovação. Você pode voltar atrás a qualquer momento falando com a Setall.`,
     autoConfirmYes: "Publicar direto", autoConfirmNo: "Cancelar",
-    autoOn: (channel: string, settings?: string) => `Publicado. Daqui em diante a Waka responde direto em <#${channel}>. Para voltar a revisar antes, peça à Waka por mensagem direta ou altere em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"}.`,
-    autoFailed: (settings?: string) => `Publicado, mas a configuração do canal não mudou. A Waka continuará perguntando antes. Tente de novo em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"}.`,
-    autoNotAdmin: "Publicado. Só admins da equipe podem ativar a publicação direta, então a Waka continuará perguntando antes aqui.",
+    autoOn: (channel: string, settings?: string) => `Publicado. Daqui em diante a Setall responde direto em <#${channel}>. Para voltar a revisar antes, peça à Setall por mensagem direta ou altere em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"}.`,
+    autoFailed: (settings?: string) => `Publicado, mas a configuração do canal não mudou. A Setall continuará perguntando antes. Tente de novo em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"}.`,
+    autoNotAdmin: "Publicado. Só admins da equipe podem ativar a publicação direta, então a Setall continuará perguntando antes aqui.",
   },
   de: {
     legacyWarning: (channel: string) => `Der Thread in <#${channel}> kann externe Personen enthalten. Prüfen Sie den Entwurf vor dem Veröffentlichen.`,
-    legacyDocWarning: (channel: string) => `Mit der Freigabe werden diese Dokumente öffentlich. Jeder mit dem Link kann sie ansehen. Waka veröffentlicht die Links in <#${channel}>.`,
-    newPost: (channel: string) => `Nach Ihrer Freigabe veröffentlicht Waka einen neuen Beitrag in <#${channel}>.`,
+    legacyDocWarning: (channel: string) => `Mit der Freigabe werden diese Dokumente öffentlich. Jeder mit dem Link kann sie ansehen. Setall veröffentlicht die Links in <#${channel}>.`,
+    newPost: (channel: string) => `Nach Ihrer Freigabe veröffentlicht Setall einen neuen Beitrag in <#${channel}>.`,
     legacyPost: "Hier veröffentlichen",
     warning: (channel: string, link?: string) =>
       `Wird nach Ihrer Freigabe in <#${channel}>${link ? ` als Antwort in <${link}|diesem Thread>` : ""} veröffentlicht.`,
@@ -204,17 +204,17 @@ const copy = {
     handled: "Dieser Entwurf wurde bereits bearbeitet oder ist abgelaufen.",
     automationOff: "Es wurde nichts veröffentlicht. Die Automatisierung zu diesem Entwurf ist ausgeschaltet oder wurde geändert. Schalten Sie sie wieder ein und klicken Sie erneut, oder lehnen Sie den Entwurf ab.",
     archived: (channel: string) => `Es wurde nichts veröffentlicht. <#${channel}> ist archiviert.`,
-    wakaMissing: (channel: string) => `Es wurde nichts veröffentlicht. Waka ist nicht in <#${channel}>. Laden Sie @Waka dort ein und klicken Sie erneut.`,
+    wakaMissing: (channel: string, botUserId: string) => `Es wurde nichts veröffentlicht. Setall ist nicht in <#${channel}>. Laden Sie <@${botUserId}> dort ein und klicken Sie erneut.`,
     memberMissing: (channel: string) => `Es wurde nichts veröffentlicht. Sie sind nicht in <#${channel}>. Treten Sie dem Kanal bei und klicken Sie erneut.`,
     unverified: "Es wurde nichts veröffentlicht. Slack hat nicht bestätigt, wer diesen Kanal sehen kann. Warten Sie eine Minute und klicken Sie erneut.",
     paused: (notice: string) => `Es wurde nichts veröffentlicht. ${notice}`,
     postAuto: "Posten und hier nicht mehr fragen",
     autoConfirmTitle: "Ab jetzt direkt posten?",
-    autoConfirm: (channel?: string) => `Waka postet Antworten und neue Nachrichten ${channel ? "in #" + channel : "in diesem Kanal"} ohne vorherige Rückfrage. E-Mails, Automatisierungen und kostenpflichtige Abfragen brauchen weiter eine Freigabe. Sie können das jederzeit bei Waka zurückstellen.`,
+    autoConfirm: (channel?: string) => `Setall postet Antworten und neue Nachrichten ${channel ? "in #" + channel : "in diesem Kanal"} ohne vorherige Rückfrage. E-Mails, Automatisierungen und kostenpflichtige Abfragen brauchen weiter eine Freigabe. Sie können das jederzeit bei Setall zurückstellen.`,
     autoConfirmYes: "Direkt posten", autoConfirmNo: "Abbrechen",
-    autoOn: (channel: string, settings?: string) => `Gepostet. Ab jetzt antwortet Waka in <#${channel}> direkt. Um Antworten wieder vorher zu prüfen, sagen Sie es Waka per Direktnachricht oder ändern Sie es unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"}.`,
-    autoFailed: (settings?: string) => `Gepostet, aber die Kanaleinstellung wurde nicht geändert. Waka fragt weiterhin vorher. Versuchen Sie es unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"} erneut.`,
-    autoNotAdmin: "Gepostet. Nur Team-Admins können direktes Posten einschalten, daher fragt Waka hier weiterhin vorher.",
+    autoOn: (channel: string, settings?: string) => `Gepostet. Ab jetzt antwortet Setall in <#${channel}> direkt. Um Antworten wieder vorher zu prüfen, sagen Sie es Setall per Direktnachricht oder ändern Sie es unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"}.`,
+    autoFailed: (settings?: string) => `Gepostet, aber die Kanaleinstellung wurde nicht geändert. Setall fragt weiterhin vorher. Versuchen Sie es unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"} erneut.`,
+    autoNotAdmin: "Gepostet. Nur Team-Admins können direktes Posten einschalten, daher fragt Setall hier weiterhin vorher.",
   },
 };
 
@@ -744,6 +744,7 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
   let locale: Locale = "en";
   try {
     staged = await takeStaged(orgId, ctx.session.id, turnId);
+    text = localSlackSources(text, ctx.channel.slack.channelId);
     if (!text && !staged.files.length && !staged.docs.length) return;
     const { slackTeamId: teamId } = attrs;
     const slackUserId = recipient?.slackUserId ?? attrs.slackUserId;
@@ -805,13 +806,14 @@ async function postingBlocked(review: Review, connection: SlackWebhookConnection
   const labels = copy[review.locale];
   if (review.eventRunId) {
     const run = await db.query.eventHandlerRun.findFirst({
-      where: { id: review.eventRunId, organizationId: review.orgId, status: { in: ["running", "completed"] } }, columns: { handlerId: true },
+      where: { id: review.eventRunId, organizationId: review.orgId, status: { in: ["running", "completed"] } }, columns: { handlerId: true, sourceId: true },
     });
-    const chat = run && await db.query.chat.findFirst({
+    if (!run || !await eventSourceAllowsExternal(review.orgId, run.sourceId)) return labels.automationOff;
+    const chat = await db.query.chat.findFirst({
       where: { organizationId: review.orgId, platform: "slack", channelId: review.channelId, threadRootId: connection.id }, columns: { id: true },
     });
     if (!chat || !await db.query.eventHandler.findFirst({
-      where: { id: run!.handlerId, status: "active", deliveryChannel: "chat", targetChatId: chat.id, createdByUserId: review.userId },
+      where: { id: run.handlerId, status: "active", deliveryChannel: "chat", targetChatId: chat.id, createdByUserId: review.userId },
       columns: { id: true },
     })) return labels.automationOff;
   }
@@ -821,21 +823,21 @@ async function postingBlocked(review: Review, connection: SlackWebhookConnection
   const room = await readSlackRoom(connection.botToken, review.channelId, signal);
   if (paused && room.audience === "external") return labels.paused(await slackPausedNotice(review.orgId, review.locale, review.userId));
   if (room.isMember === undefined) return labels.unverified;
-  if (paused && room.audience === "unknown") return room.isMember ? labels.unverified : labels.wakaMissing(review.channelId);
+  if (paused && room.audience === "unknown") return room.isMember ? labels.unverified : labels.wakaMissing(review.channelId, connection.botUserId);
   if (!separatePost) return null;
   if (room.archived) return labels.archived(review.channelId);
-  if (!room.isMember || room.isGroupDm) return labels.wakaMissing(review.channelId);
+  if (!room.isMember || room.isGroupDm) return labels.wakaMissing(review.channelId, connection.botUserId);
   const members = await slackChannelMembers(connection.botToken, review.channelId, signal);
   if (!members) return labels.unverified;
   return members.has(review.slackUserId) ? null : labels.memberMissing(review.channelId);
 }
 
 /** Why Slack took no part of an approved draft. It stays, so the button works again once the cause is gone. */
-async function postingRefused({ locale, channelId }: Review, botToken: string) {
+async function postingRefused({ locale, channelId }: Review, { botToken, botUserId }: SlackWebhookConnection) {
   const labels = copy[locale];
   const room = SLACK_CHANNEL_ID.test(channelId) ? await readSlackRoom(botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS)) : undefined;
   if (room?.archived) return labels.archived(channelId);
-  return room?.isMember === false && !room.isGroupDm ? labels.wakaMissing(channelId) : labels.retry;
+  return room?.isMember === false && !room.isGroupDm ? labels.wakaMissing(channelId, botUserId) : labels.retry;
 }
 
 export async function handleSlackReviewAction(id: string, action: string, requester: string, team: string, responseUrl?: string) {
@@ -924,7 +926,7 @@ export async function handleSlackReviewAction(id: string, action: string, reques
       }
       if (!sentParts) {
         await saveReview(id, review, claimed.expires);
-        return say(await postingRefused(review, connection.botToken));
+        return say(await postingRefused(review, connection));
       }
       await postSlackMessage({ ...api, channel: review.dmChannelId, text: labels.partial }).catch(() => undefined);
     }

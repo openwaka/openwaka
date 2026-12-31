@@ -7,15 +7,16 @@ import type { NextStepActionSetView } from "../../../packages/protocol/src/next-
 import { canRestoreDraft, continuesElsewhere } from "../../../packages/protocol/src/web-chat";
 import type { Room } from "./room";
 import { api, serverUrl, whileOpen } from "./session";
+import { dense } from "./ui";
 
-/** What Waka suggests to write after its reply to the message `answered`. `text` is null until the server has written it, when it has none, and once the person has gone another way. */
+/** What Setall suggests to write after its reply to the message `answered`. `text` is null until the server has written it, when it has none, and once the person has gone another way. */
 export type NextStep = { answered: string; text: string | null; shown?: boolean };
 
 /** Longer than the server waits for the reply to be saved and for the model. A later answer is of no use. */
 const ANSWER_WAIT_MS = 15_000;
 /** Whoever asks first gets the one suggestion. An app that only read the reply lets the page or app that sent the message ask before it. */
 const OTHERS_WAIT_MS = 8_000;
-/** How often the app polls a clicked schedule button while Waka sets it up or waits for confirmation. */
+/** How often the app polls a clicked schedule button while Setall sets it up or waits for confirmation. */
 const SCHEDULE_POLL_MS = 2_000;
 
 const address = (query: { conversation: string; message?: string; client?: string }) => `/eve/v1/web/next-step?${new URLSearchParams(query)}`;
@@ -26,7 +27,7 @@ export function countNextStep(conversation: string, use: NextStepUse) {
 }
 
 /**
- * One suggested next message in the empty composer plus 0–3 clickable next-step action buttons below Waka's latest reply,
+ * One suggested next message in the empty composer plus 0–3 clickable next-step action buttons below Setall's latest reply,
  * matching the web chat page (apps/web/components/chat-next-step.tsx). Both come from the same POST call, while action
  * state also restores across restarts/rebuilds via GET and tracks `shown` once on first visible foreground render.
  */
@@ -57,7 +58,7 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
     const old = before();
     const last = chat.items().at(-1);
     const id = latestUserId();
-    // What Waka says by itself, such as the result of a task, has another kind of ID.
+    // What Setall says by itself, such as the result of a task, has another kind of ID.
     if (!id || last?.role !== "assistant" || !/^reply:[^:]/.test(last.id)) return null;
     return step()?.answered === id || !old.has(last.id) ? id : null;
   });
@@ -66,13 +67,25 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
   const quiet = () => !chat.sending() && !chat.failed() && !chat.stopped() && !card() && !chat.waiting().length && lifecycle() !== "background" &&
     !continuesElsewhere(chat.items().at(-1)?.text ?? "", new URL(serverUrl("/")).origin);
   const wanted = computed(() => quiet() && empty() ? answered() : null);
-  const text = computed(() => step()?.answered === wanted() ? step()?.text ?? null : null);
 
   const matchesLatestReply = (set: NextStepActionSetView) => {
     const reply = lastReplyId();
     const user = latestUserId();
     return !reply || set.replyId === reply || (user !== null && set.replyId.startsWith(`reply:${user}:`));
   };
+
+  const visibleActionSet = computed<NextStepActionSetView | null>(() => {
+    const current = actions();
+    if (!current) return null;
+    if (current.status === "claimed" && current.scheduleState) return current;
+    if (current.status !== "open" || !current.actions.length) return null;
+    if (chat.sending() || chat.failed() || chat.stopped() || card() || chat.waiting().length) return null;
+    if (continuesElsewhere(chat.items().at(-1)?.text ?? "", new URL(serverUrl("/")).origin)) return null;
+    return matchesLatestReply(current) ? current : null;
+  });
+
+  /** What the empty field suggests. A phone has room for one offer at a time, and buttons under the reply go first. */
+  const text = computed(() => step()?.answered === wanted() && (dense() || visibleActionSet()?.status !== "open") ? step()?.text ?? null : null);
 
   /**
    * Read the server's saved action set for this conversation.
@@ -86,8 +99,8 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
     return data.actionSet ?? null;
   }
 
-  // Restore saved buttons or live schedule status on mount / reopen (persists up to 7 days on the server).
-  void fetchActionState().then((restored) => {
+  // Restore saved buttons or live schedule status on mount / reopen (persists up to 7 days on the server). A new conversation has none.
+  if (chat.begun()) void fetchActionState().then((restored) => {
     if (closed || restored === undefined) return;
     if (restored) {
       actions.set(restored);
@@ -115,15 +128,18 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
     step.set(asked);
     const answer = await api(address({ message: id, client: "app", conversation: place }), { method: "POST", signal: AbortSignal.timeout(ANSWER_WAIT_MS) })
       .then((response) => response.ok ? response.json() as Promise<NextStepReply> : null).catch(() => null);
-    if (answer?.suggestion && step() === asked) step.set({ ...asked, text: answer.suggestion });
-    // Save action buttons independently of ghost text so typing before the reply returns does not drop them.
-    if (answer?.actionSet && !chat.sending()) {
-      const stillCurrent = matchesLatestReply(answer.actionSet) && (latestUserId() === null || latestUserId() === id || answer.actionSet.replyId.startsWith(`reply:${id}:`));
-      if (stillCurrent) {
-        actions.set(answer.actionSet);
-        actionError.set(null);
+    // Both at once, or a phone would show and count the words before its buttons take their place.
+    batch(() => {
+      if (answer?.suggestion && step() === asked) step.set({ ...asked, text: answer.suggestion });
+      // Save action buttons independently of ghost text so typing before the reply returns does not drop them.
+      if (answer?.actionSet && !chat.sending()) {
+        const stillCurrent = matchesLatestReply(answer.actionSet) && (latestUserId() === null || latestUserId() === id || answer.actionSet.replyId.startsWith(`reply:${id}:`));
+        if (stillCurrent) {
+          actions.set(answer.actionSet);
+          actionError.set(null);
+        }
       }
-    }
+    });
   }
 
   effect(() => {
@@ -133,16 +149,6 @@ export function createNextStep({ chat, draft, uploads, voice, card, take }: Room
     step.set({ ...now, shown: true });
     announce(t(platform.desktop ? "chat.suggested_keys" : "chat.suggested", { text: words }));
     countNextStep(place, { action: "shown" });
-  });
-
-  const visibleActionSet = computed<NextStepActionSetView | null>(() => {
-    const current = actions();
-    if (!current) return null;
-    if (current.status === "claimed" && current.scheduleState) return current;
-    if (current.status !== "open" || !current.actions.length) return null;
-    if (chat.sending() || chat.failed() || chat.stopped() || card() || chat.waiting().length) return null;
-    if (continuesElsewhere(chat.items().at(-1)?.text ?? "", new URL(serverUrl("/")).origin)) return null;
-    return matchesLatestReply(current) ? current : null;
   });
 
   // Track `shown` once per token on the first visible foreground render of open buttons.

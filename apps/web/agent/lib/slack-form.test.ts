@@ -183,17 +183,17 @@ test("concurrent requester submissions post and queue exactly one normal user tu
   await events.none();
 });
 
-test("answers that are posted while Waka cannot continue ask for a mention, not for typing them again", async t => {
+test("answers that are posted while Setall cannot continue ask for a mention, not for typing them again", async t => {
   const f = await setup(t);
   f.broken.session = true;
   await f.send.execute(form, f.ctx);
   await f.press();
   await f.submit();
   assert.equal(f.all("chat.postMessage").length, 2);
-  assert.match(f.all("chat.postEphemeral")[0].text, /Mention Waka/);
+  assert.match(f.all("chat.postEphemeral")[0].text, /Mention <@UBOT>/);
 });
 
-test("anyone answers remain in thread history without waking Waka, only while the room and member qualify", async t => {
+test("anyone answers remain in thread history without waking Setall, only while the room and member qualify", async t => {
   const f = await setup(t);
   await f.send.execute({ ...form, respondents: "anyone" }, f.ctx);
   const email = placeholderEmail(f.connection.slackTeamId, "ULISTENER");

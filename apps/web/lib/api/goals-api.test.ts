@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { CHARGE_ROW_ID_PREFIX, changeGoal, db, goalLogGiven, sealChannelSecret, setGoalApproval, setGoalPeople, startGoal, tables, parseWebThreadId, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, approvedGoal, changeGoal, db, pauseGoal, goalLogGiven, sealChannelSecret, setGoalApproval, setGoalPeople, startGoal, tables, parseWebThreadId, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { and, eq } from "drizzle-orm";
 
@@ -19,7 +19,7 @@ after(() => db.$client.end());
 const credit = 2_500;
 
 /** A channel in Slack, public unless `kind` says otherwise, and who is in it. Of an `unreadable` one Slack only says that. */
-type Room = { kind?: "private" | "group" | "unreadable"; external?: boolean; members?: string[] };
+type Room = { kind?: "private" | "group" | "unreadable"; external?: boolean; members?: string[]; name?: string };
 /** What Slack says about a person's account: a full member unless given here. */
 type Account = "none" | "guest";
 
@@ -52,7 +52,7 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
     asked.push([operation, channel ?? body.get("email")].join(" "));
     if (slackFails) return Response.json({ ok: false, error: "missing_scope" });
     if (operation === "conversations.info") return Response.json(room && room.kind !== "unreadable" ? { ok: true, channel: {
-      id: channel, is_channel: room.kind !== "group", is_mpim: room.kind === "group", is_private: !!room.kind, is_shared: !!room.external, is_ext_shared: !!room.external,
+      id: channel, ...(room.name ? { name: room.name } : {}), is_channel: room.kind !== "group", is_mpim: room.kind === "group", is_private: !!room.kind, is_shared: !!room.external, is_ext_shared: !!room.external,
     } } : { ok: false, error: "channel_not_found" });
     if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", ...room?.members ?? []] });
     if (operation === "users.lookupByEmail") {
@@ -121,6 +121,88 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
 }
 
 const ago = (hours: number) => new Date(Date.now() - hours * 60 * 60_000).toISOString();
+
+test("only new console tabs of enabled teams get unified goals", async t => {
+  const w = await workspace(t);
+  delete process.env.FLAGS;
+  delete process.env.WAKA_FLAG_UNIFIED_GOALS;
+  const enabled = async (query = "?unifiedGoals=1") =>
+    "unifiedGoals" in (await resolveMeContext(new Request("http://localhost/api/me/context" + query))).body;
+  assert.equal(await enabled(), false);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = w.ada;
+  assert.equal(await enabled(), false, "a user ID cannot turn it on");
+  process.env.WAKA_FLAG_UNIFIED_GOALS = w.orgId;
+  assert.equal(await enabled("?goals=1&activity=1"), false);
+  assert.equal(await enabled(), true);
+  w.as(w.bob);
+  assert.equal(await enabled(), true);
+});
+
+test("lists and detail distinguish owner, access, credit and legacy pauses", async t => {
+  const w = await workspace(t);
+  const { row, actor } = await w.goal(w.ada, "Waiting");
+  const reason = async (expected: GoalSummary["pausedFor"]) => {
+    const [summary] = (await w.list()).body.goals;
+    assert.equal(summary.createdAt, row.createdAt.toISOString());
+    assert.equal(summary.pausedFor, expected);
+    assert.equal((await w.read(row.id)).goal.pausedFor, expected);
+  };
+  await reason(null);
+  await pauseGoal(w.orgId, row.id);
+  await setGoalApproval(actor, "Send?");
+  await reason("access");
+  await w.change(row.id, { action: "resume" });
+  assert.equal("pausedFor" in (await db.query.reminder.findFirst({ where: { id: row.id } }))!.board!, false);
+  await w.change(row.id, { action: "pause" });
+  await reason("owner");
+  await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
+  await reason("owner");
+  assert.deepEqual(await w.change(row.id, { action: "complete" }), [409, "conflict"]);
+  await w.change(row.id, { action: "pause" });
+  await w.spend(row, 100);
+  await reason("owner"); // A late charge cannot change why the owner paused.
+  assert.deepEqual(await w.change(row.id, { action: "complete" }), [409, "conflict"]);
+  await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
+  await reason("credits");
+  assert.equal((await w.list()).body.goals[0]?.capped, true);
+  assert.deepEqual(await w.change(row.id, { action: "reopen" }), [400, "goal_cap_too_low"]);
+  await w.change(row.id, { action: "cap", capCredits: 200 });
+  await reason(null);
+  // Team-level credits pause while under the goal's own cap omits `capped` so the UI distinguishes it from own-cap exhaustion.
+  await pauseGoal(w.orgId, row.id, { reason: "credits" });
+  await reason("credits");
+  assert.equal((await w.list()).body.goals[0]?.capped, undefined);
+  await w.change(row.id, { action: "resume" });
+  await reason(null);
+  await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+  await w.spend(row, 100);
+  assert.deepEqual(await w.change(row.id, { action: "reopen" }), [400, "goal_cap_too_low"]);
+});
+
+for (const reason of ["credits", "access", "legacy"] as const) test(`a goal paused for ${reason} can be marked complete without starting work`, async t => {
+  const w = await workspace(t);
+  const { row } = await w.goal(w.ada, "Waiting");
+  if (reason !== "access") await w.spend(row, 100);
+  if (reason === "legacy") await db.update(tables.reminder).set({ status: "paused", nextRunAt: null }).where(eq(tables.reminder.id, row.id));
+  else await pauseGoal(w.orgId, row.id, { reason });
+  assert.equal((await w.read(row.id)).goal.pausedFor, reason === "access" ? "access" : "credits");
+  assert.deepEqual(await w.change(row.id, { action: "complete" }), [200, undefined]);
+  const [item] = (await w.list()).body.goals;
+  const { goal } = await w.read(row.id);
+  for (const summary of [item, goal]) assert.deepEqual([summary.state, summary.pausedFor, summary.nextCheckAt], ["paused", "owner", null]);
+  assert.deepEqual(await w.change(row.id, { action: "complete" }), [409, "conflict"]);
+  if (reason !== "access") assert.deepEqual(await w.change(row.id, { action: "reopen" }), [400, "goal_cap_too_low"]);
+});
+
+test("a new goal in the Slack thread prevents reopening the old one", async t => {
+  const w = await workspace(t);
+  const { row, actor } = await w.goal(w.ada, "Old", "CSALES");
+  await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+  await startGoal({ ...actor, userId: w.bob, memberId: `m-${w.orgId}-${w.bob}` },
+    { title: "New", instruction: "Review", capMicros: BigInt(100 * credit), plan: ["Check"] });
+  assert.deepEqual(await w.change(row.id, { action: "reopen" }), [409, "conflict"]);
+  assert.equal((await w.read(row.id)).goal.state, "done");
+});
 
 test("a member lists and reads their own goals in every state", async (t) => {
   const w = await workspace(t);
@@ -266,7 +348,7 @@ test("what wakes a goal is listed without provider IDs, and goals show while Sla
     { on: "event", name: "Orders" },
   ]);
   assert.doesNotMatch(JSON.stringify(goal), /secret|CDEALS/);
-  assert.match(goal.slackUrl!, /app_redirect/, "the link falls back to Waka in Slack");
+  assert.match(goal.slackUrl!, /app_redirect/, "the link falls back to Setall in Slack");
   assert.equal((await w.list()).body.goals.length, 1);
 });
 
@@ -476,6 +558,68 @@ async function shared(t: TestContext) {
   return { ...w, cleo, ids: { ada, bob, cleo: third }, begin, mails, stored, by, seen };
 }
 
+test("only the owner can mark an active goal complete and it reads as an owner pause", async t => {
+  const w = await shared(t);
+  const { row: { id } } = await w.begin("Book calls", "personal", [w.ids.bob]);
+  const events = captureProductEvents(t);
+  const complete = { action: "complete" };
+  for (const other of [w.bob, w.cleo]) assert.deepEqual(await w.by(other, id, complete), [404, "not_found"]);
+  w.as(w.ada);
+  assert.deepEqual(await w.change(id, complete), [200, undefined]);
+  const { goal } = await w.read(id);
+  assert.deepEqual([goal.state, goal.pausedFor, goal.nextCheckAt], ["paused", "owner", null]);
+  assert.deepEqual(await w.change(id, complete), [409, "conflict"]);
+  const event = await events.next();
+  assert.deepEqual([event.event, event.properties.action], ["waka_goal_changed", "complete"]);
+  await events.none();
+  assert.deepEqual(await w.change(id, { action: "reopen" }), [200, undefined]);
+  assert.equal((await w.read(id)).goal.pausedFor, null);
+  await w.change(id, { action: "pause" });
+  assert.deepEqual(await w.change(id, complete), [409, "conflict"], "cannot relax a pause");
+});
+
+test("only the owner can reopen a completed goal over its cap with a new limit above spending", async t => {
+  const w = await shared(t);
+  const { actor, row } = await w.begin();
+  await changeGoal(actor, row.id, { action: "finish", result: "All booked" });
+  await w.spend(row, 120);
+  const before = await w.stored(row.id);
+  const reopen = (capCredits?: number) => ({ action: "reopen", capCredits });
+  for (const cap of [undefined, 110, 120]) assert.deepEqual(await w.change(row.id, reopen(cap)), [400, "goal_cap_too_low"]);
+  for (const cap of [0, 1.5, 1_000_000_001]) assert.deepEqual(await w.change(row.id, reopen(cap)), [400, "invalid_input"]);
+  assert.deepEqual(await w.by(w.bob, row.id, reopen(150)), [404, "not_found"], "even a team admin cannot reopen it");
+  assert.deepEqual(await w.stored(row.id), before);
+  assert.deepEqual(await w.by(w.ada, row.id, reopen(150)), [200, undefined]);
+  const { goal } = await w.read(row.id);
+  assert.deepEqual([goal.state, goal.credits?.cap, goal.credits?.used], ["active", 150, 120]);
+  assert.ok(goal.nextCheckAt);
+});
+
+test("only the owner can reopen, with the original approval, spend and next check", async t => {
+  const w = await shared(t);
+  const { actor, row } = await w.begin("Book calls", "personal", [w.ids.bob]);
+  const { id } = row;
+  const at = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 3600_000);
+  await changeGoal(actor, id, { action: "check", at });
+  await w.spend(row, 30);
+  await changeGoal(actor, id, { action: "finish", result: "All booked", plan: [{ step: "Edited", done: true }] });
+  assert.equal(await approvedGoal(actor, "web", actor.threadId, id), undefined);
+  const events = captureProductEvents(t);
+  const reopen = { action: "reopen" };
+  for (const other of [w.bob, w.cleo]) assert.deepEqual(await w.by(other, id, reopen), [404, "not_found"]);
+  w.as(w.ada);
+  const results = await Promise.all([w.change(id, reopen), w.change(id, reopen)]);
+  assert.deepEqual(results.sort(), [[200, undefined], [409, "conflict"]]);
+  const after = (await w.read(id)).goal;
+  assert.deepEqual([after.state, after.credits?.used, after.nextCheckAt, after.result, after.log?.[0].text],
+    ["active", 30, at.toISOString(), null, "All booked"]);
+  assert.deepEqual((await approvedGoal(actor, "web", actor.threadId, id))?.plan, ["Find people", "Book calls"]);
+  const event = await events.next();
+  assert.deepEqual([event.event, event.distinct_id, event.properties.org_id, event.properties.action], ["waka_goal_changed", w.ada, w.orgId, "reopen"]);
+  assert.doesNotMatch(JSON.stringify(event), new RegExp(id + "|Book calls"));
+  await events.none();
+});
+
 test("an offer changes nothing about the goal, and ends with a decline, a take-back, a removal, the goal or 14 days", async t => {
   const w = await shared(t), { ids } = w, { row: { id }, actor } = await w.begin();
   const offer = (memberId: string | null) => ({ action: "offer", memberId });
@@ -604,7 +748,13 @@ test("accepting ends the old goal and starts one goal of the new owner, with the
     const goal = await w.seen(user, id);
     assert.deepEqual([goal.state, goal.conversation, goal.log![0], goal.offer], ["stopped", user === w.ada ? parseWebThreadId(actor.threadId)!.conversation : actor.threadId, entry, undefined]);
     assert.equal(goal.credits!.used + 40, goal.credits!.cap);
+    const summary = (await w.list()).body.goals.find(goal => goal.id === id)!;
+    for (const item of [goal, summary]) {
+      if (user === w.bob) assert.equal(item.replacedBy, next.id);
+      else assert.equal("replacedBy" in item, false);
+    }
   }
+  assert.deepEqual(await w.by(w.ada, id, { action: "reopen" }), [409, "conflict"]);
   const taken = await w.seen(w.bob, next.id);
   assert.deepEqual([taken.access, taken.people, taken.log![0], taken.credits], ["owner", [], entry, { used: 0, cap: 40, checksLeft: 0 }]);
   for (const user of [w.ada, w.cleo]) {
@@ -877,7 +1027,7 @@ test("a member sees the goals of a Slack channel while they can open it", async 
 
   const id = rows.get("CTEAM")!;
   const { goal } = await w.read(id);
-  assert.deepEqual(Object.keys(goal).sort(), ["access", "app", "credits", "endedAt", "id", "mine", "nextCheckAt", "owner", "plan", "progress", "result", "slackUrl", "state", "steps", "title", "visibility", "waitingSince"]);
+  assert.deepEqual(Object.keys(goal).sort(), ["access", "app", "createdAt", "credits", "endedAt", "id", "mine", "nextCheckAt", "owner", "pausedFor", "plan", "progress", "result", "slackUrl", "state", "steps", "title", "visibility", "waitingSince"]);
   assert.deepEqual([goal.mine, goal.access, goal.owner], [false, "team", { name: "Bob", userId: w.bob }]);
   assert.match(goal.slackUrl!, /^https:\/\/team\.slack\.com\/archives\/CTEAM\/p100\./);
   for (const body of [{ action: "pause" }, { action: "stop" }, { action: "cap", capCredits: 500 }, { action: "visibility", visibility: "personal" }, { action: "people", memberIds: [] }]) {
@@ -941,12 +1091,87 @@ test("the page estimates the checks that are left from the goal's own latest one
   assert.deepEqual(await credits(), { used: 1200, cap: 2400, checksLeft: 2 });
   const runs = await db.query.reminderOccurrence.findMany({ where: { reminderId: row.id }, orderBy: { scheduledAt: "asc" } });
   await db.insert(tables.message).values(runs.map(({ messageId }) => ({ id: randomUUID(), turnId: messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant" as const, status: "done", finishedAt: new Date() })));
-  assert.deepEqual(await credits(), { used: 1200, cap: 2400, checksLeft: 3 });
+  assert.deepEqual(await credits(), { used: 1200, cap: 2400, checksLeft: 1 }, "use the highest completed check, even when the others are cheaper");
   await w.spend(row, 300);
   const [last] = await db.query.reminderOccurrence.findMany({ where: { reminderId: row.id }, orderBy: { scheduledAt: "desc" }, limit: 1 });
   await db.insert(tables.message).values({ id: randomUUID(), turnId: last!.messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant", status: "done", finishedAt: new Date() });
-  assert.deepEqual(await credits(), { used: 1500, cap: 2400, checksLeft: 4 }, "the average of 100, 200 and 300");
+  await db.update(tables.reminder).set({ capMicros: BigInt(2500 * credit) }).where(eq(tables.reminder.id, row.id));
+  assert.deepEqual(await credits(), { used: 1500, cap: 2500, checksLeft: 2 }, "the oldest check has dropped out and the reference is higher than the last three");
   await db.insert(tables.message).values({ id: randomUUID(), turnId: last!.messageId!, organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant", status: "done", costMicrosUsd: 30 * credit });
-  assert.deepEqual(await credits(), { used: 1500, cap: 2400, checksLeft: 4, talk: 30 });
-  assert.deepEqual(await credits(w.bob), { used: 1500, cap: 2400, checksLeft: 4 });
+  assert.deepEqual(await credits(), { used: 1500, cap: 2500, checksLeft: 2, talk: 30 });
+  assert.deepEqual(await credits(w.bob), { used: 1500, cap: 2500, checksLeft: 2 });
+});
+
+test("the goal check estimate counts a continuation on the same check, with no change to the cap or spend", async t => {
+  const w = await shared(t), { row } = await w.begin();
+  const cap = (n: number) => db.update(tables.reminder).set({ capMicros: BigInt(n * credit) }).where(eq(tables.reminder.id, row.id));
+  const credits = async () => (await w.seen(w.ada, row.id)).credits;
+  await cap(1237);
+  await w.spend(row, 322);
+  const run = await db.query.reminderOccurrence.findFirst({ where: { reminderId: row.id } });
+  const base = { organizationId: w.orgId, chatId: row.chatId!, parts: [], role: "assistant" as const, status: "done" as const };
+  await db.insert(tables.message).values({ ...base, id: randomUUID(), turnId: run!.messageId!, finishedAt: new Date() });
+  assert.deepEqual(await credits(), { used: 322, cap: 1237, checksLeft: 1 }, "915 remaining does not promise two more checks");
+  await db.insert(tables.message).values({ ...base, id: randomUUID(), turnId: CHARGE_ROW_ID_PREFIX + run!.messageId!, costMicrosUsd: 329 * credit });
+  assert.deepEqual(await credits(), { used: 651, cap: 1237, checksLeft: 0 });
+  await cap(1302);
+  assert.deepEqual(await credits(), { used: 651, cap: 1302, checksLeft: 1 });
+  await cap(651);
+  assert.deepEqual(await credits(), { used: 651, cap: 651 });
+});
+
+test("unified-goals exposes verified origin sources without leaking private Slack channel names, and keeps flag-off responses unchanged", async t => {
+  const w = await workspace(t);
+  Object.assign(w.rooms, {
+    CSALES: { name: "sales" },
+    CSECRET: { kind: "private", name: "secret-deals", members: ["UADA"] },
+    CKICKED: { kind: "private", name: "former-private", members: [] },
+  } satisfies Record<string, Room>);
+  const publicGoal = (await w.goal(w.ada, "Public channel goal", "CSALES")).row;
+  const secretGoal = (await w.goal(w.ada, "Private channel goal", "CSECRET")).row;
+  const kickedGoal = (await w.goal(w.ada, "Removed from private", "CKICKED")).row;
+  const dmGoal = (await w.goal(w.ada, "Slack DM goal", "DADA")).row;
+
+  // Flag OFF: no `source` field on list or detail, and no `ownSources` on channels scope
+  const prevFlag = process.env.WAKA_FLAG_UNIFIED_GOALS;
+  delete process.env.WAKA_FLAG_UNIFIED_GOALS;
+  try {
+    w.as(w.ada);
+    assert.equal((await w.list()).body.goals.every((g) => !("source" in g)), true);
+    assert.equal("source" in (await w.read(publicGoal.id)).goal, false);
+    assert.equal("ownSources" in (await w.scope("channels")).body, false);
+
+    // Flag ON for this team:
+    process.env.WAKA_FLAG_UNIFIED_GOALS = w.orgId;
+
+    // 1. Ada (member of CSECRET, NOT member of CKICKED):
+    const adaChannels = (await w.scope<{ goals: GoalSummary[]; ownSources?: Record<string, { app: "slack"; channelName?: string; slackUrl: string | null }> }>("channels")).body;
+    assert.equal(adaChannels.ownSources?.[publicGoal.id]?.channelName, "sales");
+    assert.match(adaChannels.ownSources?.[publicGoal.id]?.slackUrl ?? "", /\/archives\/CSALES\//);
+    assert.equal(adaChannels.ownSources?.[secretGoal.id]?.channelName, "secret-deals");
+    // Removed from CKICKED -> channelName MUST NOT be leaked, falls back to app-only Slack
+    assert.equal(adaChannels.ownSources?.[kickedGoal.id]?.app, "slack");
+    assert.equal(adaChannels.ownSources?.[kickedGoal.id]?.channelName, undefined);
+    // Slack DM -> app-only Slack
+    assert.equal(adaChannels.ownSources?.[dmGoal.id]?.app, "slack");
+    assert.equal(adaChannels.ownSources?.[dmGoal.id]?.channelName, undefined);
+
+    // Detail endpoint matches the same verification rules
+    assert.deepEqual((await w.read(publicGoal.id)).goal.source, { app: "slack", channelName: "sales" });
+    assert.deepEqual((await w.read(secretGoal.id)).goal.source, { app: "slack", channelName: "secret-deals" });
+    assert.deepEqual((await w.read(kickedGoal.id)).goal.source, { app: "slack" });
+    assert.deepEqual((await w.read(dmGoal.id)).goal.source, { app: "slack" });
+
+    // 2. Bob (NOT in CSECRET): sees public CSALES with channelName "sales", NEVER sees CSECRET or its name
+    w.as(w.bob);
+    const bobChannels = (await w.scope<{ goals: GoalSummary[]; ownSources?: Record<string, unknown> }>("channels")).body;
+    assert.deepEqual(bobChannels.goals.map((g) => g.id), [publicGoal.id]);
+    assert.deepEqual(bobChannels.goals[0]?.source, { app: "slack", channelName: "sales" });
+    assert.match(bobChannels.goals[0]?.slackUrl ?? "", /\/archives\/CSALES\//);
+    assert.equal(JSON.stringify(bobChannels).includes("secret-deals"), false, "private channel name never leaked to non-member");
+    assert.equal((await w.read(secretGoal.id)).status, 404);
+  } finally {
+    if (prevFlag === undefined) delete process.env.WAKA_FLAG_UNIFIED_GOALS;
+    else process.env.WAKA_FLAG_UNIFIED_GOALS = prevFlag;
+  }
 });

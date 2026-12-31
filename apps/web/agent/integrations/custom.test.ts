@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer, type FakeMcpServer } from "@waka/connector-client/testing";
@@ -7,7 +10,9 @@ import { createMcpServer, db, sealMcpHeaders, tables, toolPolicyStore, webThread
 import { and, eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { sealCredentials } from "../../lib/api/custom-api-config";
+import { managePluginService } from "../../lib/api/plugin-service-admin";
 import { connectorBatch } from "../lib/connector-batch";
 import { scriptedDecisions } from "../lib/decision-fixture";
 import { scheduledToolsContext } from "../lib/scheduled-tools-fixture";
@@ -329,22 +334,29 @@ test("an admin sets up a REST API through integration_connect, and explicit soci
     await assert.rejects(async () => connect!.execute({ action: "connect", source, platform: "meta" } as never, f.web as never), { message: "Social and ad integrations are not configured on this deployment." });
   }
   await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
-  await assert.rejects(async () => connect!.execute({ action: "connect", source: "custom_api", draft } as never, f.web as never), /Only admins/);
+  await assert.rejects(async () => connect!.execute({ action: "connect", source: "custom_api", scope: "team", draft } as never, f.web as never), /Only admins/);
+  const personal = await connect!.execute({ action: "connect", source: "custom_api", draft: { ...draft, name: "My Billing" } } as never, f.web as never) as Row;
+  assert.match(String(personal.url), /\/connect-api\//);
+  assert.equal(personal.scope, "personal");
+  await db.update(tables.organization).set({ allowMemberCustomTools: false }).where(eq(tables.organization.id, f.orgId));
+  await assert.rejects(async () => connect!.execute({ action: "connect", source: "custom_api", draft: { ...draft, name: "Blocked API" } } as never, f.web as never), /turned off/i);
 });
 
 test("action IDs of MCP tools and REST methods route to their own handler", () => {
   assert.deepEqual(execution({ actionId: "mcp:srv:ns:tool/one two", input: { a: 1 }, scope: "team", targetId: "srv" }),
     { name: "mcp_execute", input: { actionId: "mcp:srv:ns:tool/one two", input: { a: 1 }, askFirst: undefined, language: undefined } });
+  assert.deepEqual(execution({ actionId: "mcp:srv:tool", input: {}, scope: "personal" }),
+    { name: "mcp_execute", input: { actionId: "mcp:srv:tool", input: {}, askFirst: undefined, language: undefined } });
   assert.deepEqual(execution({ actionId: "api:one:POST", input: { path: "/x", query: { n: 1 } }, body: { a: [1] } }).input,
     { actionId: "api:one:POST", askFirst: undefined, language: undefined, path: "/x", query: { n: "1" }, body: '{"a":[1]}' });
   assert.throws(() => execution({ actionId: "mcp:srv:tool", targetId: "other" }), /already names/);
-  assert.throws(() => execution({ actionId: "mcp:srv:tool", scope: "personal" }), /already names/);
+  assert.throws(() => execution({ actionId: "mcp:srv:tool", account: "other" }), /already names/);
   assert.throws(() => execution({ actionId: "mcp:srv:tool", query: { a: 1 } }), /in input/);
   assert.throws(() => execution({ actionId: "mcp:srv:to\nol" }), /Control characters/);
   assert.throws(() => execution({ items: [{ actionId: "mcp:srv:a", input: {} }, { actionId: "mcp:srv:b", input: {} }] }), /items only/);
   const batch = { service: "gmail", scope: "personal", items: [{ actionId: "gmail.send_email", input: { to: "a@example.test" } }, { actionId: "gmail.send_email", input: { to: "b@example.test" } }] };
   for (const askFirst of [true, false]) assert.deepEqual(connectorBatch.parse(execution({ ...batch, askFirst }).input), batch);
-  assert.throws(() => connection({ action: "connect", source: "mcp" }), /team admin/);
+  assert.throws(() => connection({ action: "connect", source: "mcp" }), /Integrations page/);
   assert.throws(() => connection({ action: "connect", source: "custom_api" }), /draft/);
   assert.throws(() => management({ action: "rename_account", source: "mcp" }), /manage_mcp_server/);
   assert.equal(underlyingName({ name: "integration_execute", input: { actionId: "mcp:srv:tool" } }), "mcp_execute");
@@ -442,4 +454,49 @@ test("large MCP servers and REST APIs report remaining matches up to 50, and a h
   assert.equal(projected.value.remaining, 10);
   assert.equal(typeof projected.value.path, "string");
   assert.equal(Object.keys(written).length, 1);
+});
+
+test("an installed service only offers reviewed tools and a pause also stops an already listed tool", async t => {
+  const f = await team(t);
+  const dir = await mkdtemp(join(tmpdir(), "plugin-mcp-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = process.env;
+  process.env = { ...env, WAKA_LOCAL_BLOB_DIR: dir, WAKA_FLAG_PLUGIN_PREVIEW: f.orgId };
+  t.after(() => { process.env = env; });
+  delete process.env.WAKA_S3_BUCKET_NAME;
+  delete process.env.S3_BUCKET_NAME;
+  const objects = workspaceBlobStore().objects();
+  const id = randomUUID();
+  const publish = (enabled: boolean) => objects.put(f.orgId + "/meta/plugins.json", Buffer.from(JSON.stringify([
+    { id, enabled, connections: [{ name: "crm", domain: new URL(f.crm.url).host }] },
+  ])));
+  await publish(true);
+  await db.update(tables.mcpServer).set({ pluginInstallationId: id, pluginServerName: "crm" }).where(eq(tables.mcpServer.id, f.crmId));
+  const query = { source: "mcp" };
+  const input = { actionId: `mcp:${f.crmId}:find_contact`, input: { email: "customer@example.test" } };
+  assert.deepEqual((await f.search(query)).actions, []);
+  const actor = { organizationId: f.orgId, userId: f.userId };
+  const manage = (input: object) => managePluginService(actor, id, f.crmId, input, AbortSignal.timeout(10_000));
+  const view = await manage({ action: "review" });
+  assert.equal(view.status, 200);
+  const { review, tools: offered } = await view.json();
+  assert.ok(!JSON.stringify(offered).includes(secret));
+  assert.deepEqual(offered.map((tool: Row) => tool.mode), ["off", "off", "off", "off"]);
+  assert.equal((await manage({ action: "allow", review, choices: [
+    { actionId: "find_contact", mode: "auto" }, { actionId: "add_note", mode: "ask" },
+  ], external: false })).status, 200);
+  const add = { actionId: `mcp:${f.crmId}:add_note` };
+  assert.deepEqual((await f.search(query)).actions.map(action => action.actionId), [input.actionId, add.actionId]);
+  assert.equal(await f.call(add), "Internal CRM · add\\_note");
+  assert.equal(f.crm.calls.length, 0);
+  const tools = await f.load();
+  assert.match(JSON.stringify(await f.call(input, f.web, tools)), /customer@example\.test/);
+  await publish(false);
+  const calls = f.crm.requests.length;
+  const refused = await f.call(input, f.web, tools).catch((error: Error) => error.message);
+  assert.match(String(refused), /denied|unavailable/);
+  assert.equal(f.crm.requests.length, calls);
+  await publish(true);
+  await f.policy("mcp", "find_contact", "off");
+  assert.deepEqual((await f.search(query)).actions.map(action => action.actionId), [add.actionId]);
 });

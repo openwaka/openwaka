@@ -9,7 +9,7 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Social Trend Radar
-- tagline: Explore this week’s most engaging posts on X, Reddit and TikTok. Waka groups posts by theme and suggests topics to cover next.
+- tagline: Explore this week’s most engaging posts on X, Reddit and TikTok. Setall groups posts by theme and suggests topics to cover next.
 - blurb: Find this week’s trending topics.
 - deliverable: Weekly trends and ideas for your next post
 - cover: /solutions/social-trend-radar/cover.png
@@ -30,14 +30,14 @@ Marketers, founders and agency teams check X, Reddit and TikTok by hand every we
 
 ### How it works
 #### From a topic to a weekly read in one message
-1. **Name the topic or the accounts**: Tell Waka the subject or the accounts to watch, which apps, how far back, and an optional budget.
-2. **Keep the cost in check**: Waka prices the data lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
-3. **Group and count**: Waka keeps only posts inside your window, sorts them into themes and counts posts and engagement for each one.
+1. **Name the topic or the accounts**: Tell Setall the subject or the accounts to watch, which apps, how far back, and an optional budget.
+2. **Keep the cost in check**: Setall prices the data lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
+3. **Group and count**: Setall keeps only posts inside your window, sorts them into themes and counts posts and engagement for each one.
 4. **Get the read, then make it routine**: The themes and what to do next arrive in chat with a spreadsheet of every post, and you can turn it into a daily or weekly digest.
 
 ### What you get
 #### What a week of AI coding tool chatter looked like
-Here is a real run from December 7, 2026: what people posted about AI coding tools on X and Reddit from November 30 to December 7. Waka reviewed 225 posts for $0.027 in data lookups (model usage not included).
+Here is a real run from December 7, 2026: what people posted about AI coding tools on X and Reddit from November 30 to December 7. Setall reviewed 225 posts for $0.027 in data lookups (model usage not included).
 
 | Theme | What the posts showed | Where |
 | --- | --- | --- |
@@ -55,25 +55,25 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 
 ### FAQ
 - **Do I need to connect my X, Reddit or TikTok accounts?**
-  No. Waka reads public posts through its built-in AIsa data tools, so there is nothing to sign in to. Lookups are priced before they run, and larger batches wait for your approval.
+  No. Setall reads public posts through its built-in AIsa data tools, so there is nothing to sign in to. Lookups are priced before they run, and larger batches wait for your approval.
 - **Which apps does it cover?**
   X, Reddit, YouTube and TikTok. YouTube search shows views but not likes, and its upload dates are approximate.
 - **Can it watch specific accounts?**
-  Yes, on X. In a check on three official product accounts, Waka pulled 40 recent posts, skipped 17 reposts and 15 older posts, and flagged one account that returned nothing.
+  Yes, on X. In a check on three official product accounts, Setall pulled 40 recent posts, skipped 17 reposts and 15 older posts, and flagged one account that returned nothing.
 - **Can it run every day or every week?**
-  Yes. Waka saves it as a scheduled task after you approve, and each run covers only what is new since the last one. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
+  Yes. Setall saves it as a scheduled task after you approve, and each run covers only what is new since the last one. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
 - **Does it measure sentiment or reach?**
   No. It counts posts and their likes, comments and shares. It does not estimate follower reach or score sentiment, and it never ranks an X post against a Reddit post as if the numbers meant the same thing.
 
 ### CTA
-- label: Try it in OpenWaka
+- label: Try it in Setall
 - heading: Know what your market is talking about before Monday's meeting
-- body: Open Waka chat with /social-trend-radar and the AI coding tools example prefilled, or swap in your own topic, apps and time window.
+- body: Open Setall chat with /social-trend-radar and the AI coding tools example prefilled, or swap in your own topic, apps and time window.
 
 ## zh
 
 - title: 社媒热点雷达
-- tagline: 本周哪些话题值得跟进？Waka 会整理 X、Reddit 和 TikTok 上互动较多的帖子，按主题归类，再给出内容选题建议。
+- tagline: 本周哪些话题值得跟进？Setall 会整理 X、Reddit 和 TikTok 上互动较多的帖子，按主题归类，再给出内容选题建议。
 - blurb: 发现本周热点和选题机会
 - deliverable: 本周热点与选题建议
 - cover: /solutions/social-trend-radar/cover.png
@@ -94,14 +94,14 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 
 ### How it works
 #### 一句话，从话题到一份每周速读
-1. **说清话题或账号**：告诉 Waka 要看的话题或账号、哪些平台、往回看多久，以及预算上限（可选）。
-2. **费用心里有数**：Waka 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
+1. **说清话题或账号**：告诉 Setall 要看的话题或账号、哪些平台、往回看多久，以及预算上限（可选）。
+2. **费用心里有数**：Setall 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
 3. **归类和计数**：只保留时间窗口内的帖子，归到各个主题里，算出每个主题的帖子数和互动量。
 4. **拿到速读，再设成定期**：主题和下一步建议直接发到聊天里，附一张列出每条帖子的表格；也可以设成每天或每周自动发。
 
 ### What you get
 #### 一周的 AI 编程工具讨论长什么样
-下面是 2026 年 12 月 7 日的一次真实运行：看 11 月 30 日到 12 月 7 日 X 和 Reddit 上大家怎么聊 AI 编程工具。Waka 看了 225 条帖子，数据查询花费 $0.027（不含模型用量）。
+下面是 2026 年 12 月 7 日的一次真实运行：看 11 月 30 日到 12 月 7 日 X 和 Reddit 上大家怎么聊 AI 编程工具。Setall 看了 225 条帖子，数据查询花费 $0.027（不含模型用量）。
 
 | 主题 | 帖子里看到了什么 | 在哪看 |
 | --- | --- | --- |
@@ -119,25 +119,25 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 
 ### FAQ
 - **需要绑定我自己的 X、Reddit 或 TikTok 账号吗？**
-  不需要。Waka 通过内置的 AIsa 数据工具读取公开帖子，不用登录任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
+  不需要。Setall 通过内置的 AIsa 数据工具读取公开帖子，不用登录任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
 - **能看哪些平台？**
   X、Reddit、YouTube 和 TikTok。YouTube 搜索只有播放量没有点赞数，发布时间也只是大概。
 - **能盯指定账号吗？**
   可以，目前支持 X。用三个产品官方账号试过：拉回 40 条最新帖子，跳过 17 条转发和 15 条更早的帖子，还标出了一个没返回任何内容的账号。
 - **能每天或每周自动跑吗？**
-  可以。你确认后，Waka 会存成一个定时任务，每次只看上次之后的新内容。在 WhatsApp 上，如果距离你上一条消息超过 24 小时，结果可能要等你再发消息才会送达。
+  可以。你确认后，Setall 会存成一个定时任务，每次只看上次之后的新内容。在 WhatsApp 上，如果距离你上一条消息超过 24 小时，结果可能要等你再发消息才会送达。
 - **会给出情绪分析或触达人数吗？**
   不会。只统计帖子数和点赞、评论、转发。不估算粉丝触达，不打情绪分，也不会把 X 的数字和 Reddit 的数字放在一起比高低。
 
 ### CTA
-- label: 在 OpenWaka 中试用
+- label: 在 Setall 中试用
 - heading: 周一开会前，先知道你的市场在聊什么
-- body: 打开 Waka 对话，自动带上 /social-trend-radar 和 AI 编程工具的示例，换成你自己的话题、平台和时间范围就能开跑。
+- body: 打开 Setall 对话，自动带上 /social-trend-radar 和 AI 编程工具的示例，换成你自己的话题、平台和时间范围就能开跑。
 
 ## pt-BR
 
 - title: Radar de tendências nas redes
-- tagline: Veja os posts com maior engajamento da semana no X, Reddit e TikTok. A Waka agrupa os temas e sugere pautas para as próximas publicações.
+- tagline: Veja os posts com maior engajamento da semana no X, Reddit e TikTok. A Setall agrupa os temas e sugere pautas para as próximas publicações.
 - blurb: Descubra os assuntos em alta na semana.
 - deliverable: Tendências da semana e sugestões de pauta
 - cover: /solutions/social-trend-radar/cover.png
@@ -158,14 +158,14 @@ Times de marketing, fundadores e agências olham X, Reddit e TikTok na mão toda
 
 ### How it works
 #### De um tema a um resumo semanal em uma mensagem
-1. **Diga o tema ou as contas**: Conte à Waka o assunto ou as contas a acompanhar, em quais apps, de quanto tempo atrás e, se quiser, um teto de gasto.
-2. **Custo sob controle**: A Waka cota as consultas de dados antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
-3. **Agrupe e conte**: A Waka mantém só os posts do período, separa por tema e conta posts e engajamento de cada um.
+1. **Diga o tema ou as contas**: Conte à Setall o assunto ou as contas a acompanhar, em quais apps, de quanto tempo atrás e, se quiser, um teto de gasto.
+2. **Custo sob controle**: A Setall cota as consultas de dados antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
+3. **Agrupe e conte**: A Setall mantém só os posts do período, separa por tema e conta posts e engajamento de cada um.
 4. **Receba o resumo e deixe no automático**: Os temas e o que fazer chegam no chat com uma planilha de todos os posts, e dá para transformar em resumo diário ou semanal.
 
 ### What you get
 #### Como foi uma semana de conversa sobre ferramentas de IA para programar
-Veja uma execução real de 7 de dezembro de 2026: o que se postou sobre ferramentas de IA para programar no X e no Reddit entre 30 de novembro e 7 de dezembro. A Waka analisou 225 posts por $0.027 em consultas de dados (sem contar o uso do modelo).
+Veja uma execução real de 7 de dezembro de 2026: o que se postou sobre ferramentas de IA para programar no X e no Reddit entre 30 de novembro e 7 de dezembro. A Setall analisou 225 posts por $0.027 em consultas de dados (sem contar o uso do modelo).
 
 | Tema | O que os posts mostraram | Onde |
 | --- | --- | --- |
@@ -183,25 +183,25 @@ Veja uma execução real de 7 de dezembro de 2026: o que se postou sobre ferrame
 
 ### FAQ
 - **Preciso conectar minhas contas do X, Reddit ou TikTok?**
-  Não. A Waka lê posts públicos pelas ferramentas de dados AIsa integradas, sem login em nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
+  Não. A Setall lê posts públicos pelas ferramentas de dados AIsa integradas, sem login em nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
 - **Quais apps ela cobre?**
   X, Reddit, YouTube e TikTok. A busca do YouTube mostra visualizações, mas não curtidas, e as datas de publicação são aproximadas.
 - **Ela acompanha contas específicas?**
-  Sim, no X. Num teste com três contas oficiais de produtos, a Waka trouxe 40 posts recentes, pulou 17 reposts e 15 posts mais antigos e sinalizou uma conta que não retornou nada.
+  Sim, no X. Num teste com três contas oficiais de produtos, a Setall trouxe 40 posts recentes, pulou 17 reposts e 15 posts mais antigos e sinalizou uma conta que não retornou nada.
 - **Dá para rodar todo dia ou toda semana?**
-  Sim. Depois da sua aprovação, a Waka salva como tarefa agendada, e cada execução cobre só o que é novo desde a anterior. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode esperar até você escrever de novo.
+  Sim. Depois da sua aprovação, a Setall salva como tarefa agendada, e cada execução cobre só o que é novo desde a anterior. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode esperar até você escrever de novo.
 - **Ela mede sentimento ou alcance?**
   Não. Conta posts e suas curtidas, comentários e compartilhamentos. Não estima alcance de seguidores nem dá nota de sentimento, e nunca compara um post do X com um do Reddit como se os números significassem a mesma coisa.
 
 ### CTA
-- label: Testar no OpenWaka
+- label: Testar no Setall
 - heading: Saiba do que o seu mercado está falando antes da reunião de segunda
-- body: Abra o chat da Waka com /social-trend-radar e o exemplo de ferramentas de IA para programar preenchido, ou troque pelo seu tema, apps e período.
+- body: Abra o chat da Setall com /social-trend-radar e o exemplo de ferramentas de IA para programar preenchido, ou troque pelo seu tema, apps e período.
 
 ## de
 
 - title: Social-Trend-Radar
-- tagline: Nennen Sie ein Thema oder Konten. Waka liest die stärksten Posts der Woche auf X, Reddit oder TikTok, ordnet sie und rät zum nächsten Schritt.
+- tagline: Nennen Sie ein Thema oder Konten. Setall liest die stärksten Posts der Woche auf X, Reddit oder TikTok, ordnet sie und rät zum nächsten Schritt.
 - blurb: Sehen Sie, worüber Menschen diese Woche zu Ihrem Thema posten.
 - deliverable: Ein schneller Überblick über die größten Gespräche dieser Woche
 - cover: /solutions/social-trend-radar/cover.png
@@ -222,14 +222,14 @@ Marketer, Gründer und Agentur-Teams prüfen jede Woche von Hand X, Reddit und T
 
 ### How it works
 #### Von einem Thema zum Wochenüberblick in einer Nachricht
-1. **Thema oder Konten nennen**: Sagen Sie Waka das Thema oder die Konten, die er beobachten soll, welche Apps, wie weit zurück, und optional ein Budget.
-2. **Kosten im Griff behalten**: Waka nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
-3. **Gruppieren und zählen**: Waka behält nur Beiträge in Ihrem Zeitfenster, ordnet sie Themen zu und zählt Beiträge und Engagement je Thema.
+1. **Thema oder Konten nennen**: Sagen Sie Setall das Thema oder die Konten, die er beobachten soll, welche Apps, wie weit zurück, und optional ein Budget.
+2. **Kosten im Griff behalten**: Setall nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
+3. **Gruppieren und zählen**: Setall behält nur Beiträge in Ihrem Zeitfenster, ordnet sie Themen zu und zählt Beiträge und Engagement je Thema.
 4. **Überblick erhalten, dann zur Routine machen**: Die Themen und die nächsten Schritte kommen im Chat an, dazu eine Tabelle mit jedem Beitrag. Sie können daraus eine tägliche oder wöchentliche Übersicht machen.
 
 ### What you get
 #### Wie eine Woche Gespräche über KI-Coding-Tools aussah
-Hier ein echter Lauf vom 7. Dezember 2026: was Menschen vom 30. November bis 7. Dezember auf X und Reddit über KI-Coding-Tools gepostet haben. Waka sichtete 225 Beiträge für 0,027 $ an Datenabfragen (ohne Modellnutzung).
+Hier ein echter Lauf vom 7. Dezember 2026: was Menschen vom 30. November bis 7. Dezember auf X und Reddit über KI-Coding-Tools gepostet haben. Setall sichtete 225 Beiträge für 0,027 $ an Datenabfragen (ohne Modellnutzung).
 
 | Thema | Was die Beiträge zeigten | Wo |
 | --- | --- | --- |
@@ -247,17 +247,17 @@ Hier ein echter Lauf vom 7. Dezember 2026: was Menschen vom 30. November bis 7. 
 
 ### FAQ
 - **Muss ich meine X-, Reddit- oder TikTok-Konten verbinden?**
-  Nein. Waka liest öffentliche Beiträge über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
+  Nein. Setall liest öffentliche Beiträge über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
 - **Welche Apps deckt er ab?**
   X, Reddit, YouTube und TikTok. Die YouTube-Suche zeigt Aufrufe, aber keine Likes, und die Upload-Zeitpunkte sind nur ungefähre Angaben.
 - **Kann er bestimmte Konten beobachten?**
-  Ja, auf X. Bei einer Prüfung von drei offiziellen Produktkonten holte Waka 40 aktuelle Beiträge, übersprang 17 Reposts und 15 ältere Beiträge und meldete ein Konto, das nichts lieferte.
+  Ja, auf X. Bei einer Prüfung von drei offiziellen Produktkonten holte Setall 40 aktuelle Beiträge, übersprang 17 Reposts und 15 ältere Beiträge und meldete ein Konto, das nichts lieferte.
 - **Kann er jeden Tag oder jede Woche laufen?**
-  Ja. Waka speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf deckt nur ab, was seit dem letzten neu ist. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+  Ja. Setall speichert ihn nach Ihrer Freigabe als geplante Aufgabe, und jeder Lauf deckt nur ab, was seit dem letzten neu ist. Auf WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
 - **Misst er Stimmung oder Reichweite?**
   Nein. Er zählt Beiträge und deren Likes, Kommentare und Shares. Er schätzt weder die Follower-Reichweite noch bewertet er die Stimmung, und er stellt einen X-Beitrag nie so neben einen Reddit-Beitrag, als bedeuteten die Zahlen dasselbe.
 
 ### CTA
-- label: In OpenWaka ausprobieren
+- label: In Setall ausprobieren
 - heading: Erfahren Sie, worüber Ihr Markt spricht, bevor das Montagsmeeting beginnt
-- body: Öffnen Sie den Waka-Chat mit /social-trend-radar und dem vorausgefüllten Beispiel zu KI-Coding-Tools, oder setzen Sie stattdessen Ihr eigenes Thema, Ihre Apps und Ihr Zeitfenster ein.
+- body: Öffnen Sie den Setall-Chat mit /social-trend-radar und dem vorausgefüllten Beispiel zu KI-Coding-Tools, oder setzen Sie stattdessen Ihr eigenes Thema, Ihre Apps und Ihr Zeitfenster ein.

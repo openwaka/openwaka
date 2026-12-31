@@ -74,14 +74,14 @@ test("Profile edits private context and only admins see skill usage and the cred
     const capture = async (target, name, caption) =>
       copyFile(await t.screenshot(target, name, { fullPage: false, caption }), directory + "/" + name + ".png");
     const checkSkills = async target => {
-      await target.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "weekly-brief" }).waitFor({ timeout: 90_000 });
-      await target.getByRole("tree", { name: "Provided by Waka" }).waitFor();
+      await target.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "Weekly brief" }).waitFor({ timeout: 90_000 });
+      await target.getByRole("tree", { name: "Provided by Setall" }).waitFor();
       t.assert.doesNotMatch(await target.locator("body").innerText(), /\bYours\b|About you|Personal context/);
     };
     await checkSkills(page);
     t.assert.equal(await page.getByRole("button", { name: "Upload a skill" }).count(), 0);
     await page.goto(web.url + "/chat");
-    const box = page.getByRole("textbox", { name: "Message Waka" });
+    const box = page.getByRole("textbox", { name: "Message Setall" });
     await page.locator(".is-assistant").first().waitFor({ timeout: 90_000 });
     await box.fill("/us");
     t.assert.equal((await t.api(member, "/api/orgs/" + team.id + "/skill-commands")).names.includes("usage"), false);
@@ -128,7 +128,7 @@ test("Profile edits private context and only admins see skill usage and the cred
     await notes.getByRole("listitem").nth(1).waitFor();
     t.assert.equal(await notes.getByRole("listitem").count(), 2);
     t.assert.doesNotMatch(await notes.innerText(), /\*\*/);
-    await capture(page, "profile-personal-context", "Personal context in Profile persists after a reload and explains how Waka adapts replies in team channels.");
+    await capture(page, "profile-personal-context", "Personal context in Profile persists after a reload and explains how Setall adapts replies in team channels.");
 
     const owner = await visitorPage(t, admin);
     await owner.goto(page.url());
@@ -141,12 +141,12 @@ test("Profile edits private context and only admins see skill usage and the cred
     await owner.goto(web.url + "/skills");
     await checkSkills(owner);
     await owner.getByRole("button", { name: "Upload a skill" }).waitFor();
-    await owner.getByRole("region", { name: "Skill usage" }).getByRole("link", { name: /weekly-brief.*1/ }).waitFor();
+    await owner.getByRole("region", { name: "Skill usage" }).getByRole("link", { name: /Weekly brief.*1/ }).waitFor();
     await owner.locator('img[src*="influencer-outreach"]').first().evaluate(image => image.decode());
     await capture(owner, "skills-clean", "Admins can see team skill usage alongside the playbooks.");
     await owner.goto(web.url + "/chat");
     await owner.locator(".is-assistant").first().waitFor({ timeout: 60_000 });
-    const input = owner.getByRole("textbox", { name: "Message Waka" });
+    const input = owner.getByRole("textbox", { name: "Message Setall" });
     await input.fill("/");
     const option = owner.getByRole("option", { name: /\/usage.*credit balance/ });
     await option.waitFor();
@@ -235,7 +235,7 @@ test("My preferences separates private chat memories from profile notes", async 
     await chat.goto(web.url + "/chat");
     await chat.locator(".is-assistant").first().waitFor({ timeout: 90000 });
     async function say(text, reply) {
-      const box = chat.getByRole("textbox", { name: "Message Waka" });
+      const box = chat.getByRole("textbox", { name: "Message Setall" });
       await box.fill(text);
       await box.press("Enter");
       await chat.locator(".is-assistant", { hasText: reply }).waitFor({ timeout: 60000 });
@@ -288,6 +288,9 @@ test("My preferences separates private chat memories from profile notes", async 
     await page.getByText("No personal memories yet.").waitFor();
     await page.getByText(shownPreference, { exact: false }).waitFor();
     await t.screenshot(page, "forgotten", { caption: "Forgetting a personal memory leaves profile notes intact." });
+    // In the wide sidebar the skills list has the place of the navigation, and its way back leads to the main pages. Beside the narrow one both are there.
+    const back = page.getByRole("button", { name: "Skills", exact: true });
+    if (await back.isVisible()) await back.click();
     await page.getByRole("link", { name: "Skills", exact: true }).click();
     await page.getByRole("heading", { name: "Skills & Playbooks" }).waitFor();
     t.assert.equal(await row.getAttribute("aria-current"), null);

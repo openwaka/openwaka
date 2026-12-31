@@ -249,7 +249,7 @@ test("a connected tool brings one first update to her own Slack DM, and another 
 
   await db.delete(tables.reminder).where(eq(tables.reminder.id, task.id));
   const own = await createReminder({ organizationId: orgId, createdByUserId: mia.userId, visibility: "personal", title: "Orders", instruction: "Count them", timeZone: "UTC", schedule: { kind: "once", at: "2100-01-01T09:00" } });
-  assert.deepEqual((await connectOne()).map(({ id }) => id), [own.id], "she knows how to have Waka write to her");
+  assert.deepEqual((await connectOne()).map(({ id }) => id), [own.id], "she knows how to have Setall write to her");
   assert.deepEqual(slackCalls.filter(([call]) => call === "post"), [["post", "UMIA", "Your first update will be here in a few minutes."]], "one message opened her DM");
 });
 

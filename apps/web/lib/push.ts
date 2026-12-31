@@ -112,7 +112,7 @@ export function pushMessage(threadId: string, at: Date, markdown: string) {
     const job = jobId ? await readJob(memberId, jobId) : null;
     if (jobId && !job) return; // Deleted meanwhile.
     if ((job ? job.openedAt ?? "" : await mainChatRead(threadId)) >= at.toISOString()) return;
-    const news = newsOf(markdown, job?.title ?? "Waka");
+    const news = newsOf(markdown, job?.title ?? "Setall");
     if (news) await notify(member, phones, { ...news, thread: jobId ?? "chat", about: "message" });
   });
 }

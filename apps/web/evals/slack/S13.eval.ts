@@ -22,19 +22,19 @@ export default defineEval<typeof config>({
       const cache = JSON.parse((await f.cache("thread", channel, root))!);
       f.check(!f.models.length && cache.messages.length === 50 && !cache.messages.some((m: Fields) => m.user === f.users.bot),
         "unlinked replies evict bot without admission");
-      const result = await f.turn("Waka, summarize those updates.", { channel, thread: root, follow: true });
+      const result = await f.turn("Setall, summarize those updates.", { channel, thread: root, follow: true });
       f.check(result.posts.length === 1 && Number(await f.cache("follow", channel, root)) > Number(marker), "admitted and extended");
 
       const legacy = f.ts(day);
       await f.echo(channel, legacy, "Old cache only");
       await f.sql("DELETE FROM chat_state_cache WHERE key_prefix='openwaka:slack-follow' AND cache_key=$1", [f.installation, channel, legacy].join(":"));
-      await f.turn("Waka, follow up.", { channel, thread: legacy, follow: true });
+      await f.turn("Setall, follow up.", { channel, thread: legacy, follow: true });
       const expired = f.ts(9 * day), index = f.models.length;
       await f.echo(channel, expired, "Old answer", f.ts(8 * day));
       await f.message("Anybody there?", { channel, thread: expired, follow: true });
       f.check(!await f.cache("follow", channel, expired) && f.models.length === index, "both historical signals expired");
       await f.turn("Restart the thread.", { channel, thread: expired });
-      await f.turn("Waka, and now?", { channel, thread: expired, follow: true });
+      await f.turn("Setall, and now?", { channel, thread: expired, follow: true });
 
       const { hydrateSlackThreadCache } = await import("../../agent/lib/slack-thread-cache");
       const { requestSlack } = await import("../../agent/lib/slack-webhook");

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { logEvent } from "../../lib/event-log";
+import { logEvent, upstreamErrorCode } from "../../lib/event-log";
 import { upstreamStatusReason } from "../../lib/upstream-events";
 import { record } from "./tool-support";
 
@@ -131,8 +131,8 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
   const headers: Record<string, string> = { ...request.headers, authorization: `Bearer ${config.apiKey}`, accept: "application/json" };
   if (request.body !== undefined) headers["content-type"] = "application/json";
   const deadline = AbortSignal.timeout(request.change ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS);
-  const report = (reason: ReturnType<typeof upstreamStatusReason>) => {
-    if (reason) logEvent("upstream.failed", { provider: "aisa", org_id: request.orgId, reason }, "ERROR");
+  const report = (reason: ReturnType<typeof upstreamStatusReason>, http_status?: number, code?: string) => {
+    if (reason) logEvent("upstream.failed", { provider: "aisa", org_id: request.orgId, reason, http_status, code }, "ERROR");
   };
   let response: Response;
   try {
@@ -166,11 +166,13 @@ export async function aisaApiRequest(config: AisaApiConfig, request: AisaApiRequ
     return { httpStatus: response.status, body: body ?? null, costMicros: cost };
   }
   const error = record(record(body)?.error);
-  const code = typeof error?.code === "string" && /^[A-Za-z0-9_.]{1,80}$/.test(error.code) ? error.code : `http_${response.status}`;
+  const providerCode = upstreamErrorCode(error?.code);
+  const code = providerCode ?? `http_${response.status}`;
   const message = publicText(error?.message, config.apiKey) ?? `${service} answered HTTP ${response.status}.`;
   const unknown = code === "outcome_unknown" || (request.change && response.status >= 500 && response.status !== 501);
-  if (unknown || response.status === 401 || response.status === 403 || response.status === 402 || response.status === 429 || response.status >= 500) {
-    report(upstreamStatusReason(response.status) ?? (unknown ? "server_error" : undefined));
+  const quota = code === "quota_exceeded" || code.endsWith("_quota_exceeded");
+  if (quota || unknown || response.status === 401 || response.status === 403 || response.status === 402 || response.status === 429 || response.status >= 500) {
+    report(quota ? "quota" : upstreamStatusReason(response.status) ?? (unknown ? "server_error" : undefined), response.status, providerCode);
   }
   throw new AisaApiError(code, message, unknown ? "unknown" : "failed", response.status, publicText(error?.param, config.apiKey, 120), cost);
 }
@@ -234,7 +236,7 @@ export async function listPages<T>(
     if (typeof next !== "string" || !next || next === cursor) return items;
     cursor = next;
   }
-  throw new AisaApiError("too_many_pages", `${service} returned more pages than Waka reads.`, "failed");
+  throw new AisaApiError("too_many_pages", `${service} returned more pages than Setall reads.`, "failed");
 }
 
 function profileName(orgId: string) {
@@ -291,7 +293,7 @@ async function resolveProfile(config: AisaApiConfig, orgId: string, signal: Abor
         try {
           const { body } = await aisaApiRequest(config, {
             service: "AIsa", method: "POST", path: "/apis/v1/social/profiles", change: true, orgId, signal,
-            body: { name, description: "Ad connections and social accounts of one Waka team. Managed by Waka." },
+            body: { name, description: "Ad connections and social accounts of one Setall team. Managed by Setall." },
           });
           created = parseProfile(body);
         } catch (error) {

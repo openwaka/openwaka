@@ -149,7 +149,7 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
   assert.equal((personalInRoom as { type: string }).type, "denied");
   const unscopedInRoom = await approval.request({ toolInput: { service: "gmail" }, session: sharedSession });
   for (const denied of [personalInRoom, unscopedInRoom] as { reason: string }[]) {
-    assert.match(denied.reason, /direct chat with Waka.*https:\/\/slack\.com\/app_redirect\?.*\/connector\?org=/);
+    assert.match(denied.reason, /direct chat with Setall.*https:\/\/slack\.com\/app_redirect\?.*\/connector\?org=/);
     assert.doesNotMatch(denied.reason, /Gmail|Mia/, "the room learns no account name");
   }
   const adminSession = makeSession(adminUserId, adminMemberId, "waka-web");

@@ -286,8 +286,8 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
 export function socialDisconnectPrompt(platform: string, account: string, locale: Locale, channel = "waka-whatsapp") {
   const name = socialPlatformName(platform);
   const shown = channel === "waka-web" ? account.replace(/[\\\x60*_[\]<>~|]/g, "\\$&") : account;
-  if (locale === "zh") return `为团队断开 ${name} 账号「${shown}」？\nWaka 将无法再使用它，也不能再用它发布新帖子。已发布的帖子会留在 ${name} 上。`;
-  if (locale === "pt-BR") return `Desconectar a conta "${shown}" do ${name} da equipe?\nA Waka perde o acesso a ela, e ela não pode mais ser usada em novas postagens. As postagens publicadas continuam no ${name}.`;
-  if (locale === "de") return `${name}-Konto „${shown}“ des Teams trennen?\nWaka verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf ${name}.`;
-  return `Disconnect the team's ${name} account "${shown}"?\nWaka loses access to it, and it can no longer be used for new posts. Published posts stay on ${name}.`;
+  if (locale === "zh") return `为团队断开 ${name} 账号「${shown}」？\nSetall 将无法再使用它，也不能再用它发布新帖子。已发布的帖子会留在 ${name} 上。`;
+  if (locale === "pt-BR") return `Desconectar a conta "${shown}" do ${name} da equipe?\nA Setall perde o acesso a ela, e ela não pode mais ser usada em novas postagens. As postagens publicadas continuam no ${name}.`;
+  if (locale === "de") return `${name}-Konto „${shown}“ des Teams trennen?\nSetall verliert den Zugriff darauf, und es kann nicht mehr für neue Beiträge verwendet werden. Veröffentlichte Beiträge bleiben auf ${name}.`;
+  return `Disconnect the team's ${name} account "${shown}"?\nSetall loses access to it, and it can no longer be used for new posts. Published posts stay on ${name}.`;
 }

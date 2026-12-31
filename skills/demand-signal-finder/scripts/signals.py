@@ -5,7 +5,7 @@
   signals.py report signals.json lens.json -o spec.json [--title TEXT]
   python3 ../references/build_xlsx.py spec.json outputs/<topic>-demand-signals_<date>.xlsx
 
-RUN.json is either an `aisa_run` result saved by Waka ({"calls": [{"tool", "ok", "costUsd", "data"}]})
+RUN.json is either an `aisa_run` result saved by Setall ({"calls": [{"tool", "ok", "costUsd", "data"}]})
 or `aisa call --json` output ({"results": [{"tool", "successful", "customer_cost_micros_usd", "data"}]}).
 
 collect keeps on-topic threads, posts and comments, tags each with one signal type (fixed phrase rules below)

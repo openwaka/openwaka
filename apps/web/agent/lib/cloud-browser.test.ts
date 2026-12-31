@@ -49,7 +49,7 @@ test("the browser agent has ten tools and nothing that runs commands, scripts, o
   for (const name of acting) assert.ok(Object.hasOwn(REVIEWED_CHANGES, name), name);
 });
 
-test("the browser's guard refuses exactly the addresses Waka itself refuses", async () => {
+test("the browser's guard refuses exactly the addresses Setall itself refuses", async () => {
   // The guard is a script for the sandbox, so its own code runs here on a table of addresses.
   const start = BROWSER_GUARD.indexOf("function addressList("), end = BROWSER_GUARD.indexOf("function track(");
   assert.ok(start > 0 && end > start);
@@ -83,7 +83,7 @@ test("the main agent is offered the browser only in the listed teams' own rooms"
   for (const off of ["", "0", "someone-else"]) {
     process.env.WAKA_FLAG_CLOUD_BROWSER = off;
     assert.equal(await offered(web), null);
-    assert.equal(await note(web), null, "nobody in the team can change that, so Waka does not suggest it");
+    assert.equal(await note(web), null, "nobody in the team can change that, so Setall does not suggest it");
   }
 });
 
@@ -382,7 +382,7 @@ test("Slack and Teams put words on the link, whatever the reason says", async ()
     return slackBrowserCard(interaction, renderInteractionPostParts(interaction)).controls.blocks as { type: string; text?: { text: string }; elements?: { value: string }[] }[];
   };
   const [message, buttons] = render({});
-  assert.match(message.text!.text, /^<@UFIRST22> Waka needs you on shop\.example\n/);
+  assert.match(message.text!.text, /^<@UFIRST22> Setall needs you on shop\.example\n/);
   assert.match(message.text!.text, /<https:\/\/waka\.example\/browser\/session_1\|Open the browser> and do it there yourself\.[^]*Are you done\?$/);
   assert.doesNotMatch(message.text!.text, /<https:\/\/evil/);
   assert.deepEqual(buttons.elements?.map(({ value }) => value), ["done", "skipped"]);

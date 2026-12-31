@@ -319,7 +319,7 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   } as unknown as ToolContext);
   assert.equal(slackOnlyRes.ok, false);
   assert.equal(slackOnlyRes.status, "requires_web_account");
-  assert.match(slackOnlyRes.message, /sign in to Waka on the web with Slack, then link Telegram/);
+  assert.match(slackOnlyRes.message, /sign in to Setall on the web with Slack, then link Telegram/);
   assert.equal(slackOnlyRes.openUrl, `${base}/channels?connect=telegram&org=${slackOnly.orgId}`);
   // Signing in leads back to the same address, where the page opens the dialog.
   const { pathname, search } = new URL(slackOnlyRes.openUrl);

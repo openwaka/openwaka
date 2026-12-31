@@ -111,7 +111,7 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
       ts: `${nowSec - 40}.000001`,
       thread_ts: robinCanvasTs,
       user: row.botUserId,
-      text: "Waka replied in thread 1",
+      text: "Setall replied in thread 1",
     },
   });
   const robinContext = await loadTopLevelSlackChannelContext({
@@ -175,7 +175,9 @@ for (const cache of ["cold", "empty", "mention only"]) {
       await hydrateSlackChannelCache(row.id, channelId, cache === "empty" ? [] : [{ ts: triggerTs, text: "mention" }], true);
     }
     const reads: unknown[] = [];
-    const context = await loadTopLevelSlackChannelContext({ ...source, request: async ({ body }) => {
+    const context = await loadTopLevelSlackChannelContext({ ...source, request: async ({ operation, body }) => {
+      if (operation === "auth.test") return { ok: true, team_id: row.slackTeamId, url: "https://example.slack.com/" };
+      assert.equal(operation, "conversations.history");
       reads.push(body);
       return { ok: true, messages: [previous] };
     } });
@@ -184,6 +186,7 @@ for (const cache of ["cold", "empty", "mention only"]) {
     assert.ok("error" in tool);
     assert.equal(tool.error, "ratelimited");
     assert.match(context ?? "", /\d{4}-\d\d-\d\d .*Z ts=.*Previous post/);
+    assert.ok(context?.includes("https://example.slack.com/archives/CQUIET/p" + previous.ts.replace(".", "")));
     assert.deepEqual(reads, [{ channel: channelId, latest: triggerTs, inclusive: false, limit: 15 }]);
     assert.match(tool.message ?? "", /retry.*60 seconds/i);
     const saved = await readSlackChannelCache(row.id, channelId);

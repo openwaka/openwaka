@@ -1,7 +1,7 @@
 ---
 id: change-settings-in-chat
 title: Change settings in chat
-summary: Ask Waka to change your name, language or model. Admins can also change team settings, skills, custom integrations and invitations. See what stays in the console.
+summary: Ask Setall to change your name, language or model. Admins can also change team settings, skills, custom integrations and invitations. See what stays in the console.
 category: workspace
 visibility: public
 status: shipped
@@ -19,10 +19,10 @@ Read or change settings with the console's permissions.
 | --- | --- |
 | Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md) (when unlocked). In your one-to-one chat, see or remove the [websites you stay signed in to](use-websites.md) and your [signed-in devices](signed-in-devices.md) |
 | Everyone, for the team | See the team's settings, built-in skills, custom APIs and MCP servers. See automation templates. Ask the admins for more credits. [Submit a skill](skill-submissions.md) |
-| Admins, for the team | Change the team's name, picture, reply language, time zone, default model and Waka's name. Turn a team or built-in skill, [out-of-office cover](proactive-updates.md) or [using websites](use-websites.md) on or off. Turn on, pause or resume Waka's own checks |
-| Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |
+| Admins, for the team | Change team name, picture, reply language, time zone, default model and Setall's name. Toggle a team or built-in skill, [out-of-office cover](proactive-updates.md), [using websites](use-websites.md), members' personal MCP/API access, or Setall's own checks |
+| Admins, for people | Invite members. List, resend or revoke pending invites. Turn off the invite link |
 | Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Allow or block external use of an API, MCP server or [team account](connected-accounts.md) |
-| Admins, for chat apps | Check or change [Slack](channel-slack.md) models, replies without an @mention and, where available, outside access and posting rules. Choose Microsoft Teams channel models and who may use Waka there |
+| Admins, for chat apps | Check or change [Slack](channel-slack.md) models, replies without an @mention and, where available, outside access and posting rules. Choose Microsoft Teams channel models and who may use Setall there |
 
 Also see [connected accounts](connected-accounts.md), [Docs](online-docs.md), [automations](scheduled-tasks.md), [Slack channels](channel-slack.md) and [team instructions](personalization-and-brand-kit.md).
 
@@ -36,23 +36,23 @@ Personal settings need a console account. Slack-only or Teams-only names come fr
 
 In one-to-one chat: “Set my department to Finance” or “Clear my department.” Self-only, this team. Opens [its accounts](department-accounts.md) once an admin confirms it on Members.
 
-Attach or remove your Waka picture; [Profile limits](console-overview.md) apply.
+Attach or remove your Setall picture; [Profile limits](console-overview.md) apply.
 
-“Start weekly reports with decisions” saves a preference without confirmation. Say “Put decisions last from now on” to replace it. For ambiguous matches, edit Profile → Personal context. Edit Markdown, cancel to discard or clear and save. Only you can view these notes. In internal channels and group chats Waka adapts to each speaker and confirms changes without quoting old notes. Notes stay in conversation history. Waka is told to keep them private, so omit sensitive details. They apply in this team and to personal schedules, never team or event automations.
+“Start weekly reports with decisions” saves a preference without confirmation. Say “Put decisions last from now on” to replace it. For ambiguous matches, edit Profile → Personal context. Edit Markdown, cancel to discard or clear and save. Only you can view these notes. In internal channels and group chats Setall adapts to each speaker and confirms changes without quoting old notes. Notes stay in conversation history. Setall is told to keep them private, so omit sensitive details. They apply in this team and to personal schedules, never team or event automations.
 
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”
-- “Rename our team to North Wind and answer in Portuguese.” Waka changes both. When it [asks first](approval-modes.md), the card shows both values. For a new default model, it also counts the members affected.
+- “Rename our team to North Wind and answer in Portuguese.” Setall changes both. When it [asks first](approval-modes.md), the card shows both values. For a new default model, it also counts the members affected.
 - “Call yourself Momo” or “Use this picture for our team.” Attach the picture. “Use your normal name again” restores the default.
 - “Turn off the Ad library skill for the team.”
 - “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” These belong to [System routines and cover](proactive-updates.md).
-- “Does our Orders MCP server still work?” Waka tests the connection and lists its tools.
+- “Does our Orders MCP server still work?” Setall tests the connection and lists its tools.
 - “Stop using the Order desk API in external channels.”
 - “Use Claude Haiku in this channel.” Elsewhere, name the Slack channel.
-- “Can people outside our team ask Waka in #partners?” or “Let them ask there.” Check the channel and approve. “Pause Waka in all external Slack channels” affects the whole workspace.
-- “Invite ana@example.com and leo@example.com.” Waka asks first if anyone is outside your company or you invite 10 or more. The limit is 20 at a time.
+- “Can people outside our team ask Setall in #partners?” or “Let them ask there.” Check the channel and approve. “Pause Setall in all external Slack channels” affects the whole workspace.
+- “Invite ana@example.com and leo@example.com.” Setall asks first if anyone is outside your company or you invite 10 or more. The limit is 20 at a time.
 - “Who hasn’t accepted our invitation?” or “Revoke the invitation for leo@example.com.”
-- “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams; a Teams channel lists only its own team.
+- “Only let ana@example.com use Setall in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask privately for access lists or other Teams teams; a Teams channel lists only its own team.
 - “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
 
 If settings change after the card appears, ask again.
@@ -67,14 +67,14 @@ These stay in the web console:
 - Plans, purchases, automatic top-ups and invoices.
 - Inviting someone as an admin or sending that invitation again, changing roles and removing members.
 - Creating, resetting or viewing the invite link.
-- Opening Waka in Teams to everyone again after limiting it.
+- Opening Setall in Teams to everyone again after limiting it.
 - Deleting your account or team.
 - The [console's appearance](console-overview.md), set in each browser.
 
-Waka never shows an API's or server's address or keys in chat. Without email on your installation, an admin copies the invitation links from Members, and credit requests are unavailable.
+Setall never shows an API's or server's address or keys in chat. Without email configured, admins copy invite links from Members, and credit requests are unavailable.
 
 ## Common misconceptions
 
 - “Anyone in the channel can approve my change.” Only the person who asked can.
 - “Changing my language changes the team's.” Your language and the team's reply language are separate settings.
-- “Waka can make someone an admin if I approve.” It only invites members. An admin changes roles on Members.
+- “Setall can make someone an admin if I approve.” It only invites members. An admin changes roles on Members.

@@ -40,7 +40,7 @@ const PATHS = [
 const TEMPLATE_PATHS = [TEMPLATES_PATH, ...listAutomationTemplates().map(item => `${TEMPLATES_PATH}/${item.id}` as const)] as const;
 
 describe("public page addresses", () => {
-  it("uses the OpenWaka channel by default and validates optional Dub overrides", () => {
+  it("uses the existing partner channel by default and validates optional Dub overrides", () => {
     assert.equal(dubApplication(undefined), "https://partners.dub.co/openwaka/channel");
     const url = "https://partners.dub.co/example/apply";
     assert.equal(dubApplication(url), url);
@@ -51,7 +51,7 @@ describe("public page addresses", () => {
   });
 
   it("uses the configured public origin and defaults to the official site", () => {
-    assert.equal(siteOrigin({}), "https://openwaka.com");
+    assert.equal(siteOrigin({}), "https://setall.com");
     assert.equal(siteOrigin({ BETTER_AUTH_URL: " https://self-host.example:8443/ " }), "https://self-host.example:8443");
     assert.equal(siteOrigin({ VERCEL_PROJECT_PRODUCTION_URL: "self-host.vercel.app" }), "https://self-host.vercel.app");
   });
@@ -166,10 +166,7 @@ describe("sitemap", () => {
 
 describe("links to public pages", () => {
   // Pages that are published on purpose with no link from another public page, each with its reason.
-  const UNLINKED: ReadonlySet<string> = new Set([
-    // The Teams setup guide is in the sitemap but has no footer link.
-    TEAMS_PATH,
-  ]);
+  const UNLINKED: ReadonlySet<string> = new Set();
   // A page reached from its index page, which the footer links: a template from the library, an article from the Docs.
   const DETAIL = /^\/(templates|docs)\/./;
 
@@ -251,7 +248,7 @@ describe("search snippets", () => {
         // The pricing description names the hosted starter total (starter-offer-copy.ts fills it per deployment).
         const shown = description.replace("{freeCredits}", locale === "pt-BR" || locale === "de" ? "20.000" : "20,000");
         assert.ok(width(shown) >= 70 && width(shown) <= 165, `${locale}/${name} description is ${width(shown)} wide`);
-        assert.match(title, /Waka/, `${locale}/${name} title names Waka`);
+        assert.match(title, /Setall/, `${locale}/${name} title names Setall`);
       }
     }
   });
@@ -280,7 +277,8 @@ describe("account deletion page", () => {
       // The same facts everywhere: a point added to one language is missing from the others until it is translated.
       assert.deepEqual(doc.sections.map(({ id, paragraphs, bullets, steps }) => [id, paragraphs?.length, bullets?.length, steps?.length]),
         outline.map(({ id, paragraphs, bullets, steps }) => [id, paragraphs?.length, bullets?.length, steps?.length]), locale);
-      assert.match(doc.title, /Waka/, `${locale} app name`);
+      assert.ok(text("web").includes("setall.com"), locale);
+      assert.match(doc.title, /Setall/, `${locale} app name`);
       assert.ok(doc.subtitle.includes(LEGAL_ENTITY) && doc.subtitle.includes("AIsa"), `${locale} company name`);
       assert.equal(doc.contactCard?.ctaHref, "/login?next=%2Faccount%23delete", locale);
       for (const fact of [SUPPORT_EMAIL, "14", "30"]) assert.ok(text("without-access").includes(fact), `${locale} without access: ${fact}`);
@@ -310,7 +308,7 @@ describe("account deletion page", () => {
 });
 
 describe("legal and support pages", () => {
-  it("uses OpenWaka contact emails in every language", () => {
+  it("keeps the existing contact emails in every language", () => {
     assert.equal(SUPPORT_EMAIL, "support@openwaka.com");
     assert.equal(PRIVACY_EMAIL, "privacy@openwaka.com");
     for (const locale of LOCALES) {
@@ -336,17 +334,22 @@ describe("legal and support pages", () => {
       assert.match(
         historyRow[1],
         /recent messages and earlier threads|近期消息和更早的话题|mensagens recentes e tópicos anteriores/,
-        `${locale} privacy policy says Waka can read recent channel messages and earlier threads`,
+        `${locale} privacy policy says Setall can read recent channel messages and earlier threads`,
       );
-      assert.match(historyRow[1], /1:1 DM with Waka|一对一私信|DM individual com a Waka/, `${locale} privacy policy limits private channel reads`);
+      assert.match(historyRow[1], /1:1 DM with Setall|一对一私信|DM individual com a Setall/, `${locale} privacy policy limits private channel reads`);
       const retention = slackSection.bullets?.join("\n") ?? "";
       for (const fact of [/\b50\b/, /\b7\b/, /\b30\b/, /\b24\b/]) assert.match(retention, fact, `${locale} privacy policy states Slack cache and review retention`);
 
       const privacy = JSON.stringify(privacyDoc);
       const terms = JSON.stringify(getInfoDocument("terms", locale));
-      const support = JSON.stringify(getInfoDocument("support", locale));
-      const removal = getInfoDocument("support", locale).sections.flatMap((section) => section.qa ?? [])
-        .find(({ a }) => a.includes("openwaka.com/channels") && a.includes("14"));
+      const supportDoc = getInfoDocument("support", locale);
+      const support = JSON.stringify(supportDoc);
+      const signIn = supportDoc.sections.find(section => section.id === "install-slack")?.steps?.[0];
+      assert.ok(signIn?.title.includes("setall.com"), `${locale} Slack setup starts on the active sign-in host`);
+      const removal = supportDoc.sections.flatMap((section) => section.qa ?? [])
+        .find(({ a }) => a.includes("setall.com/channels") && a.includes("14"));
+      assert.ok(removal?.a.includes("setall.com/team"), locale);
+      assert.doesNotMatch(support, /openwaka\.com\/(channels|team)/, locale);
       assert.ok(removal?.a.includes(PRIVACY_EMAIL) && !removal.a.includes(SUPPORT_EMAIL), `${locale} support sends Slack data removal to the privacy email`);
       assert.ok(privacy.includes(SUPPORT_EMAIL), `${locale} privacy policy names support email`);
       assert.ok(terms.includes(SUPPORT_EMAIL), `${locale} terms name support email`);
@@ -366,7 +369,7 @@ describe("legal and support pages", () => {
     );
   });
 
-  it("states in every language what Teams data Waka receives, how long it is kept and how it is deleted", () => {
+  it("states in every language what Teams data Setall receives, how long it is kept and how it is deleted", () => {
     for (const locale of LOCALES) {
       const { sections } = getInfoDocument("privacy", locale);
       const bullets = (id: string) => sections.find((item) => item.id === id)!.bullets!.filter((text) => text.includes("Microsoft Teams"));

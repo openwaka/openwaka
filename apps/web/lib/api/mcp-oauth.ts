@@ -14,8 +14,9 @@ import { openChannelSecret, withMcpOAuthLock, sealChannelSecret } from "@waka/db
 
 import { captureConversion } from "../analytics/server";
 import { appBaseURL } from "../auth/origin";
-import { requireOrgMember, type OrgActor } from "./org-context";
+import { requireOrgMember, resolveActorMember, type OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
+import { isMemberCustomToolsAllowed } from "./team-settings";
 
 /**
  * OAuth for custom team MCP servers on the page side. An admin starts authorization from the server's detail page; the
@@ -38,6 +39,7 @@ type Pending = { serverId: string; organizationId: string; userId: string; state
 
 export type McpOAuthStartError =
   | "forbidden_role"
+  | "member_custom_tools_disabled"
   | "not_found"
   | "not_oauth"
   | "app_url_missing"
@@ -46,6 +48,30 @@ export type McpOAuthStartError =
 
 function options(): { allowPrivateNetwork: boolean; timeoutMs: number } {
   return { allowPrivateNetwork: mcpAllowPrivateNetwork(), timeoutMs: OAUTH_TIMEOUT_MS };
+}
+
+type Registration = { clientId: string; clientSecret: string };
+
+function beginConsent(serverUrl: string, base: string, current: ReturnType<typeof readMcpOAuthState>, state: string, registeredClient?: Registration) {
+  return beginMcpAuthorization({
+    serverUrl, redirectUrl: base + CALLBACK_PATH, state, current, registeredClient,
+    ...(base.startsWith("https://") ? { clientMetadataUrl: base + CLIENT_METADATA_PATH, clientUri: base, logoUri: base + LOGO_PATH } : {}),
+    options: options(),
+  });
+}
+
+/** Start a fresh grant for a plugin. The caller must save next on the same, still-active installation before returning the URL. */
+export async function preparePluginConsent(actor: OrgActor, server: { id: string; url: string }, registeredClient?: Registration) {
+  const base = appBaseURL()?.replace(/\/+$/, "");
+  if (!base) throw new McpOAuthError("not_started", "Missing application URL.");
+  const state = randomBytes(24).toString("base64url");
+  const started = await beginConsent(server.url, base, {}, state, registeredClient);
+  const pending: Pending = {
+    serverId: server.id, organizationId: actor.organizationId, userId: actor.userId,
+    state, codeVerifier: started.codeVerifier, expiresAt: Date.now() + PENDING_MS,
+  };
+  const cookie = pendingCookie(state, sealChannelSecret(JSON.stringify(pending)), base, PENDING_MS / 1000);
+  return { authorizationUrl: started.authorizationUrl, cookie, next: started.next };
 }
 
 /** A usable access token for a saved OAuth server (connection test on the page). */
@@ -62,29 +88,40 @@ export async function startMcpOAuth(
   id: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ ok: true; authorizationUrl: string; cookie: string } | { ok: false; status: number; error: McpOAuthStartError }> {
-  if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
+  const [actorMember, allowPersonal] = await Promise.all([
+    resolveActorMember(actor),
+    isMemberCustomToolsAllowed(actor.organizationId),
+  ]);
+  const isAdmin = isOrgAdminRole(actorMember?.role ?? actor.role);
   const base = appBaseURL(env)?.replace(/\/+$/, "");
   if (!base) return { ok: false, status: 500, error: "app_url_missing" };
-  const redirectUrl = `${base}${CALLBACK_PATH}`;
   const state = randomBytes(24).toString("base64url");
+  type LockOutcome =
+    | { kind: "ok"; url: string; codeVerifier: string; scope: "team" | "personal" }
+    | { kind: "not_oauth" | "not_found" | "forbidden" | "disabled" };
   try {
-    const locked = await withMcpOAuthLock<{ url: string; codeVerifier: string } | null>(actor.organizationId, id, async (raw, server) => {
-      if (!raw) return { value: null };
+    const locked = await withMcpOAuthLock<LockOutcome>(actor.organizationId, id, async (raw, server) => {
+      if (server.pluginInstallationId !== null) return { value: { kind: "not_found" } };
+      if (server.ownerMemberId !== null) {
+        if (!actorMember || server.ownerMemberId !== actorMember.id) return { value: { kind: "not_found" } };
+        if (!allowPersonal) return { value: { kind: "disabled" } };
+      } else if (!isAdmin) {
+        return { value: { kind: "forbidden" } };
+      }
+      if (!raw) return { value: { kind: "not_oauth" } };
       const current = readMcpOAuthState(raw);
-      const begun = await beginMcpAuthorization({
-        serverUrl: server.url,
-        redirectUrl,
-        state,
-        current,
-        // Over HTTPS only: authorization servers may refuse plain-HTTP metadata and logo URLs, and cannot fetch a local deployment.
-        ...(base.startsWith("https://") ? { clientMetadataUrl: `${base}${CLIENT_METADATA_PATH}`, clientUri: base, logoUri: `${base}${LOGO_PATH}` } : {}),
-        options: options(),
-      });
-      return { value: { url: begun.authorizationUrl, codeVerifier: begun.codeVerifier }, next: begun.next };
+      const begun = await beginConsent(server.url, base, current, state);
+      return { value: { kind: "ok", url: begun.authorizationUrl, codeVerifier: begun.codeVerifier, scope: server.ownerMemberId ? "personal" : "team" }, next: begun.next };
     });
     if (!locked) return { ok: false, status: 404, error: "not_found" };
-    const authorizationUrl = locked.value;
-    if (!authorizationUrl) return { ok: false, status: 400, error: "not_oauth" };
+    const outcome = locked.value;
+    if (outcome.kind !== "ok") {
+      if (outcome.kind === "not_found") return { ok: false, status: 404, error: "not_found" };
+      if (outcome.kind === "forbidden") return { ok: false, status: 403, error: "forbidden_role" };
+      if (outcome.kind === "disabled") return { ok: false, status: 403, error: "member_custom_tools_disabled" };
+      return { ok: false, status: 400, error: "not_oauth" };
+    }
+    const authorizationUrl = outcome;
     const pending: Pending = {
       serverId: id,
       organizationId: actor.organizationId,
@@ -95,7 +132,7 @@ export async function startMcpOAuth(
     };
     const sealed = sealChannelSecret(JSON.stringify(pending), env);
     captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-      kind: "connector", provider_class: "custom_mcp", method: "oauth", scope: "team", entry_point: "console",
+      kind: "connector", provider_class: "custom_mcp", method: "oauth", scope: authorizationUrl.scope, entry_point: "console",
     });
     return { ok: true, authorizationUrl: authorizationUrl.url, cookie: pendingCookie(state, sealed, base, PENDING_MS / 1000) };
   } catch (error) {
@@ -108,9 +145,9 @@ export async function startMcpOAuth(
 }
 
 /**
- * The authorization server sends the browser here. Check the pending cookie (state, expiry, same signed-in admin), exchange the
- * code under the lock, and store the grant. Whatever happens, clear the cookie and send the popup to /connector/callback; the
- * detail page then reads the server again to see whether it is authorized.
+ * The authorization server sends the browser here. Check the pending cookie (state, expiry, same signed-in member), exchange the
+ * code under the lock after confirming team-admin or personal-owner access, and store the grant. Whatever happens, clear the cookie
+ * and send the popup to /connector/callback; the detail page then reads the server again to see whether it is authorized.
  */
 export async function completeMcpOAuth(
   request: Request,
@@ -132,7 +169,9 @@ export async function completeMcpOAuth(
   if (pending.expiresAt < Date.now()) return done;
   if (!code && !url.searchParams.has("error")) return done;
   const ctx = await member(request, pending.organizationId);
-  if (!ctx.ok || ctx.actor.userId !== pending.userId || !isOrgAdminRole(ctx.actor.role)) return done;
+  if (!ctx.ok || ctx.actor.userId !== pending.userId) return done;
+  const actorMember = await resolveActorMember(ctx.actor);
+  const isAdmin = isOrgAdminRole(actorMember?.role ?? ctx.actor.role);
   const failed = (reason: "denied" | "provider") => captureProductEvent("waka_connection_failed", {
     userId: ctx.actor.userId, orgId: pending.organizationId, key: `${pending.serverId}/${pending.expiresAt}`, at: new Date(pending.expiresAt - PENDING_MS),
   }, { kind: "connector", provider_class: "custom_mcp", phase: "exchange", reason });
@@ -141,12 +180,19 @@ export async function completeMcpOAuth(
     return done;
   }
   try {
-    const reconnect = await lockMcpOAuth(pending.organizationId, pending.serverId, async (current, serverUrl) => {
+    const { reconnect, scope } = await lockMcpOAuth(pending.organizationId, pending.serverId, async (current, serverUrl, server) => {
+      if (server.ownerMemberId !== null) {
+        if (!actorMember || server.ownerMemberId !== actorMember.id || !await isMemberCustomToolsAllowed(pending.organizationId)) {
+          throw new McpOAuthError("not_started", "This authorization is no longer current.");
+        }
+      } else if (!isAdmin) {
+        throw new McpOAuthError("not_started", "This authorization is no longer current.");
+      }
       if (current.pending?.state !== state || current.pending.serverUrl !== serverUrl) {
         throw new McpOAuthError("not_started", "This authorization is no longer current.");
       }
       return {
-        value: Boolean(current.grant),
+        value: { reconnect: Boolean(current.grant), scope: (server.ownerMemberId ? "personal" : "team") as "team" | "personal" },
         next: {
           ...await finishMcpAuthorization({ current, code, codeVerifier: pending.codeVerifier, redirectUrl: `${base}${CALLBACK_PATH}`, iss: url.searchParams.get("iss"), options: options() }),
           signedInBy: pending.userId,
@@ -154,7 +200,7 @@ export async function completeMcpOAuth(
       };
     });
     captureConversion("waka_connector_connected", ctx.actor.userId, undefined, {
-      org_id: pending.organizationId, connector: "custom_mcp", auth: "oauth", scope: "team", reconnect,
+      org_id: pending.organizationId, connector: "custom_mcp", auth: "oauth", scope, reconnect,
     });
   } catch (error) {
     if (!(error instanceof McpOAuthError && error.code === "not_started")) failed("provider");
@@ -164,12 +210,12 @@ export async function completeMcpOAuth(
 }
 
 /** Waka's OAuth client ID metadata document. Its URL is the client_id; authorization servers that support it skip registration. */
-export function mcpClientMetadata(env: NodeJS.ProcessEnv = process.env): Record<string, unknown> | null {
-  const base = appBaseURL(env)?.replace(/\/+$/, "");
+export function mcpClientMetadata(origin = appBaseURL()): Record<string, unknown> | null {
+  const base = origin?.replace(/\/+$/, "");
   if (!base?.startsWith("https://")) return null;
   return {
     client_id: `${base}${CLIENT_METADATA_PATH}`,
-    client_name: "Waka",
+    client_name: "Setall",
     client_uri: base,
     logo_uri: `${base}${LOGO_PATH}`,
     redirect_uris: [`${base}${CALLBACK_PATH}`],

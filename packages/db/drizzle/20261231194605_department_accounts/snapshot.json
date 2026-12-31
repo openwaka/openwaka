@@ -1,0 +1,111 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "91077d6f-47e9-4ade-9629-ee2c8edbd112",
+  "prevIds": [
+    "25e3a6af-ba1c-4464-ab33-502f95922c2c"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "connection",
+        "department"
+      ],
+      "writes": [
+        "s|col|public.connection.department",
+        "n|col|public.connection.department",
+        "e|col|public.connection.department"
+      ],
+      "reads": [
+        "n|tbl|public.connection",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "member",
+        "confirmedDepartment"
+      ],
+      "writes": [
+        "s|col|public.member.confirmedDepartment",
+        "n|col|public.member.confirmedDepartment",
+        "e|col|public.member.confirmedDepartment"
+      ],
+      "reads": [
+        "n|tbl|public.member",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "connection"
+      ],
+      "writes": [
+        "s|ck|public.connection.connection_department_owner_check",
+        "n|ck|public.connection.connection_department_owner_check",
+        "e|ck|public.connection.connection_department_owner_check",
+        "n|con|public.connection.connection_department_owner_check"
+      ],
+      "reads": [
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.connection.department",
+        "n|col|public.connection.ownerMemberId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection",
+        "name": "department",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member",
+        "name": "confirmedDepartment",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection",
+        "name": "connection_department_owner_check",
+        "value": "((\"department\" IS NULL) OR (\"ownerMemberId\" IS NOT NULL))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

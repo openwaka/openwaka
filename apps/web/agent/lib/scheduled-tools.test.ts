@@ -23,6 +23,7 @@ import { sandboxSpace, SCRATCH_WORKSPACE, workspaceDirectory } from "./workspace
 import { rememberSlackDocOwner } from "./slack-doc-owner";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { markExternalSlackTurn } from "./slack-external-review";
+import { selectTaskTools } from "./task-rollout";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -246,6 +247,7 @@ test("Slack installation tasks without an identified creator only create, even a
 test("a Slack task retains only its external creator's Doc access in that channel until edited", async t => {
   const f = await slackWorkspace(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  f.room.members.push("USENDER");
   f.room.external = true;
   const visitor = f.makeContext("CROOM");
   const slackTeamId = visitor.channel.metadata.teamId;
@@ -342,6 +344,15 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     const actual: string[] = await contextStorage.run(new ContextContainer(), () => available(ctx));
     assert.deepEqual(actual, [...common, ...documents, ...expected].sort());
     actual.forEach(name => all.add(name));
+    process.env.WAKA_FLAG_UNIFIED_GOALS = orgId;
+    const unified: string[] = await contextStorage.run(new ContextContainer(), async () => {
+      await selectTaskTools(ctx.turn.id, ctx.session.auth);
+      return available(ctx);
+    });
+    const replaced = ["list_scheduled_tasks", "cancel_scheduled_task", "list_event_triggers"];
+    assert.deepEqual(unified, actual.includes("list_scheduled_tasks")
+      ? [...actual.filter(name => !replaced.includes(name)), "tasks"].sort() : actual);
+    unified.forEach(name => all.add(name));
     assert.deepEqual((await mcpForTurn(ctx)).ids, [server.id]);
     process.env.VERCEL = "";
     const grants: string[] = [];

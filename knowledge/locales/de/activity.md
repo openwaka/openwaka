@@ -10,14 +10,14 @@ summary: Sehen Sie auf einer Seite, welche Freigaben, Fragen zu Zielen und gepla
 
 Unter **Wartet auf Sie** stehen:
 
-- Karten zur Freigabe, die Waka Ihnen im Webchat, in Slack, Teams, WhatsApp, Telegram, iMessage oder per [E-Mail](channel-email.md) geschickt hat.
-- Fragen, die Waka stellt, während es an einem von Ihnen gestarteten Ziel arbeitet.
+- Karten zur Freigabe, die Setall Ihnen im Webchat, in Slack, Teams, WhatsApp, Telegram, iMessage oder per [E-Mail](channel-email.md) geschickt hat.
+- Fragen, die Setall stellt, während es an einem von Ihnen gestarteten Ziel arbeitet.
 - Ihre eigenen geplanten Automatisierungen, deren letzter Durchlauf fehlgeschlagen ist, verpasst wurde, blockiert ist oder fragt, ob es weitergehen soll.
 - Dokument-Zugriffsanfragen von Teammitgliedern für eingeschränkte Dokumente, die Sie erstellt haben (oder deren Ersteller das Team verlassen hat, wenn Sie Admin sind). Sie können dort direkt **Ansehen erlauben** oder **Nicht erlauben** wählen. Nur wer Zugriff erhält, wird benachrichtigt.
 
 **Von Ihnen gesendet** erscheint, wenn Sie in den letzten 14 Tagen Zugriff auf ein Dokument angefragt haben. Sobald Sie Zugriff haben, erscheint der Titel des Dokuments; andernfalls bleibt der Eintrag als gesendet stehen, ohne zu bestätigen, ob das Dokument existiert oder abgelehnt wurde.
 
-**Erledigt** behält abgeschlossene Einträge nach Tagen und zeigt, wie sie endeten: freigegeben, abgelehnt, beantwortet, abgelaufen, zurückgezogen, ausgeblendet sowie erlaubt, nicht geteilt oder beendet bei Dokumentanfragen. Dort stehen auch die übrigen Durchläufe Ihrer geplanten Automatisierungen und der Kanal, in den ein Ergebnis ging. Ein Punkt markiert ein neues Ergebnis.
+**Erledigt** behält abgeschlossene Einträge nach Tagen und zeigt, wie sie endeten: freigegeben, abgelehnt, beantwortet, abgelaufen, zurückgezogen, ausgeblendet sowie erlaubt, nicht geteilt oder beendet bei Dokumentanfragen. Dort stehen auch die übrigen Durchläufe Ihrer geplanten Automatisierungen und der Kanal, in den ein Ergebnis ging. Ein blauer Punkt markiert ein neues Ergebnis, ein gelber etwas, das auf Sie wartet, und ein roter einen fehlgeschlagenen Durchlauf.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -28,7 +28,7 @@ Alle Mitglieder haben die Seite. Wenn Sie sie nicht sehen, ist sie in Ihrer Inst
 1. Öffnen Sie **Aktivität**. Um nur eine Art zu sehen, wählen Sie oben eine App, **Ziele**, **Automatisierungen** oder **Anfragen**.
 2. Wählen Sie einen Eintrag. Eine Freigabe öffnet die Nachricht in Slack oder Teams, Ihre Anfrage im Gruppenchat oder Kanal in Teams oder den zugehörigen Chat. Eine Freigabe aus einer E-Mail öffnet eine Seite mit **Freigeben** und **Ablehnen**. Ein Ziel öffnet seine Seite. Eine Automatisierung öffnet diesen Durchlauf. Bei einer erhaltenen Dokumentanfrage können Sie direkt in der Zeile **Ansehen erlauben** oder **Nicht erlauben** wählen oder den Dokument-Link öffnen.
 3. Erledigen Sie es dort. Der Eintrag wechselt von selbst zu **Erledigt**.
-4. Einen wartenden Eintrag legen Sie mit **Ausblenden** beiseite. Einen erledigten nehmen Sie auf einem breiten Bildschirm mit **Entfernen** von der Seite. **Rückgängig** in der Meldung nimmt beides zurück.
+4. Einen wartenden Eintrag legen Sie mit **Ausblenden** beiseite. Einen erledigten nehmen Sie auf einem breiten Bildschirm mit **Entfernen** von der Seite. Die Zeile bleibt mit **Rückgängig** an ihrem Platz, bis Sie die Liste verlassen, auf einem Touchscreen einige Sekunden lang.
 
 ## Grenzen
 

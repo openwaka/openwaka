@@ -10,7 +10,7 @@ metadata:
 
 Turn actual creative performance data into an actionable designer/copywriter brief for the next batch of ads — grounded in what angles, formats, hooks, and CTAs actually drove conversions, plus which fatigued creatives need replacements.
 
-**Read-only**: produce creative recommendations and production specs only; never create, upload, or modify live ads on your own. Any live ad creation requires explicit user confirmation and the normal `integration_execute()` approval card (created paused by default). Default to a concise inline brief; honor explicit requests for a Waka Doc, spreadsheet, or recurring weekly brief via `publish_doc()`, `send_file()`, or `schedule_task()` with normal approvals.
+**Read-only**: produce creative recommendations and production specs only; never create, upload, or modify live ads on your own. Any live ad creation requires explicit user confirmation and the normal `integration_execute()` approval card (created paused by default). Default to a concise inline brief; honor explicit requests for a Setall Doc, spreadsheet, or recurring weekly brief via `publish_doc()`, `send_file()`, or `schedule_task()` with normal approvals.
 
 ## Gather creative performance and brand constraints
 

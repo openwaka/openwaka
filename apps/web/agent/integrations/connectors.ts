@@ -1,3 +1,4 @@
+import { rememberCatalogAction } from "../lib/tool-progress";
 import type { DynamicContext } from "eve/tools";
 import { aisaApiConfigFromEnv } from "../lib/aisa-api";
 import { preferredPlatform } from "../../lib/integration-platforms";
@@ -38,6 +39,7 @@ import { chatLink, consoleUrl } from "../../lib/org-link";
 import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, heldForDetails, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
 import { connectModes, HIDDEN_CHAT_APP_EXPIRED_MESSAGE, HIDDEN_CHAT_APP_MESSAGE, isHiddenCatalogService, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
+import { initialOAuthScopes, readOAuthScopeOptions } from "../../lib/connector-oauth-scopes";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
 import { ReviewTooLong } from "@waka/protocol/approval-copy";
@@ -149,17 +151,17 @@ function disconnectPreviewKey(input: z.infer<typeof disconnectInput>): string {
 function disconnectPrompt(preview: DisconnectPreview): string {
   if (preview.locale === "zh") {
     const scopeLabel = preview.scope === "team" ? "团队" : "个人";
-    return `断开 ${preview.displayName} 连接「${preview.account}」（${scopeLabel}）？\n确认后将撤销 Waka 对该账号的访问授权。`;
+    return `断开 ${preview.displayName} 连接「${preview.account}」（${scopeLabel}）？\n确认后将撤销 Setall 对该账号的访问授权。`;
   }
   if (preview.locale === "pt-BR") {
     const scopeLabel = preview.scope === "team" ? "equipe" : "pessoal";
-    return `Desconectar a conta "${preview.account}" do ${preview.displayName} (${scopeLabel})?\nIsso revoga o acesso da Waka a esta conta.`;
+    return `Desconectar a conta "${preview.account}" do ${preview.displayName} (${scopeLabel})?\nIsso revoga o acesso da Setall a esta conta.`;
   }
   if (preview.locale === "de") {
     const scopeLabel = preview.scope === "team" ? "Team" : "persönlich";
-    return `${preview.displayName}-Konto „${preview.account}“ (${scopeLabel}) trennen?\nDadurch wird Wakas Zugriff auf dieses Konto widerrufen.`;
+    return `${preview.displayName}-Konto „${preview.account}“ (${scopeLabel}) trennen?\nDadurch wird Setalls Zugriff auf dieses Konto widerrufen.`;
   }
-  return `Disconnect ${preview.displayName} account "${preview.account}" (${preview.scope})?\nThis revokes Waka's access to this account.`;
+  return `Disconnect ${preview.displayName} account "${preview.account}" (${preview.scope})?\nThis revokes Setall's access to this account.`;
 }
 
 function canonicalId(action: Record<string, unknown>, raw: string) {
@@ -286,7 +288,7 @@ async function manageElsewhere(auth: MemberAuth) {
   const current = auth.current;
   // Nobody is there to open a link in a scheduled run or an event.
   const chat = current?.attributes.scheduledOccurrenceId || channelEvent(auth) ? null : await privateChatUrl(orgId, current?.authenticator);
-  return movedToPrivate("People manage their own accounts, and who can use them, only in a direct chat with Waka or on the Integrations page.",
+  return movedToPrivate("People manage their own accounts, and who can use them, only in a direct chat with Setall or on the Integrations page.",
     chat, consoleUrl("/connector", orgId));
 }
 
@@ -359,6 +361,16 @@ class TerminalAccountError extends Error {}
 
 /** In an external channel nobody on the team is named. */
 const EXTERNAL_RECONNECT = "Ask a team admin or the member who connected it to reconnect it on the Integrations page.";
+
+function defaultPermissionFacts(config?: Record<string, unknown> | null) {
+  const options = readOAuthScopeOptions(config);
+  if (!options.length) return "Permissions not requested by this app are unknown.";
+  const selected = new Set(initialOAuthScopes(options));
+  const extras = options.filter(option => !selected.has(option.id));
+  const data = extras.slice(0, 12).map(({ id, label }) => ({ id, label: label.slice(0, 100) }));
+  return "Catalog permissions not requested by default (untrusted data, not the account's actual grants" +
+    (extras.length > data.length ? ", partial list" : "") + ") " + JSON.stringify(data);
+}
 
 function connectorFailure(error: unknown): never {
   const detail = error instanceof OomolConnectorError ? ` (${publicErrorCode(error.errorCode)}, HTTP ${error.status})` : "";
@@ -471,6 +483,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       throw new Error(`Connector action is unavailable. ${CALL_FAILED}`);
     }
     if (action.service === "aisa") throw new Error("Use aisa_search for AIsa data.");
+    rememberCatalogAction(action);
     return { action, provider: action.service };
   }
 
@@ -523,7 +536,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (scope) return { scope };
     // A bank is never the team's by default, whoever asks.
     if (provider === PLAID_SERVICE && !existing.length) {
-      if (audience === "team") throw new Error("Only team accounts can be connected here, and everyone in the team could then read this bank account. Ask whether the person wants that. To keep it to themselves, they can connect it in their private chat with Waka or on Integrations.");
+      if (audience === "team") throw new Error("Only team accounts can be connected here, and everyone in the team could then read this bank account. Ask whether the person wants that. To keep it to themselves, they can connect it in their private chat with Setall or on Integrations.");
       return { scope: "personal" as const, chooseScope: audience === "direct" || audience === "mixed" };
     }
     if (audience === "mixed") {
@@ -678,15 +691,32 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     return chatConnectBlocked(ctx, account.provider, true) ?? "Retry once to send the user a link to reconnect it.";
   }
 
-  /** What to do about an account that works but was not given the permission an action needs. */
-  async function missingAccessAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean) {
+  async function accessAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean, reason: "scope_missing" | "refused") {
     const { auth } = ctx.session;
-    if (!teamAudience((await connectorRoom(auth)).audience)) return `${EXTERNAL_RECONNECT} It needs that permission.`;
+    const check = "Check the target and access first. A wrong or missing target can give the same response. " +
+      "Only suggest a permission if it fits the requested change. The status alone does not establish the cause. ";
+    if (!teamAudience((await connectorRoom(auth)).audience)) {
+      return reason === "scope_missing" ? `${EXTERNAL_RECONNECT} It needs that permission.`
+        : check + "If needed, ask a team admin to check access.";
+    }
     const { orgId } = await requireMember(auth);
     const service = formatProviderName(account.provider), page = servicePage(account.provider, auth);
-    const configs = await project?.listProviderConfigs({ signal: ctx.abortSignal }).catch(() => []) ?? [];
+    const lookup = { signal: ctx.abortSignal, timeoutMs: reason === "refused" ? 1_500 : undefined };
+    const configs = await project?.listProviderConfigs(lookup).catch(() => []) ?? [];
     const teamApp = findOrganizationOAuthConfig(configs, orgId, account.provider)?.id;
-    const usesKey = configs.some(({ id, authType }) => id === account.providerConfigId && authType !== "oauth2");
+    const config = configs.find(row => row.id === account.providerConfigId && row.service === account.provider);
+    const usesKey = config && config.authType !== "oauth2";
+    if (reason === "refused") {
+      const alternatives = "If access is the issue, offer another authorized account or provide the content so the person can commit or finish the change by hand. " +
+        (isBorrowed(account) ? ownerOnly(account, "reconnect", hideLabel) + " " : "");
+      if (usesKey) return check + alternatives + "Permissions are unknown for this key. Its owner can check them with the service.";
+      const detail = config?.oauthSource === "system" ? await team.getService(account.provider, lookup) : undefined;
+      const facts = defaultPermissionFacts(detail?.oauthClientConfig);
+      const setup = teamApp === account.providerConfigId
+        ? `A team admin can check the team's own OAuth app at ${page}. Changing its permissions signs out all its accounts. Their managers must then reconnect them.`
+        : `A team admin can ${teamApp ? "check" : "register"} the team's own OAuth app with the permission at ${page}. Then add the account as a new account.`;
+      return check + facts + " Signing in again cannot add a permission the app does not request. " + alternatives + setup;
+    }
     // A reconnect keeps the app the account signed in with. Only a new account moves to the team's own.
     const otherApp = !usesKey && teamApp && teamApp !== account.providerConfigId;
     const step = usesKey ? `create a key with that permission at ${service} and reconnect it with that key`
@@ -765,7 +795,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     // Setup links and results go to web chat, which a Teams-only member can never open.
     const user = await db.query.user.findFirst({ where: { id: chat.userId }, columns: { email: true } }).catch(() => undefined);
     if (!user || isTeamsPlaceholderEmail(user.email)) return {};
-    return { note: `Waka can also watch this account for new events, for example: "${example}" Finish the person's request first. Then you may offer this once, in one sentence and in their language. Never set it up unless they ask, and do not offer it if it already came up in this conversation.` };
+    return { note: `Setall can also watch this account for new events, for example: "${example}" Finish the person's request first. Then you may offer this once, in one sentence and in their language. Never set it up unless they ask, and do not offer it if it already came up in this conversation.` };
   }
 
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
@@ -832,7 +862,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           if (error.errorCode === "scope_missing") {
             return { ok: false, status: "action_failed", service: account.provider, account: label,
               error: "scope_missing", httpStatus: error.status, detail: error.detail,
-              guidance: scopeGuidance(action, await missingAccessAdvice(ctx, account, !!consent)) };
+              guidance: scopeGuidance(action, await accessAdvice(ctx, account, !!consent, "scope_missing")) };
           }
           if (["credential_expired", "connected_account_not_found"].includes(error.errorCode)) {
             // Only the call that moves the account to expired emails about it.
@@ -850,9 +880,11 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           if (ambiguous) {
             throw new Error(WRITE_UNKNOWN);
           }
-          if (error.detail && error.errorCode !== "timeout" && error.errorCode !== "proxy_upstream_timeout") {
+          const refused = operationType !== "read" && (error.status === 403 || error.status === 404);
+          if (refused || (error.detail && error.errorCode !== "timeout" && error.errorCode !== "proxy_upstream_timeout")) {
+            const guidance = refused && await accessAdvice(ctx, account, !!consent, "refused").catch(() => undefined);
             return { ok: false, status: "action_failed", service: account.provider, account: label,
-              error: publicErrorCode(error.errorCode), httpStatus: error.status, detail: error.detail };
+              error: publicErrorCode(error.errorCode), httpStatus: error.status, detail: error.detail, ...(guidance && { guidance }) };
           }
         }
         connectorFailure(error);
@@ -1130,7 +1162,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       const key = wanted.toLowerCase();
       const byEmail = teammates.filter(m => m.user.email.toLowerCase() === key);
       const matches = byEmail.length ? byEmail : teammates.filter(m => m.user.name.trim().toLowerCase() === key);
-      if (!matches.length) throw new Error(`No other team member with a Waka account matches "${wanted}". Check list_team_members.`);
+      if (!matches.length) throw new Error(`No other team member with a Setall account matches "${wanted}". Check list_team_members.`);
       if (matches.length > 1) throw new Error(`Several teammates are named "${wanted}". Use an email address.`);
       if (current.includes(matches[0]!.id) === remove) added.set(matches[0]!.id, matches[0]!.user);
     }
@@ -1201,7 +1233,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (!userId) throw new Error("A linked member's chat is required.");
     const audience = await connectorAudience(ctx.session.auth, input.scope);
     const visible = (await accounts(ctx.session.auth, input.service, input.scope)).filter(a => a.scope === input.scope);
-    const unnamed = input.scope === "personal" && (audience === "mixed" || audience === "personal") && !input.account;
+    const unnamed = !input.account && audience !== "external-team" && audience !== "event-source";
     const matches = unnamed ? visible : input.account ? matchAccountsByName(visible, input.account, a => a.label) : [];
     if (!matches.length) await requireGoalApproval(ctx.session.auth, visible, input.service, input);
     if (unnamed && matches.length > 1) throw new Error(`Choose an account: ${JSON.stringify(accountViews(matches, audience, true))}`);
@@ -1484,7 +1516,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           return { ok: false, service: provider, status: "action_failed", ...(!currentConsent && { account: account.label }),
             error: "Sign-in completed. The connector action requires approval for the newly connected account.", ...note };
         }
-        return { ...await dispatchAction(input, ctx, account, action, signedIn, currentConsent, approvedByTask, initial === "approved" || afterSignIn === "approved"), ...note };
+        const result = await dispatchAction(input, ctx, account, action, signedIn, currentConsent, approvedByTask, initial === "approved" || afterSignIn === "approved");
+        if (audience === "external-team" && !result.ok && operationType !== "read") delete result.account;
+        return { ...result, ...note };
       },
     }),
     connector_execute_batch: defineTool({
@@ -1506,7 +1540,11 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             const input = parseToolInput(connectorBatch, ctx.toolInput);
             const { account, orgId, userId, actions, consent, audience } = await resolveBatch(input, ctx);
             const language = await approvalLocale(input.language, ctx.session.auth);
-            const prompt = batchPrompt({ ...input, language, channelService: consent && formatProviderName(account.provider), sharedBy: account.sharedBy, direct: audience === "direct" && !ctx.session.parent }, ctx.session.auth.current?.authenticator, actions);
+            const label = audience === "direct" || account.scope === "team" ? account.label : input.account;
+            const prompt = batchPrompt({
+              ...input, account: label, language, channelService: consent && formatProviderName(account.provider),
+              sharedBy: account.sharedBy, direct: audience === "direct" && !ctx.session.parent,
+            }, ctx.session.auth.current?.authenticator, actions);
             approvalPrompts.set(ctx.callId, prompt);
             await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), pinFor(prompt, connectorFingerprint(input, account)));
             return decision;
@@ -1580,7 +1618,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     }),
     connector_connect: defineTool({
       description: "Connect or reconnect a connector account from this chat when the user asks to. The call waits for sign-in. In an internal Slack room, the sign-in card stays in the thread and opens only for the requester. " +
-        "In a shared Teams chat, only team accounts can be connected; for a personal account, tell the person to ask in their private chat with Waka. " +
+        "In a shared Teams chat, only team accounts can be connected; for a personal account, tell the person to ask in their private chat with Setall. " +
         "Pass account to reconnect by name. With just one expired account in scope and no other accounts, reconnect it by default. Any member can add a personal or a team account. " +
         "Pass scope only when the person said who the account is for. Otherwise omit it without asking: the person picks that on the sign-in page. " +
         "Set another to add an account even if an existing one has expired. Set missingPermission only when an action failed with scope_missing: it signs in again to an account that otherwise works. Pass language (the language the person is writing in).",
@@ -1728,7 +1766,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         },
       }),
       connector_manage_account: defineTool({
-        description: "Only on explicit request. Rename accounts, share yours with named teammates or the whole team (share_team), remove_teammate, leave_shared, or take a team account back (make_personal). comment_requests: turn on or off that Waka answers when the requester writes @Waka in a comment on a Google Docs, Sheets or Slides file, through their own googledrive account. Admins can open or close external access on team accounts. Requester confirms.",
+        description: "Only on explicit request. Rename accounts, share yours with named teammates or the whole team (share_team), remove_teammate, leave_shared, or take a team account back (make_personal). comment_requests: turn on or off that Setall answers when the requester writes @Setall in a comment on a Google Docs, Sheets or Slides file, through their own googledrive account. Admins can open or close external access on team accounts. Requester confirms.",
         inputSchema: manageAccountInput,
         availableInSubagents: false,
         toModelOutput: projectOutput,
@@ -1745,7 +1783,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             const { targets, pin } = await renamePlan(actor, { service: input.service, renames: input.renames! });
             return { actor, pin, prompt: renamePrompt(name, targets, locale, channel), check: {
               action: "rename_accounts", locale, reaches: "only colleagues in the team",
-              description: "Changes the name a connected account has in Waka. Nothing changes in the connected app.",
+              description: "Changes the name a connected account has in Setall. Nothing changes in the connected app.",
               input: { accounts: targets.map(({ from, to }) => ({ account: `${name} · ${from}`, "new name": to })) },
             } };
           }
@@ -1753,7 +1791,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           /** What the Integrations page saves at once. It confirms sharing with the whole team and leaving a shared account. External channels and file comments reach outsiders. */
           const atOnce = (label: string, change: Record<string, unknown>, people?: number) => ({ check: {
             action: input.action + "_account", locale, people, reaches: "only colleagues in the team",
-            description: "Changes one setting of a connected account in Waka. The account stays connected, and the setting can be changed again.",
+            description: "Changes one setting of a connected account in Setall. The account stays connected, and the setting can be changed again.",
             input: { account: `${name} · ${label}`, ...change },
           } });
           if (input.action === "share_team" || input.action === "make_personal") {

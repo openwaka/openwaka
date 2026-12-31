@@ -1,3 +1,4 @@
+import { momentText } from "@/lib/dates";
 import type { Locale } from "@/lib/locale";
 import { DEFAULT_TIME_ZONE, MIN_INTERVAL_MINUTES, localNow, nextSlotAfter, onceAtInZone } from "@waka/db/reminder-schedule";
 import { isRunStatus } from "@waka/db/turn-outcome";
@@ -31,6 +32,7 @@ type ApiReminder = {
   title: string;
   instruction?: string | null;
   status: string;
+  pausedFor?: string | null;
   schedule?: unknown;
   timeZone?: string | null;
   channel?: string | null;
@@ -102,6 +104,7 @@ export function mapApiReminderToDemo(row: ApiReminder): ReminderItem {
     canManage: row.canManage === true,
     runCount: typeof row.runCount === "number" ? row.runCount : (row.runs ?? []).length,
     status: mapReminderStatus(row.status),
+    pausedFor: asText(row.pausedFor),
     nextRunAt: row.nextRunAt ?? null,
     weeklyFrom: row.weeklyFrom ?? null,
     createdAt: row.createdAt ? String(row.createdAt) : "",
@@ -207,8 +210,9 @@ export function describeSchedule(schedule: ReminderSchedule | null, locale: Loca
   if (!schedule) return locale === "zh" ? "（日程无法读取）" : locale === "pt-BR" ? "(agenda indisponível)" : locale === "de" ? "(Zeitplan nicht lesbar)" : "(unreadable schedule)";
   const zh = locale === "zh";
   if (schedule.kind === "once") {
-    const at = (schedule.at ?? "").replace("T", " ");
-    return zh ? `${at} 一次` : locale === "pt-BR" ? `Uma vez em ${at}` : locale === "de" ? `Einmalig am ${at}` : `Once at ${at}`;
+    // The wall clock of the automation's own time zone, read as UTC so that nothing moves it.
+    const at = momentText((schedule.at ?? "").replace(/Z?$/, "Z"), locale, { timeZone: "UTC" });
+    return zh ? `${at} 一次` : locale === "pt-BR" ? `Uma vez em ${at}` : locale === "de" ? `Einmalig am ${at}` : `Once on ${at}`;
   }
   const time = schedule.time ?? "";
   if (schedule.kind === "weekly") {
@@ -255,31 +259,5 @@ export function duplicateOnceAt(at: string, sourceZone: string, targetZone: stri
 
 /** Format the instant in the given zone. Omit the year for the current year (e.g. Nov 5, 09:00). */
 export function formatClockIn(date: Date, timeZone: string, locale: Locale, now = new Date()): string {
-  const read = (value: Date) => {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(value);
-    const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-    return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour") === "24" ? "00" : get("hour"), minute: get("minute") };
-  };
-  const clock = read(date);
-  const current = read(now);
-  const time = `${clock.hour}:${clock.minute}`;
-  if (locale === "zh") {
-    const day = `${clock.month}月${clock.day}日 ${time}`;
-    return clock.year === current.year ? day : `${clock.year}年${day}`;
-  }
-  const month = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-GB", { timeZone, month: "short" }).format(date);
-  if (locale === "de") {
-    const day = `${clock.day}. ${month} ${time}`;
-    return clock.year === current.year ? day : `${clock.day}. ${month} ${clock.year} ${time}`;
-  }
-  const day = `${clock.day} ${month} ${time}`;
-  return clock.year === current.year ? day : `${clock.day} ${month} ${clock.year} ${time}`;
+  return momentText(date, locale, { timeZone, now: now.getTime() });
 }

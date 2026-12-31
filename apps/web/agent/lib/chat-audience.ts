@@ -1,6 +1,6 @@
-import { db } from "@waka/db";
+import { db, eventSourceAllowsExternal, parseWebThreadId } from "@waka/db";
 
-import { cloudBrowserSwitch } from "../../lib/api/team-settings";
+import { cloudBrowserSwitch, isMemberCustomToolsAllowed } from "../../lib/api/team-settings";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { patientTeamsCheck, teamsChecked, teamsUnanswered, teamsVerificationDeadline } from "./teams-channel-members";
@@ -8,7 +8,7 @@ import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
-import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, slackWorthRetrying, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, slackUnanswered, slackWorthRetrying, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, isSlackGuest, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
@@ -53,9 +53,8 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const verified = [botUserId];
   let reviewRecipient: SlackReviewRecipient | undefined;
   if (scheduled) {
-    // A new post in a 1:1 DM needs no channel membership. Its peer is matched to the recipient below.
-    const newPost = !threadTs && room.audience !== "direct";
-    if (newPost && (!room.isMember || room.archived || room.isGroupDm)) return unknown;
+    // Thread replies need the same live room checks as new posts. A DM is bound to its peer below.
+    if (room.audience !== "direct" && (room.archived || (room.isGroupDm ? !threadTs : !room.isMember))) return unknown;
     await requireMember(auth);
     const recipient = identity.memberId ?? attrs.scheduledRecipientMemberId;
     if (recipient === undefined && attrs.scheduledVisibility === "org") {
@@ -81,12 +80,14 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     if (linked?.id !== recipient) return unknown;
     if (attrs.goalId) {
       if (attrs.slackUserId && linked.slackUserId !== attrs.slackUserId) return unknown;
-      // Public visibility does not imply membership, even on a reply in an existing thread.
-      if (room.audience !== "direct" && (!room.isMember || room.archived || room.isGroupDm ||
-          (room.audience !== "public" && room.audience !== "private") ||
-          !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal))) return unknown;
+      if (room.audience !== "direct" && (room.isGroupDm || (room.audience !== "public" && room.audience !== "private"))) return unknown;
     }
-    if (newPost && room.audience !== "public" && !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal)) return unknown;
+    // Goals require membership even in public channels. Ordinary tasks may use a public channel.
+    if (room.audience !== "direct" && (attrs.goalId || room.audience !== "public")) {
+      // For group DMs Slack omits is_member. Check both participants in the same list.
+      const members = await slackChannelMembers(botToken, channelId, signal);
+      if (!members?.has(linked.slackUserId) || (room.isGroupDm && !members.has(botUserId))) return unknown;
+    }
     reviewRecipient = { userId: member.userId, memberId: recipient, slackUserId: linked.slackUserId };
   } else {
     const sender = attrs.slackUserId;
@@ -516,6 +517,14 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
   if (!teamAllowed || (auth.current?.attributes.scheduledVisibility !== "org" && audience !== "direct")) {
     throw new Error(current.unanswered ? "slack_unavailable" : "slack_task_audience_unavailable");
   }
+  const eventRunId = auth.current?.attributes.eventRunId;
+  if (audience === "external" && eventRunId !== undefined) {
+    const organizationId = memberScope(auth)?.orgId;
+    const run = organizationId && typeof eventRunId === "string" && await db.query.eventHandlerRun.findFirst({
+      where: { organizationId, id: eventRunId }, columns: { sourceId: true },
+    });
+    if (!run || !await eventSourceAllowsExternal(organizationId, run.sourceId)) throw new Error("slack_task_audience_unavailable");
+  }
   if (slackNeedsReview(current, true)) {
     if (!recipient) throw new Error("slack_preview_requires_member");
     return recipient;
@@ -526,6 +535,28 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
 export async function connectionRoom(auth: MemberAuth, turn?: TurnAudienceContext): Promise<ChatAudience> {
   const room = turn ? await turnChatAudience(turn) : await chatAudience(auth);
   return room.connectionsAllowed ? { ...room, teamAllowed: true } : room;
+}
+
+/**
+ * Returns the owner's `memberId` when this turn may discover or use their personal MCP servers and custom REST APIs.
+ * Phase 1 allows only verified 1:1 direct chats (excluding Goals and event triggers) and personal scheduled tasks
+ * delivering to the owner's 1:1 direct chat, while the team's `allowMemberCustomTools` switch is on.
+ */
+export async function personalCustomToolsMember(auth: MemberAuth, room: ChatAudience): Promise<string | undefined> {
+  if (!room.teamAllowed || room.audience !== "direct" || room.personalAccountsOnly) return undefined;
+  if (isExternalSlackSender(auth)) return undefined;
+  const scope = memberScope(auth);
+  if (!scope?.orgId || !scope.memberId || !scope.userId) return undefined;
+  const attrs = auth.current?.attributes;
+  if (attrs?.goalId || attrs?.webAudience || attrs?.eventRunId) return undefined;
+  if (auth.current?.authenticator === "waka-web") {
+    const parsed = parseWebThreadId(attrs?.webThreadId);
+    if (!parsed || parsed.conversation) return undefined;
+  }
+  const isScheduled = Boolean(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId || attrs?.scheduledTurnId);
+  if (isScheduled && attrs?.scheduledVisibility !== "personal") return undefined;
+  if (!await isMemberCustomToolsAllowed(scope.orgId)) return undefined;
+  return scope.memberId;
 }
 
 export function sharedTeamsChat(auth: MemberAuth) {

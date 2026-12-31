@@ -1,8 +1,8 @@
 "use client";
 
+import { useConnectorBreadcrumbs } from "./connector-shared";
+import { Breadcrumb } from "@/components/page-header";
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { sendJson } from "@/lib/api/real-client";
 import { brlDecimal, brlInput, DEFAULT_MAX_CENTS, formatBrl, parseBrl } from "@/lib/asaas/money";
@@ -29,6 +29,7 @@ export function AsaasDetail() {
 
 function DetailView({ url }: { url: string }) {
   const { t, locale } = useLocale();
+  const crumbs = useConnectorBreadcrumbs();
   const [data, setData] = useState<Detail | null>();
   const [dialog, setDialog] = useState<"key" | "limit" | "disconnect" | null>(null);
   useEffect(() => {
@@ -49,10 +50,8 @@ function DetailView({ url }: { url: string }) {
     setDialog(null);
     toast.success(t("connectorToastSaved"));
   };
-  return <div className="mx-auto w-full max-w-[896px] space-y-6">
-    <Link className="inline-flex items-center gap-1 text-2sm text-muted-foreground hover:text-foreground" href="/connector">
-      <ArrowLeft className="size-4" />{t("connectorTitle")}
-    </Link>
+  return <div className="w-full space-y-6">
+    <Breadcrumb items={crumbs} current="Asaas" />
     <PageHeader title="Asaas" description={t("asaasDesc")}
       actions={canManage && offered && !connection ? <Button onClick={() => setDialog("key")}>{t("asaasConnect")}</Button> : undefined} />
     {!offered && <p className="text-sm text-warning">{t("asaasOff")}</p>}

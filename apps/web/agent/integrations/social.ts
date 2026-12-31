@@ -418,14 +418,11 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
             config, auth: ctx.session.auth, sessionId: ctx.session.id, turnId: ctx.session.turn?.id, callId: ctx.callId, orgId: owner.orgId, profileId: owner.profileId,
             call, stored: checked.stored, paidRemoval: checked.price?.kind === "removal", signal: ctx.abortSignal,
           });
-          const answer = await socialRequest(config, {
+          const send = (signal: AbortSignal) => socialRequest(config, {
             method: op.method, path: call.path, query: call.query, body: call.body,
-            maxPriceMicros: change ? checked.maxPriceMicros : null, change, orgId: owner.orgId, signal: ctx.abortSignal,
-          }).catch(async (error) => {
-            await charge?.finish(null, error);
-            throw error;
+            maxPriceMicros: change ? checked.maxPriceMicros : null, change, orgId: owner.orgId, signal,
           });
-          await charge?.finish(answer);
+          const answer = await (charge ? charge(send) : send(ctx.abortSignal));
           const { httpStatus, body } = answer;
           const postId = call.post ? parseStoredPost(body)?.id ?? call.pathParams.postId : undefined;
           const read = postId ? ` Read the post (${postId}) to see each platform's outcome.` : "";
@@ -468,7 +465,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           const direct = (await chatAudience(auth)).audience === "direct";
           // An internal Slack room shows only the button. Its link opens for the admin who asked.
           if (!direct && !await liveInternalSlackChat(auth).catch(() => null)) {
-            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the account." };
+            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Setall directly (web chat or a direct message) to connect the account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
           const target = {

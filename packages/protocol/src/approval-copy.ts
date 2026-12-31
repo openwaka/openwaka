@@ -10,10 +10,10 @@ import { slackReplyCopy } from "./slack-reply-copy";
 export class ReviewTooLong extends Error {}
 
 export const WORKSPACE_APPROVAL_COPY = {
-  en: { question: "Change settings for the whole team?", standard: "Standard", warm: "Warm", style: "Communication style", instructions: "Workspace instructions", clear: "Clear instructions" },
-  zh: { question: "要为整个团队更改设置吗？", standard: "标准", warm: "亲切", style: "沟通风格", instructions: "工作区指令", clear: "清空指令" },
-  "pt-BR": { question: "Alterar as configurações de toda a equipe?", standard: "Padrão", warm: "Acolhedor", style: "Estilo de comunicação", instructions: "Instruções do espaço de trabalho", clear: "Apagar instruções" },
-  de: { question: "Einstellungen für das gesamte Team ändern?", standard: "Standard", warm: "Herzlich", style: "Kommunikationsstil", instructions: "Anweisungen für den Arbeitsbereich", clear: "Anweisungen löschen" },
+  en: { question: "Change settings for the whole team?", standard: "Standard", warm: "Warm", style: "Communication style", instructions: "Team instructions", clear: "Clear instructions" },
+  zh: { question: "要为整个团队更改设置吗？", standard: "标准", warm: "亲切", style: "沟通风格", instructions: "团队指令", clear: "清空指令" },
+  "pt-BR": { question: "Alterar as configurações de toda a equipe?", standard: "Padrão", warm: "Acolhedor", style: "Estilo de comunicação", instructions: "Instruções da equipe", clear: "Apagar instruções" },
+  de: { question: "Einstellungen für das gesamte Team ändern?", standard: "Standard", warm: "Herzlich", style: "Kommunikationsstil", instructions: "Teamanweisungen", clear: "Anweisungen löschen" },
 };
 
 /** First lines of the cards for account, Doc, task and team settings changes. What follows can be in any language. */
@@ -22,9 +22,11 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     share: "Share this account with teammates?", leave: "Remove this shared account from your list?",
     renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this automation now?", resendTask: "Send this saved result again?",
     skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
+    pluginOn: "Turn on this plugin for the whole team?", pluginOff: "Turn off this plugin for the whole team?",
+    pluginUpdate: "Update this plugin for the whole team?",
     mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?", website: "Do this on a website?",
     liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?", shareDoc: "Change who can open this Doc?",
-    teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Waka in Teams?",
+    teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Setall in Teams?",
     channel: "Change settings for this channel?", api: "Change this custom API for the whole team?",
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
     disconnectApp: "Disconnect this chat app?", accountAccess: "Change who can use this account?",
@@ -37,9 +39,11 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
     renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个自动任务？", resendTask: "重新发送这次运行已保存的结果？",
     skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
+    pluginOn: "为整个团队开启这个插件？", pluginOff: "为整个团队关闭这个插件？",
+    pluginUpdate: "为整个团队更新这个插件？",
     mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？", website: "在网站上执行这一步？",
     liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？", shareDoc: "更改谁能打开这份文档？",
-    teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Waka？",
+    teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Setall？",
     channel: "更改本频道的设置？", api: "为整个团队更改这个自定义 API？",
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
     disconnectApp: "断开这个聊天应用？", accountAccess: "更改谁能使用这个账号？",
@@ -52,9 +56,11 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
     renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta automação agora?", resendTask: "Enviar este resultado salvo novamente?",
     skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
+    pluginOn: "Ativar este plugin para toda a equipe?", pluginOff: "Desativar este plugin para toda a equipe?",
+    pluginUpdate: "Atualizar este plugin para toda a equipe?",
     mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?", website: "Fazer isto em um site?",
     liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?", shareDoc: "Alterar quem pode abrir este documento?",
-    teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Waka no Teams?",
+    teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Setall no Teams?",
     channel: "Alterar as configurações deste canal?", api: "Alterar esta API personalizada para toda a equipe?",
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
     disconnectApp: "Desconectar este app de mensagens?", accountAccess: "Alterar quem pode usar esta conta?",
@@ -67,9 +73,11 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
     renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese Automatisierung jetzt ausführen?", resendTask: "Dieses gespeicherte Ergebnis erneut senden?",
     skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
+    pluginOn: "Dieses Plugin für das ganze Team aktivieren?", pluginOff: "Dieses Plugin für das ganze Team deaktivieren?",
+    pluginUpdate: "Dieses Plugin für das ganze Team aktualisieren?",
     mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?", website: "Diesen Schritt auf einer Website ausführen?",
     liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?", shareDoc: "Ändern, wer dieses Dokument öffnen kann?",
-    teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
+    teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Setall in Teams nutzen kann?",
     channel: "Einstellungen für diesen Kanal ändern?", api: "Diese eigene API für das ganze Team ändern?",
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
     disconnectApp: "Diese Chat-App trennen?", accountAccess: "Ändern, wer dieses Konto nutzen kann?",
@@ -82,10 +90,10 @@ export const SETTINGS_APPROVAL_HEADINGS = {
 
 /** How the cards for Slack channel settings begin. The channel's name follows and can be in any language. */
 const SLACK_SETTINGS_STARTS: Record<Locale, string[]> = {
-  en: ["Change settings for #", "Change how Waka posts in #"],
-  zh: ["更改 #", "修改 Waka 在 #"],
-  "pt-BR": ["Alterar as configurações de #", "Mudar como a Waka publica em #"],
-  de: ["Einstellungen für #", "Ändern, wie Waka in #"],
+  en: ["Change settings for #", "Change how Setall posts in #"],
+  zh: ["更改 #", "修改 Setall 在 #"],
+  "pt-BR": ["Alterar as configurações de #", "Mudar como a Setall publica em #"],
+  de: ["Einstellungen für #", "Ändern, wie Setall in #"],
 };
 
 type SlackChannelCopy = {
@@ -98,45 +106,45 @@ export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
     topic: "Replace this Slack channel’s topic?", newTopic: "New topic: ",
     remove: "Remove people from this Slack channel?", removeNote: "They will leave the channel but stay in the workspace.",
     archive: "Archive this Slack channel?", archiveNote: "Nobody can post there. A Slack admin can restore the channel.",
-    leave: "Have Waka leave this Slack channel?", leaveNote: "Waka will stop answering there.",
+    leave: "Have Setall leave this Slack channel?", leaveNote: "Setall will stop answering there.",
     createPublic: "Create a public Slack channel?", createPrivate: "Create a private Slack channel?",
-    invite: "Invite people to this Slack channel?", join: "Let Waka join this Slack channel?",
+    invite: "Invite people to this Slack channel?", join: "Let Setall join this Slack channel?",
     channel: "Channel: ", people: "People: ", you: "you", publicNote: "Anyone in the workspace can find and join it.",
-    historyNote: "They can read earlier messages in this private channel.", joinFirst: "Waka will join the channel first.",
-    joinNote: "Waka can read messages there and replies when mentioned.",
+    historyNote: "They can read earlier messages in this private channel.", joinFirst: "Setall will join the channel first.",
+    joinNote: "Setall can read messages there and replies when mentioned.",
   },
   zh: {
     topic: "替换这个 Slack 频道的主题？", newTopic: "新主题：",
     remove: "从这个 Slack 频道移除成员？", removeNote: "他们将退出频道，但仍是工作区成员。",
     archive: "归档这个 Slack 频道？", archiveNote: "归档后任何人都不能在这里发消息。Slack 管理员可以恢复频道。",
-    leave: "让 Waka 退出这个 Slack 频道？", leaveNote: "Waka 将不再在这里回复。",
+    leave: "让 Setall 退出这个 Slack 频道？", leaveNote: "Setall 将不再在这里回复。",
     createPublic: "创建公开的 Slack 频道？", createPrivate: "创建私密的 Slack 频道？",
-    invite: "邀请成员加入这个 Slack 频道？", join: "让 Waka 加入这个 Slack 频道？",
+    invite: "邀请成员加入这个 Slack 频道？", join: "让 Setall 加入这个 Slack 频道？",
     channel: "频道：", people: "成员：", you: "你", publicNote: "工作区里的任何人都能找到并加入。",
-    historyNote: "他们能看到这个私密频道以前的消息。", joinFirst: "Waka 会先加入这个频道。",
-    joinNote: "加入后，Waka 能读取频道消息，有人 @ 它时会回复。",
+    historyNote: "他们能看到这个私密频道以前的消息。", joinFirst: "Setall 会先加入这个频道。",
+    joinNote: "加入后，Setall 能读取频道消息，有人 @ 它时会回复。",
   },
   "pt-BR": {
     topic: "Substituir o tópico deste canal do Slack?", newTopic: "Novo tópico: ",
     remove: "Remover pessoas deste canal do Slack?", removeNote: "Elas sairão do canal, mas continuarão no workspace.",
     archive: "Arquivar este canal do Slack?", archiveNote: "Ninguém poderá publicar nele. Um administrador do Slack poderá restaurar o canal.",
-    leave: "Fazer a Waka sair deste canal do Slack?", leaveNote: "A Waka deixará de responder neste canal.",
+    leave: "Fazer a Setall sair deste canal do Slack?", leaveNote: "A Setall deixará de responder neste canal.",
     createPublic: "Criar um canal público no Slack?", createPrivate: "Criar um canal privado no Slack?",
-    invite: "Convidar pessoas para este canal do Slack?", join: "Permitir que a Waka entre neste canal do Slack?",
+    invite: "Convidar pessoas para este canal do Slack?", join: "Permitir que a Setall entre neste canal do Slack?",
     channel: "Canal: ", people: "Pessoas: ", you: "você", publicNote: "Qualquer pessoa do workspace pode encontrar o canal e entrar nele.",
-    historyNote: "Elas poderão ler as mensagens anteriores deste canal privado.", joinFirst: "A Waka vai entrar no canal primeiro.",
-    joinNote: "A Waka poderá ler as mensagens do canal e responder quando for mencionada.",
+    historyNote: "Elas poderão ler as mensagens anteriores deste canal privado.", joinFirst: "A Setall vai entrar no canal primeiro.",
+    joinNote: "A Setall poderá ler as mensagens do canal e responder quando for mencionada.",
   },
   de: {
     topic: "Das Thema dieses Slack-Kanals ersetzen?", newTopic: "Neues Thema: ",
     remove: "Personen aus diesem Slack-Kanal entfernen?", removeNote: "Sie verlassen den Kanal und bleiben im Workspace.",
     archive: "Diesen Slack-Kanal archivieren?", archiveNote: "Niemand kann dort mehr posten. Ein Slack-Admin kann den Kanal wiederherstellen.",
-    leave: "Soll Waka diesen Slack-Kanal verlassen?", leaveNote: "Waka antwortet dort dann nicht mehr.",
+    leave: "Soll Setall diesen Slack-Kanal verlassen?", leaveNote: "Setall antwortet dort dann nicht mehr.",
     createPublic: "Öffentlichen Slack-Kanal erstellen?", createPrivate: "Privaten Slack-Kanal erstellen?",
-    invite: "Personen in diesen Slack-Kanal einladen?", join: "Soll Waka diesem Slack-Kanal beitreten?",
+    invite: "Personen in diesen Slack-Kanal einladen?", join: "Soll Setall diesem Slack-Kanal beitreten?",
     channel: "Kanal: ", people: "Personen: ", you: "Sie", publicNote: "Alle im Workspace können ihn finden und beitreten.",
-    historyNote: "Sie können frühere Nachrichten in diesem privaten Kanal lesen.", joinFirst: "Waka tritt dem Kanal zuerst bei.",
-    joinNote: "Waka kann dort Nachrichten lesen und antwortet bei Erwähnung.",
+    historyNote: "Sie können frühere Nachrichten in diesem privaten Kanal lesen.", joinFirst: "Setall tritt dem Kanal zuerst bei.",
+    joinNote: "Setall kann dort Nachrichten lesen und antwortet bei Erwähnung.",
   },
 };
 
@@ -155,12 +163,14 @@ export const APPROVAL_COPY: Record<Locale, {
   continued: string;
   stoppedHere: string;
   waitingStatus: string;
+  /** The same to the one person who can answer, on a page that only they read. */
+  waitingForYou: string;
   replyWithNumberHint: string;
   multiplePendingHint: string;
   earlyAnswerHint: string;
 }> = {
   en: {
-    usageLimitPrompt: "Waka paused this conversation as a safety check for long-running activity. If everything looks right, approve to keep going.",
+    usageLimitPrompt: "Setall paused this conversation as a safety check for long-running activity. If everything looks right, approve to keep going.",
     approve: "Approve",
     deny: "Deny",
     stop: "Stop",
@@ -174,6 +184,7 @@ export const APPROVAL_COPY: Record<Locale, {
     continued: "You chose to continue, so I'll do the rest.",
     stoppedHere: "Stopping here. I'll send what's done.",
     waitingStatus: "Waiting for the requester to approve or deny.",
+    waitingForYou: "Waiting for you",
     replyWithNumberHint: "Reply with a number to choose.",
     multiplePendingHint: "There are multiple pending approvals. Tap the button on the one you want to confirm.",
     earlyAnswerHint: "You answered before I had sent everything, so I didn't count it. Please check the messages above, then answer again.",
@@ -193,6 +204,7 @@ export const APPROVAL_COPY: Record<Locale, {
     continued: "你选了继续，我接着做剩下的部分。",
     stoppedHere: "到此为止，我先交付已完成的部分。",
     waitingStatus: "已暂停，等待发起人确认。",
+    waitingForYou: "等你确认",
     replyWithNumberHint: "回复序号即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",
     earlyAnswerHint: "你回复时我还没发完，这次不算。请看完上面的消息，再回复一次。",
@@ -212,6 +224,7 @@ export const APPROVAL_COPY: Record<Locale, {
     continued: "Você escolheu continuar, então vou fazer o restante.",
     stoppedHere: "Parando por aqui. Vou enviar o que está pronto.",
     waitingStatus: "Aguardando quem fez a solicitação aprovar ou recusar.",
+    waitingForYou: "Aguardando você",
     replyWithNumberHint: "Responda com um número para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
     earlyAnswerHint: "Você respondeu antes de eu enviar tudo, então não contei a resposta. Confira as mensagens acima e responda de novo.",
@@ -231,6 +244,7 @@ export const APPROVAL_COPY: Record<Locale, {
     continued: "Sie haben „Fortsetzen“ gewählt. Ich erledige den Rest.",
     stoppedHere: "Hier ist Schluss. Ich sende die bisherigen Ergebnisse.",
     waitingStatus: "Wartet auf Freigabe oder Ablehnung durch die anfragende Person.",
+    waitingForYou: "Wartet auf Sie",
     replyWithNumberHint: "Antworten Sie mit einer Nummer, um auszuwählen.",
     multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
     earlyAnswerHint: "Sie haben geantwortet, bevor ich alles gesendet hatte. Diese Antwort zählt nicht. Bitte prüfen Sie die Nachrichten oben und antworten Sie noch einmal.",
@@ -272,10 +286,11 @@ export const SITE_APPROVAL_COPY = {
 
 /**
  * Infer the language of an approval prompt from its text, falling back to the member's saved locale.
- * Prompts generated by Waka tools follow the chat language even when the member's account locale is still English.
+ * Prompts generated by Setall tools follow the chat language even when the member's account locale is still English.
  */
 export function inferApprovalLocale(prompt: string | undefined, fallback: Locale = "en"): Locale {
-  prompt &&= splitDetails(prompt).card;
+  // A card can wait for days, so one can still have the former name.
+  prompt &&= splitDetails(prompt).card.replaceAll("Waka", "Setall");
   if (prompt) {
     for (const locale of LOCALES) {
       if ([...Object.values(SETTINGS_APPROVAL_HEADINGS[locale]), ...SLACK_SETTINGS_STARTS[locale], slackReplyCopy[locale].allTitle]

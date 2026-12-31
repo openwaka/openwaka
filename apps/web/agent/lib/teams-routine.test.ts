@@ -49,7 +49,7 @@ async function twoTeams(t: TestContext) {
   const messages: Record<string, Post[]> = {};
   const graph = ({ id, text, user = peer.aadObjectId, app, replies }: Post): object => ({
     id, messageType: "message", createdDateTime: new Date(Number(id)).toISOString(), body: { contentType: "html", content: `<p>${text}</p>` },
-    from: app ? { application: { id: app, displayName: "Waka" } } : { user: { id: user, displayName: user === sender.aadObjectId ? "Alice" : "Alex" } },
+    from: app ? { application: { id: app, displayName: "Setall" } } : { user: { id: user, displayName: user === sender.aadObjectId ? "Alice" : "Alex" } },
     ...(replies && { replies: replies.map(graph) }),
   });
   const model = scriptedModel(), reads: string[] = [];
@@ -129,7 +129,7 @@ test("a Teams thread that is long, gone or not readable gets no reply", async t 
   assert.equal(w.state.posts.length, 0);
 });
 
-test("a run stays out of Teams channels with outsiders and of those where Waka may only answer mentions", async t => {
+test("a run stays out of Teams channels with outsiders and of those where Setall may only answer mentions", async t => {
   const w = await twoTeams(t), ask = minutesAgo(5);
   w.messages[PLANS] = [{ id: ask, text: "Which name?" }];
   const read = [{ tool: "read_channel", input: { channel: "Plans", threadTs: ask } }], post = [{ tool: "post_to_channel", input: { channel: "Plans", threadTs: ask, text: "Found it." } }];
@@ -194,7 +194,7 @@ test("runs take turns between the places where people wrote", async t => {
     visited.push(place);
     await markTeamsPlaceChecked(w.installed, place!, "heartbeat", at);
   }
-  assert.deepEqual(visited.toSorted(), [HR, LAUNCH, "slack"].toSorted(), "each once, and no team Waka has left");
+  assert.deepEqual(visited.toSorted(), [HR, LAUNCH, "slack"].toSorted(), "each once, and no team Setall has left");
   assert.equal(await next(), null, "nobody wrote since");
   assert.equal((await nextTeamsPlaces(w.installed, "workflow_discovery", false)).length, 2, "the other routine has its own turns");
   await noteTeamsActivity(w.installed, HR, 9_000);
@@ -226,7 +226,7 @@ test("a Teams team that does not open is skipped and does not block the others",
   assert.equal(await runDueRoutine(last!), "no_activity");
 });
 
-test("Waka's own messages are recognized whatever the case of its app ID", async t => {
+test("Setall's own messages are recognized whatever the case of its app ID", async t => {
   const w = await twoTeams(t), ask = minutesAgo(90);
   const appId = process.env.TEAMS_APP_ID!;
   process.env.TEAMS_APP_ID = appId.toUpperCase();
@@ -256,7 +256,7 @@ test("a team with only Teams starts by itself once people write in a channel", a
     const target = installedTeamsHandle(readTeamsSettings()!, { tenantId: w.tenant, serviceUrl, bot: { id: "bot" }, conversationType: "channel", conversationId: activity.conversation.id, replyToActivityId: id }, AbortSignal.timeout(20_000));
     return admitTeamsMessage(activity, target, async () => {});
   };
-  assert.equal(await hear(minutesAgo(0)), null, "Waka only listens");
+  assert.equal(await hear(minutesAgo(0)), null, "Setall only listens");
   assert.deepEqual(await nextTeamsPlaces(w.installed, "heartbeat", false), [LAUNCH]);
   await planRoutines(new Date());
   const started = await row();

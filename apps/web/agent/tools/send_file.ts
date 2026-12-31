@@ -152,7 +152,7 @@ export function fileSender(
             await adapter.postMessage(adapter.encodeThreadId({ channel: channelId, threadTs: threadTs ?? "" }), { markdown: "", files: [upload] });
             // The adapter returns file IDs only. For a new top-level share, the echo supplies the root timestamp.
             if (threadTs) await recordWakaSlackPost(connection.id, channelId, threadTs)
-              .catch(() => console.warn("Could not record Waka's Slack file share"));
+              .catch(() => console.warn("Could not record Setall's Slack file share"));
           });
         }
         default:

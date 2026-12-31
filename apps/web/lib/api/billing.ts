@@ -4,7 +4,6 @@ import {
   db as database,
   listActiveCreditGrants,
   readAvailableCredits,
-  readCreditBalance,
   readCreditPeriod,
   readStarterOffer,
   type TopUpSource,
@@ -26,7 +25,7 @@ import { autoTopUpAndNotify } from "./billing-balance";
 import type { ActivityChannel } from "../activity";
 import { listStoppedRequests } from "../stopped-requests";
 import { chatUrl } from "./activity-api";
-import { requestCredits } from "./credit-request";
+import { requestCredits } from "./admin-request";
 import { json, requireOrgAdmin, requireOrgMember } from "./org-context";
 import type Stripe from "stripe";
 import { isOrgAdminRole } from "./org-role";
@@ -123,7 +122,10 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
   await ensureStarterGrants(organizationId, ctx.actor.userId, "web");
   const params = new URL(request.url).searchParams;
   // The account menu reads only the balance: no Stripe call.
-  if (params.get("view") === "balance") return json({ balanceMicros: (await readCreditBalance(organizationId)).toString() });
+  if (params.get("view") === "balance") {
+    const { balance, available } = await readAvailableCredits(organizationId);
+    return json({ balanceMicros: balance.toString(), ...(available < balance && { availableMicros: available.toString() }) });
+  }
   const admin = isOrgAdminRole(ctx.actor.role);
   const stripe = stripeBestEffortConnection();
   const cursor = params.get("invoiceAfter") ?? undefined;

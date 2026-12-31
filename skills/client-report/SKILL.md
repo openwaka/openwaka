@@ -10,7 +10,7 @@ metadata:
 
 Produce one reviewable report per ready client plus an internal verification checklist. Check who can see the chat, inputs, and destination first, and keep restricted work in the matching private context. In a shared room without clearance, ask for a private review without naming clients or files.
 
-Default to a concise inline review in the authorized chat. When the requester explicitly asks for a report file (Excel, CSV, or PDF), a Waka Doc, or a recurring weekly/monthly digest — or when running inside a scheduled task they already set up — deliver it with `publish_doc()`, `send_file()`, or `schedule_task()` using the normal approvals. Never contact clients unasked, change source records, adjust ad budgets, or pause campaigns.
+Default to a concise inline review in the authorized chat. When the requester explicitly asks for a report file (Excel, CSV, or PDF), a Setall Doc, or a recurring weekly/monthly digest — or when running inside a scheduled task they already set up — deliver it with `publish_doc()`, `send_file()`, or `schedule_task()` using the normal approvals. Never contact clients unasked, change source records, adjust ad budgets, or pause campaigns.
 
 ## Gather authorized inputs
 

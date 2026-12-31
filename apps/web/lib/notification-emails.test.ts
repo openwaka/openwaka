@@ -36,11 +36,15 @@ const NOTICES: Notice[] = [
   { kind: "credits_added", organizationId: ORG, team: "Tea <Co>", credits: "4,000", source: "top_up" },
   ...(["waiting", "paused", "finished"] as const).map(state => ({ kind: "goal" as const, state, title: "Stock <check>", path: goalLinkPath(ORG, "g1") })),
   { kind: "task_failed", organizationId: ORG, task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
-  { kind: "task_unread", organizationId: ORG, task: "Stock <check>", detail: "Should it stay as it is?", path: "/reminders/t1" },
+  { kind: "task_summary", organizationId: ORG, subject: "Weekly summary <Co>", paragraphs: ["Stock <check> ran 7 times."], path: "/reminders" },
+  { kind: "task_auto_paused", organizationId: ORG, task: "Stock <check>", detail: "Paused after repeated failures.", path: "/reminders/t1" },
+  { kind: "task_creator_left", count: 1, organizationId: ORG, team: "Tea <Co>", task: "Stock <check>", detail: "Paused because its creator left.", path: "/reminders" },
+  { kind: "task_creator_left", count: 3, organizationId: ORG, team: "Tea <Co>", task: "Stock <check>", detail: "Paused because its creator left.", path: "/reminders" },
   { kind: "department_access", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", service: "Gmail", department: "finance" },
   { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: true },
   { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: false },
   { kind: "doc_shared", title: "Stock <check>", path: docReaderPath("d1") },
+  { kind: "plugin_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", plugin: "Stock <check>", path: "/connector?q=Stock%20%3Ccheck%3E" },
   { kind: "skill_submitted", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },
@@ -116,7 +120,7 @@ describe("notice emails", () => {
       if (fail) { fail = false; throw new Error("boom"); }
       sent.push(message);
     });
-    assert.deepEqual(sent.map((m) => [m.to, m.subject]), [["second@example.org", "Willkommen bei Waka"]]);
+    assert.deepEqual(sent.map((m) => [m.to, m.subject]), [["second@example.org", "Willkommen bei Setall"]]);
     await sendNotice({ email: "a@example.org" }, { kind: "welcome" }, null);
   });
 
@@ -179,8 +183,8 @@ describe("notice recipients", () => {
     await notifyConnectorExpired(await connect(null));
     await notifyTeamAdmins(organizationId, (team) => ({ kind: "joined_by_link", organizationId, team, member: "Bo" }));
     assert.deepEqual(sent, [
-      `Reconnect Gmail in Waka -> ${people.owner!.email}`,
-      `Reconnect Gmail in Waka -> ${people.admin!.email}`,
+      `Reconnect Gmail in Setall -> ${people.owner!.email}`,
+      `Reconnect Gmail in Setall -> ${people.admin!.email}`,
       `Bo joined Tea -> ${people.admin!.email}`,
     ]);
     assert.deepEqual(links, ["/connector/gmail", "/connector/gmail", "/members"].map(path => `https://waka.example${path}?org=${organizationId}`));
@@ -229,11 +233,11 @@ describe("unpaid renewal reminders", () => {
       return Response.json({ id: "email" });
     });
     assert.equal(await remindUnpaidRenewals(now), 1);
-    assert.deepEqual(subjects, [[due, "Your Waka plan payment is still due"]]);
+    assert.deepEqual(subjects, [[due, "Your Setall plan payment is still due"]]);
     // A run that starts a few minutes late covers the same window, so the next day's run does not repeat it.
     subjects.length = 0;
     await make("On the edge", 48.05);
     assert.equal(await remindUnpaidRenewals(new Date("2026-12-16T09:05:00Z")), 1);
-    assert.deepEqual(subjects, [[due, "Your Waka plan payment is still due"]]);
+    assert.deepEqual(subjects, [[due, "Your Setall plan payment is still due"]]);
   });
 });

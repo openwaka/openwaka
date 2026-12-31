@@ -10,13 +10,13 @@ import { chatAudience, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { verificationApi } from "./slack-channel-meta";
 import { SLACK_ACTIVE_PREFIX, SLACK_PROGRESS_PREFIX } from "./slack-thread-cache";
-import { progressLabels, toolProgressKey } from "./tool-progress";
+import { stepLabels, toolProgressStep } from "./tool-progress";
 import { readTurnLimits } from "./turn-limits";
 import { record, type MemberAuth } from "./tool-support";
 
-type Step = keyof typeof progressLabels;
+type Step = ReturnType<typeof toolProgressStep>;
 type Progress = {
-  key: string; turnId: string; due: number; next: number; limited?: boolean; step?: Step;
+  key: string; turnId: string; next: number; limited?: boolean; step?: string;
   segment?: number; paused?: boolean;
 };
 type State = SlackChannelState & { wakaProgress?: Progress };
@@ -24,17 +24,16 @@ type Context = ChannelEventContext<SlackEventContext>;
 type Pending = { timer?: NodeJS.Timeout; writing?: Promise<void>; step: Step; stopped?: boolean };
 const pending = new Map<string, Pending>();
 const UPDATE_MS = 3_000;
-const DELAY_MS = 10_000;
 const timerKey = (progress: Progress) => JSON.stringify([progress.key, progress.segment]);
 
-export function startSlackProgress(ctx: Context, turnId: string, key: string | undefined, started: number) {
+export function startSlackProgress(ctx: Context, turnId: string, key: string | undefined) {
   const state = ctx.channel.state as State;
   const auth = ctx.session.auth.current;
   const attrs = auth?.attributes;
   if (!key || !ctx.channel.slack.threadTs || ctx.session.schedule || auth?.principalType !== "user" ||
-      !attrs || attrs.slackFollow === "true" || attrs.eventRunId || attrs.scheduledSegmentId || attrs.scheduledOccurrenceId) return;
-  // The first visible call arms the timer after postOpening. Measure the delay from turn start.
-  state.wakaProgress = { key, turnId, due: started + DELAY_MS, next: 0 };
+      !attrs || attrs.eventRunId || attrs.scheduledSegmentId || attrs.scheduledOccurrenceId) return;
+  if (attrs.slackFollow === "true" && !attrs.slackSearchTs) return;
+  state.wakaProgress = { key, turnId, next: 0 };
 }
 
 // Eve continues the same turn without another turn.started or a new request for the approved call.
@@ -44,26 +43,28 @@ export function resumeSlackProgress(ctx: Context, turnId: string) {
   if (!prior?.paused || prior.turnId !== turnId || openInteractions(ctx.view).length) return;
   state.wakaProgress = {
     key: prior.key, turnId, segment: (prior.segment ?? 0) + 1, limited: prior.limited,
-    due: Date.now() + DELAY_MS, next: 0,
+    next: 0,
   };
   refreshSlackProgress(ctx, turnId);
 }
 
-// Keep only the fixed label key in Eve's serialized channel state. A quiet tool may emit no events for minutes.
+// Signal the first visible tool synchronously so the caller can mark the request before Eve freezes state.
 export function refreshSlackProgress(ctx: Context, turnId: string, requested?: CallRequestedData) {
   const progress = (ctx.channel.state as State).wakaProgress;
   if (!progress || progress.paused || progress.turnId !== turnId) return;
+  let step: Step;
   if (requested) {
     if ("callId" in requested.owner || !showsActivity(requested.capability)) return;
-    progress.step = toolProgressKey(requested.capability, requested.input);
+    step = toolProgressStep(requested.capability, requested.input);
   } else {
     const active = calls(ctx.view, { turnId }).findLast(item =>
       !item.parentCallId && showsActivity(item) && (item.state === "running" || item.state === "requested"));
     if (!active && !progress.step) return;
-    progress.step = active ? toolProgressKey(active, active.input) : "thinking";
+    step = active ? toolProgressStep(active, active.input) : "thinking";
   }
   const key = timerKey(progress);
-  const { step } = progress;
+  // Only presence matters on resume. Keep the old key format across deployments.
+  progress.step = typeof step === "string" ? step : "connector";
   const previous = pending.get(key);
   if (progress.limited) return;
   if (previous) {
@@ -73,18 +74,31 @@ export function refreshSlackProgress(ctx: Context, turnId: string, requested?: C
   const task: Pending = { step };
   pending.set(key, task);
   const auth = { current: ctx.session.auth.current };
+  // Eve freezes channel state after dispatch. Reserve the update window now and let the timer own its copy.
+  const snapshot = { ...progress };
+  const now = Date.now();
+  const next = Math.max(now, progress.next);
+  progress.next = next + UPDATE_MS;
   const write = () => {
     const sent = task.step;
-    task.writing = writeProgress(progress, auth, task).catch(() => console.warn("Slack progress unavailable")).finally(() => {
+    task.writing = writeProgress(snapshot, auth, task).catch(() => console.warn("Slack progress unavailable")).finally(() => {
       if (task.stopped) return;
-      if (sent !== task.step && !progress.limited) task.timer = setTimeout(write, UPDATE_MS).unref();
-      else pending.delete(key);
+      if (snapshot.limited) {
+        // Suppress further writes until settlement, with a fallback for abandoned turns.
+        task.timer = setTimeout(() => pending.delete(key), (readTurnLimits().minutes || 25) * 60_000).unref();
+      } else {
+        // The database guard counts from the actual write, which can land later than planned.
+        task.timer = setTimeout(() => {
+          if (sent !== task.step) return write();
+          pending.delete(key);
+        }, UPDATE_MS).unref();
+      }
     });
     return task.writing;
   };
-  const delay = Math.max(progress.due, progress.next) - Date.now();
-  if (delay > 0) task.timer = setTimeout(write, delay).unref();
+  if (next > now) task.timer = setTimeout(write, next - now).unref();
   else ctx.waitUntil(write());
+  return !snapshot.next;
 }
 
 // Bypass final-reply retry, history and delivery accounting. Eve's default card writer retries ambiguous
@@ -105,13 +119,13 @@ async function writeProgress(progress: Progress, auth: MemberAuth, task: Pending
   if (connection?.id !== installation || task.stopped) return;
   const room = await chatAudience(auth);
   if (task.stopped) return;
-  if (!teamAudience(room.audience) || !room.teamAllowed) {
+  if (!room.teamAllowed || !teamAudience(room.audience)) {
     await cleanSlackProgress(progress);
     return;
   }
   const locale = await memberLocale(attrs.userId);
   if (task.stopped) return;
-  const text = progressLabels[task.step][locale];
+  const text = stepLabels(task.step)[locale];
   // Retry a failed pause deletion before replacing the old card. Never overwrite a live or uncertain post.
   if (segment && !progress.next) await cleanSlackProgress({ key, segment: segment - 1 });
   if (task.stopped) return;
@@ -170,7 +184,8 @@ export async function stopSlackProgress(state: State, turnId?: string, mode?: "p
     clearTimeout(task.timer);
     await task.writing;
   }
-  if (progress.step && (mode === "pause" || (!task && Date.now() < progress.due))) {
+  if (!progress.step) return;
+  if (mode === "pause") {
     // More than one instance can have a timer. A pause leaves Stop active, so fence off this segment.
     await db.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
@@ -179,9 +194,7 @@ export async function stopSlackProgress(state: State, turnId?: string, mode?: "p
       WHERE ${storedSegment} < ${progress.segment ?? 0} AND NOT chat_state_cache.value::jsonb ? 'id'
     `).catch(() => console.warn("Could not suppress late Slack progress"));
   }
-  if (Date.now() >= progress.due || task?.writing) {
-    await cleanSlackProgress(progress).catch(() => console.warn("Slack progress cleanup deferred"));
-  }
+  await cleanSlackProgress(progress).catch(() => console.warn("Slack progress cleanup deferred"));
 }
 
 // The signed echo can arrive even when the process that posted the message lost Slack's response.

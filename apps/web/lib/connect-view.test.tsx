@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ConnectRequestView, type ConnectRequest } from "@/app/(app)/connect/connect-view";
@@ -13,7 +13,7 @@ const request: ConnectRequest = {
 };
 
 const render = (locale: Locale, fields: Partial<ConnectRequest>) => renderToStaticMarkup(
-  <AppRouterContext.Provider value={null}>
+  <AppRouterContext.Provider value={{} as AppRouterInstance}>
     <LocaleProvider initialLocale={locale}><ConnectRequestView request={{ ...request, ...fields }} /></LocaleProvider>
   </AppRouterContext.Provider>,
 );
@@ -71,5 +71,18 @@ test("a service without a sign-in page takes its key on the link's own page", ()
     // A reconnect keeps the account's name and scope.
     const again = render(locale, { mode: "credentials", credentials, account: "Mia's Linear" });
     assert.ok(again.includes("credential-api-key") && !again.includes(`name="label"`), locale);
+  }
+});
+
+test("personal and reconnect pages always name the target team and a different login only offers a switch", () => {
+  for (const locale of LOCALES) {
+    for (const config of [{ chooseScope: false }, { chooseScope: true }, { account: "Main" }, { scope: "team" as const, account: "Sales" }]) {
+      const view = render(locale, config);
+      assert.match(view, /Acme/);
+      const blocked = render(locale, { ...config, signedInAsOther: true, signInRequired: true });
+      assert.match(blocked, /Acme/);
+      assert.ok(blocked.includes(DICTIONARY[locale].inviteSwitchAccount));
+      assert.doesNotMatch(blocked, /<form |name="label"|type="password"/);
+    }
   }
 });

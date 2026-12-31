@@ -218,6 +218,10 @@ export const earlyAccessApplication = pgTable("early_access_application", {
   contactApp: text(),
   contactHandle: text(),
   website: text(),
+  // Where the application was sent from, as an ISO 3166-1 alpha-2 code. Null when unknown. Never the IP address behind it.
+  region: text(),
+  // Where the company's customers are: ISO 3166-1 alpha-2 codes, or only "global". Empty when not answered.
+  targetMarkets: text().array().default([]).notNull(),
   locale: text().notNull(),
   sourcePage: text().notNull(),
   createdAt: timestamp({ withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -386,6 +390,11 @@ export const mcpServer = pgTable("mcp_server", {
   headersCiphertext: text(),
   enabled: boolean().default(true).notNull(),
   allowExternalChannels: boolean().default(false).notNull(),
+  // Null belongs to the team (managed by admins). Non-null is private to that member and cannot be used in external channels.
+  ownerMemberId: text(),
+  // Paired only for team services declared by a particular installation in the workspace plugin index.
+  pluginInstallationId: text(),
+  pluginServerName: text(),
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),
@@ -401,8 +410,20 @@ export const mcpServer = pgTable("mcp_server", {
     foreignColumns: [organization.id],
     name: "mcp_server_organizationId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
-  uniqueIndex("mcp_server_organizationId_name_key").on(table.organizationId, table.name),
+  foreignKey({
+    columns: [table.ownerMemberId],
+    foreignColumns: [member.id],
+    name: "mcp_server_ownerMemberId_fkey"
+  }).onUpdate("cascade").onDelete("cascade"),
+  uniqueIndex("mcp_server_plugin_service_key").on(table.organizationId, table.pluginInstallationId, table.pluginServerName)
+    .where(sql`"pluginInstallationId" IS NOT NULL`),
+  check("mcp_server_plugin_binding_check", sql`("pluginInstallationId" IS NULL AND "pluginServerName" IS NULL) OR
+    ("ownerMemberId" IS NULL AND "pluginInstallationId" IS NOT NULL AND "pluginServerName" IS NOT NULL
+     AND btrim("pluginInstallationId") <> '' AND btrim("pluginServerName") <> '')`),
+  uniqueIndex("mcp_server_team_name_key").on(table.organizationId, table.name).where(sql`("ownerMemberId" IS NULL)`),
+  uniqueIndex("mcp_server_personal_name_key").on(table.organizationId, table.ownerMemberId, table.name).where(sql`("ownerMemberId" IS NOT NULL)`),
   check("mcp_server_one_auth_check", sql`(("headersCiphertext" IS NULL) OR ("oauthCiphertext" IS NULL))`),
+  check("mcp_server_external_team_only_check", sql`(("ownerMemberId" IS NULL) OR (NOT "allowExternalChannels"))`),
 ]);
 
 export const member = pgTable("member", {
@@ -515,6 +536,9 @@ export const organization = pgTable("organization", {
   // Lets Waka use websites in the cloud browser. Admins turn it on, and it has an effect only where the operator's
   // WAKA_FLAG_CLOUD_BROWSER offers the browser to the team.
   cloudBrowserEnabled: boolean().default(false).notNull(),
+  // Lets non-admin members add and use their own private MCP servers and custom REST APIs in direct chats.
+  // Turning it off immediately pauses existing personal items without deleting them.
+  allowMemberCustomTools: boolean().default(true).notNull(),
   // Latest message a person sent, on any channel. The two system routines share it, so it lives here instead of on
   // each of their rows. message.createdAt cannot replace it: Slack messages Waka only hears are never stored.
   lastHumanActivityAt: timestamp({ precision: 3 }),
@@ -533,6 +557,8 @@ export const reminder = pgTable("reminder", {
   // Model-authored steps and progress. The writer timestamps the latest 50 distinct
   // consecutive updates and the result. Never used for authorization or filtered in SQL.
   board: jsonb().$type<{
+    // Only ordinary scheduled tasks use this key. A goal has its own pause rules.
+    taskPausedFor?: "creator_left" | "delivery_failed";
     plan: { step: string; done: boolean }[];
     progress?: string;
     waitingFor?: string;
@@ -1203,6 +1229,8 @@ export const proactiveRoutineState = pgTable("proactive_routine_state", {
 export const customApi = pgTable("custom_api", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  // Null belongs to the team (managed by admins). Non-null is private to that member and cannot be used in external channels.
+  ownerMemberId: text(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
   name: text().notNull(),
   slug: text().notNull(),
@@ -1220,12 +1248,19 @@ export const customApi = pgTable("custom_api", {
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => [
-  uniqueIndex("custom_api_org_name_key").on(t.organizationId, sql`lower(${t.name})`),
+  foreignKey({
+    columns: [t.ownerMemberId],
+    foreignColumns: [member.id],
+    name: "custom_api_ownerMemberId_fkey",
+  }).onUpdate("cascade").onDelete("cascade"),
+  uniqueIndex("custom_api_team_name_key").on(t.organizationId, sql`lower(${t.name})`).where(sql`("ownerMemberId" IS NULL)`),
+  uniqueIndex("custom_api_personal_name_key").on(t.organizationId, t.ownerMemberId, sql`lower(${t.name})`).where(sql`("ownerMemberId" IS NOT NULL)`),
   uniqueIndex("custom_api_org_slug_key").on(t.organizationId, t.slug),
   uniqueIndex("custom_api_setup_token_key").on(t.setupTokenHash),
   check("custom_api_auth_check", sql`${t.authType} in ('bearer','api_key_header','basic','api_key_query','hmac')`),
   check("custom_api_methods_check", sql`jsonb_typeof(${t.allowedMethods}) = 'array' and jsonb_array_length(${t.allowedMethods}) between 1 and 5
     and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
+  check("custom_api_external_team_only_check", sql`(("ownerMemberId" IS NULL) OR (NOT "allowExternalChannels"))`),
 ]);
 
 /**

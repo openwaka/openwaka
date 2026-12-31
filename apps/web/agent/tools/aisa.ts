@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, creditBlocked } from "../lib/product-events";
-import { waitUntil } from "@vercel/functions";
+import { waitForReceipt } from "../lib/aisa-receipt";
 import { createHash, randomUUID } from "node:crypto";
 import { billingEnabled, markedUpMicros, readAvailableCredits, readCreditMarkup, sniffContentType } from "@waka/db";
 import { defineState } from "eve/context";
@@ -37,7 +37,6 @@ import {
 } from "../lib/turn-credits";
 
 const usd = (micros: number) => micros / 1_000_000;
-const DEFAULT_ABORT_SETTLE_GRACE_MS = 3_000;
 const PAID_TIMEOUT_MS = 240_000;
 let abortSettleGraceMsForTests: number | null = null;
 
@@ -52,25 +51,7 @@ export function setAisaAbortSettleGraceMsForTests(ms?: number) {
  */
 function settleAfterAbort<Input, Output>(run: (input: Input, ctx: ToolContext) => Promise<Output>) {
   return async (input: Input, ctx: ToolContext): Promise<Output> => {
-    const work = run(input, ctx);
-    // Registered now: the request that started this step may be over by the time the member stops it.
-    if (process.env.VERCEL) waitUntil(work.catch(() => undefined));
-    const signal = ctx.abortSignal;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let onAbort = () => {};
-    const stopped = new Promise<never>((_resolve, reject) => {
-      onAbort = () => {
-        timer = setTimeout(() => reject(signal.reason), abortSettleGraceMsForTests ?? DEFAULT_ABORT_SETTLE_GRACE_MS);
-      };
-      if (signal.aborted) onAbort();
-      else signal.addEventListener("abort", onAbort, { once: true });
-    });
-    try {
-      return await Promise.race([work, stopped]);
-    } finally {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", onAbort);
-    }
+    return waitForReceipt(run(input, ctx), ctx.abortSignal, abortSettleGraceMsForTests ?? 0);
   };
 }
 
@@ -112,7 +93,7 @@ type SavedImage = { path: string; mimeType: string; sizeBytes: number };
 type RunCall =
   | { tool: string; ok: true; costUsd: number; data: unknown; next_calls?: unknown; images?: SavedImage[]; imageError?: string }
   | { tool: string; ok: false; error: string; message: string; itemIndex?: number; field?: string };
-type RunResult = { ok: boolean; spentMicros: number; billedMicros?: number; calls?: RunCall[]; report?: ReturnType<typeof batchReport>; error?: string; message?: string };
+type RunResult = { ok: boolean; spentMicros: number; billedMicros?: number; pendingMicros?: number; calls?: RunCall[]; report?: ReturnType<typeof batchReport>; error?: string; message?: string };
 
 // Absence of a payload, an error named "not_found", or an empty field on a
 // populated record is not evidence that a lookup found zero matches.
@@ -579,8 +560,6 @@ export function aisaTools(
   const baseUnboundedUnknown = hasSaved ? (saved!.unboundedUnknownBatches ?? 0) : 0;
 
   let stepSpent = 0;
-  // The part of stepSpent that recorded job holds already take out of the team's available credits.
-  let stepJobHeld = 0;
   let inFlight = 0;
   const stepUnknownCalls: UnknownCallRef[] = [];
   let stepUnboundedUnknown = 0;
@@ -849,7 +828,7 @@ export function aisaTools(
       toModelOutput: externalOutput<RunResult>({
         session, folder: "aisa",
         inline: (output) => output.ok || output.report?.outcome === "partial" ? toolOutput.json({ untrusted: true, ...output }) : toolOutput.errorText(JSON.stringify(output)),
-        metadata: ({ ok, spentMicros, billedMicros, report }) => ({ ok, spentMicros, billedMicros, report }),
+        metadata: ({ ok, spentMicros, billedMicros, pendingMicros, report }) => ({ ok, spentMicros, billedMicros, ...(pendingMicros && { pendingMicros }), report }),
         summarize: ({ calls = [] }) => {
           const previewChars = Math.min(240, Math.floor(1_200 / Math.max(1, calls.length)));
           return { calls: calls.map((call, index) => call.ok
@@ -933,7 +912,7 @@ export function aisaTools(
         const billing = billingEnabled(env);
         const sessionId = ctx.session && "id" in ctx.session && typeof ctx.session.id === "string" ? ctx.session.id : null;
         const creditKey = turnId && sessionId ? sessionId + ":" + turnId : undefined;
-        // What the team can spend: its credits minus the holds of jobs that have not settled.
+        // Both active calls and pending jobs are already taken out of available credits.
         const credits = billing ? await readAvailableCredits(scope.orgId) : null;
         const needed = markedUpMicros(total, readCreditMarkup(env));
         let balance = credits && credits.available;
@@ -976,8 +955,9 @@ export function aisaTools(
               throw new Error("This batch exceeds the remaining automatic spending limit. Request approval for this batch in the next step.");
             }
           }
-          const unbilled = Math.max(0, stepSpent - stepJobHeld) + inFlight;
-          if (credits && balance !== null && markedUpMicros(unbilled + total, readCreditMarkup(env)) > balance) {
+          // A reserved batch was checked under the team lock, including every other in-flight quote.
+          const unbilled = stepSpent + inFlight;
+          if (!holdId && credits && balance !== null && markedUpMicros(unbilled + total, readCreditMarkup(env)) > balance) {
             creditBlocked(ctx.session.auth.current, creditKey, "quote_exceeds_balance");
             const left = balance - markedUpMicros(unbilled, readCreditMarkup(env));
             throw new Error(creditsShortMessage(needed, left > BigInt(0) ? left : BigInt(0), credits.held));
@@ -1096,8 +1076,9 @@ export function aisaTools(
           }
           const message = ("message" in result ? result.message : undefined) ?? (isUnknown ? WRITE_UNKNOWN : CALL_FAILED);
           const calls = input.calls.map(({ tool }, index) => ({ tool: tool.replaceAll(apiKey, "[redacted]"), itemIndex: index + 1, ok: false as const, error, message }));
+          if (!isUnknown) await releaseHold();
           return finish(
-            { error, calls, spentMicros: isUnknown ? total : 0, billedMicros: 0, message },
+            { error, calls, spentMicros: isUnknown ? total : 0, billedMicros: 0, ...(billing && holdId && isUnknown && total > 0 && { pendingMicros: total }), message },
             isUnknown ? refs : [],
             unboundedInc,
           );
@@ -1110,7 +1091,7 @@ export function aisaTools(
         let unknownCount = 0;
         const missingUnknownRefs: UnknownCallRef[] = [];
         let missingUnbounded = false;
-        const jobs: { settlement: AisaSettlement; heldMicros: number }[] = [];
+        const jobs: { settlement: AisaSettlement; heldMicros: number; quote: number; unpriced: boolean; data: unknown }[] = [];
         const settled = withIds(input).map((call, index): RunCall => {
           const response = results.get(call.call_id);
           if (!response || duplicates.has(call.call_id) || typeof response.successful !== "boolean") {
@@ -1135,7 +1116,7 @@ export function aisaTools(
             // Only the submission holds funds, so only it counts against the budget; reading a job again never does.
             const heldMicros = settlement.action === "submit" ? settlement.authorizedMicros ?? quoted[index].micros : 0;
             if (reported !== null) budgetMicros += heldMicros;
-            jobs.push({ settlement, heldMicros });
+            jobs.push({ settlement, heldMicros, quote: quoted[index].micros, unpriced: reported === null, data: response.data });
           }
           return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: resultData(call.tool, response.data), next_calls: response.next_calls };
         });
@@ -1151,20 +1132,32 @@ export function aisaTools(
         }
         // Jobs are recorded and settled here, not in call.settled, so an aborted call cannot lose them.
         if (billing && turnId && sessionId) {
-          for (const { settlement, heldMicros } of jobs) {
+          let remaining = total;
+          for (const { settlement, heldMicros, quote, unpriced, data } of jobs) {
             // Reported, not dropped in silence: only a member's own read can settle this job now.
             if (settlement.readCallRejected) logUnreconciledAisaJob("read_call_rejected", { orgId: scope.orgId, jobId: settlement.jobId, heldMicros });
-            if (settlement.action === "submit" && await registerAisaAsyncJob({
-              auth: ctx.session.auth, sessionId, turnId, jobId: settlement.jobId, heldMicros, readCall: settlement.readCall,
-            })) stepJobHeld += heldMicros;
+            if (settlement.action === "submit") {
+              const rest = remaining - quote;
+              const recorded = await registerAisaAsyncJob({
+                auth: ctx.session.auth, sessionId, turnId, jobId: settlement.jobId, heldMicros, readCall: settlement.readCall,
+                transfer: holdId ? { holdId, remaining: markedUpMicros(rest, readCreditMarkup(env)) } : undefined,
+              });
+              if (recorded) {
+                remaining = rest;
+                if (unpriced) unknownQuotedMicros -= quote;
+              } else if (!unpriced) {
+                // Keep the quote while registration is unresolved. Never charge the estimate.
+                unknownQuotedMicros += quote;
+              }
+            }
             if (settlement.status === "settled" && settlement.chargedMicros !== null) {
-              await settleAisaAsyncJob({ orgId: scope.orgId, jobId: settlement.jobId, chargedMicros: settlement.chargedMicros, source: "chat" });
+              await settleAisaAsyncJob({ orgId: scope.orgId, jobId: settlement.jobId, chargedMicros: settlement.chargedMicros, source: "chat", data });
             }
           }
         }
         try {
           const output = await finish(
-            { calls: settled, spentMicros: budgetMicros, billedMicros },
+            { calls: settled, spentMicros: budgetMicros, billedMicros, ...(billing && holdId && unknownQuotedMicros > 0 && { pendingMicros: unknownQuotedMicros }) },
             missingUnknownRefs,
             missingUnbounded ? 1 : 0,
             unknownCount,
@@ -1175,8 +1168,8 @@ export function aisaTools(
         } finally {
           // Eve drops the result of a stopped call, so call.settled cannot charge it. Checked last, because the member may
           // also stop the turn while the images are being saved. The charge is recorded once per call.
-          if (ctx.abortSignal.aborted && billing && billedMicros > 0 && callId && turnId && sessionId) {
-            await recordAisaCallCharge({ auth: ctx.session.auth, sessionId, turnId, callId, billedMicros }).finally(releaseHold);
+          if (billing && (ctx.abortSignal.aborted || billedMicros === 0) && callId && turnId && sessionId) {
+            await recordAisaCallCharge({ auth: ctx.session.auth, sessionId, turnId, callId, billedMicros, pendingMicros: unknownQuotedMicros });
           }
         }
       }),

@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 ## 为使用 <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack、WhatsApp 和 Telegram"> 的团队而建
 
-在 Slack 讨论串里 @Waka，或在 WhatsApp、Telegram、iMessage 上私信 Setall。任务完成后，Setall 会把结果发回原来的对话。
+在 Slack 讨论串里 @Setall，或在 WhatsApp、Telegram、iMessage 上私信 Setall。任务完成后，Setall 会把结果发回原来的对话。
 
 - **创始人和运营负责人**在周一开会前就能看到上周的回款和支出。
 - **电商和客服团队**在回复客户前可以查到订单、退货政策和过往沟通记录。
@@ -242,7 +242,7 @@ Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compo
 
 ### 为什么能打开控制台，Setall 却没有回复？
 
-**用 Docker Compose 运行时**，检查 `docker/.env` 中的 `AI_GATEWAY_API_KEY`，然后重新运行 `docker compose up -d`。**从源码运行时**，检查仓库根目录 `.env` 中的这一项，然后重新运行 `pnpm dev:all`。**在 Vercel 上**，如果看到 “Waka’s AI needs a payment method before it can reply.”，请管理员在 **AI Gateway** 中添加付款卡并检查团队额度。
+**用 Docker Compose 运行时**，检查 `docker/.env` 中的 `AI_GATEWAY_API_KEY`，然后重新运行 `docker compose up -d`。**从源码运行时**，检查仓库根目录 `.env` 中的这一项，然后重新运行 `pnpm dev:all`。**在 Vercel 上**，如果看到 “Setall’s AI needs a payment method before it can reply.”，请管理员在 **AI Gateway** 中添加付款卡并检查团队额度。
 
 ## 社区与贡献
 

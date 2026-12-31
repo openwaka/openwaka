@@ -21,7 +21,7 @@ import { memberAuth } from "./whatsapp-auth";
 after(async () => { await db.$client.end(); });
 
 const FAST = "anthropic/claude-haiku-5.5", DEEP = "anthropic/claude-opus-5.6";
-const refused = (orgId: string) => `Your Waka admin limits who can use Waka in Teams. To get access, ask Dana Admin. [Admins can add people here](https://example.test/channels/teams?org=${orgId})`;
+const refused = (orgId: string) => `Your Setall admin limits who can use Setall in Teams. To get access, ask Dana Admin. [Admins can add people here](https://example.test/channels/teams?org=${orgId})`;
 const sales = "19:sales@thread.tacv2", deals = "19:deals@thread.tacv2", ops = "19:ops@thread.tacv2", secret = "19:secret@thread.tacv2";
 
 async function workspace(t: TestContext) {
@@ -46,7 +46,7 @@ async function workspace(t: TestContext) {
   return { orgId, tenant, connectionId, admin, staff, users, serviceUrl };
 }
 
-test("access lists decide who can use Waka in Teams, and refused people learn whom to ask", async t => {
+test("access lists decide who can use Setall in Teams, and refused people learn whom to ask", async t => {
   const w = await workspace(t);
   const events = captureProductEvents(t);
   const set = (access: "allow" | "block" | null, ...emails: string[]) => saveTeamsAccess(w.admin, { connectionId: w.connectionId, emails, access });
@@ -155,7 +155,7 @@ test("Teams settings on Free expose only Sonnet and reject paid choices before l
   assert.deepEqual(await denied.json(), { error: "paid_plan_required" });
 });
 
-test("a channel model applies in that Teams channel only, and follows Waka and the connection", async t => {
+test("a channel model applies in that Teams channel only, and follows Setall and the connection", async t => {
   const w = await workspace(t);
   const channelRaw = (team: string) => ({ channelData: { team: { id: team } } });
   await rememberTeamsRoom(w.connectionId, deals, channelRaw(sales));
@@ -286,20 +286,20 @@ test("an admin reads Teams settings and changes a channel's model in chat after 
   assert.equal((await db.query.teamsRoom.findFirst({ where: { connectionId: w.connectionId, conversationId: deals } }))?.defaultModel, FAST);
 });
 
-test("an admin changes the Teams access lists in chat, but opening Waka to everyone stays on the web", async t => {
+test("an admin changes the Teams access lists in chat, but opening Setall to everyone stays on the web", async t => {
   const { w, admin, staff, card, read, tool } = await chats(t);
   const change = (teamsAccess: "allow" | "block" | null, ...emails: string[]) => ({ action: "set_teams_access", emails, teamsAccess });
   const run = async (input: Record<string, unknown>) => { const review = card(input), text = await review.approve(); await review.execute(); return text; };
   assert.match(await card(change("allow", "ana@example.test"), staff).denial(), /Only a team admin/);
   assert.match(await card(change("allow", "nope")).denial(), /valid email/);
   const events = captureProductEvents(t);
-  assert.equal(await run(change("allow", "Ana@example.test", "bo@example.test")), "Change who can use Waka in Teams?\n" +
-    "• ana@example.test · Not listed → Allowed\n• bo@example.test · Not listed → Allowed\nFrom now on, only allowed people and admins can use Waka in Teams.");
+  assert.equal(await run(change("allow", "Ana@example.test", "bo@example.test")), "Change who can use Setall in Teams?\n" +
+    "• ana@example.test · Not listed → Allowed\n• bo@example.test · Not listed → Allowed\nFrom now on, only allowed people and admins can use Setall in Teams.");
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: w.orgId, channel: "teams", policy_kind: "access_list", enabled: true });
-  assert.equal(await run(change("block", "bo@example.test")), "Change who can use Waka in Teams?\n• bo@example.test · Allowed → Blocked");
+  assert.equal(await run(change("block", "bo@example.test")), "Change who can use Setall in Teams?\n• bo@example.test · Allowed → Blocked");
   assert.deepEqual((await read(admin)).access, { everyoneInTheTeam: false, adminsAlwaysAllowed: true, allowed: ["ana@example.test"], blocked: ["bo@example.test"] });
   assert.match(await card(change("allow", "ana@example.test")).denial(), /already have this setting/);
-  for (const access of ["block", null] as const) assert.match(await card(change(access, "ana@example.test")).denial(), /opens Waka in Teams to everyone/);
+  for (const access of ["block", null] as const) assert.match(await card(change(access, "ana@example.test")).denial(), /opens Setall in Teams to everyone/);
 
   const stale = card(change(null, "bo@example.test"));
   await stale.approve();

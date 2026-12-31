@@ -1,15 +1,21 @@
-import { computed, Text, View } from "nsh";
-import { TextView, type TextViewBlock, type TextViewDocument, type TextViewInline } from "nsh/base";
+import { computed, fontScale, Scroll, signal, Text, View, type JSX } from "nsh";
+import { TextView, type TextViewBlock, type TextViewCodeBlock, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { Report } from "../../../packages/protocol/src/morning-updates";
+import { aside, Box, CopyButton, lines, Pair, Words, wordsOf } from "./chat-parts";
+import type { Copied } from "./copying";
 import { dayName } from "./jobs";
-import { Card, divided } from "./ui";
+import { Logo } from "./services";
+import { dense, Icon, TextButton } from "./ui";
 
 /** One thing worth knowing: what it is, and a line about it. */
 type Point = { title: string; about: TextViewInline[] };
 /** A part of a reply: text, or points that stand in a box of rows. */
-type Part = { text: TextViewDocument } | { points: Point[] };
+export type Part = { text: TextViewDocument } | { points: Point[] };
+
+/** Table columns are measured at the normal text size, so large text would break numbers in two. */
+export const roomyCell = () => fontScale() > 1 ? { minWidth: 92 * fontScale() } : null;
 
 const plain = (content: TextViewInline[]) => TextView.plainText({ blocks: [{ type: "paragraph", content }] }).trim();
 
@@ -44,28 +50,27 @@ export function partsOf({ blocks, footnotes }: TextViewDocument): Part[] {
   return parts;
 }
 
-function Points(props: { of: Point[]; onLink: (url: string) => void }) {
-  return (
-    <Card>
-      <Each of={props.of} key="index">
-        {(point, index) => (
-          <View class={`gap-0.5 px-4 py-3 ${divided(index())}`}>
-            <Text class="select-text text-base font-semibold leading-[22px] text-foreground">{point().title}</Text>
-            <If when={point().about.length}>
-              <TextView
-                document={{ blocks: [{ type: "paragraph", content: point().about }] }}
-                selectable
-                class="text-[15px] leading-[21px] text-muted-foreground"
-                classes={{ link: "text-link" }}
-                onLinkPress={({ url }) => props.onLink(url)}
-              />
-            </If>
-          </View>
-        )}
-      </Each>
-    </Card>
-  );
-}
+/** What a part of a message needs: `whole` gives the message for its menu. */
+type Within = { whole?: () => string | Copied; onLink: (url: string) => void };
+
+/** Points one under another, each with its line. */
+const PointRows = (props: Within & { of: Point[] }) => (
+  <Each of={props.of} key="index">
+    {(point, index) => (
+      <Pair title={point().title} index={index()} whole={props.whole}>
+        <If when={point().about.length}>
+          <Words
+            document={{ blocks: [{ type: "paragraph", content: point().about }] }}
+            whole={props.whole}
+            class={`text-muted-foreground ${aside()}`}
+            classes={{ link: "text-link" }}
+            onLinkPress={({ url }) => props.onLink(url)}
+          />
+        </If>
+      </Pair>
+    )}
+  </Each>
+);
 
 /** How tall the bar of the largest day is, and the least a day gets. */
 const TALLEST = 98;
@@ -96,8 +101,39 @@ function Bars(props: { of: Report["days"] }) {
   );
 }
 
-export const PROSE = "gap-3 text-base leading-[25px] text-foreground";
-export const PROSE_PARTS = { link: "text-link", heading: "font-semibold", heading1: "text-xl", heading2: "text-lg", heading3: "text-base", codeBlock: "rounded-2xl bg-muted", tableGrid: "border-border" };
+/** How a reply reads. */
+export const prose = () => `gap-3 text-foreground ${dense() ? "text-[15px] leading-6" : "text-base leading-[25px]"}`;
+export const proseParts = () => ({
+  link: "text-link", strong: "font-semibold",
+  heading: "pt-1 font-semibold", heading1: "text-lg leading-7", heading2: "text-base leading-6", heading3: "text-[15px] leading-6",
+  list: "gap-1", listMarker: "text-muted-foreground",
+  blockquote: "border-border text-muted-foreground",
+  code: "rounded-xs bg-muted text-sm", rule: "bg-border",
+  codeBlockCode: "text-[13px] leading-5",
+  // The frame has round corners, so the lines of the grid at its edges go: it draws none at its start, and its last ones are under the frame.
+  table: "overflow-hidden rounded-xl border border-border bg-card", tableScroll: "-mr-px", tableGrid: "-mb-px border-l-0 border-t-0 border-border", tableCell: "text-sm leading-5", tableHeaderCell: "text-[13px] font-medium leading-5 text-muted-foreground",
+});
+
+/** Code under a line that names its language and copies it. A long line goes on to the side, where it fades as long as there is more of it. */
+export function CodeBlock(props: { of: TextViewCodeBlock; whole?: () => string | Copied }) {
+  const [at, room, wide] = [signal(0), signal(0), signal(0)];
+  return (
+    <View testID="code" class="overflow-hidden rounded-xl border border-border bg-card">
+      <View class={`flex-row items-center justify-between border-b border-border bg-muted/60 pl-4 ${dense() ? "h-9 pr-2" : "min-h-11"}`}>
+        <Text class="text-xs text-muted-foreground">{props.of.language ?? ""}</Text>
+        <CopyButton text={() => props.of.code} />
+      </View>
+      <View>
+        <Scroll horizontal testID="code-lines" onScroll={({ offset }) => at.set(offset.x)} onLayout={({ bounds }) => room.set(bounds.size.width)}>
+          <View onLayout={({ bounds }) => wide.set(bounds.size.width)}>
+            <Words document={{ blocks: [{ type: "codeBlock", ...props.of }] }} whole={props.whole} codeBlockScrollbar={false} classes={{ codeBlock: "rounded-none border-0 bg-transparent", codeBlockCode: "text-[13px] leading-5" }} />
+          </View>
+        </Scroll>
+        <If when={wide() - room() - at() > 1}><View testID="code-more" class="pointer-events-none absolute inset-y-0 right-0 w-6 bg-linear-to-l from-card to-card/0" /></If>
+      </View>
+    </View>
+  );
+}
 
 /** The number of a report, what it means, and its days. `large` stands at the head of a page. */
 export function Headline(props: { of: Report; large?: boolean }) {
@@ -114,16 +150,88 @@ export function Headline(props: { of: Report; large?: boolean }) {
   );
 }
 
+/** How tall the largest bar beside a figure is. */
+const CHART = 73;
+
+/** The days of a report beside its figure: one bar for each, the news last. */
+function Chart(props: { of: Report["days"] }) {
+  const most = computed(() => Math.max(...props.of.map(({ value }) => value), 1));
+  const last = () => props.of.length - 1;
+  const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+  const same = (index: number) => index === 0 && weekday(props.of[0]!.day) === weekday(props.of[last()]!.day);
+  return (
+    <View accessible role="image" accessibilityLabel={t("update.days", { count: props.of.length })} class="max-w-[164px] shrink flex-1 flex-row items-end gap-[5px]" style={{ height: CHART }}>
+      <Each of={props.of} key="index">
+        {(bar, index) => (
+          <View
+            class={`max-w-4 flex-1 rounded-xs ${index() === last() ? "bg-primary" : same(index()) ? "bg-[#9aa5ee] dark:bg-[#5363d8]" : "bg-[#e1e4f6] dark:bg-[#2c3050]"}`}
+            style={{ height: Math.max(LEAST, CHART * bar().value / most()) }}
+          />
+        )}
+      </Each>
+    </View>
+  );
+}
+
+/**
+ * A report. A computer shows it as one card: its figure with the days beside it, what is worth knowing, and at its foot when the
+ * next one comes. A phone shows them one under another. `service` is where the figure is from. On a computer, text among the points
+ * stays under the card.
+ */
+export function ReportCard(props: Within & { of: Report; parts: Part[]; service?: string | null; foot?: JSX.Element }) {
+  if (!dense()) return <><Headline of={props.of} /><Parts of={props.parts} onLink={props.onLink} />{props.foot}</>;
+  const points = computed(() => props.parts.flatMap((part) => "points" in part ? part.points : []));
+  const rest = computed(() => props.parts.filter((part) => "text" in part));
+  return (
+    <>
+      <Box testID="update">
+        <View class="flex-row items-end justify-between gap-4 p-4">
+          <View class="shrink">
+            <View class="flex-row items-center gap-2">
+              <If when={props.service}>{(service) => <Logo bare service={service()} size={18} />}</If>
+              <Text class={`shrink text-muted-foreground ${aside()}`}>{props.of.lead}</Text>
+            </View>
+            <Words role="header" document={wordsOf(props.of.headline)} whole={props.whole} class={`font-semibold tabular-nums tracking-tight text-foreground ${props.of.headline.length > 16 ? "text-lg leading-7" : "text-[30px] leading-[41px]"}`} />
+            <If when={props.of.note}><Text class={`text-muted-foreground ${aside()}`}>{props.of.note}</Text></If>
+          </View>
+          <If when={props.of.days.length}><Chart of={props.of.days} /></If>
+        </View>
+        <If when={points().length}><View class={`border-t border-border ${lines()}`}><PointRows of={points()} whole={props.whole} onLink={props.onLink} /></View></If>
+        <If when={props.foot}><View class="border-t border-border px-4 py-3">{props.foot}</View></If>
+      </Box>
+      <Parts of={rest()} whole={props.whole} onLink={props.onLink} />
+    </>
+  );
+}
+
+/** When the next report comes, and the way to change that. */
+export const ReportFoot = (props: { text: string; action?: { label: string; about?: string; onPress: () => void } }) => (
+  <View class={`flex-row items-center ${dense() ? "flex-wrap gap-x-3 gap-y-1" : "gap-2.5 px-0.5"}`}>
+    <If when={!dense()}><Icon name="clock" size={18} class="tint-muted-foreground" /></If>
+    <Text class={`shrink text-muted-foreground ${aside()} ${dense() ? "" : "flex-1"}`}>{props.text}</Text>
+    <If when={props.action}>{(action) => <TextButton label={action().label} about={action().about} onPress={() => action().onPress()} />}</If>
+  </View>
+);
+
 /** The text and the points of a reply, one under another. */
-export function Parts(props: { of: Part[]; onLink: (url: string) => void }) {
+export function Parts(props: Within & { of: Part[] }) {
   return (
     <Each of={props.of} key="index">
       {(part) => {
         const points = () => { const shown = part(); return "points" in shown ? shown.points : null; };
         const text = () => { const shown = part(); return "text" in shown ? shown.text : null; };
         return (
-          <If when={points()} else={<TextView document={text()} selectable class={PROSE} classes={PROSE_PARTS} onLinkPress={({ url }) => props.onLink(url)} />}>
-            {(of) => <Points of={of()} onLink={props.onLink} />}
+          <If
+            when={points()}
+            else={
+              // The room over a heading parts it from what it follows. The first one follows nothing, and stands beside Setall's mark.
+              <Words
+                document={text()} whole={props.whole} class={`${prose()} ${text()?.blocks[0]?.type === "heading" ? "-mt-1" : ""}`} classes={proseParts()} styles={{ tableCell: roomyCell() }}
+                renderCodeBlock={(code) => <CodeBlock of={code} whole={props.whole} />} onLinkPress={({ url }) => props.onLink(url)}
+              />
+            }
+          >
+            {(of) => <Box class={lines()}><PointRows of={of()} whole={props.whole} onLink={props.onLink} /></Box>}
           </If>
         );
       }}

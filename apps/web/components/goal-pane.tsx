@@ -10,7 +10,7 @@ import type { UIMessage } from "ai";
 import { ChatLine, ChatMessages, textOf, type ChatParts } from "@/components/chat-view";
 import { GoalCapDialog, GoalCapForm, GoalHandoverDialog, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
 import {
-  Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, useNow,
+  Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, visibleGoalLogLines,
 } from "@/components/goal-parts";
 import { Markdown } from "@/components/markdown";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -19,6 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { useNow } from "@/hooks/use-now";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import type { OrgGoalChange } from "@/lib/api/real-client";
@@ -139,7 +140,7 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
           );
           return (
             <div key={audience}>
-              <label className={cn(SEE, "group/see cursor-pointer")}>
+              <label className={cn(SEE, "group/see")}>
                 <input
                   type="radio"
                   name={name}
@@ -266,9 +267,14 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
 
   // The conversation, with what Waka said in none of its messages.
-  const written: GoalLine[] = [...goal?.log ?? []].reverse().map(({ at, text }) => ({ at: Date.parse(at), text }));
-  // Finishing writes down a short copy of the result, which stands here itself.
-  if (goal?.result) written.pop();
+  // Finishing writes down a short copy of the result in log; hide any copy already shown by a `:result` reply or `goal.result`.
+  const resultReplies = messages
+    .filter((message) => message.id.endsWith(":result"))
+    .map((message) => {
+      const parsed = Date.parse((message.metadata as { at?: string } | undefined)?.at ?? "");
+      return { at: Number.isNaN(parsed) ? null : parsed, text: textOf(message) };
+    });
+  const written: GoalLine[] = visibleGoalLogLines(goal?.log ?? [], resultReplies, goal?.result);
   const shown = messages.map((message, index): { message: UIMessage; prompt: ResolvedMessagePrompt | null; at: number } => ({ message, prompt: prompts[index] ?? null, at: sentAt(message) }));
   const say = (index: number, text: string, at: number) => {
     shown.splice(index, 0, { message: { id: "goal", role: "assistant", parts: [{ type: "text", text }] }, prompt: null, at });
@@ -368,6 +374,13 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     if (code === "goal_cap_too_low") setDialog("accept");
     else if (code) toast.error(t(errorCopyKey(code)));
   };
+  /** Resume a paused goal; if a late charge crossed the cap while paused, open the cap dialog to raise and resume. */
+  const resume = async () => {
+    moveFocus.current = true;
+    const code = await change({ action: "resume" });
+    if (code === "goal_cap_too_low") setDialog("cap");
+    else if (code) toast.error(t(errorCopyKey(code)));
+  };
   const raise = async (capCredits: number) => {
     const code = await change({ action: "cap", capCredits });
     // The page of a goal that is gone takes the form with it.
@@ -399,7 +412,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   ) : null;
 
   /** Why the goal rests or for whom it waits, where the conversation ends. */
-  const note = !goal || ended ? null
+  const note = !goal || ended || goal.takeOver ? null
     : capped ? t("goalsCapOut", { cap: credits(goal.credits!.cap) })
     : owner ? chat && !reader && (openPrompt >= 0 || goal.state === "waiting") ? mayAnswer ? t("goalsYouCanAnswer") : t("goalsWaitsForOwner", { name: owner }) : null
     : goal.state !== "paused" ? null
@@ -427,7 +440,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           ) : ended ? null : (
             <GoalActions
               paused={goal.state === "paused"} busy={busy}
-              onPause={() => void act({ action: "pause" })} onStop={() => setDialog("stop")}
+              onPause={() => void act({ action: "pause" })} onResume={capped || goal.takeOver ? undefined : () => void resume()} onStop={() => setDialog("stop")}
               onHandover={web && !goal.offer ? () => setDialog("handover") : undefined}
             />
           )}
@@ -468,7 +481,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                         <div>
                           <p>{note}</p>
                           {owner ? null : capped ? <div className="mt-3"><CapRow credits={goal!.credits!} busy={busy} onRaise={(capCredits) => { moveFocus.current = true; return raise(capCredits); }} /></div> : (
-                            <Button disabled={busy} focusableWhenDisabled className={cn("mt-3", ACT)} onClick={() => void act({ action: "resume" })}>
+                            // A wide page has it at the top, where Pause was.
+                            <Button disabled={busy} focusableWhenDisabled className={cn("mt-3 @min-[900px]/pane:hidden", ACT)} onClick={() => void resume()}>
                               <Play fill="currentColor" strokeWidth={0} />{t("remindersActionResume")}
                             </Button>
                           )}
@@ -622,13 +636,15 @@ function TakeOverRow({ text, children }: { text: string; children: React.ReactNo
   );
 }
 
-/** Pause, hand over and stop. A paused goal is resumed from the line that says so. */
-function GoalActions({ paused, busy, onPause, onHandover, onStop }: {
-  paused: boolean; busy: boolean; onPause: () => void; onHandover?: () => void; onStop: () => void;
+/** Pause or resume, hand over and stop. */
+function GoalActions({ paused, busy, onPause, onResume, onHandover, onStop }: {
+  paused: boolean; busy: boolean; onPause: () => void; onResume?: () => void; onHandover?: () => void; onStop: () => void;
 }) {
   const { t } = useLocale();
   const actions = [
-    ...(paused ? [] : [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]),
+    // One key for both, so that the button keeps the focus as it turns into the other.
+    ...(!paused ? [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]
+      : onResume ? [{ key: "pause", name: t("remindersActionResume"), Icon: Play, size: "size-4", run: onResume }] : []),
     ...(onHandover ? [{ key: "handover", name: t("goalsHandover"), Icon: UserRound, size: "size-4", run: onHandover }] : []),
     { key: "stop", name: t("goalsStopConfirm"), Icon: Square, size: "size-3.5", run: onStop },
   ];
@@ -643,7 +659,7 @@ function GoalActions({ paused, busy, onPause, onHandover, onStop }: {
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={t("goalsMore")} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "-mr-2 text-muted-foreground")}><Ellipsis aria-hidden strokeWidth={2} /></DropdownMenuTrigger>
           <DropdownMenuContent>
-            {actions.map(({ key, name, Icon, size, run }) => <DropdownMenuItem key={key} disabled={busy} onClick={run} className="h-9"><Icon fill="currentColor" strokeWidth={0} className={size} />{name}</DropdownMenuItem>)}
+            {actions.map(({ key, name, Icon, size, run }) => <DropdownMenuItem key={key} disabled={busy} onClick={run}><Icon fill="currentColor" strokeWidth={0} className={size} />{name}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

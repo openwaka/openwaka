@@ -22,6 +22,7 @@ import {
   parseApprovalCardContent,
   parseChatSignIn,
   parseChatPromptOptions,
+  choiceDetails,
   promptAnswers,
   promptInteraction,
   resolveChatMessagePrompt,
@@ -99,7 +100,7 @@ describe("scheduledReply", () => {
   it("leaves other replies alone", () => {
     assert.equal(scheduledReply("Automation “Morning check” is set up for 9:00."), null);
     assert.equal(scheduledReply("Scheduled task “Morning check” is set up for 9:00."), null);
-    assert.equal(scheduledReply("Hello from **Waka**."), null);
+    assert.equal(scheduledReply("Hello from **Setall**."), null);
     assert.equal(scheduledReply(""), null);
   });
 });
@@ -208,6 +209,24 @@ describe("parseChatPromptOptions", () => {
       }
     }
     assert.equal(matchTypedPromptOption("继续", parseChatPromptOptions(usageLimitText(options, "zh"))!.options), null);
+  });
+
+  it("reads what each option of a question means, and leaves it out of the question", async () => {
+    const { parseMarkdown, stringifyMarkdown } = await import("chat");
+    const question = "Which region do you mean?\n1. Europe\n2. Asia\n\n" + promptAnswers("i1", ["Europe", "Asia"]);
+    const live = `${choiceDetails(["European sales -->.", "亚洲的销售额"])}\n\n${question}`;
+    for (const text of [live, stringifyMarkdown(parseMarkdown(live)).trimEnd()]) {
+      const prompt = parseChatPromptOptions(text);
+      assert.equal(prompt?.kind, "choice");
+      assert.equal(prompt.body, "Which region do you mean?");
+      assert.deepEqual(prompt.options.map(({ label, description }) => [label, description]), [["Europe", "European sales -->."], ["Asia", "亚洲的销售额"]]);
+    }
+    // Something Setall said first stays, and texts that do not fit the options are left out.
+    assert.equal(parseChatPromptOptions(`Two teams use that name.\n\n${live}`)?.body, "Two teams use that name.\n\nWhich region do you mean?");
+    for (const wrong of [choiceDetails(["one"]), "<!--waka-choices:%-->"]) {
+      const prompt = parseChatPromptOptions(`${wrong}\n\n${question}`);
+      assert.deepEqual([prompt?.body, prompt?.options.some((option) => "description" in option)], ["Which region do you mean?", false]);
+    }
   });
 
   it("parses AIsa approval prompts", () => {
@@ -794,11 +813,31 @@ describe("withoutNarration", () => {
     assert.equal(withoutNarration(history), history);
   });
 
+  it("drops a narrated Python example before ordinary approvals, choices and scripts", () => {
+    const example = ["Checking", "```python", "print(1)", "```"].join("\n");
+    const progress = [part("a", example, true), part("b", "Reading", true) + browserMarker("view")].join("\n\n");
+    const options = ["Approve?", "1. Approve\n2. Deny", promptAnswers("review", ["approve", "deny"])].join("\n\n");
+    const question = ["Which?", "1. A\n2. B", promptAnswers("pick", ["a", "b"])].join("\n\n");
+    const source = ["````python", "print(2)", part("line", "```python\nprint(3)\n```", true), "````"].join("\n");
+    for (const card of [options, question, source + "\n\n" + options]) {
+      assert.equal(withoutNarration(progress + "\n\n" + card), card);
+      assert.equal(withoutNarration(part("a", example, true) + "\n\n" + card), card);
+    }
+  });
+
+  it("leaves historical approval scripts intact and still handles progress before the card", () => {
+    const source = ["```python", "print('notes')", part("line", "print('details')", true), "```"].join("\n");
+    const request = [source, "Review script?", "1. Approve\n2. Deny", promptAnswers("review", ["approve", "deny"])].join("\n\n");
+    assert.equal(withoutNarration(request), request);
+    assert.equal(withoutNarration([part("a", "Checking", true), request].join("\n\n")), request);
+    const windows = request.replaceAll("\n", "\r\n");
+    assert.equal(withoutNarration(windows), windows);
+  });
   it("links to a working browser until more text follows, and never shows the marker", () => {
     const streamed = part("t1.0", "Looking at the shop.") + browserMarker("session_1");
     assert.equal(workingBrowser(streamed), "session_1");
     assert.equal(withoutNarration(streamed), "Looking at the shop.");
-    assert.equal(withoutNarration(browserMarker("session_1")), "", "without a text the page still shows that Waka works");
+    assert.equal(withoutNarration(browserMarker("session_1")), "", "without a text the page still shows that Setall works");
     const done = `${streamed}\n\n${part("t1.1", "Three offers.")}`;
     assert.equal(workingBrowser(done), undefined);
     assert.equal(withoutNarration(done), "Looking at the shop.\n\nThree offers.");
@@ -832,7 +871,7 @@ it("the card of a comment stays open until its own click, whatever comes after i
   for (const text of ["What is new?", "Approve", "1"]) {
     const chat = [doc, said("user", text), said("assistant", "Sure.")];
     assert.deepEqual([resolve(chat, 0, ["doc"]).disabled, resolve(chat, 0, ["doc"]).selectedLabel], [false, null], text);
-    assert.deepEqual([resolve(chat, 0, ["doc"], true).disabled, resolve(chat, 0, ["doc"], true).paused], [true, true], "open, but off while Waka replies");
+    assert.deepEqual([resolve(chat, 0, ["doc"], true).disabled, resolve(chat, 0, ["doc"], true).paused], [true, true], "open, but off while Setall replies");
     assert.deepEqual([resolve(chat, 0, []).disabled, resolve(chat, 0, []).selectedLabel], [true, null], "an expired card does not look approved");
   }
   assert.equal(resolve([doc], 0, []).disabled, true, "an expired card is closed even as the last message");
@@ -882,7 +921,7 @@ it("takes a colleague's words as the answer to a question, never to an approval"
   const days = ["Friday", "Saturday"], decide = ["Approve", "Deny"];
   assert.deepEqual(aside(asked("reply::check:1", days), colleague), [false, false]);
   assert.deepEqual(aside(asked("reply::check:1", decide), colleague), [false, true], "an approval waits for the owner");
-  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, false], "Waka also reads them when it asked the owner in their own turn");
+  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, false], "Setall also reads them when it asked the owner in their own turn");
   assert.deepEqual(aside(asked("reply::check:1", days), colleague, asked("reply::check:2", decide), colleague), [false, false, false, true]);
 });
 

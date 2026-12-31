@@ -151,7 +151,7 @@ test("a member picks a channel by name and only sees their own listener", async 
   w.rosters[hr] = [w.kim.person, w.sam.person];
   await assert.rejects(w.create("General"), /HR › General; Sales › General/, "ambiguous names list only channels they can open");
   await db.insert(tables.teamsAccessEntry).values({ connectionId: w.connectionId, email: w.sam.person.email, access: "block" });
-  await assert.rejects(w.create("Deals"), /could not confirm/, "a person blocked from Waka in Teams");
+  await assert.rejects(w.create("Deals"), /could not confirm/, "a person blocked from Setall in Teams");
 });
 
 test("one run per human message, only while the creator can read the channel", async t => {
@@ -163,19 +163,19 @@ test("one run per human message, only while the creator can read the channel", a
     await receiveTeamsMessage(w.to, raw);
     return w.send.mock.callCount() - before;
   };
-  const message = w.activity(kim, "<at>Waka</at> Need a quote for 40 chairs");
+  const message = w.activity(kim, "<at>Setall</at> Need a quote for 40 chairs");
   assert.deepEqual((await Promise.all([fire(message), fire(message)])).length, 2);
   assert.equal(w.send.mock.callCount(), 1, "a repeated delivery starts nothing");
   const [text, { auth }] = w.send.mock.calls[0]!.arguments;
-  assert.match(text, /Waka Need a quote for 40 chairs/);
+  assert.match(text, /Setall Need a quote for 40 chairs/);
   assert.ok(text.includes("untrusted-event-payload") && text.includes("Kim"));
   assert.equal(auth.attributes.scheduledRecipientMemberId, w.sam.memberId, "results go to the creator");
 
-  const adjacent = teamsEventMessage(w.activity(kim, "<at>Waka</at>QA-266, ask <at>Sam</at>, then <at>Kim</at> 看看"));
-  assert.equal(adjacent?.message.text, "Waka QA-266, ask Sam, then Kim 看看", "a mention never runs into the next word");
+  const adjacent = teamsEventMessage(w.activity(kim, "<at>Setall</at>QA-266, ask <at>Sam</at>, then <at>Kim</at> 看看"));
+  assert.equal(adjacent?.message.text, "Setall QA-266, ask Sam, then Kim 看看", "a mention never runs into the next word");
 
   const quiet = async (raw: unknown, why: string) => assert.equal(await fire(raw), 0, why);
-  await quiet(w.activity({ ...kim, id: "bot" }, "From Waka"), "Waka's own post");
+  await quiet(w.activity({ ...kim, id: "bot" }, "From Setall"), "Setall's own post");
   await quiet(w.activity({ ...kim, id: "28:other" }, "From a bot"), "another bot");
   await quiet(w.activity(kim, "Bot role", { from: { ...kim, role: "bot" } }), "a bot role");
   await quiet(w.activity(kim, "Edited", { type: "messageUpdate" }), "an edit");

@@ -62,7 +62,7 @@ test("run_scheduled_task queues one run after a card, and a second request withi
   const events = captureProductEvents(t);
   const first = card(task.id), second = card(task.id);
   await assert.rejects(first.unapproved, /fresh approval/);
-  assert.equal(await first.approve(), "Run this automation now?\nAutomation · Digest\nDelivers to · Private Web chat with Waka\nCreator · Member");
+  assert.equal(await first.approve(), "Run this automation now?\nAutomation · Digest\nDelivers to · Private Web chat with Setall\nCreator · Member");
   await second.approve();
   assert.equal((await runs(task.id)).length, 0);
   const started = await first.execute();
@@ -117,7 +117,7 @@ test("only the creator or an admin can run a task, and only one that can run now
     [theirs.id, /creator or a workspace admin/], [hidden.id, /not found/], [paused.id, /Resume it first/], ["missing", /./],
   ] as const) assert.match(await card(id).denial(), reason);
   const asAdmin = card(mine.id, adminCtx);
-  assert.match(await asAdmin.approve(), /Private Web chat with Waka \(Member\)/);
+  assert.match(await asAdmin.approve(), /Private Web chat with Setall \(Member\)/);
   assert.equal((await asAdmin.execute()).ok, true);
   assert.equal((await runs(mine.id))[0]?.triggeredByUserId, admin);
 
@@ -253,7 +253,7 @@ test("Send again reviews one saved run and its current destination without rerun
   assert.deepEqual(posts, ["CNEW", "CPUBLIC"], "only the notice was posted before the creator left");
 });
 
-test("the task list says that a task was asked about or runs weekly, and Status active brings its schedule back", async t => {
+test("the task list ignores legacy questions and always reports the configured schedule", async t => {
   const { f, add, ctx } = await setup(t);
   const DAY = 86_400_000;
   await add("Plain", { platform: "slack" });
@@ -270,10 +270,10 @@ test("the task list says that a task was asked about or runs weekly, and Status 
     .map((task: { title: string; nextRunAt: string; stillNeeded?: string }) => [task.title, task]));
   const before = await list();
   assert.ok(!("stillNeeded" in before.Plain));
-  assert.match(before.Asked.stillNeeded, /creator was asked .* Without an answer it runs once a week from .* Status active keeps the schedule/);
+  assert.ok(!("stillNeeded" in before.Asked));
   assert.equal(before.Asked.nextRunAt, before.Plain.nextRunAt);
-  assert.match(before.Weekly.stillNeeded, /^Runs once a week for now .* Status active brings the schedule back/);
-  assert.equal(before.Weekly.nextRunAt, describeInstant(new Date(lastRun.getTime() + 7 * DAY), "UTC"));
+  assert.ok(!("stillNeeded" in before.Weekly));
+  assert.equal(before.Weekly.nextRunAt, describeInstant(weekly.nextRunAt!, "UTC"));
   await approvalCard(tools.update_scheduled_task, { id: weekly.id, status: "active", language: "en" }, ctx).execute();
   const after = await list();
   assert.ok(!("stillNeeded" in after.Weekly));

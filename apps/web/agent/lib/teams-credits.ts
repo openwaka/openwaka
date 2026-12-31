@@ -88,8 +88,8 @@ export function creditsGuidance(inTeams: boolean) {
   const pricing = creditPricing();
   if (!pricing) return;
   return [inTeams
-    ? "In Microsoft Teams, give what Waka charges, such as AIsa prices, costs and budgets, only in credits, never in US$ or another currency, and never give the rate."
-    : "Give what Waka charges, such as AIsa prices, costs and budgets, in credits, not in US$. Give US$ only when someone asks for it.",
+    ? "In Microsoft Teams, give what Setall charges, such as AIsa prices, costs and budgets, only in credits, never in US$ or another currency, and never give the rate."
+    : "Give what Setall charges, such as AIsa prices, costs and budgets, in credits, not in US$. Give US$ only when someone asks for it.",
   "Prices in the person's own content or in data you found stay as they are.",
   `Tools use US$: US$1 is ${aisaCredits(1_000_000, "en", pricing, false)} credits. Round credits up. When someone names a budget in credits, convert it to US$ for the tool${inTeams ? "" : " and round that down"}.`].join(" ");
 }
@@ -97,6 +97,6 @@ export function creditsGuidance(inTeams: boolean) {
 /** A goal that was started in Teams works in web chat, so its model does not get the rules for Teams by itself. */
 export function teamsGoalGuidance() {
   return ["This goal was started in Microsoft Teams. Its questions, waitingFor and result are shown there too, so the rules for Teams apply to them.",
-    "Microsoft forbids payment requests there. Never ask anyone to pay, buy, top up or upgrade Waka, and never give Waka's prices or a link to Billing, pricing or checkout.",
+    "Microsoft forbids payment requests there. Never ask anyone to pay, buy, top up or upgrade Setall, and never give Setall's prices or a link to Billing, pricing or checkout.",
     creditsGuidance(true)].filter(Boolean).join(" ");
 }

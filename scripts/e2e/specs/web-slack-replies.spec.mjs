@@ -38,7 +38,7 @@ test("Slack replies without an @mention in internal channels by default, and a c
       const response = target.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith("/channels/slack/channels"));
       await action();
       t.assert.equal((await response).status(), 200);
-      await target.locator('[data-sonner-toast][data-type="success"]').filter({ hasText: "Saved" }).first().waitFor();
+      await target.getByRole("dialog").getByRole("status").filter({ hasText: "Saved" }).first().waitFor();
     };
     // The channel dialog saves each choice too, and stays open.
     const closeChannel = async target => {
@@ -60,12 +60,11 @@ test("Slack replies without an @mention in internal channels by default, and a c
     // Turning off one internal channel marks it as an exception while others stay on by default.
     await row(/finance/).getByRole("button", { name: "Edit" }).click();
     t.assert.equal(await inChannel.isChecked(), true, "the channel shows what applies by default");
-    await page.getByText(/Every new message uses credits, even when Waka decides not to reply/).waitFor();
+    await page.getByText(/Every new message uses credits, even when Setall decides not to reply/).waitFor();
     await saves(page, () => inChannel.click());
     t.assert.equal(await inChannel.isChecked(), false);
     await closeChannel(page);
     await row(/finance.*Exception.*Internal · Needs an @mention/).waitFor();
-    await page.waitForFunction(() => !document.querySelector("[data-sonner-toast]"));
     await t.screenshot(page, "replies-on-desktop", { caption: "On by default for internal channels. #finance opted out as an exception and #acme-partners has outside people.", fullPage: false });
     t.assert.deepEqual(await saved(), { CFINANCE: false });
     await open(page, /^All/);
@@ -77,9 +76,11 @@ test("Slack replies without an @mention in internal channels by default, and a c
     t.assert.equal(await inChannel.isChecked(), true);
     await page.route("**/channels/slack/channels", route => route.request().method() === "PATCH" ? route.abort("failed") : route.continue(), { times: 1 });
     await inChannel.click();
-    await page.locator('[data-sonner-toast][data-type="error"]').waitFor();
+    const notSaved = page.getByRole("dialog").getByRole("alert").filter({ hasText: "Not saved. Can't reach the server." });
+    await notSaved.waitFor();
     t.assert.equal(await inChannel.isChecked(), true);
     t.assert.deepEqual(await saved(), { CFINANCE: false });
+    await t.screenshot(page, "replies-not-saved", { fullPage: false, caption: "The reason and Retry are under the switch that was not saved." });
     await closeChannel(page);
 
     // Turning finance back on clears the exception so it follows the default again.
@@ -109,12 +110,12 @@ test("Slack replies without an @mention in internal channels by default, and a c
     const external = async () => (await t.query(
       "SELECT allow_external_prompt AS prompt, thread_reply_mode AS replies, new_posts_mode AS posts FROM slack_channel_policy WHERE organization_id = $1 AND slack_channel_id = 'CPARTNERS'", [team.id]))[0];
     await row(/acme-partners/).getByRole("button", { name: "Edit" }).click();
-    const who = page.getByRole("radiogroup", { name: "Who can prompt" }), posts = page.getByRole("radiogroup", { name: "New posts by Waka" });
+    const who = page.getByRole("radiogroup", { name: "Who can prompt" }), posts = page.getByRole("radiogroup", { name: "New posts by Setall" });
     const allow = page.getByRole("alertdialog").getByRole("button", { name: "Allow", exact: true });
     await page.route("**/channels/slack/channels", route => route.request().method() === "PATCH" ? route.abort("failed") : route.continue(), { times: 1 });
     await who.getByRole("radio", { name: /^\+ External/ }).click();
     await allow.click();
-    await page.locator('[data-sonner-toast][data-type="error"]').filter({ visible: true }).first().waitFor();
+    await notSaved.waitFor();
     await who.getByRole("radio", { name: /^Members only/, checked: true }).waitFor();
     t.assert.equal(await external(), undefined);
     await who.getByRole("radio", { name: /^\+ External/ }).click();
@@ -292,7 +293,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     t.assert.ok(aside.includes('Task: "Stock check"'));
     t.assert.ok(!aside.includes(INSTRUCTION), "people in the channel cannot read the instruction");
     // Then she asks for it, without a mention. The run is attached once.
-    const asked = (await reply("UADA", "Waka, carry on with the task please")).join("\n");
+    const asked = (await reply("UADA", "Setall, carry on with the task please")).join("\n");
     t.assert.equal(asked.split(BACKGROUND).length, 2);
     const answer = await waitFor(() => posts.find(post => text(post).includes(CONTINUED)), { timeout: 60_000, message: "the continued run" });
     t.assert.equal(answer.thread_ts, notice.ts);
@@ -320,9 +321,9 @@ test("The creator of a task continues a stopped run by replying under its messag
     // He can change its instruction only in a channel he can open: its runs read the channel for Ada.
     const instruction = RETURNS_INSTRUCTION + " Name the busiest hour.";
     const edit = admin.getByRole("button", { name: "Edit", exact: true });
-    const form = admin.getByRole("dialog"), field = form.getByLabel("What should Waka do?");
+    const form = admin.getByRole("dialog"), field = form.getByLabel("What should Setall do?");
     const save = form.getByRole("button", { name: "Save automation" });
-    const why = form.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false });
+    const why = form.getByText(/^Only its creator, or an admin who can open its channel or group, can change the instruction\./);
     roomPeople = ["UADA"];
     await edit.click();
     await why.waitFor();
@@ -338,6 +339,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     // He leaves the channel while the form is open: nothing is saved and the field locks.
     roomPeople = ["UADA"];
     await save.click();
+    await form.getByRole("alert").filter({ hasText: "Not saved. Only its creator" }).waitFor();
     await why.waitFor();
     t.assert.ok(await field.isDisabled());
     t.assert.equal(await field.inputValue(), RETURNS_INSTRUCTION);

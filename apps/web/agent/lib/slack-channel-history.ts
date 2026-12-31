@@ -8,6 +8,7 @@ import { slackHistoryLimits } from "../../lib/slack-config";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { automatedTurn, chatAudience, internalSlackMember, slackReadAccess } from "./chat-audience";
 import { MissingScope, requireScopes } from "./slack-channel-manage";
+import { slackMessageLink, slackWorkspaceOrigin } from "./slack-message-links";
 import { parseSlackMessageRef, resolveSlackChannelTarget } from "./slack-post";
 import { slackThreadTarget } from "./slack-auth";
 import { logSlackHistoryRead } from "./slack-timing";
@@ -49,7 +50,7 @@ export const slackChannelFileInput = z.object({
 }).strict();
 
 const channel = z.string().trim().min(1).max(120).optional()
-  .describe("Joined channel by #name, name, C/G ID or <#C...|name>. Omit for the current channel, or in a DM for the sender's own earlier conversations with Waka in this DM.");
+  .describe("Joined channel by #name, name, C/G ID or <#C...|name>. Omit for the current channel, or in a DM for the sender's own earlier conversations with Setall in this DM.");
 export const joinedHistoryInput = slackHistoryInput.extend({
   channel,
   afterTs: z.string().regex(SLACK_TS).optional()
@@ -198,9 +199,9 @@ type HistoryOptions = {
   savedFirst?: boolean;
 };
 
-const PARTIAL_CACHE_NOTE = "Slack rate limited full channel history, so only recent messages observed directly by Waka are shown. Earlier messages may be missing.";
-const SAVED_NOTE = `These are messages Waka saved: only the last 24 hours, and at most ${MAX_CHANNEL_MESSAGES}, plus the newest replies in older threads. Earlier ones are not shown. Read them with beforeTs, set to the oldest ts here. Read the thread of a reply with threadTs.`;
-const QUIET_NOTE = "Nobody wrote in this channel or its threads in the last 24 hours: Waka saved every message in that time, and there are none. Read earlier ones with beforeTs, set to the current time.";
+const PARTIAL_CACHE_NOTE = "Slack rate limited full channel history, so only recent messages observed directly by Setall are shown. Earlier messages may be missing.";
+const SAVED_NOTE = `These are messages Setall saved: only the last 24 hours, and at most ${MAX_CHANNEL_MESSAGES}, plus the newest replies in older threads. Earlier ones are not shown. Read them with beforeTs, set to the oldest ts here. Read the thread of a reply with threadTs.`;
+const QUIET_NOTE = "Nobody wrote in this channel or its threads in the last 24 hours: Setall saved every message in that time, and there are none. Read earlier ones with beforeTs, set to the current time.";
 const WINDOW_CACHE_NOTE = "Slack rate limited full channel history, so only cached messages from the last 24 hours are shown. Older channel history could not be loaded.";
 
 async function formatHistoryResult(
@@ -233,7 +234,10 @@ async function formatHistoryResult(
   }
   messages.sort((a, b) => Number(b.ts) - Number(a.ts));
   const newest = messages.slice(0, limit);
-  const labels = await senderNames(source, newest);
+  const [labels, workspace] = await Promise.all([
+    senderNames(source, newest),
+    source.internal && !source.direct && newest.length ? slackWorkspaceOrigin(source) : undefined,
+  ]);
   const tag = threadTs ? "slack_thread_context" : "slack_channel_context";
   const origin = source.label ? `Source: ${plain(source.label, 100)}\n` : "";
   const cacheNoteLine = extra.cacheNote ? `${extra.cacheNote}\n` : "";
@@ -241,10 +245,14 @@ async function formatHistoryResult(
   const footer = `</${tag}>`;
   let text = "";
   let count = 0;
+  // One bounded link per displayed row. Keep the same text window and pagination cursors.
+  let remaining = budget - header.length - footer.length;
   for (const message of newest) {
     const line = formatMessage(message, labels, wholeThread, options.savedFirst && !threadTs) + (reactionsTs && !message.reactions?.length ? " [reactions: none]" : "") + "\n";
-    if (header.length + text.length + line.length + footer.length > budget) break;
-    text = line + text;
+    if (line.length > remaining) break;
+    remaining -= line.length;
+    const link = slackMessageLink(workspace, source.channelId, message.ts, message.thread_ts ?? threadTs);
+    text = (link ? link + " " : "") + line + text;
     count++;
   }
   const notes = [
@@ -468,11 +476,11 @@ async function channelSource(
     if (channelId !== channel.channelId) label = target.channelName ? "#" + target.channelName : `<#${channelId}>`;
   } else if (!isExternalSlackSender({ current })) {
     const room = await chatAudience({ current });
-    internal = !!internalSlackMember({ current }, room);
     if (room.isGroupDm) return { error: "channel_required", message: "Specify a joined Slack channel. Group DMs cannot be read." };
-    if (current?.attributes.scheduledOccurrenceId && !await slackReadAccess({ current }, room)) {
-      return { error: "Slack channel access is no longer available." };
-    }
+    if (current?.attributes.scheduledOccurrenceId) {
+      if (!await slackReadAccess({ current }, room)) return { error: "Slack channel access is no longer available." };
+      internal = true;
+    } else internal = !!internalSlackMember({ current }, room);
   }
   // Target resolution may take several Slack calls. Recheck membership or external access and installation ownership afterwards.
   const scope = await requireMember({ current }).catch(() => null);
@@ -514,7 +522,7 @@ export async function readSlackChannelHistory(
     let reactions = false;
     if (includeReactions && source.internal && !automatedTurn({ current }) && !current?.attributes.eventRunId) {
       const timeout = AbortSignal.timeout(3000);
-      reactions = await requireScopes(source.botToken, ["reactions:read"], signal ? AbortSignal.any([signal, timeout]) : timeout)
+      reactions = await requireScopes(source.botToken, ["reactions:read"], signal ? AbortSignal.any([signal, timeout]) : timeout, source.slackTeamId)
         .catch(error => {
           if (error instanceof MissingScope) note = target.messageTs ? "Reactions unavailable. " + error.message : "Reactions are not included. Use reactionsTs to ask for them.";
           return false;

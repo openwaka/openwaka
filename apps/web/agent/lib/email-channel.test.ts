@@ -80,27 +80,27 @@ it("only takes DMARC pass from provider verdicts and ignores forged authenticati
 });
 
 it("isolates approval replies while leaving normal forwarded bodies intact", () => {
-  assert.equal(extractTopReplyForApproval("1\n\nOn Tue Waka wrote:\n> ..."), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Waka\n<waka@example.com> wrote:\n> ..."), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Waka <waka@example.com>\nwrote:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nOn Tue Setall wrote:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Setall\n<waka@example.com> wrote:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Setall <waka@example.com>\nwrote:\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("2\r\n在 周二 写道：\r\n> ..."), "2");
-  assert.equal(extractTopReplyForApproval("1\n\nWaka <waka@example.com> 于2026年12月28日周一 10:00写道：\n> ..."), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka <waka@example.com>:\n> ..."), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka\n<waka@example.com>:\n> ..."), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com> escreveu:\n> ..."), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com>\nescreveu:\n> ..."), "1");
-  assert.equal(extractTopReplyForApproval("1\n\n---- Original ----\nFrom: Waka <waka@example.com>"), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nSent from my iPhone\n\nOn Tue Waka wrote:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nSetall <waka@example.com> 于2026年12月28日周一 10:00写道：\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Setall <waka@example.com>:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Setall\n<waka@example.com>:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nEm seg., 28 de dez. de 2026 às 10:00, Setall <waka@example.com> escreveu:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nEm seg., 28 de dez. de 2026 às 10:00, Setall <waka@example.com>\nescreveu:\n> ..."), "1");
+  assert.equal(extractTopReplyForApproval("1\n\n---- Original ----\nFrom: Setall <waka@example.com>"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nSent from my iPhone\n\nOn Tue Setall wrote:\n> ..."), "1");
   assert.equal(extractTopReplyForApproval("1\n\n发自我的 iPhone"), "1");
   assert.equal(extractTopReplyForApproval("1\n\nVon meinem iPhone gesendet"), "1");
   assert.equal(extractTopReplyForApproval("1\n\nEnviado do meu iPhone"), "1");
   assert.equal(extractTopReplyForApproval("1\n\n-- \nAna\nAcme Corp"), "1");
-  assert.equal(extractTopReplyForApproval("1\n\n________________________________\nFrom: Waka <waka@example.com>\nSent: Mon"), "1");
-  assert.equal(extractTopReplyForApproval("1\n\n发件人: Waka <waka@example.com>"), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nVon: Waka <waka@example.com>"), "1");
-  assert.equal(extractTopReplyForApproval("1\n\nDe: Waka <waka@example.com>"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\n________________________________\nFrom: Setall <waka@example.com>\nSent: Mon"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\n发件人: Setall <waka@example.com>"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nVon: Setall <waka@example.com>"), "1");
+  assert.equal(extractTopReplyForApproval("1\n\nDe: Setall <waka@example.com>"), "1");
   assert.equal(extractTopReplyForApproval("1,3\n> ..."), "1,3");
-  assert.equal(extractTopReplyForApproval("1, but change the recipient\n\nOn Tue Waka wrote:\n> ..."), "1, but change the recipient");
+  assert.equal(extractTopReplyForApproval("1, but change the recipient\n\nOn Tue Setall wrote:\n> ..."), "1, but change the recipient");
   const body = "Please review\n--- Original Message ---\nFrom: Ana\nKeep all of this";
   assert.ok(formatInboundEmailPrompt({ subject: "Fwd", from: "a@example.com", to: [address], ownAddresses: [address], body }).endsWith(body));
 });
@@ -347,7 +347,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.deepEqual(reply.to, [ana.email]);
     assert.equal(reply.cc, undefined);
     assert.equal(reply.bcc, undefined);
-    assert.equal(reply.from, "Waka <" + address + ">");
+    assert.equal(reply.from, "Setall <" + address + ">");
     assert.equal(reply.reply_to, address);
     assert.match(reply.html, /<strong>done<\/strong>/);
     assert.equal(reply.headers["In-Reply-To"], mail.message_id);
@@ -402,6 +402,18 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.equal(file.subject, "Re: " + mail.subject);
     assert.equal(file.headers["In-Reply-To"], mail.message_id);
     assert.ok(file.headers.References?.includes(mail.message_id));
+  });
+
+  it("keeps a submitted video in the sender's email thread", async () => {
+    const member = await resolveEmailMember(ana.email);
+    assert.ok(member);
+    const thread = "resend:" + ana.email + ":0123456789abcdef";
+    const auth = emailAuth(member, { emailThreadId: thread });
+    const { postVideoNotice } = await import("./video-notice");
+    const url = "https://example.com/wave.mp4";
+    await postVideoNotice(auth, { platform: "email", channelId: thread, chatType: "p2p" }, url, randomUUID());
+    assert.deepEqual(sent.at(-1)?.to, [ana.email]);
+    assert.ok(sent.at(-1)?.text.includes(url));
   });
 
   it("sends a file only to the thread bound to the verified sender", async () => {
@@ -506,7 +518,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
       assert.equal((await post(token, user, "approve")).status, 404);
       process.env.WAKA_EMAIL_ORGS = "*";
       if (choice.endsWith("reply")) {
-        const text = choice === "deny reply" ? "deny\n\n在 周二 写道：" : (batch ? "1,3" : "approve") + "\n\nOn Tue Waka wrote:";
+        const text = choice === "deny reply" ? "deny\n\n在 周二 写道：" : (batch ? "1,3" : "approve") + "\n\nOn Tue Setall wrote:";
         await deliver(incoming(ana.email, text + "\n> " + card.text, { "In-Reply-To": deliveredIds.get(card)! }));
       } else if (choice === "concurrent clicks") {
         const results = await Promise.all([post(token, user, "approve"), post(token, user, "approve")]);
@@ -531,14 +543,14 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
 
   it("approves replies from localized Gmail, iPhone, Outlook and inline-logo signatures without approving modified text", async () => {
     const cases: { name: string; body: string; logo?: boolean }[] = [
-      { name: "en-wrapped-wrote", body: "1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Waka <waka@example.com>\nwrote:\n> " },
-      { name: "zh-gmail", body: "1\n\nWaka <waka@example.com> 于2026年12月28日周一 10:00写道：\n> " },
-      { name: "de-gmail", body: "1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Waka <waka@example.com>:\n> " },
-      { name: "pt-gmail", body: "1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com> escreveu:\n> " },
-      { name: "pt-wrapped-escreveu", body: "1\n\nEm seg., 28 de dez. de 2026 às 10:00, Waka <waka@example.com>\nescreveu:\n> " },
-      { name: "qq-original", body: "1\n\n---- Original ----\nFrom: Waka <waka@example.com>\n" },
-      { name: "iphone", body: "1\n\nSent from my iPhone\n\nOn Tue Waka wrote:\n> " },
-      { name: "outlook", body: "1\n\n________________________________\nFrom: Waka <waka@example.com>\n" },
+      { name: "en-wrapped-wrote", body: "1\n\nOn Mon, Dec 28, 2026 at 10:00 AM Setall <waka@example.com>\nwrote:\n> " },
+      { name: "zh-gmail", body: "1\n\nSetall <waka@example.com> 于2026年12月28日周一 10:00写道：\n> " },
+      { name: "de-gmail", body: "1\n\nAm Mo., 28. Dez. 2026 um 10:00 Uhr schrieb Setall <waka@example.com>:\n> " },
+      { name: "pt-gmail", body: "1\n\nEm seg., 28 de dez. de 2026 às 10:00, Setall <waka@example.com> escreveu:\n> " },
+      { name: "pt-wrapped-escreveu", body: "1\n\nEm seg., 28 de dez. de 2026 às 10:00, Setall <waka@example.com>\nescreveu:\n> " },
+      { name: "qq-original", body: "1\n\n---- Original ----\nFrom: Setall <waka@example.com>\n" },
+      { name: "iphone", body: "1\n\nSent from my iPhone\n\nOn Tue Setall wrote:\n> " },
+      { name: "outlook", body: "1\n\n________________________________\nFrom: Setall <waka@example.com>\n" },
       { name: "inline-logo", body: "1\n\n-- \nAna\n", logo: true },
     ];
     for (const item of cases) {
@@ -563,7 +575,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     await deliver(incoming(ana.email, "run tool confirm"));
     await waitFor(start + 1);
     const card = sent[start]!;
-    await deliver(incoming(ana.email, "1, but change the recipient\n\nOn Tue Waka wrote:\n> " + card.text, {
+    await deliver(incoming(ana.email, "1, but change the recipient\n\nOn Tue Setall wrote:\n> " + card.text, {
       "In-Reply-To": deliveredIds.get(card)!,
     }));
     await waitFor(start + 2);
@@ -766,7 +778,7 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     const notice = notices.at(-1)!;
     assert.deepEqual(Object.keys(notice).sort(), ["from", "html", "subject", "text", "to"]);
     assert.deepEqual(notice.to, [ben.email]);
-    assert.equal(notice.from, "Waka <noreply@example.test>");
+    assert.equal(notice.from, "Setall <noreply@example.test>");
     assert.ok(notice.text.endsWith("https://example.com/channels?org=" + orgId));
     for (const privateValue of [mail.id, copy.id, mail.message_id, mail.subject, mail.text, "held.txt", token]) {
       assert.ok(!JSON.stringify(notice).includes(privateValue));

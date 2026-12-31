@@ -29,7 +29,14 @@ test("console: buttons, panels, dialogs and chat use the rounded scale", async (
   const newTask = page.getByRole("button", { name: "New automation", exact: true }).first();
   await newTask.waitFor({ timeout: 60_000 });
   await expectRadius(t, newTask, "8px", "default buttons use radius-md");
-  // Keyboard focus on a segmented tab draws the solid 2px ring outline (outline-none alone would hide it).
+  await t.screenshot(page, "scheduled-tasks", { caption: "Automations: 8px buttons and 12px panels." });
+  await newTask.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title").waitFor();
+  await expectRadius(t, dialog, "16px", "dialogs use radius-2xl");
+  await expectRadius(t, dialog.getByLabel("Title"), "8px", "inputs use radius-md");
+  await t.screenshot(page, "new-task-dialog", { caption: "A dialog: 16px corners and the overlay shadow; inputs and buttons at 8px. Hints under fields now use the 6.5:1 grey." });
+  // The page has no segmented tabs while there is nothing to filter, and the dialog always does. Keyboard focus on one draws the solid 2px ring outline (outline-none alone would hide it).
   let focusedTab = false;
   for (let i = 0; i < 40 && !focusedTab; i += 1) {
     await page.keyboard.press("Tab");
@@ -43,13 +50,6 @@ test("console: buttons, panels, dialogs and chat use the rounded scale", async (
   // Chrome snaps outline widths to device pixels, so check for a visible ring rather than an exact width.
   t.assert.equal(outline.style, "solid", "focused tab shows the focus outline");
   t.assert.ok(outline.width >= 2, `focus outline is at least 2px (got ${outline.width}px)`);
-  await t.screenshot(page, "scheduled-tasks", { caption: "Scheduled tasks: 8px buttons, a 10px segmented control with 6px items, 12px panels." });
-  await newTask.click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Title").waitFor();
-  await expectRadius(t, dialog, "16px", "dialogs use radius-2xl");
-  await expectRadius(t, dialog.getByLabel("Title"), "8px", "inputs use radius-md");
-  await t.screenshot(page, "new-task-dialog", { caption: "A dialog: 16px corners and the overlay shadow; inputs and buttons at 8px. Hints under fields now use the 6.5:1 grey." });
   await page.keyboard.press("Escape");
 
   for (const [path, name, caption] of [

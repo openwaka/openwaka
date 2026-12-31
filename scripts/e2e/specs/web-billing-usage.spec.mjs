@@ -151,7 +151,7 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
 
   // Profile: an admin's own usage has nothing of the team's.
   await page.goto("/account");
-  await page.getByRole("tab", { name: "Profile", selected: true }).waitFor();
+  await page.getByRole("tab", { name: "General", selected: true }).waitFor();
   await page.getByRole("tab", { name: "Usage" }).click();
   await page.getByRole("heading", { name: "Your usage" }).waitFor();
   t.assert.equal(new URL(page.url()).searchParams.get("tab"), "usage");
@@ -227,7 +227,7 @@ test("billing: a request that credits stopped leads back to its conversation, an
     await target.goto("/chat");
     const replies = target.locator(".is-assistant");
     await replies.filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
-    await target.getByRole("textbox", { name: "Message Waka" }).fill(request);
+    await target.getByRole("textbox", { name: "Message Setall" }).fill(request);
     await target.getByRole("button", { name: "Send", exact: true }).click();
     await replies.filter({ hasText: "I will start on my own if credits arrive within 24 hours." }).waitFor({ timeout: 60_000 });
   };

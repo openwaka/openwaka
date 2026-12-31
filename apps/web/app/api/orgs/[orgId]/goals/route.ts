@@ -1,5 +1,6 @@
 import { listChannelGoals, listGoalsForMember, listTeamGoals } from "@/lib/api/goals-api";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
+import type { GoalList } from "@waka/protocol/api";
 
 export const dynamic = "force-dynamic";
 
@@ -16,5 +17,5 @@ export async function GET(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   if (scope === "team") return json(await listTeamGoals(ctx.actor));
   if (scope === "channels") return json(await listChannelGoals(ctx.actor));
-  return json(await listGoalsForMember(ctx.actor));
+  return json(await listGoalsForMember(ctx.actor) satisfies GoalList);
 }

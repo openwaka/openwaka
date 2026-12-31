@@ -15,7 +15,7 @@ Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neb
 - [Automatisierungen](scheduled-tasks.md): eigene und die des Teams in einer Liste, geplante auch als Kalender. Nach Auslöser filtern. Unter Neue Automatisierung eine [Vorlage](automation-templates.md) oder einen eigenen Auftrag wählen. Geplante lassen sich bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen, durch Ereignisse gestartete pausieren, fortsetzen oder löschen. Mit **Webhook** startet eine Automatisierung bei einem [Webhook](event-triggers.md). Für Apps, Slack-Kanäle und [Webseiten](watch-pages.md) fragen Sie im Chat. Der Filter [Systemroutinen](proactive-updates.md) zeigt, was Waka von sich aus prüft.
 - Integrationen: Dienste verbinden, Zugriff pro Konto wählen, eigene APIs und MCP-Server sehen. Admins verbinden Werbe- und Social-Media-Konten dort oder im Chat; siehe [Werbekampagnen](ad-campaigns.md) und [Social-Media-Beiträge](social-media.md).
 - Docs: veröffentlichte Team-Docs, [Websites](sites.md) und [Websites mit Anmeldung](sites-with-sign-in.md) suchen, filtern, öffnen, herunterladen oder teilen.
-- Skills: integrierte und Teamskills ansehen und herunterladen. Admins sehen auch die letzte Nutzung. Unter Meine Präferenzen sehen Sie Ihre persönlichen Erinnerungen und Profilnotizen.
+- Skills: integrierte und Teamskills ansehen, herunterladen und benötigte Konten verbinden. Admins sehen auch die letzte Nutzung. Unter Meine Präferenzen sehen Sie Ihre persönlichen Erinnerungen und Profilnotizen.
 
 Einstellungen:
 

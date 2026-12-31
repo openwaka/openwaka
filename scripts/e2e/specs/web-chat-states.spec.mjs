@@ -21,7 +21,7 @@ test("web chat says what became of a message: stopped, failed, offline or still 
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
     web = await t.stack.startWeb("web-chat-states", { ...stackEnv, ...gateway.env }, { cleanEnv: true });
-    const page = await visitorPage(t, ada, { viewport: { width: 1280, height: 800 } });
+    const page = await visitorPage(t, ada, { viewport: { width: 1280, height: 800 }, appearance: "sidebar=wide" });
     const pane = page.locator("[data-chat-pane]:not([hidden])"), box = pane.getByRole("textbox", { name: "Message Waka" });
     const replies = pane.locator(".is-assistant"), own = pane.locator(".is-user"), alert = pane.getByRole("alert");
     const row = (title) => page.locator("a[data-chat]").filter({ hasText: title });
@@ -65,6 +65,12 @@ test("web chat says what became of a message: stopped, failed, offline or still 
     await page.getByRole("navigation", { name: "Navigation", exact: true }).locator('a[href="/chat"]').click();
     await row(SHOPS).getByRole("img", { name: "Waka hit an error" }).waitFor({ timeout: 30_000 });
     await t.screenshot(page, "failed-row", { caption: "From another conversation, a red dot marks the one that failed." });
+    // The narrow sidebar has it on the item that opens the list.
+    const narrow = await visitorPage(t, ada, { viewport: { width: 1280, height: 800 } });
+    await narrow.goto(web.url + "/files");
+    await narrow.getByRole("button", { name: /^Recent/ }).getByRole("img", { name: "Waka hit an error" }).waitFor({ timeout: 60_000 });
+    t.assert.deepEqual(narrow.errors, []);
+    await narrow.close();
     await row(SHOPS).click();
     gateway.mend(SHOPS);
     await pane.getByRole("button", { name: "Retry" }).click();

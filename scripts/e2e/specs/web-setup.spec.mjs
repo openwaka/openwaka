@@ -343,6 +343,9 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     t.assert.equal(await page.getByRole("button", { name: "Finish setup" }).isDisabled(), true);
     t.assert.equal(await page.getByRole("region", { name: "Have Waka do one thing" }).count(), 0);
     await slack.getByRole("link", { name: "Add to Slack" }).waitFor({ timeout: 60_000 });
+    // The conversations wait too, and take their line with them. The other line stays between Chat and what sets things up.
+    const talks = page.locator('[data-slot="sidebar-container"]').getByRole("button", { name: /^(Recent|Archived)/ }), lines = page.locator('[data-slot="sidebar-container"] [data-sidebar="separator"]');
+    t.assert.deepEqual([await talks.count(), await lines.count()], [0, 1]);
     await t.screenshot(page, "locked", { caption: "A new team's setup: 1,000 credits are in, invites are open, and the console still needs Slack and a tool." });
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", admin.userId]);
     const phone = await t.page(admin, { locale: "zh", viewport: { width: 390, height: 844 } });
@@ -414,6 +417,8 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await invite.getByRole("link", { name: "Invite" }).waitFor();
     await step(page, "Message Waka from WhatsApp").getByText("+1,000 credits", { exact: true }).waitFor();
     await page.getByRole("link", { name: "Chat", exact: true }).waitFor();
+    await talks.waitFor();
+    t.assert.equal(await lines.count(), 2);
     await t.screenshot(page, "opened", { caption: "With Slack and a tool connected, everything opens: chat, automations, Docs and skills, Members, and a first task." });
 
     // Finishing goes on to the page the admin was opening. A teammate who joins later is announced where the admin is.

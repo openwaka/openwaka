@@ -20,6 +20,10 @@ async function width(locator) {
   return Math.round((await locator.boundingBox()).width);
 }
 
+/** What the navigation holds from top to bottom: the pages, the lines between them (—) and the items that open the conversations. */
+const sidebarParts = (page) => page.locator('[data-sidebar="content"]').locator('[data-sidebar="separator"], [data-sidebar="menu"] :is(a, button)').evaluateAll((all) =>
+  all.filter((part) => !part.getAttribute("href")?.includes("?new")).map((part) => part.dataset.sidebar === "separator" ? "—" : part.getAttribute("href") ?? part.textContent));
+
 test("Appearance: each setting applies at once and survives a reload", async (t) => {
   const ada = await t.user("Ada");
   await t.team(ada, "Ada Team");
@@ -85,10 +89,30 @@ test("Appearance: each setting applies at once and survives a reload", async (t)
   await composer.waitFor({ timeout: 60_000 });
   t.assert.ok(await width(composer) <= 720);
   t.assert.deepEqual([await width(nav), await recent.count()], [88, 0]);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  t.assert.equal(await page.getByRole("button", { name: "Chats", exact: true }).count(), 0, "the narrow sidebar has the way to the conversations");
+  await nav.getByRole("button", { name: "Recent", exact: true }).click();
   await page.getByRole("dialog", { name: "Chats" }).getByRole("heading", { name: "Recent" }).waitFor();
-  await t.screenshot(page, "chats-from-the-bar", { fullPage: false, caption: "Beside the narrow sidebar, a button in the bar over the chat opens the conversations." });
+  await t.screenshot(page, "chats-from-recent", { fullPage: false, caption: "Recent in the narrow sidebar opens the conversations." });
   t.assert.deepEqual(page.errors, []);
+});
+
+test("Appearance: every form of the sidebar has the same pages and the same lines", async (t) => {
+  const ada = await t.user("Ada");
+  await t.team(ada, "Ada Team");
+  // Activity is off here.
+  const pages = ["/chat", "/goals", "—", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"];
+  for (const [form, viewport, end] of [["narrow", { width: 1440, height: 900 }, ["—", "Recent"]], ["icons", { width: 1440, height: 900 }, ["—", "Recent"]], ["wide", { width: 1440, height: 900 }, ["—"]], ["drawer", { width: 375, height: 812 }, ["—"]]]) {
+    const page = await t.page(ada, { viewport, touch: form === "drawer", appearance: ["icons", "wide"].includes(form) ? `sidebar=${form}` : undefined });
+    await page.goto("/files");
+    if (form === "drawer") await page.getByRole("button", { name: "Open navigation" }).tap();
+    const nav = page.getByRole("navigation", { name: "Navigation", exact: true });
+    await Promise.all([nav.getByText("Recent", { exact: true }), nav.locator('a[href="/goals"]')].map((part) => part.waitFor({ timeout: 60_000 })));
+    t.assert.deepEqual(await sidebarParts(page), [...pages, ...end], form);
+    const [goals, line, next] = await Promise.all(['a[href="/goals"]', '[data-sidebar="separator"]', 'a[href="/channels"]'].map((part) => nav.locator(part).first().boundingBox()));
+    t.assert.ok(line.height === 1 && line.width > 20 && line.y > goals.y + goals.height && line.y < next.y, `${form}: the line shows between Goals and Chat apps`);
+    await t.screenshot(page, `parts-${form}`, { fullPage: false, caption: `The sidebar, ${form}: one line sets the daily pages apart, another the conversations.` });
+    t.assert.deepEqual(page.errors, []);
+  }
 });
 
 test("Appearance: Same as device follows the system theme, also while the page is open", async (t) => {

@@ -1,3 +1,4 @@
+import { installReminderHistory } from "../lib/recent-reminders";
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { startLinkedTurn } from "../lib/first-question";
 import { postLinkReply } from "../lib/channel-welcome";
@@ -28,6 +29,7 @@ import { messageTime } from "../lib/approval-steer";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
 import { resolveWhatsappInputAuth, verifyInteractiveWhatsapp, whatsappAuth, WhatsappLinkChanged } from "../lib/whatsapp-auth";
 import { createBrazilFallback } from "../lib/whatsapp-brazil-fallback";
+import { recordCountryBlocks } from "../lib/whatsapp-country-block";
 import { wrapWhatsappFetch } from "../lib/whatsapp-delivery-diagnostics";
 import { whatsappIntake } from "../lib/whatsapp-intake";
 import { whatsappAst } from "../lib/whatsapp-links";
@@ -209,6 +211,7 @@ function createBridge(settings: WhatsappSettings) {
     } : localized.fallbackText,
   });
 
+  installReminderHistory(compiledAdapter(bridge.channel));
   return { ...bridge, whatsapp, state, phoneNumberId: settings.phoneNumberId, scheduledDelivery, brazil };
 }
 
@@ -324,7 +327,11 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
       },
     });
     // Only process delivery statuses after Chat SDK verifies the signed payload.
-    if (webhook && response.ok) await recordWindowClosedStatuses(await webhook.json(), active.scheduledDelivery, active.brazil);
+    if (webhook && response.ok) {
+      const payload: unknown = await webhook.json();
+      await recordCountryBlocks(payload, active.phoneNumberId);
+      await recordWindowClosedStatuses(payload, active.scheduledDelivery, active.brazil);
+    }
     return response;
   } finally {
     if (webhook && !webhook.bodyUsed) await webhook.body?.cancel();

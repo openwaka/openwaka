@@ -1,3 +1,4 @@
+import { installReminderHistory } from "../lib/recent-reminders";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { approvalShown, installApprovalSteering, messageTime } from "../lib/approval-steer";
 import { audioFile } from "../lib/audio-file";
@@ -111,6 +112,10 @@ export async function deliverScheduledTelegram(
   }
 }
 
+function postTelegramNotice(telegram: TelegramHandle, text: string) {
+  return deliverFinalReply("telegram", () => telegram.post(text));
+}
+
 // Eve builds the input after onMessage. Keep its replacement local to this webhook's dispatch.
 type LinkDispatch = { wake?: { turn: LinkedTurn; telegram: TelegramHandle } };
 const dispatch = new AsyncLocalStorage<LinkDispatch>();
@@ -138,7 +143,7 @@ const bridge = telegramChannel({
     const intake = await telegramIntake(message);
     if (!intake) return null;
     if ("reply" in intake) {
-      await postLinkReply("telegram", intake.welcome, () => telegram.post(intake.reply));
+      await postLinkReply("telegram", intake.welcome, () => postTelegramNotice(telegram, intake.reply));
       return null;
     }
     if (intake.wake) dispatch.getStore()!.wake = { turn: intake.wake, telegram };
@@ -273,7 +278,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
         const pending = current.wake;
         if (!pending) return;
         recordLinkWelcome("telegram", pending.turn.welcome, "failed");
-        await pending.telegram.post(pending.turn.fallback).catch(() => console.warn("Could not send the link fallback"));
+        await postTelegramNotice(pending.telegram, pending.turn.fallback).catch(() => console.warn("Could not send the link fallback"));
       }));
     },
     from(address) {
@@ -288,7 +293,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
               const destination = linkAddress(address, options.auth);
               const input = await applySkillCommand(turn.text, options.auth?.attributes.orgId, "telegram");
               return args.from(destination).send(input, { ...options, context: [turn.context], idempotencyKey });
-            }, text => telegram.post(text));
+            }, text => postTelegramNotice(telegram, text));
           }
           const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
           const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
@@ -586,6 +591,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
 };
 
 installApprovalSteering(adapter);
+installReminderHistory(adapter);
 Object.assign(adapter, { preserveAuthAttributes: [CONTINUED_RUN] });
 
 export default {

@@ -12,8 +12,12 @@ export async function startFakeGithub() {
   /** Requested download paths in order. */
   const downloads = [];
   const responses = new Map();
+  /** API and raw file requests in order. While `limited`, GitHub answers all of them with 429. */
+  const rest = { requests: [], limited: false };
   const server = createServer((req, res) => {
     if (["api.github.com", "raw.githubusercontent.com"].includes(req.headers["x-e2e-host"])) {
+      rest.requests.push(req.headers["x-e2e-host"] + req.url);
+      if (rest.limited) return res.writeHead(429).end();
       const fixture = responses.get(req.headers["x-e2e-host"] + req.url);
       res.writeHead(fixture === undefined ? 404 : 200).end(fixture);
       return;
@@ -38,6 +42,7 @@ export async function startFakeGithub() {
     origin,
     env: { WAKA_E2E_GITHUB_ORIGIN: origin },
     downloads,
+    rest,
     registered(url) { return responses.has(url.host + url.pathname + url.search); },
     /** Register a public repository ref (HEAD is the default branch). files maps repository paths to contents. */
     repo(owner, repo, ref, files) {
@@ -47,13 +52,22 @@ export async function startFakeGithub() {
     revision(repository, ref, commit, files) {
       const api = "api.github.com/repos/" + repository;
       responses.set(api + "/commits/" + encodeURIComponent(ref), commit);
+      const branch = ref === "HEAD" ? "main" : ref;
+      if (ref === "HEAD") responses.set(api, JSON.stringify({ default_branch: branch }));
+      responses.set(api + "/git/ref/heads/" + branch, JSON.stringify({ ref: "refs/heads/" + branch, object: { type: "commit", sha: commit } }));
       const tree = Object.entries(files).map(([path, content]) => {
         const bytes = Buffer.from(content);
         const sha = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
         responses.set(`raw.githubusercontent.com/${repository}/${commit}/${path}`, bytes);
         return { path, type: "blob", mode: "100644", size: bytes.length, sha };
       });
-      responses.set(api + "/git/trees/" + commit + "?recursive=1", JSON.stringify({ tree, truncated: false }));
+      // GitHub also lists a folder on its own, as <commit>:<folder> with paths relative to it.
+      const folders = new Set(tree.flatMap(({ path }) => [...path.matchAll(/\//g)].map(({ index }) => path.slice(0, index + 1))));
+      for (const folder of ["", ...folders]) {
+        const entries = tree.filter(({ path }) => path.startsWith(folder)).map(entry => ({ ...entry, path: entry.path.slice(folder.length) }));
+        const root = folder ? commit + ":" + folder.slice(0, -1) : commit;
+        responses.set(api + "/git/trees/" + encodeURIComponent(root) + "?recursive=1", JSON.stringify({ tree: entries, truncated: false }));
+      }
     },
     close: () => new Promise((resolve) => server.close(resolve)),
   };

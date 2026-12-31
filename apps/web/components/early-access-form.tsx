@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { TargetMarketsField } from "./target-markets-field";
 import { WakaMark } from "./waka-mark";
 import { earlyAccessCopy } from "@/lib/early-access-copy";
 import { APPLICATION_CHATS, APPLICATION_KINDS, APPLICATION_ROLES, APPLICATION_SIZES, applicationIdentitySchema, applicationSchema, applicationTools, type ApplicationInput } from "@/lib/early-access-form";
@@ -17,7 +18,7 @@ export function EarlyAccessForm({ locale, source, from, oldAccount }: {
 }) {
   const c = earlyAccessCopy[locale];
   const [step, setStep] = useState(1);
-  const [values, setValues] = useState<Record<string, string | string[]>>({ email: "", company: "", role: "", companySize: "", companyKind: "", chatApps: [], tools: [], firstTask: "" });
+  const [values, setValues] = useState<Record<string, string | string[]>>({ email: "", company: "", role: "", companySize: "", companyKind: "", chatApps: [], tools: [], targetMarkets: [], firstTask: "" });
   const [errors, setErrors] = useState<string[]>([]);
   const [failed, setFailed] = useState<"failed" | "rateLimited" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,7 +93,7 @@ export function EarlyAccessForm({ locale, source, from, oldAccount }: {
   const tools = applicationTools(role, values.tools as string[]);
   const personal = publicMail.has(String(values.email).split("@")[1]?.toLowerCase());
   return <div className="editorial ea-page" lang={locale}>
-    <header className="ea-header"><a className="ea-brand" href={prefix || "/"}><WakaMark />Waka</a><Link href="/login">{c.signIn}</Link></header>
+    <header className="ea-header"><a className="ea-brand" href={prefix || "/"}><WakaMark />Setall</a><Link href="/login">{c.signIn}</Link></header>
     <main className={`ea-main ${step === 2 && !sent ? "ea-step-two" : ""} ${sent ? "ea-sent" : ""}`}>
       <section className="ea-lead"><Image className="ea-art" src={`/early-access/${sent ? "application-sent" : source}.webp`} width={660} height={400} alt="" priority />
         <h1 ref={sent ? heading : undefined} tabIndex={sent ? -1 : undefined}>{sent ? c.sentTitle : source === "direct" ? c.title : c.ads[source]}{(sent || source === "direct") && <><br /><em>{sent ? c.sentSubtitle : c.offer}</em></>}</h1>
@@ -102,7 +103,7 @@ export function EarlyAccessForm({ locale, source, from, oldAccount }: {
       </section>
       {!sent && <form className="ea-card" noValidate onSubmit={submit}>
         <div className="ea-card-heading"><h2 ref={heading} tabIndex={-1}>{step === 1 ? c.aboutYou : c.aboutTeam}</h2><span>{c.step} {step} {c.of} 2</span></div>
-        {oldAccount && <p className="ea-notice">{c.old} <Link href="/chat">Waka →</Link></p>}
+        {oldAccount && <p className="ea-notice">{c.old} <Link href="/chat">Setall →</Link></p>}
         {step === 1 ? <>
           {field("email", c.email, "you@company.com", 254)}{personal && <p className="ea-hint">{c.personal}</p>}
           {field("company", c.company, c.companyPlaceholder)}
@@ -112,6 +113,7 @@ export function EarlyAccessForm({ locale, source, from, oldAccount }: {
           {choices("companyKind", c.companyKind, APPLICATION_KINDS, c.kinds)}
           {choices("chatApps", c.chatApps, APPLICATION_CHATS, APPLICATION_CHATS, true)}
           {choices("tools", c.tools, tools, tools, true)}
+          <TargetMarketsField locale={locale} value={values.targetMarkets as string[]} onChange={value => set("targetMarkets", value)} />
           <div className="ea-field"><label htmlFor="firstTask">{c.firstTask}</label><textarea id="firstTask" name="firstTask" maxLength={1000} value={values.firstTask} placeholder={c.taskPlaceholder} aria-invalid={errors.includes("firstTask")} aria-describedby={errors.includes("firstTask") ? "firstTask-error" : undefined} onChange={event => set("firstTask", event.target.value)} />{error("firstTask")}</div>
         </>}
         {errors.length > 0 && <p role="alert" className="ea-error">{c.missing}</p>}{failed && <p role="alert" className="ea-error">{c[failed]}</p>}

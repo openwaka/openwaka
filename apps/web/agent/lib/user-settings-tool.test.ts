@@ -67,6 +67,27 @@ test("a member reads and changes only their own settings, without an approval", 
   assert.equal((await db.query.organization.findFirst({ where: { id: f.orgId } }))?.defaultModel, null);
 });
 
+test("summary preference is personal and only changes in interactive private chats", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = webChat(f);
+  const { user_settings: tool } = await evaluate(ctx);
+  const events = captureProductEvents(t);
+  const update = { action: "update", taskSummaries: false };
+  process.env.WAKA_FLAG_TASK_SUMMARIES = "another-team";
+  assert.equal("taskSummaries" in await tool.execute({ action: "get" }, ctx), false);
+  await assert.rejects(tool.execute(update, ctx), /not available/);
+  delete process.env.WAKA_FLAG_TASK_SUMMARIES;
+  assert.equal((await tool.execute({ action: "get" }, ctx)).taskSummaries, true);
+  assert.equal((await tool.execute(update, ctx)).settings.taskSummaries, false);
+  assert.equal(ownProperties(await events.next()).setting_class, "taskSummaries");
+  const room = f.makeContext("CROOM");
+  assert.equal("taskSummaries" in await tool.execute({ action: "get" }, room), false);
+  await assert.rejects(tool.execute({ ...update, taskSummaries: true }, room), /one-to-one/);
+  const { ctx: scheduled } = await scheduledToolsContext(f, "web", "personal");
+  await assert.rejects(tool.execute(update, scheduled), /verified internal chat/);
+  assert.equal((await tool.execute({ action: "get" }, ctx)).taskSummaries, false);
+});
+
 test("department changes need a private interactive chat and never appear in shared settings", async t => {
   const f = await slackWorkspace(t);
   const ctx = webChat(f);

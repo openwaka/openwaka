@@ -9,7 +9,7 @@ import { isOrgAdminRole } from "./org-role";
 
 /** `cloudBrowserEnabled` and `nextStepSuggestions` are missing when the installation does not offer them to this team. */
 export type TeamSettings = {
-  coverOutOfOffice: boolean; nextStepSuggestions?: boolean; cloudBrowserEnabled?: boolean; canManage: boolean;
+  coverOutOfOffice: boolean; allowMemberCustomTools: boolean; nextStepSuggestions?: boolean; cloudBrowserEnabled?: boolean; canManage: boolean;
 };
 
 function parseMetadata(metadata: string | null): Record<string, unknown> {
@@ -33,14 +33,29 @@ export async function isNextStepEnabled(organizationId: string): Promise<boolean
 
 export async function teamSettings({ organizationId, role }: OrgActor): Promise<TeamSettings | null> {
   const [org, cloudBrowser] = await Promise.all([
-    db.query.organization.findFirst({ where: { id: organizationId }, columns: { coverOutOfOffice: true, metadata: true } }),
+    db.query.organization.findFirst({ where: { id: organizationId }, columns: { coverOutOfOffice: true, allowMemberCustomTools: true, metadata: true } }),
     cloudBrowserSwitch(organizationId),
   ]);
   return org ? {
     coverOutOfOffice: org.coverOutOfOffice,
+    allowMemberCustomTools: org.allowMemberCustomTools,
     ...(!usesModelEndpoint(process.env) && { nextStepSuggestions: nextStepSuggestionsOf(org.metadata) }),
     ...(cloudBrowser !== null && { cloudBrowserEnabled: cloudBrowser }), canManage: isOrgAdminRole(role),
   } : null;
+}
+
+/** Whether members may add and use personal MCP servers and custom REST APIs in this team right now. */
+export async function isMemberCustomToolsAllowed(organizationId: string): Promise<boolean> {
+  const org = await db.query.organization.findFirst({ where: { id: organizationId }, columns: { allowMemberCustomTools: true } });
+  return org?.allowMemberCustomTools ?? false;
+}
+
+/** The caller has checked that the actor is an admin. Turning off immediately pauses existing member personal MCP/API without deleting them. */
+export async function setAllowMemberCustomTools({ organizationId, userId, source }: OrgActor, enabled: boolean): Promise<void> {
+  const { organization } = tables;
+  const changed = await db.update(organization).set({ allowMemberCustomTools: enabled })
+    .where(and(eq(organization.id, organizationId), ne(organization.allowMemberCustomTools, enabled))).returning({ id: organization.id });
+  if (changed.length) captureProductEvent("waka_member_custom_tools_toggled", { orgId: organizationId, userId, source }, { enabled });
 }
 
 /** Changes keys of the organization's metadata and keeps the others. JSON leaves out an undefined key. False when `isSet` finds nothing to change. */

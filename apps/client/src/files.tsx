@@ -1,10 +1,11 @@
 import { cleanup, Image, Scroll, signal, Text, View, type Signal } from "nsh";
 import { Button, TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { t } from "nsh/i18n";
+import { Skeleton } from "nsh-ui";
 
 import { chatFileLink, chatMediaType, isChatDocLink } from "../../../packages/protocol/src/chat-media";
 import { api, serverUrl } from "./session";
-import { Icon, Panel, panelHeight, Row } from "./ui";
+import { dense, Icon, Panel, panelHeight, Row } from "./ui";
 
 /** Something a message brings: a picture, a Waka doc, or another file. */
 export type Attachment = { kind: "picture" | "doc" | "file"; name: string; url: string };
@@ -85,10 +86,10 @@ export function createPictures() {
 
 export const kindText = ({ kind, name }: Attachment) => kind === "doc" ? t("docs.title") : /\.(\w{1,8})$/.exec(name)?.[1]?.toUpperCase();
 
-/** A doc or a file: its name, and what kind it is. */
-const FileRow = (props: { item: Attachment; onPress: () => void }) => (
+/** A doc or a file: its name, and what kind it is. In a message it takes no more room than it needs. */
+const FileRow = (props: { item: Attachment; said?: boolean; onPress: () => void }) => (
   <Row
-    class="max-w-[400px] overflow-hidden rounded-[20px] border border-border bg-card"
+    class={`w-full overflow-hidden border border-border bg-card ${dense() ? `rounded-xl ${props.said ? "max-w-[420px]" : ""}` : "max-w-[400px] rounded-[20px]"}`}
     lead={<Icon name="fileText" class="tint-link" />}
     title={props.item.name || t("chat.file")}
     detail={kindText(props.item)}
@@ -100,12 +101,15 @@ const FileRow = (props: { item: Attachment; onPress: () => void }) => (
 export function FilesPanel(props: { open: boolean; files: Attachment[]; onOpen: (url: string) => void; onClose: () => void }) {
   return (
     <Panel open={props.open} title={t("job.files")} onClose={props.onClose}>
-      <Scroll style={{ maxHeight: panelHeight() }} contentClass="gap-2.5 px-4 pt-4">
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass={`gap-2.5 pt-4 ${dense() ? "px-5" : "px-4"}`}>
         <Each of={props.files} key={(file) => file.url}>{(file) => <FileRow item={file()} onPress={() => props.onOpen(file().url)} />}</Each>
       </Scroll>
     </Panel>
   );
 }
+
+/** The corners of a picture. */
+const corners = () => dense() ? "rounded-xl" : "rounded-[20px]";
 
 /** What a message brings, each on its own line. */
 export function Attachments(props: { of: Attachment[]; pictures: ReturnType<typeof createPictures>; onOpen: (url: string) => void }) {
@@ -115,12 +119,12 @@ export function Attachments(props: { of: Attachment[]; pictures: ReturnType<type
         const open = () => props.onOpen(item().url);
         const picture = () => item().kind === "picture" ? props.pictures.at(item().url) : null;
         return (
-          <If when={picture() !== null} else={<FileRow item={item()} onPress={open} />}>
-            <If when={picture()} else={<View class="h-44 w-64 rounded-[20px] bg-muted" />}>
+          <If when={picture() !== null} else={<FileRow said item={item()} onPress={open} />}>
+            <If when={picture()} else={<Skeleton class={`h-44 w-64 ${corners()}`} />}>
               {(shown) => {
                 const width = () => Math.min(PICTURE.width, shown().width, PICTURE.height * shown().width / shown().height);
                 return (
-                  <Button accessibilityLabel={item().name} onPress={open} class="self-start overflow-hidden rounded-[20px] border border-border bg-muted active:opacity-80 focus-visible:ring-2 focus-visible:ring-link">
+                  <Button accessibilityLabel={item().name} onPress={open} class={`self-start overflow-hidden border border-border bg-muted active:opacity-80 focus-visible:ring-2 focus-visible:ring-link ${corners()}`}>
                     <Image src={shown().src} style={{ width: width(), height: width() * shown().height / shown().width }} />
                   </Button>
                 );

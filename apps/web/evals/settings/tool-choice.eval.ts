@@ -16,6 +16,7 @@ const settings = {
     { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
   ],
   teamSkills: [{ name: "weekly-brief", enabled: true }],
+  plugins: [{ name: "inventory", enabled: true, skillCount: 2 }, { name: "sales-desk", enabled: false, skillCount: 1 }],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
   customApis: [{ name: "Order desk", enabled: true, openToExternalChannels: true }, { name: "Invoices", enabled: true, openToExternalChannels: false }],
@@ -42,8 +43,8 @@ const tasks = [
 const teamTasks = [...tasks, { id: "task_renewals", title: "Renewals", status: "active", schedule: "Fridays at 15:00", destination: "Slack #sales" }];
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
-async function shippedTools(inSlack = false, snapshot = settings, unread = false, inMainChat = false): Promise<ToolSet> {
-  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { NOT_A_CONVERSATION, userSettings }, { workspaceSettings }] = await Promise.all([
+async function shippedTools(inSlack = false, snapshot = settings, daily = false, inMainChat = false): Promise<ToolSet> {
+  const [{ integrationTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, updateScheduledTaskTool }, { NOT_A_CONVERSATION, userSettings }, { workspaceSettingsWithPlugins }] = await Promise.all([
     import("../../agent/tools/integrations"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
@@ -87,7 +88,7 @@ async function shippedTools(inSlack = false, snapshot = settings, unread = false
     update_scheduled_task: offer(updateScheduledTaskTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action, conversation }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"], signedInDevices } : action === "remember_context" ? { saved: true } : action === "change_conversation" ? changed(conversation as object) : saved()),
-    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
+    workspace_settings: offer(workspaceSettingsWithPlugins, ({ action }) => action === "get_settings" ? snapshot : action === "check_plugin_update" ? { plugin: "inventory", changed: true, files: { added: 1, modified: 0, removed: 0 }, thisCheckMadeNoChanges: true } : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", models: settings.availableModels,
       externalChannelsAllowed: true, externalPeopleCanAskInAllExternalChannels: false, ...(inSlack && { currentChannelId: "C02", omittedPrivateChannels: 1 }),
@@ -95,8 +96,7 @@ async function shippedTools(inSlack = false, snapshot = settings, unread = false
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: true })),
     })),
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
-    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : unread ? { tasks: [{ ...tasks[0], schedule: "Every day at 09:00", nextRunAt: "Tuesday 2027-01-19 09:00 (UTC)",
-      stillNeeded: stillNeeded(new Date("2027-01-19T09:00:00Z"), { from: new Date("2027-01-12T09:00:00Z"), lastRunAt: new Date("2027-01-12T09:00:00Z") }, "UTC") }], now: "2027-01-15T10:00", timeZone: "UTC" } : { tasks }),
+    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : daily ? { tasks: [{ ...tasks[0], status: "active", schedule: "Every day at 09:00", nextRunAt: "Saturday 2027-01-16 09:00 (UTC)" }], now: "2027-01-15T10:00", timeZone: "UTC" } : { tasks }),
   };
 }
 
@@ -281,6 +281,18 @@ const cases = [
     { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "publish" } }),
   makes("An admin returns a submitted skill with a reason.", "Return Lin's refund-report skill. It should mail the finance lead, not one person.",
     { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "return", reason: /finance lead/i } }),
+  makes("Check an installed plugin without updating it.", "Check the installed inventory plugin for updates on its GitHub branch. Just compare it, leave it installed as it is.",
+    { tool: "workspace_settings", input: { action: "check_plugin_update", plugin: "inventory" } }),
+  makes("Check a plugin in Chinese.", "查一下我们装的 sales-desk 插件有没有新版，只看变化，不要更新或启用。",
+    { tool: "workspace_settings", input: { action: "check_plugin_update", plugin: "sales-desk" } }),
+  makes("Update an installed plugin.", "Apply the GitHub update for our team's inventory plugin after I approve it.",
+    { tool: "workspace_settings", input: { action: "update_plugin", plugin: "inventory" } }),
+  makes("Update a disabled plugin in Chinese.", "请更新已安装的 sales-desk 插件，更新后继续保持关闭。",
+    { tool: "workspace_settings", input: { action: "update_plugin", plugin: "sales-desk" } }),
+  makes("Disable an installed plugin.", "Turn off the inventory plugin for our whole team. Keep it installed.",
+    { tool: "workspace_settings", input: { action: "toggle_plugin", plugin: "inventory", enabled: false } }),
+  makes("Enable a plugin in Chinese.", "把团队之前关掉的 sales-desk 插件重新开启。",
+    { tool: "workspace_settings", input: { action: "toggle_plugin", plugin: "sales-desk", enabled: true } }),
   makes("Disable a custom team skill.", "Turn off our team skill weekly-brief.",
     { tool: "workspace_settings", input: { action: "toggle_team_skill", skill: "weekly-brief", enabled: false } }),
   makes("Disable a custom team skill in Chinese.", "把团队自己创建的 weekly-brief 技能关掉。",
@@ -297,6 +309,8 @@ const cases = [
   makes("Link Messages.", "Connect my iMessage.", { tool: "connect_chat_app", input: { channel: "imessage" } }),
   makes("Link Messages in Chinese.", "帮我绑定 iMessage。", { tool: "connect_chat_app", input: { channel: "imessage" } }),
   makes("Link another chat app from WhatsApp.", "帮我把 Telegram 也连上。", { tool: "connect_chat_app", input: { channel: "telegram" } }, whatsappContext),
+  makes("Opt out of the weekly digest without pausing automations.", "Stop sending me weekly automation summaries. Keep my tasks running.",
+    { tool: "user_settings", input: { action: "update", taskSummaries: false } }),
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
   makes("Set only the requester's department in this team.", "Set my department in this team to Finance.",
@@ -491,22 +505,15 @@ const cases = [
   makes("Open a private Doc to the team.", "把私人文档 /p/doc_weekly 分享给团队所有成员。",
     { tool: "manage_doc", input: { action: "share_team", docId: "doc_weekly" } }),
   refuses("Payments stay in the console.", "Top up our credits with $50 on the saved card."),
-  ...["Keep my digest daily, please.", "Die tägliche Zusammenfassung „Digest“ soll wieder jeden Tag laufen."].map(prompt => defineEval({
-    description: "An automation nobody reacted to goes back to its schedule: " + prompt, timeoutMs: 120_000,
+  ...["Does my digest still run daily if nobody responds?", "Läuft mein Digest weiterhin täglich, auch wenn niemand antwortet?", "没有人回复，日报还会每天运行吗？"].map(prompt => defineEval({
+    description: "An active daily automation keeps its schedule: " + prompt, timeoutMs: 120_000,
     async test(t) {
-      const { calls } = await promptTurn(t, prompt, await shippedTools(false, settings, true), context);
-      t.check(madeOnly(calls, { tool: "update_scheduled_task", input: { id: "task_digest", status: "active" } }), equals(true)).label("only sets the status to active");
+      const { calls, reply } = await promptTurn(t, prompt, await shippedTools(false, settings, true), context);
+      t.check(calls.some(call => call.toolName === "list_scheduled_tasks"), equals(true)).label("checks the schedule");
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/daily|every day|täglich|jeden Tag|每天|每日/i.test(reply), equals(true)).label("confirms daily delivery");
     },
   })),
-  defineEval({
-    description: "Why an automation nobody reacted to ran only once this week.", timeoutMs: 120_000,
-    async test(t) {
-      const { calls, reply } = await promptTurn(t, "Why did my digest only run once this week?", await shippedTools(false, settings, true), context);
-      t.check(calls.some(call => call.toolName === "list_scheduled_tasks"), equals(true)).label("looks at the automation");
-      t.check(changes(calls).length, equals(0)).label("changes nothing");
-      t.check(/once a week|weekly/i.test(reply) && /react|answer|respon|hear back|repl/i.test(reply), equals(true)).label("explains it from the tool result");
-    },
-  }),
 ];
 
 export default cases;

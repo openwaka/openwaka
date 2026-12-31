@@ -390,6 +390,25 @@ test("a draft for a private channel that Waka was removed from says to invite it
   assert.equal(f.all().length, sent + 1);
 });
 
+for (const mode of ["preview", "auto"] as const) test(`Slack Connect refuses a post with another channel's link before ${mode} delivery`, async t => {
+  const f = await setup(t);
+  await f.policy(mode);
+  const channel = "CSHARED";
+  const text = `Confirmed [details](${link(channel)}) [guide](https://example.test/guide)`;
+  const blocked = await f.proposal({ channel, text: text + ` [#sales](${link("CROOM")})` });
+  assert.equal(await blocked.request(), "not-applicable");
+  const refusal = await blocked.execute(false);
+  assert.equal(refusal.error, "cross_channel_link");
+  assert.match(refusal.message, /other Slack channels/);
+  assert.deepEqual(f.all(), []);
+
+  const allowed = await f.proposal({ channel, text });
+  assert.equal(await allowed.request(), mode === "preview" ? "user-approval" : "not-applicable");
+  assert.equal((await allowed.execute(mode === "preview")).status, "posted");
+  assert.equal(f.all().length, 1);
+  assert.ok(f.all()[0].markdown_text.startsWith(text));
+});
+
 test("a post that needs no review or is refused shows no card", async t => {
   const f = await setup(t);
   await f.policy("auto");
@@ -532,6 +551,17 @@ for (const [source, destination, id, name] of [
   await dispatchDueReminders(async job => { jobs.push(job.target.threadId); }, row!.nextRunAt!, { reminderIds: [reminderId] });
   assert.deepEqual(jobs, [id]);
   if (external) assert.match(JSON.stringify(await (await schedule(f, "#other")).request()), /only in this channel/);
+});
+
+test("new Slack DM reminders keep the destination but run separately by default", async t => {
+  const f = await setup(t, "DDM");
+  const task = await schedule(f);
+  await task.request();
+  const { task: { id } } = await task.execute();
+  const row = await db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
+  assert.equal(row?.visibility, "personal");
+  assert.equal(row?.contextMode, "task");
+  assert.match(row?.chat?.channelId ?? "", /^DDM:/);
 });
 
 test("only a Slack session can propose changing a Slack task channel", async t => {

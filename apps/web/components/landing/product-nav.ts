@@ -5,7 +5,7 @@ import { templateCopy } from "@/lib/automation-template-copy";
 import { showPartnerProgram } from "@/lib/partner-program";
 import {
   AISA_URL, CONNECTOR_CATALOG_URL, DELETE_ACCOUNT_PATH, DOCS_LOCALES, DOCS_PATH, EXPERTS_PATH, isLegalPath, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH,
-  SLACK_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TEMPLATES_PATH, TERMS_PATH,
+  SLACK_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TEAMS_PATH, TEMPLATES_PATH, TERMS_PATH,
 } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import { OPENWAKA_SOCIAL_PROFILES } from "@/lib/site";
@@ -108,6 +108,7 @@ export function footerColumns({ landing: home, product }: { landing: LandingCopy
         { href: localePath(PRODUCT_OVERVIEW, locale), label: product.shared.menu.overview.menu },
         ...PRODUCT_SECTIONS.map((id) => ({ href: `${localePath(PRODUCT_OVERVIEW, locale)}#${id}`, label: product.shared.menu.sections[id].menu })),
         { href: localePath(SLACK_PATH, locale), label: home.channels.cards.slack.name },
+        { href: localePath(TEAMS_PATH, locale), label: home.channels.cards.teams.name },
         { href: localePath(SECURITY_PATH, locale), label: product.shared.menu.trust.menu },
         { href: `${base}#compare`, label: home.compare.title },
         { href: `${base}#open-source`, label: home.source.deploy },

@@ -1,31 +1,33 @@
 ---
 id: custom-mcp-servers
 title: Servidores MCP personalizados
-summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
+summary: Admins da equipe podem adicionar servidores MCP compartilhados para toda a equipe, e membros podem adicionar seus próprios servidores MCP pessoais para chats diretos quando permitido.
 ---
 
 ## O que faz
 
-Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adiciona um servidor, os membros podem usar suas ferramentas nas conversas compatíveis. No Microsoft Teams, elas funcionam em chats privados e conversas internas verificadas.
+Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adiciona um servidor da equipe, todos podem usar suas ferramentas nas conversas compatíveis (no Microsoft Teams, em chats privados e conversas internas verificadas). Quando **Membros podem adicionar servidores MCP e APIs REST pessoais** está ativado em **Membros → Configurações** (ativado por padrão para novas equipes; admins podem ativá-lo para equipes existentes), qualquer membro também pode adicionar servidores MCP pessoais que só ele pode ver e usar em conversas diretas e em automações pessoais agendadas entregues no próprio chat direto.
 
 ## Disponibilidade e pré-requisitos
 
 Os servidores MCP personalizados ficam na aba "Personalizadas" da página "Integrações" do console web. Eles não dependem do catálogo de integrações usado pelos serviços conectados.
 
-- Admins adicionam, editam, ativam ou desativam, autorizam e excluem servidores. Só admins podem testar novas configurações antes de salvar. Eles também podem testar, renomear, ativar ou desativar um servidor salvo [no chat](change-settings-in-chat.md).
-- Membros veem a lista de servidores e as ferramentas de cada um, e podem testar a conexão de um servidor salvo. Membros veem só o endereço do servidor, sem o caminho completo, e nunca as credenciais.
+- **Servidores da equipe**: admins adicionam, editam, ativam ou desativam, autorizam e excluem servidores, e podem testar novas configurações antes de salvar. Também podem testar, renomear, ativar ou desativar um servidor da equipe salvo [no chat](change-settings-in-chat.md). Outros membros veem a lista de servidores da equipe e suas ferramentas e podem testar a conexão de um servidor salvo, vendo só o endereço sem o caminho completo e nunca as credenciais.
+- **Servidores pessoais (Só eu)**: qualquer membro pode adicionar, editar, autorizar, ativar ou desativar, testar e excluir seus próprios servidores pessoais enquanto **Membros podem adicionar servidores MCP e APIs REST pessoais** estiver ativado. Colegas e admins não conseguem ver seus servidores pessoais, nomes, endereços ou credenciais. Se um admin desativar a configuração, os servidores pessoais existentes são pausados na hora, mantendo as configurações para você consultar ou excluir.
 
 ## Como usar
 
-1. Como admin, escolha **Adicionar integração → Servidor MCP**. Informe um nome (de 1 a 40 caracteres, único na equipe) e o endereço do servidor, que precisa começar com https://.
+Se a prévia de plugins estiver ativa na equipe, consulte o status do serviço na página do plugin. Se um plugin já usa o nome, escolha outro. Se aparecer **Requer configuração**, peça a um administrador que atualize ou reinstale o plugin. O administrador confere o domínio e seleciona **Entrar agora**. Entre pelo site do serviço ou informe um token ou uma chave de API. Se for preciso registrar um aplicativo, cadastre o URL de redirecionamento exibido e informe Client ID e Client Secret. Em **Escolher ferramentas**, confirme o que a equipe pode usar. Toda a equipe compartilha essa conta. Novas ferramentas e acesso externo começam desativados.
+
+1. Escolha **Adicionar integração → Servidor MCP**. Admins podem escolher **Equipe** ou **Só eu**; outros membros adicionam servidores **Só eu**. Informe um nome (de 1 a 40 caracteres, único na sua lista pessoal ou na lista da equipe) e o endereço do servidor, que precisa começar com https://.
 2. Escolha como a Waka faz login no servidor: "Nenhuma", um token Bearer, cabeçalhos personalizados (até 10, por exemplo um cabeçalho de chave de API) ou OAuth.
 3. Use "Testar conexão". O teste se conecta ao servidor e lista as ferramentas dele.
-4. Num servidor OAuth, abra o servidor e escolha "Autorizar", depois autorize o acesso na janela que abrir. Use "Autorizar novamente" depois, se precisar. Se o acesso deixar de funcionar, os admins recebem um e-mail com o link do servidor, e a Waka dá esse link no chat quando você precisar dele. É possível autorizar servidores diferentes em abas separadas. Para o mesmo servidor, conclua na janela mais recente. Se o endereço mudar, recomece. Um servidor salvo sem autorização válida não conta como conectado.
+4. Num servidor OAuth, abra o servidor e escolha "Autorizar", depois autorize o acesso na janela que abrir. Use "Autorizar novamente" depois, se precisar. Se o acesso deixar de funcionar, os admins recebem um e-mail para servidores da equipe (ou o dono recebe para servidores pessoais) com o link do servidor, e a Waka dá esse link no chat quando você precisar dele. É possível autorizar servidores diferentes em abas separadas. Para o mesmo servidor, conclua na janela mais recente. Se o endereço mudar, recomece. Um servidor salvo sem autorização válida não conta como conectado.
 5. Peça a tarefa à Waka no chat, com palavras simples. Ela procura a ferramenta certa no servidor e a usa.
 
-Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo. Onde as permissões externas estiverem ativadas para a equipe, servidores MCP personalizados ficam desativados por padrão em canais externos; um admin pode ativar **Permitir em canais externos** nas configurações do servidor, e servidores liberados exibem o selo **External**.
+Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo. Onde as permissões externas estiverem ativadas para a equipe, servidores MCP da equipe ficam desativados por padrão em canais externos; um admin pode ativar **Permitir em canais externos** nas configurações de um servidor da equipe, e servidores liberados exibem o selo **External**. Servidores MCP pessoais nunca funcionam em canais compartilhados ou externos.
 
-Abra um servidor para ver as "Ferramentas" dele. Todos podem consultar. Um admin escolhe para cada ferramenta, ali ou no chat:
+Abra um servidor para ver as "Ferramentas" dele. Um admin escolhe para cada ferramenta em servidores da equipe, e o dono escolhe nos servidores pessoais, ali ou no chat:
 
 - **Auto**: a Waka usa a ferramenta quando você pede ou quando uma chamada não destrutiva é considerada somente leitura sem efeitos externos; caso contrário, pergunta antes.
 - **Perguntar**: a Waka pergunta sempre, até para ler.
@@ -38,16 +40,16 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 ## Limites
 
 - As ferramentas marcadas como somente leitura são executadas diretamente. As marcadas como destrutivas sempre perguntam. Para as demais, nos seus chats e nas verificações de metas, a Waka confere se você pediu isso (ou se a chamada é estritamente somente leitura), quem será afetado e se algo pode ser perdido de vez. Na dúvida, ela [pergunta antes](approval-modes.md). As automações só podem usar as ferramentas de leitura e as que um admin colocou em Auto. Em canais externos, tudo que não for leitura pede aprovação, mesmo em Auto.
-- Os [dados ao vivo](sites.md) de uma página param de ser atualizados quando um admin coloca a ferramenta em Perguntar ou Desativar.
-- Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado. Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores ativados e marcados como **External** por um admin.
+- Os [dados ao vivo](sites.md) de uma página usam apenas servidores MCP da equipe e param de atualizar quando um admin coloca a ferramenta em Perguntar ou Desativar.
+- Em servidores da equipe, todos usam as mesmas credenciais informadas ou autorizadas pelo admin. Servidores pessoais usam apenas as credenciais do dono e funcionam só em conversas diretas e automações pessoais agendadas entregues no próprio chat direto (nunca em canais, canais externos, metas ou automações por evento). Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores da equipe ativados e marcados como **External** por um admin.
 - O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.
-- Servidores que exigem um app registrado manualmente no console de desenvolvedor deles não são compatíveis com OAuth.
+- Só os serviços de plugins aceitam aplicativos OAuth registrados manualmente. Trocar de conta remove o acesso e as escolhas anteriores.
 - Não é possível ver as credenciais depois de salvar. Editar o login substitui as credenciais; apontar o servidor para outro host exige informá-las de novo, e mudar o endereço de um servidor OAuth exige autorizar de novo.
 - Um teste lista até 500 ferramentas e desiste depois de 15 segundos.
 - Se um servidor falhar durante um pedido, aquela chamada de ferramenta falha e a Waka avisa você; ela não marca o servidor como quebrado.
 
 ## Equívocos comuns
 
-- "Qualquer membro pode adicionar um servidor MCP personalizado." Só admins podem.
-- "Um servidor MCP personalizado aparece nos serviços conectados." Ele fica em Personalizadas, e as ferramentas dele são compartilhadas com a equipe toda.
+- "Só admins podem adicionar um servidor MCP personalizado." Admins adicionam servidores da equipe; qualquer membro pode adicionar servidores MCP pessoais (**Só eu**) enquanto a opção estiver ativada nas configurações da equipe.
+- "Um servidor MCP personalizado aparece nos serviços conectados." Servidores da equipe e pessoais ficam em Personalizadas; servidores da equipe são compartilhados com todos, e os pessoais ficam visíveis só para você.
 - "A indicação de somente leitura sempre prevalece." Se o servidor também marcar a ferramenta como destrutiva, a Waka pergunta. Um admin também pode colocar qualquer ferramenta em Perguntar ou Desativar.

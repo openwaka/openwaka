@@ -21,7 +21,7 @@ Members have separate conversations. Direct chats can use personal accounts. For
 
 Chat access depends on the app:
 
-- Web chat: signed-in team members each have their own conversation per team.
+- Web chat: signed-in team members each have their own private chats per team.
 - WhatsApp: link your account in Chat apps. Unlinked numbers receive a setup link instead of an answer.
 - Telegram: link your account in Chat apps. Waka directs unlinked users there.
 - iMessage: link your phone number in Chat apps and confirm the team with YES. An unlinked number gets at most one setup link an hour, and no request runs. Numbers an admin must add first get no reply until then.
@@ -48,7 +48,7 @@ In [Microsoft Teams](channel-teams.md), eligible employees can chat privately or
 - A Slack workspace connects to one team. Only its admins can reinstall Waka. Full workspace members can join by signing in with Slack.
 - External participants must @mention Waka in an enabled channel. This gives them no team membership. Bots and deleted accounts cannot ask.
 - Waka explains access restrictions privately by default. Teams with public notices enabled see the first refusal in the thread. For 10 minutes, only the sender sees further [notices](slack-notices.md) there.
-- Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also allow reading and updating team memory.
+- Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also let team members read and update team memory.
 - Personal memory is used only in one-to-one chats: web chat, email, linked WhatsApp, Telegram or iMessage, and Slack or Teams DMs (for people with a full account). In channels, Waka uses team and channel memory as the channel allows.
 - WhatsApp AI replies are limited by region. By default only numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye get replies. Other numbers can link but get an "unavailable for this number" notice. The operator can turn this off or exempt a team.
 - WhatsApp, Telegram and iMessage are private chats only, not groups.
@@ -60,4 +60,4 @@ In [Microsoft Teams](channel-teams.md), eligible employees can chat privately or
 - Joining a Slack channel does not give guests access to Waka.
 - Slack-only members can chat and use team and channel memory. To gain console access, personal memory or eligibility for an admin role, join with Continue with Slack or a matching verified account.
 - Full members of a connected Slack workspace can open team Docs by choosing Continue with Slack. In an unconnected workspace, Slack sign-in only creates a Waka account.
-- Enabling external requests lets Waka use shared team knowledge in replies visible to outside participants. Review the channel audience first.
+- Everyone sees replies in a shared channel. Check who is there before you ask Waka to share team information.

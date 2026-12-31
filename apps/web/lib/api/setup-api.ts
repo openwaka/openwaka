@@ -9,13 +9,24 @@ import { isTeamApp, type SetupChatApp } from "../setup-progress";
 import { teamsOffered } from "../teams-config";
 import type { OrgActor } from "./org-context";
 import { claimStarterRewards } from "./starter-rewards";
+import { isMemberCustomToolsAllowed } from "./team-settings";
 
 /** Whether the team has a connected account, custom API or MCP server this member can use now. */
-async function hasReadyTool(organizationId: string, userId: string): Promise<boolean> {
+async function hasReadyTool(organizationId: string, userId: string, memberId?: string): Promise<boolean> {
+  const allowPersonal = memberId ? await isMemberCustomToolsAllowed(organizationId) : false;
+  const ownerMemberId = allowPersonal ? memberId : undefined;
   const [accounts, mcpServers, api] = await Promise.all([
     listConnectionAccounts(organizationId, undefined, userId),
-    listReadyMcpServers(organizationId),
-    db.query.customApi.findFirst({ where: { organizationId, enabled: true, credentialsSealed: { isNotNull: true } }, columns: { id: true } }),
+    listReadyMcpServers(organizationId, ownerMemberId ? { ownerMemberId } : undefined),
+    db.query.customApi.findFirst({
+      where: {
+        organizationId,
+        enabled: true,
+        credentialsSealed: { isNotNull: true },
+        ...(ownerMemberId ? { OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId }] } : { ownerMemberId: { isNull: true } }),
+      },
+      columns: { id: true },
+    }),
   ]);
   return accounts.some((account) => account.status === "active") || mcpServers.length > 0 || Boolean(api);
 }
@@ -45,7 +56,7 @@ async function hasTriedWebChat(memberId: string) {
  */
 export async function readSetupProgress(actor: OrgActor) {
   const { organizationId, userId } = actor;
-  const [member, slack, teams, withTeams, tools, tried, others] = await Promise.all([
+  const [member, slack, teams, withTeams, tried, others] = await Promise.all([
     db.query.member.findFirst({
       where: { organizationId, userId },
       columns: { id: true },
@@ -58,11 +69,11 @@ export async function readSetupProgress(actor: OrgActor) {
     db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     teamsOffered(organizationId),
-    hasReadyTool(organizationId, userId),
     db.query.reminder.findFirst({ where: { organizationId, createdByUserId: userId }, columns: { id: true } })
       .then((task) => task ?? db.query.message.findFirst({ where: { organizationId, createdByUserId: userId, role: "user" }, columns: { id: true } })),
     db.query.member.findFirst({ where: { organizationId, userId: { ne: userId } }, columns: { id: true } }),
   ]);
+  const tools = await hasReadyTool(organizationId, userId, member?.id);
   const apps: SetupChatApp[] = [
     ...(slackConfigured() ? ["slack" as const] : []), ...(withTeams ? ["teams" as const] : []), ...configuredChatApps(),
   ];

@@ -34,7 +34,7 @@ You can change this for each tool of a connected account:
 
 To see the tool settings of one account, open it in Integrations and choose **Tools**, or ask Waka. A team admin can change or reset them there, or in chat after reviewing the card. Off blocks the action. Ask requires approval even for a read. With Auto, a change still needs a card if Waka cannot verify that you requested it. Admin-only changes always need an admin's card approval. Automations can only read.
 
-For [custom MCP servers](custom-mcp-servers.md), an admin sets them for each tool in the same way.
+For [custom MCP servers](custom-mcp-servers.md), an admin sets them for each tool on team servers and the owner sets them on personal servers in the same way.
 
 ## Availability and prerequisites
 
@@ -46,6 +46,7 @@ Everyone who can use an account can see its tool settings. Only the people who [
 - Or choose **Always approve this tool** on a card. It sets that tool to Auto on that account.
 - Or ask in chat: “Turn off refunds on our shop account.” Waka shows the change and makes it after you approve.
 - To check one action before it runs, say “let me approve first”. Waka then asks, also for a tool set to Auto.
+- For an email reply, check the recipient, subject if shown and text. For a Google Calendar invitation, check the calendar, time and who will be notified. One option notifies only guests who do not use Google Calendar.
 
 ## Limits and boundaries
 

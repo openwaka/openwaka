@@ -20,6 +20,7 @@ import { splitScript } from "@waka/protocol/script-approval";
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
 import { showDetails } from "./approval-details";
+import { underlyingName } from "../integrations/routing";
 import { rejectedApproval } from "./product-events";
 import { hasConsentSection } from "./scheduled-consent-copy";
 import { sameInteractiveRequester, type MemberAuth } from "./tool-support";
@@ -529,7 +530,7 @@ export function localizeSlackApprovalCard(
     readonly interaction: {
       readonly interactionId?: string;
       readonly status: string;
-      readonly call?: { readonly name: string };
+      readonly call?: { readonly name: string; readonly input?: unknown };
       readonly outcome?: string;
       readonly answer?: unknown;
       readonly request: { readonly kind: string; readonly prompt: string };
@@ -542,7 +543,8 @@ export function localizeSlackApprovalCard(
   if (kind !== "approval" && kind !== "budget") return parts;
   const locale = kind === "budget" ? fallbackLocale : inferApprovalLocale(prompt, fallbackLocale);
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
-  const name = card.interaction.call?.name;
+  const call = card.interaction.call;
+  const name = call?.name === "tasks" ? underlyingName(call) : call?.name;
   const tool = name === "integration_execute" ? (batchRows(prompt) ? "connector_execute_batch" : "connector_execute_action") : name;
   const dm = tool === "send_slack_dm" || tool === "post_to_slack_channel";
   const channelChange = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",

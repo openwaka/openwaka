@@ -3,7 +3,7 @@ import { db, memberPhotoUrl, tables } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
-import { isActivityEnabled, isSlackGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
+import { isActivityEnabled, isSlackGoalsEnabled, isUnifiedGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
 import { appleKey } from "../push";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
@@ -29,6 +29,12 @@ export async function resolveMeContext(
   const active = activeId ? memberships.find((row) => row.organizationId === activeId) : undefined;
   // In dev a team can be pinned without membership. For sessions, fall back to the first team the user joined.
   const chosen = active ?? (devOrg ? undefined : memberships[0]);
+  const params = new URL(request.url).searchParams;
+  const [goals, activity, unifiedGoals] = await Promise.all([
+    chosen && params.has("goals") && hasGoals(chosen, userId),
+    chosen && params.has("activity") && isActivityEnabled(chosen.organizationId),
+    chosen && params.has("unifiedGoals") && isUnifiedGoalsEnabled(chosen.organizationId),
+  ]);
   return {
     status: 200,
     body: MeContextResponseSchema.parse({
@@ -39,9 +45,10 @@ export async function resolveMeContext(
       canCreateTeam: await canCreateTeam(userId),
       ...(chosen && await setupRequired({ organizationId: chosen.organizationId, userId, role: chosen.role }) ? { setupRequired: true } : {}),
       // Tabs opened before these fields reject a response that has them, so only pages that ask get them.
-      ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen, userId) ? { goals: true } : {}),
-      ...(chosen && new URL(request.url).searchParams.has("activity") && await isActivityEnabled(chosen.organizationId) ? { activity: true } : {}),
-      ...(new URL(request.url).searchParams.has("user")
+      ...(goals ? { goals: true } : {}),
+      ...(activity ? { activity: true } : {}),
+      ...(unifiedGoals ? { unifiedGoals: true } : {}),
+      ...(params.has("user")
         ? { user: await readUser(userId), ...(appleKey() && { push: true }) } : {}),
     }) satisfies MemberContext,
   };
@@ -54,14 +61,14 @@ async function readUser(id: string) {
 
 async function hasGoals({ organizationId, id }: MembershipRow, userId: string): Promise<boolean> {
   const { chatParticipant, reminder } = tables;
-  const [slack, web, goal, joined] = await Promise.all([
-    isSlackGoalsEnabled(organizationId), isWebGoalsEnabled(organizationId),
+  const [slack, web, unified, goal, joined] = await Promise.all([
+    isSlackGoalsEnabled(organizationId), isWebGoalsEnabled(organizationId), isUnifiedGoalsEnabled(organizationId),
     db.query.reminder.findFirst({ where: { organizationId, capMicros: { isNotNull: true },
       OR: [{ createdByUserId: userId, chat: { threadRootId: id } }, { visibility: "org", chat: { platform: "web" } }] }, columns: { id: true } }),
     db.select({ id: reminder.id }).from(chatParticipant).innerJoin(reminder, eq(reminder.chatId, chatParticipant.chatId))
       .where(and(eq(chatParticipant.organizationId, organizationId), eq(chatParticipant.memberId, id), isNotNull(reminder.capMicros))).limit(1),
   ]);
-  return Boolean(goal || slack || web || joined.length);
+  return Boolean(goal || slack || web || unified || joined.length);
 }
 
 function listMemberships(userId: string): Promise<MembershipRow[]> {

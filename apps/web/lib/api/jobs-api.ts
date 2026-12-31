@@ -9,8 +9,9 @@ import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { reasonParts } from "../channel-view";
 import { captureProductEvent } from "../analytics/product-server";
 import { searchMessages } from "../job-search";
+import { jobTitle } from "../job-title";
 import {
-  archivedSince, conversationPath, conversationState, historyStart, jobTitle, keepJob, mayStillWork, oneLine, readJob, readJobs, readNews, readReplies, shownTitle,
+  archivedSince, conversationPath, conversationState, historyStart, keepJob, mayStillWork, oneLine, readJob, readJobs, readNews, readReplies, shownTitle,
   type JobRecord, type JobTurn,
 } from "../jobs";
 import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
@@ -36,8 +37,12 @@ const visibleTasks = (actor: OrgActor, which: TaskFilter) => db.query.reminder.f
 });
 type Task = Awaited<ReturnType<typeof visibleTasks>>[number];
 
-/** Something Waka was given to do: the conversation about it, the task that runs it, or both. */
-type Found = { id: string; record: JobRecord | null; task: Task | null };
+/** Something Waka was given to do: the conversation about it, the task that runs it, or both. `tasks` are all that belong to it. */
+type Found = { id: string; record: JobRecord | null; task: Task | null; tasks: Task[] };
+
+/** The tasks that go when this job is deleted: the member's own, and without a conversation any that they manage. */
+const endingWith = (actor: OrgActor, { record, tasks }: Pick<Found, "record" | "tasks">) =>
+  tasks.filter((task) => record ? isOwnedBy(actor, task.createdByUserId) : canManageReminder(actor, task));
 
 /**
  * A task belongs to the job that names it, or else to the one whose conversation gets its results. Any other task is a job
@@ -52,11 +57,15 @@ function jobsOf(memberId: string, records: Map<string, JobRecord>, tasks: Task[]
     owned.set(id, [...owned.get(id) ?? [], task]);
   }
   const rank = (task: Task, record: JobRecord) => (task.id === record.taskId ? 2 : 0) + (UNFINISHED.includes(task.status) ? 1 : 0);
+  // A task that another job names can still send its results to this conversation, and ends with it.
+  const belongs = (id: string, record: JobRecord) => (task: Task) =>
+    task.id === id || task.id === record.taskId || task.chat?.channelId === webThreadId(memberId, id);
   return [
     ...[...records].map(([id, record]) => ({
-      id, record, task: owned.get(id)?.sort((a, b) => rank(b, record) - rank(a, record) || b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null,
+      id, record, tasks: tasks.filter(belongs(id, record)),
+      task: owned.get(id)?.sort((a, b) => rank(b, record) - rank(a, record) || b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null,
     })),
-    ...[...owned].flatMap(([id, [task]]) => records.has(id) ? [] : [{ id, record: null, task: task! }]),
+    ...[...owned].flatMap(([id, [task]]) => records.has(id) ? [] : [{ id, record: null, task: task!, tasks: [task!] }]),
   ];
 }
 
@@ -133,6 +142,7 @@ function toJob(actor: OrgActor, job: Found, away: ReminderRunView | undefined, n
       id: view.id, status: view.status, visibility: view.visibility, canManage: view.canManage, schedule: view.schedule,
       channel: view.channel, room: names.get(roomIdOf(task) ?? "") ?? null,
     },
+    cancels: endingWith(actor, job).filter(({ status }) => UNFINISHED.includes(status)).length,
     reply: replies.get(id) ?? null,
     news: now.news ?? null,
     problem: now.problem ?? null,
@@ -267,11 +277,10 @@ async function jobTaskMemoryKeys(tx: Database, organizationId: string, memberId:
 export async function deleteJob(actor: OrgActor, jobId: string): Promise<{ ok: true } | { ok: false; error: "not_found" | "forbidden" }> {
   const job = await findJob(actor, jobId);
   if (!job) return { ok: false, error: "not_found" };
-  const { memberId, record, tasks } = job;
-  const managed = tasks.filter((task) => record ? isOwnedBy(actor, task.createdByUserId) : canManageReminder(actor, task));
-  if (!record && !managed.length) return { ok: false, error: "forbidden" };
+  const { memberId, record } = job, ending = endingWith(actor, job);
+  if (!record && !ending.length) return { ok: false, error: "forbidden" };
   // First, so that no run starts in the conversation while it is deleted.
-  for (const task of managed) if (UNFINISHED.includes(task.status)) await cancelReminderForOrg(actor, task.id);
+  for (const task of ending) if (UNFINISHED.includes(task.status)) await cancelReminderForOrg(actor, task.id);
   const threadId = webThreadId(memberId, jobId);
   const cleanupIds = await transaction(async (tx) => {
     const memoryKeys = await jobTaskMemoryKeys(tx, actor.organizationId, memberId, threadId);

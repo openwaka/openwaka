@@ -3,7 +3,8 @@ import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import { halfText } from "./jobs";
+import { halfText, timeText } from "./jobs";
+import { language } from "./session";
 import { RIPPLE } from "./ui";
 
 export const two = (value: number) => String(value).padStart(2, "0");
@@ -21,6 +22,27 @@ export function timeParts(props: { time: string; onChange: (time: string) => voi
       props.onChange(`${two(now().hour)}:${two(now().minute)}`);
     },
   };
+}
+
+const DAY_MS = 86_400_000;
+/** Midnight on the device, `days` after the one that `at` falls on. */
+export const dayStart = (at: Date, days = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + days);
+
+/**
+ * A moment as the person counts days: "tomorrow, 8:30 AM", "Monday, 8:30 AM" or "Jan 12, 8:30 AM", in the device's own time.
+ * With `past` it reads "today at 8:30 AM".
+ */
+export function momentText(at: string, past = false) {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "";
+  // A change of the clocks makes a day an hour longer or shorter.
+  const away = Math.round((dayStart(date).getTime() - dayStart(new Date()).getTime()) / DAY_MS);
+  const day = Math.abs(away) <= 1
+    ? new Intl.RelativeTimeFormat(language(), { numeric: "auto" }).format(away, "day")
+    : date.toLocaleDateString(language(), Math.abs(away) < 7
+      ? { weekday: "long" }
+      : { month: "short", day: "numeric", ...(date.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+  return t(past ? "moment.past" : "moment.next", { day, time: timeText(`${two(date.getHours())}:${two(date.getMinutes())}`) });
 }
 
 /** How wide the dial is, how far its numbers stand from the middle, and how far those of a second ring, from 12 to 23. */

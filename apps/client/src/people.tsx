@@ -1,17 +1,23 @@
-import { batch, Image, Scroll, signal, Text, View, type JSX } from "nsh";
+import { batch, cleanup, Image, Scroll, signal, Text, View, type JSX } from "nsh";
 import { Button, Checkbox } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { InviteLink, MemberList, SlackInvitations, SlackPeople, SlackPerson } from "../../../packages/protocol/src/api";
 import slackLogo from "../assets/slack.svg";
+import { MembersPage } from "./members";
+import { edge, inset, roomy } from "./places-ui";
+import { createPull } from "./pull";
 import { Logo } from "./services";
 import { api, get, isAdmin, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { Blank, Card, Chip, Cta, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
 
 /** One request writes to at most this many people. */
 const AT_ONCE = 100;
+
+/** How long the page with the invitations is there before it sends them. */
+const SETTLE_MS = 600;
 
 /** Someone of the team or of its Slack workspace. */
 type Person = Pick<SlackPerson, "id" | "name" | "image">;
@@ -43,7 +49,7 @@ export function createPeople(hasSlack: () => boolean) {
 
   const at = (state: SlackPerson["state"]) => slack()?.people.filter((person) => person.state === state) ?? [];
   /** Everyone on the team, the member included. */
-  const here = (): Person[] => members()?.map(({ id, user }) => ({ id, name: user.name, image: null })) ?? [];
+  const here = (): Person[] => members()?.map(({ id, user }) => ({ id, name: user.name, image: user.image })) ?? [];
 
   /** Has Waka write to people: an invitation, or once a reminder of it. Counts whom that reached. */
   async function write(ids: string[]) {
@@ -105,16 +111,16 @@ function PeoplePanel(props: { open: boolean; title: string; people: Person[]; gr
   );
   return (
     <Panel open={props.open} title={props.title} note={props.chosen ? undefined : peopleText(props.people.length)} onClose={props.onClose}>
-      <View class="px-4 pt-4"><SearchField label={t("people.search")} value={query()} onChange={query.set} class="h-12 rounded-[14px]" /></View>
+      <View class={`pt-4 ${edge()}`}><SearchField label={t("people.search")} value={query()} onChange={query.set} class="h-12 rounded-[14px]" /></View>
       <If when={props.chosen}>
         {(chosen) => (
-          <Scroll horizontal scrollbar={false} contentClass="flex-row gap-2 px-4 pt-3" keyboardShouldPersistTaps="handled">
+          <Scroll horizontal scrollbar={false} contentClass={`flex-row gap-2 pt-3 ${edge()}`} keyboardShouldPersistTaps="handled">
             <GroupChip label={t("people.all", { count: ids().length })} ids={ids()} chosen={chosen()} onChange={change} />
             <Each of={groups()} key={(group) => group.id}>{(group) => <GroupChip label={`#${group().name} ${group().ids.length}`} ids={group().ids} chosen={chosen()} onChange={change} />}</Each>
           </Scroll>
         )}
       </If>
-      <Scroll style={{ maxHeight: panelHeight() }} contentClass="px-6 pt-2" keyboardShouldPersistTaps="handled">
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass={`pt-2 ${inset()}`} keyboardShouldPersistTaps="handled">
         <Each of={found()} key={(person) => person.id}>
           {(person) => (
             <If when={props.chosen} else={<View class="min-h-[52px] flex-row items-center">{line(person())}</View>}>
@@ -133,7 +139,7 @@ function PeoplePanel(props: { open: boolean; title: string; people: Person[]; gr
           )}
         </Each>
       </Scroll>
-      <If when={props.chosen}>{(chosen) => <View class="px-4 pt-3"><Cta label={chosen().length ? t("people.done", { people: peopleText(chosen().length) }) : t("common.done")} onPress={props.onClose} /></View>}</If>
+      <If when={props.chosen}>{(chosen) => <View class={`pt-3 ${edge()}`}><Cta label={chosen().length ? t("people.done", { people: peopleText(chosen().length) }) : t("common.done")} onPress={props.onClose} /></View>}</If>
     </Panel>
   );
 }
@@ -161,8 +167,13 @@ function MessagePanel(props: { open: boolean; text: string; onClose: () => void 
 /** What Waka does for parts of a team, each with the service it works in. */
 const WORK = [["ads", "googleads"], ["deals", "hubspot"], ["reviews", "github"], ["meetings", "googlecalendar"]] as const;
 
-/** Invites people of the Slack workspace. `begins` says that it follows the member's first report. Everyone is chosen at first, and the admin can leave people out. */
+/** Invites people. A computer has a dialog for it over the members, and a page only after the member's first report. */
 export function InvitePage(props: { back?: Back | null; people: People; begins?: boolean; onDone: () => void }) {
+  return <If when={roomy() && !props.begins} else={<SlackInvitePage {...props} />}><MembersPage inviting back={props.back} people={props.people} /></If>;
+}
+
+/** Invites people of the Slack workspace. `begins` says that it follows the member's first report. Everyone is chosen at first, and the admin can leave people out. */
+function SlackInvitePage(props: { back?: Back | null; people: People; begins?: boolean; onDone: () => void }) {
   const { people } = props;
   const fresh = () => people.at("new");
   const joined = () => people.at("joined");
@@ -176,13 +187,17 @@ export function InvitePage(props: { back?: Back | null; people: People; begins?:
   const close = () => panel.set(null);
   const busy = signal(false);
   const failed = signal(0);
+  // A second press meant for the page before this one must not write to a whole team.
+  const settled = signal(false);
+  const timer = setTimeout(() => settled.set(true), SETTLE_MS);
+  cleanup(() => clearTimeout(timer));
   void people.load();
 
   const choose = () => { panel.set("people"); void people.loadGroups(); };
 
   /** Whoever it did not reach is still chosen, for another try. */
   async function send() {
-    if (busy()) return;
+    if (busy() || !settled()) return;
     busy.set(true);
     const result = await people.write(picked().map(({ id }) => id));
     batch(() => { busy.set(false); failed.set(result.failed); });
@@ -200,11 +215,11 @@ export function InvitePage(props: { back?: Back | null; people: People; begins?:
           <Trouble class="pb-1 text-center" text={failed() ? t("people.failed", { people: peopleText(failed()) }) : null} />
           <If when={fresh().length}>
             <View class="flex-row flex-wrap items-center justify-center gap-x-2 pb-1">
-              <Text class="text-[15px] leading-5 text-muted-foreground">{t("people.one_message")}</Text>
+              <Text class="shrink text-[15px] leading-5 text-muted-foreground">{t("people.one_message")}</Text>
               <TextButton label={t("people.see_it")} onPress={() => panel.set("message")} />
             </View>
             <If when={picked().length} else={<Cta label={t("people.choose")} onPress={choose} />}>
-              <Cta label={everyone() ? t("people.send_all", { count: picked().length }) : t("people.send", { people: peopleText(picked().length) })} disabled={busy()} onPress={() => void send()} />
+              <Cta label={everyone() ? t("people.send_all", { count: picked().length }) : t("people.send", { people: peopleText(picked().length) })} busy={busy()} onPress={() => void send()} />
             </If>
           </If>
           <Cta look="plain" label={t(people.slack() && !fresh().length ? "common.done" : invited() ? "update.not_now" : "people.skip")} onPress={props.onDone} />
@@ -216,14 +231,14 @@ export function InvitePage(props: { back?: Back | null; people: People; begins?:
           <View class="mb-5 flex-row items-center gap-3 rounded-[20px] bg-pale/60 p-3.5 pr-4">
             <Mark size={40} />
             <View class="shrink flex-1">
-              <Text class="text-base font-semibold leading-[22px] text-foreground">{t("people.joined", { count: joined().length, all: invited() })}</Text>
+              <Text class="text-base font-semibold leading-[22px] text-foreground">{t("people.came", { count: joined().length, all: invited() })}</Text>
               <Text class="text-sm leading-5 text-muted-foreground">{namesText(joined(), 3)}</Text>
             </View>
             <Icon name="check" size={20} class="tint-success" />
           </View>
         </If>
-        <Text role="header" class="text-pretty text-[30px] font-bold leading-9 text-foreground">{t(invited() ? "people.invite_rest" : props.begins ? "people.start" : "people.first")}</Text>
-        <Text class="pt-1.5 text-pretty text-base leading-6 text-muted-foreground">{t(props.begins && !invited() ? "people.start_about" : "people.about")}</Text>
+        <Text role="header" class={`text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{t(invited() ? "people.invite_rest" : props.begins ? "people.start" : "people.first")}</Text>
+        <Text class={`pt-1.5 text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t(props.begins && !invited() ? "people.start_about" : "people.about")}</Text>
         <Card class="mt-5 px-4">
           <Each of={WORK} key="index">
             {(work, index) => (
@@ -243,7 +258,7 @@ export function InvitePage(props: { back?: Back | null; people: People; begins?:
               <Button onPress={choose} class="min-h-[66px] flex-row items-center gap-3.5 px-4 py-2.5 active:bg-muted hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-link">
                 <View accessibilityElementsHidden class="flex-row">
                   <Each of={shown().slice(0, 3)} key={(person) => person.id}>
-                    {(person, index) => <View class="rounded-[11px] border-2 border-card" style={{ marginLeft: index() ? -8 : 0 }}><Face name={person().name} image={person().image} size={32} /></View>}
+                    {(person, index) => <View class={`border-2 border-card ${dense() ? "rounded-full" : "rounded-[11px]"}`} style={{ marginLeft: index() ? -8 : 0 }}><Face name={person().name} image={person().image} size={32} /></View>}
                   </Each>
                 </View>
                 <View class="shrink flex-1">
@@ -274,11 +289,12 @@ function Group(props: { color: string; title: string; people: Person[]; first?: 
   const shown = () => props.people.length > FIRST ? props.people.slice(0, FIRST - 1) : props.people;
   return (
     <View class={divided(props.first ? 0 : 1)}>
-      <View class="flex-row items-center pr-4">
-        <Button expanded={open()} onPress={() => open.update((now) => !now)} class="min-h-[60px] flex-1 flex-row items-center gap-3 px-4 py-2 active:bg-muted hover:bg-muted/60">
+      {/* What opens stands at the end of the row, before the button if there is one, and ends where that ends. */}
+      <View class={`flex-row items-center ${props.action ? "pr-4" : ""}`}>
+        <Button expanded={open()} onPress={() => open.update((now) => !now)} class={`min-h-[60px] flex-1 flex-row items-center gap-3 py-2 pl-4 active:bg-muted hover:bg-muted/60 ${props.action ? "pr-3" : "pr-4"}`}>
           <View class={`h-3.5 w-3.5 rounded-[5px] ${props.color}`} />
           <View class="shrink flex-1">
-            <Text class="text-base font-semibold leading-[22px] text-foreground">{props.title}<Text class="font-normal text-muted-foreground">{`  ${props.people.length}`}</Text></Text>
+            <Text class="text-base font-semibold leading-[22px] text-foreground">{props.title}<Text class="font-normal text-muted-foreground">{`\u00a0\u00a0${props.people.length}`}</Text></Text>
             <Text class="text-sm leading-5 text-muted-foreground">{namesText(props.people)}</Text>
           </View>
           <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
@@ -304,8 +320,12 @@ function Group(props: { color: string; title: string; people: Person[]; first?: 
   );
 }
 
-/** Who is on the team, and who of its Slack workspace is not yet. */
+/** Who is on the team, and who is not yet: a table on a computer, and the team at a glance on a phone. */
 export function TeamPage(props: { back?: Back | null; people: People; onInvite: () => void }) {
+  return <If when={roomy()} else={<PhoneTeam {...props} />}><MembersPage back={props.back} people={props.people} /></If>;
+}
+
+function PhoneTeam(props: { back?: Back | null; people: People; onInvite: () => void }) {
   const { people } = props;
   const all = signal<{ title: string; people: Person[] } | null>(null);
   const invited = () => people.at("invited");
@@ -340,8 +360,9 @@ export function TeamPage(props: { back?: Back | null; people: People; onInvite: 
     else failed.set(t("common.load_failed"));
   }
   void people.load();
+  const pull = createPull(people.load, () => people.failed() && Boolean(people.members()));
   return (
-    <Page testID="team" narrow back={props.back} title={t("team.yours")}>
+    <Page testID="team" narrow back={props.back} title={t("team.yours")} pull={pull}>
       <If when={people.members()} else={<If when={people.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void people.load()} /></If>}>
         <Card class="mt-5">
           <View class="gap-3 px-4 pb-4 pt-3.5">

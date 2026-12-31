@@ -5,8 +5,9 @@ import {
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
+import { keepVideoResult } from "./aisa-video-delivery";
 import { record, type MemberAuth } from "./tool-support";
-import { MAX_CHARGE_MICROS, ensureChargeAnchor, sendSpendNotification, turnChargeAnchor, writeChargeRow } from "./turn-credits";
+import { MAX_CHARGE_MICROS, ensureChargeAnchor, reduceAisaHold, sendSpendNotification, turnChargeAnchor, writeChargeRow } from "./turn-credits";
 
 export type AisaSettlement = {
   status: "pending" | "settled";
@@ -71,6 +72,8 @@ export async function registerAisaAsyncJob(input: {
   jobId: string;
   heldMicros: number;
   readCall: AisaAsyncReadCall | null;
+  /** Replace the submitted share of the temporary quote in the same transaction as the job. */
+  transfer?: { holdId: string; remaining: bigint };
   /** When a social post is due. Only a post has it, and only a post can be submitted again. */
   dueAt?: Date;
 }): Promise<boolean> {
@@ -83,15 +86,13 @@ export async function registerAisaAsyncJob(input: {
     const { dueAt } = input;
     return await transaction(async tx => {
       await ensureChargeAnchor(tx, { organizationId: scope.orgId, anchorId, chatId, userId: scope.userId });
-      if (dueAt) {
-        const held = await holdSocialPost({ postId: input.jobId, organizationId: scope.orgId, anchorMessageId: anchorId, heldMicros: BigInt(input.heldMicros), dueAt }, tx);
-        if (!held) throw new Error("This post cannot be held.");
-        return held;
-      }
-      return recordAisaAsyncJob({
-        jobId: input.jobId, organizationId: scope.orgId, anchorMessageId: anchorId,
-        heldMicros: BigInt(input.heldMicros), readCall: input.readCall,
-      }, tx);
+      const job = { organizationId: scope.orgId, anchorMessageId: anchorId, heldMicros: BigInt(input.heldMicros) };
+      const created = dueAt
+        ? await holdSocialPost({ ...job, postId: input.jobId, dueAt }, tx)
+        : await recordAisaAsyncJob({ ...job, jobId: input.jobId, readCall: input.readCall }, tx);
+      if (dueAt && !created) throw new Error("This post cannot be held.");
+      if (created && input.transfer) await reduceAisaHold(tx, scope.orgId, input.transfer.holdId, input.transfer.remaining);
+      return created;
     });
   } catch {
     logUnreconciledAisaJob("record_failed", { orgId, jobId: input.jobId, heldMicros: input.heldMicros });
@@ -118,6 +119,7 @@ export async function settleAisaAsyncJob(input: {
   jobId: string;
   chargedMicros: number | "invalid";
   source: "chat" | "background";
+  data?: unknown;
   /** The row's next read when a post was read. A post submitted or rescheduled since then is left alone. */
   nextPollAt?: Date | null;
 }, notify = notifyCreditBalance): Promise<AisaSettleOutcome> {
@@ -135,6 +137,10 @@ export async function settleAisaAsyncJob(input: {
       if (input.nextPollAt && job.nextPollAt?.getTime() !== input.nextPollAt.getTime()) return { outcome: "already_closed" as const };
       if (job.status !== "pending" || !await closeAisaAsyncJob(tx, jobId, BigInt(chargedMicros))) return { outcome: "already_closed" as const };
       const charge = billingEnabled() && chargedMicros > 0 ? await chargeJob(tx, job, chargedMicros) : undefined;
+      if (job.anchorMessageId && jobId.startsWith("video_task_")) {
+        // A missing channel secret must never prevent the charge. A database failure rolls back both writes.
+        await keepVideoResult(tx, jobId, input.data, chargedMicros);
+      }
       return { outcome: "settled" as const, job, charge };
     });
     if (result.outcome === "orphan") {

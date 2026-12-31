@@ -13,11 +13,16 @@ import { asFile, type Attachment } from "./files";
 import type { OpenJob } from "./jobs";
 import { countNextStep, type NextStep } from "./next-step";
 import { notifies } from "./notify";
+import type { Room } from "./room";
 import { api, whileOpen } from "./session";
 import type { Upload } from "./uploads";
+import { wrote } from "./written";
 
-/** `files` are the ones the person sent with it. `run` is the job's last run when it brought no result: it failed, or it asks whether to go on. */
-export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; files?: Attachment[]; run?: JobResult };
+/**
+ * `files` are the ones the person sent with it. `run` is the job's last run when it brought no result: it failed, or it asks whether to go on.
+ * `unsent` marks one that never reached the server.
+ */
+export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; issuedSignIn?: boolean; files?: Attachment[]; run?: JobResult; unsent?: boolean };
 
 /** What a press carries: the request and option it answers, and the terms on that card. */
 type Metadata = Pick<ChatPromptOption, "answer"> & Partial<NonNullable<ChatPromptOption["always"]> & NonNullable<ChatPromptOption["budget"]> &
@@ -34,7 +39,10 @@ export type OpenPrompt = NonNullable<ReturnType<Chat["open"]>>;
  * What this app sent and has not seen in history yet. `shown` is how it stands in the conversation, unless the person did not write it.
  * `posting` means the server has not answered yet, `known` that it confirmed the message, and `suggested` is the suggestion that the words began as.
  */
-type Unsettled = { id: string; text: string; files: Upload[]; at: number; shown: ChatMessage | null; own: boolean; posting: boolean; known: boolean; suggested: string | null };
+export type Unsettled = { id: string; text: string; files: Upload[]; at: number; shown: ChatMessage | null; own: boolean; posting: boolean; known: boolean; suggested: string | null; metadata?: Metadata };
+
+/** Words that never reached the server. They stay where they were written, after the message `after`, until the person sends them again. */
+export type Unsent = Pick<Unsettled, "id" | "text" | "files" | "suggested" | "metadata"> & { shown: ChatMessage; after: string | null };
 
 /** A button click that the server already accepted, handed off across page recreations. */
 export type PendingFollow = { id: string; text: string; at: number };
@@ -42,8 +50,10 @@ export type PendingFollow = { id: string; text: string; at: number };
 /**
  * What outlives the page of each conversation: what was last read of it, to show while the server answers, the IDs of what was written here,
  * what Waka suggested to write next, active follow-up buttons, and what is on its way. The page is made again when the window becomes wide or narrow.
+ * `job` is there for a conversation that its first message makes, and `room` while its page is open.
  */
-export type Kept = Map<string, {
+export type Kept = Map<string, KeptChat>;
+export type KeptChat = {
   messages: ChatMessage[] | null;
   written: Set<string>;
   step: Signal<NextStep | null>;
@@ -53,7 +63,31 @@ export type Kept = Map<string, {
   shownActionTokens: Set<string>;
   pendingFollow: Signal<PendingFollow | null>;
   unsettled: Unsettled[];
-}>;
+  unsent: Signal<Unsent[]>;
+  job?: OpenJob;
+  room?: Room;
+};
+
+export const newRecord = (): KeptChat => ({
+  messages: null,
+  written: new Set(),
+  step: signal<NextStep | null>(null),
+  actions: signal<NextStepActionSetView | null>(null),
+  actionError: signal<"expired" | "failed" | null>(null),
+  submittingAction: signal<number | null>(null),
+  shownActionTokens: new Set(),
+  pendingFollow: signal<PendingFollow | null>(null),
+  unsettled: [],
+  unsent: signal<Unsent[]>([]),
+});
+
+/** Gives a conversation what was written there before the app was closed: what did not go out, and what nobody knows about. */
+export function takeUp(record: KeptChat, back: { unsent: Unsent[]; unsettled: Unsettled[] }) {
+  // The history that is already read may have it.
+  const missing = ({ id }: { id: string }) => !record.messages?.some((message) => message.id === id);
+  record.unsettled.unshift(...back.unsettled.filter(missing));
+  record.unsent.update((all) => [...back.unsent.filter(missing), ...all]);
+}
 
 /**
  * The member's own conversation with Waka, which is the web chat page's too, or the one about a job. `onChange` is called when the server took
@@ -61,17 +95,8 @@ export type Kept = Map<string, {
  */
 export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void) {
   const place = job?.id ?? "chat";
-  const record = kept.get(place) ?? {
-    messages: null,
-    written: new Set<string>(),
-    step: signal<NextStep | null>(null),
-    actions: signal<NextStepActionSetView | null>(null),
-    actionError: signal<"expired" | "failed" | null>(null),
-    submittingAction: signal<number | null>(null),
-    shownActionTokens: new Set<string>(),
-    pendingFollow: signal<PendingFollow | null>(null),
-    unsettled: [],
-  };
+  const record = kept.get(place) ?? newRecord();
+  if (job?.start) record.job = job;
   kept.set(place, record);
   const messages = signal<ChatMessage[]>(record.messages ?? []);
   const loaded = signal(record.messages !== null);
@@ -85,6 +110,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** The message whose reply this app waits for. */
   const sending = signal<string | null>(null);
   const streamed = signal("");
+  /** What Waka does at the moment, in the server's words. Empty when it has not said. */
+  const doing = signal("");
   /** The reply on the screen is whole. The server saves it a moment later. */
   let whole = false;
   /** When the current wait began. */
@@ -92,8 +119,9 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** The person stopped the last reply and has not written since. */
   const stopped = signal(false);
   const stopFailed = signal(false);
-  /** What never reached the server, for the person to send again. */
-  const returned = signal<{ text: string; files: Upload[]; suggested: string | null } | null>(null);
+  /** The message whose reply the person has asked to stop. The server takes a moment. */
+  const stopAsked = signal<string | null>(null);
+  const stopping = () => stopAsked() !== null && stopAsked() === sending();
   let closed = false;
 
   const items = computed<ChatMessage[]>(() => {
@@ -109,7 +137,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const history = await response.json() as ChatHistory;
     const next = history.messages.map(({ id, role, metadata, parts }) => ({
-      id, role, at: metadata?.at, text: parts.map((part) => part.type === "text" ? part.text : "").join(""),
+      id, role, at: metadata?.at, issuedSignIn: metadata?.issuedSignIn, text: parts.map((part) => part.type === "text" ? part.text : "").join(""),
       files: parts.flatMap((part) => part.type === "file" ? [asFile(part.url, part.filename)] : []),
     }));
     return { history, next };
@@ -138,8 +166,13 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   function keep(next: ChatMessage[]) {
     record.messages = next;
     messages.set(next);
+    // It took longer than this app waited, and arrived after all.
+    drop(record.unsent().filter(({ id }) => next.some((message) => message.id === id)).map(({ id }) => id));
     onChange();
   }
+
+  /** The server knows this conversation. A new one is made by its first message. */
+  const begun = () => !job?.start || messages().length > 0;
 
   /** Nobody has said anything yet. Skills that wait for an admin and requests to open a doc come by themselves. */
   const untouched = () => messages().every(({ text }) => isPostedCard(text));
@@ -159,6 +192,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     stopped.set(false);
     stopFailed.set(false);
     streamed.set("");
+    doing.set("");
     since.set(from);
     sending.set(id);
   });
@@ -167,14 +201,17 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   function confirm(message: Unsettled) {
     if (!message.known && message.suggested) countNextStep(place, { action: "sent", edited: message.text !== message.suggested });
     message.known = true;
+    wrote();
   }
 
-  /** Ends the wait on what history holds. What the server does not have goes back to the person, and is never sent again by itself. */
+  /** Ends the wait on what history holds. What the server does not have stays in its place for the person, and is never sent again by itself. */
   function finish(next: ChatMessage[], delivered: boolean) {
     const { unsettled } = record;
+    const before = shown().map(({ id }) => id);
     const last = unsettled.at(-1);
     const lost = unsettled.filter((sent) => !(delivered && sent === last) && !next.some((message) => message.id === sent.id));
-    const own = lost.filter((sent) => sent.own);
+    const own = lost.flatMap(({ id, text, files, suggested, known, metadata, own, shown }): Unsent[] => own && shown
+      ? [{ id, text, files, suggested: known ? null : suggested, metadata, shown: { ...shown, unsent: true }, after: before[before.indexOf(id) - 1] ?? null }] : []);
     for (const sent of unsettled) if (!lost.includes(sent)) confirm(sent);
     record.unsettled = [];
     whole = false;
@@ -183,7 +220,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
       sending.set(null);
       streamed.set("");
       failed.set(lost.some((sent) => sent.text !== WEB_CHAT_INTRO));
-      if (own.length) returned.set({ text: own.map((sent) => sent.text).filter(Boolean).join("\n"), files: own.flatMap((sent) => sent.files), suggested: own.find((sent) => !sent.known)?.suggested ?? null });
+      if (own.length) record.unsent.update((all) => [...all, ...own]);
     });
   }
 
@@ -221,13 +258,15 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** A message sent while Waka works joins that turn, and the turn's one reply then answers the newest message. */
   async function send(text: string, metadata?: Metadata, files: Upload[] = [], suggested: string | null = null) {
     if (greeting()) return;
+    // The first message makes the job, also when the person sends it again.
+    if (!metadata && job?.start && !messages().length && !sending()) metadata = { job: { title: job.start.title, service: job.start.service } };
     const id = crypto.randomUUID();
     record.written.add(id);
     const stored = files.flatMap((file) => file.stored ?? []);
     const hidden = text === WEB_CHAT_INTRO || Boolean(metadata?.job?.quiet);
     const at = Date.now();
     const shown: ChatMessage | null = hidden ? null : { id, role: "user", text, at: new Date(at).toISOString(), files: stored.map(({ url, filename }) => asFile(url, filename)) };
-    const sent: Unsettled = { id, text, files, at, shown, own: !hidden && (!metadata || Boolean(metadata.job)), posting: true, known: false, suggested };
+    const sent: Unsettled = { id, text, files, at, shown, own: !hidden && (!metadata || Boolean(metadata.job)), posting: true, known: false, suggested, metadata };
     record.unsettled.push(sent);
     if (sent.own) {
       record.actionError.set(null);
@@ -261,8 +300,9 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
           rest = lines.pop() ?? "";
           for (const line of lines) {
             if (!line.startsWith("data: {")) continue;
-            const event = JSON.parse(line.slice(6)) as { type: string; delta?: string };
+            const event = JSON.parse(line.slice(6)) as { type: string; id?: string; delta?: string; data?: { status?: string; title?: string } };
             if (event.type === "text-delta") raw += event.delta ?? "";
+            if (event.type === "data-task" && event.id === "progress" && sending() === id) doing.set(event.data?.status === "in_progress" ? event.data.title ?? "" : "");
           }
           if (sending() === id) streamed.set(withoutNarration(raw));
         }
@@ -277,15 +317,37 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     await settle(id, refused);
   }
 
+  /** The person no longer needs these where they were written: they are sent again, or the composer has their words. */
+  const drop = (ids: string[]) => {
+    if (!ids.length) return;
+    record.unsent.update((all) => all.filter(({ id }) => !ids.includes(id)));
+    if (!record.unsent().length && loaded()) failed.set(false);
+  };
+
+  /** Gives words that did not go out back to the composer. A page that is made again must not send those of a new conversation by itself. */
+  function takeBack(id: string) {
+    const lost = record.unsent().find((sent) => sent.id === id);
+    if (lost?.metadata?.job && job?.start) job.start = { ...job.start, text: "" };
+    drop([id]);
+    return lost;
+  }
+
+  /** Sends words that did not go out once more, as a new message at the end. Only the person asks for this. */
+  function again({ id, text, files, metadata, suggested }: Unsent) {
+    if (greeting()) return;
+    drop([id]);
+    void send(text, metadata, files, suggested);
+  }
+
   async function stop() {
     const id = sending();
-    if (!id) return;
-    stopFailed.set(false);
+    if (!id || stopping()) return;
+    batch(() => { stopFailed.set(false); stopAsked.set(id); });
     try {
       if (await stopWebSend(id, () => sending() === id, api as typeof fetch, job?.id)) stopped.set(true);
     } catch {
       if (sending() !== id) return;
-      stopFailed.set(true);
+      batch(() => { stopAsked.set(null); stopFailed.set(true); });
       Haptics.notification("error");
     }
   }
@@ -300,12 +362,12 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     await send(chosen ? clickMessage(chosen.interactionId, option.label) : option.label, { ...terms, ...(chosen && { answer: chosen }) });
   }
 
-  /** The job's first message, which also makes the job. Again when it did not go through. */
+  /** The job's first message, which also makes the job. Again when it did not go through, unless it stands there for the member to send. A start without words waits for theirs. */
   function begin() {
     if (!job?.start || messages().length || sending()) return;
     const { text, ...start } = job.start;
     loaded.set(true);
-    void send(text, { job: start });
+    if (text && !record.unsent().length) void send(text, { job: start });
   }
 
   /** Follows a next-step button click already accepted by the server. `own: false` keeps button text out of the composer on failure. */
@@ -324,8 +386,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     void settle(id, false);
   }
 
-  /** Goes on waiting for what an earlier page of this conversation sent. */
-  function follow({ id, at }: Unsettled) {
+  /** Goes on waiting for what an earlier page of this conversation sent, or the app itself before it was closed. */
+  function follow({ id, at, posting }: Unsettled) {
     batch(() => {
       loaded.set(true);
       caughtUp.set(true);
@@ -335,7 +397,14 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
         return [...current, ...record.unsettled.flatMap(({ shown }) => shown && !seen.has(shown.id) ? [shown] : [])];
       });
     });
-    void settle(id, false);
+    // One that nobody posts any more has had its time to arrive.
+    void settle(id, !posting && Date.now() - at >= PENDING_REFRESH_MS);
+  }
+
+  /** Goes on with what `takeUp` has brought back while the page is open. */
+  function resume() {
+    const open = record.unsettled.at(-1);
+    if (open && !sending()) follow(open);
   }
 
   const promptAt = (index: number) => resolveChatMessagePrompt({
@@ -352,8 +421,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     return promptAt(card)?.selectedLabel ? [] : [{ ...message, text: click.label }];
   }));
 
-  /** What to show: the conversation, and what the job's task did elsewhere, each at its time. */
-  const shown = computed<ChatMessage[]>(() => {
+  /** The conversation, and what the job's task did elsewhere, each at its time. */
+  const told = computed<ChatMessage[]>(() => {
     const sent = results().map((result): ChatMessage => ({
       id: `result:${result.id}`, role: "assistant", at: result.at, text: [result.text, ...result.files].filter(Boolean).join("\n\n"),
       run: result.problem || result.status === "awaiting_continuation" ? result : undefined,
@@ -361,6 +430,20 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     if (!sent.length) return said();
     const now = "9";
     return [...sent, ...said()].sort((a, b) => (a.at ?? now).localeCompare(b.at ?? now));
+  });
+
+  /** What to show: what was told, what did not go out where it was written, and from the moment something is sent the place of its reply. */
+  const shown = computed<ChatMessage[]>(() => {
+    const all = [...told()];
+    for (const { shown: message, after } of record.unsent()) {
+      const place = after === null ? 0 : all.findIndex(({ id }) => id === after) + 1;
+      // The message before it may be gone, or have another ID in history.
+      const later = place || after === null ? place : all.findIndex(({ at }) => at !== undefined && at > message.at!);
+      all.splice(later < 0 ? all.length : later, 0, message);
+    }
+    const id = sending();
+    if (id && !streamed()) all.push({ id: `live:${id}`, role: "assistant", text: "" });
+    return all;
   });
 
   /** The questions and approvals that wait for the person. Those of scheduled runs and file comments wait while the conversation goes on, so there can be several. */
@@ -385,7 +468,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
 
   const last = record.unsettled.at(-1);
   if (last) follow(last);
-  else if (job?.start) begin();
+  // One that did not go out waits for the person.
+  else if (job?.start && !record.unsent().length) begin();
   effect(() => {
     const next = record.pendingFollow();
     if (!next || closed) return;
@@ -394,14 +478,17 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
       followDispatched(next.id, next.text, next.at);
     });
   });
+  effect(() => { sending(); record.unsent(); wrote(); });
   // How a job stands comes with the list of jobs, so out of sight only the member's own conversation is read.
-  whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); }, () => !job && notifies());
+  whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && begun()) void refresh(); }, () => !job && notifies());
   cleanup(() => { closed = true; });
 
   return {
+    /** It can stand here before anybody has written: the member's own chat, or one that they begin. */
+    begins: !job || Boolean(job.start),
     place, step: record.step, actions: record.actions, actionError: record.actionError, submittingAction: record.submittingAction,
     shownActionTokens: record.shownActionTokens, pendingFollow: record.pendingFollow, notifyJobs: onChange,
-    caughtUp, wrote: (id: string) => record.written.has(id), items, shown, results, loaded, failed, sending, greeting, streamed,
-    since, stopped, stopFailed, returned, waiting, picked, open, untouched, greet, begin, refresh, send, stop, answer, promptOf, followDispatched,
+    doing, unsent: record.unsent, again, takeBack, caughtUp, wrote: (id: string) => record.written.has(id), items, shown, results, loaded, failed, sending, greeting, streamed,
+    since, stopped, stopFailed, stopping, resume, waiting, picked, open, untouched, greet, begun, begin, refresh, send, stop, answer, promptOf, followDispatched,
   };
 }

@@ -18,12 +18,16 @@ Qualquer membro pode conectar uma conta privada ou uma para toda a equipe, e com
 
 ## Como usar
 
+Se a [habilidade](skills.md) listar o serviço, você também pode selecionar **Conectar** nos detalhes dela. Se o acesso a uma conta de rede social expirar, o administrador pode selecionar **Reconectar**. Se houver várias contas com acesso expirado, escolha uma delas primeiro.
+
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 
 1. Em Integrações no console, busque por nome ou filtre por categoria. Populares mostra primeiro os serviços mais usados; também dá para ordenar por nome. Role a página para ver mais. Serviços em uso ficam em Conectados.
 2. Abra o serviço, escolha Adicionar conta, dê um nome e escolha acesso privado ou para a equipe.
 3. Autorize na janela do serviço, que fecha ao concluir. Se bloqueada, use o link exibido. Conforme o serviço, também pode colar a chave de API ou preencher as credenciais.
 4. Peça no chat web os pedidos de ontem da sua loja, por exemplo. Depois de adicionar a conta de um app como Gmail ou Notion, a página sugere eventos que a Waka pode [acompanhar](event-triggers.md). Escolha um para editar e enviar no chat web. No chat, a Waka pode sugerir isso uma vez.
+
+Se o serviço recusar a chave de API ou as credenciais e informar o motivo, só você verá o motivo na página.
 
 Também pode pedir conexão pelo chat web, Slack, Teams, Telegram, WhatsApp ou iMessage. Em salas internas verificadas do Slack, o cartão fica na conversa e só abre para você. Lá você escolhe quem pode usar a conta: para admins começa em equipe, para os demais em só você. Gestão de contas pessoais por DM. Ao escolher só você, a Waka também pode ler essa conta ali, e todos veem os resultados. A primeira alteração ainda pede confirmação. No Slack Connect habilitado, só funcionam contas da equipe marcadas como **Externo** (inicialmente desligado). Não se conecta nem desconecta ali. Outras salas externas, com convidados ou sem verificação ficam sem acesso.
 
@@ -52,4 +56,4 @@ No [Teams](channel-teams.md), você pode conectar e usar contas da equipe em can
 
 - "Conectar pelo chat significa mandar minha senha ou chave para a Waka." O chat só dá um link: você entra no próprio serviço ou informa a chave ou as credenciais na página que ele abre, nunca no chat.
 - "Todo serviço do catálogo já está pronto para uso." Um serviço só funciona depois que alguém conecta uma conta nele.
-- "Serviços conectados e servidores MCP personalizados são a mesma coisa." Servidores MCP personalizados são adicionados à parte pelos admins, em "Adicionar integração". A Waka pode usar os dois.
+- "Serviços conectados e servidores MCP personalizados são a mesma coisa." Servidores MCP personalizados são adicionados à parte em "Adicionar integração" (servidores da equipe por admins, ou servidores pessoais por qualquer membro quando permitido). A Waka pode usar os dois.

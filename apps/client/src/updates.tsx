@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, signal, Text, untracked, View } from "nsh";
+import { batch, cleanup, computed, effect, signal, Text, untracked, View, windowSize } from "nsh";
 import { TextView } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
@@ -7,12 +7,14 @@ import type { ConnectorService, NewTask } from "../../../packages/protocol/src/a
 import type { Locale } from "../../../packages/protocol/src/locale";
 import { firstUpdateMessage, MORNING, MORNING_UPDATES, readReport, updateRequest, type MorningUpdate } from "../../../packages/protocol/src/morning-updates";
 import { createChat, type Kept } from "./chat";
+import { Working } from "./chat-parts";
 import type { ConnectorsState } from "./connectors";
 import { newJob, refusalText, scheduleText, type Jobs, type OpenJob } from "./jobs";
+import { noteOn } from "./notes";
 import { asSchedule, asWhen, EVERY_DAY, WhenPanel, type When } from "./schedule";
 import { Logo, ServiceTile } from "./services";
 import { api, me, openLink, teamPath } from "./session";
-import { Blank, Card, Cta, divided, Icon, Mark, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, DialogScroll, divided, Icon, Mark, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
 import { Headline, Parts, partsOf } from "./update";
 
 /**
@@ -21,19 +23,25 @@ import { Headline, Parts, partsOf } from "./update";
  */
 export type FirstUpdate = { kind: MorningUpdate; job: OpenJob; service: string | null; begun?: boolean };
 
+/** How long the server may take to have the job of a member who has left the page. */
+const ARRIVES_MS = 30_000;
+
 const locale = () => t("common.language") as Locale;
 /** What Waka does for one update. This app draws a `report` (`update.tsx`), and a chat app gets a `message`. */
 const request = ({ id }: MorningUpdate, service: string | null, form: "report" | "message") => updateRequest(id, service ?? "", form, locale());
+
+/** When an update comes, until the member chooses. */
+const usual = ({ weekday }: MorningUpdate): When => ({ time: MORNING, weekdays: weekday ? [weekday] : EVERY_DAY });
 
 /** The services an update can use here. */
 const choices = (kind: MorningUpdate, state: ConnectorsState) => kind.services.flatMap((id) => state.find(id) ?? []);
 const working = (service: ConnectorService) => service.accounts.active > 0;
 
-/** Asks which number the member wants to see every morning, and has them connect what it takes. */
-export function PickPage(props: { back?: Back | null; state: ConnectorsState; onStart: (update: FirstUpdate) => void; onSkip?: () => void }) {
-  const { state } = props;
+/** Follows the member from an update they pick, over the service it needs, to `onReady`, once Waka can do it. */
+function createPicker(state: ConnectorsState, onReady: (kind: MorningUpdate, service: ConnectorService | null) => void) {
   /** The update whose service is being connected. */
   const wanted = signal<{ kind: MorningUpdate; service: ConnectorService } | null>(null);
+  /** The update that several services can bring. */
   const asking = signal<MorningUpdate | null>(null);
   void state.load();
 
@@ -44,8 +52,7 @@ export function PickPage(props: { back?: Back | null; state: ConnectorsState; on
 
   function begin(kind: MorningUpdate, service: ConnectorService | null) {
     wanted.set(null);
-    const name = service?.displayName ?? null;
-    props.onStart({ kind, service: name, job: newJob({ title: t(`update.${kind.id}`), service: service?.service, quiet: true, text: request(kind, name, "report") }) });
+    onReady(kind, service);
   }
 
   async function use(kind: MorningUpdate, service: ConnectorService) {
@@ -70,31 +77,118 @@ export function PickPage(props: { back?: Back | null; state: ConnectorsState; on
   });
 
   const names = (kind: MorningUpdate) => choices(kind, state).map(({ displayName }) => displayName).join(t("apps.or")) || t("update.no_tool");
+  /** Whether Waka can begin at once. */
+  const ready = (kind: MorningUpdate) => { const offered = choices(kind, state); return !offered.length || offered.some(working); };
+  return { kinds, names, ready, asking, pick, use, drop: () => { wanted.set(null); asking.set(null); } };
+}
+
+/** The logo of an update's service, or a globe for one that needs none. */
+const KindLogo = (props: { kind: MorningUpdate; size: number }) => (
+  <If when={props.kind.services[0]} else={<Icon name="globe" size={props.size - 2} class="tint-link" />}>{(service) => <Logo bare service={service()} size={props.size} />}</If>
+);
+
+/** Asks which number the member wants to see every morning, and has them connect what it takes. */
+export function PickPage(props: { back?: Back | null; state: ConnectorsState; onStart: (update: FirstUpdate) => void; onSkip?: () => void }) {
+  const { state } = props;
+  const { kinds, names, ready, asking, pick, use } = createPicker(state, (kind, service) => {
+    const name = service?.displayName ?? null;
+    props.onStart({ kind, service: name, job: newJob({ title: t(`update.${kind.id}`), service: service?.service, quiet: true, text: request(kind, name, "report") }) });
+  });
   return (
-    <Page narrow testID="updates" back={props.back} title={t("update.pick")} foot={props.onSkip && <Cta look="plain" label={t("update.skip")} onPress={() => props.onSkip?.()} />}>
+    <Page narrow testID="updates" back={props.back} title={t("update.pick")} note={dense() ? t("update.pick_about") : undefined} foot={props.onSkip && <Cta look="plain" label={t("update.skip")} onPress={() => props.onSkip?.()} />}>
       <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
-        <Card class="mt-5">
+        <Card class={dense() ? "" : "mt-5"}>
           <Each of={kinds()} key={(kind) => kind.id}>
             {(kind, index) => (
               <Row
                 class={divided(index())}
                 title={t(`update.${kind().id}`)}
-                detail={names(kind())}
-                lead={<View class="w-8 items-center"><If when={kind().services[0]} else={<Icon name="globe" size={28} class="tint-link" />}>{(service) => <Logo bare service={service()} size={30} />}</If></View>}
+                detail={ready(kind()) ? names(kind()) : t("update.connect_first", { names: names(kind()) })}
+                lead={<View class="w-8 items-center"><KindLogo kind={kind()} size={30} /></View>}
                 onPress={() => pick(kind())}
               />
             )}
           </Each>
         </Card>
       </If>
-      <Panel open={asking() !== null} title={t("update.which")} onClose={() => asking.set(null)}>
-        <Options>
-          <Each of={asking() ? choices(asking()!, state) : []} key={(service) => service.service}>
-            {(service) => <Option title={service().displayName} lead={<Logo bare service={service().service} size={30} url={service().iconUrl} name={service().displayName} />} onPress={() => { const kind = asking(); if (kind) void use(kind, service()); }} />}
-          </Each>
-        </Options>
-      </Panel>
+      <WhichPanel kind={asking()} state={state} onPick={(kind, service) => void use(kind, service)} onClose={() => asking.set(null)} />
     </Page>
+  );
+}
+
+/** Asks which of its services an update should use. */
+function WhichPanel(props: { kind: MorningUpdate | null; state: ConnectorsState; onPick: (kind: MorningUpdate, service: ConnectorService) => void; onClose: () => void }) {
+  return (
+    <Panel open={props.kind !== null} title={t("update.which")} onClose={props.onClose}>
+      <Options>
+        <Each of={props.kind ? choices(props.kind, props.state) : []} key={(service) => service.service}>
+          {(service) => <Option title={service().displayName} lead={<Logo bare service={service().service} size={dense() ? 28 : 30} url={service().iconUrl} name={service().displayName} />} onPress={() => { if (props.kind) props.onPick(props.kind, service()); }} />}
+        </Each>
+      </Options>
+    </Panel>
+  );
+}
+
+/** The order in which the dialog lists them, by how many teams have the tool. */
+const ORDER: MorningUpdate["id"][] = ["sales", "ads", "signups", "visitors", "shipped", "prices", "emails", "meetings"];
+
+/**
+ * The same choice over the page with the scheduled tasks. One that Waka can do begins with its next morning, and the dialog stays for
+ * more. `added` says which the member has, and `onAdd` creates the task and gives what went wrong.
+ */
+export function PickDialog(props: { open: boolean; state: ConnectorsState; inSlack: boolean; added: (id: MorningUpdate["id"]) => boolean; onAdd: (task: Record<string, unknown>) => Promise<string | null>; onClose: () => void }) {
+  const { state } = props;
+  const busy = signal<MorningUpdate["id"] | null>(null);
+  const refused = signal<string | null>(null);
+  const picker = createPicker(state, (kind, service) => void add(kind, service));
+  onOpening(() => props.open, () => { picker.drop(); refused.set(null); void state.load(); });
+
+  async function add(kind: MorningUpdate, service: ConnectorService | null) {
+    if (busy() || props.added(kind.id)) return;
+    batch(() => { busy.set(kind.id); refused.set(null); });
+    const why = await props.onAdd({
+      title: t(`update.${kind.id}`), instruction: request(kind, service?.displayName ?? null, props.inSlack ? "message" : "report"),
+      schedule: asSchedule(usual(kind)), platform: props.inSlack ? "slack" : "web",
+    });
+    batch(() => { busy.set(null); refused.set(why); });
+    Haptics.notification(why ? "error" : "success");
+  }
+
+  const kinds = () => ORDER.flatMap((id) => picker.kinds().find((kind) => kind.id === id) ?? []);
+  const close = () => { picker.drop(); props.onClose(); };
+  return (
+    <Panel open={props.open} title={t("update.templates")} note={t(props.inSlack ? "update.to_slack" : "update.to_app")} onClose={close}>
+      <View class={`pb-1 pt-4 ${dense() ? "px-5" : "px-6"}`}>
+        <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
+          <Card testID="kinds">
+            <DialogScroll tall={Math.min(438, windowSize().height * 0.55)}>
+              <Each of={kinds()} key={(kind) => kind.id}>
+                {(kind, index) => {
+                  const name = () => t(`update.${kind().id}`);
+                  return (
+                    <View class={`min-h-[61px] flex-row items-center gap-[13px] px-4 py-2 ${divided(index())}`}>
+                      <View class="w-7 items-center"><KindLogo kind={kind()} size={28} /></View>
+                      <View class="shrink flex-1">
+                        <Text class="text-sm font-medium leading-[21px] text-foreground">{name()}</Text>
+                        <Text class="text-[13px] leading-5 text-muted-foreground">{`${picker.names(kind())} · ${scheduleText(asSchedule(usual(kind())))}`}</Text>
+                      </View>
+                      <If
+                        when={props.added(kind().id)}
+                        else={<Chip label={t(picker.ready(kind()) ? "update.put" : "apps.connect")} about={name()} disabled={busy() !== null && busy() !== kind().id} busy={busy() === kind().id} onPress={() => picker.pick(kind())} />}
+                      >
+                        <View class="flex-row items-center gap-1.5"><Icon name="check" size={16} class="tint-success" /><Text class="text-sm font-medium text-success">{t("update.added")}</Text></View>
+                      </If>
+                    </View>
+                  );
+                }}
+              </Each>
+            </DialogScroll>
+          </Card>
+        </If>
+        <Trouble class="pt-3" text={refused()} />
+      </View>
+      <WhichPanel kind={picker.asking()} state={state} onPick={(kind, service) => void picker.use(kind, service)} onClose={() => picker.asking.set(null)} />
+    </Panel>
   );
 }
 
@@ -110,7 +204,7 @@ export function UpdatePage(props: {
   const { jobs, update } = props;
   const { kind, job, service } = update;
   const chat = createChat(job, props.kept, () => void jobs.load());
-  const chosen = signal<When>({ time: MORNING, weekdays: kind.weekday ? [kind.weekday] : EVERY_DAY });
+  const chosen = signal<When>(usual(kind));
   const changing = signal(false);
   const busy = signal(false);
   /** Slack has confirmed the report. */
@@ -144,7 +238,7 @@ export function UpdatePage(props: {
     const response = await teamPath("reminders").then((path) => api(path, { method: "POST", body })).catch(() => null);
     const made = response?.ok ? await response.json().catch(() => null) as NewTask | null : null;
     sent.set(Boolean(made?.firstResultSent));
-    const why = made ? null : await refusalText(response);
+    const why = made ? null : await refusalText(response, "tasks.create_failed");
     // A dropped connection says nothing about the automation. The job does.
     await jobs.load();
     const done = Boolean(made || live());
@@ -162,10 +256,25 @@ export function UpdatePage(props: {
     untracked(() => { if (!update.begun && !live() && !refused()) void repeat("slack"); });
   });
 
-  /** The report is not here yet. In Slack the next ones come all the same. */
-  function leave() {
-    if (props.inSlack) void repeat("slack");
+  /**
+   * The report is not here yet. The member need not stay for it: the home page has the job as soon as the server does, and in Slack the
+   * next ones come all the same. It says so when the job never got there, which this page would have shown.
+   */
+  async function leave() {
+    const team = me()?.orgId, { inSlack } = props;
+    if (jobs.find(job.id)) {
+      if (inSlack) void repeat("slack");
+      return props.onLeave();
+    }
     props.onLeave();
+    const until = Date.now() + ARRIVES_MS;
+    while (!jobs.find(job.id)) {
+      if (me()?.orgId !== team) return;
+      if (Date.now() > until) return void noteOn((title) => t("update.lost", { title }), job.title, { kind: "error", duration: 8_000 });
+      await new Promise((resolve) => { setTimeout(resolve, 1_000); });
+      await jobs.load();
+    }
+    if (inSlack) await repeat("slack");
   }
 
   /** A new time also turns a paused one on again. */
@@ -192,7 +301,7 @@ export function UpdatePage(props: {
       testID="first-update"
       back={report() && !asks() ? null : props.back}
       foot={
-        <If when={report()} else={<Cta look="plain" label={t(chat.failed() ? "common.retry" : "update.leave")} disabled={!chat.failed() && !jobs.find(job.id)} onPress={() => chat.failed() ? chat.begin() : leave()} />}>
+        <If when={report()} else={<Cta look={chat.failed() && dense() ? "solid" : "plain"} label={t(chat.failed() ? "common.retry" : "update.leave")} onPress={() => chat.failed() ? chat.begin() : void leave()} />}>
           <Trouble class="pb-1 text-center" text={refused() ?? (jobs.unsaved()?.id === job.id && jobs.unsaved()?.text)} />
           <If when={!asks()}>
             <View class="flex-row items-center justify-center gap-2">
@@ -228,8 +337,9 @@ export function UpdatePage(props: {
               <Mark size={57} mood={chat.failed() ? "problem" : "working"} />
               <If when={job.service}>{(id) => <ServiceTile service={id()} size={57} />}</If>
             </View>
-            <Text role="header" accessibilityLiveRegion="polite" class="text-pretty text-[30px] font-bold leading-9 text-foreground">{t(chat.failed() ? "update.failed" : "update.working")}</Text>
-            <Text class="text-pretty text-base leading-6 text-muted-foreground">{t(chat.failed() ? "chat.failed" : "update.working_about")}</Text>
+            <Text role="header" accessibilityLiveRegion="polite" class={`text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{t(chat.failed() ? "update.failed" : "update.working")}</Text>
+            <Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t(chat.failed() ? "chat.failed" : "update.working_about")}</Text>
+            <If when={!dense() && !chat.failed()}><Working text={chat.doing()} /></If>
           </View>
         }
       >

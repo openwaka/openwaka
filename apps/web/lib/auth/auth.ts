@@ -21,7 +21,7 @@ import { slackInstallerPlugin } from "./slack-installer-plugin";
 import { joinSlackWorkspaceTeam, mergeSlackOnlyMember, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
 import { joinTeamsOrganization, teamsSignInProvider, teamsSignInSettings } from "./teams-sign-in";
 import { sendInvitationEmail } from "./invitation-email";
-import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
+import { appBaseURL, authBaseURL, previewTrustedOrigins, slackCallbackUrl } from "./origin";
 import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
 import { SEND_SIGN_IN_CODE_PATH, signInCodeEmailLimit } from "./sign-in-code-limit";
 import { isFreshAuthSession } from "./session-freshness";
@@ -325,7 +325,7 @@ function buildAuth(passwordSignIn: boolean) {
       ? { google: { clientId: googleClientId ?? "", clientSecret: googleClientSecret ?? "" } }
       : {}),
     ...(slackLoginEnabled(process.env)
-      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", mapProfileToUser: rememberSlackIdentity } }
+      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", redirectURI: slackCallbackUrl("/api/auth/callback/slack"), mapProfileToUser: rememberSlackIdentity } }
       : {}),
     ...(teams ? { microsoft: teamsSignInProvider(teams) } : {}),
     ...(apple ? { apple: appleSignInProvider(apple) } : {}),
@@ -547,6 +547,7 @@ function buildAuth(passwordSignIn: boolean) {
               // Written by PATCH /api/orgs/[orgId]/team and by the proactive routines.
               coverOutOfOffice: { type: "boolean", required: false, input: false, returned: false },
               cloudBrowserEnabled: { type: "boolean", required: false, input: false, returned: false },
+              allowMemberCustomTools: { type: "boolean", required: false, input: false, returned: false },
               lastHumanActivityAt: { type: "date", required: false, input: false, returned: false },
               inviteToken: { type: "string", required: false, input: false, returned: false },
               autoTopUpMode: { type: "string", required: false, input: false, returned: false },

@@ -10,7 +10,6 @@ import {
   slotsBetween,
   wallClock,
   wallToInstant,
-  weeklySlots,
   type ScheduleInput,
 } from "@waka/db/reminder-schedule";
 import { runNotSent, type RunStatus } from "@waka/db/turn-outcome";
@@ -227,6 +226,19 @@ function place(instant: Date, weekStart: Date, timeZone: string): { day: number;
   return { day, minute: wall.hour * 60 + wall.minute };
 }
 
+/** When an active task runs from `from` until just before `to`, leaving out what is already past. */
+export function plannedSlots(
+  { status, schedule, timeZone }: Pick<ReminderItem, "timeZone"> & { status: string; schedule: unknown },
+  from: Date, to: Date, now: Date,
+): Date[] {
+  const start = new Date(Math.max(now.getTime(), from.getTime())), end = new Date(to.getTime() - 1);
+  if (status !== "active" || !schedule || start >= to) return [];
+  const shaped = scheduleFromInput(schedule as ScheduleInput, timeZone, now);
+  if (!shaped.ok) return [];
+  const slots = slotsBetween(shaped.schedule, timeZone, start, end, Math.ceil((to.getTime() - from.getTime()) / (MIN_INTERVAL_MINUTES * 60_000)));
+  return slots.filter((at) => at >= from && at > now);
+}
+
 /**
  * Place recent runs at their actual times with their statuses. For active tasks, calculate upcoming slots from now
  * or the start of the displayed week.
@@ -240,7 +252,6 @@ export function weekEntries(
   now: Date,
 ): CalendarEntry[] {
   const weekEnd = shiftWeek(weekStart, 1, timeZone);
-  const weekSlotLimit = Math.ceil((weekEnd.getTime() - weekStart.getTime()) / (MIN_INTERVAL_MINUTES * 60_000));
   const entries: CalendarEntry[] = [];
   for (const item of items) {
     const runs: SimulationRecord[] = item.simulationHistory.filter((run) => {
@@ -252,17 +263,7 @@ export function weekEntries(
       kind: "run",
       status: run.status,
     }));
-    if (item.status === "active" && item.schedule) {
-      const shaped = scheduleFromInput(item.schedule as ScheduleInput, item.timeZone, now);
-      const from = new Date(Math.max(now.getTime(), weekStart.getTime()));
-      if (shaped.ok && from.getTime() < weekEnd.getTime()) {
-        const to = new Date(weekEnd.getTime() - 1);
-        const slots = item.weeklyFrom && item.nextRunAt
-          ? weeklySlots(shaped.schedule, item.timeZone, new Date(item.nextRunAt), to, new Date(item.weeklyFrom)).filter((at) => at >= weekStart)
-          : slotsBetween(shaped.schedule, item.timeZone, from, to, weekSlotLimit);
-        for (const at of slots) if (at.getTime() > now.getTime()) raw.push({ at, kind: "upcoming", status: null });
-      }
-    }
+    for (const at of plannedSlots(item, weekStart, weekEnd, now)) raw.push({ at, kind: "upcoming", status: null });
     const byDay = new Map<number, Array<{ at: Date; kind: "run" | "upcoming"; status: RunStatus | null; minute: number }>>();
     for (const entry of raw) {
       const spot = place(entry.at, weekStart, timeZone);

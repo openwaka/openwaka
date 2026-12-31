@@ -44,7 +44,7 @@ if (log && original) {
   };
 }
 
-function fakeModelResponse({ prompt }) {
+function fakeModelResponse({ prompt, tools }) {
   // Mid-turn harness announcements (such as the research grounding check) arrive as trailing user messages.
   const isHarnessAnnouncement = (message) => JSON.stringify(message?.content ?? "").includes("Grounding check for this research turn");
   const userIndex = prompt.findLastIndex((message) => message.role === "user" && !isHarnessAnnouncement(message));
@@ -82,6 +82,23 @@ function fakeModelResponse({ prompt }) {
       title: "Support requests", instruction: "Summarize each new issue." };
     chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];
     reason = "tool-calls";
+  } else if (text.includes("#e2e task-")) {
+    const action = text.includes("#e2e task-pause") ? "pause" : "resume";
+    const offered = tools.map(tool => tool.name);
+    const stale = /list_scheduled_tasks|cancel_scheduled_task|list_event_triggers/.test(JSON.stringify([
+      offered, prompt.filter(message => message.role === "system"),
+    ]));
+    const results = JSON.stringify(prompt.slice(userIndex + 1).filter(message => message.role === "tool"));
+    const key = results.match(/goal:[a-f0-9-]{36}/)?.[0];
+    if (!stale && offered.includes("tasks") && (!calls.length || (key && calls.length === 1))) {
+      const input = calls.length ? { action, key } : { action: "read" };
+      chunks = [step("tool-call", { toolCallId: action + "-" + input.action, toolName: "tasks", input: JSON.stringify(input) })];
+      reason = "tool-calls";
+    } else {
+      const delta = stale ? "Stale instructions" : !offered.includes("tasks") ? "Tasks unavailable" : !key ? "No goal found" :
+        action === "pause" ? "Goal paused." : "Goal resumed.";
+      chunks = [step("text-start", { id: action }), step("text-delta", { id: action, delta }), step("text-end", { id: action })];
+    }
   } else if (text.includes("#e2e goal-compare") && calls.length < 2) {
     const input = calls.length
       ? { action: "finish", result: "Confirmed orders by store.\n\n| Store | Orders |\n| --- | --- |\n| Port | 5 |\n| Harbor | 7 |" }

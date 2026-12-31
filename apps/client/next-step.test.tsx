@@ -17,7 +17,7 @@ type Options = Partial<NonNullable<Parameters<typeof open>[1]>>;
 type Network = Exclude<NonNullable<Options["network"]>, string>;
 type Request = { url: string; body?: string | null };
 const say = (id: string, role: "user" | "assistant", text: string) => ({ id, role, parts: [{ type: "text" as const, text }] });
-const job = (id: string, title: string): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null });
+const job = (id: string, title: string): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, conversation: true, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null });
 
 /**
  * Opens a member's chat on a server that keeps each reply at once. A suggestion comes when the test gives one with `suggest`.
@@ -41,7 +41,7 @@ async function start(device: Options, { reply = "A, B and C are open.", network 
   const extra = typeof network === "function" ? network(server) : network;
   const waiting: ((reply: NextStepReply) => void)[] = [];
   const routes: Network = {
-    [`GET ${SERVER}/api/me/context?user`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "member" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+    [`GET ${SERVER}/api/me/context?user&goals&activity`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "member" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
     [`GET ${SERVER}/api/orgs/org/jobs`]: { body: { mine: [job("stock", "Stock check"), job("prices", "Prices")], team: [] } satisfies JobList },
     [`POST ${SERVER}/eve/v1/web/next-step*`]: ({ url }: Request) => {
       server.asked.push(Object.fromEntries(new URL(url).searchParams));
@@ -137,11 +137,12 @@ test("goes for good on Escape, which then means what it always does", async () =
 test("leaves the keys to an open panel", async () => {
   const { app, write, suggest } = await start(COMPUTER);
   await write("List the invoices");
-  await app.press("role:button[New job]");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:search");
   await suggest();
   await app.keyboard.press("tab");
   await app.keyboard.press("escape");
-  await app.waitFor("text:What should Waka do?", { state: "gone" });
+  await app.waitFor("id:search", { state: "gone" });
   expect(app.value("id:composer")).toBe("");
   expect(app.shows(SHOWN)).toBe(true);
 });
@@ -398,9 +399,10 @@ test("counts a suggestion as sent once the server has it, and not when the perso
   await app.keyboard.press("tab");
   server.refuses = true;
   await app.submit("id:composer");
-  // The words come back, for the person to send again.
-  await app.waitFor("role:alert");
-  expect(app.value("id:composer")).toBe(WORDS);
+  // The person takes the words back into the composer, and they are still the suggestion.
+  await app.waitFor("id:unsent");
+  await app.press(`role:button[Edit ${WORDS}]`);
+  await app.waitUntil(() => app.value("id:composer") === WORDS);
   expect(server.used.map(({ action }) => action)).toEqual(["shown", "accepted"]);
   server.refuses = false;
   server.reply = "None is.";
@@ -415,6 +417,15 @@ test("counts a suggestion as sent once the server has it, and not when the perso
   server.reply = "You're welcome.";
   await write("Thanks");
   expect(server.used.slice(3).map(({ action }) => action)).toEqual(["shown", "accepted"]);
+});
+
+test("offers a phone one thing at a time: buttons under the reply, or words in the field", async () => {
+  const { app, server, write, suggest } = await start(PHONE);
+  await write("List the invoices");
+  const [id] = server.sent.keys();
+  await suggest(WORDS, { token: "tok-buttons-1234", replyId: `reply:${id}:s:t`, status: "open", actions: [{ kind: "prompt", label: "Compare 3 peers" }] });
+  await app.waitFor("text:Compare 3 peers");
+  expect([app.count("id:next-step"), server.heard, server.used]).toEqual([0, [], []]);
 });
 
 test("renders 1–3 follow-up buttons, keeps them when typing drops ghost text, and counts shown once in foreground", async () => {

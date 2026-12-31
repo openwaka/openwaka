@@ -11,7 +11,8 @@ import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { MemoryDocumentConflictError } from "eve/memory/file";
 
-import { observedBlobStore } from "../../lib/api/blob-runtime";
+import { readPersonalMemory } from "../../lib/api/personal-memory";
+import { observedBlobStore, workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { memoryGrant, memoryGrants } from "./memory-scope";
 import { conversationMemory, conversationNamespace } from "./memory-slot";
@@ -60,6 +61,10 @@ test("memory access follows the audience, including read-only and unattended tur
   }
   const service = { orgId: "o", userId: null, memberId: null };
   assert.deepEqual(memoryGrants(service, "external", true, room), {});
+  assert.deepEqual(memoryGrants(service, "external", false, room, false, true), { channel });
+  assert.deepEqual(memoryGrants(service, "external", true, room, false, true), { channel: { ...channel, writable: false } });
+  assert.deepEqual(memoryGrants(service, "external", true, room, true, true), {});
+  assert.deepEqual(memoryGrants(user, "external", true, room, true, true), { organization: { ...org, writable: false } });
   assert.deepEqual(memoryGrants(service, "private", true, room), { organization: { ...org, writable: false } });
   assert.deepEqual(memoryGrants(user, "direct", true), {
     organization: { ...org, writable: false }, personal: { ...personal, writable: false },
@@ -101,6 +106,63 @@ test("conditional writes select one winner, reject stale writes and isolate keys
   for await (const item of objects.list("")) keys.push(item.key);
   assert.deepEqual(keys, ["_eve-memory/v1/" + Buffer.from(JSON.stringify(["local"])).toString("base64url") + "/" + Buffer.from(input.key).toString("base64url") + ".md"]);
   await assert.rejects(backend.read({ ...input, signal: AbortSignal.abort() }), { name: "AbortError" });
+});
+
+test("a full memory keeps every entry and reports failed saves, including a competing replacement", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "waka-memory-"));
+  const userId = await makeTestUser();
+  const orgId = await makeTestOrg();
+  t.after(async () => {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
+    await rm(dir, { recursive: true, force: true });
+  });
+  await makeTestMember(orgId, userId);
+  t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: dir, S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "" });
+  const memberId = "m-" + orgId + "-" + userId;
+  const principal = memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: webThreadId(memberId) });
+  const slot = "personal";
+  const namespace = conversationNamespace({ appRoot: "/snapshot", node: "inline:web", slot });
+  const { createMemoryScope } = createRequire(createRequire(resolve("package.json")).resolve("eve/evals"))("#memory/state.js");
+  const scope = createMemoryScope({ slot, namespace, scope: [orgId, memberId] });
+  const signal = new AbortController().signal;
+  const turn = { id: randomUUID(), sequence: 1 };
+  const ctx = {
+    session: { id: randomUUID(), turn, auth: { current: principal, initiator: principal } },
+    channel: { kind: "channel:web" as const, metadata: {} }, abortSignal: signal,
+    memory: { slot, scope },
+  };
+  const provider = conversationMemory(slot, "Personal preferences").provider;
+  const tools = await provider.tools(ctx);
+  assert.ok(tools);
+  const save = async (text: string) => tools.save_memory.execute({ text }, { abortSignal: signal } as ToolContext);
+  const read = () => memoryBackend().read({ key: scope.key, signal });
+  const preferences = () => readPersonalMemory(workspaceBlobStore().objects(), orgId, memberId, signal);
+  const recall = async () => (await provider.recall["turn.started"]({
+    ...ctx, getSandbox: async () => assert.fail("memory does not need a sandbox"),
+    messages: [], operationId: randomUUID(), turn: { ...turn, input: [] },
+  }))?.messages?.[0]?.content ?? "";
+  const original = ["Original", "a".repeat(2_048), "b".repeat(2_000), "c".repeat(2_000)];
+  for (const entry of original) await save(entry);
+  assert.deepEqual(await preferences(), original);
+  const results = await Promise.allSettled([save("x".repeat(1_500)), save("y".repeat(1_500))]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  const rejected = results.find(r => r.status === "rejected");
+  assert.match(rejected?.reason.message, /not saved.*8,000.*unchanged/i);
+
+  // Each single-digit index adds "n: " and a newline to the formatted recall.
+  const remaining = 8_000 - (await recall()).length - 4;
+  await save("z".repeat(remaining));
+  assert.equal((await recall()).length, 8_000);
+  const full = await read();
+  await assert.rejects(save("Replacement"), /not saved.*8,000.*unchanged/i);
+  await assert.rejects(save("界".repeat(683)), /not saved.*2,048.*unchanged/i);
+  await save("Original"); // A duplicate still succeeds without rewriting a full memory.
+  assert.deepEqual(await read(), full);
+  assert.deepEqual((await preferences()).slice(0, 4), original);
+  await tools.remove_memory.execute({ index: 5 }, { abortSignal: signal } as ToolContext);
+  await save("Replacement");
+  assert.equal((await preferences()).at(-1), "Replacement");
 });
 
 test("a saved mutation tool cannot write after the member leaves, or when workspace storage is unavailable", async t => {

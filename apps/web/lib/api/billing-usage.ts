@@ -1,4 +1,4 @@
-import { CHARGE_ROW_ID_PREFIX, GOOGLE_COMMENTS, UNATTRIBUTED_CHARGE_CHANNEL, db, memberTimeZone, parseWebThreadId, type Database } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, GOOGLE_COMMENTS, TASK_SUMMARY_CHARGE_CHANNEL, UNATTRIBUTED_CHARGE_CHANNEL, db, memberTimeZone, parseWebThreadId, type Database } from "@waka/db";
 import { readCreditMarkup, roundRatio } from "@waka/db/credits";
 import { sql, type SQL } from "drizzle-orm";
 
@@ -50,7 +50,7 @@ type ModelSpend = Spend & { model: string | null; name: string | null };
  */
 export type UsageActivity = Spend & {
   at: string;
-  kind: "chat" | "task" | "other";
+  kind: "chat" | "task" | "summary" | "other";
   channel: string;
   chatType: "p2p" | "group";
   private: boolean;
@@ -149,8 +149,8 @@ export async function readWorkSummary(organizationId: string, now = new Date()):
   const reader = { organizationId, userId: "", role: "admin" } as OrgActor;
   const [work] = await db.execute<WorkSummary>(sql`
     WITH ${readableCharges(reader, added.createdAt, now, true, true)}
-    SELECT COUNT(DISTINCT "turnId") FILTER (WHERE channel NOT IN ('scheduled', 'other') AND NOT silent)::int AS requests,
-      COUNT(DISTINCT author) FILTER (WHERE channel NOT IN ('scheduled', 'other') AND NOT silent)::int AS people,
+    SELECT COUNT(DISTINCT "turnId") FILTER (WHERE channel NOT IN ('scheduled', 'task_summary', 'other') AND NOT silent)::int AS requests,
+      COUNT(DISTINCT author) FILTER (WHERE channel NOT IN ('scheduled', 'task_summary', 'other') AND NOT silent)::int AS people,
       COUNT(DISTINCT "turnId") FILTER (WHERE channel = 'scheduled')::int AS "automationRuns",
       (SELECT COUNT(*)::int FROM doc_version v JOIN doc d ON d.id = v."docId" WHERE d."organizationId" = ${organizationId}
         AND v.number = 1 AND v."createdAt" BETWEEN ${added.createdAt.toISOString()} AND ${now.toISOString()}) AS docs
@@ -179,6 +179,7 @@ function readableCharges(actor: OrgActor, from: Date, now: Date, admin: boolean,
         m."createdAt" AS at, m."createdAt"::date AS day, m.model, m."chatId", ${markedUpCost()} AS cost,
         ${author} AS author, m.error IS NOT DISTINCT FROM 'no_reply' AS silent,
         CASE WHEN COALESCE(r.id, h.id) IS NOT NULL THEN 'scheduled'
+             WHEN c."channelId" = ${TASK_SUMMARY_CHARGE_CHANNEL} THEN 'task_summary'
              WHEN c."channelId" = ${UNATTRIBUTED_CHARGE_CHANNEL} THEN 'other' ELSE c.platform END AS channel,
         COALESCE(r.visibility, h.visibility) AS visibility, COALESCE(r.id, h.id) AS activity_task,
         CASE WHEN COALESCE(r.visibility, h.visibility) = 'org'
@@ -308,6 +309,7 @@ async function readRecentActivity(actor: OrgActor, charges: SQL, sharedRoom: boo
       const href = task && executionMode === "turn" ? `/reminders/${encodeURIComponent(task)}` : null;
       return { ...spend, kind: "task", private: !task, title, href };
     }
+    if (channelId === TASK_SUMMARY_CHARGE_CHANNEL) return { ...spend, kind: "summary", channel: "task_summary", private: false, title: null, href: "/reminders" };
     if (channelId === UNATTRIBUTED_CHARGE_CHANNEL) return { ...spend, kind: "other", private: false, title: null, href: null };
     const hidden = chatType === "p2p" && (!mine || sharedRoom);
     // The main chat and those about jobs have an address. A goal is found by its task.
@@ -324,7 +326,7 @@ async function readWorkingHours(actor: OrgActor, now: Date) {
   const rows = await db.execute<{ hour: number; runs: number }>(sql`
     WITH ${readableCharges(actor, from, now, false, false)}, started AS (
       SELECT extract(hour FROM min(at) AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})::int AS hour
-      FROM charges WHERE channel <> 'scheduled' GROUP BY "turnId"
+      FROM charges WHERE channel NOT IN ('scheduled', 'task_summary', 'other') GROUP BY "turnId"
     )
     SELECT hour, count(*)::int AS runs FROM started GROUP BY hour
   `, "objects");

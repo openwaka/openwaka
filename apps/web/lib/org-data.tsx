@@ -19,6 +19,7 @@ import {
   fetchOrgBillingUsage,
   fetchOrgGoal,
   fetchOrgGoals,
+  fetchOrgJobs,
   fetchOrgMembers,
   fetchOrgReminder,
   fetchReminderRoom, fetchTaskApprovals,
@@ -32,8 +33,10 @@ import {
   fetchOrgSkills,
 } from "@/lib/api/real-client";
 import type { UsageRange } from "@/lib/billing-model";
+import { placeJob } from "@/lib/conversations";
 import type { DocRequestNames, DocRequestState } from "@waka/protocol/doc-access-copy";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
+import type { Job, JobList } from "@waka/protocol/api";
 import type { DocAccessRequest } from "@waka/protocol/web-chat";
 
 /**
@@ -119,6 +122,11 @@ export const orgResources = {
     // The menu of every page counts these. A reply that was cut off has no list, so it is a failed read.
     return reply.status === 200 && !reply.body.goals ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
   }),
+  /** The member's jobs, or with `archived` the conversations they archived. */
+  jobs: (orgId: string, archived = false) => api(`${base(orgId)}/jobs${archived ? "?archived=1" : ""}`, async () => {
+    const reply = await fetchOrgJobs(orgId, archived);
+    return reply.status === 200 && !(Array.isArray(reply.body.mine) && Array.isArray(reply.body.team)) ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }) as OrgResource<unknown> as OrgResource<JobList>,
   /** The goals others have in Slack channels the member can open. */
   channelGoals: (orgId: string) => api(`${base(orgId)}/goals?scope=channels`, () => fetchOrgGoals(orgId, "channels")),
   /** The team's goals. Admins only. */
@@ -211,6 +219,20 @@ export function useOrgResource<T>(resource: OrgResource<T> | null, options?: SWR
   return { data: swr.data, error: swr.error, reload, update };
 }
 
+/** Puts a job where the server says it is now: in the list, among the archived ones or, with null, in neither. A read of them that began before is dropped. */
+export function usePlaceJob() {
+  const { cache, mutate } = useSWRConfig();
+  return React.useCallback((orgId: string, id: string, job: Job | null) => {
+    bumpInvalidations();
+    for (const archived of [false, true]) {
+      const { key } = orgResources.jobs(orgId, archived);
+      inflight.delete(key);
+      // One that is still being read for the first time has to be read again.
+      void (cache.get(key)?.data ? mutate<JobList>(key, (list) => placeJob(list, id, job, archived), { revalidate: false }) : mutate(key));
+    }
+  }, [cache, mutate]);
+}
+
 /** Refetch only the exact key. */
 function useRefreshOrgKey() {
   const { mutate } = useSWRConfig();
@@ -219,6 +241,24 @@ function useRefreshOrgKey() {
       inflight.delete(key);
       bumpInvalidations();
       return mutate(key);
+    },
+    [mutate],
+  );
+}
+
+/** Drop cached reminder detail responses (base and `?run=` variants) after a write so reopening a modal fetches fresh state. */
+export function useInvalidateReminder() {
+  const { mutate } = useSWRConfig();
+  return React.useCallback(
+    (orgId: string, reminderId: string) => {
+      const prefix = `${base(orgId)}/reminders/${reminderId}`;
+      const matches = (key: unknown): key is string =>
+        typeof key === "string" && (key === prefix || key.startsWith(`${prefix}?`));
+      for (const key of inflight.keys()) {
+        if (matches(key)) inflight.delete(key);
+      }
+      bumpInvalidations();
+      return mutate(matches, undefined, { revalidate: true });
     },
     [mutate],
   );

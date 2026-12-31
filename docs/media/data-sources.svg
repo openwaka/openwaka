@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="566" viewBox="0 0 1000 566" role="img" aria-labelledby="title desc">
-<title id="title">OpenWaka · 6,000+ External data APIs</title>
+<title id="title">Setall · 6,000+ External data APIs</title>
 <desc id="desc">Compare Nike and Adidas on price, ad offers and customer reviews. Commerce — Amazon, Walmart, Keepa, Shopee. Ratings &amp; app stores — App Store, PeerSpot, Google Play, Aptoide. Ads &amp; creators — Meta Ad Library, Foreplay, TikTok Ad Library, influencers.club. Social — Reddit, LinkedIn, YouTube, Instagram. Search &amp; SEO — Semrush, Google Search, Ahrefs, SerpApi. Research &amp; web — Parallel, Brave, Firecrawl, You.com. Company &amp; people — Apollo, Hunter, PredictLeads, Lusha. Jobs &amp; hiring — Greenhouse, Glassdoor, Workable, Ashby. Market data — SEC EDGAR, Twelve Data, Fiscal.ai, World Bank. Public data — US Census, OpenStreetMap, Google Maps, Open-Meteo. Travel — Google Flights, Tripadvisor, Booking.com, Agoda. Agent tools — Deepgram, Mathpix, PDF.co, Fish Audio</desc>
 <defs>
   <linearGradient id="bg" x1="0" x2="1" y1="0" y2="0.3">
@@ -111,7 +111,7 @@
   <g transform="translate(23 125) scale(.78)" fill="none" stroke="#1029D6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 1h13q4 0 4 4v7q0 4-4 4H9l-7 5v-5q-1 0-1-4V5q0-4 3-4Z"/><path d="M6 7h10M6 11h6"/>
   </g>
-  <text x="47" y="139" fill="#1029D6" font-size="16.5" font-weight="500">@Waka</text>
+  <text x="47" y="139" fill="#1029D6" font-size="16.5" font-weight="500">@Setall</text>
   <text x="23" y="169" font-size="17.5" font-weight="400" fill="#1d2941">Compare Nike and Adidas</text>
   <text x="23" y="195" font-size="17.5" font-weight="400" fill="#1d2941">on price, ad offers and</text>
   <text x="23" y="221" font-size="17.5" font-weight="400" fill="#1d2941">customer reviews.</text>

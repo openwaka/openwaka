@@ -7,6 +7,7 @@ import { Check, Copy, Download, File as FileIcon, Info, Loader2, Lock, MoreHoriz
 import { cn } from "cn";
 import { toast } from "sonner";
 
+import { SkillAccounts } from "@/components/skill-accounts";
 import { SkillPlaybookBanner } from "@/components/skill-playbook-banner";
 import { CodeViewer, MarkdownArticle } from "@/components/skill-viewers";
 import { useSkillsWorkspace, useUnsavedGuard } from "@/components/skills-workspace";
@@ -322,7 +323,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
             files={skill.files.map((entry) => entry.path)}
           />
           {skill.ignoredFields?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: skill.ignoredFields.join(", ") })}</p> : null}
-          {skill.connectors?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsConnectorList", { fields: skill.connectors.join(", ") })}</p> : null}
+          {skill.connectors?.length ? <SkillAccounts providers={skill.connectors} /> : null}
           <MarkdownArticle lead={skill.description} source={skill.instructions} />
         </>
       ) : !content ? (
@@ -434,7 +435,7 @@ function Editor({
             onSave();
           }
         }}
-        className="min-h-80 w-full flex-1 resize-none rounded-none border-0 bg-card px-4 pt-6 pb-12 font-mono text-2sm leading-[1.75] text-foreground [tab-size:2] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-8"
+        className="min-h-80 w-full flex-1 resize-none rounded-none border-0 bg-card px-4 pt-6 pb-12 font-mono text-2sm leading-[1.75] text-foreground [tab-size:2] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-8"
       />
     </div>
   );
@@ -479,7 +480,7 @@ function InfoPopover({
           <button
             type="button"
             onClick={copyPath}
-            className="mt-2 inline-flex items-center gap-1.5 text-2sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="mt-2 inline-flex items-center gap-1.5 text-2sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {copiedPath ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
             {copiedPath ? t("skillsCopied") : t("skillsCopyPath")}

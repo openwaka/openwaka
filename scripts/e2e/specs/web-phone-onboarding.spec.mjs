@@ -336,7 +336,7 @@ test("phone: while new teams need an approved application, an ad leads to the fo
     const after = t.mailCursor();
     await phone.getByRole("button", { name: "Continue with email" }).click();
     await phone.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(email, { after }));
-    const notice = phone.getByRole("heading", { name: "Your team isn’t on Waka yet." });
+    const notice = phone.getByRole("heading", { name: "Your team isn’t on Setall yet." });
     await notice.waitFor({ timeout: 60_000 });
     await shot(t, phone, "no-team", "Someone who signs in without an approved application has no team, and reads how to get one.");
     await phone.goto(site.url + "/for/shops");
@@ -367,7 +367,7 @@ for (const earlyAccess of [false, true]) test(`web: someone signed in with anoth
       const notice = page.getByText("Your Slack email already has a Waka account. Sign in with that email first, then add Waka to Slack.");
       await notice.waitFor({ timeout: 60_000 });
       // The page stays, and nothing made a team on the way to it.
-      await page.getByRole("heading", { name: earlyAccess ? "Your team isn’t on Waka yet." : "Create your team" }).waitFor();
+      await page.getByRole("heading", { name: earlyAccess ? "Your team isn’t on Setall yet." : "Create your team" }).waitFor();
       await shot(t, page, query ? "refused-ad" : "refused", "Slack was not added: the page says which account to use.");
       t.assert.equal(new URL(page.url()).pathname, "/onboarding/org");
       t.assert.deepEqual(await teams(), [[own.email, team.id]]);

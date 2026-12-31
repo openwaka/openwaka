@@ -14,7 +14,7 @@ Mitglieder haben getrennte Unterhaltungen. In Direktchats können sie persönlic
 
 Wer mit Waka sprechen kann, nach Chat-App:
 
-- Web-Chat: alle, die in der Konsole angemeldet und Mitglied des Teams sind. Jede Person hat pro Team ihre eigene Unterhaltung.
+- Web-Chat: alle, die in der Konsole angemeldet und Mitglied des Teams sind. Jede Person hat pro Team ihre eigenen privaten Chats.
 - WhatsApp: Teammitglieder, die ihr WhatsApp-Konto auf der Seite Chat-Apps verknüpft haben. Eine Nummer, die nicht verknüpft ist, erhält eine Antwort mit einem Link zur Einrichtung, und es läuft keine Anfrage.
 - Telegram: Teammitglieder, die ihr Telegram-Konto unter Chat-Apps verknüpft haben. Ein nicht verknüpftes Konto erhält den Hinweis, es zuerst unter Chat-Apps zu verknüpfen.
 - iMessage: Teammitglieder, die ihre Telefonnummer unter Chat-Apps verknüpft und das Team mit JA bestätigt haben. Eine nicht verknüpfte Nummer erhält höchstens einmal pro Stunde eine Antwort mit einem Link zur Einrichtung, und es läuft keine Anfrage. Wo der Admin die iMessage-Nummer weitergibt, erhält eine Nummer, die er nicht hinzugefügt hat, gar keine Antwort.
@@ -41,7 +41,7 @@ In [Microsoft Teams](channel-teams.md) können berechtigte Beschäftigte private
 - Ein Slack-Workspace gehört zu genau einem Waka-Team. Nur dessen Admins können Waka erneut hinzufügen. Andere vollwertige Mitglieder des Workspaces treten dem Team bei, indem sie sich mit Slack anmelden.
 - Externe Teilnehmer müssen Waka in einem aktivierten Kanal mit @ erwähnen. Das gibt ihnen keine Team-Mitgliedschaft. Bots und gelöschte Konten können keine Anfragen stellen.
 - Waka erklärt Zugriffsbeschränkungen standardmäßig privat. Teams mit aktivierten öffentlichen Hinweisen sehen die erste Ablehnung im Thread. In den nächsten 10 Minuten sieht nur der Absender jeden weiteren [Hinweis](slack-notices.md) in diesem Thread.
-- Geteilte Kanäle nutzen standardmäßig nur das Kanal-Gedächtnis. [Slack-Connect-Berechtigungen](channel-slack.md) können auch das Lesen und Aktualisieren des Team-Gedächtnisses erlauben.
+- Geteilte Kanäle nutzen standardmäßig nur das Kanal-Gedächtnis. [Slack-Connect-Berechtigungen](channel-slack.md) können Teammitgliedern auch das Lesen und Aktualisieren des Team-Gedächtnisses erlauben.
 - Das persönliche Gedächtnis wird nur in Eins-zu-eins-Chats genutzt: Web-Chat, E-Mail, verknüpftes WhatsApp, Telegram oder iMessage und Direktnachrichten in Slack oder in Teams (für Personen mit vollwertigem Konto). In Kanälen nutzt Waka das Team- und Kanal-Gedächtnis, soweit der Kanal es zulässt.
 - KI-Antworten in WhatsApp sind nach Region begrenzt. Standardmäßig erhalten nur Nummern aus der EU, Island, Liechtenstein, Norwegen, Brasilien und der Türkei Antworten. Andere Nummern können sich verknüpfen, erhalten aber den Hinweis „Für diese Nummer nicht verfügbar“. Der Admin der Installation kann die Prüfung abschalten oder ein Team ausnehmen, damit seine verknüpften Mitglieder aus jeder Region chatten können.
 - WhatsApp, Telegram und iMessage sind nur private Chats. In Gruppen arbeitet Waka dort nicht.
@@ -53,4 +53,4 @@ In [Microsoft Teams](channel-teams.md) können berechtigte Beschäftigte private
 - Der Beitritt zu einem Slack-Kanal gibt Gästen keinen Zugriff auf Waka.
 - „Nur-Slack-Mitglieder sind dasselbe wie vollwertige Mitglieder.“ Sie können in Slack chatten und das Team- und Kanal-Gedächtnis nutzen, aber sie haben keinen Konsolenzugang und kein persönliches Gedächtnis und können keine Admins sein, bis sie „Mit Slack fortfahren“ wählen oder dem Team mit einem passenden verifizierten Konto beitreten.
 - „Für ein in Slack geteiltes Team-Doc brauche ich eine Einladung.“ Nicht als vollwertiges Mitglied des verbundenen Workspaces: Wählen Sie „Mit Slack fortfahren“. Ist Ihr Workspace mit keinem Team verbunden, erhalten Sie mit der Slack-Anmeldung nur ein Waka-Konto.
-- Wenn Sie externe Anfragen aktivieren, nutzt Waka gemeinsames Team-Wissen in Antworten, die externe Teilnehmer sehen. Prüfen Sie vorher den Teilnehmerkreis des Kanals.
+- Alle im geteilten Kanal sehen die Antworten. Prüfen Sie vor dem Teilen von Teaminformationen, wer im Kanal ist.

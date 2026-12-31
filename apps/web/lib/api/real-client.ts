@@ -47,7 +47,7 @@ async function getJson(url: string) {
 export type { MeOrganization } from "../contracts/me";
 
 export async function fetchMeContext(): Promise<{ status: number; body: Partial<MeContextBody> & { error?: unknown } }> {
-  const { status, body } = await getJson("/api/me/context?goals=1&activity=1");
+  const { status, body } = await getJson("/api/me/context?goals=1&activity=1&unifiedGoals=1");
   if (status !== 200) return { status, body };
   const parsed = MeContextResponseSchema.safeParse(body);
   return { status, body: parsed.success ? parsed.data : {} };
@@ -71,7 +71,7 @@ export function fetchOrgBillingUsage(orgId: string, range: UsageRange, self = fa
   return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}${self ? "&scope=self" : ""}`);
 }
 
-/** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
+/** The team's balance and, while credits are reserved, the available amount. No Stripe call. */
 export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);
 }
@@ -91,6 +91,11 @@ export function fetchEventHandlers(orgId: string) {
 /** Where an event automation can send its results. Slow for a team with many Slack channels. */
 export function fetchEventDestinations(orgId: string, view: "destinations" | "teams" = "destinations") {
   return getJson(`/api/orgs/${orgId}/event-triggers?view=${view}`);
+}
+
+/** What the member gave Waka to do, with their separate conversations. */
+export function fetchOrgJobs(orgId: string, archived: boolean) {
+  return getJson(`/api/orgs/${orgId}/jobs${archived ? "?archived=1" : ""}`);
 }
 
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
@@ -119,7 +124,8 @@ export function changeActivity(orgId: string, id: string, change: ActivityChange
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { id, change });
 }
 
-export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+export type OrgGoalChange = { action: "pause" | "complete" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+  | { action: "reopen"; capCredits?: number }
   /** Everyone who may open the conversation, besides the owner. */
   | { action: "people"; memberIds: string[] }
   /** Offer the goal to one of them. Null ends the offer. */
@@ -358,6 +364,14 @@ export async function saveConnectorCommentRequests(orgId: string, service: strin
 
 export async function disconnectConnectorAccount(orgId: string, service: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "DELETE");
+}
+
+export function comparePluginSource(orgId: string, form: FormData, confirm = false) {
+  return send("/api/orgs/" + orgId + "/plugins/updates", { method: confirm ? "PUT" : "POST", body: form });
+}
+
+export function inspectPluginSource(orgId: string, form: FormData, install = false) {
+  return send("/api/orgs/" + orgId + "/plugins" + (install ? "" : "/preview"), { method: "POST", body: form });
 }
 
 /** Custom team MCP. Credentials are write-only: the list exposes only the auth type and header names. */

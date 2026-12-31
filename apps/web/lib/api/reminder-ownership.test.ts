@@ -1,4 +1,4 @@
-import { cancelReminder, createReminder, db, requireRow, tables } from "@waka/db";
+import { cancelReminder, createReminder, db, editReminder, requireRow, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -39,6 +39,7 @@ function req(method: string, body?: unknown) {
 type Person = { id: string; name: string; image: string | null };
 type Run = { id: string; number: number; trigger: string; triggeredBy: Person | null; durationMs: number | null; status: string };
 type Item = {
+  pausedFor: "creator_left" | "delivery_failed" | null;
   id: string;
   title: string;
   visibility: string;
@@ -194,6 +195,38 @@ it("records committed changes and new manual runs, excluding unchanged, rejected
   const cancelled = await events.next();
   assert.deepEqual([cancelled.event, cancelled.properties.action], ["waka_scheduled_task_changed", "cancel"]);
   await events.none();
+});
+
+it("reports automatic pauses on list and detail until a person pauses again or resumes", async () => {
+  as(bob);
+  const { id } = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Delivery" });
+  const reason = async (expected: Item["pausedFor"]) => {
+    assert.equal((await list()).items.find(task => task.id === id)?.pausedFor, expected);
+    assert.equal((await detail(id)).body.reminder?.pausedFor, expected);
+  };
+  for (const change of [{ status: "paused" }, { status: "active" }, { status: "active", schedule: daily }]) {
+    await editReminder(id, { status: "paused" }, new Date(), undefined, "delivery_failed");
+    await reason("delivery_failed");
+    assert.equal((await patch(id, { title: "Renamed" })).status, 200);
+    await reason("delivery_failed");
+    const result = await patch(id, change);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.reminder?.pausedFor, null);
+    assert.equal((await db.query.reminder.findFirst({ where: { id } }))!.board, null);
+    await reason(null);
+  }
+  await cancel(id);
+});
+
+it("a request cannot supply the reason for a manual pause", async () => {
+  as(bob);
+  const { id } = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Manual" });
+  const result = await patch(id, { status: "paused", pausedFor: "creator_left", taskPausedFor: "delivery_failed" });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.reminder?.pausedFor, null);
+  const stored = await db.query.reminder.findFirst({ where: { id } });
+  assert.deepEqual([stored?.status, stored?.board], ["paused", null]);
+  await cancel(id);
 });
 
 it("rechecks a stale manager role on edit and cancellation while allowing a peer to pause", async () => {

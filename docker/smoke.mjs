@@ -102,7 +102,7 @@ async function checkAccount() {
     return;
   }
 
-  const bytes = Buffer.from(`OpenWaka Docker smoke ${randomUUID()} 文件\n`);
+  const bytes = Buffer.from(`Setall Docker smoke ${randomUUID()} 文件\n`);
   const upload = await fetch(
     `${origin}/api/orgs/${orgId}/uploads?upload=${randomUUID()}&part=0&parts=1&name=${encodeURIComponent("smoke 文件.txt")}&type=text/plain`,
     { method: "POST", headers: { cookie, origin, "content-type": "application/octet-stream" }, body: bytes },

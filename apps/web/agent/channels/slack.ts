@@ -92,6 +92,7 @@ import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued
 import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import { answerSummaryAction, SUMMARY_ACTIONS } from "../lib/task-summaries";
 import { scheduledSlackReply } from "../lib/slack-scheduled-reply";
 import { repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import {
@@ -104,7 +105,7 @@ import { NEXT_STEP_ACTION_AUTH_ATTRS } from "../lib/next-step-dispatch";
 import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalReplyAuth, goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
-import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { sharedSlackThread, slackMemberAuth, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
 import { slackEventMessage } from "../lib/slack-event-access";
 import {
@@ -144,7 +145,7 @@ import {
   slackTeamLocale,
 } from "../lib/slack-follow";
 import { parseModelCommand, turnModel } from "../lib/model-selection";
-import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
+import { buildSlackReplyPayload, linkifySlackMarkdown, localSlackSources } from "../lib/slack-markdown";
 import { slackRelayCard } from "../lib/slack-relay-card";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS, slackPausedNotice } from "../lib/slack-external-access";
@@ -175,26 +176,15 @@ import {
 import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, postSlackNotice, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackChannelMentionLookup, slackMentionLookup } from "../lib/team-directory";
-import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
+import { applySkillCommand, slackSkillNames } from "../lib/skill-command";
 import { SKILL_RETURN_VIEW } from "../lib/skill-review-cards";
 import { handleSkillAction, submitSkillReturn } from "../lib/skill-review-slack";
 import { DOC_ACCESS_ACTIONS, handleDocAccessAction } from "../lib/doc-access";
-import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, isSlackDocGuest, type MemberAuth } from "../lib/tool-support";
+import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, isSlackGuest, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 import { audioFile } from "../lib/audio-file";
 import { SLACK_FILE_LIMIT } from "../lib/whatsapp-files";
-
-function slackMemberAuth(connection: SlackWebhookConnection, member: NonNullable<Awaited<ReturnType<typeof resolveSlackMember>>>,
-  slackUserId: string, slackThreadId: string, extra?: Record<string, string>) {
-  const auth = memberAuth("waka-slack", member, {
-    slackTeamId: connection.slackTeamId, slackUserId, slackThreadId, ...extra,
-  });
-  // Eve persists the principal (including issuer), but not its attributes, on delivery.admitted.
-  // Bind a shared caller to the exact Slack account and membership even after relinking.
-  if (sharedSlackThread(slackThreadId, connection)) auth.issuer = `slack:${connection.id}:${member.memberId}:${slackUserId}`;
-  return auth;
-}
 
 function externalAuth(orgId: string, slackTeamId: string, slackUserId: string, slackThreadId: string) {
   const store = slackWebhookContext.getStore();
@@ -545,6 +535,9 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     }
     return null;
   }
+  if (!ctx.edit && !topLevel) {
+    void retireSlackNextStepActions(member.orgId, member.memberId, connection.slackTeamId, channelId, threadTs);
+  }
   // Evaluate the original mrkdwn before Eve wraps the text in thread context and guidance.
   store.keepInteractionOpen = shouldKeepSlackInteractionOpen(message.text, connection.botUserId);
   if (state?.interactions.size && store.keepInteractionOpen) return null;
@@ -560,7 +553,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
 export const uploadDocPdf: SlackRenderHandler<"call.settled"> = async (event, ctx, next) => {
   const file = publishedDocPdf(event.data, call(ctx.view, event.data.callId)?.name);
   if (!file) return next();
-  const guest = isSlackDocGuest(ctx.session.auth);
+  const guest = isSlackGuest(ctx.session.auth);
   const { orgId, userId } = await requireMember({ current: ctx.session.auth.current });
   const principal = ctx.session.auth.current;
   const attrs = principal?.attributes;
@@ -612,7 +605,8 @@ type ReviewState = SlackChannelState & {
 // Mark the message being answered until the turn settles. Best effort, and only in verified internal rooms.
 async function reactToRequest(ctx: ChannelEventContext<SlackEventContext>, name: string) {
   const state = ctx.channel.state as ReviewState;
-  const timestamp = ctx.session.auth.current?.attributes.slackMessageTs;
+  const attrs = ctx.session.auth.current?.attributes;
+  const timestamp = attrs?.slackMessageTs ?? attrs?.slackSearchTs;
   if (state.wakaReaction || state.wakaExternal || !state.wakaInternal || typeof timestamp !== "string") return;
   state.wakaReaction = { timestamp, name };
   await ctx.channel.slack.request("reactions.add", { channel: ctx.channel.slack.channelId, timestamp, name }).catch(() => {});
@@ -796,7 +790,7 @@ async function slackReplyMarkdown(ctx: SlackDelivery, value: string, internal: b
         ? await slackChannelMentionLookup(orgId, slackTeamId, ctx.channel.slack.channelId)
         : undefined
     : undefined;
-  const text = linkifySlackMarkdown(value, { mentions }) + footer;
+  const text = linkifySlackMarkdown(internal ? value : localSlackSources(value, ctx.channel.slack.channelId), { mentions }) + footer;
   return { text, table: text.includes("|") ? buildSlackReplyPayload(text) : null };
 }
 
@@ -1084,15 +1078,15 @@ const slack = slackChannel({
         state.wakaReviewId = undefined;
         state.wakaReaction = undefined;
         state.wakaOpening = undefined;
-        const started = Date.now();
+        const attrs = ctx.session.auth.current?.attributes;
         ctx.waitUntil(stopSlackProgress(state));
         await checkReplyAudience(ctx, event.data.turnId);
-        // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
-        if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
+        // Model commands wait for model selection. Unmentioned messages wait for visible work.
+        if (!attrs?.slackModelCommand && attrs?.slackFollow !== "true") await reactToRequest(ctx, "eyes");
         state.wakaActiveTurnKey = await trackSlackReply(
           ctx.session.auth.current, slackContinuationToken(ctx.channel.slack), ctx.session.id, event.data.turnId,
         ).catch(() => { console.warn("Could not register the Slack Stop target"); return undefined; });
-        if (state.wakaInternal && !state.wakaExternal) startSlackProgress(ctx, event.data.turnId, state.wakaActiveTurnKey, started);
+        if (state.wakaInternal && !state.wakaExternal) startSlackProgress(ctx, event.data.turnId, state.wakaActiveTurnKey);
         // Scheduled runs must stay quiet and must not call agents.sessions.setStatus or typing indicators.
         if (isScheduledSlackTurn(ctx.session.auth.current)) {
           state.quietStatus = true;
@@ -1411,7 +1405,10 @@ const slack = slackChannel({
         await postOpening(ctx, event.data.capability.name);
         const turnId = event.scope?.turnId ?? ctx.session.turn.id;
         if (event.data.capability.name === "no_reply") ctx.waitUntil(stopSlackProgress(ctx.channel.state, turnId));
-        else refreshSlackProgress(ctx, turnId, event.data);
+        else if (refreshSlackProgress(ctx, turnId, event.data)) {
+          const attrs = ctx.session.auth.current?.attributes;
+          if (attrs?.slackFollow === "true" && !attrs.slackModelCommand) ctx.waitUntil(reactToRequest(ctx, "eyes"));
+        }
         await next();
       },
       async "call.progress"(_event, ctx, next) {
@@ -2024,9 +2021,8 @@ const routes = slack.routes.map((route) => {
                     ? { wakaKeepInteractionOpen: store?.keepInteractionOpen }
                     : store?.typedText && { wakaTypedText: store.typedText, wakaIsDm: store.isDirectMessage };
                   const input = await applySkillCommand(message, options.auth?.attributes.orgId, "slack", async orgId => {
-                    const room = await chatAudience({ current: options.auth });
-                    const names = await availableSkillNames(orgId, undefined, room.teamAllowed);
-                    return room.audience === "external" ? names.filter(name => name !== "site-with-login") : names;
+                    const auth = { current: options.auth };
+                    return slackSkillNames(orgId, await chatAudience(auth), isSlackGuest(auth));
                   });
                   // A workflow question can be interrupted before Eve calls deliver. Recheck after file and profile lookups.
                   if (follow && store?.keepInteractionOpen) {
@@ -2236,6 +2232,20 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
+          if (action?.action_id === SUMMARY_ACTIONS.pause || action?.action_id === SUMMARY_ACTIONS.keep) {
+            const { action_id: id, value } = action;
+            const responseUrl = payload.response_url;
+            if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
+              args.waitUntil((async () => {
+                const member = await resolveSlackMember(userId, teamId, false, true);
+                const answer = member && await answerSummaryAction(member, id, value, payload.message?.blocks);
+                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
+              })().catch(() => console.warn("Slack task summary action failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id === SUMMARY_ACTIONS.open) return new Response("ok");
           if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause || action?.action_id === WEEKDAYS_ACTION) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;
@@ -2243,8 +2253,8 @@ const routes = slack.routes.map((route) => {
               args.waitUntil((async () => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
                 const answer = member && await (id === WEEKDAYS_ACTION
-                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause));
-                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value));
+                if (answer && "card" in answer && answer.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
                 else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
               })().catch(() => console.warn("Slack automation answer failed")));
             }

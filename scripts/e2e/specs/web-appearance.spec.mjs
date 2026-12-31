@@ -39,7 +39,15 @@ test("Appearance: each setting applies at once and survives a reload", async (t)
   await t.waitFor(async () => !/inter/i.test((await look(page)).font), { message: "the system font replaces Inter" });
 
   const nav = page.locator('[data-slot="sidebar-container"]');
-  t.assert.equal(await width(nav), 88);
+  const recent = nav.getByRole("heading", { name: "Recent" }), settings = nav.getByRole("navigation", { name: "Settings" });
+  t.assert.deepEqual([await width(nav), await settings.count()], [88, 0], "narrow, with the settings in a column beside it");
+  await choose(page, "Sidebar", "Wide, with your chats");
+  await t.waitFor(async () => (await width(nav)) === 248 && await settings.count() === 1, { message: "the sidebar widens and holds the settings" });
+  await t.screenshot(page, "sidebar-wide", { caption: "The wide sidebar puts the settings in the place of the navigation." });
+  await page.goto("/chat");
+  await recent.waitFor({ timeout: 60_000 });
+  t.assert.equal(await page.getByRole("button", { name: "Chats", exact: true }).count(), 0, "the sidebar already lists the conversations");
+  await page.goto("/account");
   await choose(page, "Sidebar", "Icons only");
   await t.waitFor(async () => (await width(nav)) === 64, { message: "the sidebar narrows" });
   await choose(page, "Chat width", "Wide");
@@ -68,14 +76,18 @@ test("Appearance: each setting applies at once and survives a reload", async (t)
   await page.goto("/account");
   await choose(page, "Theme", "Light");
   await choose(page, "Font", "Inter (default)");
-  await choose(page, "Sidebar", "Icons and names");
+  await choose(page, "Sidebar", "Narrow (default)");
   await choose(page, "Chat width", "Standard");
   t.assert.deepEqual((await page.context().cookies()).filter((cookie) => cookie.name === "waka_appearance"), [], "the defaults leave no cookie");
   const after = await look(page);
   t.assert.deepEqual(after, before);
   await page.goto("/chat");
   await composer.waitFor({ timeout: 60_000 });
-  t.assert.ok(await width(composer) <= 768);
+  t.assert.ok(await width(composer) <= 720);
+  t.assert.deepEqual([await width(nav), await recent.count()], [88, 0]);
+  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("dialog", { name: "Chats" }).getByRole("heading", { name: "Recent" }).waitFor();
+  await t.screenshot(page, "chats-from-the-bar", { fullPage: false, caption: "Beside the narrow sidebar, a button in the bar over the chat opens the conversations." });
   t.assert.deepEqual(page.errors, []);
 });
 

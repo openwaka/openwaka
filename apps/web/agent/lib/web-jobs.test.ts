@@ -8,18 +8,19 @@ import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   createReminder, db, deleteOrganizationDatabaseRecords, deleteUserDatabaseRecords, ensureChat, isJobId, jobPrefix, loadKeptMemberCleanupSnapshot, scheduledTriggerParts,
-  startScheduledTurn, tables, webThreadId,
+  startScheduledTurn, tables, transaction, webThreadId,
 } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { WEB_CHAT_INTRO } from "@waka/protocol/web-chat";
 import type { ChatHistory, NewJob } from "@waka/protocol/api";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 import { jwtVerify } from "jose";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { mergeChannelMember } from "../../lib/auth/channel-member-merge";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
-import { deleteJob, listJobs } from "../../lib/api/jobs-api";
+import { deleteJob, listJobs, searchJobs } from "../../lib/api/jobs-api";
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
 import { conversationState, keepJob, linkJobTask, readJob, startJob } from "../../lib/jobs";
 import { userSettings } from "../tools/user_settings";
@@ -352,6 +353,189 @@ test("history has times and leaves out a quiet first message, also after a reloa
   // Nothing in the member's own chat is hidden.
   assert.equal((await post(ana, "chat", "Hello", { job: { quiet: true } })).status, 404);
   assert.deepEqual(texts(await read(ana)), []);
+});
+
+test("a file and a Doc linked before a domain change open on the current host", async (t) => {
+  t.mock.property(process, "env", { ...process.env, BETTER_AUTH_URL: "https://new.example.com", WAKA_PREVIOUS_APP_HOSTS: "old.example.org" });
+  const ana = await join(), file = `/api/orgs/${orgId}/files/${"a".repeat(64)}/chart.png`;
+  const reply = (host: string) => `[chart.png](https://${host}${file}) [Plan](https://${host}/p/doc1?version=2)`;
+  await talk(ana, "chat", "Send both", reply("old.example.org") + " [Other](https://example.com/p/doc1)");
+  assert.equal((texts(await read(ana)) as string[]).at(-1), reply("new.example.com") + " [Other](https://example.com/p/doc1)");
+});
+
+for (const place of ["main chat", "job"] as const) test(`the ${place} keeps its latest 500 messages until 90 days after the last one`, async () => {
+  const DAY = 86_400_000, ana = await join(), job = place === "job" ? newId() : undefined;
+  const lists = tables.chatStateLists, list = eq(lists.listKey, "msg-history:" + webThreadId(ana.memberId, job));
+  const say = (text: string, options?: Post) => talk(ana, job ?? "chat", text, "Noted.", options);
+  /** Earlier messages, with the seven days that they got before. */
+  const fill = (count: number) => db.execute(sql`INSERT INTO chat_state_lists (key_prefix, list_key, value, expires_at)
+    SELECT key_prefix, list_key, jsonb_set(value::jsonb, '{id}', to_jsonb(gen_random_uuid()::text))::text, now() + interval '7 days'
+    FROM (SELECT * FROM chat_state_lists WHERE ${list} ORDER BY seq DESC LIMIT 1) last, generate_series(1, ${count}::int)`);
+  const age = (days: number) => db.execute(sql`UPDATE chat_state_lists SET expires_at = expires_at - ${days} * interval '1 day' WHERE ${list}`);
+  const lastsNinetyDays = async () => {
+    const rows = await db.select({ expiresAt: lists.expiresAt }).from(lists).where(list);
+    assert.ok(rows.every(({ expiresAt }) => expiresAt && Math.abs(expiresAt.getTime() - Date.now() - 90 * DAY) < 60_000));
+    return rows.length;
+  };
+
+  await say("First", job ? { job: { title: "Report" } } : {});
+  await fill(100);
+  await say("More");
+  assert.equal(await lastsNinetyDays(), 104, "a message extends the older ones too");
+  const history = texts(await read(ana, job)) as string[];
+  assert.deepEqual([history.length, history[0], history.at(-2)], [104, "First", "More"]);
+
+  await age(89);
+  assert.equal((texts(await read(ana, job)) as string[]).length, 104);
+  await fill(400);
+  await say("Last");
+  assert.equal(await lastsNinetyDays(), 500);
+  const latest = texts(await read(ana, job)) as string[];
+  assert.deepEqual([latest.length, latest.includes("First"), latest.at(-2)], [500, false, "Last"]);
+
+  await age(91);
+  assert.deepEqual(texts(await read(ana, job)), []);
+  await say("Back again");
+  assert.deepEqual(texts(await read(ana, job)), ["Back again", "Noted."], "expired messages do not come back");
+});
+
+test("merging two memberships of a person makes their main chats one, also while Waka still answers in the old one", async () => {
+  const [teamsOnly, ana] = [await join(), await join()];
+  await talk(teamsOnly, "chat", "From Teams", "Noted.");
+  await talk(ana, "chat", "From the web", "Hi.");
+  const running = await post(teamsOnly, "chat", "Write the report");
+  await transaction((tx) => mergeChannelMember(tx, orgId, { id: teamsOnly.memberId, userId: teamsOnly.userId }, ana));
+  assert.equal(await read(teamsOnly), 401);
+  const both = ["From Teams", "Noted.", "From the web", "Hi.", "Write the report"];
+  assert.deepEqual(texts(await read(ana)), both);
+
+  await running.turn!.settle("The report is ready.");
+  await running.done;
+  assert.deepEqual(await stored(webThreadId(teamsOnly.memberId)), [], "nobody could open what is written there now");
+  const history = await read(ana);
+  assert.ok(typeof history !== "number" && !history.running);
+  await talk(ana, "chat", "And now?", "All in one place.");
+  assert.deepEqual(texts(await read(ana)), [...both, "And now?", "All in one place."]);
+});
+
+type Tx = Parameters<Parameters<typeof transaction>[0]>[0];
+const historyOf = ({ memberId }: Person, conversation?: string, on: Pick<Tx, "select"> = db) => on.select().from(tables.chatStateLists)
+  .where(eq(tables.chatStateLists.listKey, "msg-history:" + webThreadId(memberId, conversation))).orderBy(tables.chatStateLists.seq);
+type HistoryRow = Awaited<ReturnType<typeof historyOf>>[number];
+const wordsOf = (rows: HistoryRow[]) => rows.map(({ value }) => (JSON.parse(value) as { text: string }).text);
+
+/** Writes messages in this order, as the history stores them. Each has an expiry of its own, and every tenth has none. */
+async function write(messages: { who: Person; text: string; conversation?: string }[]) {
+  const writer = await join();
+  await talk(writer, "chat", "Sample", "Noted.");
+  const sample = JSON.parse((await historyOf(writer))[0]!.value) as object, tomorrow = Date.now() + 86_400_000;
+  await db.insert(tables.chatStateLists).values(messages.map(({ who, text, conversation }, index) => ({
+    keyPrefix: "web", listKey: "msg-history:" + webThreadId(who.memberId, conversation), value: JSON.stringify({ ...sample, id: randomUUID(), text }),
+    expiresAt: index % 10 === 5 ? null : new Date(tomorrow + index * 60_000),
+  })));
+}
+const bySequence = async (...people: Person[]) => (await Promise.all(people.map((who) => historyOf(who)))).flat().sort((a, b) => a.seq < b.seq ? -1 : 1);
+/** Two main chats that were written in turns, as long as both have messages. */
+const inTurns = (chats: [Person, string, number][]) => Array.from({ length: Math.max(...chats.map(([, , count]) => count)) }, (_, index) =>
+  chats.flatMap(([who, name, count]) => index < count ? [{ who, text: `${name} ${String(index + 1).padStart(4, "0")}` }] : [])).flat();
+const merge = (from: Person, to: Person, before?: (tx: Tx) => Promise<void>, after?: (tx: Tx) => Promise<void>) => transaction(async (tx) => {
+  await before?.(tx);
+  await mergeChannelMember(tx, orgId, { id: from.memberId, userId: from.userId }, to);
+  await after?.(tx);
+}, { timeout: 15_000 });
+
+/** These rows, unchanged, are all that is stored, and the page and the search show the same. `gone` is nowhere. */
+async function assertMainChat(who: Person, kept: HistoryRow[], gone: string[]) {
+  const listKey = "msg-history:" + webThreadId(who.memberId);
+  const rows = await historyOf(who);
+  assert.equal(rows.length, kept.length);
+  assert.deepEqual(rows, kept.map((row) => ({ ...row, listKey })));
+  assert.deepEqual(texts(await read(who)), wordsOf(kept));
+  const hits = async (text: string) => (await searchJobs(who, text))!.items.length;
+  for (const text of [wordsOf(kept)[0]!, wordsOf(kept).at(-1)!]) assert.equal(await hits(text), 1, text);
+  for (const text of new Set([gone[0], gone.at(-1)])) if (text) assert.equal(await hits(text), 0, text);
+}
+
+for (const [old, own] of [[500, 500], [251, 250], [250, 250], [500, 0]] as const) {
+  test(`merging main chats of ${old} and ${own} messages keeps the newest 500 as they are`, async () => {
+    const [teamsOnly, ana] = [await join(), await join()];
+    await write(inTurns([[teamsOnly, "old", old], [ana, "own", own]]));
+    const all = await bySequence(teamsOnly, ana);
+    assert.equal(all.length, old + own);
+    await merge(teamsOnly, ana);
+    await assertMainChat(ana, all.slice(-500), wordsOf(all.slice(0, -500)));
+    assert.deepEqual(await historyOf(teamsOnly), []);
+  });
+}
+
+test("expired messages take no place in a joined main chat and do not come back", async () => {
+  const [teamsOnly, ana] = [await join(), await join()];
+  await write(inTurns([[teamsOnly, "old", 330], [ana, "own", 330]]));
+  const all = await bySequence(teamsOnly, ana);
+  // Some of either chat all the way through, and the very latest of both.
+  const over = all.filter((_, index) => index % 7 < 2 && index < 400 || index >= 650), live = all.filter((row) => !over.includes(row));
+  assert.ok(over.length > 100 && live.length > 500);
+  // Any other message that is saved deletes them, so they expire where only the merge sees it.
+  await merge(teamsOnly, ana, async (tx) => {
+    await tx.update(tables.chatStateLists).set({ expiresAt: sql`now() - interval '1 second'` }).where(inArray(tables.chatStateLists.seq, over.map(({ seq }) => seq)));
+  });
+  await assertMainChat(ana, live.slice(-500), wordsOf(over));
+  await talk(ana, "chat", "And now?", "Noted.");
+  assert.deepEqual(texts(await read(ana)), [...wordsOf(live.slice(-498)), "And now?", "Noted."]);
+});
+
+test("the limit of a joined main chat touches no other conversation", async () => {
+  const [teamsOnly, ana, ben] = [await join(), await join(), await join()];
+  const team = await makeTestOrg();
+  try {
+    await makeTestMember(team, ana.userId);
+    const elsewhere = { ...ana, organizationId: team, memberId: `m-${team}-${ana.userId}` };
+    const goal = () => "goal-" + newId();
+    const others: [Person, string?][] = [[ben], [elsewhere], [ana, goal()], [ana, newId()]], moved: [Person, string][] = [[teamsOnly, goal()], [teamsOnly, newId()]];
+    // One more than the limit in each, which only an unwanted deletion would notice.
+    await write([...others, ...moved].flatMap(([who, conversation], chat) => Array.from({ length: 501 }, (_, index) => ({ who, conversation, text: `${chat} ${index}` }))));
+    await write(inTurns([[teamsOnly, "old", 300], [ana, "own", 300]]));
+    const [untouched, taken] = [await Promise.all(others.map((chat) => historyOf(...chat))), await Promise.all(moved.map((chat) => historyOf(...chat)))];
+    await merge(teamsOnly, ana);
+    assert.equal((await historyOf(ana)).length, 500);
+    assert.deepEqual(await Promise.all(others.map((chat) => historyOf(...chat))), untouched);
+    for (const [index, [, conversation]] of moved.entries()) {
+      assert.deepEqual(await historyOf(ana, conversation), taken[index]!.map((row) => ({ ...row, listKey: "msg-history:" + webThreadId(ana.memberId, conversation) })));
+    }
+  } finally {
+    await dropTestOrgs([team]);
+  }
+});
+
+// It can be number 501 until then: its own trim and the merge's do not see each other's work.
+test("a message saved just before a merge commits is kept, and the next one brings the joined main chat back to its limit", async () => {
+  const [teamsOnly, ana] = [await join(), await join()];
+  await write(inTurns([[teamsOnly, "old", 500], [ana, "own", 499]]));
+  const [asked, elsewhere] = [await post(ana, "chat", "Write the report"), await post(teamsOnly, "chat", "Find a hotel")];
+  const kept = (await bySequence(teamsOnly, ana)).slice(-500), listKey = "msg-history:" + webThreadId(ana.memberId);
+  const arriving = Promise.withResolvers<Awaited<ReturnType<typeof post>>>();
+  await merge(teamsOnly, ana, undefined, async (tx) => {
+    assert.deepEqual(await historyOf(ana, undefined, tx), kept.map((row) => ({ ...row, listKey })), "with the expiry they had");
+    // The post itself waits for the commit, so only look for the message.
+    void post(ana, "chat", "Meanwhile").then(arriving.resolve, arriving.reject);
+    for (let waited = 0; !wordsOf(await historyOf(ana)).includes("Meanwhile"); waited += 20) {
+      assert.ok(waited < 5_000);
+      await sleep(20);
+    }
+  });
+  const meanwhile = await arriving.promise;
+  assert.deepEqual(wordsOf(await historyOf(ana)).slice(-500), [...wordsOf(kept), "Meanwhile"].slice(-500));
+  assert.deepEqual(await historyOf(teamsOnly), []);
+
+  await asked.turn!.settle("The report is ready.");
+  await asked.done;
+  const latest = [...wordsOf(kept), "Meanwhile", "The report is ready."].slice(-500);
+  assert.deepEqual(wordsOf(await historyOf(ana)), latest);
+  assert.deepEqual(texts(await read(ana)), latest);
+  await elsewhere.turn!.settle("Two hotels.");
+  await meanwhile.turn!.settle("Noted.");
+  await Promise.all([elsewhere.done, meanwhile.done]);
+  assert.deepEqual(await stored(webThreadId(teamsOnly.memberId)), []);
 });
 
 test("Waka introduces itself in the member's own chat only", async () => {

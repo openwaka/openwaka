@@ -34,7 +34,7 @@ export function StatusPage({
       <header className="flex min-h-[66px] items-center justify-between gap-3 p-4 sm:px-7 sm:py-5">
         <Link href="/" className="flex items-center gap-2.5 text-[15px] font-semibold">
           <WakaMark className="size-[26px]" />
-          Waka
+          Setall
         </Link>
         {headerEnd}
       </header>

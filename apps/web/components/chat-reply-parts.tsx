@@ -2,11 +2,22 @@
 
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
-import { ArrowUpRight, Check, Copy, Download, File, FileArchive, FileCode, FileSpreadsheet, FileText, Presentation, type LucideIcon } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { ArrowUpRight, Check, Copy, Download, File, FileArchive, FileCode, FileSpreadsheet, FileText, Maximize2, Presentation, X, type LucideIcon } from "lucide-react";
+import { isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { toast } from "sonner";
+import {
+  CodeBlock, CodeBlockCopyButton, CodeBlockDownloadButton, defaultComponents, extractTableDataFromElement, StreamdownContext, tableDataToCSV, tableDataToMarkdown, useIsCodeFenceIncomplete,
+  type StreamdownTranslations,
+} from "streamdown";
 
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { WakaDocIcon } from "@/components/waka-doc-icon";
+import { copiedReply, copiedTable, type Copied } from "@/lib/chat-copy";
+import { linkDoubt } from "@/lib/chat-links";
 import { DICTIONARY, useOptionalLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -123,6 +134,161 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** Mail and documents take the HTML with its bold words and tables, everything else the plain words. */
+async function copyBoth({ text, html }: Copied): Promise<boolean> {
+  try {
+    const parts = { "text/plain": text, "text/html": html };
+    await navigator.clipboard.write([new ClipboardItem(Object.fromEntries(Object.entries(parts).map(([type, part]) => [type, new Blob([part], { type })])))]);
+    return true;
+  } catch {
+    return copyText(text);
+  }
+}
+
+/** Copies, and says for a moment that it did. */
+function useCopied(copy: () => Promise<boolean>) {
+  const t = useReplyCopy();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return { copied, copy: async () => {
+    if (await copy()) setCopied(true);
+    else toast.error(t("chatCopyFailed"));
+  } };
+}
+
+/** The words of a link and where it leads. Most open at once, in a tab of their own. Of a doubtful one the member sees the whole address first. */
+export function ChatLink({ href, words, className, children }: { href: string; words: string; className?: string; children?: ReactNode }) {
+  const t = useReplyCopy();
+  const [open, setOpen] = useState(false);
+  const doubt = linkDoubt(href, words);
+  const look = cn("wrap-anywhere font-medium text-primary underline", className);
+  if (!doubt) return <a className={look} data-streamdown="link" href={href} rel="noreferrer" target="_blank" title={href}>{children}</a>;
+  return (
+    <>
+      <button className={cn("appearance-none text-left", look)} data-streamdown="link" onClick={() => setOpen(true)} title={href} type="button">{children}</button>
+      <AlertDialog onOpenChange={setOpen} open={open}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("chatLinkTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {doubt.reason === "elsewhere" ? t("chatLinkElsewhere", { named: doubt.named, host: doubt.host }) : t("chatLinkCarries", { host: doubt.host })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <p className="max-h-40 overflow-y-auto rounded-lg bg-muted p-3 font-mono text-xs break-all text-foreground">{href}</p>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { window.open(href, "_blank", "noopener,noreferrer"); setOpen(false); }}>{t("chatLinkOpen")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+const DefaultCode = defaultComponents.code;
+
+/** A block of code with its two buttons in the order they have everywhere: copy first. Code in a sentence and diagrams stay as they are. */
+export function ChatCode({ node, className, children, ...props }: ComponentProps<typeof DefaultCode>) {
+  const unfinished = useIsCodeFenceIncomplete();
+  const language = /language-(\S+)/.exec(className ?? "")?.[1] ?? "";
+  const code = isValidElement<{ children?: unknown }>(children) ? children.props.children : children;
+  if (!("data-block" in props) || language === "mermaid" || typeof code !== "string") return <DefaultCode className={className} node={node} {...props}>{children}</DefaultCode>;
+  return (
+    <CodeBlock className={className} code={code} isIncomplete={unfinished} language={language}>
+      <CodeBlockCopyButton />
+      <CodeBlockDownloadButton code={code} language={language} />
+    </CodeBlock>
+  );
+}
+
+function save(name: string, type: string, text: string) {
+  const link = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type }));
+  Object.assign(link, { href: url, download: name });
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** A table with what one does with it above: copy it, save it as a file, and see it on the whole screen. */
+export function ChatTable({ children }: ComponentProps<typeof defaultComponents.table>) {
+  const t = useReplyCopy();
+  const { isAnimating } = useContext(StreamdownContext);
+  const [full, setFull] = useState(false);
+  const table = <table className="w-full divide-y divide-border" data-streamdown="table">{children}</table>;
+  return (
+    <div className="flex flex-col" data-streamdown="table-wrapper">
+      <div className="flex justify-end gap-0.5">
+        <TableActions disabled={isAnimating} />
+        <button aria-label={t("chatTableFull")} className={COPY_BUTTON} disabled={isAnimating} onClick={() => setFull(true)} title={t("chatTableFull")} type="button"><Maximize2 aria-hidden className="size-4" /></button>
+      </div>
+      <div className="border border-border">{table}</div>
+      <Dialog onOpenChange={setFull} open={full}>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(80rem,calc(100%-2rem))]" data-streamdown="table-wrapper" showCloseButton={false}>
+          <DialogHeader className="h-12 flex-row items-center justify-between gap-3 pr-2.5 pl-4">
+            <DialogTitle className="text-base">{t("chatTableTitle")}</DialogTitle>
+            <div className="flex gap-0.5">
+              <TableActions />
+              <DialogClose aria-label={t("chatFullExit")} className={COPY_BUTTON} title={t("chatFullExit")}><X aria-hidden className="size-4" /></DialogClose>
+            </div>
+          </DialogHeader>
+          <div className="min-h-0 overflow-auto border-t border-border">{table}</div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function TableActions({ disabled = false }: { disabled?: boolean }) {
+  const t = useReplyCopy();
+  const button = useRef<HTMLButtonElement>(null);
+  const read = () => {
+    const table = button.current?.closest("[data-streamdown=table-wrapper]")?.querySelector("table");
+    return table ? extractTableDataFromElement(table) : null;
+  };
+  const { copied, copy } = useCopied(async () => {
+    const data = read();
+    return !!data && copyBoth(copiedTable(data));
+  });
+  const download = (kind: "csv" | "md") => {
+    const data = read();
+    if (!data) return;
+    // Excel takes a file without this mark for another encoding and shows no Chinese.
+    if (kind === "csv") save("table.csv", "text/csv;charset=utf-8", `\ufeff${tableDataToCSV(data)}`);
+    else save("table.md", "text/markdown;charset=utf-8", tableDataToMarkdown(data));
+  };
+  const label = t(copied ? "chatCopied" : "chatTableCopy");
+  return (
+    <>
+      <button aria-label={label} className={COPY_BUTTON} disabled={disabled} onClick={() => void copy()} ref={button} title={label} type="button">
+        {copied ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
+      </button>
+      <span aria-live="polite" className="sr-only">{copied ? label : ""}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label={t("chatTableDownload")} className={cn(COPY_BUTTON, "data-popup-open:bg-muted data-popup-open:text-foreground")} disabled={disabled} title={t("chatTableDownload")}>
+          <Download aria-hidden className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onClick={() => download("csv")}>CSV</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => download("md")}>Markdown</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+}
+
+/** What Streamdown says itself, on code, images and diagrams. */
+export function useReplyLabels(): Partial<StreamdownTranslations> {
+  const t = useReplyCopy();
+  return {
+    copied: t("chatCopied"), copyCode: t("chatCodeCopy"), downloadFile: t("chatCodeDownload"), downloadImage: t("chatImageDownload"), imageNotAvailable: t("chatImageMissing"),
+    downloadDiagram: t("chatDiagramDownload"), errorMermaid: t("chatDiagramFailed"), mermaidAriaLabel: t("chatDiagram"),
+    viewFullscreen: t("chatTableFull"), exitFullscreen: t("chatFullExit"), zoomIn: t("chatZoomIn"), zoomOut: t("chatZoomOut"), resetView: t("chatZoomReset"),
+  };
+}
+
 /** An email address in a reply reads as text. Clicking copies it; nothing opens a mail app. */
 export function ChatEmail({ address, children }: { address: string; children?: ReactNode }) {
   const t = useReplyCopy();
@@ -154,27 +320,22 @@ export function mailtoAddress(href: string | undefined): string | null {
   }
 }
 
-/** Copies a whole reply as Markdown. The icon turns into a check for a moment. */
-export function ChatCopyReply({ text }: { text: string }) {
+/** Copies a whole reply as it reads, or the member's own message. The icon turns into a check for a moment. */
+export function ChatCopy({ text, own = false, className }: { text: string; own?: boolean; className?: string }) {
   const t = useReplyCopy();
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
+  const { copied, copy } = useCopied(async () => {
+    if (own) return copyText(text);
+    const done = await copyBoth(copiedReply(text, window.location.origin));
+    trackProductEvent("waka_result_action", { action: "copy", object_kind: "reply", surface: "chat", evidence: "clipboard", outcome: done ? "success" : "failure" });
+    return done;
+  });
   const label = t(copied ? "chatCopied" : "chatCopyReply");
   return (
-    <div className="mt-1.5 -ml-1.5 flex items-center">
+    <div className={cn("flex items-center", className)}>
       <button
         aria-label={label}
         className={COPY_BUTTON}
-        onClick={async () => {
-          const copied = await copyText(text);
-          trackProductEvent("waka_result_action", { action: "copy", object_kind: "reply", surface: "chat", evidence: "clipboard", outcome: copied ? "success" : "failure" });
-          if (copied) setCopied(true);
-          else toast.error(t("chatCopyFailed"));
-        }}
+        onClick={() => void copy()}
         title={label}
         type="button"
       >

@@ -7,6 +7,7 @@ import { defineHook, type HookContext } from "eve/hooks";
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { finishStoppedRequest } from "../../lib/stopped-requests";
+import { waitForVideo } from "../lib/aisa-video-delivery";
 import { automatedTurn } from "../lib/chat-audience";
 import { admitContinued, settleContinued } from "../lib/continue-stopped-requests";
 import { memberScope, record, requireMember } from "../lib/tool-support";
@@ -18,7 +19,6 @@ import { calledOff, forgetAnswered, rememberStoppedRequest, supersedeStopped } f
 import { turnDimensions } from "../lib/turn-events";
 import {
   acquireOrRenewLowBalanceLease,
-  aisaCreditHoldId,
   chargeAnchorId,
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
@@ -26,7 +26,6 @@ import {
   markSilentTurn,
   recordAisaCallCharge,
   recordTurnCharge,
-  releaseAisaCredits,
   releaseLowBalanceLease,
 } from "../lib/turn-credits";
 
@@ -45,7 +44,13 @@ async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = 
   }
   logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "credits_exhausted" }, "ERROR");
   creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, heldByJobs ? "held_by_pending_jobs" : "exhausted");
-  if (turnId && !heldByJobs) await rememberStoppedRequest(ctx, turnId);
+  if (turnId) {
+    const video = await waitForVideo(ctx, turnId).catch(() => {
+      console.warn("Could not save the interrupted video destination");
+      return false;
+    });
+    if (!video && !heldByJobs) await rememberStoppedRequest(ctx, turnId);
+  }
   ctx.cancel(heldByJobs ? "The team's remaining credits are held by tasks still in progress or scheduled posts." : "The team has run out of credits.");
 }
 
@@ -127,7 +132,9 @@ export default defineHook({
     },
     async "model.requested"({ data }, ctx) {
       const auth = goalReplyAuth(ctx.session.auth, ctx.view, data.owner && "turnId" in data.owner ? data.owner.turnId : undefined);
-      if (!await goalMayRun(auth)) {
+      const continuing = !!(isGoalWake(auth.current) && ctx.view && data.owner && "turnId" in data.owner &&
+        runs(ctx.view, { turnId: data.owner.turnId }).some(run => run.outcome === "completed"));
+      if (!await goalMayRun(auth, continuing)) {
         ctx.cancel("The goal is no longer active.");
         return;
       }
@@ -193,23 +200,20 @@ export default defineHook({
       if (!billingEnabled()) return;
       const observed = call(ctx.view, data.callId);
       if (observed?.name !== "aisa_run") return;
-      const scope = memberScope(ctx.session.auth);
-      try {
-        if (!observed.turnId || (data.outcome !== "completed" && data.outcome !== "interrupted" && data.outcome !== "abandoned")) return;
-        const output = record(observed.output);
-        const billedMicros = output && "billedMicros" in output ? output.billedMicros : output?.spentMicros;
-        const { exhausted } = await recordAisaCallCharge({
-          auth: ctx.session.auth,
-          sessionId: ctx.session.id,
-          turnId: observed.turnId,
-          callId: data.callId,
-          billedMicros,
-        });
-        if (exhausted && data.outcome === "completed") await cancelForCredits(ctx, observed.turnId);
-      } finally {
-        // The charge is recorded (or the call never billed): free the credits aisa_run held for this batch.
-        if (scope) await releaseAisaCredits({ orgId: scope.orgId, holdId: aisaCreditHoldId(ctx.session.id, data.callId) });
-      }
+      if (!observed.turnId || (data.outcome !== "completed" && data.outcome !== "interrupted" && data.outcome !== "abandoned")) return;
+      const output = record(observed.output);
+      // A stopped turn can settle before its receipt arrives. The request still owns the reservation.
+      if (!output) return;
+      const billedMicros = "billedMicros" in output ? output.billedMicros : output.spentMicros;
+      const { exhausted } = await recordAisaCallCharge({
+        auth: ctx.session.auth,
+        sessionId: ctx.session.id,
+        turnId: observed.turnId,
+        callId: data.callId,
+        billedMicros,
+        pendingMicros: typeof output.pendingMicros === "number" ? output.pendingMicros : 0,
+      });
+      if (exhausted && data.outcome === "completed") await cancelForCredits(ctx, observed.turnId);
     },
     async "turn.paused"(event, ctx) {
       const scope = memberScope(ctx.session.auth);

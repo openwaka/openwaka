@@ -44,6 +44,8 @@ Wählen Sie das Ziel für Ergebnisse. Ihr Team sieht die Automatisierung und ihr
 
 Öffnen Sie nach dem Speichern den Einrichtungslink und zeigen Sie die Zugangsdaten vertraulich an. Sie können das Python-3-Beispiel ohne oder mit Schlüssel kopieren. Halten Sie den Schlüssel geheim. Ein Test löst die Automatisierung aus und kann Credits verbrauchen. Prüfen Sie Eingang und Ergebnis in der Automatisierung. Verwenden Sie je Ereignis eine neue ID, außer bei Wiederholungen desselben Ereignisses.
 
+Wenn **Ziele** auch Automatisierungen enthält, pausiert das Abschließen im Chat die Überwachung. Sie können sie später fortsetzen.
+
 ## Grenzen
 
 Manche Apps prüfen alle paar Minuten auf neue Einträge nach der ersten Prüfung. Jede Zustellung kann extra kosten, auch bei Skripten. Für Tagesberichte ist ein Zeitplan günstiger. Fragen Sie Waka nach Unterbrechungen oder öffnen Sie die Zeile, um das letzte Ereignis und Fehler zu prüfen. Sobald der Zugriff zurückkehrt, laufen neue Ereignisse wieder. Prüfen Sie nach der erneuten Anmeldung, welches Konto Sie gewählt haben. Setzen Sie jede pausierte Automatisierung einzeln fort. Wurde die Verbindung entfernt, erstellen Sie eine neue Automatisierung. Pausieren Sie alle Automatisierungen, pausiert das Abo. Löschen Sie die letzte, endet es.
@@ -52,7 +54,7 @@ Wählen Sie in Slack einen oder alle geeigneten Kanäle mit Lesezugriff. In Team
 
 Ein Skript darf pro Ereignis bis zu 10 Minuten laufen. Manche Installationen beenden es früher. Es läuft für sich in einer abgeschotteten Umgebung, ohne Ihre Dateien, verbundenen Konten oder Erinnerungen. Echte Läufe können auf das Internet zugreifen, Vorschauen laufen ohne Internetzugang. Schreiben Sie keine Passwörter in ein Skript. Ein Skript darf bis zu 16.000 Zeichen lang sein und pro Ereignis bis zu 8.000 Zeichen senden. Gibt es nichts aus, wird nichts gesendet.
 
-Nach drei Fehlern in Folge pausiert Waka die Automatisierung und informiert privat die Person, die sie erstellt hat. Überschreitet ein Skript die Zeit, zählt das als Fehler; ein vorübergehender Systemausfall pausiert eine funktionierende hingegen nicht. Beheben Sie den Fehler vor dem Fortsetzen.
+Nach drei Fehlern in Folge pausiert Waka die Automatisierung und informiert privat die Person, die sie erstellt hat. Überschreitet ein Skript die Zeit, zählt das als Fehler; ein vorübergehender Systemausfall pausiert eine funktionierende hingegen nicht. Beheben Sie den Fehler vor dem Fortsetzen. Erneutes Pausieren setzt den Fehlerzähler zurück. Die Fehlermeldung bleibt erhalten. Während der Pause ändern verspätete Ergebnisse den Zähler nicht.
 
 ## Häufige Irrtümer
 

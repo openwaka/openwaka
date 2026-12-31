@@ -8,7 +8,7 @@ import { after, before, describe, it } from "node:test";
 import { db } from "./client.ts";
 import {
   createMcpServer,
-  deleteMcpServer,
+  deleteMcpServerForActor,
   listEnabledMcpServers,
   listMcpServers,
   normalizeMcpServerName,
@@ -86,7 +86,7 @@ describe("mcp servers", () => {
     // Treat ids belonging to another team as nonexistent.
     assert.equal(await readMcpServer(organizationId, other.id), null);
     assert.deepEqual(await updateMcpServer(organizationId, other.id, { enabled: false }), { ok: false, error: "not_found" });
-    assert.equal(await deleteMcpServer(organizationId, other.id), false);
+    assert.deepEqual(await deleteMcpServerForActor(organizationId, other.id, { memberId: "", isAdmin: true }), { status: "not_found" });
     assert.equal((await readMcpServer(otherOrg, other.id))?.enabled, true);
 
     // An omitted credential can be kept on the same origin only.
@@ -98,7 +98,7 @@ describe("mcp servers", () => {
     await updateMcpServer(organizationId, second.id, { headersCiphertext: null });
     assert.equal((await readMcpServer(organizationId, second.id))?.headersCiphertext, null);
 
-    assert.equal(await deleteMcpServer(organizationId, second.id), true);
+    assert.deepEqual(await deleteMcpServerForActor(organizationId, second.id, { memberId: "", isAdmin: true }), { status: "deleted", scope: "team" });
     assert.equal(await readMcpServer(organizationId, second.id), null);
   });
 
@@ -178,3 +178,19 @@ describe("mcp servers", () => {
   });
 });
 
+
+it("requires paired team plugin identifiers and a unique service within each installation", async () => {
+  const organizationId = await org();
+  const memberId = randomUUID();
+  await db.insert(tables.member).values({ id: memberId, organizationId, userId, role: "admin" });
+  const input = { organizationId, name: "Orders", url: "https://example.org", enabled: false };
+  const binding = { pluginInstallationId: randomUUID(), pluginServerName: "orders" };
+  for (const invalid of [{ pluginInstallationId: binding.pluginInstallationId }, { pluginServerName: "orders" },
+    { ...binding, pluginServerName: " " }, { ...binding, ownerMemberId: memberId }]) {
+    await assert.rejects(db.insert(tables.mcpServer).values({ ...input, ...invalid }).execute(), e => hasDatabaseError(e, "23514"));
+  }
+  await db.insert(tables.mcpServer).values({ ...input, ...binding });
+  await assert.rejects(db.insert(tables.mcpServer).values({ ...input, ...binding, name: "Other" }).execute(), e => hasDatabaseError(e, "23505"));
+  await db.insert(tables.mcpServer).values({ ...input, ...binding, name: "Other", pluginInstallationId: randomUUID() });
+  await db.insert(tables.mcpServer).values({ ...input, ...binding, organizationId: await org() });
+});

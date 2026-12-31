@@ -128,7 +128,7 @@ const copy: Record<Locale, Copy> = {
       `${tasks} automaç${tasks === 1 ? "ão recorrente foi executada" : "ões recorrentes foram executadas"} ${runs} vez${runs === 1 ? "" : "es"}. ${flagged} precisa${flagged === 1 ? "" : "m"} da sua atenção:`,
     statsLine: (runs, delivered, failed, reason) =>
       `${runs} execuç${runs === 1 ? "ão" : "ões"} (${delivered} entregue${delivered === 1 ? "" : "s"}${failed ? `, ${failed} falha${failed === 1 ? "" : "s"}` : ""})${reason ? ` · ${reason}` : ""}`,
-    failingWarn: "Falhas repetidas de destino ou permissão. Após dois resumos sem resposta em duas semanas, ela será pausada automaticamente.",
+    failingWarn: "Se a entrega continuar falhando e você não agir, a automação será pausada automaticamente após dois avisos. Isso só acontece quando já se passaram pelo menos duas semanas desde o primeiro aviso.",
     recommendation: (text) => `Sugestão: ${text}`,
     more: (count) => `Há mais ${count} para revisar. Veja todas as automações.`,
     otherNormal: (count) => `${count} outra${count === 1 ? "" : "s"} automaç${count === 1 ? "ão recorrente ficou" : "ões recorrentes ficaram"} sem sugestões.`,
@@ -150,7 +150,7 @@ const copy: Record<Locale, Copy> = {
       `${tasks} wiederkehrende Automatisierung${tasks === 1 ? "" : "en"} lief${tasks === 1 ? "" : "en"} ${runs}-mal. ${flagged} sollte${flagged === 1 ? "" : "n"} geprüft werden:`,
     statsLine: (runs, delivered, failed, reason) =>
       `${runs} Durchläufe (${delivered} zugestellt${failed ? `, ${failed} fehlgeschlagen` : ""})${reason ? ` · ${reason}` : ""}`,
-    failingWarn: "Wiederholte Ziel- oder Berechtigungsfehler. Nach zwei unbeantworteten Zusammenfassungen innerhalb von zwei Wochen wird sie automatisch pausiert.",
+    failingWarn: "Wenn die Zustellung weiter fehlschlägt und Sie nichts unternehmen, wird die Automatisierung nach zwei Hinweisen automatisch pausiert, frühestens zwei Wochen nach dem ersten Hinweis.",
     recommendation: (text) => `Empfehlung: ${text}`,
     more: (count) => `Weitere ${count} erfordern Ihre Aufmerksamkeit. Öffnen Sie die Übersicht der Automatisierungen.`,
     otherNormal: (count) => `${count} weitere wiederkehrende Automatisierung${count === 1 ? "" : "en"} ohne Empfehlung.`,

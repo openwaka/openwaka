@@ -370,6 +370,7 @@ async function seedUnifiedWorkspace(t) {
     pausedTask,
     teamGoalBobId,
     teamGoalLinId,
+    seedGoal,
   };
 }
 
@@ -1363,3 +1364,73 @@ test("unified tasks pause and resume a goal from main chat", async t => {
     await web.stop();
   }
 }, { timeout: 420_000 });
+
+test(
+  "unified-goals: the dialog estimates the checks left without history, on a low balance, and with work after approval",
+  async (t) => {
+    const ws = await seedUnifiedWorkspace(t);
+    const board = { doneWhen: "所有人都回复了", plan: [{ step: "提醒最后三位客人", done: false }] };
+    const active = { board, next: hoursFromNow(1) };
+    const fresh = await ws.seedGoal(ws.ada, { ...active, title: "还没检查过的目标", cap: 1200 });
+    const low = await ws.seedGoal(ws.ada, { ...active, title: "积分快用完的目标", cap: 1237, spent: 900 });
+    const checked = await ws.seedGoal(ws.ada, { ...active, title: "确认周五到场人数", cap: 1237, spent: 322 });
+    const endCheck = async (id) => {
+      const [run] = await t.query(
+        'SELECT r."chatId",o."messageId" FROM reminder r JOIN reminder_occurrence o ON r.id=o."reminderId" WHERE r.id=$1', [id],
+      );
+      await t.query(
+        `INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","finishedAt") VALUES ($1,$2,$3,'assistant','[]','done',$4,now())`,
+        [randomUUID(), ws.team.id, run.chatId, run.messageId],
+      );
+      return run;
+    };
+    await endCheck(low);
+    const run = await endCheck(checked);
+
+    const web = await t.stack.startWeb("unified-goals-estimate", { WAKA_FLAG_UNIFIED_GOALS: "1", WAKA_BILLING: "1" });
+    try {
+      const page = await t.page(ws.ada, { locale: "zh", viewport: DESKTOP, timezoneId: "Asia/Shanghai" });
+      const note = "批准后继续执行也会消耗积分。";
+      const none = "剩余积分可能不够下次检查";
+      const estimate = async (id, text, usage, name) => {
+        await page.goto(`${web.url}/goals?goal=${id}`);
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button", { name: "更多操作" }).click({ timeout: 60_000 });
+        const item = page.getByRole("menuitem", { name: /积分上限/ });
+        await item.getByText(text, { exact: true }).waitFor();
+        await item.getByText(usage, { exact: true }).waitFor();
+        await assertNoOverflow(t, page, name);
+        await saveProof(t, page, `${name}-menu.png`, `「更多」里的上限旁显示估算：${text}`);
+        await item.click();
+        const cap = page.getByRole("dialog").filter({ hasText: note });
+        await cap.getByText(text).waitFor();
+        await cap.getByRole("button", { name: "保存" }).waitFor();
+        await assertNoOverflow(t, page, name);
+        await saveProof(t, page, `${name}-cap.png`, `修改上限时显示估算和说明：${text}`);
+      };
+      await estimate(fresh, "剩下的大约还够检查 2 次", "0 / 1,200", "estimate-no-history");
+      await estimate(low, none, "900 / 1,237", "estimate-low");
+      await estimate(checked, "剩下的大约还够检查 1 次", "322 / 1,237", "estimate-checked");
+      // Work after an approval bills to the same check, so the next one is expected to cost as much.
+      await t.query(
+        `INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","costMicrosUsd") VALUES ($1,$2,$3,'assistant','[]','done',$4,$5)`,
+        [randomUUID(), ws.team.id, run.chatId, "eve-" + run.messageId, 329 * CREDIT],
+      );
+      await estimate(checked, none, "651 / 1,237", "estimate-after-approval");
+      // The list changes the cap without opening the goal first.
+      await page.goto(`${web.url}/goals`);
+      const row = page.locator("li").filter({ hasText: "积分快用完的目标" });
+      await row.getByRole("button", { name: "更多操作" }).click({ timeout: 60_000 });
+      await page.getByRole("menuitem", { name: /积分上限/ }).click();
+      const fromList = page.getByRole("dialog");
+      await fromList.getByText(none).waitFor();
+      await fromList.getByText(note, { exact: true }).waitFor();
+      await page.setViewportSize(MOBILE);
+      await estimate(checked, none, "651 / 1,237", "estimate-phone");
+      t.assert.deepEqual(page.errors, []);
+    } finally {
+      await web.stop();
+    }
+  },
+  { timeout: 360_000 },
+);

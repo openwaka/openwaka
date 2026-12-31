@@ -486,6 +486,10 @@ test("plugins: review uninstall, keep independent connections and open related w
     await open();
     await dialog.getByText("Weekly count", { exact: true }).waitFor();
     t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    t.assert.ok(await confirm.evaluate(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), "the confirmation stays visible even when the list scrolls");
     await t.screenshot(page, "review-phone", { fullPage: false, caption: "On a phone, the review keeps both links accessible before confirmation." });
     await confirm.click();
     await page.waitForURL(web.url + "/connector");

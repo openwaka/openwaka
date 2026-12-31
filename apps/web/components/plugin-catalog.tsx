@@ -302,12 +302,17 @@ export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
       </Source>
     </div>
     {admin && <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!busy}>
-        <DialogHeader><DialogTitle className="pr-8 [overflow-wrap:anywhere]">{t(removing ? "pluginRemoveTitle" : enabling ? "pluginTurnOnTitle" : "pluginTurnOffTitle", { name: title })}</DialogTitle>
+      <DialogContent className={removing
+        ? "max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-lg"
+        : "max-h-[85dvh] overflow-y-auto sm:max-w-lg"} showCloseButton={!busy}>
+        <DialogHeader className={removing ? "max-h-[30dvh] overflow-y-auto px-4 pt-5 pb-3 sm:px-6" : undefined}>
+          <DialogTitle className="pr-8 [overflow-wrap:anywhere]">{t(removing ? "pluginRemoveTitle" : enabling ? "pluginTurnOnTitle" : "pluginTurnOffTitle", { name: title })}</DialogTitle>
           <DialogDescription>{t(removing ? "pluginRemoveNote" : enabling ? "pluginTurnOnNote" : "pluginTurnOffNote")}</DialogDescription></DialogHeader>
-        {removing ? <RemovalImpact impact={impact} orgId={orgId} retry={() => { setImpact(undefined); retry(); }} />
+        {removing ? <div className="overflow-y-auto px-4 py-1 sm:px-6">
+          <RemovalImpact impact={impact} orgId={orgId} retry={() => { setImpact(undefined); retry(); }} />
+        </div>
           : <p className="max-h-48 overflow-y-auto rounded-lg bg-muted p-3 [overflow-wrap:anywhere]">{item.skills.map(s => s.name).join(", ") || title}</p>}
-        <DialogFooter>
+        <DialogFooter className={removing ? "mt-3 flex-row justify-end border-t px-4 py-3 sm:px-6" : undefined}>
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
           <Button variant={removing ? "destructive" : "default"} disabled={busy || (removing && !impact)} onClick={apply}>
             {t(removing ? "pluginRemove" : enabling ? "pluginTurnOn" : "pluginTurnOff")}

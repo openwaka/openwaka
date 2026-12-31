@@ -1256,7 +1256,7 @@ function credentialRefusalDetail(error: OomolConnectorError, secrets: string[]):
     .replace(/^(?:http(?: status)?|status(?: code)?|request failed with status code)?[: ]*\d{3}\b[: -]*/, "");
   if (!/\p{L}/u.test(summary) || summary === error.errorCode) return;
   if (["connector request failed", "request failed", "provider error", "unknown error", "error",
-    "bad request", "unauthorized", "forbidden", "unprocessable entity", "unprocessable content"].includes(summary)) return;
+    "bad request", "unauthorized", "forbidden", "not found", "unprocessable entity", "unprocessable content"].includes(summary)) return;
   if (secrets.some((value) => value && (error.message.includes(value) || reason.includes(line(value))))) return;
   return reason;
 }
@@ -1332,8 +1332,11 @@ async function saveCredential(
   } catch (error) {
     const marked = await failAttempt(row.id, attemptId);
     if (!marked) return { ok: false, status: 409, error: "connection_changed" };
-    const rejected = submittingCredential && error instanceof OomolConnectorError && [400, 401, 403, 422].includes(error.status) &&
-        ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode);
+    // A mistyped account address, such as a Freshdesk domain, reaches a provider that answers 404.
+    const rejected = submittingCredential && error instanceof OomolConnectorError &&
+        ([400, 401, 403, 422].includes(error.status) &&
+          ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode) ||
+        error.status === 404 && error.errorCode === "provider_error");
     captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
       kind: "connector", provider_class: "catalog", phase: "submit", reason: rejected ? "credential" : "provider",
     });

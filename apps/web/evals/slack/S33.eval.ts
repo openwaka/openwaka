@@ -39,7 +39,7 @@ export default defineEval<typeof config>({
       for (const locale of ["zh", "de", "en"] as const) {
         if (locale === "en") await f.sql('UPDATE "user" SET locale=NULL WHERE id=$1', f.bob.user);
         await f.send(join(f.rooms.private, locale === "zh" ? f.users.alice : undefined));
-        f.check(f.accepted.at(-1)?.text, "Auto greeting " + locale + " without disabled accounts", SLACK_GREETING[locale]);
+        f.check(f.accepted.at(-1)?.text, "Auto greeting " + locale + " without disabled accounts", SLACK_GREETING[locale].replace("@Setall", `<@${f.users.bot}>`));
       }
       await f.sql("UPDATE slack_connection SET allow_external_channels=false WHERE id=$1", f.installation);
       await f.send(join(f.rooms.connect));

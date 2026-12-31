@@ -377,7 +377,7 @@ test("a draft for a private channel that Waka was removed from says to invite it
   const sent = f.all().length;
   f.unreadable.CGUEST = "channel_not_found";
   await f.approve();
-  assert.deepEqual(f.told.splice(0), ["Nothing was posted. Waka isn't in <#CGUEST>. Invite @Waka there, then press the button again."]);
+  assert.deepEqual(f.told.splice(0), ["Nothing was posted. Waka isn't in <#CGUEST>. Invite <@UBOT> there, then press the button again."]);
   assert.equal((await f.send("CGUEST")).error, "not_in_channel");
   for (const error of ["ratelimited", "internal_error", "missing_scope"]) {
     f.unreadable.CGUEST = error;

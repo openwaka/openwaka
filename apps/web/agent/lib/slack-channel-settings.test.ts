@@ -253,9 +253,9 @@ test("an admin has Waka join a public channel through the page's service, after 
   assert.match(await f.card(input).denial(), /already in #random/);
 
   f.random.is_member = false;
-  assert.match(await f.card({ channel: "secret", join: true }).denial(), /No public Slack channel matches "secret".*\/invite @Waka/);
+  assert.match(await f.card({ channel: "secret", join: true }).denial(), /No public Slack channel matches "secret".*\/invite @Setall/);
   Object.assign(f.slack, { many: 500 });
-  assert.match(await f.card({ channel: "later", join: true }).denial(), /too many public channels to check them all.*\/invite @Waka/);
+  assert.match(await f.card({ channel: "later", join: true }).denial(), /too many public channels to check them all.*\/invite @Setall/);
   Object.assign(f.slack, { many: 0 });
   assert.match(await f.card({ ...input, defaultModel: null }).denial(), /pass only channel and join/);
   const declined = f.card(input);

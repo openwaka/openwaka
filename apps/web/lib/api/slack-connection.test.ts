@@ -760,7 +760,7 @@ test("Slack welcomes the installer once, shares deduplication with first DMs and
   t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
     const op = new URL(input).pathname;
     if (op.endsWith("/oauth.v2.access")) {
-      return Response.json({ ...fixture, authed_user: { id: installer } });
+      return Response.json({ ...fixture, team: { ...fixture.team, name: "Primary workspace & <@UOTHER>" }, authed_user: { id: installer } });
     }
     const fields = new URLSearchParams(String(init?.body));
     if (op.endsWith("/conversations.history")) {
@@ -776,7 +776,9 @@ test("Slack welcomes the installer once, shares deduplication with first DMs and
       throw new Error("offline");
     }
     if (recipient === "UINSTALL") {
-      assert.match(fields.get("text")!, /Primary workspace/);
+      assert.match(fields.get("text")!, /Primary workspace &amp; &lt;@UOTHER&gt;/);
+      assert.match(fields.get("text")!, /<@UBOT>/);
+      assert.equal(fields.get("mrkdwn"), "true");
       welcome.resolve();
     }
     return Response.json({ ok: true });

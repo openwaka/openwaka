@@ -66,16 +66,16 @@ export const SLACK_EXTERNAL_NOTICE = {
     de: "Ich antworte Personen außerhalb des Teams in diesem Kanal vorerst nicht. Bitte wenden Sie sich an <@USER>.",
   },
   enabled: {
-    en: "People outside the team can now mention @Waka in this channel.",
-    zh: "团队外的成员现在可以在这个频道 @Waka 了。",
-    "pt-BR": "Quem é de fora da equipe já pode mencionar @Waka neste canal.",
-    de: "Auch Personen außerhalb des Teams können jetzt @Waka in diesem Kanal erwähnen.",
+    en: "People outside the team can now mention <@USER> in this channel.",
+    zh: "团队外的成员现在可以在这个频道 <@USER> 了。",
+    "pt-BR": "Quem é de fora da equipe já pode mencionar <@USER> neste canal.",
+    de: "Auch Personen außerhalb des Teams können jetzt <@USER> in diesem Kanal erwähnen.",
   },
   askAgain: {
-    en: "People outside the team can now mention @Waka in this channel. Please ask again.",
-    zh: "团队外的成员现在可以在这个频道 @Waka 了。请再问一次。",
-    "pt-BR": "Quem é de fora da equipe já pode mencionar @Waka neste canal. Faça sua pergunta de novo.",
-    de: "Auch Personen außerhalb des Teams können jetzt @Waka in diesem Kanal erwähnen. Bitte fragen Sie noch einmal.",
+    en: "People outside the team can now mention <@USER> in this channel. Please ask again.",
+    zh: "团队外的成员现在可以在这个频道 <@USER> 了。请再问一次。",
+    "pt-BR": "Quem é de fora da equipe já pode mencionar <@USER> neste canal. Faça sua pergunta de novo.",
+    de: "Auch Personen außerhalb des Teams können jetzt <@USER> in diesem Kanal erwähnen. Bitte fragen Sie noch einmal.",
   },
   paused: {
     en: "Waka is paused in external Slack Connect channels for this workspace.",
@@ -124,5 +124,5 @@ const EARLIER = /^(?:Slack guests need a verified Waka team account|Slack 访客
 
 export function isSlackRefusal(text: unknown): boolean {
   return typeof text === "string" && (EARLIER.test(text) || guest.some(copy => text.startsWith(copy)) ||
-    refusals.has(text.replace(/<@[UW][A-Z0-9]+(?:\|[^>]*)?>(?: <@[UW][A-Z0-9]+(?:\|[^>]*)?>)*/, "<@USER>")));
+    refusals.has(text.replace(/@(?:Waka|Setall)\b/g, "<@USER>").replace(/<@[UW][A-Z0-9]+(?:\|[^>]*)?>(?: <@[UW][A-Z0-9]+(?:\|[^>]*)?>)*/, "<@USER>")));
 }

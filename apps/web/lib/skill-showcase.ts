@@ -128,7 +128,7 @@ export function skillCommandText(name: string, prompt?: string): string {
 
 /** The same for a Slack message. Slack takes a message that starts with a slash as one of its own commands and refuses to send it. */
 export function slackSkillText(name: string, prompt?: string): string {
-  return `@Waka ${skillCommandText(name, prompt)}`;
+  return `@Setall ${skillCommandText(name, prompt)}`;
 }
 
 export type ConnectedSkillChannel = {

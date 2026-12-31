@@ -178,3 +178,19 @@ describe("mcp servers", () => {
   });
 });
 
+
+it("requires paired team plugin identifiers and a unique service within each installation", async () => {
+  const organizationId = await org();
+  const memberId = randomUUID();
+  await db.insert(tables.member).values({ id: memberId, organizationId, userId, role: "admin" });
+  const input = { organizationId, name: "Orders", url: "https://example.org", enabled: false };
+  const binding = { pluginInstallationId: randomUUID(), pluginServerName: "orders" };
+  for (const invalid of [{ pluginInstallationId: binding.pluginInstallationId }, { pluginServerName: "orders" },
+    { ...binding, pluginServerName: " " }, { ...binding, ownerMemberId: memberId }]) {
+    await assert.rejects(db.insert(tables.mcpServer).values({ ...input, ...invalid }).execute(), e => hasDatabaseError(e, "23514"));
+  }
+  await db.insert(tables.mcpServer).values({ ...input, ...binding });
+  await assert.rejects(db.insert(tables.mcpServer).values({ ...input, ...binding, name: "Other" }).execute(), e => hasDatabaseError(e, "23505"));
+  await db.insert(tables.mcpServer).values({ ...input, ...binding, name: "Other", pluginInstallationId: randomUUID() });
+  await db.insert(tables.mcpServer).values({ ...input, ...binding, organizationId: await org() });
+});

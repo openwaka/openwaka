@@ -7,7 +7,7 @@ summary: Converse com a Waka na página Chat: um chat principal privado por equi
 ## O que faz
 
 A página "Chat" do console na web da Waka é uma conversa privada, só entre você e a Waka da sua equipe. Além do chat principal, você pode manter [vários outros](several-chats.md), um por assunto. Todos usam as mesmas habilidades, arquivos e conexões do WhatsApp, do Telegram, do iMessage e do Slack. As respostas aparecem enquanto a Waka escreve, e os resultados de uma automação chegam no chat em que você a criou.
-Uma linha no chat mostra a etapa atual, como “Gerando uma imagem…”. Ela desaparece quando a resposta começa.
+Uma linha no chat mostra a etapa atual e pode citar um app do catálogo, como em “Consultando Notion…”. Ela desaparece quando a resposta começa.
 
 ## Disponibilidade e pré-requisitos
 
@@ -22,7 +22,7 @@ Se uma nova pergunta retirar o cartão de aprovação pendente, um aviso aparece
 Com a escolha de modelos liberada, selecione **Equilibrado** ou **Inteligente** na caixa de mensagem para a próxima mensagem, ou digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos. Clique em um comando ou use as setas e pressione Enter ou Tab. Esc fecha o menu. O comando reconhecido fica em destaque na digitação e na mensagem enviada.
 
 - Abra "Chat" e digite o seu pedido. Enquanto o chat principal está vazio, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.
-- O **+** ao lado de "Chat" abre um [novo chat](several-chats.md), e "Recentes", na barra lateral, lista os seus outros.
+- A caneta no canto superior direito abre um [novo chat](several-chats.md), e o botão no canto superior esquerdo lista os seus outros.
 - Depois de uma resposta, a caixa vazia pode sugerir, em cinza, sua próxima mensagem no idioma da conversa (Tab ou a seta no celular preenche a caixa; Esc ou começar a digitar dispensa). Quando a Waka conclui uma tarefa, também podem aparecer até três botões clicáveis abaixo da resposta para continuar sem digitar ou transformar um pedido recorrente em automação (com o horário e o destino no próprio botão, pedindo confirmação de gasto se usar dados pagos). Os botões permanecem ao recarregar a página por até sete dias e somem quando você envia uma nova mensagem. Conversas de metas não têm sugestões nem botões. Cada geração gasta uma pequena quantidade de créditos; admins podem desativá-los na aba "Configurações" de "Membros".
 - Até você mandar a primeira mensagem no chat principal, alguns cards de playbooks prontos ficam acima da caixa de mensagem. Clique num deles para colocar o pedido na caixa, edite se quiser e envie. "Ver todas as habilidades" abre a página "Habilidades".
 - Digite / no início da caixa de mensagem para escolher uma habilidade pelo nome; o nome da habilidade fica destacado na sua mensagem. Na página "Habilidades", "Testar no chat" abre o "Chat" com o pedido de exemplo daquela habilidade já preenchido, pronto para você enviar. "Usar no Slack" copia o pedido para você colar na sua mensagem direta com a Waka.

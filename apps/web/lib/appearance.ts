@@ -5,7 +5,7 @@ export const APPEARANCE_COOKIE = "waka_appearance";
 export const APPEARANCE_OPTIONS = {
   theme: ["light", "dark", "system"],
   font: ["inter", "system"],
-  sidebar: ["names", "icons"],
+  sidebar: ["narrow", "wide", "icons"],
   chatWidth: ["standard", "wide"],
 } as const;
 

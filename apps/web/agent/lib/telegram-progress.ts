@@ -1,9 +1,9 @@
 import { randomInt } from "node:crypto";
 import type { TelegramHandle } from "eve/channels/telegram";
-import type { CallObservation, CallProgressData, CallRequestedData, Capability, ContentCompletedData, ContentDeltaData } from "eve/events";
+import type { CallObservation, CallProgressData, CallRequestedData, ContentCompletedData, ContentDeltaData } from "eve/events";
 
 import type { Locale } from "../../lib/locale";
-import { progressLabels as labels, toolProgress } from "./tool-progress";
+import { isConnectorTool, progressLabels as labels, toolProgress } from "./tool-progress";
 
 const TELEGRAM_DRAFT_MAX_CHARS = 4000;
 const DRAFT_INTERVAL_MS = 500;
@@ -80,12 +80,6 @@ function displayLabel(label: string | undefined, name: string, input: CallReques
   return firstLine(text);
 }
 
-function toolStatus(capability: Capability, input: CallRequestedData["input"], locale: Locale) {
-  const label = displayLabel(capability.label, capability.name, input);
-  if (label) return label;
-  return toolProgress(capability, input, locale);
-}
-
 async function refreshTyping(ctx: Context, progress: TelegramProgressState, action: "typing" | "upload_document") {
   const now = Date.now();
   if (progress.lastAction === action && progress.lastTypingAt !== undefined && now - progress.lastTypingAt < TYPING_INTERVAL_MS) return;
@@ -137,7 +131,9 @@ export async function handleTelegramCallRequested({ data }: { data: CallRequeste
   if (!progress || "callId" in owner || capability.hidden || capability.kind === "control") return;
   delete progress.streamPartId;
   delete progress.streamText;
-  const status = progress.narration ?? toolStatus(capability, data.input, progress.locale ?? "en");
+  const label = progress.narration ?? (isConnectorTool(capability.name) ? undefined
+    : displayLabel(capability.label, capability.name, data.input));
+  const status = label ?? toolProgress(capability, data.input, progress.locale ?? "en");
   delete progress.narration;
   await refreshTyping(ctx, progress, capability.name === "send_file" ? "upload_document" : "typing");
   await pushDraft(ctx, progress, status, true);
@@ -151,7 +147,8 @@ export async function handleTelegramCallProgress(
   const call = ctx.call;
   if (!progress || !call || call.parentCallId !== undefined || call.hidden || call.kind === "control") return;
   await refreshTyping(ctx, progress, call.name === "send_file" ? "upload_document" : "typing");
-  const label = displayLabel(data.label, call.name, call.input) ?? progress.lastText;
+  const label = isConnectorTool(call.name) ? toolProgress(call, call.input, progress.locale ?? "en")
+    : displayLabel(data.label, call.name, call.input) ?? progress.lastText;
   if (label) await pushDraft(ctx, progress, label);
 }
 

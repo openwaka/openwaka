@@ -10,7 +10,7 @@ import { githubFiles, pluginBranch, pluginBranchFiles } from "./skill-github";
 
 const version = "https://agent-plugins.org/schemas/1.1.0/";
 const manifest = { $schema: version + "plugin.schema.json", name: "example.tools" };
-const service = { type: "streamable-http", url: "https://service.example.org/mcp?key=private" };
+const service = { type: "streamable-http", url: "https://service.example.org/mcp?region=private" };
 const mcp = { $schema: version + "mcp.schema.json", mcpServers: { search: service } };
 const skill = "---\nname: find-stuff\ndescription: Find a record.\n---\nUse the index.";
 const files = (entries: Record<string, unknown>) => zipUploadFiles(zipFixture(Object.entries(entries).map(([path, data]) =>

@@ -813,6 +813,26 @@ describe("withoutNarration", () => {
     assert.equal(withoutNarration(history), history);
   });
 
+  it("drops a narrated Python example before ordinary approvals, choices and scripts", () => {
+    const example = ["Checking", "```python", "print(1)", "```"].join("\n");
+    const progress = [part("a", example, true), part("b", "Reading", true) + browserMarker("view")].join("\n\n");
+    const options = ["Approve?", "1. Approve\n2. Deny", promptAnswers("review", ["approve", "deny"])].join("\n\n");
+    const question = ["Which?", "1. A\n2. B", promptAnswers("pick", ["a", "b"])].join("\n\n");
+    const source = ["````python", "print(2)", part("line", "```python\nprint(3)\n```", true), "````"].join("\n");
+    for (const card of [options, question, source + "\n\n" + options]) {
+      assert.equal(withoutNarration(progress + "\n\n" + card), card);
+      assert.equal(withoutNarration(part("a", example, true) + "\n\n" + card), card);
+    }
+  });
+
+  it("leaves historical approval scripts intact and still handles progress before the card", () => {
+    const source = ["```python", "print('notes')", part("line", "print('details')", true), "```"].join("\n");
+    const request = [source, "Review script?", "1. Approve\n2. Deny", promptAnswers("review", ["approve", "deny"])].join("\n\n");
+    assert.equal(withoutNarration(request), request);
+    assert.equal(withoutNarration([part("a", "Checking", true), request].join("\n\n")), request);
+    const windows = request.replaceAll("\n", "\r\n");
+    assert.equal(withoutNarration(windows), windows);
+  });
   it("links to a working browser until more text follows, and never shows the marker", () => {
     const streamed = part("t1.0", "Looking at the shop.") + browserMarker("session_1");
     assert.equal(workingBrowser(streamed), "session_1");

@@ -57,12 +57,12 @@
     },
     "hero": {
       "repository": "Die Open-Source-Alternative zu Viktor",
-      "badge": "In WhatsApp, Telegram und Slack",
+      "badge": "In Slack, Microsoft Teams, WhatsApp und Telegram",
       "title": [
         "Das ist Setall,",
         "der KI-Kollege im Team."
       ],
-      "body": "„Ist der Kundenbericht fertig?“ „Was muss nachbestellt werden?“ „Was ist diese Woche live gegangen?“ Fragen Sie Setall im Web oder in <channels>Slack, WhatsApp oder Telegram</channels>. Er holt die Zahlen aus den Tools Ihres Teams und schickt den fertigen Bericht zurück. In Slack fragt das Team im selben Thread nach.",
+      "body": "„Ist der Kundenbericht fertig?“ „Was muss nachbestellt werden?“ „Was ist diese Woche live gegangen?“ Fragen Sie Setall im Web oder in <channels>Slack, Microsoft Teams, WhatsApp oder Telegram</channels>. Er holt die Zahlen aus den Tools Ihres Teams und schickt den fertigen Bericht zurück. In Slack und Teams fragt das Team im selben Thread nach.",
       "note": "Chatten im Browser · Keine Installation nötig · Anzeigen-, Creator- und Marktforschungsdaten inklusive"
     },
     "demo": {
@@ -376,6 +376,211 @@
           }
         ]
       },
+      "teams": {
+        "team": "Bloom",
+        "channels": "Kanäle",
+        "replies": "{n} Antworten",
+        "composer": "Nachricht an {chat}",
+        "scenes": [
+          {
+            "chat": "Launch-Planung",
+            "label": "Microsoft-Teams-Kanalbeispiel. Mia bittet Setall um eine Übergabeliste für die Preisumstellung. Setall teilt eine Zusammenfassung samt Tabelle, und Leo fragt im selben Kanal nach.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:40",
+                "mention": true,
+                "text": "Kannst du die Übergabe für die Preisumstellung am Donnerstag vorbereiten? Ich aktualisiere die Website, Leo prüft den Checkout, Ana schreibt die FAQ."
+              },
+              {
+                "kind": "waka",
+                "time": "09:41",
+                "text": "Hier ist die Checkliste für Donnerstag. Ich habe die Aufgaben nach Zuständigkeit sortiert und den Checkout-Test vor dem Go-live markiert.",
+                "file": {
+                  "name": "Checkliste Preisumstellung.xlsx",
+                  "size": "24 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:46",
+                "text": "Welche Checkout-Fälle soll ich zuerst testen?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:47",
+                "text": "Am besten die ersten drei Zeilen: Jahresabo-Upgrade, Verlängerungs-Gutschein und Steuerrechnung. Alle drei nutzen die neuen Preisstufen."
+              }
+            ]
+          },
+          {
+            "chat": "Kunden-Updates",
+            "label": "Microsoft-Teams-Kanalbeispiel. Mia bittet Setall, den Wochenrückblick für Northwind zu erstellen und per E-Mail zu senden. Vor dem Versand fragt Setall per Karte nach Mias Freigabe.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:10",
+                "mention": true,
+                "text": "Hol die Kampagnenzahlen dieser Woche für Northwind, erstelle einen Rückblick und schick ihn an die Ansprechperson."
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "Die Conversions stiegen um 14 %, die Kosten pro Abschluss sanken um 11 %. Ich habe den Rückblick mit den wichtigsten Kanaldaten zusammengestellt.",
+                "file": {
+                  "name": "Northwind Wochenrückblick.docx",
+                  "size": "21 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "Soll ich den Rückblick mit Dokument im Anhang über das Team-Postfach an Northwind senden?",
+                "buttons": [
+                  "Freigeben",
+                  "Ablehnen"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "14:14",
+                "text": "Gesendet. Eine Kopie liegt im Ordner „Gesendet“ des Team-Postfachs.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "Ops-Bericht",
+            "label": "Microsoft-Teams-Kanalbeispiel. Leo richtet einen wöchentlichen Ops-Bericht für Montag 9 Uhr ein. Setall postet Zusammenfassung und Tabelle direkt im Kanal.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "Fr 17:00",
+                "mention": true,
+                "text": "Poste jeden Montag um 9 Uhr hier den Support-Rückstand und die Antwortzeiten der letzten Woche."
+              },
+              {
+                "kind": "waka",
+                "time": "17:00",
+                "text": "Gespeichert. Jeden Montag um 9 Uhr poste ich die Support-Zusammenfassung und offene Blocker in diesem Kanal. Der erste Bericht kommt diesen Montag."
+              },
+              {
+                "kind": "waka",
+                "time": "Mo 09:00",
+                "text": "Letzte Woche lagen 96 % der Tickets im SLA, 12 sind noch offen. Drei Abrechnungsfälle brauchen heute eine Rückmeldung. Details im Anhang.",
+                "file": {
+                  "name": "Wochenbericht Ops.xlsx",
+                  "size": "26 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "Vertrieb",
+            "label": "Microsoft-Teams-Kanalbeispiel. Mia fragt Setall, welche Enterprise-Deals seit über einer Woche in der Prüfung hängen. Setall liefert eine Tabelle aus dem CRM, und Leo fragt nach.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "Welche Enterprise-Deals warten seit über einer Woche auf Sicherheits- oder Rechtsprüfung?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "Vier Deals im Gesamtwert von 148.000 $ warten seit mehr als sieben Tagen. Contoso wartet auf die SOC-2-Zusammenfassung, Fabrikam auf Vertragsanmerkungen.",
+                "file": {
+                  "name": "Offene Enterprise-Deals.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "Welcher Deal soll diesen Monat zuerst abschließen?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso (54.000 $), Zieltermin ist der 25. Steht in der ersten Zeile samt Zuständigkeit und letzter E-Mail."
+              }
+            ]
+          },
+          {
+            "chat": "Produktfeedback",
+            "label": "Microsoft-Teams-Kanalbeispiel. Leo bittet Setall, die Kundengespräche dieser Woche zu bündeln. Setall teilt ein Dokument und legt Linear-Issues für die Top-Wünsche an.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "Gruppiere die Notizen aus den Kundengesprächen dieser Woche nach Themen und zeig die häufigsten Punkte."
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "Ich habe 18 Gesprächsprotokolle ausgewertet: SSO-Einrichtung kam 7-mal, CSV-Exporttempo 5-mal und Rollenrechte 4-mal. Details im Anhang.",
+                "file": {
+                  "name": "Kundenthemen Woche.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "Lege für jedes der drei Themen ein Linear-Issue an."
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "Erledigt. Alle drei Issues stehen mit direkten Zitaten aus den Gesprächen in Linear."
+              }
+            ]
+          }
+        ]
+      },
       "whatsapp": {
         "chats": "Chats",
         "composer": "Nachricht eingeben",
@@ -677,7 +882,7 @@
       "items": [
         {
           "title": "Wählen Sie, wo Sie chatten",
-          "body": "Starten Sie im Browser. Sobald ein Admin Slack verbindet, können Vollmitglieder des Workspaces Setall sofort nutzen. Für WhatsApp oder Telegram verknüpfen Sie zuerst Ihr eigenes Konto."
+          "body": "Starten Sie im Browser. Sobald ein Admin Slack oder Microsoft Teams verbindet, können Vollmitglieder in Slack und Teams-Nutzer Setall sofort verwenden. Für WhatsApp oder Telegram verknüpfen Sie zuerst Ihr eigenes Konto."
         },
         {
           "title": "Verbinden Sie Ihre Tools",
@@ -685,7 +890,7 @@
         },
         {
           "title": "Beschreiben Sie die Aufgabe",
-          "body": "Schreiben Sie Setall eine Direktnachricht oder erwähnen Sie die App in einem Slack-Kanal. Geben Sie die Details mit, die Sie auch einem Kollegen nennen würden."
+          "body": "Schreiben Sie Setall eine Direktnachricht oder erwähnen Sie die App in einem Slack- oder Teams-Kanal. Geben Sie die gleichen Angaben mit, die auch eine Kollegin oder ein Kollege bräuchte."
         }
       ],
       "connect": "Verbinden",
@@ -713,8 +918,18 @@
     },
     "channels": {
       "title": "In den Chat-Apps, die Sie bereits nutzen",
-      "note": "Ein Admin verbindet jede App für das Team. Für WhatsApp oder Telegram verknüpfen Sie Ihr eigenes Konto. Vollmitglieder in Slack können sofort starten.",
+      "note": "Ein Admin verbindet jede App für das Team. Für WhatsApp oder Telegram verknüpfen Sie Ihr eigenes Konto. Vollmitglieder in Slack und Teams-Nutzer können sofort starten.",
       "cards": {
+        "slack": {
+          "name": "Slack",
+          "body": "Schreiben Sie Setall eine Direktnachricht oder erwähnen Sie die App in einem Kanal, dem sie beigetreten ist. Vollmitglieder des Workspaces benötigen keinen Code.",
+          "demo": "Slack-Demo ansehen"
+        },
+        "teams": {
+          "name": "Microsoft Teams",
+          "body": "Schreiben Sie Setall privat oder erwähnen Sie die App in einem internen Kanal oder Gruppenchat. Nachfragen ohne Erwähnung, Dateien teilen und Aktionen per Karte freigeben.",
+          "demo": "Teams-Demo ansehen"
+        },
         "whatsapp": {
           "name": "WhatsApp",
           "body": "Verknüpfen Sie Ihre Nummer mit einem Einmalcode. Senden Sie eine Datei oder Sprachnachricht in einem privaten Chat und erhalten Sie das fertige Ergebnis dort zurück. KI-Chat ist für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar.",
@@ -724,11 +939,6 @@
           "name": "Telegram",
           "body": "Wählen Sie unter „Chat-Apps“ neben Telegram „Verbinden“ und tippen Sie im Bot-Chat auf „Start“. Senden Sie Anfragen privat und geben Sie Aktionen per Fingertipp frei.",
           "demo": "Telegram-Demo ansehen"
-        },
-        "slack": {
-          "name": "Slack",
-          "body": "Schreiben Sie Setall eine Direktnachricht oder erwähnen Sie die App in einem Kanal, dem sie beigetreten ist. Vollmitglieder des Workspaces benötigen keinen Code.",
-          "demo": "Slack-Demo ansehen"
         }
       }
     },
@@ -739,15 +949,15 @@
       "items": [
         {
           "q": "Wie starten wir mit Setall?",
-          "a": "Erstellen Sie ein Team und chatten Sie sofort im Browser mit Setall. Laden Sie Ihre Kolleginnen und Kollegen ein und verbinden Sie WhatsApp, Telegram oder Slack, sobald Sie bereit sind. Jedes Team hat eigene Chats, Dateien und Verbindungen."
+          "a": "Erstellen Sie ein Team und chatten Sie mit Setall im Browser. Laden Sie Ihre Kolleginnen und Kollegen ein und verbinden Sie Slack, Microsoft Teams, WhatsApp oder Telegram, sobald Sie bereit sind. Jedes Team hat eigene Chats, Dateien und Verbindungen."
         },
         {
           "q": "In welchen Chat-Apps funktioniert Setall?",
-          "a": "Neben dem Web-Chat funktioniert Setall in WhatsApp, Telegram und Slack. Sobald ein Admin die App verbunden hat, nutzen Sie einen Einmalcode für WhatsApp oder tippen in Telegram auf „Start“. Beide unterstützen nur private Chats. Vollmitglieder in Slack können die App auch in einem Kanal erwähnen. Der KI-Chat in WhatsApp ist für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar."
+          "a": "Neben dem Web-Chat funktioniert Setall in Slack, Microsoft Teams, WhatsApp und Telegram. Sobald ein Admin die App verbindet, starten Vollmitglieder in Slack und Teams-Nutzer direkt privat oder in internen Kanälen. Für WhatsApp nutzen Sie einen Einmalcode, für Telegram tippen Sie auf „Start“ (beide nur im privaten Chat). WhatsApp-KI-Chat ist für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar."
         },
         {
           "q": "Welche Dateien kann Setall verarbeiten?",
-          "a": "Senden Sie Bilder, PDFs und andere Dateien im Web oder in Slack, Telegram oder WhatsApp. Der Web-Chat akzeptiert bis zu 10 Dateien pro Nachricht mit jeweils bis zu 100 MB. Für eine Transkription senden Sie eine Sprachnachricht über eine der Chat-Apps."
+          "a": "Senden Sie Bilder, PDFs und andere Dateien im Web oder in Slack, Microsoft Teams, Telegram oder WhatsApp. Der Web-Chat akzeptiert bis zu 10 Dateien pro Nachricht mit jeweils bis zu 100 MB. Für eine Transkription senden Sie eine Sprachnachricht über eine der Chat-Apps."
         },
         {
           "q": "Mit welchen Diensten kann Setall sich verbinden?",
@@ -755,7 +965,7 @@
         },
         {
           "q": "Wie funktionieren Automatisierungen?",
-          "a": "Sagen Sie Setall im Web-Chat, in WhatsApp, Telegram oder Slack, was wann erledigt werden soll. Sie können auch „Automatisierungen“ in der Konsole nutzen. Führen Sie eine Aufgabe einmalig, täglich, werktags, wöchentlich, monatlich oder bis zu alle 10 Minuten aus. Eine Aufgabe kann auch starten, wenn etwas passiert, etwa wenn in Ihrem verbundenen Gmail-Konto eine neue E-Mail eingeht. Die Ergebnisse gehen zurück an die ursprüngliche Unterhaltung. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
+          "a": "Sagen Sie Setall im Web-Chat, in Slack, Microsoft Teams, WhatsApp oder Telegram, was wann erledigt werden soll. Sie können auch „Automatisierungen“ in der Konsole nutzen. Führen Sie eine Aufgabe einmalig, täglich, werktags, wöchentlich, monatlich oder bis zu alle 10 Minuten aus. Eine Aufgabe kann auch starten, wenn etwas passiert, etwa wenn in Ihrem verbundenen Gmail-Konto eine neue E-Mail eingeht. Die Ergebnisse gehen zurück an die ursprüngliche Unterhaltung. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
         },
         {
           "q": "Kann Setall unseren Team-Prozessen folgen?",
@@ -898,7 +1108,7 @@
           },
           {
             "k": "Arbeitet in",
-            "v": "Web-Chat, Slack und Telegram"
+            "v": "Web-Chat, Slack, Microsoft Teams und Telegram"
           },
           {
             "k": "Arbeitet mit",
@@ -1566,7 +1776,7 @@
   "Meta": {
     "home": {
       "title": "Setall · Der KI-Kollege Ihres Teams",
-      "description": "Lassen Sie Setall Berichte, Briefings oder Wochenupdates im Browser, in Slack, WhatsApp oder Telegram erstellen. Externe E-Mails geben Sie frei."
+      "description": "Lassen Sie Setall Berichte und Updates im Browser, in Slack, Microsoft Teams, WhatsApp oder Telegram erstellen. Externe E-Mails geben Sie frei."
     },
     "product": {
       "overview": {
@@ -1660,6 +1870,7 @@
     "headline": "Mit Setall arbeiten",
     "accent": "in Microsoft Teams",
     "intro": "Sie können Setall privat schreiben oder die App in einem internen Kanal oder Gruppenchat erwähnen. Bitten Sie Setall um eine Übergabeliste, eine Datei oder regelmäßige Updates direkt im Gespräch.",
+    "add": "In Teams einrichten",
     "guide": "Anleitung lesen",
     "support": "Support kontaktieren",
     "sample": {

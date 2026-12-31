@@ -83,7 +83,7 @@ describe("app shell landmarks", () => {
   });
 
   /** The sidebar's links on this page: where each leads, and which one is open. */
-  function sidebar(pathname: string, sidebar: Appearance["sidebar"] = "names") {
+  function sidebar(pathname: string, sidebar: Appearance["sidebar"] = "narrow") {
     const html = renderToStaticMarkup(
       <AppRouterContext.Provider value={{} as AppRouterInstance}>
         <PathnameContext.Provider value={pathname}>
@@ -106,16 +106,27 @@ describe("app shell landmarks", () => {
     for (const path of ["/chat", "/goals/new", "/skills/weekly-report", "/connector/gmail", "/setup"]) assert.doesNotMatch(sidebar(path).html, /data-titled/, path);
   });
 
-  it("lists the pages in the full sidebar, with a new conversation beside Chat", () => {
+  it("keeps the same navigation on every page by default, with the settings beside it", () => {
+    const pages = ["/chat", "/activity", "/goals", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"];
     const { html, hrefs, open } = sidebar("/connector");
+    assert.deepEqual(hrefs.slice(0, 9), pages);
+    assert.deepEqual(open, ["/connector"]);
+    assert.doesNotMatch(html, /Zuletzt/, "the conversations open from the bar over the chat");
+    const settings = sidebar("/members");
+    assert.deepEqual(settings.hrefs.slice(0, 9), pages);
+    assert.ok(settings.open.includes("/members"));
+  });
+
+  it("lists the pages in the wide sidebar, with a new conversation beside Chat", () => {
+    const { html, hrefs, open } = sidebar("/connector", "wide");
     assert.deepEqual(hrefs.slice(0, 10), ["/chat", "/chat?new", "/activity", "/goals", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"]);
     assert.deepEqual(open, ["/connector"]);
     assert.match(html, /Automatisierungen/);
     assert.match(html, /<h2[^>]*>Zuletzt<\/h2>/);
   });
 
-  it("shows the settings in place of the navigation in the full sidebar, with a way back", () => {
-    const { hrefs, open } = sidebar("/members");
+  it("shows the settings in place of the navigation in the wide sidebar, with a way back", () => {
+    const { hrefs, open } = sidebar("/members", "wide");
     assert.deepEqual(hrefs.slice(0, 4), ["/chat", "/team", "/members", "/account"]);
     assert.ok(!hrefs.includes("/goals"));
     assert.ok(open.includes("/members"));

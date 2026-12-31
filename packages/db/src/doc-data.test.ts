@@ -185,7 +185,7 @@ test("the page API calls back on load and on every refresh from the reader only"
   const [, json, script] = /^<meta http-equiv="x-dns-prefetch-control" content="off"[^>]*><script type="application\/json"[^>]*>(\{\})<\/script><script[^>]*>([\s\S]*)<\/script>$/.exec(DOC_DATA_HEAD)!;
   assert.equal(json, "{}");
   const states: unknown[] = [], parent = { postMessage: (data: unknown) => states.push(data) }, notices: string[] = [];
-  type Policy = Record<"createHTML" | "createScript", (value: string, type: string, sink: string) => string | null>;
+  type Policy = Record<"createHTML" | "createScript" | "createScriptURL", (value: string, type?: string, sink?: string) => string | null>;
   let policy: Policy | undefined;
   const trustedTypes = { createPolicy: (name: string, rules: Policy) => { assert.equal(name, "default"); policy = rules; } };
   let message: (event: unknown) => void = () => {};
@@ -193,6 +193,7 @@ test("the page API calls back on load and on every refresh from the reader only"
   const window: Record<string, unknown> = { parent, RTCPeerConnection: class {}, webkitRTCPeerConnection: class {}, WebTransport: class {}, MediaMetadata: class {}, trustedTypes };
   const calls: unknown[] = [], made: unknown[] = [];
   class Document {
+    write() {} writeln() {}
     static parseHTML() {} static parseHTMLUnsafe() {}
     createElement(...args: unknown[]) { made.push(args); } createElementNS(...args: unknown[]) { made.push(args); }
   }
@@ -213,6 +214,17 @@ test("the page API calls back on load and on every refresh from the reader only"
     assert.equal(window[name], undefined);
     assert.equal(Object.getOwnPropertyDescriptor(window, name)?.configurable, false);
   }
+  for (const method of ["write", "writeln"] as const) {
+    assert.equal(Document.prototype[method], undefined);
+    const descriptor = Object.getOwnPropertyDescriptor(Document.prototype, method);
+    assert.equal(descriptor?.writable, false);
+    assert.equal(descriptor?.configurable, false);
+  }
+  for (const create of [policy!.createHTML, policy!.createScript, policy!.createScriptURL]) {
+    assert.equal(create("example"), null);
+    assert.equal(create("example", "type", ""), null);
+  }
+  assert.equal(policy!.createScriptURL("example.js", "TrustedScriptURL", "HTMLScriptElement src"), "example.js");
   // No way to an element that loads by itself or holds a fresh window; ordinary page code is untouched.
   for (const [html, sink] of [["<p>", "Document write"], ["<IFrame src=x>", "Element innerHTML"], ["a<LINK\nrel=x>", "Element innerHTML"], ["<link/rel=x>", "Element outerHTML"], ["<x:link rel='x'/>", "DOMParser parseFromString"], ["<fencedframe>", "Element innerHTML"], ["<!ENTITY x '&#105;frame'>", "DOMParser parseFromString"]] as const) {
     assert.equal(policy!.createHTML(html, "TrustedHTML", sink), "", html);

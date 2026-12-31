@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer, type FakeMcpServer } from "@waka/connector-client/testing";
@@ -7,6 +10,7 @@ import { createMcpServer, db, sealMcpHeaders, tables, toolPolicyStore, webThread
 import { and, eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { sealCredentials } from "../../lib/api/custom-api-config";
 import { connectorBatch } from "../lib/connector-batch";
 import { scriptedDecisions } from "../lib/decision-fixture";
@@ -449,4 +453,37 @@ test("large MCP servers and REST APIs report remaining matches up to 50, and a h
   assert.equal(projected.value.remaining, 10);
   assert.equal(typeof projected.value.path, "string");
   assert.equal(Object.keys(written).length, 1);
+});
+
+test("an installed service only offers reviewed tools and a pause also stops an already listed tool", async t => {
+  const f = await team(t);
+  const dir = await mkdtemp(join(tmpdir(), "plugin-mcp-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = process.env;
+  process.env = { ...env, WAKA_LOCAL_BLOB_DIR: dir, WAKA_FLAG_PLUGIN_PREVIEW: f.orgId };
+  t.after(() => { process.env = env; });
+  delete process.env.WAKA_S3_BUCKET_NAME;
+  delete process.env.S3_BUCKET_NAME;
+  const objects = workspaceBlobStore().objects();
+  const id = randomUUID();
+  const publish = (enabled: boolean) => objects.put(f.orgId + "/meta/plugins.json", Buffer.from(JSON.stringify([
+    { id, enabled, connections: [{ name: "crm", domain: new URL(f.crm.url).host }] },
+  ])));
+  await publish(true);
+  await db.update(tables.mcpServer).set({ pluginInstallationId: id, pluginServerName: "crm" }).where(eq(tables.mcpServer.id, f.crmId));
+  const query = { source: "mcp" };
+  const input = { actionId: `mcp:${f.crmId}:find_contact`, input: { email: "customer@example.test" } };
+  assert.deepEqual((await f.search(query)).actions, []);
+  await f.policy("mcp", "find_contact", "auto");
+  assert.deepEqual((await f.search(query)).actions.map(action => action.actionId), [input.actionId]);
+  const tools = await f.load();
+  assert.match(JSON.stringify(await f.call(input, f.web, tools)), /customer@example\.test/);
+  await publish(false);
+  const calls = f.crm.requests.length;
+  const refused = await f.call(input, f.web, tools).catch((error: Error) => error.message);
+  assert.match(String(refused), /denied|unavailable/);
+  assert.equal(f.crm.requests.length, calls);
+  await publish(true);
+  await f.policy("mcp", "find_contact", "off");
+  assert.deepEqual((await f.search(query)).actions, []);
 });

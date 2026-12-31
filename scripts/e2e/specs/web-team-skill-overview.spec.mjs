@@ -20,7 +20,7 @@ async function menu(page, action) {
 }
 
 test("team skill: members see the instructions and can try the command without sending their draft", async t => {
-  const admin = await t.user("Dana"), team = await t.team(admin, "North shop"), member = await t.member(admin, team, "Alex");
+  const admin = await t.user("Dana"), team = await t.team(admin, "North shop"), member = await t.member(admin, team, "Ada");
   const remove = t.connector.addServices([["gmail", "Gmail"]]);
   const gateway = await startGateway({});
   let web;
@@ -42,7 +42,7 @@ test("team skill: members see the instructions and can try the command without s
     t.assert.equal(await page.getByText("Compare weekly sales across stores.", { exact: true }).count(), 1);
     t.assert.equal(await page.getByText("Reads", { exact: true }).count(), 0);
     t.assert.equal(await page.getByRole("tree").count(), 0);
-    await t.screenshot(page, "member", { caption: "Alex sees the instructions, the required account and the team files together. Read counts are private to admins." });
+    await t.screenshot(page, "member", { caption: "Ada sees the instructions, the required account and the team files together. Read counts are private to admins." });
     const trial = page.getByRole("link", { name: "Try in chat" });
     const [chat] = await Promise.all([page.context().waitForEvent("page"), trial.click()]);
     const composer = chat.locator("textarea").first();
@@ -98,7 +98,7 @@ test("team skill: members see the instructions and can try the command without s
 }, { timeout: 240_000 });
 
 test("team skill: edits still ask before discarding, and a disabled skill has no trial", async t => {
-  const admin = await t.user("Dana"), team = await t.team(admin, "North shop"), member = await t.member(admin, team, "Alex");
+  const admin = await t.user("Dana"), team = await t.team(admin, "North shop"), member = await t.member(admin, team, "Ada");
   const remove = t.connector.addServices([["gmail", "Gmail"]]);
   const web = await t.stack.startWeb("team-operations", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
   try {

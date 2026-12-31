@@ -146,7 +146,8 @@ const serviceLabels = {
   pending: "pluginServicePending", missing: "pluginServiceMissing", signIn: "pluginServiceSignIn",
 } satisfies Record<PluginServiceStatus, TranslationKey>;
 
-export function PluginContents({ item, manage }: {
+export function PluginContents({ item, manage, onRead }: {
+  onRead?: (index: number) => void;
   item: PackageInfo | Item; manage?: { orgId: string; installationId: string; reload: () => void };
 }) {
   const { t } = useLocale();
@@ -172,10 +173,22 @@ export function PluginContents({ item, manage }: {
     </div>}
     {!!item.skills.length && <div className="space-y-2">
       <h3 className="font-semibold">{t("skillsTitle")} · {item.skills.length}</h3>
-      <ul className="divide-y rounded-xl border">{item.skills.map(s => <li className="flex items-start gap-3 p-3" key={s.name}>
-        <GraduationCap className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <div><div className="font-medium">{s.name}</div><div className="text-muted-foreground">{s.description}</div></div>
-      </li>)}</ul>
+      <ul className="divide-y rounded-xl border">{item.skills.map((skill, index) => {
+        const summary = <>
+          <GraduationCap className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">{skill.name}</span>
+            <span className="block text-muted-foreground">{skill.description}</span>
+          </span>
+        </>;
+        return <li key={skill.name}>{onRead
+          ? <button type="button" aria-haspopup="dialog" aria-label={t("pluginReadSkill", { name: skill.name })}
+            onClick={() => onRead(index)}
+            className="flex w-full cursor-pointer items-start gap-3 rounded-xl p-3 text-left hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+            {summary}<ChevronRight aria-hidden className="size-4 shrink-0 self-center text-muted-foreground" />
+          </button>
+          : <div className="flex items-start gap-3 p-3">{summary}</div>}</li>;
+      })}</ul>
     </div>}
     {"unsupported" in item ? <Unsupported summary={item.unsupported} /> : <>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-2sm text-muted-foreground">

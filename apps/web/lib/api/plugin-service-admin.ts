@@ -7,6 +7,7 @@ import { z } from "zod";
 import { integrationActionId } from "../../agent/lib/connector-batch";
 import { captureProductEvent } from "../analytics/product-server";
 import { captureConversion } from "../analytics/server";
+import { pluginToolImpact } from "../mcp-tool-policy";
 import { mcpReady } from "../mcp-oauth-lock";
 import { redactDeep, withMcpServer } from "../mcp-session";
 import { externalChannelsOffered } from "../teams-config";
@@ -75,7 +76,7 @@ async function catalog(row: Row, signal: AbortSignal) {
     return listed.flatMap(tool => {
       if (!integrationActionId.safeParse("mcp:" + row.id + ":" + tool.name).success ||
           redactDeep(tool.name, secrets) !== tool.name) return [];
-      return [{ actionId: tool.name, description: redactDeep(tool.description ?? "", secrets).slice(0, 300) }];
+      return [{ actionId: tool.name, impact: pluginToolImpact(tool.annotations), description: redactDeep(tool.description ?? "", secrets).slice(0, 300) }];
     });
   });
   if (new Set(tools.map(t => t.actionId)).size !== tools.length) throw new Error("Ambiguous service tools");

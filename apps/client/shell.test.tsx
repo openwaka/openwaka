@@ -45,10 +45,10 @@ test("shows the pages that the team has beside every page of a wide window, and 
   });
   await app.waitUntil(() => app.accessibility("id:nav-activity")?.name === "Activity, 3 waiting");
   expect(app.accessibility("id:nav-goals")?.name).toBe("Goals, 1 waiting");
-  const order = ["ask", "nav-activity", "nav-goals", "nav-apps", "nav-tasks", "nav-tools", "nav-docs", "nav-skills"].map((id) => top(app, `id:${id}`));
+  const order = ["ask", "nav-activity", "nav-goals", "nav-apps", "nav-tasks", "nav-tools", "nav-docs", "nav-files", "nav-skills"].map((id) => top(app, `id:${id}`));
   expect(order).toEqual([...order].sort((one, other) => one - other));
   expect(selected(app, "id:ask")).toBe(true);
-  for (const place of ["activity", "goals", "apps", "tasks", "tools", "docs", "skills"]) {
+  for (const place of ["activity", "goals", "apps", "tasks", "tools", "docs", "files", "skills"]) {
     await app.press(`id:nav-${place}`);
     await app.waitUntil(() => selected(app, `id:nav-${place}`) && !selected(app, "id:ask"));
   }
@@ -57,7 +57,7 @@ test("shows the pages that the team has beside every page of a wide window, and 
 });
 
 /** The pages by their names in the sidebar. */
-const PAGES = [["Activity", "activity"], ["Goals", "goals"], ["Chat apps", "chat-apps"], ["Scheduled tasks", "tasks"], ["Integrations", "tools"], ["Docs", "docs"], ["Skills", "skills"]] as const;
+const PAGES = [["Activity", "activity"], ["Goals", "goals"], ["Chat apps", "chat-apps"], ["Scheduled tasks", "tasks"], ["Integrations", "tools"], ["Docs", "docs"], ["Files", "files"], ["Skills", "skills"]] as const;
 const EVERYTHING: Routes = {
   [`GET ${SERVER}/api/me/context*`]: context({ goals: true, activity: true }), [`GET ${ORG}/activity`]: { body: { waiting: [] } }, [`GET ${ORG}/goals`]: { body: { goals: [] } },
 };

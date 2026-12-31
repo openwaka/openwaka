@@ -14,6 +14,7 @@ import building from "../assets/nav/building-2.svg";
 import calendar from "../assets/nav/calendar-days.svg";
 import chevrons from "../assets/nav/chevrons-up-down.svg";
 import file from "../assets/nav/file-text.svg";
+import folder from "../assets/nav/folder.svg";
 import cap from "../assets/nav/graduation-cap.svg";
 import inbox from "../assets/nav/inbox.svg";
 import message from "../assets/nav/message-circle.svg";
@@ -42,10 +43,11 @@ const LOW = 720;
 const END = 4;
 
 /** The pages that the sidebar leads to, in its order. */
-export type Place = "chat" | "activity" | "goals" | "apps" | "tasks" | "tools" | "docs" | "skills";
+export type Place = "chat" | "activity" | "goals" | "apps" | "tasks" | "tools" | "docs" | "files" | "skills";
 export const PLACES: { name: Place; icon: ImageAsset }[] = [
   { name: "chat", icon: message }, { name: "activity", icon: inbox }, { name: "goals", icon: target }, { name: "apps", icon: phone },
-  { name: "tasks", icon: calendar }, { name: "tools", icon: plug }, { name: "docs", icon: file }, { name: "skills", icon: cap },
+  { name: "tasks", icon: calendar }, { name: "tools", icon: plug }, { name: "docs", icon: file }, { name: "files", icon: folder },
+  { name: "skills", icon: cap },
 ];
 /** Whether the member's team has a page. The server says so for the two that not every team has. */
 export const has = (name: Place) => name === "activity" ? Boolean(me()?.activity) : name === "goals" ? Boolean(me()?.goals) : true;

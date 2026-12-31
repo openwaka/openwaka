@@ -47,6 +47,8 @@ A Setall escolhe a habilidade. Você também pode começar com “/xlsx limpe es
 
 Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
 
+Se a equipe tem acesso à prévia de plugins, o admin pode selecionar uma habilidade antes da instalação para ler as instruções. Use **Ver o arquivo SKILL.md completo** para ler o original. Ao fechar, a seleção é mantida. A leitura não instala nem executa a habilidade.
+
 Você também pode ensinar a Setall com uma gravação de tela. No chat na web, em uma DM do Slack ou em uma conversa de canal que mencione a Setall, anexe um vídeo seu fazendo o trabalho e escreva “Aprenda como eu faço isto e salve como habilidade”. A Setall escreve um rascunho da habilidade para você conferir. Ele fica nos seus arquivos privados. Para que apareça na página Habilidades para todos, peça à Setall para [enviá-lo](skill-submissions.md) aos admins. Se você só disser que faz isso toda semana, ela pode oferecer uma automação. Antes de gravar, esconda senhas e dados pessoais: a Setall vê tudo o que aparece na tela.
 
 Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
@@ -58,6 +60,7 @@ Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da
 - Membros que não são admins não podem alterar habilidades da equipe. Eles podem [enviar uma habilidade](skill-submissions.md), e um admin publica ou devolve com um motivo.
 - Uma habilidade externa só entra na equipe depois da prévia e da confirmação de um admin. No chat, o cartão marca scripts, substituições, conexões necessárias e dados pessoais ou caracteres invisíveis removidos, quando encontrados. Se o rascunho ou a habilidade existente mudar, aprove de novo. Cancelar mantém as habilidades da equipe como estão.
 - Na página Habilidades, abra qualquer arquivo da prévia para ler o texto original, inclusive o cabeçalho das instruções. Todos os arquivos aparecem na lista. Arquivos binários e textos além do limite de 2 MB da prévia mostram um aviso. É a sua revisão, não uma certificação de segurança.
+- Na prévia do plugin, os admins podem revisar uma habilidade avulsa e escolher **Adicionar a Habilidades**. É preciso confirmar a substituição de uma habilidade com o mesmo nome.
 - As importações têm limite de uma habilidade por envio, ZIP de 4 MB, 100 arquivos, 1 MB por arquivo e 5 MB por habilidade.
 - Em `SKILL.md`, `allowed-tools` aceita nomes separados por espaços ou uma lista de textos.
 - As alterações valem a partir da próxima resposta da Setall.

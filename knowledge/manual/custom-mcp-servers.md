@@ -24,7 +24,7 @@ Open **Integrations → Custom** on the web. These servers are separate from the
 
 ## How to use it
 
-If your team previews plugins, open the plugin to see each service. For **Setup needed**, ask an admin to update or reinstall. If a plugin uses a name, choose another. Admins can check the domain, click **Sign in now** and sign in or enter a token or API key. For a registered app, use the redirect URL shown and enter its Client ID and Client Secret. Under **Choose tools**, allow only what the team needs. The team shares this account. New tools and external access start off.
+If your team previews plugins, open the plugin to see each service. For **Setup needed**, ask an admin to update or reinstall. If a plugin uses a name, choose another. Admins can check the domain, click **Sign in now** and sign in or enter a token or API key. For a registered app, use the redirect URL shown and enter its Client ID and Client Secret. Under **Choose tools**, allow only what the team needs. The team shares this account. New tools and external access start off. Groups reflect what the service reports. Even reads can cost money. Use **Ask** to confirm each payment, refund or deletion.
 
 1. Choose **Add custom → MCP server**. Admins can pick **Team** or **Only me**; other members add **Only me** servers. Enter a name (1 to 40 characters, unique within your personal list or the team list) and the server's address, which must start with https://.
 2. Choose how Setall signs in to the server: None, a Bearer token, custom headers (up to 10, for example an API key header), or OAuth.

@@ -281,10 +281,11 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"])).length, 0);
     t.assert.equal((await callback(approval.id)).status, 200);
     await findReply(sender, "Telegram task saved.");
-    const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
+    const [task] = await t.query('SELECT id, "contextMode" FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
     t.assert.ok(task);
+    t.assert.equal(task.contextMode, "task");
     await t.query(
-      `UPDATE reminder SET "contextMode" = 'task', "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()) - interval '5 minutes',
+      `UPDATE reminder SET "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()) - interval '5 minutes',
          "nextRunAt" = date_trunc('minute', now()) - interval '5 minutes' WHERE id = $1`, [task.id],
     );
     const beforeScheduled = botCalls.length;

@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout } from "node:timers/promises";
 import { db } from "@waka/db";
 
+import { retryDelay, transient } from "../../lib/channel-retry";
 import { logEvent } from "../../lib/event-log";
 import { emailLocale, type Locale } from "../../lib/locale";
 
@@ -29,11 +30,6 @@ const activeReply = new AsyncLocalStorage<Delivery>();
 
 /** Slack rate limited the post and the retry was refused or could not start. */
 export class SlackRateLimited extends Error {}
-
-function transient(failure: Failure | undefined) {
-  return failure === "network" || failure === 429 ||
-    (typeof failure === "number" && failure >= 500 && failure < 600);
-}
 
 type Actor = Parameters<typeof captureProductEvent>[1];
 
@@ -141,17 +137,4 @@ function isReplyRequest(channel: Channel, input: Parameters<typeof fetch>[0], in
   if (channel === "telegram") return pathname.endsWith("/sendMessage");
   return pathname.endsWith("/chat.postMessage") || pathname.endsWith("/files.getUploadURLExternal") ||
     pathname.endsWith("/files.completeUploadExternal") || hostname === "files.slack.com";
-}
-
-async function retryDelay(response: Response | undefined, channel: Channel) {
-  const header = response?.headers.get("retry-after")?.trim();
-  let milliseconds = header ? Number(header) * 1_000 : NaN;
-  if (header && Number.isNaN(milliseconds)) milliseconds = Date.parse(header) - Date.now();
-  if (Number.isNaN(milliseconds) && channel === "telegram" && response?.status === 429) {
-    const body = await response.json().catch(() => null);
-    if (typeof body?.parameters?.retry_after === "number") milliseconds = body.parameters.retry_after * 1_000;
-  } else {
-    void response?.body?.cancel().catch(() => {});
-  }
-  return Number.isNaN(milliseconds) ? 500 : Math.min(3_000, Math.max(0, milliseconds));
 }

@@ -7,16 +7,16 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ orgId: string }> };
 
-/** The caller's own WhatsApp link: linked or not, and when the pending code expires. */
+/** The caller's own WhatsApp link: linked or not, the countries WhatsApp refuses now, and when the pending code expires. */
 export async function GET(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const displayNumber = readWhatsappSettings()?.displayNumber ?? null;
-  const status = await readOwnWhatsappBinding(ctx.actor, displayNumber);
+  const settings = readWhatsappSettings();
+  const status = await readOwnWhatsappBinding(ctx.actor, settings);
   if (!status) return json({ error: "not_found" }, 404);
   const regionRestricted = whatsappRegionRestrictionEnabled() && !whatsappOrgAiChatExempt(orgId);
-  const link = { available: Boolean(displayNumber), regionRestricted, ...status };
+  const link = { available: Boolean(settings), regionRestricted, ...status };
   return json(link satisfies WhatsappLinkStatus);
 }
 

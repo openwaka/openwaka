@@ -27,7 +27,7 @@ Você pode mudar isso em cada ferramenta de uma conta conectada:
 
 Para ver as configurações das ferramentas de uma conta, abra-a em Integrações e escolha **Ferramentas**, ou peça à Setall. Um admin pode alterá-las ou restaurar os padrões ali, ou no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Setall pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação de um admin no cartão. Automações só podem ler.
 
-Em [servidores MCP personalizados](custom-mcp-servers.md), um admin define cada ferramenta da mesma forma.
+Em [servidores MCP personalizados](custom-mcp-servers.md), um admin define cada ferramenta nos servidores da equipe e o dono define nos servidores pessoais da mesma forma.
 
 ## Disponibilidade e pré-requisitos
 
@@ -39,6 +39,7 @@ Quem pode usar uma conta vê as configurações das ferramentas dela. Só quem [
 - Ou escolha **Sempre aprovar esta ferramenta** em um cartão. Isso define a ferramenta como Auto naquela conta.
 - Ou peça no chat: “Desative os reembolsos na conta da nossa loja.” A Setall mostra a mudança e a faz depois da sua aprovação.
 - Para conferir uma ação antes, diga “deixe eu aprovar primeiro”. A Setall pergunta, mesmo para uma ferramenta em Auto.
+- Ao responder a um e-mail, confira os destinatários, o assunto, se houver, e o texto. Para um convite do Google Agenda, confira a agenda, o horário e quem receberá a notificação. A opção pode incluir apenas quem não usa o Google Agenda.
 
 ## Limites
 

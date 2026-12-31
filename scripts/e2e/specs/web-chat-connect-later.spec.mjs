@@ -52,6 +52,22 @@ function connectLink(t, link) {
   return new URL(url).pathname;
 }
 
+test("web: a chat link shows the credential refusal reason on the form", async (t) => {
+  const user = await t.user("Sam");
+  const team = await t.team(user, "Sample shop");
+  const [{ id: memberId }] = await t.query(`SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, user.userId]);
+  const page = await t.page(user, { viewport: { width: 390, height: 844 } });
+  await page.goto(connectLink(t, { orgId: team.id, userId: user.userId, memberId, service: "e2e_shop", scope: "personal" }));
+  const key = page.getByLabel("Shop API key");
+  await key.fill("bad-key");
+  await page.getByRole("button", { name: "Connect E2E Shop" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "The service didn't accept these details." });
+  await alert.getByText("Invalid API key.", { exact: true }).waitFor();
+  t.assert.equal(await key.inputValue(), "bad-key");
+  await t.screenshot(page, "chat-key-refused", { caption: "The private form shows why the shop refused the key and lets the person correct it." });
+  t.assert.deepEqual(page.errors, []);
+});
+
 test("web: a chat link takes an API key, and a sign-in that finishes late or fails is told in the chat", async (t) => {
   const admin = await t.user("Alex Chen");
   const team = await t.team(admin, "Northwind");

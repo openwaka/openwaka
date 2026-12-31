@@ -485,17 +485,6 @@ export async function deletedSlackMessages(connectionId: string, channelId: stri
   return [...thread?.deleted ?? [], ...thread?.messages.flatMap(({ ts, subtype }) => subtype === "tombstone" ? ts : []) ?? []];
 }
 
-/** Whether a person posted after this time in one of these threads or, without a list, anywhere in the channel. */
-export async function personPostedSince(app: SlackApp, channelId: string, threads: string[] | null, since: Date): Promise<boolean> {
-  const channel = cacheKey(app.id, channelId, "");
-  const rows = await db.execute<{ value: string }>(sql`
-    SELECT value FROM chat_state_cache WHERE key_prefix = ${CACHE_PREFIX} AND updated_at > ${since}
-      AND ${threads ? sql`cache_key = ANY(${sql.param(threads.map(ts => channel + ts))}::text[])` : sql`starts_with(cache_key, ${channel})`}
-  `, "objects");
-  return rows.some(({ value }) => parseCachedThread(value)?.messages.some(message =>
-    message.user && message.user !== app.botUserId && !message.bot_id && slackTsMs(message.ts) > since.getTime()));
-}
-
 type SlackApp = { id: string; botUserId: string; appId: string; allowTeamAccountsInChannels?: boolean };
 
 function postedByWaka(message: CachedSlackMessage, app: Pick<SlackApp, "botUserId" | "appId">): boolean {

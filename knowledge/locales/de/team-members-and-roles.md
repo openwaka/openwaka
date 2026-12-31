@@ -8,9 +8,9 @@ summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Pe
 
 Das Team teilt Skills, Dateien, Verbindungen und Gedächtnis.
 
-- Admins verwalten Personen, Rollen, Einstellungen, Slack, Teamskills, Teamkonten, REST-APIs und MCP-Server, ggf. Tarif und Guthabenkauf. Setall-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden freigeschaltete Organisationen. Alle Setall-Admins trennen sie oder verwalten den [automatischen Beitritt](channel-teams.md) unter Chat-Apps.
-- Mitglieder chatten im Web und in Apps, sehen Mitglieder und Einstellungen, [teilen](connected-accounts.md) eigene Konten und verwalten eigene Automatisierungen. Teamtool-Rechte sehen alle. Admins und die zuletzt verbindende Person setzen sie, persönliche Rechte nur Sie.
-- Nur Admins legen fest, ob Setall [abwesende Teammitglieder vertritt](proactive-updates.md) oder [Websites benutzt](use-websites.md), im Tab Einstellungen unter Mitglieder.
+- Admins verwalten Personen, Rollen, Einstellungen, Slack, Teamskills, Teamkonten, Team-REST-APIs und Team-MCP-Server, ggf. Tarif und Guthabenkauf. Setall-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden freigeschaltete Organisationen. Alle Setall-Admins trennen sie oder verwalten den [automatischen Beitritt](channel-teams.md) unter Chat-Apps.
+- Mitglieder chatten im Web und in Apps, sehen Mitglieder und Einstellungen, [teilen](connected-accounts.md) eigene Konten, fügen bei Freigabe eigene persönliche [MCP-Server](custom-mcp-servers.md) und [REST-APIs](custom-integrations.md) hinzu und verwalten eigene Automatisierungen. Teamtool-Rechte sehen alle. Admins und die zuletzt verbindende Person setzen sie; Rechte für Ihre persönlichen Konten, MCP-Server und REST-APIs setzen nur Sie.
+- Nur Admins legen fest, ob Setall [abwesende Teammitglieder vertritt](proactive-updates.md), [Websites benutzt](use-websites.md) oder Mitglieder persönliche MCP-Server und REST-APIs hinzufügen dürfen, im Tab Einstellungen unter Mitglieder.
 - Alle sehen [Saldo und Eigenverbrauch](credits-and-billing.md), lesen [Stil und Anweisungen](personalization-and-brand-kit.md) und helfen beim Markenkit. Nur Admins sehen Teamdetails und ändern Stil oder Anweisungen.
 
 Der Gründer ist Admin, einer muss bleiben. Beim Verbinden von Slack oder Teams, beim Bezahlen und bei der OAuth-App eines Dienstes nennt die Seite die Admins. **Link kopieren** kopiert die Adresse für sie. In geprüften internen Chats nach eigener Rolle, Adminnamen und E-Mails, Kollegen und Slack-IDs fragen. Auch Automatisierungen finden Kollegen per Name, E-Mail oder Slack-Handle, einschließlich Vollmitgliedern außerhalb Setalls. Listen ggf. unvollständig, kein Mitgliedschaftsnachweis für Kanäle. Keine Suche in Slack Connect, Gast- oder ungeprüften Räumen.
@@ -46,7 +46,7 @@ Setall versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein A
 
 ## Häufige Irrtümer
 
-- „Admins können meine privaten Dateien lesen oder meine privaten Konten nutzen.“ Nein. Admin-Rechte gelten für Team-Einstellungen und gemeinsame Ressourcen, nicht für Ihre privaten Dateien, nicht mit ihnen geteilte Konten oder Ihr persönliches Gedächtnis.
+- „Admins können meine privaten Dateien lesen oder meine privaten Konten nutzen.“ Nein. Admin-Rechte gelten für Team-Einstellungen und gemeinsame Ressourcen, nicht für Ihre privaten Dateien, nicht mit ihnen geteilte Konten, persönliche MCP-Server, persönliche REST-APIs oder Ihr persönliches Gedächtnis.
 - „Nur Admins können die Seite Team nutzen.“ Alle Mitglieder sehen die Einstellungen und können ihr [persönliches Modell](model-selection.md) (falls freigeschaltet) wählen.
 - „Wenn ich ein Team verlasse, wird das Team gelöscht.“ Nein. Das Team und seine gemeinsamen Dateien bleiben für alle anderen bestehen. Nur ein Admin kann ein Team löschen, und zwar auf der Seite Team.
 - „Wenn ich Slack trenne, werden Nur-Slack-Mitglieder sofort entfernt.“ Nein. Sie werden innerhalb von 14 Arbeitstagen entfernt, sofern Slack nicht erneut verbunden wird.

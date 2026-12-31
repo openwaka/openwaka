@@ -404,6 +404,18 @@ describe("signed email webhooks through embedded Eve", { concurrency: 1 }, () =>
     assert.ok(file.headers.References?.includes(mail.message_id));
   });
 
+  it("keeps a submitted video in the sender's email thread", async () => {
+    const member = await resolveEmailMember(ana.email);
+    assert.ok(member);
+    const thread = "resend:" + ana.email + ":0123456789abcdef";
+    const auth = emailAuth(member, { emailThreadId: thread });
+    const { postVideoNotice } = await import("./video-notice");
+    const url = "https://example.com/wave.mp4";
+    await postVideoNotice(auth, { platform: "email", channelId: thread, chatType: "p2p" }, url, randomUUID());
+    assert.deepEqual(sent.at(-1)?.to, [ana.email]);
+    assert.ok(sent.at(-1)?.text.includes(url));
+  });
+
   it("sends a file only to the thread bound to the verified sender", async () => {
     const member = await resolveEmailMember(ana.email);
     assert.ok(member);

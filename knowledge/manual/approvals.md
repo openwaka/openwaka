@@ -68,7 +68,7 @@ Say “let me approve first” for direct app actions.
 
 Gmail shows inline file names and sizes. Changes need approval.
 
-Colleagues can read shared cards, only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Setall. `!stop` and `!mute` never approve.
+Colleagues can read shared cards, only you can answer. In followed Slack threads, edits need no mention. To approve, click or mention only @Waka. `!stop` and `!mute` never approve.
 
 Internal [Teams](channel-teams.md) cards appear where you ask, even for [other rooms](teams-other-rooms.md). Others arrive by DM. DM Setall for missing cards. Approve external drafts there within 24 hours.
 

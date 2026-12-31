@@ -27,7 +27,7 @@ Für jedes Tool eines verbundenen Kontos können Sie das ändern:
 
 Die Tool-Einstellungen eines Kontos sehen Sie, wenn Sie es unter Integrationen öffnen und **Tools** wählen oder Setall fragen. Team-Admins können sie dort ändern oder zurücksetzen, im Chat nach Prüfung der Karte. Aus sperrt die Aktion. Fragen verlangt auch beim Lesen eine Freigabe. Bei Auto fragt Setall vor einer Änderung, wenn sich Ihr Auftrag nicht bestätigen lässt. Änderungen, die nur Admins vornehmen dürfen, erfordern immer eine Kartenfreigabe durch einen Admin. Automatisierungen dürfen nur lesen.
 
-Für [eigene MCP-Server](custom-mcp-servers.md) legt ein Admin sie für jedes Tool genauso fest.
+Für [eigene MCP-Server](custom-mcp-servers.md) legt bei Team-Servern ein Admin und bei persönlichen Servern der Eigentümer sie für jedes Tool genauso fest.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -39,6 +39,7 @@ Wer ein Konto nutzen darf, sieht die Einstellungen seiner Tools. Ändern können
 - Oder wählen Sie auf einer Karte **Dieses Tool immer genehmigen**. Damit steht das Tool auf diesem Konto auf Auto.
 - Oder bitten Sie im Chat: „Schalte Erstattungen in unserem Shop-Konto aus.“ Setall zeigt die Änderung und führt sie nach Ihrer Freigabe aus.
 - Um eine Aktion vorab zu prüfen, sagen Sie „Lass mich das zuerst freigeben“. Setall fragt dann, auch bei einem Tool auf Auto.
+- Prüfen Sie vor einer E-Mail-Antwort Empfänger, Betreff (falls vorhanden) und Text. Bei einer Einladung über Google Kalender zeigt die Karte Kalender, Uhrzeit und den Empfängerkreis der Benachrichtigung. Das können auch nur Gäste sein, die Google Kalender nicht nutzen.
 
 ## Grenzen
 

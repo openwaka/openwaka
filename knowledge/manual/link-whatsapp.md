@@ -22,6 +22,7 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Setall thr
 - WhatsApp is available once it is set up for your installation. If not, Chat apps lists it as not set up.
 - On some installations, a new team's admins can link it only after adding Setall to Slack or Microsoft Teams and connecting a tool. See [Getting started](getting-started.md).
 - AI replies on WhatsApp are limited by region. By default only numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye get replies; other numbers can link but receive an "unavailable for this number" notice. The installation's admin can turn this check off or exempt a team so its linked members can chat from any region. Chat apps lists the regions while the check is on.
+- WhatsApp sometimes stops delivering Setall's replies to a whole country for a while, even when you write first. If this affects your number, the WhatsApp window in Chat apps says so: use Telegram, Slack or web chat until it ends.
 
 ## How to use it
 

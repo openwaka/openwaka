@@ -19,7 +19,7 @@ Read or change settings with the console's permissions.
 | --- | --- |
 | Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md) (when unlocked). In your one-to-one chat, see or remove the [websites you stay signed in to](use-websites.md) and your [signed-in devices](signed-in-devices.md) |
 | Everyone, for the team | See the team's settings, built-in skills, custom APIs and MCP servers. See automation templates. Ask the admins for more credits. [Submit a skill](skill-submissions.md) |
-| Admins, for the team | Change the team's name, picture, reply language, time zone, default model and Setall's name. Turn a team or built-in skill, [out-of-office cover](proactive-updates.md) or [using websites](use-websites.md) on or off. Turn on, pause or resume Setall's own checks |
+| Admins, for the team | Change team name, picture, reply language, time zone, default model and Setall's name. Toggle a team or built-in skill, [out-of-office cover](proactive-updates.md), [using websites](use-websites.md), members' personal MCP/API access, or Setall's own checks |
 | Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |
 | Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Allow or block external use of an API, MCP server or [team account](connected-accounts.md) |
 | Admins, for chat apps | Check or change [Slack](channel-slack.md) models, replies without an @mention and, where available, outside access and posting rules. Choose Microsoft Teams channel models and who may use Setall there |
@@ -71,7 +71,7 @@ These stay in the web console:
 - Deleting your account or team.
 - The [console's appearance](console-overview.md), set in each browser.
 
-Setall never shows an API's or server's address or keys in chat. Without email on your installation, an admin copies the invitation links from Members, and credit requests are unavailable.
+Setall never shows an API's or server's address or keys in chat. Without email configured, admins copy invite links from Members, and credit requests are unavailable.
 
 ## Common misconceptions
 

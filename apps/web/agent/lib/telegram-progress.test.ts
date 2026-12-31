@@ -285,3 +285,27 @@ test("opening a mid-turn interaction rotates draftId while keeping progress and 
   assert.equal(drafts.at(-1)?.draft_id, secondDraftId);
   assert.equal(drafts.at(-1)?.text, "已完成。");
 });
+
+test("connector drafts keep narration on request and use safe app copy on refresh or without narration", async t => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  const { ctx, drafts, requested, progress, completed } = fixture();
+  const request = (name: string) => requested(name, {
+    capability: { kind: "tool", name, label: "SECRET" }, input: { actionId: "notion.update_page" },
+  });
+  await handleTelegramTurnStarted(ctx, "zh");
+  await completed("narration", "我会更新页面。");
+  await request("integration_execute");
+  assert.equal(drafts.at(-1)?.text, "我会更新页面。");
+  now += 500;
+  await progress("integration_execute", "PRIVATE");
+  assert.equal(drafts.at(-1)?.text, "正在使用 Notion…");
+  await request("mcp_execute");
+  now += 26_000;
+  await progress("mcp_execute", "PRIVATE");
+  await request("integration_execute");
+  assert.deepEqual(drafts.map(draft => draft.text), [
+    "思考中…", "我会更新页面。", "正在使用 Notion…",
+    "正在使用已连接的服务…", "正在使用已连接的服务…", "正在使用 Notion…",
+  ]);
+});

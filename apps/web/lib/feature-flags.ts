@@ -49,6 +49,10 @@ export async function evaluateBooleanFlag(
   return defaultValue;
 }
 
+export function isTaskSummaryEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("task-summaries", true, { team: { id: organizationId } });
+}
+
 export const SLACK_EXTERNAL_UX_FLAG = "slack-external-ux";
 
 export function isSlackExternalUxEnabled(entities?: FlagEntities): Promise<boolean> {
@@ -68,6 +72,10 @@ export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
 
 export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("web-goals", true, { team: { id: organizationId } });
+}
+
+export function isUnifiedGoalsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("unified-goals", false, { team: { id: organizationId } });
 }
 
 /** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */
@@ -123,3 +131,6 @@ export function cloudBrowserInstalled(env: NodeJS.ProcessEnv = process.env): boo
 export async function isCloudBrowserOffered(organizationId: string): Promise<boolean> {
   return cloudBrowserInstalled() && evaluateBooleanFlag(CLOUD_BROWSER_FLAG, false, { team: { id: organizationId } });
 }
+
+export const pluginPreviewEnabled = (orgId: string) =>
+  evaluateBooleanFlag("plugin-preview", false, { team: { id: orgId } });

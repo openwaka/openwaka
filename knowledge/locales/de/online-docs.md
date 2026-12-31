@@ -36,7 +36,7 @@ Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** e
 - „Sende mir das Onboarding-Doc als PDF.“ Nennen Sie das Doc mit Link oder Titel. Sie können auch eine bestimmte Version anfordern. Passen mehrere Titel, fügen Sie den Link zum gewünschten Doc ein.
 - „Benenne das Onboarding-Doc um“, „stelle Version 3 wieder her“ oder „lösche es“. Nur Ersteller und Team-Admins können das anfordern. Prüfen Sie den Titel. Nur Sie können bestätigen. Setall warnt, falls der öffentliche Link ungültig wird.
 - Auf der Seite Docs durchsuchen Sie Docs, filtern nach Freigabe oder erstellender Person und sortieren nach Erstellungs- oder Aktualisierungsdatum.
-- Öffnen Sie ein Doc, um seinen Link zu kopieren, es als HTML oder PDF herunterzuladen oder seinen Versionsverlauf zu durchsuchen.
+- Öffnen Sie ein Doc, um den Link zu kopieren oder den Versionsverlauf zu sehen. Nutzen Sie für interaktive Inhalte den Link. Downloads speichern eine HTML- oder PDF-Datei. Websites mit Live-Daten können Sie nur als PDF herunterladen. Websites mit Anmeldung lassen sich nicht als Datei speichern.
 - Wer das Doc erstellt hat oder Team-Admin ist, kann es auch teilen, umbenennen, wiederherstellen oder löschen. Eine Wiederherstellung fügt eine neue Version hinzu, erhält den Verlauf und ist bei öffentlichen Docs sofort öffentlich. Das Löschen entfernt alle Versionen endgültig. Der Link wird sofort ungültig.
 
 ## Grenzen

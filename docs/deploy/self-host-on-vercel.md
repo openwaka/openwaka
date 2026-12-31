@@ -201,7 +201,7 @@ Then sign in with an employee and with a guest account: the employee opens the l
 3. In **Manage Distribution**, activate **Public Distribution** to let other workspaces install the app.
 4. Team admins open **Chat apps**, choose **Add to Slack**, and approve the install for their workspace. People without an account can start at `{BETTER_AUTH_URL}/api/slack/install`, which the public `/slack` page links to: approving the install [signs them in and sets up their team](../auth-and-teams.md#installing-from-slack-without-an-account). Use this address wherever Slack asks for a direct install URL.
 
-To let admins choose public channels during setup or later in Chat apps → Slack → Manage, include the `channels:join` bot scope. For existing installations, apply the updated manifest and reconnect once. Private channels still use `/invite @Setall`. Welcome DMs use `chat:write` and the existing DM subscription.
+To let admins choose public channels during setup or later in Chat apps → Slack → Manage, include the `channels:join` bot scope. For existing installations, apply the updated manifest and reconnect once. Private channels still use `/invite @Waka`. Welcome DMs use `chat:write` and the existing DM subscription.
 
 An app created from an older manifest needs `https://<your-deployment>/api/auth/callback/slack` added under **OAuth & Permissions > Redirect URLs** before anyone can sign in with Slack. **Continue with Slack** appears as soon as the client ID and secret are set, so add the URL before you upgrade. No workspace has to reinstall for it.
 

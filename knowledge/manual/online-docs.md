@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Setall shares a link to your Doc. Reports support a table of contents, tables, highlighted code, diagrams, charts, images and downloads. Dashboards support filters, tabs and clickable charts. A Doc with [live data](sites.md) or [sign-in](sites-with-sign-in.md) is called a site.
+Setall links to your Doc. Reports support a table of contents, tables, highlighted code, diagrams, charts, images and downloads. Dashboards support filters, tabs and clickable charts. A Doc with [live data](sites.md) or [sign-in](sites-with-sign-in.md) is a site.
 
 For long reports, research and analysis, Setall usually publishes a Doc with the data files attached unless you request a file. For team Docs, Setall also sends data files in chat if you have no web sign-in, or for scheduled reports outside web chat, if anyone on the team lacks it.
 
@@ -38,7 +38,7 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 - “Only let Ana and Leo open the onboarding Doc.” Restrict a Doc or widen a private one to the team in direct chat; toggle a team Doc’s public link in direct chat or internal rooms. Review live data.
 - “Find the onboarding Doc and add a security section.” Setall edits a draft and publishes a new version at the same link. Only the creator or an admin can do this. Updating a public Doc needs your approval.
 - “Attach the CSV” or “Send the onboarding Doc as a PDF.” Name a Doc by title or link and optionally a version. Paste the link if titles match.
-- In Docs, search titles, filter by sharing or creator and sort by date. Open one to copy its link, download it or see history.
+- In Docs, search titles, filter by sharing or creator and sort by date. Open a Doc to copy its link or see history. Use the link to interact. Downloads save HTML or PDF. Live data is PDF only. Sites with sign-in cannot be saved as files.
 - Creators and admins can rename, restore or delete a Doc in chat or on its page. Restoring adds a version public readers see immediately. Deletion permanently removes all versions and the link. Only the requester can confirm in chat.
 
 ## Limits and boundaries

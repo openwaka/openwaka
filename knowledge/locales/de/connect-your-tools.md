@@ -18,12 +18,16 @@ Jedes Mitglied kann ein privates Konto oder eines für das ganze Team verbinden 
 
 ## Verwendung
 
+Wenn der [Skill](skills.md) den Dienst nennt, können Sie auch in den Skill-Details **Verbinden** wählen. Ist die Anmeldung für ein Social-Media-Konto abgelaufen, können Admins **Erneut verbinden** wählen. Bei mehreren abgelaufenen Konten wählen sie zuerst eines aus.
+
 Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldung zu einem Entwurf im Webchat. Bearbeiten oder verwerfen Sie ihn. Zugriff müssen Sie gesondert erlauben.
 
 1. Unter Integrationen in der Konsole suchen oder nach Kategorie filtern. Bei Beliebt stehen die meistgenutzten Dienste zuerst; Sortieren nach Namen geht auch. Weiterscrollen zeigt mehr. Genutzte Dienste stehen unter Verbunden.
 2. Dienst öffnen, Konto hinzufügen, Namen vergeben und Zugriff wählen (privat oder fürs Team).
 3. Im Fenster des Dienstes den Zugriff genehmigen. Schließt sich das Fenster, ist der Vorgang beendet. Bei blockiertem Fenster den angezeigten Link öffnen. Alternativ je nach Dienst API-Schlüssel einfügen oder Zugangsdaten eingeben.
 4. Fragen Sie im Webchat etwa nach den Bestellungen von gestern. Nachdem Sie ein Konto einer App wie Gmail oder Notion hinzugefügt haben, schlägt die Seite Ereignisse vor, auf die Setall [achten kann](event-triggers.md). Wählen Sie eines aus, um es im Webchat zu bearbeiten und zu senden. Im Chat bietet Setall das eventuell einmal an.
+
+Lehnt der Dienst den API-Schlüssel oder die Zugangsdaten ab und nennt einen Grund, sehen nur Sie diesen auf der Seite.
 
 Auch per Webchat, Slack, Teams, Telegram, WhatsApp oder iMessage können Sie eine Verbindung anfordern. In geprüften internen Slack-Räumen bleibt die Karte im Thread und öffnet sich nur für Sie. Dort wählen Sie, wer das Konto nutzen darf: bei Admins ist das Team vorausgewählt, sonst nur Sie. Persönliche Konten verwalten Sie per DM. Wählen Sie nur sich, darf Setall das Konto dort auch lesen, und alle sehen die Ergebnisse. Die erste Änderung bestätigen Sie weiterhin. Freigeschaltete Slack-Connect-Räume nutzen nur als **Extern** markierte Teamkonten (anfangs aus). Dort keine Konten verbinden oder trennen. Andere externe, Gast- oder ungeprüfte Räume haben keinen Zugriff.
 
@@ -52,4 +56,4 @@ In [Teams](channel-teams.md) können Sie in geprüften internen Kanälen und Gru
 
 - „Um aus dem Chat zu verbinden, sende ich Setall mein Passwort oder meinen Schlüssel.“ Der Chat gibt Ihnen nur einen Link: Sie melden sich beim Dienst selbst an oder geben Schlüssel oder Zugangsdaten auf der geöffneten Seite ein, nie im Chat.
 - „Jeder Dienst im Katalog ist sofort nutzbar.“ Ein Dienst funktioniert erst, nachdem jemand ein Konto dafür verbunden hat.
-- „Verbundene Dienste und eigene MCP-Server sind dasselbe.“ Eigene MCP-Server fügen Admins separat hinzu, über Eigene hinzufügen. Setall kann beide nutzen.
+- „Verbundene Dienste und eigene MCP-Server sind dasselbe.“ Eigene MCP-Server werden separat über Eigene hinzufügen angelegt (Team-Server von Admins, persönliche Server von jedem Mitglied, wenn erlaubt). Setall kann beide nutzen.

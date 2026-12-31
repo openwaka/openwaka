@@ -1,28 +1,36 @@
 import {
-  cleanup, computed, createMotion, effect, fontScale, keyboardFrame, List, platform, safeArea, signal, Text, View, windowSize,
-  type InputRef, type JSX, type ListRef, type MotionSpec, type PasteEvent,
+  cleanup, computed, createMotion, effect, keyboardFrame, List, platform, safeArea, signal, Text, untracked, View, windowSize,
+  type InputRef, type JSX, type ListRef, type MotionSpec, type PasteEvent, type ScrollEvent,
 } from "nsh";
-import { Button, Checkbox, Input, TextView } from "nsh/base";
+import { Button, TextView } from "nsh/base";
+import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
+import { Alert, AlertTitle, Button as LibraryButton, DropdownMenu, Spinner, Tooltip } from "nsh-ui";
 
 import type { JobResult } from "../../../packages/protocol/src/api";
 import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
-import { answeredIndices, batchCopy, ROW_BREAK, webBatchCard } from "../../../packages/protocol/src/batch-selection";
-import { CHAT_UPLOAD_MAX_BYTES } from "../../../packages/protocol/src/chat-upload-limits";
+import { answeredIndices, webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import type { Locale } from "../../../packages/protocol/src/locale";
 import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { formatScheduleStateText, NEXT_STEP_COPY } from "../../../packages/protocol/src/next-step-actions";
 import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption, type ChatSignInSettled } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
+import { Decision, Question, questionOf, Settled, Waits } from "./chat-cards";
+import { Composer } from "./chat-composer";
+import { Ideas } from "./chat-ideas";
+import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, OwnMenu, rowsOf, sidebarWidth, tap, ToLatest, Words, wordsOf, Working, type ChatRow } from "./chat-parts";
+import { copiedOf, type Copied } from "./copying";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
-import { createNextStep, type NextStepController } from "./next-step";
+import type { NextStepController } from "./next-step";
+import { Choices, type Choice } from "./page-parts";
 import type { AwayRequest, Requests } from "./requests";
+import { Logo } from "./services";
 import { openLink, serverUrl } from "./session";
-import { android, barItem, Card, Cta, divided, Icon, IconButton, Idea, RIPPLE, RoundBack, Row, TextButton, tickBox, topSpace, wide, type Mood } from "./ui";
-import { Headline, Parts, partsOf, PROSE, PROSE_PARTS } from "./update";
-import { AttachButton, createUploads, Tray } from "./uploads";
-import { createVoice, VoiceBar } from "./voice";
+import { android, barItem, barred, dense, Icon, IconButton, Idea, Mark, RIPPLE, RoundBack, TextButton, TOP, topSpace, updateReady, wide, type Mood } from "./ui";
+import { CodeBlock, Parts, partsOf, prose, proseParts, ReportCard, ReportFoot, roomyCell } from "./update";
+import { createUploads, type Source } from "./uploads";
+import { createVoice } from "./voice";
 import { AccessRequest, linkedDoc, type Doc } from "./docs";
 
 /** What a conversation looks like right now, apart from its messages. `requests` brings along what waits in other chat apps. */
@@ -37,6 +45,11 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
   let list: ListRef | undefined;
   let read: ((doc: Doc) => void) | undefined;
   let opening = false;
+  const rows = computed(() => rowsOf(chat.shown()));
+  /** The person reads the end of the conversation, which then follows what comes. */
+  const atEnd = signal(true);
+  /** Something came while they read further up. */
+  const fresh = signal(false);
 
   effect(() => {
     if (!chat.sending()) return;
@@ -45,16 +58,42 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     cleanup(() => clearInterval(timer));
   });
 
-  // What did not go out is back in the composer, ahead of anything written since.
-  effect(() => {
-    const back = chat.returned();
-    if (!back) return;
-    draft.update((text) => text.trim() ? [back.text, text].filter(Boolean).join("\n") : back.text);
-    uploads.put(back.files);
-    suggested = back.suggested ?? suggested;
-    chat.returned.set(null);
-  });
+  const empty = () => !draft().trim() && !uploads.items().length;
+
   effect(() => { if (!draft().trim()) suggested = null; });
+
+  /** Sends one that did not go out again as it was. */
+  function again(id: string) {
+    const lost = chat.unsent().find((sent) => sent.id === id);
+    if (!lost || chat.greeting()) return;
+    Haptics.impact("light");
+    chat.again(lost);
+    setTimeout(latest, 60);
+  }
+  /** Moves one that did not go out into the composer, with its files. What stands there already stays. */
+  function edit(id: string) {
+    const lost = empty() ? chat.takeBack(id) : null;
+    if (!lost) return;
+    draft.set(lost.text);
+    uploads.put(lost.files);
+    suggested = lost.suggested;
+    write();
+  }
+
+  // Leaving the end takes a little more than coming back to it, so that nothing flickers between the two.
+  function scrolled({ offset, contentSize, size }: ScrollEvent) {
+    atEnd.set(contentSize.height - offset.y - size.height < (atEnd() ? 80 : 24));
+  }
+  const newest = computed(() => { const row = rows().at(-1); return row?.message.role === "assistant" && row.message.text ? row.key : null; });
+  let seen = newest();
+  effect(() => {
+    const now = newest();
+    const news = now !== null && now !== seen;
+    seen = now ?? seen;
+    if (atEnd()) fresh.set(false);
+    else if (news) fresh.set(true);
+  });
+  const latest = () => list?.scrollToEnd({ animated: true });
 
   /** What was said goes where the cursor would be next, after a space only where the script has them. */
   const voice = createVoice((words) => {
@@ -89,7 +128,8 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
   /** What the person should know now. Empty when Waka just waits for them. */
   const news = () => {
     if (voice.phase() === "recording") return t("face.listening");
-    if (chat.failed()) return t(chat.loaded() ? "face.failed" : "face.offline");
+    // Words that did not go out say so themselves.
+    if (chat.failed() && !(chat.loaded() && chat.unsent().length)) return t(chat.loaded() ? "face.failed" : "face.offline");
     if (requests?.note()) return requests.note();
     if (chat.open()?.prompt.kind === "choice") return t("face.question");
     const asks = chat.waiting().length || away();
@@ -102,18 +142,27 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     return chat.stopped() ? t("face.stopped") : "";
   };
 
+  /** What Waka does on the reply, once there is something to say about it. */
+  const work = () => chat.stopping() ? t("chat.stopping") : chat.doing() || (chat.greeting() || now() - chat.since() >= 60_000 ? news() : "");
+
+  /** Reads a conversation that did not load once more. */
+  function reload() {
+    chat.failed.set(false);
+    void chat.refresh();
+  }
+
   /** Goes to what waits, or to the composer when nothing does. */
   function follow() {
-    if (chat.failed() && !chat.loaded()) return void chat.refresh();
+    if (chat.failed() && !chat.loaded()) return reload();
     if (!card() && !chat.sending()) return write();
     input?.blur();
-    list?.scrollToEnd({ animated: true });
+    latest();
   }
 
   /** Brings one of several open requests of the conversation to its end, where the card stands. */
   function pick(id: string) {
     chat.picked.set(id);
-    list?.scrollToEnd({ animated: true });
+    latest();
   }
 
   /** Opens what a message links: a doc here, anything else in the browser. */
@@ -148,6 +197,10 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     const from = words === undefined ? suggested : null;
     Haptics.impact("light");
     if (words === undefined) {
+      // The same words and files written once more settle the ones that did not go out.
+      const names = (all: { name: string }[]) => all.map(({ name }) => name).join("\n");
+      const same = chat.unsent().find((lost) => lost.text === text && names(lost.files) === names(files));
+      if (same) chat.takeBack(same.id);
       draft.set("");
       uploads.clear();
     }
@@ -155,10 +208,10 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
     for (const { name, file, stored } of files) if (file && stored && isPicture(name)) pictures.keep(stored.url, file);
     void chat.send(text, undefined, files, from);
     // Whoever has scrolled up to read wants to see what they just said.
-    setTimeout(() => list?.scrollToEnd({ animated: true }), 60);
+    setTimeout(latest, 60);
   }
 
-  async function attach(kind: "photos" | "files") {
+  async function attach(kind: Source) {
     await uploads.pick(kind);
     if (platform.desktop) write();
   }
@@ -182,6 +235,7 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
 
   return {
     chat, requests, draft, uploads, pictures, voice, card, mood, news, follow, pick, visit, write, take, ready, send, attach, paste, answer, stop,
+    work, reload, rows, empty, again, edit, atEnd, fresh, latest, scrolled,
     bind: (ref: InputRef) => { input = ref; },
     bindList: (ref: ListRef) => { list = ref; },
     /** How the window shows a doc. */
@@ -191,17 +245,21 @@ export function createRoom(chat: Chat, requests: Requests | null = null) {
 
 export type Room = ReturnType<typeof createRoom>;
 
-/** The bar's height, as tall as a finger is wide and a little more. */
+/** The height of the bar that floats over a conversation on a phone or a tablet: as tall as a finger is wide and a little more. */
 const BAR = 47;
-
-/** How far the messages keep from the top of the window. */
 const barSpace = () => topSpace() + BAR + 14;
+/** How far the first message keeps from the top of the list, which on a computer begins under the bar. */
+const headSpace = () => dense() ? 28 : barSpace() + (android() ? 14 : 0);
 
-/** How wide the sidebar of a desktop window is. */
-export const SIDEBAR = 288;
+/** How far above the composer messages begin to fade. The last one ends above that. */
+const FADE = 20;
 
-/** How far a conversation keeps from the sides, and at least `least`. Its bar, messages and composer share one column, whose lines are still easy to read. */
-const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? SIDEBAR : 0) - 680) / 2);
+/** How wide a conversation gets: messages, cards and composer share one column, whose lines are still easy to read. */
+const COLUMN = 720;
+/** How far that column keeps from the sides, and at least `least`. */
+const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? sidebarWidth() : 0) - COLUMN) / 2);
+/** Room for Waka's mark beside its words. A phone has its mark in the bar. */
+const gutter = () => wide() ? GUTTER : 0;
 
 /** News of the conversation: a hop when it needs the person, a nod otherwise. */
 const HOP: MotionSpec = {
@@ -219,11 +277,13 @@ const NOD: MotionSpec = {
   },
 };
 
+type BarProps = { room: Room; onBack?: () => void; tile: JSX.Element; title: string; about: string; children?: JSX.Element };
+
 /**
- * What floats over a conversation: the way back, what it is about, and beside it what belongs to it. The line under the name
- * gives way to news. `opens` says what a press does when it does more than bring the news on screen.
+ * What floats over a conversation on a phone: the way back, what it is about, and beside it what belongs to it. The line under
+ * the name gives way to news. `opens` says what a press does when it does more than bring the news on screen.
  */
-export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element; title: string; about: string; opens?: { label: string; onPress: () => void }; children?: JSX.Element }) {
+export function Bar(props: BarProps & { opens?: { label: string; onPress: () => void } }) {
   const motion = createMotion();
   let felt = props.room.mood();
   effect(() => {
@@ -257,19 +317,98 @@ export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element;
   );
 }
 
-/** Table columns are measured at the normal text size, so large text would break numbers in two. */
-const roomyCell = () => fontScale() > 1 ? { minWidth: 92 * fontScale() } : null;
+/**
+ * The same at the top of a computer's window, on one line with the buttons of Windows, which it keeps clear of. Its name opens
+ * what can be done with the conversation. News stands over the composer there. `onNew` begins another conversation.
+ */
+export function TopBar(props: Omit<BarProps, "tile" | "room"> & { choices?: Choice[]; onNew?: () => void }) {
+  barred.update((bars) => bars + 1);
+  cleanup(() => barred.update((bars) => bars - 1));
+  const right = () => (updateReady() ? 0 : titleBar().right) + 12;
+  const name = () => <Text role="header" class="shrink truncate text-sm font-medium leading-5 text-foreground">{props.title}</Text>;
+  return (
+    <View testID="top-bar" desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0 z-10 flex-row items-center gap-1 border-b border-border bg-background" style={{ height: TOP, paddingLeft: 12, paddingRight: right() }}>
+      <If when={props.onBack}>{(back) => <IconButton below="center" icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
+      <View class="shrink flex-1 flex-row items-center gap-2" style={{ pointerEvents: "box-none" }}>
+        <If when={props.choices?.length} else={<View class="shrink px-2">{name()}</View>}>
+          <DropdownMenu
+            contentClass="min-w-52"
+            trigger={
+              <LibraryButton variant="ghost" testID="bar" accessibilityLabel={`${props.title}, ${t("job.options")}`} class="h-8 shrink gap-1 rounded-md px-2 hover:bg-row-hover active:bg-muted aria-expanded:bg-muted">
+                {/* A text of its own in the button is never cut. */}
+                <View class="shrink">{name()}</View>
+                <Icon name="chevronDown" size={14} class="tint-muted-foreground" />
+              </LibraryButton>
+            }
+          >
+            <Choices of={props.choices ?? []} />
+          </DropdownMenu>
+        </If>
+        <If when={props.about}><Text class="shrink truncate text-xs leading-4 text-muted-foreground">{props.about}</Text></If>
+      </View>
+      {props.children}
+      <If when={props.onNew}>{(begin) => <IconButton below="end" testID="bar-new" icon="squarePen" label={t("chat.new")} keys="mod+n" onPress={() => begin()()} />}</If>
+    </View>
+  );
+}
 
-function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }) {
+/** Copies a message and says when it was written, while the pointer or the keyboard is there, and always for the `last` reply. A held finger does the same on a phone. */
+const Actions = (props: { text: () => string | Copied; at: string | undefined; last?: boolean; class?: string }) => (
+  <View class={`h-7 flex-row items-center gap-1 ${props.class ?? ""} ${!props.last ? "opacity-0 focus-within:opacity-100 group-hover:opacity-100" : ""}`}>
+    <CopyButton text={props.text} />
+    <If when={clockText(props.at)}>{(time) => <Text testID="time" class="text-xs text-muted-foreground">{time()}</Text>}</If>
+  </View>
+);
+
+/** What the person wrote, on the right. One that did not go out says so and waits for them. */
+function Own(props: { message: ChatMessage; room: Room }) {
+  const { room } = props;
+  const unsent = () => props.message.unsent;
+  const bubble = () => (
+    <View testID="own" class={`bg-bubble px-4 py-2.5 ${dense() ? "rounded-2xl rounded-br-xs" : "rounded-[18px]"} ${unsent() ? "opacity-60" : ""}`}>
+      <If when={dense()} else={<Text class="text-base leading-6 text-foreground">{props.message.text}</Text>}>
+        <Words document={wordsOf(props.message.text)} whole={() => props.message.text} class="text-[15px] leading-6 text-foreground" />
+      </If>
+    </View>
+  );
+  return (
+    <View class="w-full flex-row items-end justify-end gap-1">
+      <If when={platform.desktop && props.message.text && !unsent()}><Actions text={() => props.message.text} at={props.message.at} class="mb-1.5" /></If>
+      <View class="max-w-[80%] shrink items-end gap-2">
+        <Attachments of={props.message.files ?? []} pictures={room.pictures} onOpen={(url) => void room.visit(url)} />
+        <If when={props.message.text}>
+          <If when={dense()} else={<OwnMenu text={props.message.text} at={props.message.at} onEdit={!unsent() && room.empty() ? () => room.write(props.message.text) : undefined}>{bubble()}</OwnMenu>}>
+            <MessageMenu text={() => props.message.text} at={props.message.at}>{bubble()}</MessageMenu>
+          </If>
+        </If>
+        <If when={unsent()}>
+          <View testID="unsent" class="flex-row flex-wrap items-center justify-end gap-x-3 gap-y-1">
+            <Text role="alert" class={`text-destructive ${aside()}`}>{t("face.failed")}</Text>
+            <TextButton label={t("common.retry")} about={props.message.text} onPress={() => room.again(props.message.id)} />
+            {/* What the composer holds must not be lost. */}
+            <View testID="edit" tooltip={platform.desktop ? <Tooltip placement="bottom" align="end" disabled={room.empty()}>{t("chat.edit_waits")}</Tooltip> : undefined}>
+              <TextButton label={t("chat.edit")} about={props.message.text} disabled={!room.empty()} onPress={() => room.edit(props.message.id)} />
+            </View>
+          </View>
+        </If>
+      </View>
+    </View>
+  );
+}
+
+/** The logo that belongs to a service's name, as the connectors call it. */
+const logoOf = (name: string) => { const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "_"); return id === "google_ads" || id === "google_calendar" ? id.replace("_", "") : id; };
+
+/** What Waka said, beside its mark. */
+function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string | null; repeats?: Repeats | null; foot?: JSX.Element }) {
   const { chat } = props.room;
-  const mine = () => props.message.role === "user";
-  const live = () => props.message.id.startsWith("live:");
-  const settled = () => !mine() && !live();
-  const open = () => chat.waiting().find(({ id }) => id === props.message.id) ?? null;
-  const scheduled = computed(() => settled() ? scheduledReply(props.message.text) : null);
-  const signIn = computed(() => settled() ? parseChatSignIn(props.message.text, new URL(serverUrl("/")).origin) : null);
-  const access = computed(() => settled() ? docAccessMessage(props.message.text) : null);
-  const prompt = computed(() => settled() ? chat.promptOf(props.message.id) : null);
+  const message = () => props.row.message;
+  const live = () => message().id.startsWith("live:");
+  const open = () => chat.waiting().find(({ id }) => id === message().id) ?? null;
+  const scheduled = computed(() => live() ? null : scheduledReply(message().text));
+  const signIn = computed(() => live() || message().issuedSignIn !== true ? null : parseChatSignIn(message().text, new URL(serverUrl("/")).origin));
+  const access = computed(() => live() ? null : docAccessMessage(message().text));
+  const prompt = computed(() => live() ? null : chat.promptOf(message().id));
   /** A batch that no longer waits, and which of its rows were sent, from 1. Null where nobody chose on its card. */
   const batch = computed(() => {
     const card = prompt() && !open() ? webBatchCard(prompt()!.prompt.body) : null;
@@ -277,13 +416,14 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
     return card && { ...card, copy: APPROVAL_COPY[locale], sent: answeredIndices(prompt()?.selectedLabel, card, locale) };
   });
   const approval = computed(() => prompt()?.prompt.kind === "approval" && !open()?.batch ? parseApprovalCardContent(batch()?.heading ?? prompt()!.prompt.body) : null);
-  const prose = () => (open()?.batch ?? batch())?.intro ?? approval()?.intro ?? prompt()?.prompt.body ?? scheduled()?.body ?? signIn()?.body ?? access()?.body ?? withoutPromptAnswers(props.message.text);
+  const question = computed(() => { const asked = prompt(); return asked?.prompt.kind === "choice" && !open()?.batch && !batch() ? questionOf(asked.prompt.body) : null; });
+  const words = () => (open()?.batch ?? batch())?.intro ?? approval()?.intro ?? question()?.intro ?? prompt()?.prompt.body ?? scheduled()?.body ?? signIn()?.body ?? access()?.body ?? withoutPromptAnswers(message().text);
   /** A finished reply, apart from the docs and files it links. */
   const reply = computed(() => {
-    if (!settled()) return null;
-    const report = readReport(prose());
-    const rest = report?.rest ?? prose();
-    return { files: readReply(prose()).files, report, parts: partsOf(readReply(rest).document ?? TextView.parse(rest)) };
+    if (live()) return null;
+    const report = readReport(words());
+    const rest = report?.rest ?? words();
+    return { files: readReply(words()).files, report, parts: partsOf(readReply(rest).document ?? TextView.parse(rest)) };
   });
   /** How an approval ended. One that is paused still waits, once the reply that runs has ended. */
   const decision = () => {
@@ -300,93 +440,99 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
   const ended = ({ ending, account }: ChatSignInSettled) =>
     ending === "connected" ? account ?? t("chat.connected") : t(ending === "cancelled" ? "chat.not_connected" : "chat.ask_again");
   const visit = (url: string) => void props.room.visit(url);
-  return (
-    <View class={mine() ? "max-w-[78%] items-end gap-2 self-end" : "w-full gap-3.5"}>
-      <If when={scheduled()}>
-        <Text class="text-[13px] leading-5 text-muted-foreground">{scheduled()?.heading}</Text>
+  /** Its request stands in full right under it, with everything it says itself. */
+  const asks = () => props.last && standsUnder(props.room, message().id);
+  const bare = () => asks() && !words().trim();
+  /** What there is to copy: words, and not a card that asks for something. */
+  const copies = () => !live() && !prompt() && !signIn() && !access() && Boolean(words().trim());
+  const copied = () => copiedOf(TextView.parse(words()));
+  const report = () => reply()?.report ?? null;
+  const body = () => (
+    <View class="gap-3">
+      <If when={asks() ? null : scheduled()}>{(from) => <Text class="text-[13px] leading-5 text-muted-foreground">{from().heading}</Text>}</If>
+      <If when={live()}>
+        <If when={words()} else={<Working text={props.room.work()} />}>
+          <Words
+            markdown={words()} options={{ streaming: true }}
+            class={prose()} classes={proseParts()} styles={{ tableCell: roomyCell() }} renderCodeBlock={(code) => <CodeBlock of={code} />} onLinkPress={({ url }) => visit(url)}
+          />
+          <If when={chat.doing()}>{(text) => <Working text={text()} />}</If>
+        </If>
       </If>
-      <If when={live() && prose()}>
-        <TextView markdown={prose()} selectable options={{ streaming: true }} class={PROSE} classes={PROSE_PARTS} styles={{ tableCell: roomyCell() }} onLinkPress={({ url }) => visit(url)} />
+      <If when={report()} else={<Parts of={reply()?.parts ?? []} whole={copies() ? copied : undefined} onLink={visit} />}>
+        {(of) => (
+          <ReportCard
+            of={of()} parts={reply()?.parts ?? []} service={props.service} whole={copies() ? copied : undefined} onLink={visit}
+            foot={props.repeats && <ReportFoot text={props.repeats.text} action={props.repeats.onChange && { label: t("when.change"), about: t("job.schedule"), onPress: props.repeats.onChange }} />}
+          />
+        )}
       </If>
-      <If when={reply()?.report}>{(report) => <Headline of={report()} />}</If>
-      <Parts of={reply()?.parts ?? []} onLink={visit} />
-      <Attachments of={mine() ? props.message.files ?? [] : reply()?.files ?? []} pictures={props.room.pictures} onOpen={visit} />
-      <If when={mine() && props.message.text}>
-        <View class="rounded-[18px] bg-bubble px-4 py-2.5">
-          <Text class="select-text text-base leading-6 text-foreground">{props.message.text}</Text>
-        </View>
-      </If>
+      <Attachments of={reply()?.files ?? []} pictures={props.room.pictures} onOpen={visit} />
       <If when={signIn()}>
         {(link) => (
-          <Card>
-            <If
-              when={link().settled}
-              else={<Row title={t("chat.connect", { service: link().service })} onPress={() => openLink(link().url)} />}
-            >
-              <View class="px-4 py-3">
-                <Text class="text-base font-semibold leading-[22px] text-foreground">{link().service}</Text>
-                <Text class="text-sm leading-5 text-muted-foreground">{ended(link().settled!)}</Text>
-              </View>
-            </If>
-          </Card>
+          <Box class="max-w-[420px] flex-row items-center gap-3.5 p-4">
+            <View class="h-7 w-7 items-center justify-center"><Logo bare service={logoOf(link().service)} name={link().service} size={28} /></View>
+            <View class="min-h-9 shrink flex-1 justify-center">
+              <Text class={`text-foreground ${named()}`}>{link().service}</Text>
+              <If when={link().settled}>{(settled) => <Text class={`${settled().ending === "connected" ? "text-success" : "text-muted-foreground"} ${aside()}`}>{ended(settled())}</Text>}</If>
+            </View>
+            <If when={!link().settled}><Act solid name={t("chat.connect", { service: link().service })} label={t("chat.connect_now")} onPress={() => openLink(link().url)} /></If>
+          </Box>
         )}
       </If>
       {/* The list reuses a row for another message, whose request then has its own card. */}
       <Each of={access()?.request ? [access()!.request!] : []} key={({ docId, memberId }) => `${docId} ${memberId}`}>{(request) => <AccessRequest request={request()} />}</Each>
-      <If when={open()?.card}>
-        {(asked) => (
-          // The latest request stands in full under the conversation. The others wait here for a press.
-          <If when={props.room.card()?.id !== props.message.id || chat.items().at(-1)?.id !== props.message.id}>
-            <Card><Row testID="request" title={asked().heading} detail={asked().details[0]} onPress={() => props.room.pick(props.message.id)} /></Card>
-          </If>
-        )}
-      </If>
-      <If when={approval() && !open()}>
-        <Card class="gap-0.5 px-4 py-3">
-          <Text class="text-base font-semibold leading-[22px] text-foreground">{approval()?.heading}</Text>
-          <Each of={approval()?.details ?? []}>{(detail) => <Text class="text-sm leading-5 text-muted-foreground">{detail()}</Text>}</Each>
-          <Each of={batch()?.rows ?? []} key="index">
-            {(row, index) => {
-              const sent = () => batch()?.sent?.includes(index() + 1);
-              return (
-                <View class="flex-row gap-2 pt-2">
-                  <If when={batch()?.sent?.length}>
-                    <View accessible role="image" accessibilityLabel={sent() ? batch()?.copy.approved : batch()?.copy.denied} class="h-[21px] justify-center">
-                      <Icon name={sent() ? "check" : "x"} size={16} class={sent() ? "tint-success" : "tint-muted-foreground"} />
-                    </View>
-                  </If>
-                  <View class="shrink flex-1">
-                    <Text class="text-[15px] leading-[21px] text-foreground">{readRow(row()).title}</Text>
-                    <If when={readRow(row()).detail}>{(detail) => <Text class="text-sm leading-5 text-muted-foreground">{detail()}</Text>}</If>
-                  </View>
-                </View>
-              );
-            }}
-          </Each>
-          <If when={decision()}>
-            {(ended) => <Text testID="decision" class={`${batch() ? "pt-2" : "pt-1"} text-sm leading-5 ${ended().outcome === "expired" ? "text-muted-foreground" : "font-semibold text-foreground"}`}>{ended().label}</Text>}
-          </If>
-        </Card>
-      </If>
-      <If when={prompt()?.prompt.kind === "choice" && open() && !open()?.batch}>
-        <Card>
-          <Each of={prompt()?.prompt.options ?? []} key="index">
-            {(option, index) => <Row class={divided(index())} title={option().label} onPress={() => props.room.answer(option())} />}
-          </Each>
-        </Card>
-      </If>
-      <If when={prompt()?.prompt.kind === "choice" && !open() && prompt()?.selectedLabel}>
-        <Card class="self-start px-4 py-3">
-          <Text testID="decision" class="text-base font-semibold leading-[22px] text-foreground">{prompt()?.selectedLabel}</Text>
-        </Card>
+      <If when={asks() ? null : open()?.card}>{(asked) => <Waits card={asked()} picked={!chat.sending() && props.room.card()?.id === message().id} onPress={() => props.room.pick(message().id)} />}</If>
+      <If when={open() ? null : approval()}>{(card) => <Settled card={card()} batch={batch()} how={decision()} />}</If>
+      <If when={prompt()?.prompt.kind === "choice" && !open()?.batch && !batch() && (open() || question() || prompt()?.selectedLabel)}>
+        <Question asked={question()} options={open() ? prompt()!.prompt.options : []} chosen={open() ? null : prompt()?.selectedLabel ?? null} onAnswer={props.room.answer} />
       </If>
       {props.foot}
+    </View>
+  );
+  return (
+    <If when={!bare()}>
+      <View class="w-full flex-row">
+        <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={props.row.begins}><Mark round size={MARK} mood={live() ? "working" : "done"} /></If></View>}</If>
+        <View class={`shrink flex-1 ${gutter() ? "pt-0.5" : ""}`}>
+          <If when={platform.desktop} else={body()}><MessageMenu text={copied} none={!copies()} at={message().at}>{body()}</MessageMenu></If>
+        </View>
+      </View>
+      {/* The space to the next message holds what can be done with this one, so nothing moves when it shows. */}
+      <View style={{ height: asks() || !props.row.ends ? 12 : dense() || !copies() ? BETWEEN : tap(), paddingLeft: gutter() }}>
+        <If when={props.row.ends && copies()}>
+          <If when={dense()} else={<View style={{ marginLeft: (COPY - tap()) / 2 }}><CopyButton name={t("chat.copy_all")} text={copied} /></View>}><Actions text={copied} at={message().at} last={props.last} class="-ml-1.5" /></If>
+        </If>
+      </View>
+      {/* A message that goes on in the next one has no such space. */}
+      <If when={platform.desktop && !props.row.ends && copies()}><Actions text={copied} at={message().at} class="absolute bottom-3 right-0 rounded-sm bg-background pr-1.5" /></If>
+    </If>
+  );
+}
+
+/** How wide the icon under a reply of a phone is, which begins where the words do. */
+const COPY = 18;
+/** The space between two speakers. */
+const BETWEEN = dense() ? 28 : 24;
+/** On a computer that space holds the button that copies the last message. What comes after it is not a part of that. */
+const APART = dense() ? "pt-3" : "";
+
+/** The open request of this message is the one to decide on, which stands in full at the end of the conversation. */
+const standsUnder = ({ chat, card }: Room, id: string) => !chat.sending() && card()?.id === id && chat.items().at(-1)?.id === id;
+
+function Message(props: { row: ChatRow; room: Room; last: boolean; service?: string | null; repeats?: Repeats | null; foot?: JSX.Element }) {
+  return (
+    <View class="group w-full">
+      <If when={props.row.day}>{(day) => <DayLine text={day()} />}</If>
+      <If when={props.row.message.role === "user"} else={<Said row={props.row} room={props.room} last={props.last} service={props.service} repeats={props.repeats} foot={props.foot} />}>
+        <View style={{ paddingBottom: props.row.ends ? BETWEEN : 8 }}><Own message={props.row.message} room={props.room} /></View>
+      </If>
     </View>
   );
 }
 
 /** A result of the job itself, and not something said about it. */
-const isReport = ({ id, role, text }: ChatMessage) => role === "assistant" && (/^(?:result:|run-)/.test(id) || readReport(text) !== null);
+export const isReport = ({ id, role, text }: ChatMessage) => role === "assistant" && (/^(?:result:|run-)/.test(id) || readReport(text) !== null);
 
 /** The page of a conversation. Files that are dropped anywhere on it join the message in its composer. */
 export function Conversation(props: { room: Room; testID: string; children: JSX.Element }) {
@@ -395,9 +541,10 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
   return (
     <View
       testID={props.testID}
+      style={{ paddingTop: dense() ? TOP : 0 }}
       // On a computer the composer keeps the keyboard when the person clicks somewhere on the page.
       focusable={platform.desktop ? false : undefined}
-      class="flex-1 bg-card pb-[env(keyboard-inset-height)]"
+      class={`flex-1 pb-[env(keyboard-inset-height)] ${dense() ? "bg-background" : "bg-card"}`}
       onFileDragEnter={({ uris, links }) => over.set(uris.length > 0 || !links.length)}
       onFileDragLeave={() => over.set(false)}
       onFileDrop={({ uris, files }) => {
@@ -409,9 +556,9 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
     >
       {props.children}
       <If when={over()}>
-        <View testID="drop" class="pointer-events-none absolute inset-2 z-20 items-center justify-center gap-3 rounded-[24px] border-2 border-dashed border-link/60 bg-card/90">
-          <Icon name="paperclip" size={28} class="tint-link" />
-          <Text class="text-base font-medium text-foreground">{t("chat.drop")}</Text>
+        <View testID="drop" class="pointer-events-none absolute inset-2 z-20 items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-link/60 bg-background/90">
+          <Icon name="paperclip" size={dense() ? 24 : 28} class="tint-link" />
+          <Text class={`font-medium text-foreground ${dense() ? "text-sm" : "text-base"}`}>{t("chat.drop")}</Text>
         </View>
       </If>
     </View>
@@ -426,7 +573,7 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
   return (
     <If
       when={actionError() !== "expired"}
-      else={<Text testID="next-step-actions" role="status" class="text-sm leading-5 text-muted-foreground">{copy().expired}</Text>}
+      else={<Text testID="next-step-actions" role="status" class={`pb-3 text-sm leading-5 text-muted-foreground ${APART}`} style={{ paddingLeft: gutter() }}>{copy().expired}</Text>}
     >
       <If when={actionSet()}>
         {(set) => (
@@ -434,26 +581,25 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
             when={set().status === "claimed" ? set().scheduleState : undefined}
             else={
               <If when={set().status === "open" && set().actions.length}>
-                <View testID="next-step-actions" class="w-full gap-2">
+                <View testID="next-step-actions" class={`w-full gap-2 pb-3 ${APART}`} style={{ paddingLeft: gutter() }}>
                   <View accessibilityLabel={copy().cardPrompt} class="flex-row flex-wrap gap-2">
                     <Each of={set().actions} key="index">
                       {(action, index) => {
                         const busy = () => submittingAction() === index();
                         return (
-                          <Button
+                          <LibraryButton
                             testID={`next-step-action-${index()}`}
+                            variant="outline"
+                            size="sm"
+                            loading={busy()}
                             disabled={submittingAction() !== null}
                             onPress={() => void clickAction(index())}
-                            android={RIPPLE}
-                            class="min-h-11 flex-row items-center gap-2 rounded-[18px] border border-border bg-card px-3.5 py-2 active:bg-muted disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-link"
+                            class={`h-auto max-w-full ${dense() ? "min-h-8 py-1" : `rounded-[18px] px-3.5 py-2 ${android() ? "min-h-12" : "min-h-11"}`}`}
+                            labelClass={`shrink whitespace-normal ${dense() ? "" : "text-[15px] font-medium leading-5"}`}
                           >
-                            <Icon
-                              name={busy() ? "loader" : action().kind === "schedule" ? "clock" : "messageCircle"}
-                              size={16}
-                              class={action().kind === "schedule" && !busy() ? "tint-link" : "tint-muted-foreground"}
-                            />
-                            <Text class="shrink text-[15px] font-medium leading-5 text-foreground">{action().label}</Text>
-                          </Button>
+                            <If when={!busy()}><Icon name={action().kind === "schedule" ? "clock" : "messageCircle"} size={16} class={action().kind === "schedule" ? "tint-link" : "tint-muted-foreground"} /></If>
+                            {action().label}
+                          </LibraryButton>
                         );
                       }}
                     </Each>
@@ -469,13 +615,16 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
               <View
                 testID="next-step-schedule-status"
                 accessibilityLiveRegion="polite"
-                class="flex-row flex-wrap items-center gap-2 self-start rounded-2xl border border-border bg-muted px-3.5 py-2.5"
+                class={`mb-3 flex-row flex-wrap items-center gap-2 self-start rounded-xl border border-border bg-card px-4 py-3 ${dense() ? "mt-3" : ""}`}
+                style={{ marginLeft: gutter() }}
               >
-                <Icon
-                  name={state().status === "setting" ? "loader" : state().status === "waiting_confirmation" ? "clock" : state().status === "scheduled" ? "check" : "x"}
-                  size={16}
-                  class={state().status === "scheduled" ? "tint-success" : state().status === "waiting_confirmation" ? "tint-link" : "tint-muted-foreground"}
-                />
+                <If when={state().status !== "setting"} else={<Spinner class="text-muted-foreground" />}>
+                  <Icon
+                    name={state().status === "waiting_confirmation" ? "clock" : state().status === "scheduled" ? "check" : "x"}
+                    size={16}
+                    class={state().status === "scheduled" ? "tint-success" : state().status === "waiting_confirmation" ? "tint-link" : "tint-muted-foreground"}
+                  />
+                </If>
                 <Text class="shrink text-sm leading-5 text-foreground">{formatScheduleStateText(state(), locale())}</Text>
                 <If when={state().status === "scheduled" && props.onOpenTask}>
                   <TextButton label={copy().viewOrCancel} onPress={() => { const st = state(); if (st.status === "scheduled") props.onOpenTask?.(st.taskId); }} />
@@ -489,220 +638,112 @@ function NextStepActions(props: { next: NextStepController; onOpenTask?: (taskId
   );
 }
 
-/** The conversation under its bar. `foot` belongs to the job's latest report, or follows the last message while there is none. `run` shows a run that brought no result. */
-export function Stream(props: { room: Room; next?: NextStepController; onOpenTask?: (taskId: string) => void; foot?: JSX.Element; run?: (run: () => JobResult) => JSX.Element }) {
-  const { chat, card } = props.room;
+/** When the next report comes, and the way to change that. */
+export type Repeats = { text: string; onChange?: () => void };
+
+/**
+ * The conversation. `foot` belongs to the job's latest report, or follows the last message while there is none. `run` shows a run
+ * that brought no result. `service` is where the figures of its reports are from, and `repeats` says when the next report comes.
+ */
+export function Stream(props: {
+  room: Room; next?: NextStepController; onOpenTask?: (taskId: string) => void; foot?: JSX.Element; run?: (run: () => JobResult) => JSX.Element;
+  service?: string | null; repeats?: (report: ChatMessage) => Repeats | null;
+}) {
+  const { room } = props;
+  const { chat, card, rows } = room;
   /** The request to decide on, under the message that asks. One from another app waits for a running reply, which comes above it. */
   const asked = () => chat.sending() ? null : card();
-  const report = computed(() => props.foot ? chat.shown().findLast(isReport)?.id ?? null : null);
+  const latest = computed(() => chat.shown().findLast(isReport)?.id ?? null);
+  const report = () => props.foot ? latest() : null;
+  /** The request goes on from the message above it, and needs no mark of its own. */
+  const follows = () => { const open = asked(); return open !== null && !("from" in open) && standsUnder(room, open.id) && Boolean((open.batch ?? open.card)?.intro); };
   return (
-    // A conversation starts under the bar, and a long one opens at what was said last. The list finds that end when it is made, so it waits for the messages.
-    <If when={chat.loaded() || chat.shown().length} else={<View class="flex-1" />}>
-      <List
-        ref={props.room.bindList}
-        testID="messages"
-        each={chat.shown()}
-        keyExtractor={(message) => message.id}
-        initialScrollAtEnd
-        maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 40 }}
-        // The shortest row. The list follows its end when a new row turns out taller than this, and not when it turns out shorter.
-        estimatedItemSize={24}
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-        class="flex-1"
-        contentStyle={{ gap: 18, paddingTop: barSpace() + (android() ? 14 : 0), paddingBottom: 16, paddingHorizontal: side(20) }}
-        // What waits stands at the end. Unlike a row, the footer is never reused, so what was unticked stays so when it scrolls away.
-        // Next-step schedule status stays visible outside `!chat.sending()` and `asked()` so "setting" and "waiting_confirmation" are never hidden.
-        footer={
-          <View class="gap-3">
-            <If when={props.next}>{(next) => <NextStepActions next={next()} onOpenTask={props.onOpenTask} />}</If>
-            <If when={asked()} else={<If when={!chat.sending() && !report()}>{props.foot}</If>}>
-              {(open) => <Decision room={props.room} open={open()} />}
-            </If>
-          </View>
+    <View class="flex-1">
+      <If
+        when={chat.loaded() || rows().length}
+        else={
+          <If when={chat.failed()} else={<View class="flex-1 overflow-hidden" style={{ paddingTop: headSpace(), paddingHorizontal: side(20) }}><Loading marked={gutter() > 0} /></View>}>
+            <Middle testID="load-failed" problem text={t("common.load_failed")}><Act label={t("common.retry")} onPress={room.reload} /></Middle>
+          </If>
         }
       >
-        {(message) => <Message message={message()} room={props.room} foot={<><If when={message().run}>{(run) => props.run?.(run)}</If><If when={message().id === report()}>{props.foot}</If></>} />}
-      </List>
-    </If>
-  );
-}
-
-/** How long a card from another app takes no press after it appears. */
-const ARRIVAL_MS = 700;
-
-/** What a row of a batch is about, and what else it says. The server writes both in one line (`batchPrompt`), for Markdown. An email of several paragraphs keeps them. */
-function readRow(row: string) {
-  const [head = "", ...letter] = row.split(ROW_BREAK).map((line) => line.replace(/\\([\\`*_[\]<>~|])/g, "$1"));
-  const [title, about, ...rest] = head.split(" — ");
-  return { title, detail: [about, rest.join(" — "), letter.join("\n")].filter(Boolean).join("\n") };
-}
-
-/** The request that waits for the person, whole, with every answer the server offers. */
-function Decision(props: { room: Room; open: OpenPrompt | AwayRequest }) {
-  const id = computed(() => props.open.id);
-  /** Rows of a batch the person left out, from 1. */
-  const left = signal<number[]>([]);
-  effect(() => { id(); left.set([]); });
-  const batch = () => props.open.batch;
-  const copy = () => batchCopy(batch()?.heading ?? "", inferApprovalLocale(batch()?.heading));
-  const chosen = () => batch()?.rows.map((_, index) => index + 1).filter((row) => !left().includes(row)) ?? [];
-  const options = () => props.open.prompt.options;
-  const { requests } = props.room;
-  /** Set when the request comes from another app. */
-  const away = () => "from" in props.open ? props.open : null;
-  /** These cards appear by themselves, where the last one was. A tap meant for that must not approve them. */
-  const arriving = signal(true);
-  effect(() => {
-    id();
-    arriving.set(true);
-    const timer = setTimeout(() => arriving.set(false), ARRIVAL_MS);
-    cleanup(() => clearTimeout(timer));
-  });
-  const busy = () => Boolean(away()) && (arriving() || requests?.answering() !== null);
-
-  function answer(option: ChatPromptOption) {
-    const request = away();
-    if (!request) return props.room.answer(option);
-    Haptics.impact("medium");
-    void requests?.answer(request, option);
-  }
-
-  function answerBatch(rows: number[]) {
-    const { id: interactionId, heading, rows: all } = batch()!;
-    answer({
-      index: rows.length ? 1 : 2, tone: rows.length ? "primary" : "default",
-      label: rows.length ? `${copy().sent} ${rows.join(", ")}` : copy().deny,
-      answer: { interactionId: interactionId.split(".")[1]!, optionId: rows.length ? "approve" : "deny" },
-      batch: { interactionId, selection: rows.join(",") || "NONE", preview: JSON.stringify([heading, all]) },
-    });
-  }
-
-  return (
-    <View testID="approval" class="w-full gap-3">
-      <View>
-        <If when={away() ? t("decision.from", { app: away()!.from }) : props.open.about}>{(source) => <Text class="pb-1 text-[13px] leading-5 text-muted-foreground">{source()}</Text>}</If>
-        <Text role="header" class="text-[17px] font-semibold leading-6 text-foreground">{props.open.card?.heading}</Text>
-      </View>
-      <If when={props.open.card?.details.length}>
-        <Card>
-          <View class="gap-1 px-4 py-3">
-            <Each of={props.open.card?.details ?? []} key="index">{(detail) => <Text class="select-text text-[15px] leading-[22px] text-foreground">{detail()}</Text>}</Each>
-          </View>
-        </Card>
-      </If>
-      <If when={batch()}>
-        <Card>
-          <Each of={batch()?.rows ?? []} key="index">
-            {(row, index) => (
-              <Checkbox
-                checked={!left().includes(index() + 1)}
-                onChange={({ checked }) => {
-                  Haptics.selection();
-                  left.update((rows) => checked ? rows.filter((other) => other !== index() + 1) : [...rows, index() + 1]);
-                }}
-                class={`min-h-14 flex-row-reverse items-center gap-3 px-4 py-3 ${divided(index())}`}
-                indicatorClass={tickBox}
-                indicator={<If when={!left().includes(index() + 1)}><Icon name="check" size={15} class="tint-white" /></If>}
-              >
-                <View class="shrink flex-1">
-                  <Text class="text-base font-semibold leading-[22px] text-foreground">{readRow(row()).title}</Text>
-                  <If when={readRow(row()).detail}>{(detail) => <Text class="text-[15px] leading-[21px] text-muted-foreground">{detail()}</Text>}</If>
-                </View>
-              </Checkbox>
-            )}
-          </Each>
-        </Card>
-      </If>
-      <If when={away() && !options().length}><Text class="text-[15px] leading-[23px] text-foreground">{t("decision.elsewhere", { app: away()?.from ?? "" })}</Text></If>
-      <If when={requests?.failed() === props.open.id}><Text role="alert" class="text-sm leading-5 text-destructive">{t("decision.failed", { app: away()?.from ?? "" })}</Text></If>
-      <View class="flex-row flex-wrap gap-2.5">
-        <If when={batch()}>
-          <Cta small label={`${copy().send} (${chosen().length})`} disabled={busy() || !chosen().length} onPress={() => answerBatch(chosen())} />
-          <Cta small look="quiet" label={copy().deny} disabled={busy()} onPress={() => answerBatch([])} />
-        </If>
-        <Each of={batch() ? [] : options()} key="index">
-          {(option, index) => <Cta small look={index() ? "quiet" : "solid"} label={option().label} disabled={busy()} onPress={() => answer(option())} />}
-        </Each>
-      </View>
-    </View>
-  );
-}
-
-function Composer(props: { room: Room; next?: NextStepController }) {
-  const { chat, draft, uploads, voice, ready, send } = props.room;
-  /** What the person writes now says what should change about the request. Some take only their buttons. */
-  const revising = () => {
-    const open = chat.sending() ? null : chat.open();
-    return open?.prompt.kind === "approval" && !open.apart;
-  };
-  const step = props.next ?? createNextStep(props.room);
-  return (
-    <View class="rounded-[29px] border border-border bg-card shadow-lg shadow-black/5">
-      <Tray uploads={uploads} />
-      <View class="min-h-14 flex-row items-end p-[5px]">
-        <If when={!voice.phase()} else={<VoiceBar voice={voice} />}>
-          <AttachButton uploads={uploads} onPick={(kind) => void props.room.attach(kind)} />
-          <View class="flex-1">
-            <Input
-              ref={props.room.bind}
-              testID="composer"
-              accessibilityLabel={t("chat.placeholder")}
-              accessibilityHint={step.text() ? t("chat.suggested", { text: step.text()! }) : undefined}
-              placeholder={step.text() ? "" : t(revising() ? "decision.revise_placeholder" : "chat.placeholder")}
-              multiline
-              autoFocus={platform.desktop}
-              submitBehavior={platform.desktop ? "submit" : "newline"}
-              onSubmit={() => send()}
-              onFocus={() => step.typing.set(true)}
-              onBlur={() => step.typing.set(false)}
-              value={draft()}
-              onChange={({ value }) => draft.set(value)}
-              onCompositionChange={({ composing }) => step.composing.set(composing)}
-              pasteBehavior="report"
-              pasteMaxSize={CHAT_UPLOAD_MAX_BYTES}
-              onPaste={props.room.paste}
-              class={`min-h-[46px] py-3 text-base text-foreground caret-link placeholder:text-muted-foreground ${step.text() ? "absolute inset-0" : "max-h-36"}`}
+        <If when={!rows().length && !asked() && chat.begins}><Middle testID="empty" text={t("chat.empty")} /></If>
+        {/* A long conversation opens at what was said last. The list finds that end when it is made, so it waits for the messages. */}
+        <List
+          ref={room.bindList}
+          testID="messages"
+          each={rows()}
+          keyExtractor={(row) => row.key}
+          initialScrollAtEnd
+          maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 40 }}
+          onScroll={room.scrolled}
+          // The shortest row. The list follows its end when a new row turns out taller than this, and not when it turns out shorter.
+          estimatedItemSize={24}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          class={rows().length || asked() || !chat.begins ? "flex-1" : "h-0"}
+          contentStyle={{ paddingTop: headSpace(), paddingBottom: FADE, paddingHorizontal: side(20) }}
+          // What waits stands at the end. Unlike a row, the footer is never reused, so what was unticked stays so when it scrolls away.
+          // Next-step schedule status stays visible outside `!chat.sending()` and `asked()` so "setting" and "waiting_confirmation" are never hidden.
+          footer={
+            <View>
+              <If when={props.next}>{(next) => <NextStepActions next={next()} onOpenTask={props.onOpenTask} />}</If>
+              <If when={asked()} else={<If when={!chat.sending() && !report()}><View class={APART} style={{ paddingLeft: gutter() }}>{props.foot}</View></If>}>
+                {(open) => (
+                  <View class={`flex-row pb-2 ${standsUnder(room, open().id) ? "" : APART}`}>
+                    <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={!follows()}><Mark round size={MARK} mood="needs" /></If></View>}</If>
+                    <View class="shrink flex-1"><Decision room={room} open={open()} /></View>
+                  </View>
+                )}
+              </If>
+            </View>
+          }
+        >
+          {(row) => (
+            <Message
+              row={row()} room={room} last={row().key === rows().at(-1)?.key}
+              service={props.service}
+              repeats={row().message.id === latest() ? props.repeats?.(row().message) : null}
+              foot={<><If when={row().message.run}>{(run) => props.run?.(run)}</If><If when={row().message.id === report()}>{props.foot}</If></>}
             />
-            {/* It gives the field its height, so all of it can be read, and lets a press through to the field. */}
-            <If when={step.text()}>
-              {(text) => (
-                <View testID="next-step" class="pointer-events-none min-h-[46px] flex-row items-end">
-                  <Text accessibilityElementsHidden class="shrink py-3 text-base text-muted-foreground">{text()}</Text>
-                  <If when={platform.desktop} else={<IconButton icon="arrowUpLeft" label={t("chat.use_suggestion")} onPress={() => step.accept("touch")} tint="tint-muted-foreground" size={18} class="pointer-events-auto -ml-2 h-[46px]" />}>
-                    <Text accessibilityElementsHidden class={`mb-[15px] ml-2 rounded border border-border px-1 text-xs text-muted-foreground ${step.typing() ? "" : "opacity-0"}`}>Tab</Text>
-                  </If>
-                </View>
-              )}
-            </If>
-          </View>
-          <IconButton icon="mic" label={t("voice.start")} onPress={voice.start} tint="tint-muted-foreground" class="h-[46px]" />
-          <If
-            when={chat.sending() && !chat.greeting() && !draft().trim() && !uploads.items().length}
-            else={<IconButton icon="arrowUp" label={t("chat.send")} disabled={!ready()} onPress={() => send()} tint="tint-white" class={`h-[46px] w-[46px] ${ready() ? "bg-primary" : "bg-foreground/40"}`} />}
-          >
-            <IconButton icon="stop" label={t("chat.stop")} onPress={props.room.stop} tint="tint-background" class="h-[46px] w-[46px] bg-foreground" />
-          </If>
-        </If>
-      </View>
+          )}
+        </List>
+        {/* Messages go out of sight over the composer, and are not cut there. */}
+        <View class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t ${dense() ? "from-background to-background/0" : "from-card to-card/0"}`} style={{ height: FADE }} />
+        <ToLatest shown={!room.atEnd() && rows().length > 0} fresh={room.fresh()} onPress={room.latest} />
+      </If>
     </View>
   );
 }
 
-/** The foot of a conversation: what went wrong, words to begin with, and the composer. */
-export function Dock(props: { room: Room; next?: NextStepController; ideas?: string[] }) {
-  const { chat, send } = props.room;
-  const rest = () => keyboardFrame().height ? 10 : wide() ? 20 : Math.max(safeArea().bottom + (android() ? 10 : 0), 14);
-  const trouble = () => chat.sending() ? chat.stopFailed() && t("chat.stop_failed") : chat.failed() && chat.loaded() && t("chat.failed");
+/**
+ * The foot of a conversation: what went wrong, words to begin with, and the composer. `ideas` says that the conversation has only
+ * just begun, and `onSkills` opens everything Waka knows how to do.
+ */
+export function Dock(props: { room: Room; next?: NextStepController; ideas?: string[]; onSkills?: () => void }) {
+  const { room } = props;
+  const { chat, send } = room;
+  const rest = () => keyboardFrame().height ? 10 : wide() ? 20 : dense() ? 12 : Math.max(safeArea().bottom + (android() ? 10 : 0), 14);
+  /** Words that did not go out say so where they stand. */
+  const trouble = () => chat.sending() ? chat.stopFailed() && t("chat.stop_failed") : chat.failed() && chat.loaded() && !chat.unsent().length && t("chat.failed");
+  /** Only the latest of the open requests stands in full. */
+  const several = () => Math.max(chat.waiting().length, room.requests?.items().length ?? 0) > 1;
+  /** News without a place of their own in the messages. A phone's bar shows them. */
+  const news = () => !dense() ? null : chat.sending() || chat.failed() ? null : room.requests?.note() || (several() || chat.stopped() && !chat.open() ? room.news() : null);
+  const begins = () => !chat.unsent().length && (Boolean(props.ideas?.length) || chat.begins && chat.loaded() && !chat.sending() && !room.rows().length && !room.card());
   return (
-    <View class="w-full gap-2.5 pt-1" style={{ paddingBottom: rest(), paddingHorizontal: side(12) }}>
-      <If when={trouble()}>{(text) => <Text role="alert" class="px-3 text-sm leading-5 text-destructive">{text()}</Text>}</If>
-      <If when={props.ideas?.length}>
-        <View class="flex-row flex-wrap gap-2">
-          <Each of={props.ideas}>{(idea) => <Idea text={idea()} onPress={() => send(idea())} />}</Each>
-        </View>
+    <View class={`w-full ${dense() ? "gap-4 pt-2" : "gap-2.5 pt-1"}`} style={{ paddingBottom: rest(), paddingHorizontal: side(dense() ? 20 : 12) }}>
+      <If when={trouble()}>{(text) => <Alert variant="destructive" icon="triangle-alert"><AlertTitle>{text()}</AlertTitle></Alert>}</If>
+      <If when={news()}>{(text) => <Text testID="news" role="status" accessibilityLiveRegion="polite" class={`text-muted-foreground ${aside()}`} style={{ paddingLeft: gutter() }}>{text()}</Text>}</If>
+      <If when={begins()}>
+        <If
+          when={dense()}
+          else={<View class="flex-row flex-wrap gap-2"><Each of={props.ideas ?? []}>{(idea) => <Idea text={idea()} onPress={() => send(idea())} />}</Each></View>}
+        >
+          <Ideas onAsk={(words) => send(words)} onSkills={props.onSkills} />
+        </If>
       </If>
-      <Composer room={props.room} next={props.next} />
+      <Composer room={room} next={props.next} />
     </View>
   );
 }

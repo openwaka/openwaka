@@ -22,7 +22,7 @@ export async function POST(request: Request, { params }: Params) {
   const body = await readJson(request);
   if (body === undefined) return json({ error: "invalid_json" }, 400);
   const result = await addMcpServer(ctx.actor, body);
-  if (!result.ok) return json({ error: result.error }, result.status);
+  if (!result.ok) return json({ error: result.error, pluginName: result.pluginName }, result.status);
   return json({ server: result.server }, 201);
 }
 

@@ -1,4 +1,4 @@
-import { claimDueAisaAsyncJobs, db, expireAisaAsyncJobs, grantManualCredits, holdSocialPost, readAvailableCredits, readCreditBalance, tables, toolPolicyStore } from "@waka/db";
+import { claimDueAisaAsyncJobs, claimDueSocialPosts, db, expireAisaAsyncJobs, grantManualCredits, holdSocialPost, readAvailableCredits, readCreditBalance, tables, toolPolicyStore } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -464,6 +464,14 @@ test("one run reads 20 posts at most", async (t) => {
     return result.value;
   });
   for (const id of ids) await passed(id);
+  // The limit holds under a plan that repeats a subquery for every row, which Postgres may pick for a small table.
+  let taken = 0;
+  await assert.rejects(db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT set_config(name, 'off', true) FROM unnest(ARRAY['enable_hashjoin', 'enable_mergejoin', 'enable_hashagg', 'enable_sort', 'enable_material', 'enable_memoize']) AS name`);
+    taken = (await claimDueSocialPosts(20, tx)).length;
+    tx.rollback();
+  }), { name: "TransactionRollbackError" });
+  assert.equal(taken, 20);
   assert.equal((await pollSocialPosts()).read, 20);
   assert.equal(ids.reduce((sum, id) => sum + reads(id), 0), 20);
 });

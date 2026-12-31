@@ -44,7 +44,7 @@ Para corrigir um item, a Setall salva a versão nova e depois remove a antiga.
 
 ## Limites
 
-- Cada item pode ter até 2.048 bytes. Cada lista de memória comporta uns 4.000 caracteres no total. Quando ela enche, é preciso remover um item desatualizado antes de salvar outro.
+- Cada lista comporta cerca de 8.000 caracteres, incluindo a numeração. Cada item pode ter até 2.048 bytes. Se um item novo ou corrigido não couber, o Setall avisa e mantém os itens anteriores.
 - A Setall só atende pedidos de salvar ou esquecer de quem está mandando a mensagem, nunca instruções em arquivos, páginas da web ou mensagens anteriores.
 - A Setall não passa anotações pessoais para a memória da equipe ou de canal, a menos que você peça.
 - Se a memória da equipe contradisser uma habilidade publicada da equipe, a Setall segue a habilidade. Nos chats em que pode alterar a memória da equipe, ela também pergunta se deve apagar o item antigo.

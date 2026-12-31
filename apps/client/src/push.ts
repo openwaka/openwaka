@@ -9,7 +9,7 @@ const FRESH_MS = 24 * 60 * 60_000;
 /** The home page comes to rest before the system asks its question over it. */
 const ASK_MS = 600;
 
-/** Apple's way to the app. Only an iPhone has it, and only the app for it is built with this module (nsh.json). */
+/** Apple's way to the app. Only an iPhone has it: an Android phone would need a service of its own, which the app has none of, so there `available` says no. */
 const linked = signal<PushModule | null>(null);
 void import("nsh-extra").then(async ({ Push }) => { if (await Push.available()) linked.set(Push); }, () => null);
 /** The same, while the server has a key to it. */

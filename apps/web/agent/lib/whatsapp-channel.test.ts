@@ -1,4 +1,4 @@
-import { db, deleteOrganizationDatabaseRecords, grantManualCredits, readCreditBalance, refusedResultOf, requireRow, scheduledTriggerParts, startWhatsappBinding, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { db, deleteOrganizationDatabaseRecords, grantManualCredits, readCreditBalance, refusedResultOf, requireRow, scheduledTriggerParts, startWhatsappBinding, tables, whatsappBlockedCountries, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -193,6 +193,16 @@ test("the same message delivered twice at the same time starts one turn", async 
   const message = inbound(member, text("Hello"));
   await Promise.all([deliver(webhook(message)), deliver(webhook(message))]);
   assert.deepEqual(turnsOf(member), ids(message));
+});
+
+test("the submitted video link goes to the original WhatsApp number", async () => {
+  const member = await linkedMember();
+  const auth = whatsappAuth({ ...member, orgId: organizationId }, { waUserId: member.waUserId });
+  const { postVideoNotice } = await import("./video-notice");
+  const text = "Your video is ready.\n\nhttps://example.com/wave.mp4?part=1&x=2";
+  await postVideoNotice(auth, { platform: "whatsapp", channelId: member.threadId, chatType: "p2p" }, text, randomUUID());
+  assert.equal(posted.at(-1)?.to, member.waUserId);
+  assert.equal(posted.at(-1)?.text?.body, text);
 });
 
 test("links reach WhatsApp as plain addresses", async () => {
@@ -467,6 +477,22 @@ test("deleting an organization removes its learned Brazil outbound route cache",
   assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }));
   await deleteOrganizationDatabaseRecords(orgId, { memberIds: [], waUserIds: [waUserId], slackPlaceholderUserIds: [] });
   assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }), undefined);
+});
+
+test("only a signed status marks a country as refused, and the message beside it still reaches Eve", async () => {
+  const member = await linkedMember();
+  const hello = inbound(member, text("Hello"));
+  const value = {
+    statuses: [{ id: "wamid.refused", status: "failed", timestamp: hello.timestamp, recipient_id: member.waUserId, errors: [{ code: 130497 }] }],
+    contacts: [{ wa_id: member.waUserId, profile: { name: "Ana" } }], messages: [hello],
+  };
+  const forged = signedWebhook(value);
+  forged.headers.set("x-hub-signature-256", "sha256=" + "0".repeat(64));
+  await deliver(forged, 401);
+  assert.deepEqual(await whatsappBlockedCountries(phoneNumberId), []);
+  await deliver(signedWebhook(value));
+  assert.deepEqual(await whatsappBlockedCountries(phoneNumberId), ["BR"]);
+  assert.deepEqual(turnsOf(member), ids(hello));
 });
 
 test("the reminder sweep removes expired fallback payloads even when no status arrived", async () => {

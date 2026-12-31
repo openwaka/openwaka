@@ -31,12 +31,12 @@ Give the limit and alternative in 1–2 sentences.
 - Connect WhatsApp, Telegram or iMessage in web chat or a private Slack, WhatsApp or Telegram chat. Admins can connect Slack in web chat. Finish sign-in yourself. Disconnect your own app in private chat. Admins disconnect Slack or Teams only in Chat apps. In verified internal chats, they can check or change [Slack settings](change-settings-in-chat.md), including who can ask Setall in Slack Connect where available. Opening access always needs approval.
 - Setall [uses websites](use-websites.md) only after an admin turns it on.
 - WhatsApp AI replies work in supported regions by default. The installation’s admin can exempt a team or turn this off.
-- iMessage supports voice notes but cannot save attachments to private files. Use WhatsApp to save a copy. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
-- [Email](channel-email.md), where it is on, answers only the sender. It cannot create automations, receive their results or connect accounts. Suggest web chat or Integrations. No reply? Check the sender and pending mail in Chat apps → Email → Manage.
+- iMessage supports voice notes, not saving attachments to private files (use WhatsApp) or console sign-in (use Slack or email).
+- [Email](channel-email.md), where on, answers only the sender and cannot manage automations or connect accounts (use web chat or Integrations). Check sender and pending mail in Chat apps → Email → Manage.
 
 ## Limits and boundaries
 
-- Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
+- Admins add team [custom APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md); members add personal ones for direct chats when allowed. Public HTTPS only; keep secrets out of chat.
 - [Live sites](sites.md) only read. [Sign-in sites](sites-with-sign-in.md) store entries and files. [Slack forms](slack-forms.md) post answers in-thread.
 - Managers set tools to Auto, Ask or Off. By default Setall [asks first](approval-modes.md) when something leaves the company, costs money, is public or cannot be undone. Messages to colleagues, Slack channel changes and many team and Doc settings you ask for run without a card. Public Doc updates, opening a Doc to the public, sharing an account with the whole team, tool settings, running automations now, other ad or social changes and paid data over budget need approval. Automations skip them except [connected-app steps you approve](automation-approvals.md) and approved AIsa budgets on schedules.
 - In [SharePoint](sharepoint.md), no deleting, moving, renaming or permission changes.
@@ -44,7 +44,7 @@ Give the limit and alternative in 1–2 sentences.
 - Setall and admins cannot read others' private files or use accounts they have not shared. Suggest sharing the file or [the account](connected-accounts.md).
 - No personal memory in channels. Slack threads ask before first personal account use. Everyone sees results.
 - Credits, billing, keys, admin roles and removing members, teams or accounts stay in the console. Verified internal chats support [team instructions](personalization-and-brand-kit.md) and [many settings](change-settings-in-chat.md). A stopped [chat request](top-ups.md) resumes after a top-up if its notice says so. Automations and goals do not.
-- Self-hosted installations default to one team. Full members join through connected Slack. Others need an invitation.
+- Self-hosted installs default to one team. Full members join through Slack; others need an invitation.
 
 ## Common misconceptions
 

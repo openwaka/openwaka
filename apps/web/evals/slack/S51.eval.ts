@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
+import { nodes } from "./assertions";
 import { fixture } from "./fixture";
-import { begin, card, click, has, post, resume } from "./flows";
+import { begin, card, click, has, post, resume, type Flow } from "./flows";
 import { dispatchTask, seedTask } from "./tasks";
 
 export default defineEval<typeof config>({
@@ -35,19 +36,26 @@ export default defineEval<typeof config>({
       const mention = `<@${f.users.bob}> June led.`;
       f.script = (_, i) => i < startChart + 2 ? [chart] : mention;
       const report = await begin(f, `#e2e Chart online orders for May and June and mention <@${f.users.bob}> in the conclusion.`);
+      // The background card can arrive on either side of the chart. Exclude at most one deleted card.
+      const chartPosts = ({ posts, root }: Flow) => {
+        const card = posts.findIndex(m => m.channel === f.rooms.room && m.thread_ts === root &&
+          nodes(m.blocks).some(block => block.type === "task_card") && !f.messages.includes(m));
+        return card < 0 ? posts : posts.toSpliced(card, 1);
+      };
+      const delivered = chartPosts(report);
       const charts = report.posts.filter(m => Array.isArray(m.blocks) && m.blocks[0]?.type === "data_visualization");
       f.check(report.turn.toolCalls.filter(c => c.name === chart.toolName && c.status === "completed").length === 2 &&
         charts.length === 1 && charts[0].channel === f.rooms.room && charts[0].thread_ts === report.root &&
         charts[0].text === "Orders\nOnline: May: 10, June: 15",
         "two steps send one chart with fallback text in the current thread");
-      f.check(report.posts.length === 2 && report.posts[0] === charts[0] && report.posts[1].thread_ts === report.root &&
-        report.posts[1].text === mention, "a separate reply mentions the teammate after the chart");
+      f.check(delivered.length === 2 && delivered[0] === charts[0] && delivered[1].thread_ts === report.root &&
+        delivered[1].text === mention, "a separate reply mentions the teammate after the chart");
 
       const finalChart = { ...chart, input: { ...chart.input, takeaway: "**June** led. See https://example.org/orders" } };
       const finalStart = f.models.length;
       f.script = (_, i) => i === finalStart ? [finalChart] : "Unexpected follow-up.";
       const final = await begin(f, "#e2e Chart the orders and give the takeaway in one message.");
-      const postsInThread = final.posts.filter(m => m.thread_ts === final.root);
+      const postsInThread = chartPosts(final).filter(m => m.thread_ts === final.root);
       const blocks = postsInThread[0]?.blocks;
       f.check(postsInThread.length === 1 && Array.isArray(blocks) && blocks[0]?.type === "markdown" &&
         blocks[0]?.text === "**June** led. See [https://example.org/orders](https://example.org/orders)" &&
@@ -69,7 +77,12 @@ export default defineEval<typeof config>({
         part.type === "tool-post_message" && part.toolCallId === posts[1]?.ts && part.input.text === mention && part.output.ok),
         "the scheduled run records the text reply and its Slack timestamp");
 
-      f.faults.set("chat.postMessage", [{ error: "invalid_blocks" }]);
+      f.before = async (op, fields) => {
+        if (op === "chat.postMessage" && nodes(fields.blocks).some(block => block.type === "data_visualization")) {
+          f.before = undefined;
+          f.faults.set(op, [{ error: "invalid_blocks" }]);
+        }
+      };
       const rejected = f.models.length;
       f.script = (_, i) => i === rejected ? [finalChart] : "| Month | Orders |\n|---|---|\n| May | 10 |\n| June | 15 |";
       const fallback = await begin(f, "#e2e Show the orders again.");

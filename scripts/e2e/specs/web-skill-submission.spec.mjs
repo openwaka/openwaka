@@ -108,7 +108,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
       await input.fill(message);
       await input.press("Enter");
       const card = target.locator('[data-slot="chat-approval-card"]').last();
-      await card.getByRole("button", { name: "Approve" }).waitFor({ timeout: 90_000 });
+      await card.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 90_000 });
       return card;
     };
 
@@ -116,7 +116,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     const confirm = await ask("Save this as a team skill");
     for (const line of [NAME, "li…@acme.co", "Ada Admin"]) await confirm.getByText(line).first().waitFor();
     await t.screenshot(linPage, "1-member-confirms", { caption: "Lin confirms what goes to the admins. Setall points out an email address left in the draft." });
-    await confirm.getByRole("button", { name: "Approve" }).click();
+    await confirm.getByRole("button", { name: "Approve", exact: true }).click();
     await linPage.getByText("I sent it to Ada.").waitFor({ timeout: 60_000 });
 
     // 2. Ada reads the whole draft in web chat and returns it. Empty reasons are not accepted.
@@ -151,7 +151,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await t.screenshot(linPage, "4-member-reason", { caption: "Lin reads why it came back." });
     const again = await ask("Take the address out and send it again");
     t.assert.equal(await again.getByText("Personal data inside").count(), 0);
-    await again.getByRole("button", { name: "Approve" }).click();
+    await again.getByRole("button", { name: "Approve", exact: true }).click();
     await linPage.getByText("Sent again, without the address.").waitFor({ timeout: 60_000 });
 
     // 4. Ada publishes it on the Skills page. A member finds no such group there.
@@ -180,7 +180,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     // 5. A change to the published skill shows the difference first. On a phone, the card stays inside the screen.
     const change = await ask("Raise the limit to 800");
     await change.getByText(`Publishing replaces the current ${NAME}.`).waitFor();
-    await change.getByRole("button", { name: "Approve" }).click();
+    await change.getByRole("button", { name: "Approve", exact: true }).click();
     await linPage.getByText("I sent the change to Ada.").waitFor({ timeout: 60_000 });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(web.url + "/chat");
@@ -204,7 +204,7 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await page.getByText("The first import request finished.").waitFor({ timeout: 60_000 });
     t.assert.ok((await t.api(admin, `/api/orgs/${team.id}/skills/${NAME}`)).instructions.includes("above 800"));
     const approved = await ask("#e2e confirm outside skill", page);
-    await approved.getByRole("button", { name: "Approve" }).click();
+    await approved.getByRole("button", { name: "Approve", exact: true }).click();
     await page.getByText("The second import request finished.").waitFor({ timeout: 60_000 });
     t.assert.ok((await t.api(admin, `/api/orgs/${team.id}/skills/${NAME}`)).instructions.includes("imported refund procedure"));
 

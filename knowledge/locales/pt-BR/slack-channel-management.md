@@ -24,7 +24,7 @@ Ao criar um canal, a Setall adiciona você e as pessoas que você indicar. O can
 
 1. Criar: “Crie um canal chamado plano-lancamento e convide a Ana e o Bruno.” Para um canal privado, diga “privado”.
 2. Convidar: “Adicione a Carla em #plano-lancamento.” Se ainda não estiver no canal público, a Setall entra primeiro.
-3. Entrar: “Entre em #vendas.” Em canais públicos, isso substitui /invite @Setall. Fora do Slack, diga “Entre no nosso canal #vendas do Slack.”
+3. Entrar: “Entre em #vendas.” Em canais públicos, isso substitui /invite @Waka. Fora do Slack, diga “Entre no nosso canal #vendas do Slack.”
 4. “Mude o tópico de #vendas para Renovações de junho.” O tópico pode ter até 250 caracteres.
 5. “Remova a Carla de #vendas.” Ela continua no workspace. Para remover a própria Setall, diga “Saia de #vendas”. Ela deixará de responder lá.
 6. “Arquive #plano-lancamento.” Ninguém poderá publicar até que um admin do Slack restaure o canal. Nos itens 4 a 6, a Setall entra primeiro no canal público, se necessário. Se aparecer um cartão, confira o canal e as alterações e aprove ou recuse.
@@ -36,7 +36,7 @@ Se houver nomes iguais, a Setall pergunta de quem se trata. Use uma @menção pa
 
 - Você pode convidar ou remover até 20 membros plenos do workspace por vez. Isso exclui convidados, bots e pessoas de outras empresas.
 - Para gerenciar um canal privado, você e a Setall precisam estar nele. Peça no próprio canal ou em uma DM individual com a Setall. Novos membros podem ler mensagens anteriores.
-- A Setall não consegue entrar sozinha em um canal privado. Alguém do canal precisa usar /invite @Setall.
+- A Setall não consegue entrar sozinha em um canal privado. Alguém do canal precisa usar /invite @Waka.
 - Não é possível gerenciar canais compartilhados com outras empresas nem tratar DMs em grupo como canais. Admins ainda podem adicionar a Setall a um canal público compartilhado por outro chat ou em Apps de mensagens. O cartão avisa que pessoas de fora da equipe veem o que a Setall publica.
 - Admins podem [gerenciar o Slack](change-settings-in-chat.md) em qualquer chat interno verificado, inclusive DMs em grupo. A lista mostra canais públicos, o canal atual e quantos privados foram omitidos. Se citar outro canal privado, todos na conversa poderão ver o nome no cartão.
 - A Setall não pode arquivar o canal geral, renomear canais nem excluí-los.

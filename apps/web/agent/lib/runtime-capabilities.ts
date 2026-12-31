@@ -9,7 +9,7 @@ import { isPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } f
 import { slackConfigured } from "../../lib/chat-apps";
 import { chatConnectionAccounts } from "./connector-accounts";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
-import { chatAudience, interactiveSlackRoom } from "./chat-audience";
+import { chatAudience, interactiveSlackRoom, personalCustomToolsMember } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { reminderChatOf } from "./identity";
 import { memoryGrant, type MemorySlot } from "./memory-scope";
@@ -97,6 +97,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const teamsAvailable = !!readTeamsSettings() && await teamsEnabled(orgId);
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
+  const personalCustomOwner = await personalCustomToolsMember(auth, room);
   const [connectors, mcpServers, customApis, skills, memory, teamAdmins, slackConnection] = await Promise.all([
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = (await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly))
@@ -104,13 +105,27 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, ...(scope === "team" || audience === "direct" ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
     snapshot(async () => {
-      const { ready, waiting } = await mcpServersByReadiness(orgId);
+      const { ready, waiting } = await mcpServersByReadiness(orgId, personalCustomOwner ? { ownerMemberId: personalCustomOwner } : undefined);
+      const teamWaiting = waiting.filter(({ ownerMemberId }) => !ownerMemberId);
+      const personalWaiting = waiting.filter(({ ownerMemberId }) => Boolean(ownerMemberId));
       return {
         names: ready.map(({ name }) => name),
-        ...(waiting.length && { needAdminSignIn: waiting.map(({ id, name }) => ({ name, url: chatLink(mcpServerPath(id), orgId, auth.current?.authenticator) })) }),
+        ...(ready.some(({ ownerMemberId }) => Boolean(ownerMemberId)) && {
+          personalNames: ready.filter(({ ownerMemberId }) => Boolean(ownerMemberId)).map(({ name }) => name),
+        }),
+        ...(teamWaiting.length && { needAdminSignIn: teamWaiting.map(({ id, name, pluginInstallationId }) => ({ name, url: chatLink(mcpServerPath(id, pluginInstallationId), orgId, auth.current?.authenticator) })) }),
+        ...(personalWaiting.length && { needPersonalSignIn: personalWaiting.map(({ id, name }) => ({ name, url: chatLink(mcpServerPath(id), orgId, auth.current?.authenticator) })) }),
       };
     }),
-    snapshot(async () => ({ names: room.personalAccountsOnly ? [] : (await readyCustomApis(orgId)).map(api => api.name) })),
+    snapshot(async () => {
+      const rows = room.personalAccountsOnly ? [] : await readyCustomApis(orgId, false, personalCustomOwner ? { ownerMemberId: personalCustomOwner } : undefined);
+      return {
+        names: rows.map(api => api.name),
+        ...(rows.some(({ ownerMemberId }) => Boolean(ownerMemberId)) && {
+          personalNames: rows.filter(({ ownerMemberId }) => Boolean(ownerMemberId)).map(api => api.name),
+        }),
+      };
+    }),
     snapshot(() => availableSkills(orgId)),
     snapshot(async () => {
       const slots: MemorySlot[] = ["organization", "personal", "channel", "task"];

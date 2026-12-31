@@ -27,6 +27,42 @@ test("the WhatsApp link dialog shows the supported regions only while the restri
   }
 }, { timeout: 180_000 });
 
+test("the WhatsApp link dialog says when Meta refuses replies to a country, until one arrives there again", async (t) => {
+  const { WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_APP_SECRET: secret } = t.stack.env;
+  const sender = "5511987650001";
+  const report = async (id, status, at, errors) => {
+    const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: {
+      messaging_product: "whatsapp", metadata: { phone_number_id: phoneNumberId },
+      statuses: [{ id, status, timestamp: String(Math.floor(Date.now() / 1000) + at), recipient_id: sender, ...(errors && { errors }) }],
+    } }] }] });
+    const signature = createHmac("sha256", secret).update(body).digest("hex");
+    const response = await fetch(t.stack.webUrl + "/eve/v1/whatsapp", {
+      method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": `sha256=${signature}` }, body,
+    });
+    t.assert.equal(response.status, 200, await response.text());
+  };
+  const user = await t.user("WhatsApp refused country");
+  const team = await t.team(user, "Refused country");
+  await report("wamid.REFUSED", "failed", -60, [{ code: 130497 }]);
+  const page = await t.page(user);
+  const dialog = page.getByRole("dialog", { name: "WhatsApp" });
+  const notice = dialog.getByText("WhatsApp isn’t delivering our replies to numbers from Brazil right now. Use Telegram, Slack or web chat instead.", { exact: true });
+  await page.goto("/channels?connect=whatsapp");
+  await notice.waitFor();
+  await dialog.getByRole("link", { name: "Open WhatsApp and send" }).waitFor();
+  await t.screenshot(page, "whatsapp-country-refused-link", { caption: "Before linking, the dialog says which numbers WhatsApp delivers no replies to." });
+  await t.query(`UPDATE whatsapp_binding SET "waUserId" = $1, "boundAt" = now(), "teamNumber" = $2, "codeHash" = NULL, "codeExpiresAt" = NULL
+    WHERE "memberId" = (SELECT id FROM member WHERE "organizationId" = $3)`, [sender, t.stack.env.WHATSAPP_DISPLAY_NUMBER, team.id]);
+  await dialog.getByRole("button", { name: "Disconnect" }).waitFor();
+  await notice.waitFor();
+  await t.screenshot(page, "whatsapp-country-refused-linked", { caption: "A linked member with a number from that country sees the same notice." });
+  await report("wamid.ARRIVED", "sent", -30);
+  await report("wamid.ARRIVED", "delivered", -20);
+  await dialog.getByText("Message Setall to start a conversation.", { exact: true }).waitFor();
+  t.assert.equal(await notice.count(), 0);
+  await t.screenshot(page, "whatsapp-country-delivered", { caption: "Once a new message arrives there, the notice is gone." });
+}, { timeout: 120_000 });
+
 test("due WhatsApp reminders can stay silent or queue results after both kinds of 24-hour rejection", async (t) => {
   const user = await t.user("Scheduled WhatsApp");
   const team = await t.team(user, "Scheduled WhatsApp");

@@ -37,6 +37,8 @@ Alle können Skills ansehen und als ZIP laden. Nur Admins verwalten Team-Skills 
 
 ## Verwendung
 
+Öffnen Sie einen Skill, auch direkt nach dem Import. Wählen Sie unter **Konten für diesen Skill** jetzt oder später **Verbinden**. Nur für Sie nutzbare Konten erscheinen als verbunden. Bitten Sie einen Admin, Werbe- und Social-Media-Konten zu verbinden. Unbekannte Dienste haben keinen Link.
+
 Unter Skill-Nutzung sehen Admins zuletzt verwendete Team-Skills und die Anzahl der Aufrufe. Im Webchat zeigt /usage das Teamguthaben. Ihre Notizen bearbeiten Sie unter Profil → Persönlicher Kontext. Setall kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
 
 Unter **Skills → Meine Präferenzen** sehen Sie Ihre [persönlichen Erinnerungen](memory.md) und Ihre Profilnotizen für dieses Team getrennt. Nur Sie sehen diese Inhalte, auch andere Admins haben keinen Zugriff. Sagen Sie Setall im privaten Chat, was es vergessen soll. Über **Bearbeiten** gelangen Sie zu den Notizen im Profil.

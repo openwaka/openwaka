@@ -21,7 +21,7 @@ Charts work in [Slack](channel-slack.md) DMs and internal channels where Setall 
 
 ## How to use it
 
-1. Ask in the thread: “@Setall, show this month’s orders by region as a bar chart.”
+1. Ask in the thread: “@Waka, show this month’s orders by region as a bar chart.”
 2. For a regular report, say: “Every Monday at 9, post last week’s sign-ups here as a line chart.”
 3. To change a chart, ask for another type, other labels or fewer groups. Setall posts a new one.
 

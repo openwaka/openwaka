@@ -1,5 +1,5 @@
 import { db, tables } from "@waka/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
@@ -36,11 +36,14 @@ async function plan(auth: MemberAuth, input: unknown, signal: AbortSignal) {
   const { goalSlackRunId, goalSlackTeam, goalSlackChannel: channel, goalSlackTs: ts, goalSlackThread: threadTs, goalId } = event;
   const { organizationId, memberId, userId } = actor;
   // The handler finishes when the check queues. Its turn still identifies the exact watch that admitted it.
-  const { eventHandlerRun: run, eventHandler: handler, eventSource: watch } = tables;
+  const { eventHandlerRun: run, eventHandler: handler, eventSource: watch, reminder: goal } = tables;
   const [live] = await db.select({ types: watch.slackEventTypes }).from(run)
     .innerJoin(handler, eq(handler.id, run.handlerId)).innerJoin(watch, eq(watch.id, run.sourceId))
+    .innerJoin(goal, eq(goal.id, handler.reminderId))
     .where(and(eq(run.id, goalSlackRunId), eq(run.organizationId, organizationId), eq(run.turnMessageId, event.scheduledTurnId),
-      inArray(run.status, ["running", "completed"]), eq(handler.reminderId, goalId), eq(handler.status, "active"),
+      inArray(run.status, ["running", "completed"]), eq(handler.reminderId, goalId),
+      // Marking complete pauses the watch for new events. Only this already admitted goal check can still reply.
+      or(eq(handler.status, "active"), and(eq(goal.status, "paused"), sql`${goal.board} ->> 'finishCurrentCheck' = 'true'`, lt(handler.consecutiveFailures, 3))),
       eq(handler.createdByUserId, userId), eq(watch.kind, "slack_channel"), eq(watch.status, "active"),
       eq(watch.ownerMemberId, memberId), eq(watch.slackTeamId, goalSlackTeam), eq(watch.slackChannelId, channel)));
   if (!live?.types?.includes("message")) throw new Error("This Slack watch is no longer available for this goal.");

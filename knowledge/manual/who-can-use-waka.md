@@ -21,7 +21,7 @@ Members have separate conversations. Direct chats can use personal accounts. For
 
 Chat access depends on the app:
 
-- Web chat: signed-in team members each have their own conversation per team.
+- Web chat: signed-in team members each have their own private chats per team.
 - WhatsApp: link your account in Chat apps. Unlinked numbers receive a setup link instead of an answer.
 - Telegram: link your account in Chat apps. Setall directs unlinked users there.
 - iMessage: link your phone number in Chat apps and confirm the team with YES. An unlinked number gets at most one setup link an hour, and no request runs. Numbers an admin must add first get no reply until then.

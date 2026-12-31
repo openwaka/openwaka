@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { TargetMarketsField } from "./target-markets-field";
 import { WakaMark } from "./waka-mark";
 import { earlyAccessCopy } from "@/lib/early-access-copy";
 import { APPLICATION_CHATS, APPLICATION_KINDS, APPLICATION_ROLES, APPLICATION_SIZES, applicationIdentitySchema, applicationSchema, applicationTools, type ApplicationInput } from "@/lib/early-access-form";
@@ -17,7 +18,7 @@ export function EarlyAccessForm({ locale, source, from, oldAccount }: {
 }) {
   const c = earlyAccessCopy[locale];
   const [step, setStep] = useState(1);
-  const [values, setValues] = useState<Record<string, string | string[]>>({ email: "", company: "", role: "", companySize: "", companyKind: "", chatApps: [], tools: [], firstTask: "" });
+  const [values, setValues] = useState<Record<string, string | string[]>>({ email: "", company: "", role: "", companySize: "", companyKind: "", chatApps: [], tools: [], targetMarkets: [], firstTask: "" });
   const [errors, setErrors] = useState<string[]>([]);
   const [failed, setFailed] = useState<"failed" | "rateLimited" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -112,6 +113,7 @@ export function EarlyAccessForm({ locale, source, from, oldAccount }: {
           {choices("companyKind", c.companyKind, APPLICATION_KINDS, c.kinds)}
           {choices("chatApps", c.chatApps, APPLICATION_CHATS, APPLICATION_CHATS, true)}
           {choices("tools", c.tools, tools, tools, true)}
+          <TargetMarketsField locale={locale} value={values.targetMarkets as string[]} onChange={value => set("targetMarkets", value)} />
           <div className="ea-field"><label htmlFor="firstTask">{c.firstTask}</label><textarea id="firstTask" name="firstTask" maxLength={1000} value={values.firstTask} placeholder={c.taskPlaceholder} aria-invalid={errors.includes("firstTask")} aria-describedby={errors.includes("firstTask") ? "firstTask-error" : undefined} onChange={event => set("firstTask", event.target.value)} />{error("firstTask")}</div>
         </>}
         {errors.length > 0 && <p role="alert" className="ea-error">{c.missing}</p>}{failed && <p role="alert" className="ea-error">{c[failed]}</p>}

@@ -28,7 +28,7 @@ export function TeamMemberSettings({ orgId }: { orgId: string }) {
     return () => controller.abort();
   }, [url, attempt]);
 
-  async function save(patch: { coverOutOfOffice: boolean } | { nextStepSuggestions: boolean } | { cloudBrowserEnabled: boolean }) {
+  async function save(patch: { coverOutOfOffice: boolean } | { allowMemberCustomTools: boolean } | { nextStepSuggestions: boolean } | { cloudBrowserEnabled: boolean }) {
     setSaving(true);
     try {
       const response = await fetch(url, {
@@ -45,7 +45,7 @@ export function TeamMemberSettings({ orgId }: { orgId: string }) {
 
   if (settings === "error") return <PageLoadError message={t("errorGeneric")} onRetry={() => setAttempt(attempt + 1)} />;
   if (!settings) return <p role="status">{t("liveDataLoading")}</p>;
-  const { coverOutOfOffice, nextStepSuggestions, cloudBrowserEnabled, canManage } = settings;
+  const { coverOutOfOffice, allowMemberCustomTools, nextStepSuggestions, cloudBrowserEnabled, canManage } = settings;
   const row = (name: string, title: string, hint: string, checked: boolean, change: (checked: boolean) => void) => (
     <div className="flex items-center gap-6 px-5 py-4">
       <div className="min-w-0 flex-1 space-y-[3px]">
@@ -60,6 +60,8 @@ export function TeamMemberSettings({ orgId }: { orgId: string }) {
     <div className={settingsPanel}>
       {row("cover", t("coverOutOfOffice"), t(canManage ? "coverOutOfOfficeHint" : "coverOutOfOfficeMember"), coverOutOfOffice,
         checked => void save({ coverOutOfOffice: checked }))}
+      {row("member-custom-tools", t("allowMemberCustomTools"), t(canManage || allowMemberCustomTools ? "allowMemberCustomToolsHint" : "allowMemberCustomToolsMember"), allowMemberCustomTools,
+        checked => void save({ allowMemberCustomTools: checked }))}
       {/* Missing with a custom model endpoint, which has no suggestions. */}
       {nextStepSuggestions === undefined ? null
         : row("next-step", t("nextStepSuggestions"), t("nextStepSuggestionsHint"), nextStepSuggestions,

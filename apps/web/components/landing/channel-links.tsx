@@ -71,7 +71,7 @@ export async function LandingFooter({ locale, path, locales = LOCALES }: { local
         </Link>
         <span className={`flex flex-wrap items-center gap-6 ${MUTED}`}>
           <a href={AISA_URL} className="underline-offset-4 transition-colors hover:text-[#111111] hover:underline">{home.byAisa}</a>
-          {/* Registered legal entity and address behind openwaka.com (matches /terms, /privacy, and business verification). */}
+          {/* Registered legal entity and address behind setall.com (matches /terms, /privacy, and business verification). */}
           <span>{`© ${LEGAL_ENTITY} · ${LEGAL_ADDRESS}`}</span>
           <LanguageLinks locale={locale} hrefs={Object.fromEntries(locales.map((value) => [value, localePath(path, value)]))} />
           <Link href="/login" className="transition-colors hover:text-[#111111]">{home.signIn}</Link>

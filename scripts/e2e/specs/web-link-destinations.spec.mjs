@@ -170,7 +170,7 @@ test("link destinations: team creation, Slack and its skills keep the person's p
       await open();
       await button(page, "Use in Slack").first().click();
       const dialog = page.getByRole("dialog", { name: "Use in Slack" });
-      const text = await dialog.getByText(/^@Setall \//).innerText();
+      const text = await dialog.getByText(/^@Waka \//).innerText();
       await dialog.getByText("Paste it in your direct message with Setall, then send it.").waitFor();
       await shots(t, page, name + "-slack", "Using a skill in Slack shows the message, copies it and opens the direct message.");
       if (name === "skill-card") {

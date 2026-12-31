@@ -44,6 +44,7 @@ test("web: Setall saves its own follow-up without asking, and the follow-up's ru
   const owner = await t.user("Follow-up Owner");
   const team = await t.team(owner, "Follow-up Team");
   const runs = [];
+  let run = 0;
   let localNow = "";
 
   const gateway = createServer(async (req, res) => {
@@ -76,8 +77,6 @@ test("web: Setall saves its own follow-up without asking, and the follow-up's ru
     // A run of the follow-up: the first moves itself two hours later, the second cancels itself.
     const names = tools.map((tool) => tool.name);
     const id = said.match(/This task's id is ([^;.\s]+)/)?.[1];
-    // Conversation mode: each run's trigger is a new user message in the same chat session.
-    const run = input.prompt.filter((message) => message.role === "user" && JSON.stringify(message.content).includes(INSTRUCTION)).length;
     runs[run - 1] ??= { names };
     if (answered(input.prompt, "follow-up-move")) return void res.end(reply("moved", MOVED));
     if (answered(input.prompt, "follow-up-cancel")) return void res.end(reply("done", DONE));
@@ -113,6 +112,7 @@ test("web: Setall saves its own follow-up without asking, and the follow-up's ru
     const task = (await t.api(owner, tasksPath)).items.find((item) => item.title === "PR 482 CI");
     t.assert.ok(task, "the follow-up was saved");
     t.assert.equal(task.visibility, "personal");
+    t.assert.equal(task.contextMode, "task");
     t.assert.equal(task.status, "active");
     t.assert.equal(task.channel, "web");
 
@@ -121,6 +121,8 @@ test("web: Setall saves its own follow-up without asking, and the follow-up's ru
     const due = async (count) => {
       await t.query(`UPDATE reminder SET status = 'active', "localStart" = date_trunc('minute', now() AT TIME ZONE "timeZone") - interval '${count * 10} minutes',
         "nextRunAt" = date_trunc('minute', now() AT TIME ZONE 'UTC') - interval '${count * 10} minutes' WHERE id = $1`, [task.id]);
+      // Each run has its own context. Count scheduler triggers, not messages or model calls within a run.
+      run = count;
       const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
       t.assert.equal(tick.status, 200, await tick.text());
       await waitFor(async () => {

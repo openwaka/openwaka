@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Start an [automation](scheduled-tasks.md) on app updates, webhooks, [page changes](watch-pages.md) or Slack or Teams messages. Try “When a deal is won, post a summary in #sales.”
+Start an [automation](scheduled-tasks.md) on app updates, webhooks, [page changes](watch-pages.md), or Slack or Teams posts. Try “When a deal is won, post a summary in #sales.”
 
 - **Agent**: Setall interprets events, like spotting upset customers. Runs and previews use credits.
 - **Script** runs Python rules, such as flagging orders over $500. Only the text it prints is sent. Setall can write it for you. It uses no AI credits.
@@ -53,7 +53,7 @@ Slack listeners can cover one channel or all eligible channels you can read. A T
 
 A script runs up to 10 minutes per event (or less on some installations) in an isolated space, without your files, accounts or memory. Live runs can reach the internet; previews cannot. Never put passwords in one. Scripts allow up to 16,000 characters and send up to 8,000 per event.
 
-Setall pauses an automation after three consecutive failures and tells its creator. Timeouts count, brief outages do not. Fix the error, then resume.
+Setall pauses an automation after three consecutive failures and tells its creator. Timeouts count, brief outages do not. Fix the error, then resume. Pausing it again clears the failure count but keeps the error. Late results cannot change the count while paused.
 
 ## Common misconceptions
 

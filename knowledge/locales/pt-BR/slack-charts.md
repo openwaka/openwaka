@@ -14,7 +14,7 @@ Os gráficos funcionam em DMs do [Slack](channel-slack.md) e em canais internos 
 
 ## Como usar
 
-1. Peça na conversa: “@Setall, mostre os pedidos deste mês por região em um gráfico de barras.”
+1. Peça na conversa: “@Waka, mostre os pedidos deste mês por região em um gráfico de barras.”
 2. Para um relatório regular, diga: “Toda segunda às 9h, publique aqui os cadastros da semana passada em um gráfico de linhas.”
 3. Para mudar um gráfico, peça outro tipo, outros rótulos ou menos grupos. A Setall publica um novo.
 

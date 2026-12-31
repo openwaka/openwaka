@@ -93,6 +93,14 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
       await page.waitForURL(`${web.url}/chat`);
     }
 
+    // Older links that requested an inline file should also download the original.
+    for (const query of ["version=1", "version=1&inline=1"]) {
+      const download = await page.request.get(`${web.url}/api/docs/${doc.id}/file?${query}`);
+      t.assert.equal(download.status(), 200);
+      t.assert.match(download.headers()["content-disposition"] ?? "", /^attachment;/);
+      t.assert.match(await download.text(), /Test the release/);
+    }
+
     const pdfPath = `/api/docs/${doc.id}/pdf`;
     const visitor = await t.page(null);
     t.assert.equal((await visitor.request.get(web.url + pdfPath)).status(), 404);
@@ -240,14 +248,15 @@ test("docs search waits for typing to pause and keeps the list on screen", async
   });
   await page.goto("/pages");
   await page.getByText("No docs yet").waitFor({ timeout: 60_000 });
-  // Count skeletons that appear from here on.
-  await page.evaluate(() => {
+  // The recent chats sidebar can still be loading independently of the Docs list.
+  const docs = page.getByRole("main");
+  await docs.evaluate((root) => {
     window.__skeletons = 0;
     new MutationObserver(() => {
-      if (document.querySelector('[aria-busy="true"]')) window.__skeletons += 1;
-    }).observe(document.body, { subtree: true, childList: true });
+      if (root.querySelector('[aria-busy="true"]')) window.__skeletons += 1;
+    }).observe(root, { subtree: true, childList: true, attributeFilter: ["aria-busy"] });
   });
-  await page.getByRole("searchbox", { name: "Search docs" }).pressSequentially("report", { delay: 40 });
+  await docs.getByRole("searchbox", { name: "Search docs" }).pressSequentially("report", { delay: 40 });
   await page.getByText("No matching docs").waitFor({ timeout: 30_000 });
   await page.waitForTimeout(500);
   t.assert.deepEqual(queries, ["", "report"], "one request for the page and one for the finished word");
@@ -274,10 +283,12 @@ test("docs search keeps the current list on screen while the next results load",
   const held = new Promise((resolve) => { release = resolve; });
   const search = /\/docs\?query=report&/;
   await page.route(search, async (route) => { await held; await route.continue(); });
+  const docs = page.getByRole("main");
   const sent = page.waitForRequest(search);
-  await page.getByRole("searchbox", { name: "Search docs" }).pressSequentially("report", { delay: 40 });
+  await docs.getByRole("searchbox", { name: "Search docs" }).pressSequentially("report", { delay: 40 });
   await sent;
-  t.assert.equal(await page.locator('[aria-busy="true"]').count(), 0);
+  t.assert.equal(await docs.locator('[aria-busy="true"]').count(), 0);
+  t.assert.ok(await docs.getByRole("link", { name: "Hiring plan" }).isVisible());
   await t.screenshot(page, "docs-search-loading", { caption: "打完「report」停顿 250 毫秒才发一次请求；结果还没回来时，上一次的列表留在原处，不闪骨架屏。" });
   release();
   await page.getByRole("link", { name: "Hiring plan" }).waitFor({ state: "detached", timeout: 30_000 });

@@ -72,7 +72,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         id: "your-data",
         heading: "Your data",
         paragraphs: [
-          "The hosted service at openwaka.com is covered by the Privacy Policy, which explains what is stored, how long it is kept and how to request account or team deletion. If your organization runs its own installation, its administrator is responsible for your data.",
+          "The hosted service at setall.com is covered by the Privacy Policy, which explains what is stored, how long it is kept and how to request account or team deletion. If your organization runs its own installation, its administrator is responsible for your data.",
           "You can remove a memory, delete Docs you created, disconnect personal accounts, unlink WhatsApp or Telegram, or leave a team. Admins can delete the entire team. Unlinking WhatsApp deletes the chat history stored by Setall. Disconnecting Slack removes the stored authorization.",
         ],
       },
@@ -143,7 +143,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         id: "your-data",
         heading: "你的数据",
         paragraphs: [
-          "使用 openwaka.com 托管服务时，你可以在《隐私政策》中查看我们保存哪些数据、保存多久，以及如何申请删除账号或团队。如果团队自行部署 Setall，数据由你们的部署管理员负责管理。",
+          "使用 setall.com 托管服务时，你可以在《隐私政策》中查看我们保存哪些数据、保存多久，以及如何申请删除账号或团队。如果团队自行部署 Setall，数据由你们的部署管理员负责管理。",
           "你可以删除个人记忆和自己创建的在线文档，断开个人账号，取消关联 WhatsApp 或 Telegram，或退出团队。管理员还可以删除整个团队。取消关联 WhatsApp 会删除 Setall 保存的 WhatsApp 聊天记录。断开 Slack 会删除已保存的授权信息。",
         ],
       },
@@ -221,7 +221,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         id: "your-data",
         heading: "Seus dados",
         paragraphs: [
-          "A Política de Privacidade de openwaka.com explica quais dados são armazenados, por quanto tempo e como pedir a exclusão de uma conta ou equipe. Se sua organização hospeda a Setall, o administrador da instalação é responsável pelos dados.",
+          "A Política de Privacidade de setall.com explica quais dados são armazenados, por quanto tempo e como pedir a exclusão de uma conta ou equipe. Se sua organização hospeda a Setall, o administrador da instalação é responsável pelos dados.",
           "Você pode apagar uma memória ou um documento que criou, desconectar contas pessoais, desvincular o WhatsApp ou o Telegram e sair de uma equipe. Administradores podem excluir a equipe inteira. Desvincular o WhatsApp apaga o histórico de conversas salvo na Setall. Desconectar o Slack remove a autorização de acesso salva.",
         ],
       },
@@ -299,7 +299,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         id: "your-data",
         heading: "Ihre Daten",
         paragraphs: [
-          "Für den gehosteten Dienst auf openwaka.com gilt die Datenschutzerklärung. Sie erklärt, was gespeichert wird, wie lange und wie Sie die Löschung Ihres Kontos oder Teams beantragen. Betreibt Ihre Organisation eine eigene Installation, ist deren Administrator für Ihre Daten verantwortlich.",
+          "Für den gehosteten Dienst auf setall.com gilt die Datenschutzerklärung. Sie erklärt, was gespeichert wird, wie lange und wie Sie die Löschung Ihres Kontos oder Teams beantragen. Betreibt Ihre Organisation eine eigene Installation, ist deren Administrator für Ihre Daten verantwortlich.",
           "Sie können Setall bitten, einen Gedächtniseintrag zu löschen, von Ihnen erstellte Dokumente zu löschen, private Konten zu trennen, WhatsApp oder Telegram zu entkoppeln und das Team zu verlassen. Admins können das ganze Team löschen. Das Entkoppeln von WhatsApp löscht den gespeicherten Gesprächsverlauf, und das Trennen von Slack löscht den gespeicherten Slack-Zugriff.",
         ],
       },

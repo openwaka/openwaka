@@ -8,6 +8,7 @@ import { TelegramSkin, WhatsappSkin } from "@/components/landing/demo-messengers
 import type { SkinProps } from "@/components/landing/demo-parts";
 import type { Locale } from "@/lib/locale";
 import { SlackSkin } from "@/components/landing/demo-slack";
+import { TeamsSkin } from "@/components/landing/demo-teams";
 
 /** Delays: before the first message, between messages, the hold at the end. */
 const FIRST_MS = 300;
@@ -19,11 +20,11 @@ const START_RATIO = 0.35;
 type Copy = LandingCopy["demo"];
 
 /** `#demo-slack` and the like open the demo on that app: the homepage's chat-app cards and the product overview link here. */
-const HASH = /^#demo-(slack|whatsapp|telegram)$/;
+const HASH = /^#demo-(slack|teams|whatsapp|telegram)$/;
 
 /**
- * The homepage demo: one app window with a tab per chat app (Slack, WhatsApp, Telegram) that re-skins it as
- * that app, each with its own chats in the sidebar. The server renders every app and scene in full; once the demo
+ * The homepage demo: one app window with a tab per chat app (Slack, Microsoft Teams, WhatsApp, Telegram) that re-skins
+ * it as that app, each with its own chats in the sidebar. The server renders every app and scene in full; once the demo
  * scrolls into view it replays the selected chat message by message, then moves to the app's next chat. All apps share
  * one grid cell, and so do an app's scenes (others only hidden), so the window keeps the height of its tallest scene.
  * Reduced motion keeps every message still; the tabs, the chat list and the pause button stay usable.
@@ -118,6 +119,7 @@ export function HomeDemo({ copy, names, locale }: { copy: Copy; locale: Locale; 
     const live = id === app;
     const props: Omit<SkinProps<unknown>, "copy"> = { scene: live ? scene : 0, live, shown, pick };
     if (id === "slack") return <SlackSkin locale={locale} copy={copy.slack} {...props} />;
+    if (id === "teams") return <TeamsSkin locale={locale} copy={copy.teams} {...props} />;
     if (id === "whatsapp") return <WhatsappSkin copy={copy.whatsapp} {...props} />;
     return <TelegramSkin copy={copy.telegram} {...props} />;
   };
@@ -148,11 +150,11 @@ export function HomeDemo({ copy, names, locale }: { copy: Copy; locale: Locale; 
                 aria-controls={`demo-panel-${id}`}
                 tabIndex={selected ? 0 : -1}
                 onClick={() => choose(id)}
-                className={`flex h-8 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] transition-colors sm:px-3 ${selected ? "bg-white font-semibold text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.06)]" : "text-[#5E5E5E] hover:text-[#111111]"}`}
+                className={`flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] whitespace-nowrap transition-colors md:px-3 ${selected ? "bg-white font-semibold text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.06)]" : "text-[#5E5E5E] hover:text-[#111111]"}`}
               >
                 <ChannelLogo id={id} className="size-4 shrink-0" />
-                {/* On a phone the tabs show only their logos (the name stays for screen readers), so the bar fits at 375px. */}
-                <span className="sr-only sm:not-sr-only">{names[id]}</span>
+                {/* On narrow viewports the tabs show only their logos (the name stays for screen readers), so all four tabs fit cleanly. */}
+                <span className="sr-only md:not-sr-only">{names[id]}</span>
               </button>
             );
           })}

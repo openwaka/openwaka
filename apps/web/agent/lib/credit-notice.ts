@@ -12,7 +12,15 @@ import { consoleUrl } from "../../lib/org-link";
 import { stoppedTurn, waitHours } from "../../lib/stopped-requests";
 import { adminNames, namesOf } from "./runtime-capabilities";
 import { memberScope, record, type MemberAuth } from "./tool-support";
-import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
+import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS, turnChargeKey } from "./turn-credits";
+
+export const VIDEO_STOP = "openwaka:video-stop";
+const waitingForVideo = {
+  en: "Your team has no credits available for more work. Your video was already submitted. I’ll send the result here automatically. You don’t need to ask again.",
+  zh: "团队暂时没有可用积分，其他操作已暂停。视频已经提交，出结果后我会自动发到这里，不用再问。",
+  "pt-BR": "Não há créditos disponíveis para continuar. Já enviei o pedido do vídeo. Vou mandar o resultado aqui assim que estiver pronto. Não precisa pedir de novo.",
+  de: "Für weitere Schritte ist kein Guthaben verfügbar. Der Videoauftrag wurde bereits erteilt. Ich sende das Ergebnis automatisch hierher. Sie müssen nicht erneut fragen.",
+};
 
 const outOfCredits = {
   en: {
@@ -273,6 +281,10 @@ export async function readCreditNotice(
   const member = webMember ?? await noticeMember({ ...scope, memberId: scope.memberId, userId: scope.userId });
   if (!member) return null;
   const locale = isLocale(member.locale) ? member.locale : "en";
+  if (sessionId && await db.query.chatStateCache.findFirst({
+    where: { keyPrefix: VIDEO_STOP, cacheKey: turnChargeKey(scope.orgId, sessionId, data.turnId), expiresAt: { gt: new Date() } },
+    columns: { cacheKey: true },
+  })) return { unstarted: false, member: waitingForVideo[locale], teams: waitingForVideo[locale] };
   if (stop?.state === "cancelled") return { unstarted: false, member: notContinuing[locale], teams: notContinuing[locale] };
   const copy = kind === "exhausted" ? (started ? outOfCreditsUnfinished : outOfCredits)[locale]
     : kind === "held" ? creditsHeld[locale] : lowBalanceBusy[locale];

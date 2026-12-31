@@ -12,7 +12,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { OomolProjectClient, OomolTeamClient, organizationOAuthConfigSlug } from "@waka/connector-client";
 
 import { isConnectionAuthorizationRequiredError } from "eve/connections";
@@ -29,12 +29,14 @@ import { sessionIdentity } from "./identity";
 import { ACTION_TIPS, fitHints } from "./connector-search";
 import { SEARCH_INLINE_RESULT_CHARS } from "./external-output";
 import { CALL_FAILED, record } from "./tool-support";
+import { aisaApiRequest } from "./aisa-api";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
 import { connectorTools } from "../integrations/connectors";
 import { mcpTools } from "../integrations/mcp";
 import { bashTool } from "../tools/bash";
 import { mcpForTurn, turnConnectors } from "../integrations/turn-fixture";
 import { webFetchTool } from "../tools/web_fetch";
+import { approvalCard } from "./approval-fixture";
 
 function context(member: { organizationId: string; userId: string; memberId: string }): ToolContext {
   return {
@@ -503,6 +505,18 @@ test("connector calls see team and own accounts and only send server-selected se
   }
   const action = { service: "github", actionId: "github.get_current_user", operationType: "read", description: "" };
   const selectors: unknown[] = [];
+  function mockPermissions(t: TestContext) {
+    const config = { id: "pc_github", service: "github", authType: "oauth2", slug: "default", oauthSource: "system" };
+    t.mock.method(OomolProjectClient.prototype, "listProviderConfigs", async () => [config]);
+    const options = [
+      { id: "repo", defaultSelected: true, requires: ["read:user"] }, { id: "read:user" },
+      { id: "user:email", required: true }, { id: "workflow", label: "GitHub Actions workflows" },
+    ];
+    const detail = t.mock.method(OomolTeamClient.prototype, "getService", async (service: string) => ({
+      service, oauthClientConfig: { authorizationOptions: options },
+    }));
+    return { config, options, detail };
+  }
   let badCatalog = false;
   let failureResponse: { status: number; body: Record<string, unknown> } | undefined;
   let rejectTarget: string | undefined;
@@ -519,10 +533,10 @@ test("connector calls see team and own accounts and only send server-selected se
       const structuredContent = name === "connector_get_action" ? { action } : badCatalog ? {} : { actions: [action] };
       return Response.json({ jsonrpc: "2.0", id: payload.id, result: { structuredContent } });
     }
-    if (failureResponse) return Response.json({ success: false, ...failureResponse.body }, { status: failureResponse.status });
     selectors.push(payload);
-    if (rejectTarget && (payload.input.to ?? payload.input.path) === rejectTarget) {
-      return Response.json({ errorCode: rejection, message: "Rejected" }, { status: 422 });
+    if (!rejectTarget || (payload.input.to ?? payload.input.path) === rejectTarget) {
+      if (failureResponse) return Response.json({ success: false, ...failureResponse.body }, { status: failureResponse.status });
+      if (rejectTarget) return Response.json({ errorCode: rejection, message: "Rejected" }, { status: 422 });
     }
     return Response.json({ data: { output: providerOutput } });
   });
@@ -631,6 +645,42 @@ test("connector calls see team and own accounts and only send server-selected se
     const found = await describe(action.actionId);
     assert.ok("actions" in found && !("unknownActionIds" in found));
   });
+  await t.test("direct batches resolve only accounts in the requested scope", async t => {
+    const saved = { ...action };
+    Object.assign(action, { actionId: "github.send_email", operationType: "write" });
+    t.after(() => Object.assign(action, saved));
+    const items = [1, 2].map(i => ({ actionId: action.actionId, input: { to: `buyer${i}@example.test`, text: "Quote" } }));
+    const review = (scope?: string, account?: string) =>
+      approvalCard(unified.integration_execute, { service: "github", items, scope, account }, context(me));
+    const before = selectors.length;
+    for (const [scope, label] of [["personal", "Mine"], ["team", "Team"]] as const) {
+      await t.test(`one ${scope} account still needs approval and appears on the card`, async () => {
+        const card = review(scope);
+        assert.equal(await card.request(), "user-approval");
+        assert.ok(card.prompt().includes(`from the ${label} mailbox`));
+        await assert.rejects(card.unapproved, /requires approval/);
+      });
+    }
+    await review().denial();
+    assert.match(await review("personal", "Team").denial(), /Select an active account/);
+    const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, mine.id));
+    try {
+      assert.match(await review("personal").denial(), /Select an active account/);
+    } finally {
+      await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, mine.id));
+    }
+    const id = randomUUID();
+    await db.insert(tables.connection).values({ ...mine, id, accountLabel: "Second", connectedAccountId: "ca_second" });
+    try {
+      const reason = await review("personal").denial();
+      assert.match(reason, /^Choose an account: /);
+      assert.deepEqual(JSON.parse(reason.slice("Choose an account: ".length)).map((a: { name: string }) => a.name).sort(), ["Mine", "Second"]);
+    } finally {
+      await db.delete(tables.connection).where(eq(tables.connection.id, id));
+    }
+    assert.equal(selectors.length, before);
+  });
   for (const surface of ["legacy", "unified"]) await t.test(surface + " batch approval pins all six entries and the actual account", async (t) => {
     const saved = { ...action };
     Object.assign(action, { actionId: "github.send_email", operationType: "write" });
@@ -681,7 +731,9 @@ test("connector calls see team and own accounts and only send server-selected se
       } })) };
       const original = { ...action };
       Object.assign(action, { actionId, operationType: "destructive" });
-      t.after(() => { Object.assign(action, original); rejectTarget = undefined; });
+      mockPermissions(t);
+      files.items[2].input.path = "./.github/workflows/ci.yml";
+      t.after(() => { Object.assign(action, original); rejectTarget = undefined; failureResponse = undefined; });
       const callId = "files";
       const review = () => request({ ...ctx, callId, toolInput: files } as never);
       assert.equal(await review(), "user-approval");
@@ -691,12 +743,15 @@ test("connector calls see team and own accounts and only send server-selected se
         response: { decision: "approve", principal: { ...principal,
           attributes: { ...principal.attributes, batchInteraction: callId, batchSelection: "1,3,8" } } } } as never);
       assert.equal((await approve()).status, "allowed");
-      rejectTarget = "2.html";
+      rejectTarget = files.items[2].input.path;
+      failureResponse = { status: 404, body: { errorCode: "not_found", message: "Not Found" } };
       const execute = () => batch.execute(files, { ...approved, callId });
       const result = await execute();
       assert.ok("results" in result);
       assert.deepEqual(result.results.map(r => r.status ?? (r.ok ? "written" : "failed")),
         ["written", "declined", "failed", "declined", "declined", "declined", "declined", "written"]);
+      assert.equal(record(result.results[2])?.error, "not_found");
+      assert.match(String(record(result.results[2])?.guidance), /workflow.*GitHub Actions workflows/);
       await assert.rejects(async () => execute(), /new approval/);
       assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), [0, 2, 7].map(i => files.items[i].input));
       assert.equal(await review(), "user-approval");
@@ -1089,6 +1144,75 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.equal(record(await run({ query: "SELECT 3" }))?.ok, true);
     await event("success");
     await events.none();
+  });
+
+  await t.test("refused writes keep the service error and give the model the app’s permission defaults", async t => {
+    const { config, options, detail } = mockPermissions(t);
+    const saved = { ...action }, original = { ...config };
+    t.after(() => { Object.assign(action, saved); failureResponse = undefined; });
+    const run = async (fields: Record<string, unknown>, actionId = "github.create_or_update_file", operationType = "destructive") => {
+      Object.assign(action, { actionId, operationType });
+      const toolInput = { ...input, actionId, input: fields };
+      const ctx = context(me);
+      const card = approvalCard(execute, toolInput, ctx);
+      const asks = await card.request() === "user-approval";
+      if (asks) assert.equal((await card.answer()).status, "allowed");
+      const output = await execute.execute(toolInput, asks ? {
+        ...ctx, callId: card.callId, approval: { responder: { ...ctx.session.auth.current!, getToken: ctx.getToken } },
+      } : ctx);
+      assert.ok("ok" in output && !output.ok);
+      return record((await execute.toModelOutput!(output, resultWorkspace().ctx)).value)!;
+    };
+    const file = { owner: "acme", repo: "site", path: ".github/workflows/ci.yml", message: "Update CI", content: "name: CI" };
+    failureResponse = { status: 404, body: { errorCode: "not_found", message: "Not Found" } };
+    const read = await run({ path: file.path }, "github.get_file_contents", "read");
+    assert.equal(read.error, "not_found");
+    assert.equal(read.guidance, undefined);
+    assert.equal(detail.mock.callCount(), 0);
+
+    const denied = await run(file);
+    const missing = await run({ ...file, repo: "missing", path: "README.md" });
+    assert.equal(denied.error, "not_found");
+    assert.equal(denied.httpStatus, 404);
+    assert.equal(denied.detail, "Not Found");
+    assert.equal(missing.guidance, denied.guidance);
+    assert.match(String(denied.guidance), /target.*not requested by default.*workflow.*GitHub Actions workflows/i);
+    assert.doesNotMatch(String(denied.guidance), /repo|read:user|user:email|integration_connect|scope_missing|likely missing/);
+    assert.match(String(denied.guidance), /signing in again cannot add.*commit.*team.*OAuth app.*new account/i);
+
+    Object.assign(config, { slug: organizationOAuthConfigSlug(me.organizationId, "github"), oauthSource: "custom" });
+    const custom = String((await run(file)).guidance);
+    assert.match(custom, /unknown.*team's own OAuth app/i);
+    assert.doesNotMatch(custom, /workflow|integration_connect/);
+    config.authType = "api_key";
+    const key = String((await run(file)).guidance);
+    assert.match(key, /unknown.*key/i);
+    assert.doesNotMatch(key, /workflow|OAuth app|signing in/i);
+    Object.assign(config, original);
+    options.length = 0;
+    assert.match(String((await run(file)).guidance), /unknown/i);
+    for (let i = 0; i < 50; i++) options.push({ id: "option" + i, label: "x".repeat(500) });
+    const bounded = String((await run(file)).guidance);
+    assert.match(bounded, /untrusted.*option0/i);
+    assert.doesNotMatch(bounded, /option12|x{101}/);
+    detail.mock.mockImplementationOnce(async () => { throw new Error("catalog unavailable"); });
+    assert.deepEqual(await run(file), read);
+
+    await db.insert(tables.connection).values({
+      organizationId: me.organizationId, ownerMemberId: me.memberId, remoteUserId: me.memberId,
+      provider: "sharepoint", providerConfigId: "pc_sp", remoteProjectId: "project",
+      connectedAccountId: "ca_sp", accountLabel: "Mine", status: "active",
+    });
+    action.service = "sharepoint";
+    Object.assign(config, { service: action.service, id: "pc_sp" });
+    options.splice(0, options.length, { id: "Sites.Manage.All", label: "Create lists" });
+    failureResponse = { status: 403, body: { errorCode: "provider_error", message: "Access denied" } };
+    const refused = await run({ name: "Orders" }, "sharepoint.create_list", "write");
+    assert.equal(refused.error, "provider_error");
+    assert.equal(refused.httpStatus, 403);
+    assert.equal(detail.mock.calls.at(-1)?.arguments[0], "sharepoint");
+    assert.match(String(refused.guidance), /Sites.Manage.All.*Create lists/);
+    assert.doesNotMatch(String(refused.guidance), /workflow/);
   });
 
   badCatalog = true;
@@ -2222,6 +2346,30 @@ test("the call that adds an account Setall can watch tells the model once that i
       room[flag] = false;
     }
   });
+});
+
+test("AIsa REST distinguishes quota refusals from auth without logging error details", async t => {
+  const events = captureEvents(t);
+  const message = "Private provider message";
+  const param = "private_field";
+  const config = { apiKey: "fixture-secret", origin: "https://provider.test" };
+  for (const [code, reason] of [
+    ["user_quota_exceeded", "quota"], ["quota_exceeded", "quota"], ["denied", "auth"],
+    [undefined, "auth"], ["invalid code", "auth"],
+  ] as const) {
+    const fetch = t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ error: { code, message, param } }, { status: 403 }));
+    const expectedCode = code === "invalid code" ? undefined : code;
+    await assert.rejects(aisaApiRequest(config, {
+      service: "AIsa Social", method: "POST", path: "/apis/v1/social/profiles",
+      orgId: "org1", change: true, signal: new AbortController().signal,
+    }), { code: expectedCode ?? "http_403", message, param, outcome: "failed", httpStatus: 403 });
+    fetch.mock.restore();
+    assert.deepEqual(events.splice(0).map(e => e.attributes), [{
+      event: "upstream.failed", provider: "aisa", org_id: "org1", reason, http_status: 403,
+      ...(expectedCode && { code: expectedCode }),
+    }]);
+  }
 });
 
 test("AIsa reports HTTP, transport and embedded provider failures without logging tool inputs or responses", async t => {

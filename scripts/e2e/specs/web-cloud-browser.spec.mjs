@@ -176,7 +176,7 @@ test("web chat: only the listed team has the browser once an admin turns it on, 
     t.assert.ok(!fake.requests.some(request => request.names.includes("use_browser")), "a team outside the flag has no browser tool");
     fake.requests.length = 0;
 
-    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { coverOutOfOffice: false, nextStepSuggestions: true, canManage: true }, "and no switch");
+    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { allowMemberCustomTools: true, coverOutOfOffice: false, nextStepSuggestions: true, canManage: true }, "and no switch");
     const page = await t.page(admin);
     await page.goto(web.url + "/members");
     await page.getByRole("tab", { name: "Settings", exact: true }).click();
@@ -185,7 +185,7 @@ test("web chat: only the listed team has the browser once an admin turns it on, 
     t.assert.equal(await websites.getAttribute("aria-checked"), "false", "off by default");
     await t.screenshot(page, "switch-off", { caption: "Using websites is off until an admin of the team turns it on." });
     await websites.click();
-    await page.locator('[role="switch"][aria-checked="true"]').waitFor();
+    await page.getByRole("switch", { name: "Use websites in a cloud browser", checked: true }).waitFor();
     await t.screenshot(page, "switch-on", { caption: "An admin turned it on for the team." });
 
     await page.goto(web.url + "/chat");

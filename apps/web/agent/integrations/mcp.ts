@@ -4,6 +4,7 @@ import { db, toolPolicyStore } from "@waka/db";
 import { defineTool, toolOutput, type DynamicContext, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
+import { activeMcpService } from "../../lib/api/plugin-service-access";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
@@ -12,22 +13,23 @@ import { redactDeep, withMcpServer } from "../../lib/mcp-session";
 import { defaultMcpToolMode, isMcpRead } from "../../lib/mcp-tool-policy";
 import { shownPartLine } from "@waka/protocol/shown-part";
 import { sameMemberResponder } from "../lib/approval-ux";
-import { connectionRoom } from "../lib/chat-audience";
+import { connectionRoom, personalCustomToolsMember } from "../lib/chat-audience";
 import { cardText, reviewLimit, type ReviewReason } from "../lib/connector-approval-copy";
 import { integrationActionId } from "../lib/connector-batch";
 import { customToolDecision, judgeCall, withReason, type DecisionContext } from "../lib/connector-judge";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, type OutputSession } from "../lib/external-output";
 import { deniedApproval } from "../lib/review-limit";
+import { SETTINGS_LABELS } from "../lib/settings-approval-copy";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 import { namesConnection, rank } from "./match";
 
-type McpTarget = { id: string; organizationId: string; name: string; url: string; usesOAuth: boolean };
+type McpTarget = { id: string; organizationId: string; ownerMemberId: string | null; scope: "team" | "personal"; name: string; url: string; usesOAuth: boolean };
 
 const LIST_TIMEOUT_MS = 10_000;
 const PASSIVE_LIST_TIMEOUT_MS = 2_500;
 const CALL_TIMEOUT_MS = 60_000;
-const unavailable = "This MCP tool is unavailable. Search again, or ask a team admin to check the server in Integrations.";
+const unavailable = "This MCP tool is unavailable. Search again, or check the server in Integrations.";
 
 /** The servers this chat may use. Only what never changes during the turn is kept, and every use reads the server again. */
 export async function mcpServersForTurn(ctx: DynamicContext) {
@@ -37,9 +39,10 @@ export async function mcpServersForTurn(ctx: DynamicContext) {
   const room = await connectionRoom(auth, ctx);
   if (!room.teamAllowed) return null;
   const externalOnly = room.audience === "external";
-  const read = async (): Promise<McpTarget[]> => (await listReadyMcpServers(scope.orgId, { externalOnly })).map(({ id, name, url, oauthCiphertext }) =>
-    ({ id, organizationId: scope.orgId, name, url, usesOAuth: Boolean(oauthCiphertext) }));
-  return ctx.memo ? ctx.memo(["integration-mcp-servers", scope.orgId, externalOnly, ctx.turn?.id ?? null], read) : read();
+  const ownerMemberId = externalOnly ? undefined : await personalCustomToolsMember(auth, room);
+  const read = async (): Promise<McpTarget[]> => (await listReadyMcpServers(scope.orgId, { externalOnly, ownerMemberId })).map(({ id, name, url, ownerMemberId: owner, oauthCiphertext }) =>
+    ({ id, organizationId: scope.orgId, ownerMemberId: owner, scope: owner ? "personal" : "team", name, url, usesOAuth: Boolean(oauthCiphertext) }));
+  return ctx.memo ? ctx.memo(["integration-mcp-servers", scope.orgId, externalOnly, ownerMemberId ?? null, ctx.turn?.id ?? null], read) : read();
 }
 
 /** Membership, the chat and the server as they are now. A server that changed since the turn began is not the one that was found or approved. */
@@ -47,10 +50,19 @@ async function liveServer(auth: MemberAuth, target: McpTarget) {
   const scope = await requireMember(auth);
   const room = await connectionRoom(auth);
   const external = room.audience === "external";
+  const personalOwner = target.ownerMemberId ? await personalCustomToolsMember(auth, room) : undefined;
+  if (target.ownerMemberId && (external || personalOwner !== target.ownerMemberId)) throw new Error(unavailable);
   const server = scope.orgId === target.organizationId && room.teamAllowed && await db.query.mcpServer.findFirst({
-    where: { id: target.id, organizationId: scope.orgId, url: target.url, enabled: true, ...(external && { allowExternalChannels: true }) },
+    where: {
+      id: target.id,
+      organizationId: scope.orgId,
+      ownerMemberId: target.ownerMemberId ? target.ownerMemberId : { isNull: true },
+      url: target.url,
+      enabled: true,
+      ...(external && { allowExternalChannels: true }),
+    },
   });
-  if (!server || Boolean(server.oauthCiphertext) !== target.usesOAuth) throw new Error(unavailable);
+  if (!server || Boolean(server.oauthCiphertext) !== target.usesOAuth || !await activeMcpService(scope.orgId, server)) throw new Error(unavailable);
   return { scope, external, server };
 }
 
@@ -63,14 +75,16 @@ async function withTools<T>(auth: MemberAuth, target: McpTarget, signal: AbortSi
   return withMcpServer(scope.orgId, server, { signal, timeoutMs, source: "agent", externalOnly: external }, async (session, secrets) => {
     const tools = await session.listTools({ signal });
     const chosen = await toolPolicyStore({ organizationId: scope.orgId, source: "mcp", targetId: server.id }).list();
-    return run({ ...live, session, secrets, tools: tools.map(tool => ({ ...tool, chosen: chosen.get(tool.name) ?? null })) });
+    return run({ ...live, session, secrets, tools: tools.map(tool => ({ ...tool, chosen: chosen.get(tool.name) ?? (server.pluginInstallationId ? "off" : null) })) });
   });
 }
 
 /** What the model may read about a failure. The server's own words are already without credentials. */
-function failure(error: unknown, unknownOutcome = false) {
+function failure(error: unknown, unknownOutcome = false, personal = false) {
   if (error instanceof McpOAuthError || (error instanceof McpClientError && error.code === "unauthorized")) {
-    return new Error("The MCP server refused the team's sign-in. Ask a team admin to check it in Integrations.");
+    return new Error(personal
+      ? "The personal MCP server refused your sign-in. Reauthorize or check it in Integrations."
+      : "The MCP server refused the team's sign-in. Ask a team admin to check it in Integrations.");
   }
   if (!(error instanceof McpClientError)) return error;
   if (error.status === 429) return new Error("Service rate limit reached. Stop this lookup and wait for a requested retry after the service delay. Explain the unavailable data without technical codes.");
@@ -106,7 +120,8 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
   function card(channel: string, { target, toolName }: ReturnType<typeof find>, input: Record<string, unknown>, locale: Locale, reason?: ReviewReason) {
     const limit = reviewLimit(channel);
     const separator = channel === "waka-web" ? "\n\n" : "\n";
-    const title = cardText(`${target.name} · ${toolName}`, channel);
+    const label = target.scope === "personal" ? `${target.name} (${SETTINGS_LABELS[locale].onlyMe})` : target.name;
+    const title = cardText(`${label} · ${toolName}`, channel);
     const rows = Object.entries(input).map(([name, value]) => [name, typeof value === "string" ? value : JSON.stringify(value) ?? "null"] as const);
     // Slack shows the whole request. Smaller chats show the start of a long value and say so.
     for (const excerpt of channel === "waka-slack" ? [Infinity] : [Infinity, 1000, 400, 120, 40]) {
@@ -130,12 +145,12 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
     return typeof verdict === "object" ? verdict : {};
   }
 
-  function check(auth: MemberAuth, { external, tools }: Listed, toolName: string, askFirst?: boolean) {
+  function check(auth: MemberAuth, { external, server, tools }: Listed, toolName: string, askFirst?: boolean) {
     const tool = tools.find(item => item.name === toolName);
     if (!tool) throw new Error(unavailable);
     const read = isMcpRead(tool.annotations);
     const { off, ...decision } = customToolDecision(auth, { chosen: tool.chosen, defaultMode: defaultMcpToolMode(tool.annotations), read, external, askFirst });
-    if (off) throw new Error("A team admin turned this MCP tool off.");
+    if (off) throw new Error(server.ownerMemberId ? "This personal MCP tool is turned off." : "A team admin turned this MCP tool off.");
     return { tool, read, ...decision };
   }
 
@@ -143,14 +158,14 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
 
   return {
     mcp_search: defineTool({
-      description: "Find tools of the team's MCP servers", inputSchema: searchInput,
+      description: "Find tools of visible MCP servers", inputSchema: searchInput,
       async execute({ query, service, limit, only }, ctx: ToolContext) {
         const servers = service ? targets.filter(({ id, name }) => namesConnection(service, name, id)) : targets;
         const explicit = only || !!service;
         const list = !!query || explicit;
         const timeout = explicit ? LIST_TIMEOUT_MS : PASSIVE_LIST_TIMEOUT_MS;
         const results = await Promise.all(servers.map(async target => {
-          const account = { source: "mcp", targetId: target.id, label: target.name, scope: "team" };
+          const account = { source: "mcp", targetId: target.id, label: target.name, scope: target.scope };
           try {
             if (!list) {
               const { server } = await liveServer(ctx.session.auth, target);
@@ -163,7 +178,7 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
               account: { ...account, status: "active", allowExternalChannels: server.allowExternalChannels },
               tools: tools.filter(tool => permission(tool) !== "off"
                 && integrationActionId.safeParse(`mcp:${target.id}:${tool.name}`).success)
-                .map(tool => redactDeep({ actionId: `mcp:${target.id}:${tool.name}`, source: "mcp", serverName: target.name, ...describedAs(tool),
+                .map(tool => redactDeep({ actionId: `mcp:${target.id}:${tool.name}`, source: "mcp", scope: target.scope, serverName: target.name, ...describedAs(tool),
                   effect: isMcpRead(tool.annotations) ? "read" : "change", permission: permission(tool) }, secrets)),
             }));
             failed.delete(target.id);
@@ -192,12 +207,12 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
       async execute({ actionIds }, ctx: ToolContext) {
         const wanted = Map.groupBy(actionIds.map(actionId => ({ actionId, ...find(actionId) })), ({ target }) => target);
         const actions = await Promise.all([...wanted].map(([target, items]) =>
-          withTools(ctx.session.auth, target, ctx.abortSignal, LIST_TIMEOUT_MS, async ({ tools, secrets }) => items.map(({ actionId, toolName }) => {
+          withTools(ctx.session.auth, target, ctx.abortSignal, LIST_TIMEOUT_MS, async ({ tools, secrets, server }) => items.map(({ actionId, toolName }) => {
             const tool = tools.find(item => item.name === toolName);
-            if (!tool) throw new Error(unavailable);
-            return redactDeep({ actionId, source: "mcp", serverName: target.name, ...describedAs(tool), inputSchema: tool.inputSchema, annotations: tool.annotations,
-              effect: isMcpRead(tool.annotations) ? "read" : "change", permission: permission(tool), defaultMode: defaultMcpToolMode(tool.annotations) }, secrets);
-          })).catch(error => { throw failure(error); })));
+            if (!tool || (server.pluginInstallationId && permission(tool) === "off")) throw new Error(unavailable);
+            return redactDeep({ actionId, source: "mcp", scope: target.scope, serverName: target.name, ...describedAs(tool), inputSchema: tool.inputSchema, annotations: tool.annotations,
+              effect: isMcpRead(tool.annotations) ? "read" : "change", permission: permission(tool), defaultMode: server.pluginInstallationId ? "off" : defaultMcpToolMode(tool.annotations) }, secrets);
+          })).catch(error => { throw failure(error, false, target.scope === "personal"); })));
         return { actions: actions.flat() };
       },
     }),
@@ -212,7 +227,7 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
             const { actionId, input, askFirst, language } = parseToolInput(executeInput, toolInput);
             const call = find(actionId), auth = session.auth;
             const { ask, judged, allowed, tool, secrets, userId } = await withTools(auth, call.target, abortSignal, LIST_TIMEOUT_MS, async listed =>
-              ({ ...check(auth, listed, call.toolName, askFirst), secrets: listed.secrets, userId: listed.scope.userId })).catch(error => { throw failure(error); });
+              ({ ...check(auth, listed, call.toolName, askFirst), secrets: listed.secrets, userId: listed.scope.userId })).catch(error => { throw failure(error, false, call.target.scope === "personal"); });
             if (!ask) return "not-applicable";
             const approval = needsUserApproval(auth);
             if (approval !== "user-approval") return approval;
@@ -240,17 +255,23 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
             const approval = needsUserApproval(auth);
             if (ask && typeof approval === "object") throw new Error(approval.reason);
             if (ask && !ctx.approval && !(judged && await decide(ctx, call, input, tool, listed.secrets, allowed) === "approved")) throw new Error("This MCP tool needs approval in chat.");
+            if (listed.server.pluginInstallationId) {
+              const { server } = await liveServer(auth, call.target);
+              if (server.headersCiphertext !== listed.server.headersCiphertext) throw new Error(unavailable);
+              const policies = await toolPolicyStore({ organizationId: listed.scope.orgId, source: "mcp", targetId: server.id }).list();
+              if (policies.get(call.toolName) !== tool.chosen) throw new Error(unavailable);
+            }
             sent = { read, destructive: tool.annotations.destructiveHint === true, userId: listed.scope.userId };
             const result = await listed.session.callTool(call.toolName, input, { signal: ctx.abortSignal });
             outcome = result.isError ? "failed" : "success";
             return { source: "mcp", ...redactDeep(result, listed.secrets) };
           });
         } catch (error) {
-          throw failure(error, sent && !sent.read);
+          throw failure(error, sent && !sent.read, call.target.scope === "personal");
         } finally {
           if (sent) captureProductEvent("waka_connector_action_finished", { userId: sent.userId ?? undefined, orgId: call.target.organizationId, source: "agent" }, {
             provider_class: "custom_mcp", operation_class: sent.read ? "read" : sent.destructive ? "destructive" : "write",
-            scope: "team", outcome, duration_ms: Date.now() - start,
+            scope: call.target.scope, outcome, duration_ms: Date.now() - start,
           });
         }
       },

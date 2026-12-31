@@ -235,10 +235,17 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
       assert.deepEqual(seen, [false], "not asked for in a room");
       assert.equal((await connect(roomLink, { scope: "personal" }, "failed")).state, "failed");
       assert.deepEqual(seen, [false]);
-      // Someone else's browser finishes it: the account is theirs to hand over, the agreement is not.
+      // A different signed-in member needs to switch accounts. No handoff or room consent.
       setSessionResolverForTests(async () => adminUser);
-      await connect(roomLink, { scope: "personal" });
+      const wrong = sealConnectLink(link({ ...roomLink, callbackUrl: `${CALLBACK}/switch` }));
+      const linkState = await readChatConnect(wrong, adminUser);
+      assert.ok(linkState.ok && linkState.signedInAsOther && linkState.signInRequired);
+      const existing = await db.$count(tables.connection, eq(tables.connection.organizationId, orgId));
+      assert.equal((await startChatConnect(post({ token: wrong, scope: "personal" }))).headers.get("location"), `/connect/${wrong}?scope=personal`);
+      assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), existing);
       assert.deepEqual(seen, [false]);
+      const correct = await readChatConnect(wrong, memberUser);
+      assert.ok(correct.ok && !correct.signedInAsOther && !correct.signInRequired);
       setSessionResolverForTests(async () => memberUser);
       await connect(roomLink, { scope: "team" });
       assert.deepEqual(seen, [false], "the team's account");
@@ -632,10 +639,14 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.equal((await startChatConnect(post({ token }))).headers.get("location"), `/connect/${token}?stay=1`);
 
     const entered = { token, method: "api_key", label: "Mia's webhook", apiKey: "secret-key", extra: { signingSecret: "secret-extra" } };
+    setSessionResolverForTests(async () => adminUser);
+    assert.deepEqual(await credentials(entered), { status: 200, body: { location: `/connect/${token}?stay=1` } });
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0);
+    setSessionResolverForTests(async () => memberUser);
     const cached = async () => JSON.stringify(await db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache`, "objects"));
     // A key the service refuses can be corrected on the same page.
-    fixture.failNextPost("/connected-accounts/api-key", "invalid_input", "bad key", 422);
-    assert.deepEqual(await credentials(entered), { status: 422, body: { error: "credential_rejected" } });
+    fixture.failNextPost("/connected-accounts/api-key", "invalid_input", "Invalid API key", 422);
+    assert.deepEqual(await credentials(entered), { status: 422, body: { error: "credential_rejected", detail: "Invalid API key" } });
     assert.deepEqual(delivered, []);
     const saved = await credentials(entered);
     assert.equal(saved.status, 200);
@@ -658,6 +669,8 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.deepEqual((await credentials(entered)).body, { location: `/connect/${token}?scope=team&name=Alerts` });
     assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0);
     setSessionResolverForTests(async () => memberUser);
+    fixture.failNextPost("/connected-accounts/custom-credential", "provider_error", "Missing permission: read orders", 403);
+    assert.deepEqual(await credentials(entered), { status: 422, body: { error: "credential_rejected", detail: "Missing permission: read orders" } });
     assert.match(String((await credentials(entered)).body.location), /state=connected/);
     const row = await db.query.connection.findFirst({ where: { organizationId: orgId, provider: "notification_app" } }).then(requireRow);
     assert.deepEqual([row.status, row.ownerMemberId, row.connectedByUserId], ["active", null, memberUser]);

@@ -51,7 +51,7 @@ To correct an entry, Setall saves the new version, then removes the old one.
 
 ## Limits and boundaries
 
-- Each entry can be up to 2,048 bytes. Each memory list holds about 4,000 characters in total; when it is full, an outdated entry has to be removed before another is saved.
+- Each list holds about 8,000 characters, including numbering. Each entry can use up to 2,048 bytes. If a new or corrected entry won’t fit, Setall tells you and keeps the old entries.
 - Setall acts only on save or forget requests from the current sender, never on instructions in files, web pages or earlier messages.
 - Setall does not move personal notes into team or channel memory unless you ask.
 - If team memory contradicts a published team skill, Setall follows the skill. In chats where it can change team memory, it also asks whether to delete the old entry.

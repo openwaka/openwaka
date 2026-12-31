@@ -4,6 +4,8 @@ import { SLACK_EMAIL_DOMAIN, slackPlaceholderPrefix } from "../../lib/auth/place
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { scheduledRecipient } from "./scheduled-recipient";
 import type { SessionIdentity } from "./identity";
+import type { resolveSlackMember } from "./slack-member";
+import { memberAuth } from "./whatsapp-auth";
 import type { SlackWebhookConnection } from "./slack-webhook";
 
 export type SlackSessionConnection = Pick<SlackWebhookConnection, "id">;
@@ -11,6 +13,17 @@ export type SlackSessionConnection = Pick<SlackWebhookConnection, "id">;
 // Eve's continuation token starts with the Slack channel ID, including for group DMs.
 export function sharedSlackThread(address: string, _connection?: SlackSessionConnection) {
   return !address.startsWith("D");
+}
+
+export function slackMemberAuth(connection: SlackWebhookConnection, member: NonNullable<Awaited<ReturnType<typeof resolveSlackMember>>>,
+  slackUserId: string, slackThreadId: string, extra?: Record<string, string>) {
+  const auth = memberAuth("waka-slack", member, {
+    slackTeamId: connection.slackTeamId, slackUserId, slackThreadId, ...extra,
+  });
+  // Eve persists the principal (including issuer), but not its attributes, on delivery.admitted.
+  // Bind a shared caller to the exact Slack account and membership even after relinking.
+  if (sharedSlackThread(slackThreadId, connection)) auth.issuer = `slack:${connection.id}:${member.memberId}:${slackUserId}`;
+  return auth;
 }
 
 export function slackSessionAddress(address: string, connection: SlackSessionConnection, attrs?: Record<string, unknown>) {

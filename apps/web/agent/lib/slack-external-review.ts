@@ -23,7 +23,7 @@ import { slackDeliveryTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { slackPausedNotice } from "./slack-external-access";
 import { slackTeamLocale } from "./slack-follow";
-import { buildSlackReplyPayload, slackMarkdownChunks, type SlackMentionLookup } from "./slack-markdown";
+import { buildSlackReplyPayload, localSlackSources, slackMarkdownChunks, type SlackMentionLookup } from "./slack-markdown";
 import { adminNames } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { postSlackResponseNotice } from "./slack-sign-in";
@@ -96,7 +96,7 @@ const copy = {
     handled: "This draft was already handled or has expired.",
     automationOff: "Nothing was posted. The automation behind this draft is off or was changed. Turn it back on and press the button again, or reject the draft.",
     archived: (channel: string) => `Nothing was posted. <#${channel}> is archived.`,
-    wakaMissing: (channel: string) => `Nothing was posted. Setall isn't in <#${channel}>. Invite @Setall there, then press the button again.`,
+    wakaMissing: (channel: string) => `Nothing was posted. Setall isn't in <#${channel}>. Invite @Waka there, then press the button again.`,
     memberMissing: (channel: string) => `Nothing was posted. You aren't in <#${channel}>. Join it, then press the button again.`,
     unverified: "Nothing was posted. Slack didn't confirm who can see this channel. Wait a minute, then press the button again.",
     paused: (notice: string) => `Nothing was posted. ${notice}`,
@@ -132,7 +132,7 @@ const copy = {
     handled: "这份草稿已处理或已过期。",
     automationOff: "没有发出。这份草稿来自的自动任务已停用或改过设置。重新启用后再点一次，或者点「拒绝」放弃草稿。",
     archived: (channel: string) => `没有发出。<#${channel}> 已归档。`,
-    wakaMissing: (channel: string) => `没有发出。Setall 不在 <#${channel}> 里。请先在频道里邀请 @Setall，再点一次。`,
+    wakaMissing: (channel: string) => `没有发出。Setall 不在 <#${channel}> 里。请先在频道里邀请 @Waka，再点一次。`,
     memberMissing: (channel: string) => `没有发出。你不在 <#${channel}> 里。请先加入频道，再点一次。`,
     unverified: "没有发出。暂时没能向 Slack 确认谁能看到这个频道。请过一分钟再点一次。",
     paused: (notice: string) => `没有发出。${notice}`,
@@ -168,7 +168,7 @@ const copy = {
     handled: "Este rascunho já foi tratado ou expirou.",
     automationOff: "Nada foi publicado. A automação deste rascunho está desativada ou foi alterada. Ative-a de novo e clique outra vez, ou rejeite o rascunho.",
     archived: (channel: string) => `Nada foi publicado. <#${channel}> está arquivado.`,
-    wakaMissing: (channel: string) => `Nada foi publicado. A Setall não está em <#${channel}>. Convide @Setall para o canal e clique de novo.`,
+    wakaMissing: (channel: string) => `Nada foi publicado. A Setall não está em <#${channel}>. Convide @Waka para o canal e clique de novo.`,
     memberMissing: (channel: string) => `Nada foi publicado. Você não está em <#${channel}>. Entre no canal e clique de novo.`,
     unverified: "Nada foi publicado. O Slack não confirmou quem pode ver este canal. Espere um minuto e clique de novo.",
     paused: (notice: string) => `Nada foi publicado. ${notice}`,
@@ -204,7 +204,7 @@ const copy = {
     handled: "Dieser Entwurf wurde bereits bearbeitet oder ist abgelaufen.",
     automationOff: "Es wurde nichts veröffentlicht. Die Automatisierung zu diesem Entwurf ist ausgeschaltet oder wurde geändert. Schalten Sie sie wieder ein und klicken Sie erneut, oder lehnen Sie den Entwurf ab.",
     archived: (channel: string) => `Es wurde nichts veröffentlicht. <#${channel}> ist archiviert.`,
-    wakaMissing: (channel: string) => `Es wurde nichts veröffentlicht. Setall ist nicht in <#${channel}>. Laden Sie @Setall dort ein und klicken Sie erneut.`,
+    wakaMissing: (channel: string) => `Es wurde nichts veröffentlicht. Setall ist nicht in <#${channel}>. Laden Sie @Waka dort ein und klicken Sie erneut.`,
     memberMissing: (channel: string) => `Es wurde nichts veröffentlicht. Sie sind nicht in <#${channel}>. Treten Sie dem Kanal bei und klicken Sie erneut.`,
     unverified: "Es wurde nichts veröffentlicht. Slack hat nicht bestätigt, wer diesen Kanal sehen kann. Warten Sie eine Minute und klicken Sie erneut.",
     paused: (notice: string) => `Es wurde nichts veröffentlicht. ${notice}`,
@@ -744,6 +744,7 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
   let locale: Locale = "en";
   try {
     staged = await takeStaged(orgId, ctx.session.id, turnId);
+    text = localSlackSources(text, ctx.channel.slack.channelId);
     if (!text && !staged.files.length && !staged.docs.length) return;
     const { slackTeamId: teamId } = attrs;
     const slackUserId = recipient?.slackUserId ?? attrs.slackUserId;

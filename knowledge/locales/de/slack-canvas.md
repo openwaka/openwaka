@@ -14,8 +14,8 @@ Fragen Sie in einem [Slack](channel-slack.md)-Chat, in dem nur bestätigte Teamm
 
 ## Verwendung
 
-1. Hängen Sie einen Bericht an und schreiben Sie „@Setall, mach daraus ein Canvas.“
-2. Öffnen Sie den Link, markieren Sie einen Absatz und kommentieren Sie „@Setall, kürze diesen Absatz.“ Setall ändert den Absatz und antwortet im Thread mit dem neuen Wortlaut.
+1. Hängen Sie einen Bericht an und schreiben Sie „@Waka, mach daraus ein Canvas.“
+2. Öffnen Sie den Link, markieren Sie einen Absatz und kommentieren Sie „@Waka, kürze diesen Absatz.“ Setall ändert den Absatz und antwortet im Thread mit dem neuen Wortlaut.
 3. Für ein anderes Canvas fügen Sie den Link ein und bitten um eine Zusammenfassung, einen neuen Titel oder eine Änderung. Zitieren Sie genug Text, um einen Absatz, eine Überschrift, einen Listeneintrag oder eine Tabellenzelle eindeutig zu bestimmen.
 
 ## Grenzen

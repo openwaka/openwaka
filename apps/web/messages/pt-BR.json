@@ -57,12 +57,12 @@
     },
     "hero": {
       "repository": "A alternativa de código aberto ao Viktor",
-      "badge": "No WhatsApp, no Telegram e no Slack",
+      "badge": "No Slack, no Microsoft Teams, no WhatsApp e no Telegram",
       "title": [
         "Conheça a Setall,",
         "a colega de IA da equipe."
       ],
-      "body": "“O relatório do cliente está pronto?” “O que precisa de reposição?” “O que entrou no ar esta semana?” Pergunte à Setall pelo navegador ou pelo <channels>Slack, WhatsApp ou Telegram</channels>. Ela busca os números nas ferramentas da equipe e devolve o relatório pronto. No Slack, os colegas continuam na mesma conversa.",
+      "body": "“O relatório do cliente está pronto?” “O que precisa de reposição?” “O que entrou no ar esta semana?” Pergunte à Setall pelo navegador ou pelo <channels>Slack, Microsoft Teams, WhatsApp ou Telegram</channels>. Ela busca os números nas ferramentas da equipe e devolve o relatório pronto. No Slack e no Teams, os colegas continuam na mesma conversa.",
       "note": "Converse pelo navegador, sem instalar nada. Dados de anúncios, criadores e pesquisa de mercado já incluídos."
     },
     "demo": {
@@ -376,6 +376,211 @@
           }
         ]
       },
+      "teams": {
+        "team": "Bloom",
+        "channels": "Canais",
+        "replies": "{n} respostas",
+        "composer": "Mensagem em {chat}",
+        "scenes": [
+          {
+            "chat": "Planejamento",
+            "label": "Exemplo em canal do Microsoft Teams. Mia pede à Setall uma lista de tarefas para a mudança de preços. A Setall envia o resumo e uma planilha, e Leo faz uma pergunta de acompanhamento no mesmo canal.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:40",
+                "mention": true,
+                "text": "Pode montar a passagem de bastão da mudança de preços de quinta? Eu atualizo o site, Leo testa o checkout e Ana prepara o FAQ."
+              },
+              {
+                "kind": "waka",
+                "time": "09:41",
+                "text": "Lista de quinta pronta. Separei as tarefas por responsável e destaquei o teste de checkout antes da publicação.",
+                "file": {
+                  "name": "Checklist mudança de preços.xlsx",
+                  "size": "24 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:46",
+                "text": "Quais casos de checkout devo testar primeiro?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:47",
+                "text": "Comece pelas três primeiras linhas: upgrade anual, cupom de renovação e nota fiscal. Todas usam as novas faixas de preço."
+              }
+            ]
+          },
+          {
+            "chat": "Clientes",
+            "label": "Exemplo em canal do Microsoft Teams. Mia pede à Setall o resumo semanal da Northwind e o envio por e-mail. A Setall pede aprovação em um cartão antes de enviar.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:10",
+                "mention": true,
+                "text": "Puxe os números de campanha desta semana da Northwind, monte o resumo e envie por e-mail para o responsável."
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "As conversões subiram 14% e o custo por aquisição caiu 11% nesta semana. Preparei o resumo com os destaques por canal.",
+                "file": {
+                  "name": "Resumo semanal Northwind.docx",
+                  "size": "21 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "Posso enviar o resumo para o responsável da Northwind pelo e-mail da equipe com o documento anexado?",
+                "buttons": [
+                  "Aprovar",
+                  "Recusar"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "14:14",
+                "text": "Enviado. A mensagem está na pasta Enviados do e-mail da equipe.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "Operações",
+            "label": "Exemplo em canal do Microsoft Teams. Leo configura um resumo semanal de operações para toda segunda às 9h. A Setall publica os números e a planilha direto no canal.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "Sex 17:00",
+                "mention": true,
+                "text": "Toda segunda às 9h, publique aqui a fila de suporte e o tempo de resposta da semana anterior."
+              },
+              {
+                "kind": "waka",
+                "time": "17:00",
+                "text": "Salvo. Toda segunda às 9h, vou publicar o resumo de suporte e os chamados pendentes neste canal. O primeiro chega nesta segunda."
+              },
+              {
+                "kind": "waka",
+                "time": "Seg 09:00",
+                "text": "Na semana passada, 96% dos chamados ficaram no prazo e 12 seguem abertos. Três casos de cobrança precisam de retorno hoje. Planilha em anexo.",
+                "file": {
+                  "name": "Resumo semanal operações.xlsx",
+                  "size": "26 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "Vendas",
+            "label": "Exemplo em canal do Microsoft Teams. Mia pergunta à Setall quais negociações estão paradas na revisão jurídica há mais de uma semana. A Setall envia uma planilha do CRM e Leo faz uma pergunta.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "Quais contas enterprise estão paradas na revisão de segurança ou jurídica há mais de uma semana?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "Quatro negociações, somando US$ 148 mil, passam de sete dias paradas. A Contoso aguarda o resumo SOC 2 e a Fabrikam espera o retorno da minuta.",
+                "file": {
+                  "name": "Negociações paradas.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "Qual delas fecha primeiro neste mês?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso (US$ 54 mil), prevista para o dia 25. Está na primeira linha com responsável e data do último e-mail."
+              }
+            ]
+          },
+          {
+            "chat": "Feedback",
+            "label": "Exemplo em canal do Microsoft Teams. Leo pede à Setall para agrupar as notas das ligações da semana. A Setall envia um resumo e cria tarefas no Linear.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "Agrupe as anotações das conversas com clientes desta semana por tema e destaque o que mais apareceu."
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "Revisei 18 transcrições: configuração de SSO apareceu 7 vezes, velocidade da exportação CSV 5 vezes e permissões por função 4 vezes. Resumo anexado.",
+                "file": {
+                  "name": "Temas dos clientes.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "Crie uma tarefa no Linear para cada um desses três."
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "Feito. As três tarefas já estão no Linear com trechos diretos das ligações."
+              }
+            ]
+          }
+        ]
+      },
       "whatsapp": {
         "chats": "Conversas",
         "composer": "Digite uma mensagem",
@@ -677,7 +882,7 @@
       "items": [
         {
           "title": "Escolha onde conversar",
-          "body": "Comece pelo navegador. Depois que um administrador conecta o Slack, os membros plenos do workspace já podem usar a Setall. No WhatsApp e no Telegram, vincule sua conta primeiro."
+          "body": "Comece pelo navegador. Depois que um administrador conecta o Slack ou o Microsoft Teams, membros plenos do Slack e usuários do Teams já podem usar a Setall. No WhatsApp e no Telegram, vincule sua conta primeiro."
         },
         {
           "title": "Conecte suas ferramentas",
@@ -685,7 +890,7 @@
         },
         {
           "title": "Diga o que você precisa",
-          "body": "Mande uma mensagem direta ou marque @Setall em um canal do Slack. Explique a tarefa como faria com um colega."
+          "body": "Envie uma mensagem direta à Setall ou marque o app em um canal do Slack ou do Teams. Passe os mesmos detalhes que você passaria a um colega."
         }
       ],
       "connect": "Conectar",
@@ -713,8 +918,18 @@
     },
     "channels": {
       "title": "Nos apps de mensagem que você já usa",
-      "note": "Um administrador conecta os apps da equipe. No WhatsApp e no Telegram, vincule sua conta. No Slack, membros plenos já podem começar a conversar.",
+      "note": "Um administrador conecta os apps da equipe. No WhatsApp e no Telegram, vincule sua conta. Membros plenos do Slack e usuários do Teams já podem começar a conversar.",
       "cards": {
+        "slack": {
+          "name": "Slack",
+          "body": "Envie uma mensagem direta ou marque o app em um canal do qual ela participa. Membros do workspace com acesso pleno podem começar sem código.",
+          "demo": "Ver exemplo no Slack"
+        },
+        "teams": {
+          "name": "Microsoft Teams",
+          "body": "Converse com a Setall em particular ou mencione o app em um canal ou chat em grupo interno. Faça perguntas de acompanhamento, envie arquivos e aprove ações em um cartão.",
+          "demo": "Ver exemplo no Teams"
+        },
         "whatsapp": {
           "name": "WhatsApp",
           "body": "Vincule seu número com um código de uso único. Envie arquivos ou áudios no privado e receba o resultado na mesma conversa. O chat com IA aceita números do Brasil, da Turquia, da UE e do EEE.",
@@ -724,11 +939,6 @@
           "name": "Telegram",
           "body": "Em Apps de mensagens, clique em Conectar ao lado de Telegram. Na conversa com o bot, toque em Start. Faça seus pedidos no privado e use os botões da mensagem para aprovar ações.",
           "demo": "Ver exemplo no Telegram"
-        },
-        "slack": {
-          "name": "Slack",
-          "body": "Envie uma mensagem direta ou marque @Setall em um canal do qual ela participa. Membros do workspace com acesso pleno podem começar sem código.",
-          "demo": "Ver exemplo no Slack"
         }
       }
     },
@@ -739,15 +949,15 @@
       "items": [
         {
           "q": "Como a minha equipe começa a usar a Setall?",
-          "a": "Crie uma equipe e converse com a Setall pelo navegador. Convide seus colegas e, se quiser, conecte o WhatsApp, o Telegram ou o Slack. Cada equipe tem suas próprias conversas, arquivos e conexões."
+          "a": "Crie uma equipe e converse com a Setall pelo navegador. Convide seus colegas e, se quiser, conecte o Slack, o Microsoft Teams, o WhatsApp ou o Telegram. Cada equipe tem suas próprias conversas, arquivos e conexões."
         },
         {
           "q": "Em quais apps de mensagem a Setall funciona?",
-          "a": "Além do navegador, você pode usar o WhatsApp, o Telegram e o Slack. Depois que um administrador conectar o app, use o código de vinculação no WhatsApp ou toque em Start no Telegram. Nos dois apps, a conversa é privada. No Slack, membros plenos também podem marcar @Setall nos canais. O chat com IA no WhatsApp aceita números do Brasil, da Turquia, da UE e do EEE."
+          "a": "Além do navegador, você pode usar o Slack, o Microsoft Teams, o WhatsApp e o Telegram. Depois que um administrador conectar o app, membros plenos do Slack e usuários do Teams podem começar no privado ou em canais internos. No WhatsApp use o código de vinculação e no Telegram toque em Start (ambos só em conversa privada). O chat com IA no WhatsApp aceita números do Brasil, da Turquia, da UE e do EEE."
         },
         {
           "q": "Quais arquivos a Setall consegue processar?",
-          "a": "Envie imagens, PDFs e outros arquivos pelo navegador, Slack, Telegram ou WhatsApp. No navegador, cada mensagem aceita até 10 arquivos de até 100 MB cada. Para transcrever um áudio, envie uma mensagem de voz em um dos apps."
+          "a": "Envie imagens, PDFs e outros arquivos pelo navegador, Slack, Microsoft Teams, Telegram ou WhatsApp. No navegador, cada mensagem aceita até 10 arquivos de até 100 MB cada. Para transcrever um áudio, envie uma mensagem de voz em um dos apps."
         },
         {
           "q": "A quais serviços a Setall se conecta?",
@@ -755,7 +965,7 @@
         },
         {
           "q": "Como funcionam as automações?",
-          "a": "Diga à Setall o que fazer e quando, no chat na web, no WhatsApp, no Telegram ou no Slack. Outra opção é usar Automações no console. A tarefa pode ocorrer uma vez, diariamente, em dias úteis, toda semana ou todo mês. O intervalo mínimo é de 10 minutos. Uma tarefa também pode começar quando algo acontece, como a chegada de um e-mail no Gmail conectado. O resultado chega na conversa original. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
+          "a": "Diga à Setall o que fazer e quando, no chat na web, no Slack, no Microsoft Teams, no WhatsApp ou no Telegram. Outra opção é usar Automações no console. A tarefa pode ocorrer uma vez, diariamente, em dias úteis, toda semana ou todo mês. O intervalo mínimo é de 10 minutos. Uma tarefa também pode começar quando algo acontece, como a chegada de um e-mail no Gmail conectado. O resultado chega na conversa original. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
         },
         {
           "q": "A Setall pode seguir os processos da minha equipe?",
@@ -898,7 +1108,7 @@
           },
           {
             "k": "Onde trabalha",
-            "v": "Chat na web, Slack e Telegram"
+            "v": "Chat na web, Slack, Microsoft Teams e Telegram"
           },
           {
             "k": "Com quem trabalha",
@@ -912,7 +1122,7 @@
       },
       "ask": {
         "title": "É só mandar uma mensagem.",
-        "body": "Converse com a Setall pelo navegador ou pelo Telegram. No Slack, mande uma mensagem direta ou marque @Setall no canal. Ela responde na mesma conversa e seus colegas podem continuar por ali."
+        "body": "Converse com a Setall pelo navegador ou pelo Telegram. No Slack, mande uma mensagem direta ou marque o app no canal. Ela responde na mesma conversa e seus colegas podem continuar por ali."
       },
       "tools": {
         "title": "Você escolhe a que a Setall tem acesso.",
@@ -987,7 +1197,7 @@
         },
         {
           "q": "O que a Setall ainda não faz?",
-          "a": "No Telegram, a Setall só atende no privado. Para conversar em grupo, marque @Setall no Slack. O chat no navegador aceita arquivos, mas não transcreve áudios anexados."
+          "a": "No Telegram, a Setall só atende no privado. Para conversar em grupo, marque o app no Slack. O chat no navegador aceita arquivos, mas não transcreve áudios anexados."
         },
         {
           "q": "Quanto custa?",
@@ -1122,7 +1332,7 @@
           },
           {
             "q": "A equipe toda pode usar a Setall?",
-            "a": "Pode. Crie uma equipe e convide seus colegas. Depois que um admin conecta o Slack ou o Microsoft Teams e instala a Setall, membros com acesso podem falar com a Setall em particular ou mencionar @Setall em um canal interno. As conversas privadas continuam privadas."
+            "a": "Pode. Crie uma equipe e convide seus colegas. Depois que um admin conecta o Slack ou o Microsoft Teams e instala a Setall, membros com acesso podem falar com a Setall em particular ou mencionar o app em um canal interno. As conversas privadas continuam privadas."
           }
         ]
       },
@@ -1552,7 +1762,7 @@
         },
         {
           "q": "O que muda se eu hospedar a Setall por conta própria?",
-          "a": "Em openwaka.com, cuidamos da hospedagem e das atualizações, e a Stripe processa os pagamentos. Se você hospedar a Setall por conta própria, vale a Setall License. Você gerencia as atualizações e paga os custos de infraestrutura, modelos e ferramentas. A Setall não cobra taxa de plataforma."
+          "a": "Em setall.com, cuidamos da hospedagem e das atualizações, e a Stripe processa os pagamentos. Se você hospedar a Setall por conta própria, vale a Setall License. Você gerencia as atualizações e paga os custos de infraestrutura, modelos e ferramentas. A Setall não cobra taxa de plataforma."
         }
       ]
     },
@@ -1566,7 +1776,7 @@
   "Meta": {
     "home": {
       "title": "Setall · A colega de IA da sua equipe",
-      "description": "Peça à Setall, pelo navegador, Slack, WhatsApp ou Telegram, relatórios de clientes, o resumo da loja ou a semana. Você aprova e-mails externos antes."
+      "description": "Peça à Setall relatórios e resumos no navegador, Slack, Microsoft Teams, WhatsApp ou Telegram. Você aprova e-mails externos antes do envio."
     },
     "product": {
       "overview": {
@@ -1599,11 +1809,11 @@
     "info": {
       "privacy": {
         "title": "Política de Privacidade · Setall",
-        "description": "Como a Setall coleta, usa, armazena e exclui dados de conta, equipe e do app do Slack em openwaka.com, e seus direitos de privacidade."
+        "description": "Como a Setall coleta, usa, armazena e exclui dados de conta, equipe e do app do Slack em setall.com, e seus direitos de privacidade."
       },
       "terms": {
         "title": "Termos de Serviço · Setall",
-        "description": "Termos que regem o serviço hospedado da Setall em openwaka.com pela AIPay, Inc. (AIsa), incluindo contas, apps de mensagem e dados."
+        "description": "Termos que regem o serviço hospedado da Setall em setall.com pela AIPay, Inc. (AIsa), incluindo contas, apps de mensagem e dados."
       },
       "support": {
         "title": "Ajuda e Suporte · Setall",
@@ -1659,7 +1869,8 @@
   "Teams": {
     "headline": "Trabalhe com a Setall",
     "accent": "no Microsoft Teams",
-    "intro": "Você pode conversar com a Setall em particular ou mencionar @Setall em um canal ou chat em grupo interno. Peça uma lista de tarefas, um arquivo ou uma atualização agendada na própria conversa.",
+    "intro": "Você pode conversar com a Setall em particular ou mencionar o app em um canal ou chat em grupo interno. Peça uma lista de tarefas, um arquivo ou uma atualização agendada na própria conversa.",
+    "add": "Configurar no Teams",
     "guide": "Ler o guia de configuração",
     "support": "Falar com o suporte",
     "sample": {
@@ -1676,7 +1887,7 @@
     "steps": [
       {
         "title": "Abra Apps de mensagens",
-        "body": "Todas as equipes do openwaka.com podem conectar o Teams. Como administrador da Setall, abra Apps de mensagens. Em instalações próprias, confirme se o Teams está habilitado para sua equipe."
+        "body": "Todas as equipes do setall.com podem conectar o Teams. Como administrador da Setall, abra Apps de mensagens. Em instalações próprias, confirme se o Teams está habilitado para sua equipe."
       },
       {
         "title": "Vincule a organização",
@@ -1684,7 +1895,7 @@
       },
       {
         "title": "Instale e teste",
-        "body": "Um administrador do Teams permite e instala o pacote. Envie uma mensagem privada à Setall ou selecione @Setall no menu de menções de um canal interno."
+        "body": "Um administrador do Teams permite e instala o pacote. Envie uma mensagem privada à Setall ou selecione o app no menu de menções de um canal interno."
       }
     ],
     "permissions": {
@@ -1693,6 +1904,7 @@
     }
   },
   "Slack": {
+    "nameNote": "A Setall, antes chamada Waka, ainda aparece como Waka no Slack.",
     "headline": "Sua colega de IA",
     "accent": "no Slack",
     "intro": "Faça uma pergunta à Setall em um canal ou por mensagem direta. Ela pode buscar e ler arquivos e documentos da equipe, conectar suas ferramentas e agendar tarefas, como publicar um relatório semanal de vendas.",

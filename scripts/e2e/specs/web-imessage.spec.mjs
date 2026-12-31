@@ -240,16 +240,16 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
 
     // No buttons: the approval is numbered text, answered by typing.
     t.assert.equal((await webhook(text("Schedule iMessage test"))).status, 200);
-    const approval = await findReply("Schedule iMessage test?");
+    const approval = await findReply("Schedule “iMessage test”?");
     t.assert.match(approval.parts[0].value, /\n1\. Approve\n2\. Deny\n/);
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1', [team.id])).length, 0);
     const beforeQuestion = sent.length;
     t.assert.equal((await webhook(text("How often will it run?"))).status, 200);
     await findReply("Every 30 minutes.");
-    await waitFor(() => sent.slice(beforeQuestion).some(m => m.parts.some(p => p.value?.includes("Schedule iMessage test?"))),
+    await waitFor(() => sent.slice(beforeQuestion).some(m => m.parts.some(p => p.value?.includes("Schedule “iMessage test”?"))),
       { timeout: 60_000, message: "the renewed numbered approval" });
     const followUp = sent.slice(beforeQuestion).flatMap(m => m.parts.map(p => p.value)).join("\n");
-    t.assert.match(followUp, /Every 30 minutes\.[\s\S]*Schedule iMessage test\?[\s\S]*1\. Approve/);
+    t.assert.match(followUp, /Every 30 minutes\.[\s\S]*Schedule “iMessage test”\?[\s\S]*1\. Approve/);
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1', [team.id])).length, 0);
     t.assert.equal((await webhook(text("1"))).status, 200);
     await findReply("iMessage task saved.");

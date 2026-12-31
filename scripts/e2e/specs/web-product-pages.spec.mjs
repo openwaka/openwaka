@@ -1,5 +1,5 @@
 // The product page (/product, /zh/product, /pt-br/product) and the Solutions pages (/solutions/<page>), reached from the
-// header's two menus and the footer, prerendered per language like `/`. /product shows Waka as a coworker the whole team
+// header's two menus and the footer, prerendered per language like `/`. /product shows Setall as a coworker the whole team
 // shares, one section per question; the tasks it does live in Solutions, and the old /product/<task> addresses redirect
 // there. WhatsApp is not live yet, so /product never names it.
 import { test } from "../harness.mjs";
@@ -34,7 +34,7 @@ test("web: the header's Product and Solutions menus open on hover, click and key
   await page.evaluate(() => document.fonts.ready);
   await t.screenshot(page, "header-en", { fullPage: false, caption: "The illustrated homepage, launch film entry point and navigation." });
 
-  // Hover opens Product: the "Meet Waka" card, the product page's four sections and security.
+  // Hover opens Product: the "Meet Setall" card, the product page's four sections and security.
   await product.hover();
   const productMenu = page.locator(`#${await product.getAttribute("aria-controls")}`);
   await productMenu.waitFor();
@@ -69,7 +69,7 @@ test("web: the header's Product and Solutions menus open on hover, click and key
   await solutionsMenu.waitFor({ state: "hidden" });
   t.assert.ok(await solutions.evaluate((el) => el === document.activeElement), "Escape returns focus to the menu button");
 
-  // A section link opens the product page at that section; the "Meet Waka" card marks the page as current.
+  // A section link opens the product page at that section; the "Meet Setall" card marks the page as current.
   await product.click();
   await productMenu.getByRole("link", { name: /^Asking Setall/ }).click();
   await page.waitForURL("**/product#ask");

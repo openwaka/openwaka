@@ -14,7 +14,7 @@ Fragen Sie in einem internen [Slack](channel-slack.md)-Chat mit ausschließlich 
 
 ## Verwendung
 
-1. Senden Sie das Besprechungsprotokoll und bitten Sie „@Setall, erstelle eine Slack-Liste dieser Aufgaben mit Zuständigkeiten, Fristen und einem Kontrollkästchen für erledigte Aufgaben.“
+1. Senden Sie das Besprechungsprotokoll und bitten Sie „@Waka, erstelle eine Slack-Liste dieser Aufgaben mit Zuständigkeiten, Fristen und einem Kontrollkästchen für erledigte Aufgaben.“
 2. Fügen Sie den Link ein und schreiben Sie „Ergänze Danas Anfrage“ oder „Markiere die ersten beiden Aufgaben als erledigt“. Erwähnen Sie bei Namensgleichheit die zuständige Person mit @.
 3. Fragen Sie „Welche Aufgaben sind noch offen und überfällig?“ Setall kann auch einzelne Zeilen entfernen.
 

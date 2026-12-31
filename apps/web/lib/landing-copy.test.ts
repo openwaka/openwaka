@@ -65,7 +65,7 @@ describe("public page messages", () => {
     for (const locale of LOCALES) {
       const { Teams: copy, Meta, Pricing, Product } = MESSAGES[locale];
       assert.doesNotMatch(JSON.stringify([copy, Meta.teams]), /pilot|试点/i, locale);
-      assert.match(copy.steps[0]!.body, /openwaka\.com/, locale);
+      assert.match(copy.steps[0]!.body, /setall\.com/, locale);
       assert.ok(Pricing.plans.free.features.some(line => line.includes("Microsoft Teams")), locale);
       assert.ok(Product.solutions.agencies.faq.some(item => item.a.includes("Microsoft Teams")), locale);
       assert.deepEqual(shape(copy), shape(MESSAGES.en.Teams));
@@ -117,7 +117,7 @@ describe("homepage demo copy", () => {
     for (const locale of LOCALES) {
       const copy = LANDING_COPY[locale];
       for (const text of [copy.hero.body, MESSAGES[locale].Meta.home.description]) {
-        for (const app of ["WhatsApp", "Telegram", "Slack"]) assert.match(text, new RegExp(app), `${locale}: ${text}`);
+        for (const app of ["Slack", "Microsoft Teams", "WhatsApp", "Telegram"]) assert.match(text, new RegExp(app), `${locale}: ${text}`);
       }
       assert.deepEqual(Object.keys(copy.channels.cards), [...SURFACES]);
       assert.deepEqual([...DEMO_APPS].sort(), [...SURFACES].sort(), "the demo has a tab for every surface");
@@ -136,9 +136,9 @@ describe("homepage demo copy", () => {
     }
   });
 
-  it("draws approvals each app's own way: Slack and Telegram buttons, WhatsApp numbered options", () => {
+  it("draws approvals each app's own way: Slack, Teams and Telegram buttons, WhatsApp numbered options", () => {
     const style = (message: DemoMessage) => (message.kind === "waka" && message.buttons ? "buttons" : message.kind === "waka" && message.options ? "options" : null);
-    const expected: Record<DemoApp, string> = { slack: "buttons", telegram: "buttons", whatsapp: "options" };
+    const expected: Record<DemoApp, string> = { slack: "buttons", teams: "buttons", telegram: "buttons", whatsapp: "options" };
     for (const locale of LOCALES) {
       for (const app of DEMO_APPS) {
         for (const scene of scenesOf(locale, app)) {
@@ -172,11 +172,13 @@ describe("homepage demo copy", () => {
     }
   });
 
-  it("starts each Slack thread with an @mention", () => {
+  it("starts each Slack and Teams channel sample with an @mention", () => {
     for (const locale of LOCALES) {
-      for (const scene of scenesOf(locale, "slack")) {
-        const [first] = scene.messages;
-        assert.ok(first.kind === "person" && first.mention, `${locale}/slack/${scene.chat} starts with an @mention`);
+      for (const app of ["slack", "teams"] as const) {
+        for (const scene of scenesOf(locale, app)) {
+          const [first] = scene.messages;
+          assert.ok(first.kind === "person" && first.mention, `${locale}/${app}/${scene.chat} starts with an @mention`);
+        }
       }
     }
   });
@@ -253,7 +255,7 @@ describe("Product and Solutions page copy", () => {
         // No email channel, no catalog or customer counts, no per-seat pricing claim.
         assert.doesNotMatch(text, /\bby email\b|per seat|por assento|按人头|\d[\d,.]*\+/i, `${locale}.${path}: "${text}"`);
       }
-      // "AI employee" catches the search term in the FAQ only; the page calls Waka an AI coworker.
+      // "AI employee" catches the search term in the FAQ only; the page calls Setall an AI coworker.
       const employee = /AI employee|AI 员工|funcionária de IA|KI-Mitarbeiter/;
       assert.match(overview.faq[0].q, employee, `${locale} first FAQ question`);
       for (const [path, text] of strings({ ...overview, faq: [] })) assert.doesNotMatch(text, employee, `${locale}.overview.${path}`);
@@ -283,10 +285,10 @@ describe("Product and Solutions page copy", () => {
   it("states approvals on the audience pages as defaults, and does not say Setall cannot change code", () => {
     for (const locale of LOCALES) {
       const { agencies, tech } = PRODUCT_COPY[locale].solutions;
-      // A team can set a tool to run automatically, so "Will Waka email a client without asking?" has no flat "No".
+      // A team can set a tool to run automatically, so "Will Setall email a client without asking?" has no flat "No".
       const email = agencies.faq.find(({ q }) => /email|邮件|e-mail/i.test(q))?.a ?? "";
       assert.match(email, /^(Not by default|默认不会|Por padrão, não|Standardmäßig nicht)/, `${locale}: the email answer gives the default`);
-      // With GitHub connected Waka can commit, merge and run workflows; file commits and deletions ask by default.
+      // With GitHub connected Setall can commit, merge and run workflows; file commits and deletions ask by default.
       const code = tech.faq.find(({ q }) => /code|代码|código/i.test(q))?.a ?? "";
       assert.match(code, /GitHub/, `${locale}: the code answer names what a connected GitHub allows`);
       assert.match(code, /By default|默认|Por padrão|Standardmäßig/, `${locale}: the code answer gives the default approval`);
@@ -311,10 +313,10 @@ describe("Product and Solutions page copy", () => {
 
   it("lists no chat app as coming soon on the homepage", () => {
     for (const locale of LOCALES) {
-      // Discord hosts the community. It is not a supported Waka chat channel.
+      // Discord hosts the community. It is not a supported Setall chat channel.
       const copy = LANDING_COPY[locale];
       assert.match(copy.nav.joinDiscord, /Discord/);
-      assert.doesNotMatch(JSON.stringify({ ...copy, nav: { ...copy.nav, joinDiscord: undefined } }), /coming soon|即将支持|em breve|Microsoft Teams|"Teams"|iMessage|Discord/i, locale);
+      assert.doesNotMatch(JSON.stringify({ ...copy, nav: { ...copy.nav, joinDiscord: undefined } }), /coming soon|即将支持|em breve|iMessage|Discord/i, locale);
     }
   });
 });

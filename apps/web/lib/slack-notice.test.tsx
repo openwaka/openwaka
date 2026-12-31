@@ -25,7 +25,7 @@ test("/channels?slack=connected shows four localized next steps only on success"
     assert.doesNotMatch(html, /href="\/chat"/);
     assert.ok(html.includes(copy.slackNextSteps));
     assert.equal(html.match(/<li>/g)?.length, 4);
-    assert.match(html, /@Setall.*@Setall/);
+    assert.match(html, /@Waka.*@Waka/);
     assert.match(html, /href="\/connector"/);
     assert.match(html, /\bhelp\b/);
     assert.ok(html.includes(`aria-label="${copy.close}"`));

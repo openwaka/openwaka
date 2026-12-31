@@ -253,7 +253,7 @@ test("Send again reviews one saved run and its current destination without rerun
   assert.deepEqual(posts, ["CNEW", "CPUBLIC"], "only the notice was posted before the creator left");
 });
 
-test("the task list says that a task was asked about or runs weekly, and Status active brings its schedule back", async t => {
+test("the task list ignores legacy questions and always reports the configured schedule", async t => {
   const { f, add, ctx } = await setup(t);
   const DAY = 86_400_000;
   await add("Plain", { platform: "slack" });
@@ -270,10 +270,10 @@ test("the task list says that a task was asked about or runs weekly, and Status 
     .map((task: { title: string; nextRunAt: string; stillNeeded?: string }) => [task.title, task]));
   const before = await list();
   assert.ok(!("stillNeeded" in before.Plain));
-  assert.match(before.Asked.stillNeeded, /creator was asked .* Without an answer it runs once a week from .* Status active keeps the schedule/);
+  assert.ok(!("stillNeeded" in before.Asked));
   assert.equal(before.Asked.nextRunAt, before.Plain.nextRunAt);
-  assert.match(before.Weekly.stillNeeded, /^Runs once a week for now .* Status active brings the schedule back/);
-  assert.equal(before.Weekly.nextRunAt, describeInstant(new Date(lastRun.getTime() + 7 * DAY), "UTC"));
+  assert.ok(!("stillNeeded" in before.Weekly));
+  assert.equal(before.Weekly.nextRunAt, describeInstant(weekly.nextRunAt!, "UTC"));
   await approvalCard(tools.update_scheduled_task, { id: weekly.id, status: "active", language: "en" }, ctx).execute();
   const after = await list();
   assert.ok(!("stillNeeded" in after.Weekly));

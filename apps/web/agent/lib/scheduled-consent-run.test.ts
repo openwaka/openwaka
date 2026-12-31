@@ -50,7 +50,7 @@ test("edits and resumes check the requested change and explain when a card is ne
   const intervalStart = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00";
   const withStart = await edit({ schedule: { kind: "interval", everyMinutes: 120, at: intervalStart } });
   assert.equal(await withStart.request(), "approved");
-  assert.match(states[6], new RegExp(`"newSchedule":"Every 2h, starting ${intervalStart.replace(" ", "T")} \\(UTC\\)"`));
+  assert.match(states[6], new RegExp(`"newSchedule":"Every 2 h, starting ${intervalStart.replace(" ", "T")} \\(UTC\\)"`));
   assert.equal((await withStart.unapproved()).ok, true);
   assert.equal((await row())?.instruction, "Summarize orders");
   assert.equal((await row())?.status, "active");

@@ -7,7 +7,7 @@ import { parseStrictJsonBody, parseStrictQuery } from "../contracts/http";
 import {
   CreatePlatformEarlyAccessRequestBodySchema, GetPlatformEarlyAccessRequestQuerySchema, type PlatformEarlyAccessRequestResponse,
 } from "../contracts/platform";
-import { applicationSourceGroup, saveEarlyAccessApplication } from "./early-access";
+import { applicationSourceGroup, saveEarlyAccessApplication, storedChoice, storedChoices } from "./early-access";
 import { platformJson, platformRequest } from "./platform-auth";
 
 const table = tables.earlyAccessApplication;
@@ -24,7 +24,13 @@ export async function createPlatformEarlyAccessRequest(request: Request): Promis
   return platformRequest(request, async () => {
     const parsed = await parseStrictJsonBody(request, CreatePlatformEarlyAccessRequestBodySchema);
     if (!parsed.success) return platformJson({ error: "invalid_request" }, 400);
-    await saveEarlyAccessApplication(parsed.data);
+    const { role, roleOther, chatApps, chatAppsOther, tools, toolsOther, ...answers } = parsed.data;
+    await saveEarlyAccessApplication({
+      ...answers,
+      ...(role && { role: storedChoice(role, roleOther) }),
+      ...(chatApps && { chatApps: storedChoices(chatApps, chatAppsOther) }),
+      ...(tools && { tools: storedChoices(tools, toolsOther) }),
+    });
     captureAggregateEvent("waka_early_access_applied", { kind: parsed.data.companyKind, source_page: applicationSourceGroup(parsed.data.sourcePage) });
     return platformJson<PlatformEarlyAccessRequestResponse>({ request: await requestOf(parsed.data.email) });
   }, earlyAccessSince() !== null, "WAKA_APPLICATIONS_TOKEN");

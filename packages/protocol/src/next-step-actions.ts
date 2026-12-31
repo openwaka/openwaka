@@ -231,6 +231,9 @@ export const NEXT_STEP_COPY: Record<Locale, {
   actionFailed: string;
   failed: Record<NextStepScheduleFailureReason, string>;
   requesterOnly: (name: string) => string;
+  asked: (name: string, label: string) => string;
+  alreadyAsked: string;
+  scheduleOnly: (name: string) => string;
   chose: (name: string, label: string) => string;
   expired: string;
   cardPrompt: string;
@@ -251,6 +254,9 @@ export const NEXT_STEP_COPY: Record<Locale, {
       not_saved: "Not scheduled. You can ask me directly.",
     },
     requesterOnly: (name) => `Only ${name} can use these buttons. You can reply to me directly.`,
+    asked: (name, label) => `${name} asked “${label}”`,
+    alreadyAsked: "You already asked this question.",
+    scheduleOnly: (name) => `Only ${name} can set this schedule.`,
     chose: (name, label) => `${name} chose: ${label}`,
     expired: "These buttons have expired. Just tell me directly.",
     cardPrompt: "Suggested next steps",
@@ -271,6 +277,9 @@ export const NEXT_STEP_COPY: Record<Locale, {
       not_saved: "没有设好，可以直接跟我说",
     },
     requesterOnly: (name) => `只有 ${name} 能用这些按钮，你可以直接跟我说。`,
+    asked: (name, label) => `${name} 追问「${label}」`,
+    alreadyAsked: "你已经问过这个问题了。",
+    scheduleOnly: (name) => `只有 ${name} 可以设置这个定时任务。`,
     chose: (name, label) => `${name} 选了：${label}`,
     expired: "这组按钮已经过期，直接跟我说就行。",
     cardPrompt: "接下来可以直接点",
@@ -291,6 +300,9 @@ export const NEXT_STEP_COPY: Record<Locale, {
       not_saved: "Não agendado. Você pode me pedir diretamente.",
     },
     requesterOnly: (name) => `Só ${name} pode usar estes botões. Você pode falar diretamente comigo.`,
+    asked: (name, label) => `${name} perguntou “${label}”`,
+    alreadyAsked: "Você já fez esta pergunta.",
+    scheduleOnly: (name) => `Só ${name} pode configurar este agendamento.`,
     chose: (name, label) => `${name} escolheu: ${label}`,
     expired: "Estes botões expiraram. Pode me pedir diretamente.",
     cardPrompt: "Próximos passos sugeridos",
@@ -311,6 +323,9 @@ export const NEXT_STEP_COPY: Record<Locale, {
       not_saved: "Nicht geplant. Schreiben Sie mir einfach direkt.",
     },
     requesterOnly: (name) => `Nur ${name} kann diese Schaltflächen nutzen. Schreiben Sie mir einfach direkt.`,
+    asked: (name, label) => `${name} fragt „${label}“`,
+    alreadyAsked: "Sie haben diese Frage bereits gestellt.",
+    scheduleOnly: (name) => `Nur ${name} kann diesen Zeitplan einrichten.`,
     chose: (name, label) => `${name} wählte: ${label}`,
     expired: "Diese Schaltflächen sind abgelaufen. Schreiben Sie mir einfach direkt.",
     cardPrompt: "Vorgeschlagene nächste Schritte",

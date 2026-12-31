@@ -59,7 +59,7 @@ Sagen Sie „Ich möchte das erst freigeben“, zeigt Setall auch für Aktionen 
 
 Wenn Setall den Inhalt eines Gmail-Anhangs kennt, zeigt die Karte seinen Namen und seine Größe. Ändert sich die Datei, ist eine neue Freigabe nötig.
 
-In Slack-Threads können Kollegen nicht für Sie zustimmen. Änderungen gehen in verfolgten Threads ohne @Setall. Zum Freigeben klicken oder nur @Setall erwähnen. Antworten an andere, `!stop` und `!mute` gelten nie.
+In Slack-Threads können Kollegen nicht für Sie zustimmen. Änderungen gehen in verfolgten Threads ohne @Waka. Zum Freigeben klicken oder nur @Waka erwähnen. Antworten an andere, `!stop` und `!mute` gelten nie.
 
 In [Teams](channel-teams.md) erscheinen Freigaben, auch für [andere Chats](teams-other-rooms.md), im internen Gruppenchat oder Kanal, in dem Sie gefragt haben. Alle dort können sie lesen, aber nur Sie können antworten. Sonst kommen sie per DM. Fehlende Karten dort anfordern und externe Entwürfe binnen 24 Stunden freigeben.
 

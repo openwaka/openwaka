@@ -32,6 +32,7 @@ test("memory follows a bound member across four chat channels and only reaches t
   let roomSaveLookups;
   let sendersBeforeRoomSave;
   let roomSaveSenderLookups;
+  let rejected;
   const writes = new Map([
     ["personal", ["personal__save_memory", { text: personal }]],
     ["team", ["organization__save_memory", { text: teamFact }]],
@@ -62,6 +63,11 @@ test("memory follows a bound member across four chat channels and only reaches t
         }
       }
       const write = writes.get(tag);
+      if (tag === "overLimit") {
+        const result = input.prompt.flatMap(m => m.role === "tool" ? m.content : [])
+          .find(part => part.toolCallId === "save-overLimit");
+        if (result) rejected = JSON.stringify(result.output);
+      }
       if (write && input.prompt.some(m => m.role === "tool" && m.content.some(part =>
         part.toolCallId === "save-" + tag && part.toolName === write[0] && part.type === "tool-result" && JSON.stringify(part.output).includes('"success":true')))) {
         if (tag === "room") {
@@ -226,7 +232,23 @@ test("memory follows a bound member across four chat channels and only reaches t
     for (const count of [roomSaveLookups, roomSaveSenderLookups]) {
       t.assert.ok(count >= 1 && count <= 2, `Slack lookups between the model call and save receipt: ${count}`);
     }
+    // Enough for three long entries, including their headings and indices, but not a fourth.
+    const entries = ["a", "b", "c"].map(c => c.repeat(2_000));
+    for (const [index, text] of entries.entries()) {
+      const tag = "long" + index;
+      writes.set(tag, ["personal__save_memory", { text }]);
+      await chat(tag);
+    }
     t.assert.deepEqual([...acknowledged].sort(), [...writes.keys()].sort());
+    const replacement = "d".repeat(2_000);
+    writes.set("overLimit", ["personal__save_memory", { text: replacement }]);
+    await chat("overLimit");
+    t.assert.match(rejected ?? "", /not saved.*8,000.*unchanged/i);
+    await chat("preserved");
+    const recall = JSON.stringify(first.get("preserved").prompt.filter(m => JSON.stringify(m.content).includes("# Persistent memories for personal")));
+    for (const text of entries) t.assert.ok(recall.includes(text));
+    t.assert.ok(!recall.includes(replacement));
+    await Promise.all([page.close(), otherPage.close()]);
   } finally {
     await web?.stop();
     await api.close();

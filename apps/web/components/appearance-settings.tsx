@@ -10,7 +10,7 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 const LABELS: { [Key in AppearanceKey]: { name: TranslationKey; values: Record<Appearance[Key], TranslationKey> } } = {
   theme: { name: "appearanceTheme", values: { light: "appearanceThemeLight", dark: "appearanceThemeDark", system: "appearanceThemeSystem" } },
   font: { name: "appearanceFont", values: { inter: "appearanceFontInter", system: "appearanceFontSystem" } },
-  sidebar: { name: "appearanceSidebar", values: { names: "appearanceSidebarNames", icons: "appearanceSidebarIcons" } },
+  sidebar: { name: "appearanceSidebar", values: { narrow: "appearanceSidebarNarrow", wide: "appearanceSidebarWide", icons: "appearanceSidebarIcons" } },
   chatWidth: { name: "appearanceChatWidth", values: { standard: "appearanceChatWidthStandard", wide: "appearanceChatWidthWide" } },
 };
 

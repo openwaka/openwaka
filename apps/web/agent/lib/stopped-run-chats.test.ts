@@ -326,11 +326,11 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     await (await run()).report("Another task is done.");
     assert.match(background(await say(ana, "continue"))!, /server_error/);
 
-    // A task that runs once a week says so under its result, which is no notice of a stopped run.
+    // A legacy question must not add a weekly notice to a new result.
     await (await run()).fail();
     const weekly = await run();
     await db.insert(tables.chatStateCache).values({ keyPrefix: QUIET_TASK_PREFIX, cacheKey: weekly.taskId, value: new Date(Date.now() - 8 * 86_400_000).toISOString() });
-    assert.match(await weekly.report("All done."), /this now runs once a week/);
+    assert.doesNotMatch(await weekly.report("All done."), /this now runs once a week/);
     assert.match(background(await say(ana, "continue"))!, /server_error/);
 
     assert.match(await (await run("org")).report("The stock file is missing.", "partial"), /The stock file is missing\.[\s\S]*The person who created the automation can continue it by replying here\./);

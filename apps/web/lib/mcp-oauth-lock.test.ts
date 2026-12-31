@@ -5,7 +5,12 @@ import test from "node:test";
 import { db, sealMcpOAuth, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 
-import { mcpServersByReadiness } from "./mcp-oauth-lock";
+import { mcpServerPath, mcpServersByReadiness } from "./mcp-oauth-lock";
+
+test("reconnect points to the page where the owner can sign in", () => {
+  assert.equal(mcpServerPath("orders", "store"), "/connector?plugin=store");
+  assert.equal(mcpServerPath("orders", null), "/connector/mcp/orders");
+});
 
 const NOW = Date.now();
 const grant = (tokens: object) => sealMcpOAuth({

@@ -35,7 +35,9 @@ export type Notice =
   | { kind: "goal_shared"; owner: string; title: string; path: string; /** The goal is offered to this person, who is already in it. */ offer?: true }
   | { kind: "goal"; title: string; state: "waiting" | "paused" | "finished"; path: string }
   | InTeam & { kind: "task_failed"; task: string; detail: string; path: string }
-  | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
+  | InTeam & { kind: "task_summary"; subject: string; paragraphs: string[]; path: string }
+  | InTeam & { kind: "task_auto_paused"; task: string; detail: string; path: string }
+  | InTeam & { kind: "task_creator_left"; count: number; team: string; task: string; detail: string; path: string }
   | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
   | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
   | { kind: "doc_shared"; title: string; path: string }
@@ -159,10 +161,22 @@ function en(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "View this run", path: notice.path }, reason: "You received this because you created this automation.",
     };
-    case "task_unread": return {
-      subject: `Do you still need “${notice.task}”?`, title: ["Do you still need ", { accent: notice.task }, "?"],
+    case "task_summary": return {
+      subject: notice.subject, title: [notice.subject],
+      paragraphs: notice.paragraphs,
+      action: { label: "View automations", path: notice.path }, reason: "You received this weekly summary because your recurring automations need attention. You can turn it off in Account settings.",
+    };
+    case "task_auto_paused": return {
+      subject: `“${notice.task}” was paused automatically`, title: [{ accent: notice.task }, " was paused"],
       paragraphs: [notice.detail],
-      action: { label: "Keep or pause it", path: notice.path }, reason: "You received this because you created this automation.",
+      action: { label: "View automation", path: notice.path }, reason: "You received this because you created this automation.",
+    };
+    case "task_creator_left": return {
+      ...(notice.count > 1 ? { subject: `${notice.count} team automations were paused`, title: [`${notice.count} team automations were paused`] } : {
+        subject: `Team automation “${notice.task}” was paused`, title: [{ accent: notice.task }, " was paused"],
+      }),
+      paragraphs: [notice.detail],
+      action: { label: "View automations", path: notice.path }, reason: admin(notice.team),
     };
     case "doc_requested": return {
       subject: `${notice.member} wants to see “${notice.title}”`, title: [{ accent: notice.member }, " wants to see a document"],
@@ -302,10 +316,22 @@ function zh(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "查看这次运行", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
     };
-    case "task_unread": return {
-      subject: `还需要「${notice.task}」吗？`, title: ["还需要", { accent: `「${notice.task}」` }, "吗？"],
+    case "task_summary": return {
+      subject: notice.subject, title: [notice.subject],
+      paragraphs: notice.paragraphs,
+      action: { label: "查看自动任务", path: notice.path }, reason: "你收到这份每周小结，是因为你有需要处理的重复任务。你可以在账号设置中随时关闭。",
+    };
+    case "task_auto_paused": return {
+      subject: `「${notice.task}」已自动暂停`, title: [{ accent: `「${notice.task}」` }, "已自动暂停"],
       paragraphs: [notice.detail],
-      action: { label: "保持不变或暂停", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
+      action: { label: "查看自动任务", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
+    };
+    case "task_creator_left": return {
+      ...(notice.count > 1 ? { subject: `${notice.count} 个团队定时任务已自动暂停`, title: [`${notice.count} 个团队定时任务已自动暂停`] } : {
+        subject: `团队定时任务「${notice.task}」已自动暂停`, title: [{ accent: `「${notice.task}」` }, "已自动暂停"],
+      }),
+      paragraphs: [notice.detail],
+      action: { label: "查看自动任务", path: notice.path }, reason: admin(notice.team),
     };
     case "doc_requested": return {
       subject: `${notice.member}想查看「${notice.title}」`, title: [{ accent: notice.member }, "想查看一份文档"],
@@ -445,10 +471,22 @@ function pt(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Ver esta execução", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
     };
-    case "task_unread": return {
-      subject: `Você ainda precisa de “${notice.task}”?`, title: ["Você ainda precisa de ", { accent: notice.task }, "?"],
+    case "task_summary": return {
+      subject: notice.subject, title: [notice.subject],
+      paragraphs: notice.paragraphs,
+      action: { label: "Ver automações", path: notice.path }, reason: "Você recebeu este resumo semanal porque há automações recorrentes que precisam de atenção. Você pode desativá-lo nas configurações da conta.",
+    };
+    case "task_auto_paused": return {
+      subject: `“${notice.task}” foi pausada automaticamente`, title: [{ accent: notice.task }, " foi pausada"],
       paragraphs: [notice.detail],
-      action: { label: "Manter ou pausar", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
+      action: { label: "Ver automação", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
+    };
+    case "task_creator_left": return {
+      ...(notice.count > 1 ? { subject: `${notice.count} automações da equipe foram pausadas`, title: [`${notice.count} automações da equipe foram pausadas`] } : {
+        subject: `A automação da equipe “${notice.task}” foi pausada`, title: [{ accent: notice.task }, " foi pausada"],
+      }),
+      paragraphs: [notice.detail],
+      action: { label: "Ver automações", path: notice.path }, reason: admin(notice.team),
     };
     case "doc_requested": return {
       subject: `${notice.member} quer ver “${notice.title}”`, title: [{ accent: notice.member }, " quer ver um documento"],
@@ -588,10 +626,22 @@ function de(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Diesen Durchlauf ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
     };
-    case "task_unread": return {
-      subject: `Brauchen Sie „${notice.task}“ noch?`, title: ["Brauchen Sie ", { accent: notice.task }, " noch?"],
+    case "task_summary": return {
+      subject: notice.subject, title: [notice.subject],
+      paragraphs: notice.paragraphs,
+      action: { label: "Automatisierungen ansehen", path: notice.path }, reason: "Sie erhalten diese wöchentliche Zusammenfassung, weil wiederkehrende Automatisierungen geprüft werden sollten. Sie können sie in den Kontoeinstellungen ausschalten.",
+    };
+    case "task_auto_paused": return {
+      subject: `„${notice.task}“ wurde automatisch pausiert`, title: [{ accent: notice.task }, " wurde pausiert"],
       paragraphs: [notice.detail],
-      action: { label: "Beibehalten oder pausieren", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
+      action: { label: "Automatisierung ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
+    };
+    case "task_creator_left": return {
+      ...(notice.count > 1 ? { subject: `${notice.count} Team-Automatisierungen wurden pausiert`, title: [`${notice.count} Team-Automatisierungen wurden pausiert`] } : {
+        subject: `Team-Automatisierung „${notice.task}“ wurde pausiert`, title: [{ accent: notice.task }, " wurde pausiert"],
+      }),
+      paragraphs: [notice.detail],
+      action: { label: "Automatisierungen ansehen", path: notice.path }, reason: admin(notice.team),
     };
     case "doc_requested": return {
       subject: `${notice.member} möchte „${notice.title}“ sehen`, title: [{ accent: notice.member }, " möchte ein Dokument sehen"],

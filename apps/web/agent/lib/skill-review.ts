@@ -290,6 +290,8 @@ export async function postTeamsPrivately(member: { organizationId: string; membe
   const room = await privateTeamsRoom(member.organizationId, { id: member.memberId, userId: member.userId });
   const target = room && teamsTarget(room);
   const posted = target && await target.request(activities(room.conversationId), JSON.parse(JSON.stringify(activity)));
+  // A server error or timeout can follow a successful write. Callers must not duplicate it on another channel.
+  if (posted && (posted.status === 408 || posted.status >= 500)) throw new Error("teams_delivery_unknown");
   if (!posted?.ok) throw new Error("teams_recipient_unavailable");
 }
 

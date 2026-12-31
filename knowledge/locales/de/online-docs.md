@@ -20,7 +20,7 @@ Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** si
 
 - **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort. Angemeldete Teammitglieder ohne Zugriff können auf der Seite des Docs **Zugriff anfragen** wählen. Darüber entscheidet die Person, die es erstellt hat (oder die Admins, wenn sie nicht mehr im Team ist), im Chat oder unter **Aktivität**. Beide Seiten sehen dort aktive Anfragen der letzten 14 Tage; nur wer Zugriff bekommt, erhält eine Nachricht oder sieht den Dokumenttitel.
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
-- **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Bestätigen Sie das Ein- oder Ausschalten. Bereits geladene Kopien lassen sich nicht zurückrufen.
+- **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Der Link gilt erst nach **Aktivieren und kopieren**. Bereits geladene Kopien lassen sich nicht zurückrufen.
 
 Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwaka.com. Öffentliche Links öffnen sich ohne Sitzung auf openwaka.ai, auch wenn Sie auf der Hauptseite angemeldet sind. Um ein Doc zu verwalten oder ältere Versionen zu durchsuchen, öffnen Sie es auf der Seite Docs auf openwaka.com.
 
@@ -36,7 +36,7 @@ Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** e
 - „Sende mir das Onboarding-Doc als PDF.“ Nennen Sie das Doc mit Link oder Titel. Sie können auch eine bestimmte Version anfordern. Passen mehrere Titel, fügen Sie den Link zum gewünschten Doc ein.
 - „Benenne das Onboarding-Doc um“, „stelle Version 3 wieder her“ oder „lösche es“. Nur Ersteller und Team-Admins können das anfordern. Prüfen Sie den Titel. Nur Sie können bestätigen. Waka warnt, falls der öffentliche Link ungültig wird.
 - Auf der Seite Docs durchsuchen Sie Docs, filtern nach Freigabe oder erstellender Person und sortieren nach Erstellungs- oder Aktualisierungsdatum.
-- Öffnen Sie ein Doc, um seinen Link zu kopieren, es als HTML oder PDF herunterzuladen oder seinen Versionsverlauf zu durchsuchen.
+- Öffnen Sie ein Doc, um den Link zu kopieren oder den Versionsverlauf zu sehen. Nutzen Sie für interaktive Inhalte den Link. Downloads speichern eine HTML- oder PDF-Datei. Websites mit Live-Daten können Sie nur als PDF herunterladen. Websites mit Anmeldung lassen sich nicht als Datei speichern.
 - Wer das Doc erstellt hat oder Team-Admin ist, kann es auch teilen, umbenennen, wiederherstellen oder löschen. Eine Wiederherstellung fügt eine neue Version hinzu, erhält den Verlauf und ist bei öffentlichen Docs sofort öffentlich. Das Löschen entfernt alle Versionen endgültig. Der Link wird sofort ungültig.
 
 ## Grenzen

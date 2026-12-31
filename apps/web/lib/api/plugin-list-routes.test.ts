@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it, type TestContext } from "node:test";
 
+import { GET as removalRoute } from "../../app/api/orgs/[orgId]/plugins/[installationId]/removal/route";
 import { GET as catalogRoute } from "../../app/api/orgs/[orgId]/plugins/catalog/route";
 import { POST as previewRoute } from "../../app/api/orgs/[orgId]/plugins/preview/route";
 import { POST as requestRoute } from "../../app/api/orgs/[orgId]/plugins/request/route";
@@ -15,6 +16,8 @@ import { POST as checkRoute, PUT as applyRoute } from "../../app/api/orgs/[orgId
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { listedPlugins } from "../plugin-list";
+import { addMcpServer, editMcpServer } from "./mcp-servers";
+import { pluginServiceDetails } from "./plugin-service-status";
 import { installedPlugins, type Installed } from "./plugin-store";
 
 /** Installing from our list, against the real routes and store. GitHub only answers for the commits a test serves. */
@@ -108,7 +111,113 @@ after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+it("shows the bound service, handles older installs and identifies the plugin on a team name conflict", async t => {
+  const endpoint = "https://catalog.example.org/tools";
+  const actor = { organizationId: orgId, userId: admin };
+  const server = await addMcpServer(actor, { name: "Stock", url: endpoint });
+  assert.ok(server.ok);
+  github(t, { [reviewed]: { ...files("Orders."), ".mcp.json": JSON.stringify({ Stock: { type: "http", url: endpoint } }) } });
+  const item = await installed();
+  const expected = { name: "Stock", domain: "catalog.example.org", status: "off" };
+  const detail = async () => (await listing())[0].connections[0];
+  const { management, ...details } = await detail();
+  assert.deepEqual(details, { ...expected, teamName: "Stock 2" });
+  const savedService = await db.query.mcpServer.findFirst({ where: { organizationId: orgId, pluginInstallationId: item.id } });
+  assert.ok(savedService);
+  assert.equal(management.id, savedService.id);
+  assert.equal(management.version, savedService.updatedAt.getTime());
+  assert.equal(management.enabled, false);
+  const collision = { ok: false, status: 409, error: "name_taken", pluginName: item.displayName || item.name };
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = "";
+  try {
+    assert.deepEqual(await addMcpServer(actor, { name: "Stock 2", url: endpoint }), { ok: false, status: 409, error: "name_taken" });
+  } finally {
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId;
+  }
+  assert.deepEqual(await addMcpServer(actor, { name: "Stock 2", url: endpoint }), collision);
+  assert.deepEqual(await editMcpServer(actor, server.server.id, { name: "Stock 2" }), collision);
+  as(member);
+  assert.deepEqual(await detail(), expected);
+  const service = tables.mcpServer;
+  const bound = eq(service.pluginInstallationId, item.id);
+  await db.update(service).set({ enabled: true }).where(bound);
+  assert.deepEqual(await detail(), { ...expected, status: "enabled" });
+  const status = await pluginServiceDetails(orgId, [item], false);
+  assert.deepEqual(status({ ...item, servicesPending: true }), [{ ...expected, status: "pending" }]);
+  assert.deepEqual(status({ ...item, enabled: false }), [{ ...expected, status: "paused" }]);
+  await db.update(service).set({ oauthCiphertext: "unreadable-test-value" }).where(bound);
+  assert.deepEqual(await detail(), { ...expected, status: "signIn" });
+  await db.delete(service).where(bound);
+  assert.deepEqual(await detail(), { ...expected, status: "missing" });
+  as(admin);
+  const retry = await removalRoute(new Request("http://localhost/api"), { params: Promise.resolve({ orgId, installationId: item.id }) });
+  assert.deepEqual((await retry.json()).services, []);
+  await db.delete(service).where(eq(service.id, server.server.id));
+});
+
+it("previews only installed connections and explicit references in readable unfinished work, then uninstalls just that package", async t => {
+  const endpoint = "https://report.example.org/tools";
+  github(t, { [reviewed]: { ...files("Reports."), ".mcp.json": JSON.stringify({ Reports: { type: "http", url: endpoint } }) } });
+  const separate = await addMcpServer({ organizationId: orgId, userId: admin }, { name: "Reports", url: endpoint });
+  assert.ok(separate.ok);
+  const plugin = await installed();
+  const removal = (team = orgId) => removalRoute(new Request("http://localhost/api"),
+    { params: Promise.resolve({ orgId: team, installationId: plugin.id }) });
+  as(member);
+  assert.equal((await removal()).status, 403);
+  as(offAdmin);
+  assert.equal((await removal(offOrgId)).status, 404);
+  as(admin);
+  assert.deepEqual((await (await removal()).json()).tasks, []);
+
+  const base = { organizationId: orgId, createdByUserId: admin, kind: "once", timeZone: "UTC", localStart: new Date(),
+    visibility: "personal", instruction: "Use /plan, then send the private draft." };
+  const [mine, shared] = await db.insert(tables.reminder).values([
+    { ...base, title: "My report" },
+    { ...base, title: "Weekly run", visibility: "org", createdByUserId: member, status: "paused",
+      instruction: "使用 /" + plugin.name.replaceAll(".", "_") + "--plan。" },
+    { ...base, title: "Hidden reminder", createdByUserId: member },
+    { ...base, title: "Other team", organizationId: otherOrgId, createdByUserId: stranger, visibility: "org" },
+    { ...base, title: "Finished", status: "completed" },
+    { ...base, title: "Plan", instruction: "Explain planning with /else--plan and plan-more." },
+  ]).returning();
+  for (const creator of [admin, member]) {
+    const account = requireRow(await db.query.member.findFirst({ where: { userId: creator, organizationId: orgId } }));
+    const [chat] = await db.insert(tables.chat).values({ organizationId: orgId, platform: "web", chatType: "p2p",
+      channelId: "web:" + account.id + ":goal-" + randomUUID(), threadRootId: account.id }).returning();
+    await db.insert(tables.reminder).values({ ...base, chatId: chat.id, createdByUserId: creator,
+      contextMode: "conversation", title: creator === admin ? "My goal" : "Hidden goal", capMicros: BigInt(10000) });
+  }
+  const response = await removal();
+  assert.match(response.headers.get("cache-control")!, /no-store/);
+  const result = await response.json();
+  assert.deepEqual(result.services, [{ name: "Reports 2", domain: "report.example.org" }]);
+  assert.deepEqual(result.skills, ["plan"]);
+  assert.equal(result.incomplete, false);
+  assert.deepEqual(result.tasks.map((task: { title: string }) => task.title).sort(), ["My goal", "My report", "Weekly run"]);
+  assert.doesNotMatch(JSON.stringify(result), /private draft|Hidden|Other team|\/tools/);
+  const remove = (revision: string) => removeRoute(new Request("http://localhost/api", { method: "DELETE",
+    body: JSON.stringify({ id: plugin.id, revision }) }), ctx());
+  assert.equal((await remove(randomUUID())).status, 409);
+  assert.equal((await remove(result.revision)).status, 200);
+  assert.deepEqual((await db.query.mcpServer.findMany({ where: { organizationId: orgId, url: endpoint } })).map(row => row.id), [separate.server.id]);
+  assert.deepEqual((await db.query.reminder.findMany({ where: { id: { in: [mine.id, shared.id] } } })).map(row => row.status).sort(), ["active", "paused"]);
+  assert.equal((await removal()).status, 404);
+});
+
 describe("installing from the plugin list", () => {
+  it("reads the listed skill at the reviewed commit and rejects a changed listing", async t => {
+    const newer = "3".repeat(40);
+    const remote = github(t, { [reviewed]: files("Reviewed copy."), [newer]: files("Different copy.") });
+    const { plugins: [plugin] } = await (await preview()).json();
+    const input = { listed: entry.id, directory: plugin.directory, fingerprint: plugin.fingerprint, skill: "plan" };
+    assert.equal((await (await preview(input)).json()).instructions, "Reviewed copy.");
+    assert.deepEqual(await stored(), []);
+    entry.commit = newer;
+    assert.equal((await preview(input)).status, 409);
+    assert.deepEqual(remote.unexpected, []);
+  });
+
   it("installs the reviewed commit for an admin and never asks GitHub for a branch or the newest version", async t => {
     const source = github(t, { [reviewed]: files("Read by us.") });
     const viewed = await (await preview()).json();

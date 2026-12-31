@@ -137,6 +137,20 @@ test("Stop cancels only a matching receipt in the signed-in member's goal conver
   assert.equal(cancel.mock.callCount(), 2);
 });
 
+test("chat history keeps the sign-in designation on the issued reply alone", async t => {
+  const { web, history, memberId } = await fixture(t);
+  const thread = webThreadId(memberId);
+  const text = chatSignInMarkdown("Sign in", "Store", "https://waka.example.test/connect/store");
+  await web.appendReply(thread, "note", text);
+  await web.appendReply(thread, "issued", text, { signIn: true });
+  await web.appendReply(thread, "note", text, { signIn: true });
+  const saved = await history(true);
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].metadata.issuedSignIn, undefined);
+  assert.equal(saved[1].metadata.issuedSignIn, true);
+  assert.deepEqual(await history(true), saved);
+});
+
 test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires after 90 days", async t => {
   const { web, memberId, threadId, actor, history, start } = await fixture(t);
   await web.deliverNotice(memberId, "main", "Main reply");
@@ -301,15 +315,31 @@ function checks({ web, history }: Awaited<ReturnType<typeof fixture>>, goalId: s
 const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
 const finish = (ctx: ToolContext) => goal.execute({ action: "finish", result: "Ten orders" }, ctx);
 
+test("goal results, skill names and setup labels keep literal comments in history", async t => {
+  const { web, memberId, threadId, history, start } = await fixture(t);
+  await start();
+  const id = randomUUID(), label = "Monthly <!-- notes --> report";
+  await web.postWebGoalReply(threadId, "result", label);
+  await web.deliverSkillReview(memberId, id, label);
+  await web.deliverSetupLink(memberId, "setup", label, "https://example.test/setup");
+  const goal = (await history()).find((m: { id: string }) => m.id === "result");
+  const main = await history(true);
+  const skill = main.find((m: { id: string }) => m.id === "skill-review:" + id);
+  const setup = main.find((m: { id: string }) => m.id === "setup");
+  for (const message of [goal, skill, setup]) assert.match(message.parts[0].text, /<!- - notes/);
+  assert.ok(skill.parts[0].text.startsWith(`<!--waka-skill-review:${id}-->`));
+  assert.match(setup.parts[0].text, /example\.test\/setup/);
+});
+
 test("a file from the check that finishes its goal still reaches the conversation, once", async t => {
   const f = await fixture(t), row = await f.start(), saved = () => db.query.reminder.findFirst({ where: { id: row.id } });
   const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${f.orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
   const run = checks(f, row.id), check = (name: string, ...rest: [(ctx: ToolContext) => unknown, object]) => run(file(name), ...rest);
   const link = (name: string) => `[${name}](${file(name).url})`;
   assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
-  const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
+  const failed = await run({ ...file("half.csv"), filename: "half<!-- draft -->.csv" }, again(2), { outcome: "failed", error: { code: "server_error" } });
   assert.match(failed[0][1], /hit an error/);
-  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", link("half.csv")]]);
+  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", `[half\\<!- - draft -->.csv](${file("half.csv").url})`]]);
   // Waka cancels the turn after the goal ends, unless its last step also ended the turn.
   for (const [outcome, id] of [["cancelled", "check:files"], ["completed", "check"]]) {
     assert.deepEqual(await check("final.csv", finish, { outcome }), [["check:result", "Ten orders"], [id, link("final.csv")]]);
@@ -1484,6 +1514,17 @@ test("a goal's people open every file its history shows, also from before they j
   assert.equal(await (await get(attached.url + here)).text(), "private edit");
   f.as(guest);
   assert.equal((await get(attached.url + here)).status, 404);
+  // After a domain change the page shows the file on the new host, and Eve can still fetch the earlier reference.
+  const { host, pathname, search } = new URL(video);
+  const { BETTER_AUTH_URL } = process.env;
+  t.after(() => {
+    process.env.BETTER_AUTH_URL = BETTER_AUTH_URL;
+    delete process.env.WAKA_PREVIOUS_APP_HOSTS;
+  });
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://new.example.com", WAKA_PREVIOUS_APP_HOSTS: host });
+  const shown = (await f.get()).messages.flatMap((message: { parts: { url?: string }[] }) => message.parts.map(part => part.url));
+  assert.ok(shown.includes("https://new.example.com" + pathname + search));
+  assert.ok((await fetchAs(guest))?.bytes.equals(big));
 });
 
 for (const reschedule of [false, true]) test("goal page approval works in its own turn, next check " + (reschedule ? "tomorrow" : "by default"), async t => {

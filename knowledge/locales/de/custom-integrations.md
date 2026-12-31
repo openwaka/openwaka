@@ -2,6 +2,7 @@
 id: custom-integrations
 title: Eigene REST-APIs
 summary: Verbinden Sie einen Team- oder persönlichen Dienst über seine öffentliche HTTPS-Adresse, geben Sie Zugangsdaten vertraulich ein und legen Sie fest, welche Anfragen eine Freigabe brauchen.
+checked: 2026-12-31
 ---
 
 ## Überblick

@@ -67,7 +67,7 @@ function Conversations({ orgId, chatApps }: { orgId: string; chatApps: ChatAppId
     const main = chat === MAIN_CHAT, active = chat === current;
     return {
       active, fresh: active && fresh, title: active ? title : undefined, streams: panes.recent.indexOf(chat) < STREAMS,
-      focus, takeFocus: () => takeFocus(chat),
+      focus, takeFocus: (busy) => takeFocus(chat, busy),
       onActivity: (activity) => report(chat, activity),
       onSend: (first) => {
         if (main) return;

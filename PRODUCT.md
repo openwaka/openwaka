@@ -21,7 +21,7 @@ Setall is a coworker, not a tool.
 
 ## Navigation Modules
 
-The console opens on Chat (`/chat`). The sidebar has the main modules and under them the member's other conversations: **Pinned**, **Recent** and, closed, **Archived**. Cmd+K or Ctrl+K searches them and the pages from anywhere. Settings and Skills put their own list in its place, with "Back to Waka" on top of the settings. On a phone the sidebar is a drawer. In a narrower window it keeps only icons with names, and the conversations open from the bar over the chat.
+The console opens on Chat (`/chat`). The sidebar has the main modules as icons with their names below, and a line sets the daily ones apart. It stays the same on every page: Settings and Skills open their own list beside it. Below the modules, **Recent** opens the member's other conversations over any page, with the pinned ones on top, and **Archived** the same list at the ones they put away. Cmd+K or Ctrl+K searches them and the pages from anywhere. A member who wants the conversations always in view picks the wide sidebar under Profile → Appearance. It has them under the modules, and Settings and Skills put their list in its place, with "Back to Waka" on top of the settings. On a phone the sidebar is a drawer with the same content as the wide one.
 
 Main modules:
 
@@ -36,7 +36,7 @@ Main modules:
 
 Settings:
 
-- **Team** (`/team`): all members can set their personal model and start brand kit setup in chat. Admins manage the name, avatar, agent display name, communication style, workspace instructions, workspace and command models, and team deletion.
+- **Team** (`/team`): all members can set their personal model and start brand kit setup in chat. Admins manage the name, avatar, agent display name, communication style, team instructions, workspace and command models, and team deletion.
 - **Members** (`/members`): members and pending invitations. Admins invite by email or share an invitation link, change roles, remove members and choose whether Setall covers for out-of-office teammates; anyone can leave. Roles are admin and member.
 - **Billing** (`/billing`): credits, personal or team usage, plan, top-ups. Exists only when billing is enabled on the deployment; otherwise the page is a 404 and the link is hidden.
 - **Profile** (`/account`): name, email, language, time zone, private personal context for your requests in direct and internal team chats, teams, sign out, and your own usage when billing is on.

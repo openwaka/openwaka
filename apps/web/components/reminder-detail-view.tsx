@@ -4,29 +4,32 @@ import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Ban, Check, ChevronRight, Clock, Copy, Download, Loader, Minus, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
+import { Ban, Check, Clock, Copy, Download, Loader, Minus, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
 import { cn } from "cn";
 
 import { RowActionsMenu } from "@/components/data-table";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { aisaPrice } from "@/lib/aisa-price";
 import { Markdown } from "@/components/markdown";
-import { PageLoadError } from "@/components/page-header";
+import { MetaItems } from "@/components/meta-items";
+import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";
 import {
   MetaDot,
   ReminderCancelDialog,
   ReminderStatusPill,
+  RunNowNote,
   TaskChannelLogo,
   isCreatorOnly,
   isPrivateChat,
   privateChatNoteKey,
   runStatusKey,
-  statusKey,
+  scheduleText,
   useChannelReady,
   useReminderActions,
   useReminderCopy,
+  type RunNow,
 } from "@/components/reminder-parts";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { Button } from "@/components/ui/button";
@@ -34,11 +37,9 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdow
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TaskApprovals } from "@/components/task-approvals";
-import { describeSchedule, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
+import { mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
-import { errorCopyKey } from "@/lib/error-copy";
-import { shortDay } from "@/lib/locale";
-import { formatDuration, isChannelProblem, failingRun, runHistoryCsv } from "@/lib/reminder-view-model";
+import { formatDuration, isChannelProblem, runHistoryCsv } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
 import { runPath } from "@/lib/run-link";
 import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
@@ -86,6 +87,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
     url.searchParams.set("tab", next);
     window.history.replaceState(null, "", url);
   }
+  const crumbs = [{ href: "/reminders", label: t("remindersTitle") }];
+  // The runs below show a run that started. Only one that did not is told beside the button.
+  const [notRun, setNotRun] = React.useState<RunNow | null>(null);
   const [formMode, setFormMode] = React.useState<ReminderFormMode | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<ReminderItem | null>(null);
   const menuRef = React.useRef<HTMLButtonElement | null>(null);
@@ -130,7 +134,7 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   if (loaded.kind === "not_found") {
     return (
       <div className="space-y-6">
-        <Breadcrumb title={null} />
+        <Breadcrumb items={crumbs} />
         <div className="flex flex-col items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-12 text-center">
           <p className="text-sm font-medium text-foreground">{t("remindersNotFoundTitle")}</p>
           <p className="text-[13px] text-muted-foreground">{t("remindersNotFoundDesc")}</p>
@@ -144,9 +148,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   if (loaded.kind === "error" || !item) {
     return (
       <div className="space-y-6">
-        <Breadcrumb title={null} />
+        <Breadcrumb items={crumbs} />
         <PageLoadError
-          message={t("syncError", { error: t(errorCopyKey(loaded.kind === "error" ? loaded.error : "rejected")) })}
+          error={loaded.kind === "error" ? loaded.error : "rejected"}
           onRetry={() => void load()}
         />
       </div>
@@ -161,8 +165,6 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   const creatorOnly = isCreatorOnly(item);
   const ready = channelReady(item);
   const canPause = (isActive && item.visibility === "org") || (manage && !isCancelled && !isCompleted);
-  const unreadBy = item.weeklyFrom;
-  const runsWeekly = !!unreadBy && !!item.nextRunAt && item.nextRunAt >= unreadBy;
   const canRun = manage && isActive && ready && !creatorOnly && actions.submittingRunId !== item.id;
 
   const resend = async (run: SimulationRecord) => {
@@ -182,12 +184,15 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   };
 
   const handleRun = () => {
+    setNotRun(null);
     void actions.run(item).then((result) => {
       if (!result) return;
-      if (result.occurrenceId === selectedRunId) {
+      if ("error" in result || (result.reused && !runInProgress(result.status))) setNotRun(result);
+      if ("error" in result) return;
+      if (result.runId === selectedRunId) {
         setTab("runs");
         void load();
-      } else router.replace(runPath(item.id, result.occurrenceId), { scroll: false });
+      } else router.replace(runPath(item.id, result.runId), { scroll: false });
     });
   };
 
@@ -201,58 +206,28 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
 
   return (
     <div className="min-w-0 max-w-full space-y-6">
-      <Breadcrumb title={item.title} />
+      <Breadcrumb items={crumbs} current={item.title} />
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
-          <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.01em] break-words text-foreground">{item.title}</h1>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-muted-foreground">
-            {failingRun(item) ? (
-              <ReminderStatusPill item={item} />
-            ) : (
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  aria-hidden
-                  className={cn("size-2 rounded-full", isActive ? "bg-success-dot" : isCancelled ? "bg-destructive" : "bg-input-hover")}
-                />
-                {t(statusKey(item.status))}
-              </span>
-            )}
-            <MetaDot />
-            <span className="inline-flex items-center gap-1.5">
-              <Clock className="size-3.5 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
-              {describeSchedule(item.schedule, locale)}
-              {item.timeZone !== userTimeZone ? <span className="text-subtle-foreground">{item.timeZone}</span> : null}
-            </span>
-            <MetaDot />
-            <span className="inline-flex items-center gap-1.5">
-              <TaskChannelLogo channel={item.channel} className="size-3.5" />
-              {targetLabel(item)}
-            </span>
-            <MetaDot />
-            <span className="inline-flex items-center gap-1.5">
-              {item.createdBy ? (
-                <>
-                  <PersonAvatar id={item.createdBy.id} label={item.createdBy.name} className="size-[18px] text-[10px]" />
-                  {item.createdBy.name}
-                </>
-              ) : (
-                t("remindersCreatorUnknown")
-              )}
-            </span>
-            <MetaDot />
-            <span>{t(item.visibility === "org" ? "scopeTeam" : "scopePrivate")}</span>
-            <MetaDot />
-            <span>{t(item.contextMode === "task" ? "remindersContextTask" : "remindersContextConversation")}</span>
-            {item.aisaBudgetMicros !== null && state.aisaPricing !== undefined ? (
-              <>
-                <MetaDot />
-                <span className="tabular-nums">
-                  {t("remindersAisaBudgetMeta", { amount: aisaPrice(item.aisaBudgetMicros, locale, state.aisaPricing) })}
-                </span>
-              </>
-            ) : null}
-          </p>
+          <h1 className="text-2.5xl leading-9 font-semibold tracking-[-0.01em] break-words text-foreground">{item.title}</h1>
+          <MetaItems className="text-2sm text-muted-foreground">
+            <ReminderStatusPill item={item} active />
+            <>
+              <Clock className="size-3.5 shrink-0 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
+              {scheduleText(item, userTimeZone, locale)}
+            </>
+            {isActive && item.nextRunAt ? t("remindersNextRun", { time: formatAt(item.nextRunAt, userTimeZone) }) : null}
+            <><TaskChannelLogo channel={item.channel} className="size-3.5" />{targetLabel(item)}</>
+            {item.createdBy
+              ? <><PersonAvatar id={item.createdBy.id} label={item.createdBy.name} className="size-[18px] text-[10px]" />{item.createdBy.name}</>
+              : t("remindersCreatorUnknown")}
+            {t(item.visibility === "org" ? "scopeTeam" : "scopePrivate")}
+            {t(item.contextMode === "task" ? "remindersContextTask" : "remindersContextConversation")}
+            {item.aisaBudgetMicros !== null && state.aisaPricing !== undefined
+              ? <span className="tabular-nums">{t("remindersAisaBudgetMeta", { amount: aisaPrice(item.aisaBudgetMicros, locale, state.aisaPricing) })}</span> : null}
+          </MetaItems>
+          {notRun ? <p className="text-2sm"><RunNowNote itemId={item.id} result={notRun} link={false} /></p> : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {manage && !isCancelled ? (
@@ -273,16 +248,16 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
             </Button>
           ) : null}
           <RowActionsMenu label={t("rowActions")} triggerRef={menuRef}>
-            <DropdownMenuItem onClick={() => openForm({ kind: "duplicate", item }, menuRef.current)}>
-              <Copy />
-              {t("remindersActionDuplicate")}
-            </DropdownMenuItem>
             {canPause ? (
               <DropdownMenuItem onClick={() => void actions.toggle(item)}>
                 {isActive ? <Pause /> : <RotateCcw />}
                 {isActive ? t("remindersActionPause") : t("remindersActionResume")}
               </DropdownMenuItem>
             ) : null}
+            <DropdownMenuItem onClick={() => openForm({ kind: "duplicate", item }, menuRef.current)}>
+              <Copy />
+              {t("remindersActionDuplicate")}
+            </DropdownMenuItem>
             {manage && !isCancelled ? (
               <>
                 <DropdownMenuSeparator />
@@ -306,18 +281,6 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
               {t("remindersActionResume")}
             </Button>
           ) : null}
-        </div>
-      ) : null}
-      {unreadBy ? (
-        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border border-border bg-muted px-4 py-3">
-          <Clock className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.7} aria-hidden />
-          <p className="min-w-0 flex-1 basis-60 text-[13px] text-foreground">
-            {runsWeekly ? t("remindersWeeklyBanner") : t("remindersUnreadBanner", { date: shortDay(new Date(unreadBy), item.timeZone, locale) })}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {manage ? <Button size="sm" onClick={() => void actions.keep(item)}>{t(runsWeekly ? "remindersActionUsual" : "remindersActionKeep")}</Button> : null}
-            {canPause && !runsWeekly ? <Button size="sm" variant="outline" onClick={() => void actions.toggle(item)}>{t("remindersActionPause")}</Button> : null}
-          </div>
         </div>
       ) : null}
       {privateChat ? <p className="text-xs text-muted-foreground">{t(privateChatNoteKey(item))}</p> : null}
@@ -355,9 +318,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
           ) : null}
           {item.simulationHistory.length > 0 ? (
             <ul className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card dark:divide-border">
-              {selected && <RunRow resend={resend} organizationId={organizationId} key={selected.id} selected run={selected} timeZone={item.timeZone} formatAt={formatAt} />}
+              {selected && <RunRow resend={resend} organizationId={organizationId} key={selected.id} selected run={selected} timeZone={userTimeZone} formatAt={formatAt} />}
               {item.simulationHistory.filter((run) => run !== selected).map((run) => (
-                <RunRow resend={resend} organizationId={organizationId} key={run.id} run={run} timeZone={item.timeZone} formatAt={formatAt} />
+                <RunRow resend={resend} organizationId={organizationId} key={run.id} run={run} timeZone={userTimeZone} formatAt={formatAt} />
               ))}
             </ul>
           ) : (
@@ -394,25 +357,6 @@ function downloadRunHistoryCsv(item: ReminderItem) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function Breadcrumb({ title }: { title: string | null }) {
-  const { t } = useReminderCopy();
-  return (
-    <nav aria-label={t("skillsBreadcrumb")} className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-      <Link href="/reminders" className="hover:text-foreground">
-        {t("remindersTitle")}
-      </Link>
-      {title ? (
-        <>
-          <ChevronRight className="size-3.5 shrink-0 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
-          <span aria-current="page" className="truncate text-foreground">
-            {title}
-          </span>
-        </>
-      ) : null}
-    </nav>
-  );
 }
 
 // Keep delivery errors and in-progress states visible even when the task has an assessment.

@@ -1,13 +1,14 @@
 import { batch, cleanup, computed, localeSettings, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
-import { dismissToast, toast } from "nsh-ui";
+import { dismissToast } from "nsh-ui";
 
 import type { Job, JobChange, JobDetail, JobList, JobResult, JobTask, NewJob, Resent, TaskSchedule } from "../../../packages/protocol/src/api";
 import type { Locale } from "../../../packages/protocol/src/locale";
 import type { News } from "../../../packages/protocol/src/news";
 import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-problem";
 import { confirm } from "./confirm";
+import { note, noteOn } from "./notes";
 import { notifies } from "./notify";
 import { api, get, language, myTeam, randomId, teamPath, whileOpen } from "./session";
 
@@ -41,7 +42,7 @@ const byTime = (jobs: Job[], more: Job[]) => more.length ? [...jobs, ...more].so
 /** How long the way back from an archived conversation stays. */
 const UNDO_MS = 8_000;
 
-/** What Waka does for the member, and what their teammates share with them. */
+/** What Setall does for the member, and what their teammates share with them. */
 export function createJobs() {
   /** What the server said last: the list, and what the member has archived. */
   const heard = signal<JobList | null>(null);
@@ -177,19 +178,19 @@ export function createJobs() {
     if (!answer) Haptics.notification("error");
     return answer;
   }
-  const refuse = (id?: string) => void toast(t("common.save_failed"), { id, kind: "error", duration: UNDO_MS });
+  const refuse = (id?: string) => void note(t("common.save_failed"), { id, kind: "error", duration: UNDO_MS });
   const keepOrSay = async (job: Job, change: JobChange) => { if (!await keep(job, change)) refuse(); };
   const rename = (job: Job, title: string) => keepOrSay(job, { title });
   const pin = (job: Job, pinned: boolean) => keepOrSay(job, { pinned });
   const unarchive = (job: Job) => keepOrSay(job, { archived: false });
 
   /** The note with the way back. It belongs to this team, so it goes when the member moves to another one. */
-  let note = "";
-  cleanup(() => { if (note) dismissToast(note); });
+  let offered = "";
+  cleanup(() => { if (offered) dismissToast(offered); });
 
   /** Puts a conversation away at once, and offers the way back for a moment. */
   async function archive(job: Job) {
-    const id = note = `archived:${job.id}`;
+    const id = offered = `archived:${job.id}`;
     let undone = false;
     void keep(job, { archived: true }).then((answer) => {
       if (undone) return;
@@ -197,7 +198,7 @@ export function createJobs() {
       // Something has begun to wait for the member's answer in it, so it stays.
       else if (!answer.archivedAt) dismissToast(id);
     });
-    const { action } = await toast(t("job.archived", { title: job.title }), { id, action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
+    const { action } = await noteOn((title) => t("job.archived", { title }), job.title, { id, action: { id: "undo", label: t("activity.undo") }, duration: UNDO_MS });
     if (action !== "undo") return;
     undone = true;
     await unarchive(job);
@@ -207,6 +208,7 @@ export function createJobs() {
   const change = (job: Job, body: Record<string, unknown>) => save(job, "PATCH", `reminders/${job.task!.id}`, body);
 
   async function setActive(job: Job, active: boolean) {
+    unsaved.set(null);
     // A member may pause a team's task, but only its creator or an admin may turn it on again.
     if (!active && !job.task!.canManage) {
       if (!await confirm({ title: t("job.pause_title", { title: job.title }), about: t("job.pause_body"), yes: t("job.pause"), mild: true })) return false;
@@ -218,6 +220,8 @@ export function createJobs() {
 
   /** Whether it is gone, its task and the member's conversation about it together. With `talk` only that conversation goes, and a teammate's job stays. */
   async function remove(job: Job, talk: boolean) {
+    // Whoever says no to the question is not told about an earlier failure.
+    unsaved.set(null);
     const about = t(talk ? "job.delete_talk_body" : job.task ? "job.delete_task" : "job.delete_body");
     if (!await confirm({ title: t("job.delete_title", { title: job.title }), about, yes: t(talk ? "job.delete_talk" : "job.delete") }) || !await save(job, "DELETE", `jobs/${job.id}`)) return false;
     batch(() => { deleted.update((ids) => [...ids, job.id]); away.update((jobs) => jobs.filter(({ id }) => id !== job.id)); });
@@ -225,14 +229,14 @@ export function createJobs() {
   }
 
   /** Sends the result that a run of its task kept once more. Gives what the member should know, or null when it arrived. */
-  async function resend(job: Job, run: string) {
+  async function resend(job: Job, run: string): Promise<Unsent | null> {
     const response = await teamPath(`reminders/${job.task!.id}/runs/${run}/resend`).then((path) => api(path, { method: "POST" })).catch(() => null);
     const sent = response?.ok ? await response.json().catch(() => null) as Resent | null : null;
     // Without an answer nobody knows whether it was sent.
     const status = response && !response.ok ? "failed" : sent?.status ?? "unknown";
     Haptics.notification(status === "delivered" ? "success" : status === "failed" ? "error" : "warning");
     await reload(job);
-    return status === "delivered" ? null : t(RESENT[status]);
+    return status === "delivered" ? null : { text: t(RESENT[status]), failed: status === "failed" };
   }
 
   whileOpen(REFRESH_MS, () => void load(), notifies);
@@ -243,13 +247,13 @@ export function createJobs() {
 
 export type Jobs = ReturnType<typeof createJobs>;
 
-/** Why the server did not take a change to a task, and what the member can do. */
-export async function refusalText(response: Response | null) {
+/** Why the server did not take what the member did to a task, and what they can do. `otherwise` is for when it does not say. */
+export async function refusalText(response: Response | null, otherwise: "common.save_failed" | "tasks.create_failed" | "tasks.delete_failed" = "common.save_failed") {
   const { error = "" } = await response?.json().catch(() => null) as { error?: string } | null ?? {};
   if (error.startsWith("slack_channel_")) return t("where.refused");
   if (error === "slack_member_unavailable") return t("where.no_member");
   if (error === "slack_missing_scope") return t("where.no_scope");
-  return t(error === "slack_unavailable" ? "where.no_answer" : "common.save_failed");
+  return t(error === "slack_unavailable" ? "where.no_answer" : otherwise);
 }
 
 /** How to write the time of the day: in the member's language, and with the hours their device counts. */
@@ -266,8 +270,11 @@ export const halfText = (hour: number) =>
   new Intl.DateTimeFormat(language(), { hour: "numeric", hourCycle: "h12", timeZone: "UTC" }).formatToParts(new Date(Date.UTC(2024, 0, 1, hour))).find(({ type }) => type === "dayPeriod")?.value ?? "";
 
 /** A weekday's name. Weekdays run from 1, Monday, to 7. */
-export const dayName = (day: number, weekday: "long" | "short" | "narrow" = "long") =>
-  new Intl.DateTimeFormat(language(), { weekday, timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, day)));
+export function dayName(day: number, weekday: "long" | "short" | "narrow" = "long") {
+  const name = new Intl.DateTimeFormat(language(), { weekday, timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, day)));
+  // Portuguese writes its weekdays small, but not a letter that stands alone.
+  return weekday === "narrow" ? name.toLocaleUpperCase(language()) : name;
+}
 
 /** When a task runs. */
 export function scheduleText(schedule: TaskSchedule | null) {
@@ -324,6 +331,8 @@ export const runText = ({ problem }: JobResult, channel: JobTask["channel"]) =>
 export const newsText = (job: Job): News =>
   job.news ?? { title: job.title, body: job.task && job.problem !== null ? problemText(job.problem, job.task.channel) : stateText(job).text };
 
+/** What the member should know about a result that was sent again and did not arrive, or not yet. */
+export type Unsent = { text: string; failed: boolean };
 /** What came of sending a result again, unless it arrived. */
 const RESENT = { awaiting_approval: "run.review", awaiting_reply: "run.reply", failed: "face.failed", unknown: "run.unsure" } as const;
 

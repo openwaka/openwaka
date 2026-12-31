@@ -3,9 +3,9 @@ import { t } from "nsh/i18n";
 import { Command, CommandDialog, Input, InputGroup, InputGroupAddon, InputGroupButton, type CommandItem, type InputRef } from "nsh-ui";
 
 import type { JobMatch, JobSearch } from "../../../packages/protocol/src/api";
-import { agoText, stateText, type Jobs, type OpenJob } from "./jobs";
-import { get, teamPath } from "./session";
-import { has, placeName, PLACES, type Place } from "./sidebar";
+import { agoText, type Jobs, type OpenJob } from "./jobs";
+import { api, teamPath } from "./session";
+import { has, News, placeName, PLACES, says, type Place } from "./sidebar";
 import { dense, Icon, onOpening, TextButton } from "./ui";
 
 /** How long the member has stopped typing before the server is asked, which reads all of their messages. */
@@ -14,6 +14,14 @@ const TYPED_MS = 300;
 const LONGEST = 200;
 
 const contains = (text: string | null, words: string) => Boolean(text?.toLowerCase().includes(words.toLowerCase()));
+
+/** What the server found, or null when it could not say. */
+async function ask(q: string): Promise<JobSearch | null> {
+  const response = await api(await teamPath("jobs/search"), { method: "POST", body: { q } });
+  // An older server has no such route, so only names are found. The words must not go into an address instead, which hosts log.
+  if (response.status === 405) return { items: [] };
+  return response.ok ? await response.json() as JobSearch : null;
+}
 
 /** Finds the member's conversations by what was said in them. Those whose name fits are there at once, and the server adds the others. */
 export function createFinder(jobs: Jobs) {
@@ -28,11 +36,10 @@ export function createFinder(jobs: Jobs) {
   async function read() {
     const mine = ++turn, asked = words();
     failed.set(false);
-    const answer = await teamPath(`jobs?${new URLSearchParams({ q: asked })}`).then((path) => get<Partial<JobSearch>>(path)).catch(() => null);
+    const answer = await ask(asked).catch(() => null);
     // The member has typed on since.
     if (mine !== turn) return;
-    // An older server answers with the list of the jobs.
-    if (answer) found.set({ words: asked, items: answer.items ?? [] });
+    if (answer) found.set({ words: asked, items: answer.items });
     else failed.set(true);
   }
   function write(next: string) {
@@ -94,7 +101,7 @@ export function Excerpt(props: { text: string; words: string; class: string }) {
 
 /** Says that the messages could not be searched. What fits by its name still shows. */
 export const SearchFailed = (props: { finder: Finder; class?: string }) => (
-  <View class={`flex-row items-center justify-between gap-3 ${props.class ?? ""}`}>
+  <View class={`flex-row items-center gap-3 ${props.class ?? "justify-between"}`}>
     <Text class="shrink text-[13px] leading-5 text-muted-foreground">{t("nav.search_failed")}</Text>
     <TextButton label={t("common.retry")} onPress={props.finder.retry} />
   </View>
@@ -154,12 +161,12 @@ export function SearchPanel(props: { open: boolean; jobs: Jobs; onJob: (job: Ope
               </View>
               <If when={job()?.archivedAt}><Text class="text-xs text-muted-foreground">{t("nav.archived")}</Text></If>
               <If when={match()?.excerpt && match()?.at}>{(at) => <Text class="text-xs text-muted-foreground">{agoText(at())}</Text>}</If>
-              <If when={job() && stateText(job()!).calls}><View class="h-1.5 w-1.5 rounded-full bg-link" /></If>
+              <If when={job() && says(job()!)}><News state={job()!.state} /></If>
             </View>
           );
         }}
-        empty={<If when={finder.failed()} else={<Text class="px-4 py-8 text-center text-sm text-muted-foreground">{t("nav.search_none")}</Text>}><SearchFailed finder={finder} class="px-4 py-2.5" /></If>}
-        footer={<View><If when={finder.failed() && items().length}><SearchFailed finder={finder} class="border-t border-border px-4 py-2.5" /></If></View>}
+        empty={<If when={finder.failed()} else={<Text class="px-4 py-8 text-center text-[13px] leading-5 text-muted-foreground">{t("nav.search_none")}</Text>}><SearchFailed finder={finder} class="justify-center px-4 py-8" /></If>}
+        footer={<View><If when={finder.failed() && items().length}><SearchFailed finder={finder} class="justify-between border-t border-border px-4 py-2.5" /></If></View>}
       />
     </CommandDialog>
   );

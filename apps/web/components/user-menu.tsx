@@ -40,7 +40,8 @@ export function UserMenu({ settingsActive, creditUsd }: { settingsActive: boolea
   const warmSettings = useWarmLink(settingsHref);
   // The balance alone, without Stripe. A failed read shows no number rather than a lasting placeholder.
   const billing = useOrgResource(creditUsd && open && workbench.orgId ? orgResources.billingBalance(workbench.orgId) : null);
-  const balance = typeof billing.data?.balanceMicros === "string" ? billing.data.balanceMicros : undefined;
+  const available = typeof billing.data?.availableMicros === "string" ? billing.data.availableMicros : undefined;
+  const balance = available ?? (typeof billing.data?.balanceMicros === "string" ? billing.data.balanceMicros : undefined);
 
   async function onSignOut() {
     if (busy) return;
@@ -91,7 +92,7 @@ export function UserMenu({ settingsActive, creditUsd }: { settingsActive: boolea
         {creditUsd ? (
           <>
             <AccountMenuLink render={<Link href="/billing" />} onClick={() => setOpenMobile(false)}>
-              <span className="flex-1 text-muted-foreground">{billingCopy(locale).credits}</span>
+              <span className="flex-1 text-muted-foreground">{available !== undefined ? t("billingBalance") : billingCopy(locale).credits}</span>
               {balance !== undefined
                 ? <span className="font-semibold text-foreground tabular-nums">{formatCredits(balance, locale, creditUsd)}</span>
                 : billing.error ? null : <Skeleton className="h-4 w-12" />}

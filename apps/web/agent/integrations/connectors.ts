@@ -1,3 +1,4 @@
+import { rememberCatalogAction } from "../lib/tool-progress";
 import type { DynamicContext } from "eve/tools";
 import { aisaApiConfigFromEnv } from "../lib/aisa-api";
 import { preferredPlatform } from "../../lib/integration-platforms";
@@ -471,6 +472,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       throw new Error(`Connector action is unavailable. ${CALL_FAILED}`);
     }
     if (action.service === "aisa") throw new Error("Use aisa_search for AIsa data.");
+    rememberCatalogAction(action);
     return { action, provider: action.service };
   }
 

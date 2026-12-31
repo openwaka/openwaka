@@ -4,7 +4,7 @@ import { LocaleProvider } from "@/lib/i18n";
 import { htmlLanguage } from "@/lib/locale";
 import { resolveRequestLocale } from "@/lib/locale-server";
 
-export const metadata = { title: "Webhook · Waka", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata = { title: "Webhook · Setall", robots: { index: false, follow: false }, referrer: "no-referrer" };
 const inter = localFont({ src: "../../components/fonts/inter.woff2", weight: "100 900", variable: "--font-sans", preload: false });
 
 // This URL carries a short-lived credential. Keep the page outside all analytics and tracking layouts.

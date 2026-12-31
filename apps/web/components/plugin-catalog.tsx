@@ -4,8 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, GraduationCap, Package, Plug } from "lucide-react";
 import { toast } from "sonner";
-import { useLocale } from "@/lib/i18n";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { localeTag } from "@/lib/locale";
+import type { PluginServiceStatus } from "@/lib/api/plugin-service-status";
 import type { pluginLimitations } from "@/lib/plugin-limitations";
 import { openCatalogItem } from "@/lib/analytics/catalog-interactions";
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -14,15 +15,19 @@ import { sendJson } from "@/lib/api/real-client";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Badge } from "./ui/badge";
+import { RemovalImpact, type RemovalNotice } from "./plugin-removal";
+import type { PluginRemoval } from "@/lib/api/plugin-removal";
 import { PageLoadError } from "./page-header";
 import { PluginStatus, PluginUpdates, type PluginCheck } from "./plugin-updates";
+import { PluginServiceAction, type ServiceAdmin } from "./plugin-service-login";
 import { PageSkeleton } from "./connector-accounts";
+import { SectionCount } from "./connector-shared";
 
 type PackageInfo = {
   name: string; displayName?: string; description?: string; author?: string; version?: string; icon?: string; license?: string;
   privacyPolicyUrl?: string; termsOfServiceUrl?: string;
   skills: { name: string; description: string }[];
-  connections: { name: string; domain: string }[];
+  connections: { name: string; domain: string; status?: PluginServiceStatus; teamName?: string; management?: ServiceAdmin }[];
 };
 type Limitations = ReturnType<typeof pluginLimitations>;
 type Item = PackageInfo & {
@@ -138,24 +143,62 @@ function Unsupported({ summary }: { summary: Limitations }) {
   </div>;
 }
 
-export function PluginContents({ item }: { item: PackageInfo | Item }) {
+const serviceLabels = {
+  review: "pluginServiceReview", off: "pluginServiceOff", enabled: "pluginServiceEnabled", paused: "pluginServicePaused",
+  pending: "pluginServicePending", missing: "pluginServiceMissing", signIn: "pluginServiceSignIn",
+} satisfies Record<PluginServiceStatus, TranslationKey>;
+
+type Manage = { orgId: string; installationId: string; reload: () => void; onLogin?: () => void };
+
+export function PluginConnections({ item, manage }: { item: PackageInfo; manage?: Manage }) {
+  const { t } = useLocale();
+  if (!item.connections.length) return null;
+  return <div className="space-y-2">
+    <h3 className="font-semibold">{t("pluginDomains")}</h3>
+    <ul className="divide-y rounded-xl border">{item.connections.map(c => <li className="flex items-start gap-3 p-3" key={c.name}>
+      <Plug className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium">{c.name}</span>
+          {c.status && <Badge variant="secondary">{t(serviceLabels[c.status])}</Badge>}
+        </div>
+        <div className="text-muted-foreground">{c.domain}</div>
+        {c.teamName && c.teamName !== c.name && <p className="mt-1 text-2sm">{t("pluginServiceTeamName", { name: c.teamName })}</p>}
+        {manage && c.management && c.status && <PluginServiceAction key={c.management.id} {...manage} service={c.management}
+          status={c.status} name={c.name} domain={c.domain} />}
+      </div>
+    </li>)}</ul>
+    {item.connections.some(c => c.status === "missing") && <p className="text-2sm">{t("pluginServiceSetup")}</p>}
+    {!item.connections.some(c => c.status) && <p className="text-2sm text-muted-foreground">{t("pluginNoLogin")}</p>}
+  </div>;
+}
+
+export function PluginContents({ item, manage, onRead }: {
+  onRead?: (index: number) => void;
+  item: PackageInfo | Item; manage?: Manage;
+}) {
   const { t } = useLocale();
   return <div className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
     {item.description && <p>{item.description}</p>}
-    {!!item.connections.length && <div className="space-y-2">
-      <h3 className="font-semibold">{t("pluginDomains")}</h3>
-      <ul className="divide-y rounded-xl border">{item.connections.map(c => <li className="flex items-start gap-3 p-3" key={c.name}>
-        <Plug className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <div><div className="font-medium">{c.name}</div><div className="text-muted-foreground">{c.domain}</div></div>
-      </li>)}</ul>
-      <p className="text-2sm text-muted-foreground">{t("pluginNoLogin")}</p>
-    </div>}
+    <PluginConnections item={item} manage={manage} />
     {!!item.skills.length && <div className="space-y-2">
       <h3 className="font-semibold">{t("skillsTitle")} · {item.skills.length}</h3>
-      <ul className="divide-y rounded-xl border">{item.skills.map(s => <li className="flex items-start gap-3 p-3" key={s.name}>
-        <GraduationCap className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <div><div className="font-medium">{s.name}</div><div className="text-muted-foreground">{s.description}</div></div>
-      </li>)}</ul>
+      <ul className="divide-y rounded-xl border">{item.skills.map((skill, index) => {
+        const summary = <>
+          <GraduationCap className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">{skill.name}</span>
+            <span className="block text-muted-foreground">{skill.description}</span>
+          </span>
+        </>;
+        return <li key={skill.name}>{onRead
+          ? <button type="button" aria-haspopup="dialog" aria-label={t("pluginReadSkill", { name: skill.name })}
+            onClick={() => onRead(index)}
+            className="flex w-full cursor-pointer items-start gap-3 rounded-xl p-3 text-left hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+            {summary}<ChevronRight aria-hidden className="size-4 shrink-0 self-center text-muted-foreground" />
+          </button>
+          : <div className="flex items-start gap-3 p-3">{summary}</div>}</li>;
+      })}</ul>
     </div>}
     {"unsupported" in item ? <Unsupported summary={item.unsupported} /> : <>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-2sm text-muted-foreground">
@@ -172,11 +215,14 @@ export function InstalledPlugins({ catalog }: { catalog: Catalog }) {
   const { visible } = catalog;
   if (!visible?.length) return null;
   return <section aria-labelledby="installed-plugins" className="space-y-3">
-    <h2 id="installed-plugins" className="text-md font-semibold">{t("pluginInstalled")} · {visible.length}</h2>
+    <div className="flex items-center gap-2">
+      <h2 id="installed-plugins" className="text-md font-semibold text-foreground">{t("pluginInstalled")}</h2>
+      <SectionCount count={visible.length} />
+    </div>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{visible.map((item, i) =>
       <Link key={item.id} href={"/connector?plugin=" + item.id}
         onNavigate={() => openCatalogItem("plugins", i, catalog.searching ? "search" : "browse", catalog.orgId)}
-        className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm transition-colors hover:bg-muted/50">
+        className="flex cursor-default items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm transition-colors hover:bg-muted/50">
         <PluginSummary item={item} compact />
         {item.enabled ? <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <Badge variant="secondary">{t("skillsOff")}</Badge>}
       </Link>)}
@@ -184,13 +230,24 @@ export function InstalledPlugins({ catalog }: { catalog: Catalog }) {
   </section>;
 }
 
-export function PluginDetail({ catalog, id, orgId, admin, back }: {
-  catalog: Catalog; id: string; orgId: string; admin: boolean; back: () => void;
+export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
+  catalog: Catalog; id: string; orgId: string; admin: boolean; back: () => void; onRemoved: (notice: RemovalNotice) => void;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = React.useState(false);
   const [action, setAction] = React.useState<"enable" | "disable" | "remove">("remove");
   const [busy, setBusy] = React.useState(false);
+  const failedNotice = React.useRef<string | number | null>(null);
+  const [impact, setImpact] = React.useState<PluginRemoval | null>();
+  const [attempt, retry] = React.useReducer(n => n + 1, 0);
+  React.useEffect(() => {
+    if (!admin || !open || action !== "remove") return;
+    let active = true;
+    void sendJson("/api/orgs/" + orgId + "/plugins/" + id + "/removal", "GET").then(({ status, body }) => {
+      if (active) setImpact(status === 200 && body.revision ? body as PluginRemoval : null);
+    });
+    return () => { active = false; };
+  }, [action, admin, attempt, id, open, orgId]);
   if (!catalog.items) return catalog.items === null ? <PageLoadError message={t("pluginLoadFailed")} onRetry={catalog.reload} /> : <PageSkeleton />;
   const item = catalog.items.find(p => p.id === id);
   const returnLink = <Button variant="ghost" size="sm" onClick={back}><ArrowLeft />{t("connectorTitle")}</Button>;
@@ -198,26 +255,40 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
   const title = packageTitle(item);
   const removing = action === "remove", enabling = action === "enable";
   function confirm(next: typeof action) {
+    // An immediate retry can otherwise leave the error covering the new dialog or receipt.
+    if (failedNotice.current !== null) {
+      toast.dismiss(failedNotice.current);
+      failedNotice.current = null;
+    }
     // Keep the same title and action while the dialog animates out.
+    setImpact(undefined);
     setAction(next);
     setOpen(true);
   }
   async function apply() {
-    if (!open || busy) return;
+    if (!open || busy || (removing && !impact)) return;
     setBusy(true);
     const url = "/api/orgs/" + orgId + "/plugins";
-    const { status } = removing ? await sendJson(url, "DELETE", { id }) : await sendJson(url, "PATCH", { id, enabled: enabling });
+    const { status } = removing ? await sendJson(url, "DELETE", { id, revision: impact?.revision }) : await sendJson(url, "PATCH", { id, enabled: enabling });
     setBusy(false);
     setOpen(false);
     catalog.reload();
-    if (status !== 200) return toast.error(t("pluginFailed"));
-    if (removing) back();
-    toast.success(t(removing ? "pluginRemoved" : enabling ? "pluginEnabled" : "pluginDisabled", { name: title }));
+    if (status !== 200) {
+      failedNotice.current = toast.error(t("pluginFailed"));
+      return;
+    }
+    if (removing && impact) {
+      onRemoved({ orgId, title, tasks: impact.tasks, incomplete: impact.incomplete });
+      back();
+      return;
+    }
+    toast.success(t(enabling ? "pluginEnabled" : "pluginDisabled", { name: title }));
   }
   return <div className="space-y-6">
     {returnLink}
     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-6">
-      <h1 className="flex flex-wrap items-center gap-3 text-2.5xl"><PluginSummary item={item} />
+      {/* The phone bar says Integrations, so the plugin name still belongs here. */}
+      <h1 className="flex min-w-0 flex-wrap items-center gap-3 text-2.5xl max-md:not-sr-only!"><PluginSummary item={item} />
         <Badge variant="secondary">{t("pluginThirdParty")}</Badge>
         {!item.enabled && <Badge variant="secondary">{t("skillsOff")}</Badge>}
       </h1>
@@ -229,7 +300,7 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
       </div>}
     </div>
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_15rem]">
-      <PluginContents item={item} />
+      <PluginContents item={item} manage={admin ? { orgId, installationId: item.id, reload: catalog.reload } : undefined} />
       <Source item={item}>
         {!admin && (item.update || item.newer) && <section className="space-y-2 border-t pt-3">
           <h3 className="font-semibold">{t("pluginUpdates")}</h3>
@@ -240,13 +311,19 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
       </Source>
     </div>
     {admin && <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!busy}>
-        <DialogHeader><DialogTitle className="pr-8 [overflow-wrap:anywhere]">{t(removing ? "pluginRemoveTitle" : enabling ? "pluginTurnOnTitle" : "pluginTurnOffTitle", { name: title })}</DialogTitle>
+      <DialogContent className={removing
+        ? "max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-lg"
+        : "max-h-[85dvh] overflow-y-auto sm:max-w-lg"} showCloseButton={!busy}>
+        <DialogHeader className={removing ? "max-h-[30dvh] overflow-y-auto px-4 pt-5 pb-3 sm:px-6" : undefined}>
+          <DialogTitle className="pr-8 [overflow-wrap:anywhere]">{t(removing ? "pluginRemoveTitle" : enabling ? "pluginTurnOnTitle" : "pluginTurnOffTitle", { name: title })}</DialogTitle>
           <DialogDescription>{t(removing ? "pluginRemoveNote" : enabling ? "pluginTurnOnNote" : "pluginTurnOffNote")}</DialogDescription></DialogHeader>
-        <p className="max-h-48 overflow-y-auto rounded-lg bg-muted p-3 [overflow-wrap:anywhere]">{item.skills.map(s => s.name).join(", ") || title}</p>
-        <DialogFooter>
+        {removing ? <div className="overflow-y-auto px-4 py-1 sm:px-6">
+          <RemovalImpact impact={impact} orgId={orgId} retry={() => { setImpact(undefined); retry(); }} />
+        </div>
+          : <p className="max-h-48 overflow-y-auto rounded-lg bg-muted p-3 [overflow-wrap:anywhere]">{item.skills.map(s => s.name).join(", ") || title}</p>}
+        <DialogFooter className={removing ? "mt-3 flex-row justify-end border-t px-4 py-3 sm:px-6" : undefined}>
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
-          <Button variant={removing ? "destructive" : "default"} disabled={busy} onClick={apply}>
+          <Button variant={removing ? "destructive" : "default"} disabled={busy || (removing && !impact)} onClick={apply}>
             {t(removing ? "pluginRemove" : enabling ? "pluginTurnOn" : "pluginTurnOff")}
           </Button>
         </DialogFooter>

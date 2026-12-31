@@ -1,3 +1,4 @@
+import { SKILL_FILE, validateSkillFile } from "@waka/db";
 import { normalizeMcpHeaders, validateMcpUrl } from "@waka/connector-client/mcp";
 import { isDeepStrictEqual } from "node:util";
 import sharp from "sharp";
@@ -62,7 +63,7 @@ async function manifest(files: FileMap, useStandard: boolean) {
 
 // Preview describes endpoints. It never returns server configuration, sends headers or contacts the server.
 async function services(files: FileMap, manifestSpec: string | undefined, raw: Record<string, unknown>, skipped: Issue[],
-  declarations = new Map<string, unknown>()) {
+  declarations = new Map<string, unknown>(), endpoints?: Map<string, string>) {
   const connections = new Map<string, Connection>();
   // Dual packages can ship only the alternate server file. A standalone dotfile may be for local development.
   const spec = manifestSpec && !files.has("mcp.json") && files.has(alternate) ? undefined : manifestSpec;
@@ -86,7 +87,9 @@ async function services(files: FileMap, manifestSpec: string | undefined, raw: R
       }
       const parsed = remote.safeParse(server).data;
       const url = validateMcpUrl(parsed?.url);
-      if (!name.trim() || !url.ok || !normalizeMcpHeaders(parsed?.headers ?? {})) {
+      if (!name.trim() || /[\u0000-\u001f\u007f]/.test(name) || Buffer.byteLength(name) > 1024 ||
+          !url.ok || [...new URL(url.url).searchParams.keys()].some(key => /^(?:api[_-]?key|key|token|access_token|secret|password|authorization)$/i.test(key)) ||
+          !normalizeMcpHeaders(parsed?.headers ?? {})) {
         skipped.push({ name, reason: "invalid_server" });
         continue;
       }
@@ -95,6 +98,8 @@ async function services(files: FileMap, manifestSpec: string | undefined, raw: R
         continue;
       }
       declarations.set(name, parsed);
+      // Only the validated endpoint is usable at installation. Credentials and client settings must come from an admin.
+      endpoints?.set(name, url.url);
       connections.set(name, { name, domain: new URL(url.url).host, ...(!spec && !!data?.oauth && { oauth: true as const }) });
     }
   }
@@ -137,7 +142,8 @@ async function icon(file?: UploadFile) {
   } catch { return; }
 }
 
-async function preview(directory: string, entries: UploadFile[], standard: boolean) {
+async function preview(directory: string, entries: UploadFile[], standard: boolean,
+  options?: { endpoints?: Map<string, string>; read?: { name: string; text?: string } }) {
   const files: FileMap = new Map();
   const limits = SKILL_UPLOAD_LIMITS;
   const skipped: Issue[] = [];
@@ -159,7 +165,7 @@ async function preview(directory: string, entries: UploadFile[], standard: boole
   const hooks = spec ? "hooks.json" : "hooks/hooks.json";
   if (files.has(hooks) || (!spec && raw.hooks !== undefined)) skipped.push({ name: hooks, reason: "hooks" });
   if (files.has("skills")) skipped.push({ name: "skills", reason: "expected_directory" });
-  const connections = await services(files, spec, raw, skipped);
+  const connections = await services(files, spec, raw, skipped, undefined, options?.endpoints);
   const skills: Array<{ name: string; description: string; path: string }> = [];
   const scripts = [];
   for (const [path, entry] of files) {
@@ -170,7 +176,14 @@ async function preview(directory: string, entries: UploadFile[], standard: boole
       .map(file => ({ ...file, path: file.path.slice(prefix.length) })) });
     if (!skill.ok) skipped.push({ name: prefix.slice(0, -1), reason: skill.reason });
     else if (skills.some(s => s.name === skill.upload.name)) skipped.push({ name: prefix.slice(0, -1), reason: "duplicate_skill" });
-    else skills.push({ name: skill.upload.name, description: skill.upload.description, path });
+    else {
+      const { name, description, files } = skill.upload;
+      skills.push({ name, description, path });
+      // Keep the file out of package summaries, stored metadata and ordinary preview responses.
+      if (options?.read?.name === name) {
+        options.read.text = new TextDecoder().decode(files.find(file => file.path === SKILL_FILE)!.bytes);
+      }
+    }
   }
   const summary = { directory, ...info, icon: await icon(files.get("assets/icon.png")), fileCount: files.size, bytes,
     skills, connections, scripts, skipped };
@@ -237,6 +250,19 @@ export async function previewPlugins(input: UploadFile[], offset = 0) {
   return { kind: "plugins" as const, total: roots.length, plugins, next: next < roots.length ? next : undefined };
 }
 
+/** Only a skill accepted by the same package preview can be opened. Do not accept a file path. */
+export async function previewPluginSkill(input: UploadFile[], directory: string, name: string) {
+  const { groups, standards } = await groupPlugins(input);
+  const root = directory ? directory + "/" : "";
+  const files = groups.get(root);
+  if (!files) return null;
+  const read: { name: string; text?: string } = { name };
+  await preview(directory, files, standards.has(root), { read });
+  if (read.text === undefined) return null;
+  const checked = validateSkillFile(read.text, name);
+  return checked.ok ? { text: read.text, instructions: checked.body } : null;
+}
+
 /** Keep a single package, including shared assets outside skill folders. Never copy sibling plugins. */
 export async function selectPlugin(input: UploadFile[], directory: string, allowNewWrapper = false) {
   const { groups, standards } = await groupPlugins(input);
@@ -248,7 +274,8 @@ export async function selectPlugin(input: UploadFile[], directory: string, allow
     let data: Promise<Uint8Array> | undefined;
     return { ...file, read: () => data ??= file.read() };
   });
-  const plugin = await preview(root.slice(0, -1), cached, standards.has(root));
+  const endpoints = new Map<string, string>();
+  const plugin = await preview(root.slice(0, -1), cached, standards.has(root), { endpoints });
   if (!plugin.ok) return null;
   const regular = cached.filter(file => !file.symlink);
   const contents = [];
@@ -259,5 +286,5 @@ export async function selectPlugin(input: UploadFile[], directory: string, allow
       return { path, bytes, executable };
     })));
   }
-  return { plugin, contents };
+  return { plugin, contents, endpoints };
 }

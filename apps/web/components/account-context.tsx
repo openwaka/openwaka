@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { personalContextRequest } from "@/lib/api/real-client";
 import { PERSONAL_CONTEXT_LIMIT, type PersonalContext } from "@/lib/api/personal-context-types";
+import { momentText } from "@/lib/dates";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,14 @@ export function AccountContext({ orgId, userId }: { orgId: string; userId: strin
   const [saving, setSaving] = useState(false);
   if (!data) return error
     ? <PageLoadError message={t(errorCopyKey(error))} onRetry={() => void mutate()} />
-    : <Skeleton className="h-64 w-full" />;
+    : (
+      <SettingsSection title={t("accountContext")}>
+        <div aria-busy="true" className="space-y-6">
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{t("accountContextDescription")}</p>
+          <TextSkeleton />
+        </div>
+      </SettingsSection>
+    );
   const size = new TextEncoder().encode(draft?.instructions).length;
   async function save(draft: PersonalContext) {
     setSaving(true);
@@ -84,7 +92,7 @@ export function AccountContext({ orgId, userId }: { orgId: string; userId: strin
           </div>
           {data.refinedAt ? (
             <time className="block text-xs text-muted-foreground" dateTime={data.refinedAt}>
-              {t("accountContextRefined", { date: new Date(data.refinedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}
+              {t("accountContextRefined", { date: momentText(data.refinedAt, locale) })}
             </time>
           ) : null}
         </>
@@ -95,5 +103,14 @@ export function AccountContext({ orgId, userId }: { orgId: string; userId: strin
         </div>
       )}
     </SettingsSection>
+  );
+}
+
+/** A few lines of text on their way. */
+function TextSkeleton() {
+  return (
+    <div aria-hidden className="space-y-3 rounded-xl border border-border bg-card px-5 py-5">
+      {["w-2/5", "w-4/5", "w-3/5"].map((width) => <Skeleton key={width} className={cn("h-3.5", width)} />)}
+    </div>
   );
 }

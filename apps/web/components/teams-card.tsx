@@ -38,7 +38,7 @@ export function TeamsCard({ orgId, connection, loadError, retry }: {
 }) {
   const { t, locale } = useLocale();
   const admin = useTeamAdmin(connection && !connection.connected && !connection.canManage ? orgId : null);
-  if (!connection) return <ChannelRow id="teams" state={{ is: "error", error: loadError ?? "errorGeneric", onRetry: retry }} />;
+  if (!connection) return <ChannelRow id="teams" state={{ is: "error", error: loadError ?? "errorGeneric", onRetry: retry, unlisted: true }} />;
   const { configured, connected, installed, canManage, chatUrl, connectedAt } = connection;
   if (connected) return (
     <ChannelRow id="teams" state={{

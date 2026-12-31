@@ -9,3 +9,10 @@ export function isMcpRead({ readOnlyHint, destructiveHint }: McpAnnotations = {}
 export function defaultMcpToolMode(annotations: McpAnnotations = {}) {
   return annotations.destructiveHint === true ? "ask" : "auto";
 }
+
+/** A provider's hints describe possible effects. They do not grant access or establish the price of a call. */
+export function pluginToolImpact(annotations: McpAnnotations = {}): "read" | "write" | "destructive" | "unknown" {
+  if (annotations.destructiveHint) return "destructive";
+  if (isMcpRead(annotations)) return "read";
+  return annotations.readOnlyHint === false ? "write" : "unknown";
+}

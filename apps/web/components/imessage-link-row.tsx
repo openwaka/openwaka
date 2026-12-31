@@ -179,7 +179,8 @@ function ImessageLinkDialog({ orgId, known, onStatus, onClose }: {
       {unavailable ? (
         <p className="text-sm">{t("imessageUnavailable")}</p>
       ) : preparing ? (
-        <LinkPreparing label={t("imessagePreparing")} />
+        // As tall as the button and the code that follow, so that the dialog does not grow when they come.
+        <div className="grid min-h-122"><LinkPreparing label={t("imessagePreparing")} /></div>
       ) : prepared && !expired ? (
         <div className="space-y-4">
           {"link" in prepared ? (

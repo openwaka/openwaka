@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Chats are private to you and your team’s Waka. They share skills, files and connections with your chat apps. Besides the main chat you can keep [several](several-chats.md), one per topic. Automations report in the chat where you created them. A temporary line shows the current step until Waka starts writing.
+Chats are private to you and your team’s Waka. They share skills, files and connections with your chat apps. Besides the main chat you can keep [several](several-chats.md), one per topic. Automations report in the chat where you created them. Until Waka writes, a line shows its step, such as “Checking Notion…”.
 
 ## Availability and prerequisites
 
@@ -28,7 +28,7 @@ Use the card buttons to approve or decline. A warning appears before you send a 
 If unlocked, pick **Balanced** or **Smart** in the message box for your next message, or type `!` for [commands](model-selection.md). Click one or use arrows and Enter or Tab. Escape closes the menu.
 
 - Open Chat and type your request. In an empty main chat, Waka first introduces itself in your language with a few examples from your team's skills and connections, plus available chat apps (counted as a normal request).
-- **+** next to Chat starts a [new chat](several-chats.md). **Recent** lists your others.
+- Top right, the pen starts a [new chat](several-chats.md). **Recent** in the sidebar lists others.
 - Waka may suggest text in grey in the chat’s language (Tab or arrow to insert, Esc or typing to dismiss) and, after a finished task, up to 3 follow-up buttons to keep going or save a repeating automation (schedule and destination on the button; paid data asks to confirm spend; buttons stay 7 days and clear on a new message). Goals have none. Both use credits; admins can turn them off in Members → Settings.
 - Until your first message in the main chat, playbook cards sit above the message box. Click one to put its request in the box.
 - Type / at the start of the message box to pick a skill by name. On the Skills page, Try in chat opens Chat with a sample request to send. Use in Slack copies it for your direct message.

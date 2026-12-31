@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Ban,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -29,20 +28,23 @@ import { cn } from "cn";
 
 import { EventDestination, appNames, canDeliver, deliveryFields, eventRoot, useEventChoices, type Selection } from "@/components/event-form-fields";
 import { GoalCapDialog, GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
-import { goalEnded } from "@/components/goal-parts";
+import { GoalChecksLeft, goalEnded } from "@/components/goal-parts";
+import { WATCH_GOAL } from "@/hooks/use-goals";
 import { useNow } from "@/hooks/use-now";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";
 import {
-  ReminderCancelDialog,
+  RunNowNote,
   TaskChannelLogo,
   isCreatorOnly,
   privateChatNoteKey,
   runStatusKey,
+  scheduleText,
   useChannelReady,
   useReminderActions,
   useReminderCopy,
+  type RunNow,
 } from "@/components/reminder-parts";
 import { useCredits } from "@/components/starter-reward";
 import { TaskApprovals } from "@/components/task-approvals";
@@ -50,7 +52,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -61,19 +62,26 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { GoalVisibilityDialog, useEventTriggerLabel, useTeamBalanceState, useWaitingText } from "@/components/unified-goal-shared";
+import {
+  GoalVisibilityDialog,
+  formatGoalSource,
+  formatOnceDateTime,
+  useEventTriggerLabel,
+  useTeamBalanceState,
+  useWaitingText,
+} from "@/components/unified-goal-shared";
 import { WebhookGuide } from "@/components/webhook-guide";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
-import { describeSchedule, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
-import { errorCopyKey } from "@/lib/error-copy";
+import { mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
+import { dayText } from "@/lib/dates";
+import { errorCopyKey, loadReasonKey } from "@/lib/error-copy";
 import { pageWatch, sourceState, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, plain, soon } from "@/lib/goal-days";
 import type { GoalDetail, GoalWatch } from "@/lib/goals";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { shortDay } from "@/lib/locale";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { formatDuration, isChannelProblem } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
@@ -82,7 +90,8 @@ import {
   extractGoalDocLinks,
   groupGoalActivityByDay,
   isMissingSelectedRun,
-  overviewGoalFallbackResultKey,
+  isOnceUnconfirmedRun,
+  onceScheduledRun,
   resolveCreditsPauseKind,
   resolveRecurringTaskModalState,
   resolveTaskPauseState,
@@ -173,7 +182,7 @@ export function GoalDetailModal({
 
   const { data, error, reload } = useOrgResource(
     orgId ? orgResources.goal(orgId, goalId) : null,
-    { revalidateOnFocus: true },
+    WATCH_GOAL,
   );
   const goal = data?.goal as GoalDetail | undefined;
 
@@ -242,7 +251,7 @@ export function GoalDetailModal({
               <DialogTitle>{t("navGoals")}</DialogTitle>
               <CloseIconButton onClick={onClose} label={t("close")} />
             </div>
-            <PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} />
+            <PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} />
           </div>
         );
       }
@@ -295,34 +304,47 @@ export function GoalDetailModal({
     const hasMenu = canVisibility || canCap || canHandover || canComplete || canReopen;
 
     const discussHref = `/goals/${goal.id}`;
+    const sourceLabel = formatGoalSource(goal.source);
+    const dateText = goal.endedAt
+      ? dateLabel(goal.endedAt, timeZone, locale)
+      : goal.createdAt
+        ? dateLabel(goal.createdAt, timeZone, locale)
+        : null;
+    const fromSourceText = sourceLabel ? t("unifiedGoalsFromSource", { source: sourceLabel }) : null;
+    const dateAndSource = dateText && fromSourceText
+      ? locale === "zh"
+        ? `${dateText}，${fromSourceText}`
+        : `${dateText} · ${fromSourceText}`
+      : dateText ?? fromSourceText;
     const subtitleParts: string[] = [];
     if (!goal.mine) subtitleParts.push(t("unifiedGoalsOwnedBy", { name: goal.owner.name }));
-    if (goal.endedAt) subtitleParts.push(dateLabel(goal.endedAt, timeZone, locale));
-    else if (goal.createdAt) subtitleParts.push(dateLabel(goal.createdAt, timeZone, locale));
+    if (dateAndSource) subtitleParts.push(dateAndSource);
 
     const ratio = goal.steps.total > 0 ? Math.min(1, goal.steps.done / goal.steps.total) : 0;
 
     return (
       <>
         {/* Sticky header */}
-        <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="text-lg leading-snug font-semibold break-words text-foreground">{goal.title}</DialogTitle>
-            {subtitleParts.length > 0 ? (
-              <p className="mt-1 text-2sm text-muted-foreground">{subtitleParts.join(" · ")}</p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {goal.app === "slack" && !goal.mine && goal.slackUrl ? (
-              <a
-                href={goal.slackUrl}
-                target="_blank"
-                rel="noreferrer"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                {t("unifiedGoalsActionDiscuss")}
-                <ExternalLink aria-hidden className="size-3.5" />
-              </a>
+        <div className="px-6 pt-6 pb-4">
+          <div className="flex items-start justify-between gap-3">
+            <DialogTitle className="min-w-0 flex-1 text-lg leading-snug font-semibold break-words text-foreground">{goal.title}</DialogTitle>
+            <div className="flex shrink-0 items-center gap-2">
+            {goal.app === "slack" ? (
+              goal.slackUrl ? (
+                <a
+                  href={goal.slackUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  {t("unifiedGoalsActionDiscussSlack")}
+                  <ExternalLink aria-hidden className="size-3.5" />
+                </a>
+              ) : (
+                <Link href={discussHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  {t("unifiedGoalsActionDiscussSlack")}
+                </Link>
+              )
             ) : (
               <Link href={discussHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 {t("unifiedGoalsActionDiscuss")}
@@ -343,11 +365,12 @@ export function GoalDetailModal({
                     </DropdownMenuItem>
                   ) : null}
                   {canCap && goal.credits ? (
-                    <DropdownMenuItem onClick={() => setSubDialog("cap")} className="justify-between gap-3">
+                    <DropdownMenuItem onClick={() => setSubDialog("cap")} className="flex-wrap justify-between gap-x-3 gap-y-0.5">
                       <span>{t("goalsCap")}</span>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {formatCredits(goal.credits.used)} / {formatCredits(goal.credits.cap)}
                       </span>
+                      <GoalChecksLeft checksLeft={goal.credits.checksLeft} brief className="basis-full text-xs" />
                     </DropdownMenuItem>
                   ) : null}
                   {canHandover ? (
@@ -376,7 +399,11 @@ export function GoalDetailModal({
               </DropdownMenu>
             ) : null}
             <CloseIconButton onClick={onClose} label={t("close")} />
+            </div>
           </div>
+          {subtitleParts.length > 0 ? (
+            <p className="mt-1 text-2sm text-muted-foreground">{subtitleParts.join(" · ")}</p>
+          ) : null}
         </div>
 
         {/* Scrollable body (D1 order: progress, waiting prompt, deliverables, automations, activity) */}
@@ -422,6 +449,26 @@ export function GoalDetailModal({
                   <span className="min-w-0 flex-1 break-words">{waitingText(waiting)}</span>
                 </div>
               )
+            ) : goal.app === "slack" && goal.slackUrl && !(waiting.kind === "team_credits" && isAdmin) ? (
+              <a
+                href={goal.slackUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  waiting.tone === "danger"
+                    ? "bg-destructive/10 text-destructive hover:bg-destructive/15"
+                    : waiting.tone === "warning"
+                      ? "bg-warning-bg text-warning hover:opacity-90"
+                      : "bg-muted text-foreground hover:bg-accent",
+                )}
+              >
+                <span className="min-w-0 flex-1 break-words">{waitingText(waiting)}</span>
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
+                  {t("unifiedGoalsOpenSlack")}
+                  <ExternalLink aria-hidden className="size-3.5" />
+                </span>
+              </a>
             ) : (
               <Link
                 href={waiting.kind === "team_credits" && isAdmin ? "/billing" : discussHref}
@@ -580,6 +627,7 @@ export function GoalDetailModal({
           <GoalCapDialog
             open={subDialog === "cap"}
             credits={goal.credits}
+            note={<GoalChecksLeft checksLeft={goal.credits.checksLeft} className="text-2sm" />}
             busy={busy}
             onClose={() => setSubDialog(null)}
             onSave={(capCredits) => applyChange({ action: "cap", capCredits })}
@@ -653,7 +701,7 @@ export function RecurringTaskModal({
   onEventChanged: () => Promise<unknown>;
   onResumeReminder: (item: ReminderItem) => Promise<void>;
   onResumeEvent: (item: EventItem) => Promise<void>;
-  onToggleReminder: (item: ReminderItem, complete: boolean) => Promise<void>;
+  onToggleReminder: (item: ReminderItem, complete: boolean, viaCancel?: boolean) => Promise<void>;
   onToggleEvent: (item: EventItem, complete: boolean) => Promise<void>;
   finalFocus?: React.RefObject<HTMLElement | null>;
 }) {
@@ -698,7 +746,7 @@ export function RecurringTaskModal({
             <CloseIconButton onClick={onClose} label={t("close")} />
           </div>
           <PageLoadError
-            message={t("eventLoadError", { error: t(errorCopyKey(eventsError ? loadErrorText(eventsError) : "error")) })}
+            message={t("eventLoadError", { reason: t(loadReasonKey(eventsError ? loadErrorText(eventsError) : "rejected")) })}
             onRetry={() => void onRetryEvents?.()}
           />
         </DialogContent>
@@ -725,20 +773,19 @@ function ScheduledTaskModal({
   onResume,
   onToggleComplete,
   finalFocus,
-  oneTime = false,
 }: {
   reminderId: string;
   selectedRunId: string | null;
   onClose: () => void;
   onResume: (item: ReminderItem) => Promise<void>;
-  onToggleComplete: (item: ReminderItem, complete: boolean) => Promise<void>;
+  onToggleComplete: (item: ReminderItem, complete: boolean, viaCancel?: boolean) => Promise<void>;
   finalFocus?: React.RefObject<HTMLElement | null>;
-  oneTime?: boolean;
 }) {
   const { organizationId, reloadWorkbench } = useDemo();
   const { locale, t, formatAt, targetLabel, runReason } = useReminderCopy();
   const waitingText = useWaitingText();
   const userTimeZone = useMemberTimeZone();
+  const now = useNow();
   const channelReady = useChannelReady();
   const actions = useReminderActions();
 
@@ -759,10 +806,11 @@ function ScheduledTaskModal({
   const expandedRunId = expandedRunKey.base === selectedRunId ? expandedRunKey.value : selectedRunId;
   const setExpandedRunId = (value: string | null) => setExpandedRunKey({ base: selectedRunId, value });
   const [runningOptimistic, setRunningOptimistic] = React.useState(false);
+  // The list above shows a run that started. Only one that did not is told beside the button.
+  const [notRun, setNotRun] = React.useState<RunNow | null>(null);
   const [resendingRunId, setResendingRunId] = React.useState<string | null>(null);
   const [statusBusy, setStatusBusy] = React.useState(false);
   const [formMode, setFormMode] = React.useState<ReminderFormMode | null>(null);
-  const [cancelTarget, setCancelTarget] = React.useState<ReminderItem | null>(null);
 
   const load = resource.reload;
   const watched = selectedRunId
@@ -788,13 +836,20 @@ function ScheduledTaskModal({
 
   const handleRunNow = async () => {
     if (!item) return;
+    setNotRun(null);
     setRunningOptimistic(true);
     const result = await actions.run(item);
-    if (!result) {
+    if (!result || "error" in result) {
       setRunningOptimistic(false);
+      setNotRun(result);
       return;
     }
-    setExpandedRunId(result.occurrenceId);
+    // Less than a minute after a run the server gives that one back, which can be over.
+    if (!runInProgress(result.status)) {
+      setRunningOptimistic(false);
+      if (result.reused) setNotRun(result);
+    }
+    setExpandedRunId(result.runId);
     await load();
   };
 
@@ -841,10 +896,7 @@ function ScheduledTaskModal({
               <DialogTitle>{t("remindersTitle")}</DialogTitle>
               <CloseIconButton onClick={onClose} label={t("close")} />
             </div>
-            <PageLoadError
-              message={t("syncError", { error: t(errorCopyKey(loadErrorText(resource.error))) })}
-              onRetry={() => void load()}
-            />
+            <PageLoadError error={loadErrorText(resource.error)} onRetry={() => void load()} />
           </div>
         );
       }
@@ -858,20 +910,26 @@ function ScheduledTaskModal({
       );
     }
 
-    const isOnce = oneTime || item.schedule?.kind === "once";
+    const isOnce = item.schedule?.kind === "once";
     const isActive = item.status === "active";
     const isCancelled = item.status === "cancelled";
     const creatorOnly = isCreatorOnly(item);
     const ready = channelReady(item);
-    const taskState = resolveTaskPauseState({ kind: "reminder", reminder: item });
+    const taskState = resolveTaskPauseState({ kind: "reminder", reminder: item }, new Date(now));
     const canEdit = item.canManage && !isCancelled && !isOnce;
     const canResume = taskState.canResume;
     const canComplete = taskState.canComplete;
     const canReopen = taskState.canReopen;
-    const canCancelOnce = isOnce && item.canManage && !isCancelled && item.status !== "completed";
     const canRun = !isOnce && item.canManage && isActive && !creatorOnly;
     // Anyone who can view a reminder can duplicate it as their own task (matches legacy reminder-detail-view.tsx).
     const hasMenu = true;
+    const scheduleSubtitle = isOnce
+      ? formatOnceDateTime(item, userTimeZone, locale, t)
+      : scheduleText(item, userTimeZone, locale);
+    const onceRun = isOnce ? onceScheduledRun(item) : null;
+    const clearedFailedOnce = isOnce && isCancelled && isOnceUnconfirmedRun(onceRun);
+    const clearedFailedReason = clearedFailedOnce && onceRun ? runReason(onceRun) : null;
+    const showRunsSection = !isOnce || item.simulationHistory.length > 0 || Boolean(selectedRunId) || activeOptimistic;
 
     const handleStatusAction = async (run: () => Promise<void>) => {
       if (statusBusy) return;
@@ -889,10 +947,7 @@ function ScheduledTaskModal({
         <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
           <div className="min-w-0 flex-1">
             <DialogTitle className="text-lg leading-snug font-semibold break-words text-foreground">{item.title}</DialogTitle>
-            <p className="mt-1 text-2sm text-muted-foreground">
-              {describeSchedule(item.schedule, locale)}
-              {item.timeZone !== userTimeZone ? ` · ${item.timeZone}` : ""}
-            </p>
+            <p className="mt-1 text-2sm text-muted-foreground">{scheduleSubtitle}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {hasMenu ? (
@@ -926,7 +981,7 @@ function ScheduledTaskModal({
                   {canComplete ? (
                     <DropdownMenuItem
                       disabled={statusBusy}
-                      onClick={() => void handleStatusAction(() => onToggleComplete(item, true))}
+                      onClick={() => void handleStatusAction(() => onToggleComplete(item, true, taskState.completeViaCancel))}
                     >
                       {t("unifiedGoalsActionMarkComplete")}
                     </DropdownMenuItem>
@@ -947,8 +1002,8 @@ function ScheduledTaskModal({
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6">
-          {/* System auto-pause banner (ST4): managers can resume or mark complete; non-managers see muted explanation */}
-          {taskState.systemPause && taskState.waiting ? (
+          {/* System auto-pause or failed one-time banner (ST4): managers can resume/mark complete; non-managers see muted explanation */}
+          {taskState.waiting && (taskState.systemPause || isOnce) ? (
             canResume || canComplete ? (
               <div role="status" className="space-y-3 rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">
                 <p className="font-medium break-words">{waitingText(taskState.waiting)}</p>
@@ -969,7 +1024,7 @@ function ScheduledTaskModal({
                       size="sm"
                       variant="outline"
                       disabled={statusBusy}
-                      onClick={() => void handleStatusAction(() => onToggleComplete(item, true))}
+                      onClick={() => void handleStatusAction(() => onToggleComplete(item, true, taskState.completeViaCancel))}
                     >
                       {t("unifiedGoalsActionMarkComplete")}
                     </Button>
@@ -983,26 +1038,29 @@ function ScheduledTaskModal({
             )
           ) : null}
 
-          {/* Unread automation banner if active */}
-          {item.weeklyFrom ? (
-            <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted px-4 py-3 text-2sm">
-              <span className="min-w-0 flex-1 text-foreground">
-                {t("remindersUnreadBanner", { date: shortDay(new Date(item.weeklyFrom), item.timeZone, locale) })}
-              </span>
-              {item.canManage ? (
-                <Button size="sm" variant="outline" onClick={() => void actions.keep(item).then(() => void load())}>
-                  {t("remindersActionKeep")}
-                </Button>
+          {/* Cleared failed one-time reminder: keep showing that it was not sent and the original failure reason */}
+          {clearedFailedOnce ? (
+            <div role="status" className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+              <p className="font-medium text-foreground">{t("unifiedGoalsOnceNotSent")}</p>
+              {clearedFailedReason ? (
+                <p className="mt-1 text-2sm break-words text-destructive">{clearedFailedReason.label}</p>
               ) : null}
             </div>
           ) : null}
 
-          {/* Summary info panel (08.png) */}
+          {/* Past one-time reminder notice (ST7): cannot reopen without rescheduling */}
+          {isOnce && taskState.reopenBlockedReason === "once_past" ? (
+            <div role="status" className="rounded-xl bg-muted px-4 py-3 text-2sm text-muted-foreground">
+              {t("unifiedGoalsOncePastNotice")}
+            </div>
+          ) : null}
+
+          {/* Summary info panel (09.png, D2) */}
           <div className="divide-y divide-divider-subtle overflow-hidden rounded-xl bg-muted/50">
             {isActive && item.nextRunAt ? (
               <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                <span className="text-muted-foreground">{t("remindersColNextRun")}</span>
-                <span className="font-medium text-foreground tabular-nums">{formatAt(item.nextRunAt, item.timeZone)}</span>
+                <span className="text-muted-foreground">{t(isOnce ? "unifiedGoalsOnceScheduled" : "remindersColNextRun")}</span>
+                <span className="font-medium text-foreground tabular-nums">{isOnce ? scheduleSubtitle : formatAt(item.nextRunAt, userTimeZone)}</span>
               </div>
             ) : null}
             <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
@@ -1012,33 +1070,36 @@ function ScheduledTaskModal({
                 {targetLabel(item)}
               </span>
             </div>
-            <div className="px-4 py-3">
-              <button
-                type="button"
-                aria-expanded={instructionsOpen}
-                onClick={() => setInstructionsOpen((prev) => !prev)}
-                className="flex w-full items-center justify-between gap-4 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <span className="shrink-0 text-muted-foreground">{t("unifiedGoalsIntegrations")}</span>
-                <span className="flex min-w-0 items-center gap-1 text-foreground">
-                  <span className="truncate text-2sm">{plain(item.instruction)}</span>
-                  <ChevronDown
-                    aria-hidden
-                    className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-150", instructionsOpen && "rotate-180")}
-                  />
-                </span>
-              </button>
-              {instructionsOpen ? (
-                <div className="mt-3 border-t border-divider-subtle pt-3 text-sm text-foreground">
-                  <Markdown source={item.instruction} />
-                </div>
-              ) : null}
-            </div>
+            {!isOnce ? (
+              <div className="px-4 py-3">
+                <button
+                  type="button"
+                  aria-expanded={instructionsOpen}
+                  onClick={() => setInstructionsOpen((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-4 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <span className="shrink-0 text-muted-foreground">{t("unifiedGoalsIntegrations")}</span>
+                  <span className="flex min-w-0 items-center gap-1 text-foreground">
+                    <span className="truncate text-2sm">{plain(item.instruction)}</span>
+                    <ChevronDown
+                      aria-hidden
+                      className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-150", instructionsOpen && "rotate-180")}
+                    />
+                  </span>
+                </button>
+                {instructionsOpen ? (
+                  <div className="mt-3 border-t border-divider-subtle pt-3 text-sm text-foreground">
+                    <Markdown source={item.instruction} />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {organizationId && !isOnce ? <TaskApprovals organizationId={organizationId} item={item} /> : null}
 
-          {/* Results / Run history (08.png) */}
+          {/* Results / Run history (09.png) */}
+          {showRunsSection ? (
           <section className="space-y-2">
             <h3 className="text-2sm font-medium text-muted-foreground">
               {isOnce ? t("unifiedGoalsRunHistory") : t("unifiedGoalsEachResult")}
@@ -1092,7 +1153,7 @@ function ScheduledTaskModal({
                           {running ? t("unifiedGoalsRunningNow") : summaryLine}
                         </span>
                         <span className="shrink-0 text-2sm text-muted-foreground tabular-nums">
-                          {run.runAt ? shortDay(new Date(run.runAt), item.timeZone, locale) : ""}
+                          {run.runAt ? dayText(run.runAt, locale, { timeZone: userTimeZone }) : ""}
                         </span>
                         <ChevronRight
                           aria-hidden
@@ -1105,7 +1166,7 @@ function ScheduledTaskModal({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="tabular-nums">#{run.number}</span>
                             <span>·</span>
-                            <span className="tabular-nums">{formatAt(run.runAt, item.timeZone)}</span>
+                            <span className="tabular-nums">{formatAt(run.runAt, userTimeZone)}</span>
                             {run.durationMs !== null ? (
                               <>
                                 <span>·</span>
@@ -1178,6 +1239,7 @@ function ScheduledTaskModal({
               </ul>
             )}
           </section>
+          ) : null}
         </div>
 
         {/* Footer action */}
@@ -1193,14 +1255,7 @@ function ScheduledTaskModal({
               <Play aria-hidden className="size-4" strokeWidth={1.7} />
               {t("remindersActionSimulate")}
             </Button>
-          </div>
-        ) : null}
-        {canCancelOnce ? (
-          <div className="border-t border-divider-subtle px-6 py-4">
-            <Button variant="destructive" className="w-full" onClick={() => setCancelTarget(item)}>
-              <Ban aria-hidden className="size-4" />
-              {t("unifiedGoalsOverviewCancelReminder")}
-            </Button>
+            {notRun ? <p className="mt-2 text-center text-2sm"><RunNowNote itemId={item.id} result={notRun} link={false} /></p> : null}
           </div>
         ) : null}
 
@@ -1210,15 +1265,6 @@ function ScheduledTaskModal({
           onSaved={() => {
             void load();
             reloadWorkbench();
-          }}
-        />
-        <ReminderCancelDialog
-          target={cancelTarget}
-          onClose={() => setCancelTarget(null)}
-          onConfirm={(target) => {
-            void actions.cancel(target).then((ok) => {
-              if (ok) onClose();
-            });
           }}
         />
       </>
@@ -1238,38 +1284,7 @@ function ScheduledTaskModal({
   );
 }
 
-/** One-time reminder card opened over the Automations Overview (O3). */
-export function OneTimeReminderCardModal({
-  reminderId,
-  selectedRunId,
-  onClose,
-  finalFocus,
-}: {
-  reminderId: string;
-  selectedRunId: string | null;
-  onClose: () => void;
-  finalFocus?: React.RefObject<HTMLElement | null>;
-}) {
-  const { toggleReminderStatus } = useDemo();
-  const { t } = useLocale();
-  const changeStatus = async (item: ReminderItem, status: "active" | "paused") => {
-    const res = await toggleReminderStatus(item.id, status);
-    if (!res.ok) toast.error(t(errorCopyKey(res.error)));
-  };
-  return (
-    <ScheduledTaskModal
-      reminderId={reminderId}
-      selectedRunId={selectedRunId}
-      onClose={onClose}
-      onResume={(item) => changeStatus(item, "active")}
-      onToggleComplete={(item, complete) => changeStatus(item, complete ? "paused" : "active")}
-      finalFocus={finalFocus}
-      oneTime
-    />
-  );
-}
-
-// ---- Event Automation Modal (?task={eventId}) — D2, O6 ----
+// ---- Event Automation Modal (?task={eventId}) — D2, O2 ----
 
 function EventTaskModal({
   item,
@@ -1611,139 +1626,6 @@ function EventTaskModal({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
-  );
-}
-
-/** Task card opened from the Automations Overview for a goal's check (46.png, D3, O2). */
-export function GoalCheckCardModal({
-  goalId,
-  onClose,
-  onListChanged,
-  finalFocus,
-}: {
-  goalId: string;
-  onClose: () => void;
-  onListChanged: () => Promise<unknown>;
-  finalFocus?: React.RefObject<HTMLElement | null>;
-}) {
-  const { t, locale } = useLocale();
-  const { orgId } = useWorkbenchOrg();
-  const timeZone = useMemberTimeZone();
-  const now = useNow();
-  const { data, reload } = useOrgResource(orgId ? orgResources.goal(orgId, goalId) : null);
-  const goal = data?.goal as GoalDetail | undefined;
-  const [busy, setBusy] = React.useState(false);
-  const [reopenCapOpen, setReopenCapOpen] = React.useState(false);
-
-  const isRunning = goal ? goal.state === "active" || goal.state === "waiting" : false;
-  const canToggle = Boolean(
-    goal &&
-      goal.mine &&
-      goal.state !== "stopped" &&
-      !goal.takeOver &&
-      (goal.pausedFor === null || goal.pausedFor === "owner"),
-  );
-
-  const toggle = async (checked: boolean) => {
-    if (!orgId || !goal) return;
-    setBusy(true);
-    const res = await changeOrgGoal(orgId, goal.id, { action: checked ? "reopen" : "complete" });
-    if (res.status !== 200) {
-      const code = typeof res.body.error === "string" ? res.body.error : `HTTP ${res.status}`;
-      toast.error(t(errorCopyKey(code)));
-      if (checked && code === "goal_cap_too_low" && goal.credits) {
-        setReopenCapOpen(true);
-      }
-      setBusy(false);
-      return;
-    }
-    await Promise.all([reload().catch(() => undefined), onListChanged().catch(() => undefined)]);
-    setBusy(false);
-  };
-
-  return (
-    <>
-      <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
-        <DialogContent showCloseButton={false} finalFocus={finalFocus} className="sm:max-w-[440px]">
-        {!goal ? (
-          <div aria-busy="true" className="space-y-4">
-            <Skeleton className="h-6 w-40" />
-            <Skeleton className="h-24 w-full rounded-xl" />
-          </div>
-        ) : (
-          <div className="space-y-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <Clock className="size-5" strokeWidth={1.8} />
-                </span>
-                <div>
-                  <DialogTitle className="text-lg font-semibold text-foreground">{t("unifiedGoalsScheduledCheck")}</DialogTitle>
-                  <p className="text-2sm text-muted-foreground">
-                    {goal.nextCheckAt ? soon(goal.nextCheckAt, now, timeZone, locale) : t(overviewGoalFallbackResultKey(goal))}
-                  </p>
-                </div>
-              </div>
-              <CloseIconButton onClick={onClose} label={t("close")} />
-            </div>
-
-            <div className="divide-y divide-divider-subtle overflow-hidden rounded-xl bg-muted/50 text-sm">
-              {canToggle ? (
-                <label className="flex items-center justify-between gap-3 px-4 py-3">
-                  <span className="font-medium text-foreground">{t("unifiedGoalsOverviewEnabled")}</span>
-                  <Switch checked={isRunning} disabled={busy} onCheckedChange={(checked) => void toggle(checked)} />
-                </label>
-              ) : null}
-              <Link
-                href={`/goals?goal=${encodeURIComponent(goal.id)}`}
-                className="flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-accent"
-              >
-                <span className="text-muted-foreground">{t("unifiedGoalsOverviewBelongsTo")}</span>
-                <span className="flex min-w-0 items-center gap-1 font-medium text-foreground">
-                  <span className="truncate">{goal.title}</span>
-                  <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
-                </span>
-              </Link>
-            </div>
-
-            <section className="space-y-2">
-              <h3 className="text-2sm font-medium text-muted-foreground">{t("unifiedGoalsRunHistory")}</h3>
-              {goal.log && goal.log.length > 0 ? (
-                <ul className="space-y-2 text-2sm">
-                  {goal.log.slice(0, 6).map((entry, index) => (
-                    <li key={`${entry.at}-${index}`} className="flex items-start justify-between gap-3">
-                      <span className="min-w-0 flex-1 text-foreground">{plain(entry.text)}</span>
-                      <span className="shrink-0 text-muted-foreground tabular-nums">{dateLabel(entry.at, timeZone, locale)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">{t("unifiedGoalsNoRunsYet")}</p>
-              )}
-            </section>
-          </div>
-        )}
-        </DialogContent>
-      </Dialog>
-
-      {goal?.credits && orgId ? (
-        <GoalCapDialog
-          open={reopenCapOpen}
-          credits={goal.credits}
-          busy={busy}
-          onClose={() => setReopenCapOpen(false)}
-          onSave={async (capCredits) => {
-            setBusy(true);
-            const { status, body } = await changeOrgGoal(orgId, goal.id, { action: "reopen", capCredits });
-            setBusy(false);
-            if (status !== 200) return typeof body.error === "string" ? body.error : `HTTP ${status}`;
-            setReopenCapOpen(false);
-            await Promise.all([reload().catch(() => undefined), onListChanged().catch(() => undefined)]);
-            return null;
-          }}
-        />
-      ) : null}
     </>
   );
 }

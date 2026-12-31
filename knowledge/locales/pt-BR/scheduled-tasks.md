@@ -34,7 +34,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Edite, pause ou retome uma automação no chat. No Slack, peça “Mude meu relatório semanal para #vendas”. Ao mudar o canal, você mantém a automação e o histórico de execuções. O novo destino usa uma memória separada. A Waka precisa estar no canal. Em canais privados ou compartilhados, você também precisa participar.
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.
 - E-mail: quando o e-mail está configurado na instalação, uma automação que entrega no chat web também envia por e-mail o início de cada novo resultado e um aviso quando uma execução falha. Veja [E-mails da Waka](email-notifications.md).
-- Se ninguém reagir a uma automação recorrente por uma semana, a Waka pode perguntar em particular a quem a criou se ela deve continuar. Sem resposta em 7 dias, ela passa a rodar uma vez por semana e cada resultado avisa isso. Uma resposta, um emoji no Slack, a abertura de um Doc do resultado, Executar agora, uma edição ou Manter traz o horário de volta. A Waka nunca a pausa sozinha. O WhatsApp e os canais e grupos do Teams ficam de fora.
+- Se a entrega falhar várias vezes, você recebe um [resumo semanal privado](task-summaries.md) com sugestões de correção. Desative nas configurações da conta.
 - Clique em Executar agora ou peça no chat. Se repetir em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A automação precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
 - Se a Waka não conseguiu entregar um resultado (no Slack, [uma DM explica o motivo](slack-notices.md)), corrija o problema e selecione Enviar novamente na execução ou peça no chat. A Waka envia só o resultado salvo ao destino atual da automação, sem repetir o trabalho nem cobrar mais créditos. Se houver dúvida sobre a entrega, confira o chat. Nesse caso, a Waka não reenvia.
 - Ao atingir o limite (em geral 25 minutos), só quem criou a automação pode [continuar a execução](approvals.md). A espera aparece no histórico e a próxima execução continua no horário.
@@ -43,6 +43,8 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Em Execuções, cada execução tem um único status. Se aparecer “Parcialmente concluída” ou “Bloqueada”, veja na mensagem o que a Waka não conseguiu verificar.
 - Exportar CSV inclui as últimas 50 execuções e também a selecionada, se for mais antiga. No chat web, o histórico mostra os nomes dos arquivos entregues, inclusive PDFs exportados. No Slack e em chats privados de outros apps, mostra apenas o status e o motivo, sem mensagens nem nomes de arquivos.
 - A cópia de uma automação única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
+
+Se **Metas** também incluir automações, concluir uma tarefa recorrente no chat a coloca em pausa. Um lembrete único é cancelado após confirmação.
 
 ## Limites
 

@@ -95,10 +95,26 @@ test("team: the time zone comes from the creator's browser and an admin can chan
   await picker.click();
   await page.getByPlaceholder("Search a city, zone or UTC+8").fill("Lisbon");
   await page.getByRole("option", { name: /Lisbon/ }).first().click();
-  await page.getByText(/Time zone set to Lisbon/).first().waitFor({ timeout: 30_000 });
   await picker.filter({ hasText: "Lisbon" }).waitFor({ timeout: 30_000 });
   t.assert.deepEqual(await t.query(`select "timeZone" from organization where id = $1`, [team.id]), [{ timeZone: "Europe/Lisbon" }]);
-  await t.screenshot(page, "tz-03 团队设置-改成里斯本", { caption: "管理员把团队时区改成里斯本，提示已保存" });
+  await t.screenshot(page, "tz-03 团队设置-改成里斯本", { caption: "管理员把团队时区改成里斯本，标签旁写「Saved」" });
+
+  // A name that was not saved stays in the field, which says so and offers to try again.
+  const name = page.getByRole("textbox", { name: "Team name" });
+  const offline = (route) => route.abort("internetdisconnected");
+  await page.route("**/api/auth/organization/update", offline);
+  await name.fill("Tia Studio");
+  await name.blur();
+  const failure = page.locator("#team-name-error");
+  await failure.filter({ hasText: "Not saved. Can't reach the server." }).waitFor();
+  t.assert.equal(await name.inputValue(), "Tia Studio");
+  t.assert.equal(await name.getAttribute("aria-invalid"), "true");
+  await t.screenshot(page, "name-not-saved", { caption: "团队名没存上：输入框描红，下面写原因和「Retry」，填的名字还在。" });
+  await page.unroute("**/api/auth/organization/update", offline);
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await failure.waitFor({ state: "detached" });
+  await t.waitFor(async () => (await t.query(`select name from organization where id = $1`, [team.id]))[0].name === "Tia Studio", { message: "the new name to be saved" });
+  t.assert.deepEqual(await t.query(`select name from organization where id = $1`, [team.id]), [{ name: "Tia Studio" }]);
 
   // Members can view the settings but cannot edit them.
   const member = await t.user("Rui");
@@ -109,6 +125,6 @@ test("team: the time zone comes from the creator's browser and an admin can chan
   await memberPicker.waitFor({ timeout: 60_000 });
   t.assert.equal(await memberPicker.isDisabled(), true);
   await t.screenshot(memberPage, "tz-04 团队设置-成员只读", { caption: "普通成员看到团队时区，但不能改" });
-  t.assert.deepEqual(page.errors, []);
+  t.assert.deepEqual(page.errors.filter((text) => !/organization\/update|ERR_INTERNET_DISCONNECTED/.test(text)), []);
   t.assert.deepEqual(memberPage.errors, []);
 }, { timeout: 180_000 });

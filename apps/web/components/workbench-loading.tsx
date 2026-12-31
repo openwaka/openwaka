@@ -57,7 +57,7 @@ export function ChatSkeleton() {
 export function GoalListSkeleton() {
   return (
     <div aria-hidden className="@container/pane">
-      <div className="mx-auto w-full max-w-[960px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
+      <div className="mx-auto w-full max-w-[1040px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
         <div className="flex h-9 items-center"><Skeleton className="h-[26px] w-52 max-w-full" /></div>
         <div className="mt-8 divide-y divide-divider-subtle rounded-xl border border-border bg-card dark:divide-border">
           {["w-44", "w-32", "w-52", "w-40"].map((width) => (
@@ -107,7 +107,7 @@ export function GoalPaneSkeleton({ draft = false, inline = false }: { draft?: bo
 /** The Chat apps page: its title and one card per chat app. */
 function ChatAppsSkeleton() {
   return (
-    <div aria-hidden className="mx-auto w-full max-w-[896px] space-y-8">
+    <div aria-hidden className="w-full space-y-8">
       <Skeleton className="h-8 w-40" />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
         {Array.from({ length: 3 }, (_, index) => <ChannelCardSkeleton key={index} />)}

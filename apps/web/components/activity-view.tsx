@@ -25,15 +25,29 @@ import { changeActivity, sendDocRequestAnswer } from "@/lib/api/real-client";
 import { plainReasonKey } from "@/lib/channel-view";
 import { DOC_ACCESS_COPY, docAccessText, settlesDocRequest, type DocRequestAnswer } from "@waka/protocol/doc-access-copy";
 import { docReaderPath } from "@/lib/doc-path";
-import { errorCopyKey } from "@/lib/error-copy";
-import { clock, daysBetween, waited } from "@/lib/goal-days";
+import { errorCopyKey, loadReasonKey } from "@/lib/error-copy";
+import { clock, daysBetween, timeAgo } from "@/lib/goal-days";
 import { useLocale, type Locale, type TranslationKey } from "@/lib/i18n";
 import { localeTag } from "@/lib/locale";
 import { loadErrorText } from "@/lib/org-data";
 
 type Translate = ReturnType<typeof useLocale>["t"];
 type RowChange = "dismiss" | "remove";
-type RowProps = { item: ActivityItem; now: number; timeZone: string; onOpen: (item: ActivityItem) => void; onChange: (item: ActivityItem, change: RowChange) => void };
+/** What a button was pressed with. It decides when a row that was put aside closes up. */
+type PressedWith = "mouse" | "touch" | "key";
+type RowProps = {
+  item: ActivityItem;
+  now: number;
+  timeZone: string;
+  /** Why the last change of this row was not saved. */
+  problem?: string;
+  onOpen: (item: ActivityItem) => void;
+  /** `height`: of the row as it stood. */
+  onChange: (item: ActivityItem, change: RowChange, by: PressedWith, height: number) => void;
+};
+
+/** A row the member just dismissed or removed. It keeps its place, with Undo, so that no other row moves under the pointer. */
+export type HeldRow = { item: ActivityItem; change: RowChange; by: PressedWith; height?: number; busy?: boolean; problem?: string };
 
 export type ActivityRequestsState = {
   data?: ActivityRequests;
@@ -84,9 +98,9 @@ function runProblem(run: ActivityItem["run"], t: Translate) {
   const reason = run.reason ? plainReasonKey(run.reason) : "remindersReasonGeneric", approval = reason === "remindersReasonApprovalRequired";
   if (!approval && (!run.taskOutcome || run.taskOutcome === "completed") && (run.status === "delivered" || run.status === "completed")) return null;
   const status = t(run.taskOutcome === "partial" ? "remindersTaskPartial" : run.taskOutcome === "blocked" ? "remindersTaskBlocked" : runStatusKey(run.status));
-  if (approval && run.taskOutcome !== "partial") return { status: t("activityNeedsApproval"), reason: t("activityStopped"), text: t("activityStopped") };
+  if (approval && run.taskOutcome !== "partial") return { status: t("activityNeedsApproval"), reason: t("activityStopped"), text: t("activityStopped"), failed: false };
   const why = approval ? t("activityNeedsApproval") : reason === "remindersReasonGeneric" ? null : t(reason).replace(/[.。]$/, "");
-  return { status, reason: why, text: why ? t("activityRunProblem", { status, reason: why }) : status };
+  return { status, reason: why, text: why ? t("activityRunProblem", { status, reason: why }) : status, failed: run.taskOutcome !== "partial" };
 }
 
 /** A question leads while it can be answered. Later the goal's title does, with the question behind it. */
@@ -119,7 +133,7 @@ function RowTitle({ item, className, onOpen }: { item: ActivityItem; className: 
   const title = titleOf(item);
   if (!item.href && !item.url) return <span className={className}>{title}</span>;
   const props = {
-    className: cn(className, "outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid"),
+    className: cn(className, "cursor-default outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid"),
     title: item.kind === "question" ? t("activityViewGoal") : item.kind === "run" ? t("activityViewRun") : t("activityOpen", { place: placeOf(item, t) }),
     onClick: () => onOpen(item),
     // The middle button opens a new tab without a click event.
@@ -135,26 +149,24 @@ function RowArrow({ item, className }: { item: ActivityItem; className?: string 
   return <Icon aria-hidden className={cn("size-4 shrink-0 transition-[translate,color] group-hover/row:text-foreground motion-reduce:transition-none sm:group-hover/row:translate-x-0.5 sm:motion-reduce:group-hover/row:translate-x-0", className)} />;
 }
 
-function UnreadDot({ label, className }: { label: string; className?: string }) {
-  return <span role="img" aria-label={label} className={cn("size-2 shrink-0 rounded-full bg-primary", className)} />;
+/** Amber waits for the member, blue is a new result and red is a run that failed, as in the sidebar. */
+const DOT_TONES = { waiting: "bg-warning-dot", new: "bg-primary", failed: "bg-destructive" };
+
+function UnreadDot({ label, tone, className }: { label: string; tone: keyof typeof DOT_TONES; className?: string }) {
+  return <span role="img" aria-label={label} className={cn("size-2 shrink-0 rounded-full", DOT_TONES[tone], className)} />;
 }
 
 /** Shows on hover and on keyboard focus in the row, and always where there is no hover. */
 function RowButton({ item, change, className, onChange }: { item: ActivityItem; change: RowChange; className?: string; onChange: RowProps["onChange"] }) {
   const { t } = useLocale();
+  const pointer = React.useRef("mouse");
   const label = t(change === "dismiss" ? "activityDismiss" : "membersRemove");
   return (
     <button
       type="button"
       aria-label={`${label}: ${titleOf(item)}`}
-      onClick={(event) => {
-        // The next row moves under the pointer, so the second click of a double click would hit that one.
-        if (event.detail > 1) return;
-        const row = event.currentTarget.closest("li");
-        // The row leaves with the button. From the keyboard, go on at its neighbor.
-        if (event.detail === 0) (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>("a, button")?.focus();
-        onChange(item, change);
-      }}
+      onPointerDown={(event) => { pointer.current = event.pointerType; }}
+      onClick={(event) => onChange(item, change, event.detail === 0 ? "key" : pointer.current === "mouse" ? "mouse" : "touch", event.currentTarget.closest("li")?.offsetHeight ?? 0)}
       className={cn("relative rounded-md text-2sm font-medium whitespace-nowrap text-count-foreground transition-[opacity,background-color] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid motion-reduce:transition-none",
         "sm:h-7 sm:px-2 sm:hover:bg-count sm:[@media(hover:hover)]:opacity-0 sm:group-hover/row:opacity-100 sm:group-has-focus-visible/row:opacity-100", className)}
     >
@@ -163,44 +175,75 @@ function RowButton({ item, change, className, onChange }: { item: ActivityItem; 
   );
 }
 
+function RowProblem({ children, className }: { children?: string; className?: string }) {
+  return children ? <p role="alert" className={cn("col-start-2 mt-0.5 text-2sm break-words text-destructive", className)}>{children}</p> : null;
+}
+
+/** The place of a row that was put aside, as high as the row was. Undo stands away from where the button was, so a second click hits nothing. */
+function HeldRowPlace({ row, onUndo }: { row: HeldRow; onUndo: (row: HeldRow, byKey: boolean) => void }) {
+  const { t } = useLocale();
+  const undo = React.useRef<HTMLButtonElement>(null);
+  const byKey = row.by === "key";
+  // The button that had the focus is gone. Go on where it can be taken back.
+  React.useEffect(() => { if (byKey) undo.current?.focus({ preventScroll: true }); }, [byKey]);
+  const waiting = row.change === "dismiss", title = titleOf(row.item);
+  return (
+    <li data-slot="activity-held" style={{ minHeight: row.height }} className={cn("grid content-start text-muted-foreground", waiting
+      ? "grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 p-3 sm:gap-x-3" : "grid-cols-[1.25rem_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-x-3 px-3 py-2")}>
+      <SourceIcon source={row.item.source} className={cn("size-5", waiting && "mt-px")} />
+      <p className={cn("truncate", waiting ? "text-md/[22px]" : "text-sm/[22px]")} title={title}>{title}</p>
+      <p className={cn("text-2sm", waiting && "col-start-2 mt-0.5")}>
+        {t(waiting ? "activityWasDismissed" : "activityWasRemoved")} <MetaDot />{" "}
+        <button ref={undo} type="button" disabled={row.busy} aria-label={`${t("skillsUndo")}: ${title}`} onClick={(event) => onUndo(row, event.detail === 0)}
+          className="relative rounded-xs font-medium text-foreground underline underline-offset-2 outline-offset-2 after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid pointer-coarse:after:-inset-y-3">
+          {t("skillsUndo")}
+        </button>
+      </p>
+      <RowProblem className={waiting ? undefined : "col-span-2"}>{row.problem}</RowProblem>
+    </li>
+  );
+}
+
 const rowClass = (item: ActivityItem) => cn("group/row relative grid rounded-md text-muted-foreground transition-colors", (item.href || item.url) && "hover:bg-muted");
 
-function WaitingRow({ item, now, timeZone, onOpen, onChange }: RowProps) {
+function WaitingRow({ item, now, timeZone, problem: notSaved, onOpen, onChange }: RowProps) {
   const { t, locale } = useLocale();
   const problem = runProblem(item.run, t);
   const [lead, sub] = item.kind === "approval" ? [t("activityNeedsApproval"), placeOf(item, t)]
     : item.kind === "question" ? [t("activityNeedsAnswer"), leadsWithQuestion(item) ? item.title : null]
     : [problem?.status ?? t("activityNeedsLook"), problem?.reason];
-  const at = item.at && (item.kind === "run" && daysBetween(item.at, now, timeZone) === 0 ? clock(item.at, timeZone) : waited(item.at, now, locale));
+  const at = item.at && (item.kind === "run" && daysBetween(item.at, now, timeZone) === 0 ? clock(item.at, timeZone) : timeAgo(item.at, now, locale));
   return (
-    <li className={cn(rowClass(item), "grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-2 p-3 sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_0.5rem_auto_1rem] sm:gap-x-3")}>
+    <li data-item={item.id} className={cn(rowClass(item), "grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-2 p-3 sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_0.5rem_auto_1rem] sm:gap-x-3")}>
       <SourceIcon source={item.source} className="mt-px size-5" />
       <RowTitle item={item} onOpen={onOpen} className="min-w-0 text-md/[22px] font-semibold break-words text-foreground sm:truncate" />
       {/* On a phone the time stands beside the title and the button beside the second line. */}
       <div className="flex h-[22px] items-center justify-end gap-1 sm:contents">
-        <span className={cn("text-right text-2sm whitespace-nowrap tabular-nums sm:col-start-5 sm:row-span-2 sm:row-start-1 sm:self-center", locale === "zh" ? "sm:min-w-12" : "sm:min-w-20")}>{at}</span>
+        <span className={cn("text-right text-2sm whitespace-nowrap tabular-nums sm:col-start-5 sm:row-span-2 sm:row-start-1 sm:self-center", locale === "zh" ? "sm:min-w-16" : "sm:min-w-25")}>{at}</span>
         <RowArrow item={item} className="sm:col-start-6 sm:row-span-2 sm:row-start-1 sm:self-center" />
       </div>
       <p className="col-start-2 mt-0.5 truncate text-2sm">
         <span className="font-medium text-foreground">{lead}</span>{sub ? <> <MetaDot /> {sub}</> : null}
       </p>
       <div className="mt-0.5 flex h-5 items-center justify-end gap-1 sm:contents">
-        {item.unread ? <UnreadDot label={t("activityUnread")} className="sm:col-start-4 sm:row-span-2 sm:row-start-1 sm:self-center" /> : null}
+        {item.unread ? <UnreadDot label={t("activityUnread")} tone={problem?.failed ? "failed" : "waiting"} className="sm:col-start-4 sm:row-span-2 sm:row-start-1 sm:self-center" /> : null}
         <RowButton item={item} change="dismiss" onChange={onChange}
           className="max-sm:-my-3 max-sm:-mr-3 max-sm:flex max-sm:h-11 max-sm:min-w-11 max-sm:items-end max-sm:justify-end max-sm:px-3 max-sm:pb-3 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:self-center" />
       </div>
+      <RowProblem className="max-sm:col-span-2">{notSaved}</RowProblem>
     </li>
   );
 }
 
-function HandledRow({ item, now, timeZone, onOpen, onChange }: RowProps) {
+function HandledRow({ item, now, timeZone, problem: notSaved, onOpen, onChange }: RowProps) {
   const { t, locale } = useLocale();
   const detail = handledDetail(item, t);
   // A run can be over without having gone well. "Completed" would be wrong then.
-  const outcome = item.outcome === "done" && runProblem(item.run, t) ? { icon: X, key: "activityUnfinished" as const } : OUTCOMES[item.outcome ?? "done"];
+  const problem = runProblem(item.run, t);
+  const outcome = item.outcome === "done" && problem ? { icon: X, key: "activityUnfinished" as const } : OUTCOMES[item.outcome ?? "done"];
   const at = item.at && (now - Date.parse(item.at) < 60_000 ? t("activityNow") : clock(item.at, timeZone));
   return (
-    <li className={cn(rowClass(item), "grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] gap-x-1 px-3 py-2 sm:grid-cols-[1.25rem_minmax(0,auto)_minmax(0,1fr)_auto_0.5rem_auto_auto_1rem] sm:items-center sm:gap-x-3")}>
+    <li data-item={item.id} className={cn(rowClass(item), "grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] gap-x-1 px-3 py-2 sm:grid-cols-[1.25rem_minmax(0,auto)_minmax(0,1fr)_auto_0.5rem_auto_auto_1rem] sm:items-center sm:gap-x-3")}>
       <SourceIcon source={item.source} className="mt-px size-5 sm:m-0" />
       <RowTitle item={item} onOpen={onOpen} className={cn("col-span-2 min-w-0 text-sm/[22px] break-words sm:col-span-1 sm:truncate", item.unread && "font-medium text-foreground")} />
       <span className="min-w-12 pl-1 text-right text-2sm/[22px] whitespace-nowrap tabular-nums sm:col-start-7 sm:row-start-1 sm:p-0">{at}</span>
@@ -211,10 +254,11 @@ function HandledRow({ item, now, timeZone, onOpen, onChange }: RowProps) {
       </span>
       <span className="col-start-3 mt-0.5 truncate text-2sm sm:row-start-1 sm:mt-0">{detail ? <><span className="sm:hidden"><MetaDot /> </span>{detail}</> : null}</span>
       <div className="col-start-4 mt-0.5 flex items-center justify-end gap-2 sm:contents">
-        {item.unread ? <UnreadDot label={t(item.kind === "run" ? "activityNewResult" : "activityUnread")} className="sm:col-start-5 sm:row-start-1" /> : null}
+        {item.unread ? <UnreadDot label={t(item.kind === "run" ? "activityNewResult" : "activityUnread")} tone={problem?.failed ? "failed" : "new"} className="sm:col-start-5 sm:row-start-1" /> : null}
         <RowArrow item={item} className="sm:col-start-8 sm:row-start-1" />
       </div>
       <RowButton item={item} change="remove" onChange={onChange} className="hidden sm:-my-1 sm:col-start-4 sm:row-start-1 sm:block" />
+      <RowProblem className="col-span-3 sm:col-span-7">{notSaved}</RowProblem>
     </li>
   );
 }
@@ -224,7 +268,7 @@ function requestKey(item: Pick<ReceivedDocRequest, "docId" | "memberId">) {
 }
 
 function requestTime(at: string, now: number, locale: Locale, t: Translate) {
-  return now - Date.parse(at) < 60_000 ? t("activityNow") : waited(at, now, locale);
+  return now - Date.parse(at) < 60_000 ? t("activityNow") : timeAgo(at, now, locale);
 }
 
 function ReceivedOpenRow({ item, now, busy, disabled, notice, onDecide }: {
@@ -288,7 +332,7 @@ function ReceivedHandledRow({ item, now, timeZone }: { item: ReceivedDocRequest;
   return (
     <li data-slot="activity-request-received" data-state={item.state} className="group/row relative grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] gap-x-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:grid-cols-[1.25rem_minmax(0,auto)_minmax(0,1fr)_auto_0.5rem_auto_auto_1rem] sm:items-center sm:gap-x-3">
       <FileText aria-hidden strokeWidth={1.7} className="mt-px size-5 sm:m-0" />
-      <Link href={docReaderPath(item.docId)} className="col-span-2 min-w-0 text-sm/[22px] break-words outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid sm:col-span-1 sm:truncate">
+      <Link href={docReaderPath(item.docId)} className="col-span-2 min-w-0 cursor-default text-sm/[22px] break-words outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid sm:col-span-1 sm:truncate">
         {item.title}
       </Link>
       <span className="min-w-12 pl-1 text-right text-2sm/[22px] whitespace-nowrap tabular-nums sm:col-start-7 sm:row-start-1 sm:p-0">{at}</span>
@@ -312,7 +356,7 @@ function SentRequestRow({ item, now }: { item: SentDocRequest; now: number }) {
     <li data-slot="activity-request-sent" data-state={item.state} className="group/row relative flex flex-col gap-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:flex-row sm:items-center sm:gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <FileText aria-hidden strokeWidth={1.7} className="size-5 shrink-0" />
-        <Link href={docReaderPath(item.docId)} className={cn("min-w-0 flex-1 truncate text-sm/[22px] outline-hidden after:absolute after:inset-0 after:rounded-md hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid", allowed ? "font-medium text-foreground" : "text-foreground")}>
+        <Link href={docReaderPath(item.docId)} className={cn("min-w-0 flex-1 cursor-default truncate text-sm/[22px] outline-hidden after:absolute after:inset-0 after:rounded-md hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid", allowed ? "font-medium text-foreground" : "text-foreground")}>
           {allowed ? item.title : t("activityRequestDocTitle")}
         </Link>
       </div>
@@ -428,7 +472,7 @@ function HistoryEnd({ status, error, pages, onMore, onRetry }: { status: History
       {status === "more" ? <><RevealMore key={pages} onReveal={onMore} /><Button variant="ghost" className="max-sm:h-11" onClick={onMore}>{t("activityLoadMore")}</Button></> : null}
       {status === "error" ? (
         <>
-          {t("syncError", { error: t(errorCopyKey(error ? loadErrorText(error) : "")) })}
+          {t("activityOlderError", { reason: t(loadReasonKey(error ? loadErrorText(error) : "")) })}
           <Button variant="outline" size="sm" className="max-sm:h-11" onClick={onRetry}><RotateCw />{t("retry")}</Button>
         </>
       ) : null}
@@ -436,23 +480,48 @@ function HistoryEnd({ status, error, pages, onMore, onRetry }: { status: History
   );
 }
 
+/** The shape of the page while it loads, with every part where it will be. */
 function LoadingRows() {
   return (
-    <div className="mt-8 rounded-xl border border-border bg-card p-1">
-      {[0, 1, 2].map((row) => (
-        <div key={row} className="flex items-center gap-3 p-3">
-          <Skeleton className="size-5" />
-          <div className="flex-1 space-y-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-3 w-1/2" /></div>
-        </div>
-      ))}
+    <div aria-hidden>
+      <div className="mt-2 flex gap-1 py-1 sm:mt-3">
+        {["w-12", "w-16", "w-14", "w-24"].map((width) => <div key={width} className="flex h-11 items-center sm:h-8"><Skeleton className={cn("h-5", width)} /></div>)}
+      </div>
+      <div className="mt-6 mb-2 flex h-6 items-center"><Skeleton className="h-4 w-36" /></div>
+      <div className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex h-[68px] items-start gap-2 p-3 sm:gap-3">
+            <Skeleton className="size-5 shrink-0" />
+            <div className="flex-1 space-y-2 pt-1"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div>
+            <Skeleton className="mt-1 h-4 w-16" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 const EMPTY_REQUESTS: ActivityRequestsState = {};
 
-export function ActivityContent({ feed, source, onSource, history, requests = EMPTY_REQUESTS, ...row }: Omit<RowProps, "item"> & {
+const NONE_HELD: HeldRow[] = [];
+
+/** A mouse closes up the rows it put aside when it leaves the list, the keyboard when the focus does. */
+function leaving(onLeave: (by: PressedWith) => void) {
+  return {
+    onPointerLeave: (event: React.PointerEvent) => { if (event.pointerType === "mouse") onLeave("mouse"); },
+    onBlur: (event: React.FocusEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null) && document.hasFocus()) onLeave("key");
+    },
+  };
+}
+
+export function ActivityContent({ feed, source, onSource, history, requests = EMPTY_REQUESTS, held = NONE_HELD, problems, onUndo = () => {}, onLeave = () => {}, ...row }: Omit<RowProps, "item" | "problem"> & {
   feed: ActivityFeed;
+  held?: HeldRow[];
+  /** By item: why its last change was not saved. */
+  problems?: Record<string, string>;
+  onUndo?: (row: HeldRow, byKey: boolean) => void;
+  onLeave?: (change: RowChange, by: PressedWith) => void;
   source: ActivityFilter | null;
   onSource: (source: ActivityFilter | null) => void;
   history: { pages: ActivityState["pages"]; status: HistoryStatus; error?: Error; loadMore: () => void; retry: () => void };
@@ -478,18 +547,22 @@ export function ActivityContent({ feed, source, onSource, history, requests = EM
     );
   }
 
+  // A row that was put aside stands where it was, and not yet where it goes.
+  const holds = new Map(held.map((each) => [each.item.id, each]));
+  const putAside = (change: RowChange) => held.filter((each) => each.change === change && (source === null || each.item.source === source)).map((each) => each.item);
+  const waiting = [...feed.waiting.filter((item) => !holds.has(item.id)), ...putAside("dismiss")];
   const waitingEntries: ActivityEntry[] = source === "requests"
     ? mergeWaiting([], openReceived)
     : source === null
-      ? mergeWaiting(feed.waiting, openReceived)
-      : byWait(feed.waiting).filter((item) => item.source === source).map((item): ActivityEntry => ({ kind: "item", item }));
+      ? mergeWaiting(waiting, openReceived)
+      : byWait(waiting).filter((item) => item.source === source).map((item): ActivityEntry => ({ kind: "item", item }));
 
   const totalWaiting = feed.waiting.length + openRequestsCount;
   const waitingOthers = source === null ? 0 : totalWaiting - waitingEntries.length;
   const showRequestsWaitingLoading = Boolean(requests.loading) && !waitingEntries.length && (source === "requests" || (source === null && openRequestsCount > 0));
   const showRequestsWaitingError = Boolean(requests.error) && !waitingEntries.length && (source === "requests" || (source === null && openRequestsCount > 0));
   const showSent = (source === null || source === "requests") && sent.length > 0;
-  const handledFeed = source === "requests" ? [] : handledItems(history.pages, feed.waiting);
+  const handledFeed = source === "requests" ? [] : [...handledItems(history.pages, [...feed.waiting, ...held.map((each) => each.item)]), ...putAside("remove")];
   const handledReqs = source === "requests"
     ? handledReceived
     : source === null
@@ -507,9 +580,10 @@ export function ActivityContent({ feed, source, onSource, history, requests = EM
       <section aria-labelledby={`${id}-waiting`} className="mt-6">
         <h2 id={`${id}-waiting`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityWaiting")}</h2>
         {waitingEntries.length ? (
-          <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+          <ul {...leaving((by) => onLeave("dismiss", by))} className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
             {waitingEntries.map((entry) => entry.kind === "item"
-              ? <WaitingRow key={entry.item.id} item={entry.item} {...row} />
+              ? holds.has(entry.item.id) ? <HeldRowPlace key={entry.item.id} row={holds.get(entry.item.id)!} onUndo={onUndo} />
+                : <WaitingRow key={entry.item.id} item={entry.item} problem={problems?.[entry.item.id]} {...row} />
               : (() => {
                 const key = requestKey(entry.request);
                 return <ReceivedOpenRow key={`req:${key}`} item={entry.request} now={row.now} busy={busyKey?.key === key ? busyKey.decision : null} disabled={busyKey !== null} notice={notices[key]} onDecide={onDecide} />;
@@ -536,17 +610,20 @@ export function ActivityContent({ feed, source, onSource, history, requests = EM
       {handledDays.length ? (
         <section aria-labelledby={`${id}-handled`} className="mt-8">
           <h2 id={`${id}-handled`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityHandled")}</h2>
+          <div {...leaving((by) => onLeave("remove", by))}>
           {handledDays.map(({ day, at, entries }) => (
             <React.Fragment key={day}>
               {at ? <h3 className="mt-3 mb-1 text-2sm font-medium text-muted-foreground">{dayTitle(at, row.now, row.timeZone, locale)}</h3> : null}
               {/* The clear border lines the rows up with those in the panel above. */}
               <ul className="border-x border-transparent px-1">
                 {entries.map((entry) => entry.kind === "item"
-                  ? <HandledRow key={entry.item.id} item={entry.item} {...row} />
+                  ? holds.has(entry.item.id) ? <HeldRowPlace key={entry.item.id} row={holds.get(entry.item.id)!} onUndo={onUndo} />
+                    : <HandledRow key={entry.item.id} item={entry.item} problem={problems?.[entry.item.id]} {...row} />
                   : <ReceivedHandledRow key={`req:${requestKey(entry.request)}`} item={entry.request} now={row.now} timeZone={row.timeZone} />)}
               </ul>
             </React.Fragment>
           ))}
+          </div>
         </section>
       ) : null}
       {showRetention ? <p className="mt-6 text-2sm text-muted-foreground">{t("activityRequestsRetention")}</p> : null}
@@ -556,6 +633,9 @@ export function ActivityContent({ feed, source, onSource, history, requests = EM
     </>
   );
 }
+
+/** How long Undo stays on a touch screen. */
+const TOUCH_UNDO_MS = 7_000;
 
 /** What waits for the member, what they sent, and what was handled, on one unified page. */
 export function ActivityView() {
@@ -580,7 +660,7 @@ export function ActivityView() {
   });
   React.useEffect(() => { if (loaded) visit(); }, [loaded]);
 
-  // An Undo in a toast can come after the filter changed, so it reads the list that shows by then.
+  // An answer can come after the filter changed, so it goes into the list that shows by then.
   const updateHistory = React.useRef(history.update);
   React.useEffect(() => { updateHistory.current = history.update; });
   const update = (next: (state: ActivityState) => ActivityState) => {
@@ -591,7 +671,6 @@ export function ActivityView() {
     const res = await changeActivity(orgId!, id, change);
     return res.status === 200 ? null : typeof res.body.error === "string" ? res.body.error : `HTTP ${res.status}`;
   };
-  const failed = (code: string) => toast.error(t("syncError", { error: t(errorCopyKey(code)) }));
   const track = (action: "open" | "undo" | RowChange, item: ActivityItem) => trackProductEvent("waka_activity_action", { action, item: ANALYTICS_ITEM[item.kind] });
 
   function open(item: ActivityItem) {
@@ -602,21 +681,55 @@ export function ActivityView() {
     void tryChange(update, (state) => applyChange(state, item, "seen", at), (state) => placeItem(state, item), () => send(item.id, "seen"));
   }
 
-  async function change(item: ActivityItem, kind: RowChange) {
+  const [held, setHeld] = React.useState<HeldRow[]>([]);
+  const [problems, setProblems] = React.useState<Record<string, string>>({});
+  const [said, setSaid] = React.useState("");
+  const saves = React.useRef(new Map<string, Promise<string | null>>());
+  const page = React.useRef<HTMLDivElement>(null);
+  const focusNext = React.useRef<string | null>(null);
+  const letGo = (id: string) => setHeld((rows) => rows.filter((row) => row.item.id !== id));
+
+  async function change(item: ActivityItem, kind: RowChange, by: PressedWith, height: number) {
     const at = new Date().toISOString();
-    const forward = (state: ActivityState) => applyChange(state, item, kind, at), back = (state: ActivityState) => placeItem(state, item);
-    const refused = await tryChange(update, forward, back, () => send(item.id, kind));
-    if (refused) return failed(refused);
-    track(kind, item);
-    const undo = async () => {
-      const kept = await tryChange(update, back, forward, () => send(item.id, "undo"));
-      if (kept) failed(kept);
-      else track("undo", item);
-    };
-    toast(t(kind === "dismiss" ? "activityDismissed" : "activityRemoved", { title: titleOf(item) }), {
-      classNames: { title: "line-clamp-1", actionButton: "max-sm:!h-11 max-sm:!min-w-11 max-sm:!justify-center" }, action: { label: t("skillsUndo"), onClick: () => void undo() },
-    });
+    setHeld((rows) => [...rows.filter((row) => row.item.id !== item.id), { item, change: kind, by, height }]);
+    setProblems((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== item.id)));
+    setSaid(t(kind === "dismiss" ? "activityDismissed" : "activityRemoved", { title: titleOf(item) }));
+    const saving = tryChange(update, (state) => applyChange(state, item, kind, at), (state) => placeItem(state, item), () => send(item.id, kind));
+    saves.current.set(item.id, saving);
+    const refused = await saving;
+    if (!refused) return track(kind, item);
+    if (by === "key") focusNext.current = item.id;
+    letGo(item.id);
+    setSaid("");
+    setProblems((all) => ({ ...all, [item.id]: t(kind === "dismiss" ? "activityNotDismissed" : "activityNotRemoved", { reason: t(errorCopyKey(refused)) }) }));
   }
+
+  async function undo(row: HeldRow, byKey: boolean) {
+    const { item, change: kind } = row, at = new Date().toISOString();
+    setHeld((rows) => rows.map((each) => each.item.id === item.id ? { ...each, busy: true, problem: undefined } : each));
+    // When the change itself is refused, the row is back without this.
+    if (await saves.current.get(item.id)) return;
+    if (byKey) focusNext.current = item.id;
+    letGo(item.id);
+    setSaid("");
+    const kept = await tryChange(update, (state) => placeItem(state, item), (state) => applyChange(state, item, kind, at), () => send(item.id, "undo"));
+    if (!kept) return track("undo", item);
+    setHeld((rows) => [...rows, { ...row, by: byKey ? "key" : row.by, busy: false, problem: t("activityNotUndone", { reason: t(errorCopyKey(kept)) }) }]);
+  }
+
+  // The row that comes back takes the focus that Undo had.
+  React.useEffect(() => {
+    if (!focusNext.current) return;
+    page.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(focusNext.current)}"] :is(a, button)`)?.focus({ preventScroll: true });
+    focusNext.current = null;
+  }, [held]);
+  // A finger never leaves the list, so what it put aside closes up after a while.
+  const touched = held.findLast((row) => row.by === "touch" && !row.busy);
+  React.useEffect(() => {
+    if (!touched) return;
+    const timer = window.setTimeout(() => setHeld((rows) => rows.filter((row) => row.by !== "touch" || row.busy)), TOUCH_UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [touched]);
 
   async function decide(item: ReceivedDocRequest, decision: "allow" | "decline") {
     const key = requestKey(item);
@@ -649,13 +762,14 @@ export function ActivityView() {
   }
 
   return (
-    <div className="min-w-0" aria-busy={!data && !error}>
+    <div ref={page} className="min-w-0" aria-busy={!data && !error}>
       <PageHeader title={t("navActivity")} />
+      <p role="status" className="sr-only">{said}</p>
       {data ? (
         <ActivityContent
           feed={data}
           source={source}
-          onSource={(next) => setRequested(next ?? "all")}
+          onSource={(next) => { setHeld([]); setRequested(next ?? "all"); }}
           history={history}
           requests={{
             data: requests.data,
@@ -669,10 +783,15 @@ export function ActivityView() {
           now={now}
           timeZone={timeZone}
           onOpen={open}
-          onChange={(item, kind) => void change(item, kind)}
+          onChange={(item, kind, by, height) => void change(item, kind, by, height)}
+          held={held}
+          problems={problems}
+          onUndo={(row, byKey) => void undo(row, byKey)}
+          onLeave={(kind, by) => setHeld((rows) => rows.some((row) => row.change === kind && row.by === by && !row.busy)
+            ? rows.filter((row) => row.change !== kind || row.by !== by || row.busy) : rows)}
         />
       ) : error ? (
-        <div className="mt-8"><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></div>
+        <div className="mt-8"><PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} /></div>
       ) : <LoadingRows />}
     </div>
   );

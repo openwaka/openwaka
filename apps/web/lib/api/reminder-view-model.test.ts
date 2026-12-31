@@ -121,6 +121,8 @@ describe("map org API → demo", () => {
     }
     assert.equal(describeSchedule({ kind: "weekly", time: "09:00", weekdays: [1, 2, 3, 4, 5] }, "zh"), "每个工作日 09:00");
     assert.equal(describeSchedule({ kind: "weekly", time: "09:00", weekdays: [1, 3] }, "en"), "Every Mon, Wed 09:00");
+    assert.equal(describeSchedule({ kind: "once", at: `${new Date().getUTCFullYear()}-11-04T09:05` }, "en"), "Once on Nov 4, 09:05");
+    assert.equal(describeSchedule({ kind: "once", at: `${new Date().getUTCFullYear()}-11-04T09:05` }, "zh"), "11 月 4 日 09:05 一次");
     assert.equal(describeSchedule({ kind: "interval", everyMinutes: 120 }, "zh"), "每 2 小时");
     assert.equal(describeSchedule({ kind: "interval", everyMinutes: 60 }, "de"), "Stündlich");
     assert.equal(describeSchedule({ kind: "interval", everyMinutes: 120 }, "de"), "Alle 2 Std.");
@@ -167,8 +169,8 @@ describe("map org API → demo", () => {
     const from = new Date("2026-10-15T02:00:00.000Z");
     assert.equal(defaultOnceAt("Asia/Shanghai", from), "2026-10-15T11:00");
     assert.equal(defaultOnceAt("America/New_York", from), "2026-10-14T23:00");
-    assert.equal(formatClockIn(new Date("2026-10-15T00:00:00Z"), "Asia/Tokyo", "zh", from), "10月15日 09:00");
-    assert.equal(formatClockIn(new Date("2026-10-15T00:00:00Z"), "Asia/Tokyo", "de", from), "15. Okt 09:00");
+    assert.equal(formatClockIn(new Date("2026-10-15T00:00:00Z"), "Asia/Tokyo", "zh", from), "10 月 15 日 09:00");
+    assert.equal(formatClockIn(new Date("2026-10-15T00:00:00Z"), "Asia/Tokyo", "de", from), "15. Okt., 09:00");
   });
 });
 

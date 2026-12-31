@@ -9,7 +9,6 @@ import { cn } from "cn";
 
 import { PersonAvatar } from "@/components/person-avatar";
 import { docsErrorText, DocsRequestError } from "@/lib/docs-client";
-import { localeTag, type Locale } from "@/lib/locale";
 import { useLocale } from "@/lib/i18n";
 
 /** Every Docs label supplies all supported interface languages. */
@@ -22,28 +21,6 @@ export function useDocsText() {
 /** A site people sign in to. It runs at its own address, so there is no page to show, download or make public here. */
 export function hasSignIn(doc: { version?: { number: number; sourceFormat?: string } | null }) {
   return doc.version?.sourceFormat === "app";
-}
-
-/** Exact local date and time, including seconds (e.g. "Jan 2, 2024, 11:04:05" in English or year-month-day order in Chinese). */
-export function formatDocTime(value: string | Date, locale: Locale, seconds = true): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(localeTag(locale), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(seconds ? { second: "2-digit" as const } : {}),
-    hourCycle: "h23",
-  }).format(date);
-}
-
-/** Date only, matching Members (e.g. "Nov 17, 2026" in English or year-month-day order in Chinese). */
-export function formatDocDate(value: string | Date, locale: Locale): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(localeTag(locale), { year: "numeric", month: "short", day: "numeric" }).format(date);
 }
 
 /** The viewer's time zone, shown as the tooltip of exact timestamps. */
@@ -60,7 +37,7 @@ export function DocVisibility({ visibility, className }: { visibility: Visibilit
   const shared = visibility === "public";
   const Icon = shared ? Globe : visibility === "specific" ? Lock : Users;
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-[13px]", shared ? "text-success" : "text-muted-foreground", className)}>
+    <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-2sm", shared ? "text-success" : "text-muted-foreground", className)}>
       <Icon className="size-3.5 shrink-0" aria-hidden />
       <span className="truncate">{visibility === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : shared ? tr("Public link enabled", "已公开分享", "Link público ativado", "Öffentlicher Link aktiv") : tr("Team members only", "仅团队可见", "Somente membros da equipe", "Nur Teammitglieder")}</span>
     </span>
@@ -69,11 +46,11 @@ export function DocVisibility({ visibility, className }: { visibility: Visibilit
 
 export function DocCreator({ id, name }: { id: string | null; name: string | null }) {
   const { tr } = useDocsText();
-  if (!name) return <span className="text-[13px] text-muted-foreground">{tr("Deleted user", "已删除用户", "Usuário excluído", "Gelöschter Nutzer")}</span>;
+  if (!name) return <span className="text-2sm text-muted-foreground">{tr("Deleted user", "已删除用户", "Usuário excluído", "Gelöschter Nutzer")}</span>;
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <PersonAvatar id={id ?? name} label={name} className="size-6 text-[11px]" />
-      <span className="truncate text-[13px] text-foreground">{name}</span>
+      <PersonAvatar id={id ?? name} label={name} className="size-6 text-xs" />
+      <span className="truncate text-2sm text-foreground">{name}</span>
     </span>
   );
 }

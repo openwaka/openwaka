@@ -57,6 +57,7 @@ import { sessionIdentity } from "../lib/identity";
 import { copyToConversation } from "../../lib/api/chat-file";
 import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
+import { currentLink } from "../../lib/previous-hosts";
 import { resolveSession } from "../../lib/auth/session-user";
 import { isNativeClientEnabled } from "../../lib/feature-flags";
 import { chatFileLink } from "@waka/protocol/chat-media";
@@ -65,7 +66,7 @@ import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
 import { splitDetails } from "@waka/protocol/approval-details";
 import { recordAiReadiness } from "../../lib/ai-readiness";
-import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
+import { batchCopy, batchRows, selectedIndices, webBatchPrompt } from "@waka/protocol/batch-selection";
 import { goalPlan } from "@waka/protocol/goal-plan";
 import { CHAT_UPLOAD_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { isLocale, type Locale } from "../../lib/locale";
@@ -93,7 +94,9 @@ import {
   skillReviewMarker,
   usageLimitText,
   withoutPromptAnswers,
+  webLiteral,
   webReplyPrefix,
+  webScriptBlock,
   type ChatSignInSettled,
   type DocAccessRequest,
 } from "@waka/protocol/web-chat";
@@ -297,7 +300,8 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (typeof attrs?.webThreadId !== "string") return;
   const shown = await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
-      promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
+      promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)),
+    prompt.request.kind === "sign-in" && prompt.request.link ? { signIn: true } : undefined);
   if (!shown) return;
   approvalShown(channelState, session, prompt.interactionId, locale);
   await track(session.auth, "asks");
@@ -407,12 +411,14 @@ const bridge = chatSdkChannel({
           const parts = saved.postedAnswers?.turnId === turnId ? saved.postedAnswers.parts : [];
           const fresh = reply(ctx.view, turnId).filter(p => p.kind === "text" && !p.interrupted &&
             typeof p.value === "string" && !parts.includes(p.partId));
-          const text = fresh.map(p => p.value).join("\n\n");
+          const text = webLiteral(fresh.map(p => p.value).join("\n\n"));
           if (text.trim() && await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, "answer:" + prompt.interactionId), text)) {
             saved.postedAnswers = { turnId, parts: parts.concat(fresh.map(p => p.partId)) };
           }
         }
-        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, about ?? undefined);
+        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, about
+          ? { heading: webLiteral(about.heading), note: webLiteral(about.note) }
+          : undefined);
         // The card is durable. Eve keeps the interaction open independently of the scheduler receipt.
         if (goal) await finishScheduledRun(String(attrs.scheduledSegmentId), null);
         if (!comment) await yieldToMessage(attrs.webThreadId);
@@ -431,7 +437,7 @@ const bridge = chatSdkChannel({
       if (attrs?.webParticipant && typeof attrs.webThreadId === "string") {
         const room = await webGoalRoom(sessionIdentity({ current: ctx.session.auth.current! }), attrs.webThreadId);
         const member = room?.participant && await webMemberById(String(attrs.memberId));
-        if (member) await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, ctx.session.turn.id), ownerOnly(room.owner, member.locale));
+        if (member) await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, ctx.session.turn.id), webLiteral(ownerOnly(room.owner, member.locale)));
         return;
       }
       if (attrs?.scheduledSegmentId && hasScheduledCard(ctx.session.auth.current, data.request) && typeof attrs.webThreadId === "string") {
@@ -439,7 +445,7 @@ const bridge = chatSdkChannel({
         return showScheduledBudget(ctx.session, data.interactionId, async (card, id, locale) => {
           // Markdown would run the lines of a step's card together.
           const prompt = data.request.kind === "approval" ? card.prompt.split("\n").map(line => line.trim()).filter(Boolean).join("  \n") + "\n" : card.prompt;
-          const shown = await appendReply(threadId, id, usageLimitText(card.options, locale, prompt) + "\n\n" + promptAnswers(id, card.options.map(o => o.id)));
+          const shown = await appendReply(threadId, id, webLiteral(usageLimitText(card.options, locale, prompt)) + "\n\n" + promptAnswers(id, card.options.map(o => o.id)));
           if (!shown) throw new Error("The member deleted this conversation.");
           await track(ctx.session.auth, "asks");
         }, data);
@@ -551,7 +557,7 @@ const bridge = chatSdkChannel({
       const words = reply(ctx.view, data.turnId)
         .filter(p => posted?.turnId !== data.turnId || !posted.parts.includes(p.partId))
         .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : []);
-      const text = words.concat(files.map(file => file.link)).join("\n\n");
+      const text = webLiteral(words.concat(files.map(file => file.link)).join("\n\n"));
       if (typeof auth.attributes.scheduledSegmentId === "string") {
         await track(ctx.session.auth, error ? "failed" : "idle");
         const { eventRunId, eventTitle, scheduledSegmentId, webThreadId } = auth.attributes;
@@ -570,7 +576,7 @@ const bridge = chatSdkChannel({
           if (error) {
             await failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
             // A check that finishes its goal is cancelled right after. The result is there already, its files are not.
-            return post(id + ":files", files.map(file => file.link).join("\n\n"));
+            return post(id + ":files", webLiteral(files.map(file => file.link).join("\n\n")));
           }
           await post(id, text);
           await finishScheduledRun(id, null);
@@ -580,7 +586,7 @@ const bridge = chatSdkChannel({
           if (commentRun({ current: auth })) {
             // A link to a file from this run never goes into a comment that others can read.
             const rest = await finishCommentRun(eventRunId, error ? null : words.join("\n\n").trim() || null).finally(() => finishScheduledRun(scheduledSegmentId, error));
-            if (rest) await appendReply(webThreadId, replyId(null, ctx.session.id, data.turnId), [rest, ...files.map(file => file.link)].join("\n\n"));
+            if (rest) await appendReply(webThreadId, replyId(null, ctx.session.id, data.turnId), webLiteral([rest, ...files.map(file => file.link)].join("\n\n")));
             return;
           }
           let failure = error ? "Event run failed." : null;
@@ -1167,7 +1173,7 @@ function replyId(messageId: unknown, sessionId: string, eventId: string) {
 export async function deliverSetupLink(memberId: string, id: string, label: string, url: string, threadId?: unknown) {
   const job = jobOfThread(threadId);
   const jobId = job?.memberId === memberId ? job.jobId : undefined;
-  await appendReply(webThreadId(memberId, jobId), id, "[" + label + "](" + url + ")");
+  await appendReply(webThreadId(memberId, jobId), id, webLiteral("[" + label + "](" + url + ")"));
   return !!jobId;
 }
 
@@ -1175,7 +1181,7 @@ const SKILL_REVIEW_ID = "skill-review:";
 
 /** The card an admin decides on in web chat. The page reads the draft by its ID, so the text here is only for a page that cannot. */
 export async function deliverSkillReview(memberId: string, submissionId: string, text: string) {
-  await appendReply(webThreadId(memberId), SKILL_REVIEW_ID + submissionId, `${skillReviewMarker(submissionId)}\n\n${text}`);
+  await appendReply(webThreadId(memberId), SKILL_REVIEW_ID + submissionId, `${skillReviewMarker(submissionId)}\n\n${webLiteral(text)}`);
 }
 
 const DOC_ACCESS_ID = "doc-access:";
@@ -1211,11 +1217,11 @@ export async function deliverEventScriptReply({ organizationId, userId, memberId
 
 export async function postWebGoalReply(threadId: string, id: string, text: string) {
   if (!parseWebThreadId(threadId)?.conversation) throw new Error("Invalid goal conversation.");
-  await appendReply(threadId, id, text);
+  await appendReply(threadId, id, webLiteral(text));
 }
 
 /** False when the thread was about a job that the member deleted meanwhile, so nothing was written. */
-export async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }) {
+export async function appendReply(threadId: string, id: string, text: string, options?: { heading?: string; link?: RunLink | null } | { signIn: true }) {
   await bridge.bot.initialize();
   const history = bridge.bot.history.thread;
   // Eve serializes channel events for a turn. A replay after a successful append sees the same id.
@@ -1224,7 +1230,10 @@ export async function appendReply(threadId: string, id: string, text: string, sc
   }
   const dateSent = new Date();
   if (!await trackReply(threadId, dateSent)) return false;
+  const scheduled = options && !("signIn" in options) ? options : undefined;
   const formatted = scheduled && !scheduled.heading ? root([paragraph([textNode(text)])]) : parseMarkdown(text);
+  // The SDK persists the document, not the raw payload. Only showPrompt can attach this flag to a new reply.
+  if (options && "signIn" in options) formatted.data = Object.assign({}, formatted.data, { wakaSignIn: true });
   if (scheduled?.heading) formatted.children.unshift(paragraph([textNode(scheduled.heading)]));
   if (scheduled?.link) {
     const { hint, label, path } = scheduled.link;
@@ -1307,8 +1316,10 @@ export async function* replyText(
       if (textParts.has(partId)) yield `${narrationStart(partId)}\n\n`;
     }
     current = partId;
-    shown.set(partId, (shown.get(partId) ?? "") + delta);
-    yield delta;
+    // Eve completes a part with its unmodified value. Track raw offsets, escape only on output.
+    const previous = shown.get(partId) ?? "";
+    shown.set(partId, previous + delta);
+    yield textParts.has(partId) ? webLiteral(delta, previous) : delta;
   }
 
   const fileCalls = new Set<string>();
@@ -1359,13 +1370,13 @@ export async function* replyText(
       }
       if (fileCalls.delete(event.data.callId) && event.data.outcome === "completed") {
         const link = fileLink(event.data.output);
-        if (link) yield* write(event.data.callId, link);
+        if (link) yield* write(event.data.callId, webLiteral(link));
       }
     } else if (event.type === "child.opened") {
       if (event.data.name === "browser" && showsBrowser()) yield browserMarker(event.data.sessionId);
     } else if (event.type === "interaction.opened") {
       if (room) {
-        if (room.owner) yield* write("tail", ownerOnly(room.owner, member.locale));
+        if (room.owner) yield* write("tail", webLiteral(ownerOnly(room.owner, member.locale)));
         yield* update();
         return;
       }
@@ -1415,11 +1426,11 @@ function promptMarkdown(
   fallbackLocale: Locale = "en",
   interactionId?: string,
 ) {
-  if (request.kind === "budget") return usageLimitText(request.options ?? [], fallbackLocale);
+  if (request.kind === "budget") return webLiteral(usageLimitText(request.options ?? [], fallbackLocale));
   // A sign-in link becomes a card on the chat page (parseChatSignIn), named after the service.
   if (request.kind === "sign-in" && request.link) {
     const service = request.signIn?.displayName ?? request.title ?? request.link.label;
-    if (service) return chatSignInMarkdown(request.signIn?.instructions ?? request.prompt, service, request.link.url);
+    if (service) return webLiteral(chatSignInMarkdown(request.signIn?.instructions ?? request.prompt, service, request.link.url));
   }
   const locale = request.kind === "approval" ? inferApprovalLocale(request.prompt, fallbackLocale) : fallbackLocale;
   const offer = interactionId && request.kind === "approval" && offeredBudget(request.prompt);
@@ -1429,10 +1440,10 @@ function promptMarkdown(
   if (offer) choices.splice(1, 0, { id: "budget", label: offer.label });
   const options = choices.map((option, index) => {
     const label = request.kind === "approval" ? localizeApprovalOptionLabel(option, locale) : option.label;
-    return `${index + 1}. ${label}`;
+    return `${index + 1}. ${webLiteral(label)}`;
   });
-  const link = request.link ? `[${request.link.label ?? request.link.url}](${request.link.url})` : null;
-  const isBatch = Boolean(interactionId && request.kind === "approval" && batchRows(request.prompt));
+  const link = request.link ? webLiteral(`[${request.link.label ?? request.link.url}](${request.link.url})`) : null;
+  const isBatch = interactionId && request.kind === "approval" && batchRows(request.prompt);
   if (request.kind === "approval" && !isBatch) {
     // Keep all approval lines in one hard-break paragraph so leading narration stays separate above the card
     // and reloaded history still renders every line on its own line in Markdown.
@@ -1441,19 +1452,19 @@ function promptMarkdown(
     const lines = [request.title, script?.text ?? request.prompt]
       .filter((value): value is string => Boolean(value))
       .flatMap((value) => value.split(/\r?\n/))
-      .map((line) => line.trim())
+      .map((line) => webLiteral(line.trim()))
       .filter(Boolean);
     const optionBlock = options.length > 0 ? options.join("\n") : null;
     if (always) lines.unshift("<!--waka-always:" + interactionId + "-->");
     if (offer) lines.unshift(`<!--waka-aisa:${interactionId}=${offer.micros}-->`);
     // The page builds the plan card from this same text, so it shows exactly what is approved.
     if (interactionId && goalPlan(lines.join("\n"))) lines.unshift(goalPlanMarker(interactionId));
-    return [script?.block, lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");
+    return [script && webScriptBlock(script.block), lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");
   }
   // Markdown would run the lines of a question together.
-  const asks = isBatch ? `<!--waka-batch:${interactionId}-->\n${request.prompt}` : request.prompt.replace(/ *\n(?=\S)/g, "  \n");
+  const asks = isBatch ? webBatchPrompt(interactionId, request.prompt) : webLiteral(request.prompt).replace(/ *\n(?=\S)/g, "  \n");
   const details = interactionId && !isBatch && request.kind !== "approval" ? choices.map(({ description }) => description?.trim() ?? "") : [];
-  return (details.some(Boolean) ? choiceDetails(details) + "\n\n" : "") + [request.title, asks, ...options, link].filter(Boolean).join("\n");
+  return (details.some(Boolean) ? choiceDetails(details) + "\n\n" : "") + [request.title && webLiteral(request.title), asks, ...options, link].filter(Boolean).join("\n");
 }
 
 /**
@@ -1530,9 +1541,13 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
     if (job?.quiet?.includes(message.id)) continue;
     const settled = message.author.isMe && message.id.startsWith("run-") && answered.find(row => row.cache_key === answeredKey(threadId, message.id));
     if (settled && settled.value === '"expired"') continue;
-    const files = message.author.isMe ? undefined : uploads.get(message.id)?.map(file => ({ ...file, url: opens(file.url) }));
-    if (room && message.author.isMe) message.formatted = walkAst(message.formatted, node =>
-      node.type === "link" && chatFileLink(node.url, authBaseURL()) ? { ...node, url: opens(node.url) } : node);
+    const files = message.author.isMe ? undefined : uploads.get(message.id)?.map(file => ({ ...file, url: opens(currentLink(file.url)) }));
+    // The browser shows a file or Doc as one only on its own host, and earlier messages can link a previous one.
+    if (message.author.isMe) message.formatted = walkAst(message.formatted, node => {
+      if (node.type !== "link") return node;
+      const url = currentLink(node.url);
+      return { ...node, url: chatFileLink(url, authBaseURL()) ? opens(url) : url };
+    });
     // A click Eve never accepted is in the history too.
     const click = message.author.isMe ? null : parseClickMessage(message.text);
     if (click && !answered.some(row => row.cache_key === `answered:${click.interactionId}:${threadId}`)) continue;
@@ -1587,13 +1602,19 @@ function replyMarkdown({ text, formatted }: Message) {
 function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: WebUpload[] = [], viewer?: string) {
   const baseText = message.author.isMe ? replyMarkdown(message) : message.text;
   const text = settledSignIn ? chatSignInSettledMarkdown(baseText, settledSignIn) : baseText;
+  const data = message.formatted.data;
+  const issuedSignIn = message.author.isMe && (settledSignIn || (data && "wakaSignIn" in data && data.wakaSignIn === true));
   return {
     id: message.id,
     role: message.author.isMe ? "assistant" as const : "user" as const,
-    // The author is someone else in the goal.
-    metadata: { at: message.metadata.dateSent.toISOString(), ...(viewer && !message.author.isMe && message.author.userId !== viewer && { author: {
-      memberId: message.author.userId, name: message.author.fullName || message.author.userName,
-    } }) },
+    metadata: {
+      at: message.metadata.dateSent.toISOString(),
+      ...(issuedSignIn && { issuedSignIn: true }),
+      // The author is someone else in the goal.
+      ...(viewer && !message.author.isMe && message.author.userId !== viewer && { author: {
+        memberId: message.author.userId, name: message.author.fullName || message.author.userName,
+      } }),
+    },
     parts: [
       ...files.map((file) => ({ type: "file" as const, url: file.url, filename: file.filename, mediaType: file.mediaType })),
       ...(text ? [{ type: "text" as const, text }] : []),

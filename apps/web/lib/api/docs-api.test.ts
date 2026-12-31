@@ -78,10 +78,10 @@ test("public response hides internal metadata, requires consent and confines HTM
   await assert.rejects(docAttachmentResponse({ blobs, docId: id, userId, name: "../escape.csv" }), /invalid_doc/);
   assert.throws(() => docSnapshotParam(new URL("https://waka.test?snapshot=not-hex")), /invalid_doc/);
   assert.equal(docSnapshotParam(new URL(`https://waka.test?snapshot=${d.version.sourceSha256}`)), d.version.sourceSha256);
-  const file = await docFileResponse({ blobs, docId: id, userId: null, mode: "inline", origin: "https://waka.test" });
+  const file = await docFileResponse({ blobs, docId: id, userId: null, mode: "attachment", origin: "https://waka.test" });
   const csp = file.headers.get("content-security-policy")!;
   assert.match(csp, /sandbox allow-downloads allow-scripts allow-popups/); assert.ok(csp.includes('script-src https://waka.test/docs-runtime/v1/ui.js https://waka.test/docs-runtime/v1/mermaid.min.js https://waka.test/docs-runtime/v2/ui.js')); assert.doesNotMatch(csp, /unsafe-inline[^;]*script-src|script-src[^;]*unsafe-inline|allow-same-origin/); assert.match(csp, /connect-src 'none'/);
-  assert.match(file.headers.get("content-disposition")!, /%27/);
+  assert.match(file.headers.get("content-disposition")!, /^attachment;.*%27/);
   assert.doesNotMatch(csp, /allow-modals|doc-reader/);
   assert.equal(file.headers.get("content-length"), String(Buffer.byteLength(html)));
   assert.equal(await file.text(), html);
@@ -368,8 +368,9 @@ test("interactive content uses an opaque offline frame and only managers see gra
   const url = new URL("https://example.test/docs?visibility=specific");
   assert.equal((await (await docsListResponse({ organizationId, userId: peer }, url)).json()).total, 1);
   const input = { blobs, docId, userId: peer, origin: url.origin };
-  for (const mode of ["frame", "inline", "attachment"] as const) {
+  for (const mode of ["frame", "app", "attachment"] as const) {
     const file = await docFileResponse({ ...input, mode });
+    assert.match(file.headers.get("content-disposition")!, mode === "attachment" ? /^attachment;/ : /^inline;/);
     const csp = file.headers.get("content-security-policy")!;
     assert.equal(csp, docHtmlContentCsp(url.origin, mode === "frame"));
     assert.match(csp, /^sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox;/);
@@ -536,7 +537,7 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
   assert.equal(notice.status, 400);
   assert.match(await notice.text(), /Update your browser to see this site/);
   // A saved page would have no headers to stop its connections, so a download is always the PDF.
-  for (const mode of ["inline", "attachment"] as const) {
+  for (const mode of [undefined, "app", "attachment"] as const) {
     const file = await docFileResponse({ ...input, mode, version: 1 });
     assert.equal(file.status, 303);
     assert.equal(file.headers.get("location"), `/api/docs/${docId}/pdf?version=1`);

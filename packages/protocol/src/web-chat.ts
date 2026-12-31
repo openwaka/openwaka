@@ -6,11 +6,11 @@ import { LOCALES, type Locale } from "./locale";
 
 /**
  * The hidden first message the chat page sends when a member's web conversation is empty. The web channel
- * (agent/channels/web.ts) answers it once with Waka's self-introduction; the page and the history never show it.
+ * (agent/channels/web.ts) answers it once with Setall's self-introduction; the page and the history never show it.
  */
 export const WEB_CHAT_INTRO = "[waka:intro]";
 
-/** How long after a message the chat keeps saying Waka is working on it. A turn asks to continue after 25 minutes by default. */
+/** How long after a message the chat keeps saying Setall is working on it. A turn asks to continue after 25 minutes by default. */
 export const MAX_REPLY_WAIT_MS = 30 * 60_000;
 
 /**
@@ -79,7 +79,7 @@ export function readPromptAnswers(text: string): string[] {
 
 /**
  * Hidden markers around streamed text (agent/channels/web.ts replyText). Each text part opens with narrationStart. Eve
- * reports whether a part is narration (what Waka writes before it calls a tool) or reply only once the part is
+ * reports whether a part is narration (what Setall writes before it calls a tool) or reply only once the part is
  * complete, so a narration part is then closed with narrationEnd and the page drops it (withoutNarration), as
  * history, which keeps the reply only, does.
  */
@@ -119,7 +119,7 @@ export function docAccessMessage(text: string): { body: string; request?: DocAcc
   return { body: text.slice(marker.length), ...(docId && memberId && { request: { docId, memberId } }) };
 }
 
-/** A card or note that Waka puts into the chat by itself, not as a reply. It does not count as the start of a conversation. */
+/** A card or note that Setall puts into the chat by itself, not as a reply. It does not count as the start of a conversation. */
 export const isPostedCard = (text: string) => skillReviewId(text) !== undefined || docAccessMessage(text) !== null;
 
 /** The session of the browser that works right now, from a reply as it streams. */
@@ -160,10 +160,49 @@ export async function loadContinuedRun(orgId: string, runId: string, signal: Abo
   return {};
 }
 
+/** Keep comments in ordinary text separate from the markers emitted by the web channel.
+ * Inserting before the last dash also works when a stream splits the opener across chunks. */
+export function webLiteral(text: string, previous = "") {
+  const prefix = previous.slice(-3);
+  return (prefix + text).replaceAll("<!--", "<!- -").slice(prefix.length);
+}
+
+/** A script must display exactly as written. Only decode our marked fence after parsing the card. */
+export function webScriptBlock(block: string) {
+  if (!block.includes("<!--")) return block;
+  return block.replace("python\n", "python quoted-comments\n").replaceAll("&", "&amp;").replaceAll("<!--", "&lt;!--");
+}
+
+function displayScript(intro: string) {
+  // withScript chooses a fence longer than any run in the source. Read the closing
+  // fence first so nested Markdown examples stay literal, including their entities.
+  const fence = intro.slice(intro.lastIndexOf("\n") + 1);
+  if (!/^`{3,}$/.test(fence)) return intro;
+  const open = fence + "python quoted-comments\n";
+  const start = intro.lastIndexOf(open);
+  if (start < 0 || (start > 0 && intro[start - 1] !== "\n")) return intro;
+  const block = intro.slice(start + open.length).replaceAll("&lt;!--", "<!--").replaceAll("&amp;", "&");
+  return intro.slice(0, start) + fence + "python\n" + block;
+}
+
+// Historical approvals can contain literal markers inside the script. Pair the final
+// fence with its opener, ignoring Python examples in earlier progress updates.
+function approvalScriptStart(text: string) {
+  if (!PROMPT_ANSWERS.test(text)) return -1;
+  const close = Array.from(text.matchAll(/^(`{3,})\r?$/gm)).at(-1);
+  if (!close || /<!--waka-(?:text|narration|browser):/.test(text.slice(close.index + close[0].length))) return -1;
+  const opener = close[1] + "python";
+  const start = text.lastIndexOf(opener, close.index);
+  if (start < 0 || (start > 0 && text[start - 1] !== "\n")) return -1;
+  return /^(?: quoted-comments)?\r?\n/.test(text.slice(start + opener.length)) ? start : -1;
+}
+
 /** A streamed reply without its narration parts and markers. Text without markers comes back unchanged. */
 export function withoutNarration(streamed: string): string {
-  const text = streamed.replace(BROWSER, "");
-  if (!text.includes("<!--waka-text:")) return text;
+  const script = approvalScriptStart(streamed);
+  const tail = script < 0 ? "" : streamed.slice(script);
+  const text = (script < 0 ? streamed : streamed.slice(0, script)).replace(BROWSER, "");
+  if (!text.includes("<!--waka-text:")) return text + tail;
   let out = text;
   for (const [end, id] of text.matchAll(NARRATION_END)) {
     const at = out.indexOf(end);
@@ -173,7 +212,7 @@ export function withoutNarration(streamed: string): string {
     if (out.slice(start - 2, start) === "\n\n") start -= 2;
     out = out.slice(0, start) + out.slice(at + end.length);
   }
-  return out.replace(TEXT_START, "").trim();
+  return [out.replace(TEXT_START, "").trim(), tail].filter(Boolean).join("\n\n");
 }
 
 /** Matches a durable assistant reply to the browser message that requested it. */
@@ -198,7 +237,7 @@ const EARLIER_HEADINGS = [
   ["Event handler “", "”"], ["事件处理器「", "」"], ["Resposta a evento “", "”"], ["Ereignisaktion „", "“"],
 ] as const;
 
-/** Above what Waka writes in web chat about a request in a file comment. */
+/** Above what Setall writes in web chat about a request in a file comment. */
 export const COMMENT_HEADING = {
   en: (file: string) => `Comment in “${file}”`,
   zh: (file: string) => `「${file}」里的评论`,
@@ -369,7 +408,7 @@ export function parseApprovalCardContent(body: string): ApprovalCardContent {
     .map((line) => decodeApprovalCardLine(line))
     .filter((line) => line.trim().length > 0);
   const [first = decodeApprovalCardLine(cardBlock), ...details] = lines;
-  return { intro, heading: first.trim(), details };
+  return { intro: displayScript(intro), heading: first.trim(), details };
 }
 
 /** Keep live and reloaded continuation prompts in the same numbered format as other binary approvals. */
@@ -485,7 +524,7 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   let paragraphStart = bodyEnd - 1;
   while (paragraphStart > 0 && lines[paragraphStart - 1]!.trim() !== "") paragraphStart--;
   const lastParagraph = lines.slice(paragraphStart, bodyEnd).join("\n").trim();
-  // Its marker says that Waka is asking. Without one, only the text can.
+  // Its marker says that Setall is asking. Without one, only the text can.
   const asksQuestion = !!answer(0) || QUESTION_ENDING.test(lastParagraph);
   const hasRecommended = items.some((item) => RECOMMENDED_MARKER.test(item.label));
   if (!asksQuestion && !hasRecommended) return null;
@@ -550,7 +589,7 @@ export function promptInteraction({ body, options }: ChatPromptParts) {
   return options[0]?.answer?.interactionId ?? batch?.slice(batch.indexOf(".") + 1);
 }
 
-/** Waka reads anyone in a goal's conversation at once while a question is open there. Approvals are the owner's. */
+/** Setall reads anyone in a goal's conversation at once while a question is open there. Approvals are the owner's. */
 export const asksEveryone = ({ text }: { text: string }) => parseChatPromptOptions(text)?.kind === "choice";
 
 /** `aside`: written by a colleague who cannot answer what is open, so it leaves that as it is. */
@@ -565,7 +604,7 @@ export function withAsides<T extends { id: string; text: string; colleague: bool
   });
 }
 
-/** A result or card that Waka posts in the chat without being asked there. */
+/** A result or card that Setall posts in the chat without being asked there. */
 export const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isPostedCard(text);
 
 /**
@@ -800,7 +839,7 @@ export function parseChatSignIn(text: string, currentOrigin?: string): ChatSignI
 }
 
 /**
- * Whether the person answers this reply on another page: a sign-in, or a step in the cloud browser. What Waka does next
+ * Whether the person answers this reply on another page: a sign-in, or a step in the cloud browser. What Setall does next
  * then reaches the chat through its history, not as a stream.
  */
 export function answeredElsewhere(text: string, currentOrigin?: string): boolean {
@@ -809,7 +848,7 @@ export function answeredElsewhere(text: string, currentOrigin?: string): boolean
   return /\]\([^)\s]+\/browser\/[^)\s]+\)/.test(text) && parseChatPromptOptions(text) !== null;
 }
 
-/** Whether Waka still has something to say after this reply. It also does once the sign-in is settled. */
+/** Whether Setall still has something to say after this reply. It also does once the sign-in is settled. */
 export function continuesElsewhere(text: string, currentOrigin?: string): boolean {
   return parseChatSignIn(text, currentOrigin) !== null || answeredElsewhere(text, currentOrigin);
 }

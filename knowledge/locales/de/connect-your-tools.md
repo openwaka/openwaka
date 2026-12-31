@@ -2,6 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
+checked: 2026-12-31
 ---
 
 ## Überblick
@@ -26,6 +27,8 @@ Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldun
 2. Dienst öffnen, Konto hinzufügen, Namen vergeben und Zugriff wählen (privat oder fürs Team).
 3. Im Fenster des Dienstes den Zugriff genehmigen. Schließt sich das Fenster, ist der Vorgang beendet. Bei blockiertem Fenster den angezeigten Link öffnen. Alternativ je nach Dienst API-Schlüssel einfügen oder Zugangsdaten eingeben.
 4. Fragen Sie im Webchat etwa nach den Bestellungen von gestern. Nachdem Sie ein Konto einer App wie Gmail oder Notion hinzugefügt haben, schlägt die Seite Ereignisse vor, auf die Waka [achten kann](event-triggers.md). Wählen Sie eines aus, um es im Webchat zu bearbeiten und zu senden. Im Chat bietet Waka das eventuell einmal an.
+
+Lehnt der Dienst den API-Schlüssel oder die Zugangsdaten ab und nennt einen Grund, sehen nur Sie diesen auf der Seite.
 
 Auch per Webchat, Slack, Teams, Telegram, WhatsApp oder iMessage können Sie eine Verbindung anfordern. In geprüften internen Slack-Räumen bleibt die Karte im Thread und öffnet sich nur für Sie. Dort wählen Sie, wer das Konto nutzen darf: bei Admins ist das Team vorausgewählt, sonst nur Sie. Persönliche Konten verwalten Sie per DM. Wählen Sie nur sich, darf Waka das Konto dort auch lesen, und alle sehen die Ergebnisse. Die erste Änderung bestätigen Sie weiterhin. Freigeschaltete Slack-Connect-Räume nutzen nur als **Extern** markierte Teamkonten (anfangs aus). Dort keine Konten verbinden oder trennen. Andere externe, Gast- oder ungeprüfte Räume haben keinen Zugriff.
 

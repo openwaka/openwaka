@@ -49,6 +49,7 @@ import { failedReply, type FailedReply } from "@/lib/failed-reply";
 import { noteStopped, readStopped, stoppedLines } from "@/lib/stopped-replies";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { jobTitle } from "@/lib/job-title";
+import { keysElsewhere } from "@/lib/keys-elsewhere";
 import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
 import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/model-command";
 import { orgResources, useOrgResource } from "@/lib/org-data";
@@ -144,9 +145,9 @@ export type ChatPane = {
   title?: string;
   /** It may keep a connection open for the reply that is being written. */
   streams: boolean;
-  /** Changes whenever the cursor may be wanted here. `takeFocus` tells whether it is. */
+  /** Changes whenever the cursor may be wanted here. `takeFocus` tells whether it is, and `busy` that the member types elsewhere. */
   focus: number;
-  takeFocus: () => boolean;
+  takeFocus: (busy: boolean) => boolean;
   /** Waka works here, or something unsent is held here. */
   onActivity: (activity: { running: boolean; held: boolean }) => void;
   /** A message goes out. The first one comes with the title it gives the conversation. */
@@ -653,7 +654,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     url.searchParams.delete("prompt");
     url.searchParams.delete("run");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    input.current?.focus();
+    if (!keysElsewhere(input.current)) input.current?.focus();
   }, [orgId, main]);
 
   // A conversation with nothing but cards that Waka posted by itself asks Waka to introduce itself; the server answers this at most once per conversation.
@@ -887,10 +888,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
 
   // Escape stops the reply, unless it means something else where the member is: a menu, a dialog, another field or a draft.
   const onEscape = React.useEffectEvent((event: KeyboardEvent) => {
-    const at = document.activeElement;
     if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !stoppable || stopping || !emptyDraft) return;
-    if (at !== input.current && at?.matches("input, textarea, select, [contenteditable=true]")) return;
-    if (document.querySelector("[role=dialog][data-open], [role=alertdialog][data-open], [role=menu][data-open]")) return;
+    if (keysElsewhere(input.current)) return;
     event.preventDefault();
     void stopTurn();
   });
@@ -1017,8 +1016,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   React.useEffect(() => reportActivity({ running, held }), [running, held]);
   React.useEffect(() => () => reportActivity({ running: false, held: false }), []);
   const takeFocus = React.useEffectEvent(() => {
-    // A menu that was opened while the conversation loaded would close.
-    if (pane?.takeFocus() && !document.querySelector("[data-slot=dropdown-menu-content][data-open]")) input.current?.focus();
+    // The member may have opened something or begun to type while the conversation loaded. The rest of their words would be sent to Waka.
+    if (pane?.takeFocus(keysElsewhere(input.current))) input.current?.focus();
   });
   React.useEffect(() => { if (active) takeFocus(); }, [active, pane?.focus]);
   const detach = React.useEffectEvent(() => {
@@ -1404,6 +1403,7 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
                   <AssistantAvatar className={chat ? "flex size-7" : undefined} />
                   <AssistantText
                     messageId={message.id}
+                    issuedSignIn={(message.metadata as { issuedSignIn?: boolean } | undefined)?.issuedSignIn === true}
                     orgId={orgId}
                     text={textOf(message)}
                     isAnimating={message.id === writing}
@@ -1605,6 +1605,7 @@ function whenVisible(element: Element, report: () => void) {
 
 /** A reply as markdown. A scheduled task's result shows its heading line as a small label above the reply. */
 function AssistantText({
+  issuedSignIn,
   messageId,
   orgId,
   text,
@@ -1625,6 +1626,7 @@ function AssistantText({
   onAskAgain?: () => void;
   stopped: boolean;
   surface: "chat" | "goal";
+  issuedSignIn: boolean;
   messageId: string;
   orgId?: string | null;
   text: string;
@@ -1638,7 +1640,7 @@ function AssistantText({
   const access = docAccessMessage(text);
   const card = submission || access?.request;
   const scheduled = isAnimating ? null : scheduledReply(text);
-  const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
+  const signIn = !issuedSignIn || scheduled || resolvedPrompt ? null : parseChatSignIn(text);
   const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body
     // The rest of the message is the link that stands in for the card in places without it.
     : card ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
@@ -1720,7 +1722,7 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
   const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
-    // Only an approval follow-up needs an immediate read. History omits the live acknowledgment.
+    // Read sign-in and approval follow-ups immediately. Only stored replies carry the card type.
     const finished = wasStreaming.current && !streaming;
     const finishedFollowUp = finished && approvalFollowUp.current && approvalFollowUp.current === replied.current;
     wasStreaming.current = streaming;
@@ -1755,7 +1757,7 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
     // A background reply can arrive with the final status, after the last history read.
     const ended = previousInterval.current > 0 && !interval;
     previousInterval.current = interval;
-    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || (finished && listed)) void refresh();
+    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || (finished && (listed || elsewhere))) void refresh();
     deferred.current = streaming;
     const stop = () => {
       controller.abort();

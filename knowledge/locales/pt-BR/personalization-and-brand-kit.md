@@ -1,6 +1,6 @@
 ---
 id: personalization-and-brand-kit
-title: Estilo de comunicação, instruções do espaço de trabalho e kit de marca
+title: Estilo de comunicação, instruções da equipe e kit de marca
 summary: Defina o tom da equipe, salve instruções de até 4.000 caracteres e reutilize cores, fontes, voz e logotipos da marca nos materiais da Waka.
 ---
 
@@ -17,7 +17,7 @@ No [Microsoft Teams](channel-teams.md), chats privados e conversas internas veri
 ## Como usar
 
 1. Em Equipe, na seção Waka, escolha **Estilo de comunicação**. **Padrão** é neutro e direto e vem selecionado. **Acolhedor** é amigável e encorajador. A escolha é salva na hora.
-2. Em **Instruções do espaço de trabalho**, escreva até 4.000 caracteres e clique em **Salvar**. Experimente “Comece os relatórios com três destaques para a diretoria”. Para apagar, deixe o campo vazio e salve.
+2. Em **Instruções da equipe**, escreva até 4.000 caracteres. O texto é salvo quando você sai do campo. Experimente “Comece os relatórios com três destaques para a diretoria”. Para apagar, deixe o campo vazio.
 3. Um administrador também pode pedir as alterações para toda a equipe em um chat interno. A Waka salva o que você pede. Se isso substituir instruções, ela cita o texto antigo para que você possa pedir a restauração. Quando a Waka [pergunta antes](approval-modes.md), confira a prévia e aprove. Se recusar, as configurações continuam iguais. Se alguém editar a mesma configuração durante a revisão, peça a alteração de novo e confira a nova prévia.
 4. Em **Kit de marca**, clique em **Configurar no chat**. Revise e envie o rascunho. Compartilhe o site, envie um guia ou logotipo ou descreva a voz, as cores e o público da marca. Peça uma atualização quando a marca mudar.
 

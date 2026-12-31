@@ -6,9 +6,9 @@ summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste un
 
 ## Überblick
 
-Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neben Ihrem Namen zu den Einstellungen. In einem schmalen Fenster heißen sie Optionen, Automatisierungen Abläufe und Integrationen Tools.
+Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad ganz unten zu den Einstellungen. In der schmalen Seitenleiste heißen sie Optionen, Automatisierungen Abläufe und Integrationen Tools.
 
-- [Chat](web-chat.md): Ihre privaten Chats mit Waka im aktuellen Team, aufgelistet unter „Zuletzt“.
+- [Chat](web-chat.md): Ihre privaten Chats mit Waka im aktuellen Team, aufgelistet unter „Zuletzt“ und „Archiviert“.
 - [Aktivität](activity.md): was auf Sie wartet, etwa Freigaben und nicht abgeschlossene geplante Automatisierungen.
 - [Ziele](slack-goals.md): Ergebnisse, an denen Waka über mehrere Tage arbeitet.
 - Chat-Apps: WhatsApp, Telegram oder iMessage verbinden, [Waka per E-Mail schreiben](channel-email.md) und den Slack- oder Teams-Chat des Teams öffnen.
@@ -36,7 +36,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild 
 
 - Profil → Abteilung: Wählen Sie Ihre Abteilung in diesem Team; die Auswahl wird sofort gespeichert. Nicht festgelegt leert das Feld. Nur Sie können es lesen oder ändern, auch im Einzelchat mit Waka. Zugriff und Freigaben bleiben unverändert.
 - Profil → Avatar: eigenes Bild hochladen, ersetzen oder mit Entfernen zur Initiale zurückkehren. PNG, JPEG, WebP oder GIF bis 10 MB und 40 Millionen Pixel. Waka erstellt einen kleinen quadratischen Ausschnitt aus der Mitte; Animationen verwenden das erste Bild. Mitglieder aller Ihrer Teams sehen es in der angemeldeten Web-App. Siehe [Daten und Datenschutz](data-and-privacy.md).
-- Profil → Darstellung: Wählen Sie ein helles oder dunkles Design oder das Ihres Geräts, Inter oder die Systemschrift, eine Seitenleiste mit Namen oder nur mit Symbolen und einen normalen oder breiten Chat. Auf dem Smartphone gibt es nur Design und Schriftart. Jede Auswahl gilt sofort und nur in diesem Browser. Veröffentlichte Docs behalten ihr eigenes Aussehen.
+- Profil → Darstellung: Wählen Sie ein helles oder dunkles Design oder das Ihres Geräts, Inter oder die Systemschrift, eine schmale, eine breite (mit Ihren Chats) oder eine Seitenleiste nur mit Symbolen und einen normalen oder breiten Chat. Auf dem Smartphone gibt es nur Design und Schriftart. Jede Auswahl gilt sofort und nur in diesem Browser. Veröffentlichte Docs behalten ihr eigenes Aussehen.
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
 - Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bei eigener Installation den Bot einrichten. Installation oder Update fragt nach der Zustimmung zum Nachrichtenzugriff. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
 - Eigene Automatisierungen verwalten und geplante Team-Automatisierungen pausieren. Andere Änderungen an Team-Automatisierungen nur durch Ersteller oder Admins.

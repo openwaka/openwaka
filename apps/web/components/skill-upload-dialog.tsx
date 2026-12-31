@@ -21,25 +21,34 @@ import { skillHref } from "@/lib/use-skills";
 
 type Refusal = { code: string; reason: string | null; name: string | null };
 
+type PluginHandoff = {
+  source: { zip: File } | { github: string; commit: string };
+  back: () => void;
+};
+
 /** The "Upload skill" dialog (admins): pick a folder or ZIP, see what it holds from a dry run, confirm to add it. */
-export function SkillUploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function SkillUploadDialog({ open, onOpenChange, plugin }: {
+  open: boolean; onOpenChange: (open: boolean) => void; plugin?: PluginHandoff;
+}) {
   // The dialog closes only when idle; a running check or upload finishes first.
   const [busy, setBusy] = React.useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => (busy && !next ? undefined : onOpenChange(next))}>
-      <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:p-5 sm:max-w-[520px]">
-        <UploadBody setBusy={setBusy} onClose={() => onOpenChange(false)} />
+      <DialogContent showCloseButton={!!plugin && !busy} className="max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:p-5 sm:max-w-[520px]">
+        <UploadBody plugin={plugin} setBusy={setBusy} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; onClose: () => void }) {
+function UploadBody({ setBusy, onClose, plugin }: {
+  setBusy: (busy: boolean) => void; onClose: () => void; plugin?: PluginHandoff;
+}) {
   const { t } = useLocale();
   const router = useRouter();
   const { orgId } = useWorkbenchOrg();
   const invalidateSkills = useInvalidateSkills();
-  const [phase, setPhase] = React.useState<"pick" | "checking" | "review" | "uploading">("pick");
+  const [phase, setPhase] = React.useState<"pick" | "checking" | "review" | "uploading">(plugin ? "checking" : "pick");
   const [source, setSource] = React.useState<SkillImportSource | null>(null);
   const [result, setResult] = React.useState<SkillImportResult | null>(null);
   const [refusal, setRefusal] = React.useState<Refusal | null>(null);
@@ -55,12 +64,22 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
     name: typeof body.name === "string" ? body.name : null,
   });
 
+  const entryPoint = plugin ? "plugin_preview" : undefined;
+  const checked = React.useRef(false);
+  const previewHandoff = React.useEffectEvent(() => {
+    if (plugin && orgId && !checked.current) {
+      checked.current = true;
+      void check(plugin.source);
+    }
+  });
+  React.useEffect(() => previewHandoff(), [orgId]);
+
   async function check(next: SkillImportSource | null) {
     if (!next || !orgId) return;
     setBusy(true);
     setRefusal(null);
     setPhase("checking");
-    const res = await importSkill(orgId, next, { dryRun: true });
+    const res = await importSkill(orgId, next, { dryRun: true, entryPoint });
     setBusy(false);
     if (res.status === 200 && typeof res.body.name === "string") {
       setSource("github" in next ? { github: typeof res.body.github === "string" ? res.body.github : next.github, commit: String(res.body.commit), directory: String(res.body.directory) } : next);
@@ -80,7 +99,7 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
     setBusy(true);
     setRefusal(null);
     setPhase("uploading");
-    const res = await importSkill(orgId, source, { overwrite: result.exists });
+    const res = await importSkill(orgId, source, { overwrite: result.exists, entryPoint });
     if (res.status === 200 && typeof res.body.name === "string") {
       await invalidateSkills(orgId, res.body.name);
       setBusy(false);
@@ -94,24 +113,42 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
   }
 
   function reselect() {
-    setChoices(null);
+    if (plugin && !choices) return plugin.back();
+    if (!plugin) setChoices(null);
     setSource(null);
     setResult(null);
     setRefusal(null);
     setPhase("pick");
   }
 
+  const directories = choices ? (
+    <fieldset className="grid gap-1.5">
+      <legend className="pb-1 text-sm font-medium">{t("skillsChooseDirectory")}</legend>
+      {choices.paths.map((directory) => (
+        <Button key={directory} variant="outline" disabled={phase !== "pick"} className="h-auto justify-start whitespace-normal break-all text-left"
+          onClick={() => void check({ github: choices.github, commit: choices.commit, directory })}>{directory || "/"}</Button>
+      ))}
+    </fieldset>
+  ) : null;
   const reviewing = (phase === "review" || phase === "uploading") && result;
 
   return (
     <>
-      <DialogHeader>
+      {plugin ? <DialogHeader className="min-w-0 pr-8 text-left">
+        <DialogTitle className="text-lg">{t("pluginSkillOnly")}</DialogTitle>
+        <DialogDescription className="text-xs [overflow-wrap:anywhere]">{"zip" in plugin.source ? plugin.source.zip.name : plugin.source.github}</DialogDescription>
+      </DialogHeader> : <DialogHeader>
         <DialogTitle className="text-lg">{reviewing ? t("skillsConfirmTitle") : t("skillsUploadTitle")}</DialogTitle>
         {reviewing ? <DialogDescription className="sr-only">{t("skillsUploadIntro")}</DialogDescription> : <DialogDescription className="leading-[1.55] text-foreground/80">{t("skillsUploadIntro")}</DialogDescription>}
-      </DialogHeader>
+      </DialogHeader>}
 
       {reviewing ? (
-        <SkillImportPreview result={result} />
+        <>
+          <SkillImportPreview result={result} />
+          {plugin && <p className="rounded-lg bg-muted p-3 text-sm">{t("pluginSkillDestination")}</p>}
+        </>
+      ) : plugin ? (
+        phase === "checking" ? <p role="status">{t("skillsChecking")}</p> : directories
       ) : (
         <>
           <div
@@ -172,15 +209,7 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
                 {t("skillsCheckRepository")}
               </Button>
             </div>
-            {choices ? (
-              <fieldset className="grid gap-1.5">
-                <legend className="pb-1 text-sm font-medium">{t("skillsChooseDirectory")}</legend>
-                {choices.paths.map((directory) => (
-                  <Button key={directory} variant="outline" disabled={phase !== "pick"} className="h-auto justify-start whitespace-normal break-all text-left"
-                    onClick={() => void check({ github: choices.github, commit: choices.commit, directory })}>{directory || "/"}</Button>
-                ))}
-              </fieldset>
-            ) : null}
+            {directories}
           </div>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-2sm leading-[1.55] text-foreground/80">
             <li>{t("skillsRuleFolder")}</li>
@@ -194,18 +223,18 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
       <DialogFooter className="pt-0">
         {reviewing ? (
           <>
-            <Button variant="ghost" disabled={phase === "uploading"} onClick={onClose}>{t("cancel")}</Button>
+            {!plugin && <Button variant="ghost" disabled={phase === "uploading"} onClick={onClose}>{t("cancel")}</Button>}
             <Button variant="outline" disabled={phase === "uploading"} onClick={reselect}>
-              {t("skillsReselect")}
+              {t(plugin ? "pluginBack" : "skillsReselect")}
             </Button>
             <Button variant={result.exists ? "destructive" : "default"} disabled={phase === "uploading" || refusal?.code === "skill_exists"} onClick={() => void confirm()}>
               {phase === "uploading" ? <Loader2 className="animate-spin" /> : null}
-              {phase === "uploading" ? t("skillsUploading") : t(result.exists ? "skillsReplace" : "skillsUpload")}
+              {phase === "uploading" ? t("skillsUploading") : t(result.exists ? "skillsReplace" : plugin ? "pluginAddSkill" : "skillsUpload")}
             </Button>
           </>
         ) : (
-          <Button variant="ghost" disabled={phase === "checking"} className="text-foreground/80" onClick={onClose}>
-            {t("cancel")}
+          <Button variant="ghost" disabled={phase === "checking"} className="text-foreground/80" onClick={plugin?.back ?? onClose}>
+            {t(plugin ? "pluginBack" : "cancel")}
           </Button>
         )}
       </DialogFooter>

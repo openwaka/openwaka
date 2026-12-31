@@ -7,7 +7,7 @@ summary: Chatten Sie mit Waka auf der Seite Chat: ein privater Hauptchat pro Tea
 ## Überblick
 
 Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung zwischen Ihnen und dem Waka Ihres Teams. Neben dem Hauptchat können Sie [weitere Chats](several-chats.md) führen, einen pro Thema. Alle nutzen dieselben Skills, Dateien und Verbindungen wie WhatsApp, Telegram, iMessage und Slack. Antworten erscheinen laufend, während Waka sie schreibt, und die Ergebnisse einer Automatisierung erscheinen in dem Chat, in dem Sie sie erstellt haben.
-Eine Zeile im Chat zeigt den aktuellen Schritt, etwa „Erstellt ein Bild…“. Sie verschwindet, sobald die Antwort beginnt.
+Eine Zeile im Chat zeigt den aktuellen Schritt. Bei Apps aus dem Katalog kann dort etwa „Prüft Notion…“ stehen. Sie verschwindet, sobald die Antwort beginnt.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -22,7 +22,7 @@ Wenn eine Rückfrage die aktuelle Genehmigungskarte zurückziehen würde, ersche
 Bei freigeschalteter Modellwahl wählen Sie im Nachrichtenfeld **Ausgewogen** oder **Smart** für Ihre nächste Nachricht. Oder geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modellen anzuzeigen. Klicken Sie auf einen Befehl oder wählen Sie ihn mit den Pfeiltasten und Enter oder Tab. Esc schließt das Menü. Erkannte Befehle erscheinen bei der Eingabe und in der gesendeten Nachricht hervorgehoben.
 
 - Öffnen Sie Chat und tippen Sie Ihre Anfrage. Solange der Hauptchat leer ist, beginnt Waka mit einer kurzen Vorstellung in Ihrer Sprache: ein paar Dinge, die er mit den Skills und Verbindungen Ihres Teams tun kann, und welche Chat-Apps verfügbar sind. Diese erste Antwort zählt als normale Anfrage.
-- Das **+** neben Chat beginnt einen [neuen Chat](several-chats.md), und „Zuletzt“ in der Seitenleiste listet Ihre anderen auf.
+- Der Stift oben rechts beginnt einen [neuen Chat](several-chats.md), und „Zuletzt“ in der Seitenleiste listet Ihre anderen auf.
 - Nach einer Antwort kann im leeren Nachrichtenfeld ein grauer Vorschlag für Ihre nächste Nachricht in der Sprache des Gesprächs stehen (Tab oder der Pfeil am Handy übernimmt ihn; Esc oder Tippen blendet ihn aus). Schließt Waka eine Aufgabe ab, können unter der Antwort außerdem bis zu drei anklickbare Schaltflächen erscheinen – zum direkten Weitermachen oder um eine wiederkehrende Anfrage als Automatisierung zu speichern (mit Zeitplan und Ziel direkt auf der Schaltfläche; bei kostenpflichtigen Daten fragt Waka zuerst nach einer Ausgabenfreigabe). Die Schaltflächen bleiben sieben Tage lang und auch nach einem Neuladen erhalten und verschwinden bei einer neuen Nachricht. Zielgespräche haben keine Vorschläge oder Schaltflächen. Jede Erstellung verbraucht eine kleine Menge Credits; Admins können sie im Tab Einstellungen unter Mitglieder ausschalten.
 - Bis zu Ihrer ersten Nachricht im Hauptchat stehen über dem Nachrichtenfeld einige fertige Playbook-Karten. Klicken Sie auf eine, um ihre Anfrage ins Feld zu übernehmen, passen Sie sie bei Bedarf an und senden Sie sie. Alle Skills durchsuchen öffnet die Seite Skills.
 - Tippen Sie / am Anfang des Nachrichtenfelds, um einen Skill nach Namen auszuwählen. Der Skill-Name wird in Ihrer Nachricht hervorgehoben. Auf der Seite Skills öffnet Im Chat ausprobieren den Chat mit der Beispielanfrage dieses Skills, die Sie nur noch senden müssen. In Slack nutzen kopiert die Anfrage für Ihre Direktnachricht mit Waka.

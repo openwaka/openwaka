@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!earlyAccessSince() || !isLocale(locale)) notFound();
-  return { title: `${earlyAccessCopy[locale].apply} · Waka`, robots: { index: false, follow: false } };
+  return { title: `${earlyAccessCopy[locale].apply} · Setall`, robots: { index: false, follow: false } };
 }
 
 export default async function ApplyPage({ params, searchParams }: {

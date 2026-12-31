@@ -10,7 +10,7 @@ import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
-import { ChatBar, ChatNavItem, LIST_END, RecentChats } from "@/components/chat-list";
+import { ChatBar, ChatNavItem, LIST_END, RailChats, RecentChats } from "@/components/chat-list";
 import { ChatSearch } from "@/components/chat-search";
 import { ChatWorkspaceProvider, useChatWorkspace } from "@/components/chat-workspace";
 import { OrgSwitcher } from "@/components/org-switcher";
@@ -70,7 +70,7 @@ function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): 
   if (pathname === "/") return `${t("appName")} · ${t("landingTagline")}`;
   if (pathname === "/login") return t("loginTitle");
   if (pathname === "/native-sign-in") return `${t("nativeSignInTitle")} · ${t("appName")}`;
-  if (pathname === "/checkout") return `Waka Team · ${t("navBilling")}`;
+  if (pathname === "/checkout") return `Setall Team · ${t("navBilling")}`;
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
   if (pathname === "/start/invite") return `${t("startInvite")} · ${t("appName")}`;
@@ -90,7 +90,7 @@ interface NavItemConfig {
   titleKey: TranslationKey;
   /** A shorter name where the full one does not fit the narrow sidebar. */
   shortKey?: TranslationKey;
-  /** Where the member looks every day. The narrow sidebar has a line below these. */
+  /** Where the member looks every day. A line stands below these. */
   daily?: boolean;
   href: string;
   match: (pathname: string) => boolean;
@@ -197,21 +197,22 @@ function isSettingsPath(pathname: string): boolean {
   return SETTINGS_NAV.some((item) => item.match(pathname));
 }
 
-/** The main navigation. The narrow sidebar has a line between the daily pages and the others. */
+/** The line between two parts of the navigation. */
+function NavLine() {
+  return <div aria-hidden data-sidebar="separator" className={cn("h-px shrink-0 bg-sidebar-border", useNavRows() ? "mx-2 my-2" : "mx-3.5 my-2.5")} />;
+}
+
+/** The main navigation, with a line between the daily pages and the others. A part whose pages are all hidden takes its line with it. */
 function MainNav({ pathname, items }: { pathname: string; items: NavItemConfig[] }) {
-  const menu = (shown: NavItemConfig[]) => (
-    <SidebarMenu className="gap-0.5">
-      {shown.map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
-    </SidebarMenu>
-  );
-  if (useNavRows()) return menu(items);
-  return (
-    <>
-      {menu(items.filter(({ daily }) => daily))}
-      <div aria-hidden className="mx-3.5 my-2.5 h-px shrink-0 bg-sidebar-border" />
-      {menu(items.filter(({ daily }) => !daily))}
-    </>
-  );
+  const parts = [items.filter(({ daily }) => daily), items.filter(({ daily }) => !daily)].filter((part) => part.length);
+  return parts.map((part, index) => (
+    <React.Fragment key={part[0]!.key}>
+      {index ? <NavLine /> : null}
+      <SidebarMenu className="gap-0.5">
+        {part.map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
+      </SidebarMenu>
+    </React.Fragment>
+  ));
 }
 
 export function SettingsNav({ pathname, items = SETTINGS_NAV }: { pathname: string; items?: NavItemConfig[] }) {
@@ -278,7 +279,7 @@ function BackToWakaLink() {
 function BackToSetupLink() {
   const { t } = useLocale();
   return (
-    <div className="mx-auto mb-6 max-w-[896px]">
+    <div className="mb-6">
       <Link href={SETUP_HREF} className={buttonVariants({ variant: "outline", size: "sm" })}>
         <ArrowLeft className="size-4" aria-hidden />
         {t("setupBack")}
@@ -429,7 +430,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, unifi
 /**
  * The full sidebar and the drawer hold the same rows: the main navigation with the member's conversations under it, or on the
  * settings and skills pages their list in its place, with a way back. The narrow sidebar stays the same on every page. There
- * settings and skills stand in a second column, and a button in the bar over the chat opens the conversations.
+ * settings and skills stand in a second column, and two items below the pages open the conversations.
  */
 function ShellFrame({ pathname, settings, children, billing, communityUrl }: { pathname: string; settings: boolean; children: React.ReactNode; billing: { creditUsd: string } | null; communityUrl: string | null }) {
   const { t, locale } = useLocale();
@@ -456,12 +457,15 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   // The skills list is a search and a tree beside the page, whose own category links are the "Skills" navigation.
   const SecondColumn = settings ? "nav" : "aside";
   const RowsLandmark = skillsNav ? "aside" : "nav";
-  /** The conversations are in the full sidebar and in the drawer. Otherwise the bar over the chat has a button for them. */
-  const listed = isMobile || (full && open);
+  /** Every form of the sidebar leads to the conversations. While it is closed, the bar over the chat has a button for them. */
+  const listed = isMobile || open;
   // While setup holds the member, the bar is only there for its buttons.
   const chatBar = chatPage && !(setupRequired && full && open);
   /** On a phone the bar names the page. A page that is not in the menus, such as setup, has the name of the app. */
   const named = [...NAV_CONFIG, ...SETTINGS_NAV].find((item) => item.match(pathname));
+  /** Then a page of the menus leaves out the name it begins with. `PageHeader` closes up what is empty without it. */
+  const titled = !chatPage && named?.href === pathname;
+  const page = cn("w-full min-w-0 flex-1", titled && "max-md:[&_h1]:sr-only");
   const userMenu = <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />;
   const help = communityUrl ? rows
     ? <SidebarMenuButton className={cn(ROW, "text-muted-foreground")} render={<a href={communityUrl} target="_blank" rel="noreferrer" />}><MessageCircle /><span>{communityLabels[locale]}</span></SidebarMenuButton>
@@ -484,7 +488,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
                 // The conversations scroll by themselves where there is room for a few of them. Otherwise everything scrolls together.
                 <SidebarContent className={cn("px-3 pt-2.5", LIST_END)}>
                   <div className={cn("shrink-0", (settings || setupRequired) && "pb-5")}>{settings ? settingsNav : mainNav}</div>
-                  {settings || setupRequired ? null : <React.Suspense fallback={null}><RecentChats surface="sidebar" className={cn("mt-4 shrink-0", !isMobile && "[@media(min-height:45rem)]:flex-1")} /></React.Suspense>}
+                  {settings || setupRequired ? null : <React.Suspense fallback={null}><NavLine /><RecentChats surface="sidebar" className={cn("mt-1 shrink-0", !isMobile && "[@media(min-height:45rem)]:flex-1")} /></React.Suspense>}
                 </SidebarContent>
               )}
             </RowsLandmark>
@@ -496,7 +500,10 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
             <SidebarHeader className={cn("pt-3 pb-2", RAIL_INSET)}><OrgSwitcher /></SidebarHeader>
             <div aria-hidden className="mx-3 h-px shrink-0 bg-sidebar-border" />
             {/* On a short screen only this part scrolls. A scrollbar that takes room narrows the items instead of covering them. */}
-            <SidebarContent className={cn("scroll-py-2 gap-0.5 overflow-x-hidden py-2 [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]", RAIL_INSET)}>{mainNav}</SidebarContent>
+            <SidebarContent className={cn("scroll-py-2 gap-0.5 overflow-x-hidden py-2 [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]", RAIL_INSET)}>
+              {mainNav}
+              {setupRequired ? null : <React.Suspense fallback={null}><NavLine /><RailChats /></React.Suspense>}
+            </SidebarContent>
             <SidebarFooter className={cn("gap-0.5 border-t border-sidebar-border pt-2 pb-3", RAIL_INSET)}>
               {setup.card ? <SetupEntry card={setup.card} onDismiss={setup.dismiss} /> : null}
               {help}
@@ -528,10 +535,9 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
 
         {/* SidebarInset already supplies the main landmark. A second main would be invalid nesting. */}
         {skillsPage || goalPage || (chatPage && !setupRequired) ? (
-          <div className={cn("w-full min-w-0 flex-1", chatBar && "[--chat-bar:3rem]")}>{children}</div>
+          <div data-titled={titled || undefined} className={cn(page, chatBar && "[--chat-bar:3rem]")}>{children}</div>
         ) : (
-          // The bar of a phone already has the name that such a page begins with.
-          <div className={cn("mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12", named?.href === pathname && "max-md:pt-4 max-md:[&_h1]:sr-only")}>
+          <div data-titled={titled || undefined} className={cn(page, "mx-auto max-w-[1040px] px-4 pt-6 pb-12 sm:px-8 md:pt-12", titled && "max-md:pt-4")}>
             {setupRequired && pathname !== SETUP_HREF && !settings ? <BackToSetupLink /> : null}
             {children}
           </div>

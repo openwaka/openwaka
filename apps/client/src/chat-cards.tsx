@@ -9,7 +9,7 @@ import { batchCopy, ROW_BREAK } from "../../../packages/protocol/src/batch-selec
 import { plainText } from "../../../packages/protocol/src/morning-updates";
 import { parseApprovalCardContent, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { OpenPrompt } from "./chat";
-import { Act, aside, frame, lines, named, Pair, Section, Stack } from "./chat-parts";
+import { Act, aside, frame, lines, named, Pair, Section, Stack, Words, wordsOf } from "./chat-parts";
 import type { AwayRequest } from "./requests";
 import type { Room } from "./room";
 import { dense, divided, Icon, RIPPLE } from "./ui";
@@ -52,9 +52,17 @@ const Details = (props: { of: string[] }) => (
           {(detail, index) => (
             <If
               when={NAMED.exec(detail())}
-              else={<View class={dense() ? "" : `px-4 py-3 ${divided(index())}`}><Text class={`select-text text-foreground ${dense() ? "text-sm leading-[22px]" : "text-[15px] leading-[22px]"}`}>{detail()}</Text></View>}
+              else={<View class={dense() ? "" : `px-4 py-3 ${divided(index())}`}><If when={dense()} else={<Text class="select-text text-[15px] leading-[22px] text-foreground">{detail()}</Text>}><Words document={wordsOf(detail())} class="text-sm leading-[22px] text-foreground" /></If></View>}
             >
-              {(parts) => <Pair title={parts()[1]!} index={index()}><Text class={`select-text text-muted-foreground ${aside()}`}>{parts()[2]}</Text></Pair>}
+              {(parts) => (
+                <If when={dense()} else={<Pair title={parts()[1]!} index={index()}><Text class={`select-text text-muted-foreground ${aside()}`}>{parts()[2]}</Text></Pair>}>
+                  {/* What the person checks before they agree is the address or the amount, and not its name. */}
+                  <View>
+                    <Text class="text-[13px] leading-5 text-muted-foreground">{parts()[1]}</Text>
+                    <Words document={wordsOf(parts()[2]!)} class="text-sm leading-[22px] text-foreground" />
+                  </View>
+                </If>
+              )}
             </If>
           )}
         </Each>
@@ -199,11 +207,18 @@ export function Settled(props: {
   );
 }
 
-/** One of several open requests, which waits for a press while the latest stands in full under the conversation. */
-export const Waits = (props: { card: { heading: string; details: string[] }; onPress: () => void }) => (
-  <Button testID="request" onPress={props.onPress} android={RIPPLE} class={`w-full max-w-[520px] flex-row items-center gap-3 px-4 py-3 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link ${frame()}`}>
-    <View class="shrink flex-1"><Pair title={props.card.heading}><If when={props.card.details[0]}>{(detail) => <Text class={`text-muted-foreground ${aside()}`}>{detail()}</Text>}</If></Pair></View>
-    <Icon name="chevronRight" size={dense() ? 16 : 18} class="tint-muted-foreground" />
+/** One of several open requests, which waits for a press while the latest stands in full under the conversation. The one that stands there is `picked`: a press leads to it. */
+export const Waits = (props: { card: { heading: string; details: string[] }; picked?: boolean; onPress: () => void }) => (
+  <Button
+    testID="request" selected={props.picked} onPress={props.onPress} android={RIPPLE}
+    class={`w-full max-w-[520px] flex-row items-center gap-3 px-4 py-3 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link ${frame()} selected:border-link/40 selected:bg-pale/40`}
+  >
+    <View class="shrink flex-1">
+      <Pair title={props.card.heading}>
+        <If when={props.picked ? t("chat.answer_below") : props.card.details[0]}>{(detail) => <Text class={`${props.picked ? "text-link" : "text-muted-foreground"} ${aside()}`}>{detail()}</Text>}</If>
+      </Pair>
+    </View>
+    <Icon name={props.picked ? "chevronDown" : "chevronRight"} size={dense() ? 16 : 18} class={props.picked ? "tint-link" : "tint-muted-foreground"} />
   </Button>
 );
 
@@ -221,7 +236,7 @@ export function questionOf(body: string) {
 const SHORT = { most: 4, chars: 28 };
 
 /**
- * A question with its answers, and later with the one that the person chose. Waka's proposal comes first: of two answers that is
+ * A question with its answers, and later with the one that the person chose. Setall's proposal comes first: of two answers that is
  * the first one, and of more only one that the server recommends.
  */
 export function Question(props: { asked: { heading: string; details: string[] } | null; options: ChatPromptOption[]; chosen: string | null; onAnswer: (option: ChatPromptOption) => void }) {

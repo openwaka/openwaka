@@ -9,7 +9,6 @@ import { SkillFile } from "@/components/skill-file";
 import { SkillSubmissionView } from "@/components/skill-submission";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { resolveSkillFile } from "@/lib/skills-model";
 import { decodeSkillName, useSkillDetail, useSkillsList } from "@/lib/use-skills";
@@ -55,7 +54,7 @@ function TeamSkillView({ name, requestedFile }: { name: string; requestedFile?: 
     }
     return (
       <div className="px-4 py-6 sm:px-8">
-        <PageLoadError message={t("syncError", { error: t(errorCopyKey(state.error)) })} onRetry={reload} />
+        <PageLoadError error={state.error} onRetry={reload} />
       </div>
     );
   }

@@ -5,8 +5,7 @@ import Link from "next/link";
 import { Download, Loader2 } from "lucide-react";
 import { cn } from "cn";
 
-import { formatDocTime } from "@/components/docs-ui";
-import { PageLoadError } from "@/components/page-header";
+import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { CodeBody, SkillReviewFile } from "@/components/skill-viewers";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,8 +13,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { skillSubmissionExportUrl } from "@/lib/api/real-client";
 import type { SkillSubmissionContent, SkillSubmissionDetail } from "@/lib/api/skill-submission-types";
-import { errorCopyKey } from "@/lib/error-copy";
+import { momentText } from "@/lib/dates";
 import { useLocale } from "@/lib/i18n";
+import { skillTitle } from "@/lib/skill-showcase";
 import { loadErrorText, orgResources, useInvalidateSkillSubmission, useOrgResource } from "@/lib/org-data";
 import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillOutcome, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
 import { SKILL_FILE } from "@/lib/skills-model";
@@ -26,7 +26,7 @@ import { skillHref } from "@/lib/use-skills";
 type Decision = { action: "publish"; revision: string } | { action: "return"; reason: string };
 
 function useSubmission(orgId: string | null | undefined, id: string) {
-  const { locale, t } = useLocale();
+  const { locale } = useLocale();
   const copy = SKILL_REVIEW_COPY[locale];
   const { data, error, reload } = useOrgResource(orgId ? orgResources.skillSubmission(orgId, id) : null, { revalidateOnFocus: true });
   const invalidate = useInvalidateSkillSubmission();
@@ -48,14 +48,14 @@ function useSubmission(orgId: string | null | undefined, id: string) {
     if (code && code !== "already_decided") setProblem(decisionProblem(code, locale));
     return !code;
   }
-  return { submission, loadError: error ? t("syncError", { error: t(errorCopyKey(loadErrorText(error))) }) : null, reload, busy, problem, decide, copy, locale };
+  return { submission, loadError: error ? loadErrorText(error) : null, reload, busy, problem, decide, copy, locale };
 }
 type Review = ReturnType<typeof useSubmission>;
 
 export function SkillSubmissionCard({ orgId, id }: { orgId?: string | null; id: string }) {
   const review = useSubmission(orgId, id);
   const { submission, loadError, copy, locale } = review;
-  if (loadError && !submission) return <div className="mt-3 max-w-[640px]"><PageLoadError message={loadError} onRetry={review.reload} /></div>;
+  if (loadError && !submission) return <div className="mt-3 max-w-[640px]"><PageLoadError error={loadError} onRetry={review.reload} /></div>;
   if (!submission) return <Skeleton className="mt-3 h-40 w-full max-w-[640px] rounded-xl" />;
   return (
     <div data-slot="skill-submission" data-status={submission.status} className="mt-3 max-w-[640px] rounded-xl border border-border bg-card">
@@ -84,13 +84,7 @@ export function SkillSubmissionView({ id, name }: { id: string; name: string }) 
     <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col bg-card md:min-h-svh">
       <div className="sticky top-12 z-10 border-b border-border bg-card px-4 py-2 md:top-0 md:pr-5 md:pl-8">
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <nav aria-label={t("skillsBreadcrumb")} className="min-w-0 text-sm text-muted-foreground">
-            <ol className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <li>{submission && submission.status !== "pending" ? t("skillsTitle") : copy.waiting}</li>
-              <li aria-hidden className="text-subtle-foreground">/</li>
-              <li aria-current="page" className="font-medium break-all text-foreground">{submission?.name ?? name}</li>
-            </ol>
-          </nav>
+          <Breadcrumb items={[{ href: "/skills", label: submission && submission.status !== "pending" ? t("skillsTitle") : copy.waiting }]} current={skillTitle(submission?.name ?? name, "team", locale)} />
           {submission?.content && orgId ? (
             <a href={skillSubmissionExportUrl(orgId, id)} download={`${submission.name}.zip`} className={cn(buttonVariants({ variant: "ghost" }), "gap-2 px-3 text-foreground/80")}>
               <Download className="size-4" />
@@ -101,7 +95,7 @@ export function SkillSubmissionView({ id, name }: { id: string; name: string }) 
         {submission?.status === "pending" ? <div className="pt-1 pb-1.5"><Actions review={review} /></div> : null}
       </div>
       <div className="mx-auto w-full max-w-[1040px] px-4 pt-6 pb-12 md:px-10 md:pt-8">
-        {loadError && !submission ? <PageLoadError message={loadError} onRetry={review.reload} /> : !submission ? (
+        {loadError && !submission ? <PageLoadError error={loadError} onRetry={review.reload} /> : !submission ? (
           <div aria-busy="true" className="space-y-4">
             <Skeleton className="h-7 w-72" />
             <Skeleton className="h-4 w-96 max-w-full" />
@@ -110,7 +104,7 @@ export function SkillSubmissionView({ id, name }: { id: string; name: string }) 
         ) : (
           <>
             <h1 className="text-2.5xl leading-[1.25] font-semibold tracking-[-0.02em] break-words">{submission.name}</h1>
-            <p className="mt-2 text-sm text-muted-foreground">{submitterName(submission, locale)} · {formatDocTime(submission.submittedAt, locale, false)}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{submitterName(submission, locale)} · {momentText(submission.submittedAt, locale)}</p>
             <p className="mt-4 text-md leading-[1.7] break-words">{submission.description}</p>
             <div role="status"><Outcome submission={submission} locale={locale} /></div>
             {submission.status === "published" ? (

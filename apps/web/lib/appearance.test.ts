@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 import { parseAppearance, serializeAppearance, showsDark, THEME_SCRIPT, type Appearance } from "./appearance";
 
-const DEFAULTS: Appearance = { theme: "light", font: "inter", sidebar: "names", chatWidth: "standard" };
+const DEFAULTS: Appearance = { theme: "light", font: "inter", sidebar: "narrow", chatWidth: "standard" };
 
 describe("appearance cookie", () => {
   it("keeps the console as it was without a cookie", () => {

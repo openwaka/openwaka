@@ -92,6 +92,7 @@ import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued
 import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import { answerSummaryAction, SUMMARY_ACTIONS } from "../lib/task-summaries";
 import { scheduledSlackReply } from "../lib/slack-scheduled-reply";
 import { repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import {
@@ -144,7 +145,7 @@ import {
   slackTeamLocale,
 } from "../lib/slack-follow";
 import { parseModelCommand, turnModel } from "../lib/model-selection";
-import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
+import { buildSlackReplyPayload, linkifySlackMarkdown, localSlackSources } from "../lib/slack-markdown";
 import { slackRelayCard } from "../lib/slack-relay-card";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS, slackPausedNotice } from "../lib/slack-external-access";
@@ -252,7 +253,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   const withHistory = async (result: NonNullable<SlackMentionResult>) => {
     store.sender = result.auth?.attributes;
     if (isDirectMessage && !ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId)) {
-      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId)) });
+      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId), connection.botUserId) });
       captureProductEvent("waka_help_opened", { userId: sender && "member" in sender ? sender.member.userId : null, orgId, source: "slack", key: JSON.stringify([orgId, channelId, message.ts]) }, { surface: "direct_message", channel: "slack" });
       return null;
     }
@@ -789,7 +790,7 @@ async function slackReplyMarkdown(ctx: SlackDelivery, value: string, internal: b
         ? await slackChannelMentionLookup(orgId, slackTeamId, ctx.channel.slack.channelId)
         : undefined
     : undefined;
-  const text = linkifySlackMarkdown(value, { mentions }) + footer;
+  const text = linkifySlackMarkdown(internal ? value : localSlackSources(value, ctx.channel.slack.channelId), { mentions }) + footer;
   return { text, table: text.includes("|") ? buildSlackReplyPayload(text) : null };
 }
 
@@ -876,10 +877,10 @@ const FORM_UNCONFIRMED: Record<Locale, string> = {
 };
 
 const FORM_STALLED: Record<Locale, string> = {
-  en: "Your answers are in the thread, but Waka couldn't continue. Mention Waka there to pick it up.",
-  zh: "你的答案已经发到话题里，但 Waka 没能接着处理。请在话题里 @Waka 让它继续。",
-  "pt-BR": "Suas respostas estão na conversa, mas a Waka não conseguiu continuar. Mencione a Waka lá para retomar.",
-  de: "Ihre Antworten stehen im Thread, aber Waka konnte nicht weitermachen. Erwähnen Sie Waka dort, um fortzufahren.",
+  en: "Your answers are in the thread, but Waka couldn't continue. Mention @Setall there to pick it up.",
+  zh: "你的答案已经发到话题里，但 Waka 没能接着处理。请在话题里 @Setall 让它继续。",
+  "pt-BR": "Suas respostas estão na conversa, mas a Waka não conseguiu continuar. Mencione a @Setall lá para retomar.",
+  de: "Ihre Antworten stehen im Thread, aber Waka konnte nicht weitermachen. Erwähnen Sie @Setall dort, um fortzufahren.",
 };
 
 /** Returns what to tell the person privately, or nothing when the answers arrived and Waka went on. */
@@ -986,7 +987,7 @@ const slack = slackChannel({
       console.warn("Slack form submission failed");
       await requestSlack(connection, "chat.postEphemeral", {
         channel: form.channelId, thread_ts: form.threadTs, user: event.user.id,
-        text: notice[await slackTeamLocale(connection.organizationId)],
+        text: notice[await slackTeamLocale(connection.organizationId)].replace("@Setall", `<@${connection.botUserId}>`),
       }).catch(() => {});
     })());
   },
@@ -2231,6 +2232,20 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
+          if (action?.action_id === SUMMARY_ACTIONS.pause || action?.action_id === SUMMARY_ACTIONS.keep) {
+            const { action_id: id, value } = action;
+            const responseUrl = payload.response_url;
+            if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
+              args.waitUntil((async () => {
+                const member = await resolveSlackMember(userId, teamId, false, true);
+                const answer = member && await answerSummaryAction(member, id, value, payload.message?.blocks);
+                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
+              })().catch(() => console.warn("Slack task summary action failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id === SUMMARY_ACTIONS.open) return new Response("ok");
           if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause || action?.action_id === WEEKDAYS_ACTION) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;
@@ -2238,8 +2253,8 @@ const routes = slack.routes.map((route) => {
               args.waitUntil((async () => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
                 const answer = member && await (id === WEEKDAYS_ACTION
-                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause));
-                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value));
+                if (answer && "card" in answer && answer.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
                 else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
               })().catch(() => console.warn("Slack automation answer failed")));
             }

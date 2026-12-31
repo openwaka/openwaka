@@ -272,11 +272,18 @@ export async function postEventDm(recipient: EventRecipient, output: string) {
 }
 
 /** Post Waka's own notice to a member's Slack DM, after the same checks. */
-export async function postMemberDm(recipient: Omit<EventRecipient, "title">, notice: string | { text: string; blocks: unknown[] }) {
+export async function postMemberDm(recipient: Omit<EventRecipient, "title">, notice: string | { text: string; blocks: unknown[] }, invalidBlocksText?: string) {
   const { botToken, channelId, slackUserId } = await eventRecipient({ ...recipient, title: "" });
   const channel = channelId ?? slackUserId;
-  if (typeof notice === "string") await postSlackChannelMessage(botToken, channel, notice, AbortSignal.timeout(30_000));
-  else if (!(await requestSlack({ botToken }, "chat.postMessage", { channel, ...notice })).ok) throw new Error("slack_send_failed");
+  if (typeof notice === "string") return void await postSlackChannelMessage(botToken, channel, notice, AbortSignal.timeout(30_000));
+  let result = await requestSlack({ botToken }, "chat.postMessage", { channel, ...notice });
+  // Only retry if Slack explicitly rejected the card. A timeout may mean it already arrived.
+  if (!result.ok && invalidBlocksText && (result.error === "invalid_blocks" || result.error === "invalid_blocks_format")) {
+    result = await requestSlack({ botToken }, "chat.postMessage", {
+      channel, text: invalidBlocksText, mrkdwn: false, unfurl_links: false, unfurl_media: false,
+    });
+  }
+  if (!result.ok) throw new Error("slack_send_failed");
 }
 
 /** The DM an agent handler's session replies in. It stays quiet unless Slack needs a first message to open the DM. */

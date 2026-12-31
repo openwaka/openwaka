@@ -14,6 +14,11 @@ export function intervalText(minutes: number, locale: Locale): string {
   const [value, unit] = minutes % 1440 === 0 ? [minutes / 1440, "day"] : minutes % 60 === 0 ? [minutes / 60, "hour"] : [minutes, "minute"];
   return new Intl.NumberFormat(localeTag(locale), { style: "unit", unit, unitDisplay: "long" }).format(value);
 }
+/** "A, B or C". Chinese has a space between a Latin name and the word before the last one, as everywhere in the copy. */
+export function listText(items: readonly string[], locale: Locale, type: "conjunction" | "disjunction" = "conjunction"): string {
+  const text = new Intl.ListFormat(localeTag(locale), { type }).format(items);
+  return locale === "zh" ? text.replace(/(?<=[\w)])([和或])(?=[\w(])/g, " $1 ") : text;
+}
 export function htmlLanguage(locale: Locale): string { return locale === "zh" ? "zh-Hans" : locale; }
 
 export const LOCALE_COOKIE_KEY = "waka_locale";

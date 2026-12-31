@@ -370,7 +370,7 @@ describe("usage-limit continuation", () => {
   const interactionId = "session:1:limit:usage:0";
 
   for (const [locale, start, approve, stop, approved, stopped, resume] of [
-    ["en", "Waka paused", "Approve", "Stop", "Approved", "Stopped", "continue"],
+    ["en", "Setall paused", "Approve", "Stop", "Approved", "Stopped", "continue"],
     ["zh", "当前会话", "批准", "停止", "已批准", "已停止", "继续"],
     ["pt-BR", "Esta conversa", "Aprovar", "Parar", "Aprovado", "Parado", "continuar"],
     ["de", "Diese Unterhaltung", "Freigeben", "Stoppen", "Freigegeben", "Gestoppt", "fortfahren"],

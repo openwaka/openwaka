@@ -44,6 +44,8 @@ Escolha o destino dos resultados. A equipe vê a automação e as instruções. 
 
 Depois de salvar, abra o link de configuração em particular e revele a credencial. Copie o exemplo em Python 3 com ou sem a chave. Mantenha a chave em segredo. Executar o exemplo dispara a automação e pode gastar créditos. Confira o recebimento e o resultado na automação. Use um novo ID por evento, exceto ao reenviar o mesmo evento.
 
+Se **Metas** também incluir automações, concluir um monitoramento no chat o coloca em pausa. Você pode retomá-lo depois.
+
 ## Limites
 
 Alguns apps verificam a cada poucos minutos e só enviam novos itens após a primeira verificação. Cada entrega pode ter custo extra, mesmo com scripts. Para um resumo diário, um horário fixo custa menos. Pergunte à Waka por que parou ou abra a automação para ver o último evento e o erro. Novos eventos voltam a ser processados quando o acesso retorna. Ao reconectar uma conta expirada, confira qual conta escolheu e retome cada automação pausada. Se removeu a conexão, crie uma nova automação. Pausar todas as automações pausa a assinatura. Excluir a última encerra a assinatura.

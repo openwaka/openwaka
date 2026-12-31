@@ -304,7 +304,7 @@ test("inviting to a public channel joins it first and keeps the approved channel
   const f = await setup(t);
   const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#sales", people: ["bob"], language: "zh" });
   assert.equal(await draft.request(), "user-approval");
-  assert.equal(draft.prompt(), "邀请成员加入这个 Slack 频道？\n频道：#sales\n成员：Bob (@bob)\nWaka 会先加入这个频道。");
+  assert.equal(draft.prompt(), "邀请成员加入这个 Slack 频道？\n频道：#sales\n成员：Bob (@bob)\nSetall 会先加入这个频道。");
   // The name now belongs to another channel.
   f.channels[0].name = "sales-old";
   f.channels.push({ id: "CSALES02", name: "sales", is_member: false });
@@ -346,7 +346,7 @@ test("joining a public channel", async t => {
   const f = await setup(t);
   const draft = propose("join_slack_channel", f.ctx, { channel: "<#CSALES01|sales>", language: "en" });
   assert.equal(await draft.request(), "user-approval");
-  assert.equal(draft.prompt(), "Let Waka join this Slack channel?\nChannel: #sales\nWaka can read messages there and replies when mentioned.");
+  assert.equal(draft.prompt(), "Let Setall join this Slack channel?\nChannel: #sales\nSetall can read messages there and replies when mentioned.");
   assert.deepEqual(await draft.execute(), { ok: true, status: "joined", channel: "<#CSALES01>" });
   assert.deepEqual(f.writes().map(([op]) => op), ["join"]);
 });
@@ -466,7 +466,7 @@ const changes = [
   ["set_slack_channel_topic", { topic: "Quarterly planning" }, "setTopic", 'New topic: "Quarterly planning"'],
   ["remove_from_slack_channel", { people: ["alice"] }, "kick", "Alice (@alice)"],
   ["archive_slack_channel", {}, "archive", "Nobody can post there. A Slack admin can restore"],
-  ["leave_slack_channel", {}, "leave", "Waka will stop answering there."],
+  ["leave_slack_channel", {}, "leave", "Setall will stop answering there."],
 ] as const;
 
 for (const [tool, args, operation, detail] of changes) {
@@ -556,7 +556,7 @@ test("a topic change only joins when reviewed, and never retries an unconfirmed 
   assert.equal(multiline.prompt().split("\n").length, 4, "the whole topic stays on one card line");
   const draft = topic("a".repeat(250));
   assert.equal(await draft.request(), "user-approval");
-  assert.match(draft.prompt(), /Waka will join/);
+  assert.match(draft.prompt(), /Setall will join/);
   f.state.offline.add("conversations.setTopic");
   const result = await draft.execute();
   assert.deepEqual([result.error, result.wakaJoined], ["unconfirmed", true]);
@@ -576,7 +576,7 @@ test("removing people and archiving join a public channel Waka is not in, and th
     f.calls.length = 0;
     const draft = propose(tool, f.ctx, { channel: "#sales", ...args, language: "en" });
     assert.equal(await draft.request(), "user-approval");
-    assert.match(draft.prompt(), /Waka will join the channel first/);
+    assert.match(draft.prompt(), /Setall will join the channel first/);
     f.state.refuse["conversations.join"] = "restricted_action";
     assert.equal((await draft.execute()).ok, false);
     assert.deepEqual(f.writes().map(([op]) => op), ["join"], "nothing else is tried after a refused join");

@@ -132,6 +132,15 @@ test("web: connecting from chat lets the member name the account, add another, o
     t.assert.equal(await name.inputValue(), "Mia Silva's E2E GitHub");
     t.assert.equal(await first.getByRole("radio").count(), 0, "nothing to pick once the person said it is their own");
     t.assert.deepEqual(await connections(), []);
+    await first.getByText("Team · Northwind", { exact: true }).waitFor();
+    const switched = await t.page(admin);
+    await switched.goto(first.url());
+    await switched.getByText("Team · Northwind", { exact: true }).waitFor();
+    await switched.getByRole("button", { name: "Sign in with another account" }).waitFor();
+    t.assert.equal(await switched.getByLabel("Account name").count(), 0);
+    t.assert.deepEqual(await connections(), []);
+    await t.screenshot(switched, "connect-switch", { caption: "The team and intended person stay visible. A different login can only switch accounts." });
+    await switched.close();
     await t.screenshot(first, "connect-name-account", { caption: "The chat link stops here: the member names the account before signing in." });
     await name.fill("Work GitHub");
     // The link works once: an impatient second click must not replace the sign-in with "Link expired".
@@ -156,6 +165,10 @@ test("web: connecting from chat lets the member name the account, add another, o
     await first.close();
     await replies.filter({ hasText: "Done connect-first: Work GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await connections(), [{ accountLabel: "Work GitHub", status: "active" }]);
+    await page.reload();
+    await page.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').getByText("Work GitHub", { exact: false }).waitFor();
+    await replies.filter({ hasText: "Done connect-first: Work GitHub" }).waitFor();
+    t.assert.equal(await page.locator('[data-slot="chat-sign-in-card"][data-state="open"]').count(), 0);
 
     // Asked to add another: the page asks for the new account's name, and the one that works is a second choice below.
     const second = await ask("Connect another GitHub");
@@ -172,7 +185,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     const opening = second.getByRole("button", { name: "Opening E2E GitHub…" });
     await opening.waitFor({ timeout: 30_000 });
     t.assert.equal(await opening.isDisabled(), true);
-    t.assert.equal(await second.getByRole("button", { name: 'Use "Work GitHub"' }).isDisabled(), true);
+    t.assert.equal(await second.getByRole("button", { name: "Use “Work GitHub”" }).isDisabled(), true);
     await t.screenshot(second, "connect-opening", { caption: "After one press, every button that starts a sign-in is disabled while the service opens." });
     await second.reload();
     await second.getByLabel("Account name").fill("Side GitHub");
@@ -185,7 +198,7 @@ test("web: connecting from chat lets the member name the account, add another, o
 
     // Using one that already works connects nothing new.
     const third = await ask("Add one more GitHub");
-    await third.getByRole("button", { name: 'Use "Work GitHub"' }).click();
+    await third.getByRole("button", { name: "Use “Work GitHub”" }).click();
     await third.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
     await replies.filter({ hasText: "Done connect-third: Work GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.equal((await connections()).length, 2);
@@ -255,6 +268,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     await other.replies.filter({ hasText: "Done connect-team: Shared GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(signedOut.errors, []);
     t.assert.deepEqual(other.page.errors, []);
+    await Promise.all([page, other.page, third, fourth, signedOut].map(tab => tab.close()));
   } finally {
     await web?.stop();
     fake.closeAllConnections();

@@ -71,7 +71,7 @@ export function fetchOrgBillingUsage(orgId: string, range: UsageRange, self = fa
   return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}${self ? "&scope=self" : ""}`);
 }
 
-/** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
+/** The team's balance and, while credits are reserved, the available amount. No Stripe call. */
 export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);
 }
@@ -544,7 +544,7 @@ export type SkillImportSource = { zip: File } | { files: File[] } | { github: st
  * `invalid_skill_file` / `name_reserved`, 409 `skill_exists`, 413 `too_large`, 403 `forbidden_role`, 500 `import_failed`.
  * After a real 200 call `useInvalidateSkills`.
  */
-export async function importSkill(orgId: string, source: SkillImportSource, options: { dryRun?: boolean; overwrite?: boolean } = {}) {
+export async function importSkill(orgId: string, source: SkillImportSource, options: { dryRun?: boolean; overwrite?: boolean; entryPoint?: "plugin_preview" } = {}) {
   const form = new FormData();
   if (options.overwrite) form.append("overwrite", "1");
   if ("github" in source) {
@@ -556,7 +556,10 @@ export async function importSkill(orgId: string, source: SkillImportSource, opti
     // A picked folder's files carry their path in webkitRelativePath (the folder's own name first); a File's name is only its last part.
     for (const file of source.files) form.append("file", file, file.webkitRelativePath || file.name);
   }
-  return send(`/api/orgs/${orgId}/skills/import${options.dryRun ? "?dryRun=1" : ""}`, { method: "POST", body: form });
+  const query = new URLSearchParams();
+  if (options.dryRun) query.set("dryRun", "1");
+  if (options.entryPoint) query.set("entry", options.entryPoint);
+  return send(`/api/orgs/${orgId}/skills/import${query.size ? "?" + query : ""}`, { method: "POST", body: form });
 }
 
 export async function fetchOrgMembers(orgId: string) {

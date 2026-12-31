@@ -4,10 +4,10 @@ import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
 const PAGES = [
-  ["en", "/delete-account", "en", "Delete your Waka account", "Delete my account", "/support", "Delete your account", "Delete account"],
-  ["zh", "/zh/delete-account", "zh-Hans", "删除 Waka 账号", "删除我的账号", "/zh/support", "删除账号", "删除账号"],
-  ["pt-BR", "/pt-br/delete-account", "pt-BR", "Exclua sua conta da Waka", "Excluir minha conta", "/pt-br/support", "Excluir sua conta", "Excluir conta"],
-  ["de", "/de/delete-account", "de", "Waka-Konto löschen", "Mein Konto löschen", "/de/support", "Konto löschen", "Konto löschen"],
+  ["en", "/delete-account", "en", "Delete your Setall account", "Delete my account", "/support", "Delete your account", "Delete account"],
+  ["zh", "/zh/delete-account", "zh-Hans", "删除 Setall 账号", "删除我的账号", "/zh/support", "删除账号", "删除账号"],
+  ["pt-BR", "/pt-br/delete-account", "pt-BR", "Exclua sua conta da Setall", "Excluir minha conta", "/pt-br/support", "Excluir sua conta", "Excluir conta"],
+  ["de", "/de/delete-account", "de", "Setall-Konto löschen", "Mein Konto löschen", "/de/support", "Konto löschen", "Konto löschen"],
 ];
 const DESKTOP = { width: 1280, height: 800 }, PHONE = { width: 390, height: 844 };
 

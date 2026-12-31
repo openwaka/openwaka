@@ -56,7 +56,6 @@ import { docInlineFailure } from "@/lib/api/docs-api";
 import { skillErrorText } from "@/lib/skill-error-text";
 import { validateSkillFile } from "@waka/db";
 import { readSkillUpload } from "@/lib/api/skill-upload";
-import { dayFormatter } from "@/components/reminder-calendar";
 import { describeSchedule } from "@/lib/api/reminder-view-model";
 
 describe("Brazilian Portuguese", () => {
@@ -89,7 +88,6 @@ describe("Brazilian Portuguese", () => {
   });
 
   it("localizes schedule and relative-time labels without changing the scheduled wall clock", () => {
-    assert.match(dayFormatter("pt-BR", "UTC").format(new Date("2026-05-04T12:00:00Z")), /04\/05$/);
     assert.equal(describeSchedule({ kind: "weekly", time: "09:00", weekdays: [1, 2, 3, 4, 5] }, "pt-BR"), "De segunda a sexta às 09:00");
   });
 
@@ -130,9 +128,9 @@ describe("Brazilian Portuguese", () => {
     assert.match(docsErrorText(new DocsRequestError(403, "secret"), "pt-BR"), /Verifique sua conta e equipe/);
     assert.match(docsErrorText(new Error("secret"), "pt-BR"), /resultado não foi confirmado/);
     for (const locale of LOCALES) {
-      const html = await docInlineFailure(new Error("secret"), { docId: "test", version: 2 }, locale).text();
+      const html = await docInlineFailure(new Error("secret"), locale).text();
       assert.doesNotMatch(html, /secret/);
-      assert.match(html, /version%3D2/);
+      assert.doesNotMatch(html, /href=/);
       if (locale === "zh") { assert.match(html, /文档暂时无法显示/); assert.doesNotMatch(html, /Document unavailable|Sign in/); }
       if (locale === "pt-BR") { assert.match(html, /lang="pt-BR"/); assert.match(html, /Documento indisponível/); }
     }

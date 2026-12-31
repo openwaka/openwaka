@@ -6,15 +6,16 @@ import { Badge, Button, Progress } from "nsh-ui";
 import type { SetupState } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
+import { Mark } from "./mark";
 import { peopleText, type People } from "./people";
 import { get, isAdmin, language, me, myTeam, serverUrl, teamPath, webPage } from "./session";
 import { createCopy } from "./slack";
-import { Card, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
+import { Card, dense, Icon, IconButton, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
 
 /** Where a teammate connects a tool. */
 const TOOLS_PAGE = "/connector";
 
-/** What keeps Waka from helping the whole team: no tool and nobody else, no tool, people without Waka, or nothing any more. */
+/** What keeps Setall from helping the whole team: no tool and nobody else, no tool, people without Setall, or nothing any more. */
 type Need = "both" | "tool" | "people" | "done";
 /** What this device has shown a team: something to do, that all is done, or nothing more since the member closed it. */
 type Shown = "open" | "done" | "closed";
@@ -22,7 +23,7 @@ const shownKey = (orgId: string) => `setup:${orgId}`;
 /** Whether the member has closed the meter in the sidebar. */
 const meterKey = (orgId: string) => `setup-meter:${orgId}`;
 
-/** What the team still has to do before Waka can help all of it, and the free credits that brings. */
+/** What the team still has to do before Setall can help all of it, and the free credits that brings. */
 export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, people: People) {
   const state = signal<SetupState | null>(null);
   /** Undefined until it is read. */
@@ -44,7 +45,7 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
     if (!slack || slack.connected && !people.members()) return null;
     const asked = invited() + joined();
     if (!tools) return known.teammates || asked ? "tool" : "both";
-    // Waka forgets an invitation after a week. The card does not ask again for what it has called done.
+    // Setall forgets an invitation after a week. The card does not ask again for what it has called done.
     if (people.at("new").length) return shown() === "done" ? null : "people";
     return asked && shown() ? "done" : null;
   });
@@ -75,6 +76,13 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
     const done = now.filter(Boolean).length;
     return done === now.length ? null : { done, all: now.length };
   });
+  /** The free credits of one stage, and whether the team has them. Null without the offer. */
+  const gain = (stage: string) => {
+    const found = state()?.rewards?.find((reward) => reward.stage === stage);
+    return found ? { credits: creditsText(found.credits), got: Boolean(found.unlockedAt) } : null;
+  };
+  /** Whether the first step is about the app of the whole team. Otherwise it is about the member's own. */
+  const teamApp = () => (state()?.apps ?? []).some((app) => app === "slack" || app === "teams");
   /** The free credits that the team can still get, and those it has and could have. */
   const credits = computed(() => {
     const rewards = state()?.rewards ?? [];
@@ -111,7 +119,7 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
   });
 
   return {
-    need, tool, invited, joined, bonus, earned, load, steps, meter, credits, creditsText, apps,
+    need, tool, invited, joined, bonus, earned, load, steps, meter, gain, teamApp, credits, creditsText, apps,
     fresh: () => people.at("new").length,
     /** The card has the way to the invitations, so nothing else needs to. */
     invites: () => need() === "both" || need() === "people",
@@ -122,8 +130,8 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
 
 export type Setup = ReturnType<typeof createSetup>;
 
-/** How many of the team Waka has written to, or could. */
-const invitedText = (setup: Setup) => setup.joined() ? t("people.joined", { count: setup.joined(), all: setup.joined() + setup.invited() }) : setup.invited() ? t("setup.invited", { count: setup.invited() }) : setup.fresh() ? t("setup.in_slack", { people: peopleText(setup.fresh()) }) : undefined;
+/** How many of the team Setall has written to, or could. */
+const invitedText = (setup: Setup) => setup.joined() ? t("people.came", { count: setup.joined(), all: setup.joined() + setup.invited() }) : setup.invited() ? t("setup.invited", { count: setup.invited() }) : setup.fresh() ? t("setup.in_slack", { people: peopleText(setup.fresh()) }) : undefined;
 
 /** One step: what to do and what it brings the team, or that it is done. */
 function Step(props: { icon: IconName; title: string; detail?: string; credits?: string | null; onPress?: () => void }) {
@@ -139,6 +147,7 @@ function Step(props: { icon: IconName; title: string; detail?: string; credits?:
           <Text maxFontSizeMultiplier={1.2} accessibilityLabel={t("setup.credits", { credits: credits() })} class="overflow-hidden rounded-full bg-primary text-center font-semibold text-primary-foreground px-3 text-[15px] leading-[26px]">{`+${credits()}`}</Text>
         )}
       </If>
+      <If when={props.onPress && !dense()}><Icon name="chevronRight" size={18} class="tint-muted-foreground" /></If>
     </>
   );
   const look = () => `flex-row items-center border-t border-border min-h-[66px] gap-3.5 px-4 py-2.5`;
@@ -188,28 +197,29 @@ export function SetupMeter(props: { setup: Setup; onPress: () => void }) {
   return (
     <If when={setup.meter()}>
       {(meter) => (
-        <View testID="setup-meter" class="mb-2.5 rounded-xl border border-border bg-card">
+        <View testID="setup-meter" class="mb-2 rounded-lg border border-border bg-card">
           <Press
             accessibilityLabel={[t("setup.meter"), `${meter().done}/${meter().all}`, left() && t("setup.left", { credits: left()! })].filter(Boolean).join(", ")}
             onPress={props.onPress}
-            class="gap-2 rounded-xl p-3 pr-9 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link"
+            class="gap-1 rounded-lg px-2.5 pb-2 pt-1.5 hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-link"
           >
-            <View class="flex-row items-center justify-between gap-2">
+            <View class="flex-row items-center justify-between gap-2 pr-5">
               <Text class="shrink truncate text-[13px] font-medium leading-5 text-foreground">{t("setup.meter")}</Text>
-              <Text class="text-[13px] leading-5 text-muted-foreground">{`${meter().done}/${meter().all}`}</Text>
+              <Text class="text-xs leading-5 text-muted-foreground">{`${meter().done}/${meter().all}`}</Text>
             </View>
-            <Progress accessibilityElementsHidden value={meter().done / meter().all * 100} trackClass="h-1" />
-            <If when={left()}>{(credits) => <Text class="text-xs font-medium leading-5 text-link">{t("setup.left", { credits: credits() })}</Text>}</If>
+            <If when={left()}>{(credits) => <Text class="truncate text-xs leading-4 text-link">{t("setup.left", { credits: credits() })}</Text>}</If>
+            <Progress accessibilityElementsHidden value={meter().done / meter().all * 100} class="mt-0.5" trackClass="h-[3px]" />
           </Press>
-          <Button variant="ghost" size="xs" iconOnly icon="x" accessibilityLabel={t("setup.hide")} onPress={setup.closeMeter} class="absolute right-2 top-2" />
+          <Button variant="ghost" size="xs" iconOnly icon="x" accessibilityLabel={t("setup.hide")} onPress={setup.closeMeter} iconClass="size-3.5 text-muted-foreground" class="absolute right-1 top-1 h-6 w-6 rounded-sm" />
         </View>
       )}
     </If>
   );
 }
 
-const Reward = (props: { credits: string | null | undefined }) => (
-  <If when={props.credits}>{(credits) => <Badge variant="info">{t("setup.plus", { credits: credits() })}</Badge>}</If>
+/** What a step brings, or has brought when the team has `got` it. */
+const Reward = (props: { credits: string | null | undefined; got?: boolean }) => (
+  <If when={props.credits}>{(credits) => <Badge variant={props.got ? "success" : "info"}>{t("setup.plus", { credits: credits() })}</Badge>}</If>
 );
 
 /** An action beside a step. */
@@ -229,7 +239,7 @@ const Part = (props: { icon: IconName; title: string; detail?: string | null; do
   </View>
 );
 
-/** What Waka says at the end of the member's chat about what the team still has to do, until it is done or they close it. */
+/** What Setall says at the end of the member's chat about what the team still has to do, until it is done or they close it. */
 export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: () => void }) {
   const { setup } = props;
   const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(webPage(TOOLS_PAGE))}`);
@@ -268,26 +278,40 @@ export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: 
   );
 }
 
-/** The steps that get Waka working for the whole team, done or not, and the free credits they bring. */
+/** The steps that get Setall working for the whole team, done or not, and the free credits they bring. */
 export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () => void; onTools: () => void; onInvite: () => void; onDone: () => void }) {
   const { setup } = props;
   const slack = () => setup.apps.slack()?.configured !== false;
   const done = (step: number) => Boolean(setup.steps()?.[step]);
   const all = () => setup.creditsText(setup.credits().all);
+  const ready = () => [0, 1, 2].every(done);
+  const gain = (stage: string) => <If when={setup.gain(stage)}>{(of) => <Reward credits={of().credits} got={of().got} />}</If>;
   return (
     <Page testID="setup-page" back={props.back} title={t("setup.page")} note={all() ? t("setup.unlocked", { credits: setup.creditsText(setup.credits().got) ?? "0", all: all()! }) : undefined}>
-      <Card class="mt-6">
+      <Card class={dense() ? "" : "mt-6"}>
         <Part first done={done(0)} icon="messageCircle" title={t(slack() ? "setup.step_slack" : "setup.step_app")} detail={t("setup.step_app_about")}>
+          {gain(setup.teamApp() ? "slack" : "chat_app")}
           <If when={!done(0)}><Act label={t("setup.connect_act")} about={t(slack() ? "setup.step_slack" : "setup.step_app")} onPress={props.onApps} /></If>
         </Part>
         <Part done={done(1)} icon="plug" title={t("setup.connect")} detail={t("setup.step_tool_about")}>
           <If when={!done(1)}><Act label={t("setup.connect_act")} about={t("setup.connect")} onPress={props.onTools} /></If>
         </Part>
         <Part done={done(2)} icon="userPlus" title={t("people.first")} detail={t("setup.step_team_about")}>
-          <If when={!done(2)}><Reward credits={setup.bonus()} /><Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} /></If>
+          {gain("team")}
+          <If when={!done(2)}><Act label={t("people.invite_action")} about={t("people.first")} onPress={props.onInvite} /></If>
         </Part>
+        {/* No step that counts, but the free credits of the page have those of this one in them. */}
+        <If when={setup.teamApp() ? setup.gain("chat_app") : null}>
+          {(of) => (
+            <Part done={of().got} icon="messageCircle" title={t("setup.step_more")} detail={t("setup.step_more_about")}>
+              {gain("chat_app")}
+              <If when={!of().got}><Act quiet label={t("setup.connect_act")} about={t("setup.step_more")} onPress={props.onApps} /></If>
+            </Part>
+          )}
+        </If>
       </Card>
-      <View class="flex-row justify-end pt-4"><Act quiet label={t("setup.finish")} onPress={() => { setup.closeMeter(); props.onDone(); }} /></View>
+      {/* Whoever leaves before the end still has the way back in the sidebar. */}
+      <View class="flex-row justify-end pt-4"><Act quiet={!ready()} label={t(ready() ? "common.done" : "setup.later")} onPress={props.onDone} /></View>
     </Page>
   );
 }
@@ -295,7 +319,7 @@ export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () =
 /** Over the tools, for a member who left the choice of their first update to connect some. It leads back to that choice. */
 export const FirstUpdateRow = (props: { tools: number; onPress: () => void }) => (
   <View testID="first-update-row" class="min-h-16 flex-row items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-    <Mark size={28} round />
+    <Mark size={28} />
     <View class="shrink flex-1">
       <Text class="text-sm font-medium leading-5 text-foreground">{t("setup.running")}</Text>
       <If when={props.tools}><Text class="text-[13px] leading-5 text-muted-foreground">{props.tools === 1 ? t("setup.tools_one") : t("setup.tools", { count: props.tools })}</Text></If>

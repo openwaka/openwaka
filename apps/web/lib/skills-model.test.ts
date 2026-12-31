@@ -57,22 +57,23 @@ describe("skills model", () => {
 
     it("lists every skill with all its files, SKILL.md first, when there is no search", () => {
       assert.deepEqual(filterSkillTree(skills, "  "), [
-        { name: "weekly-sum", description: "Sum this week's sales", paths: ["SKILL.md", "references/pricing.md", "scripts/run.py"], searching: false },
-        { name: "plain-language", description: "Rewrite text so it is easy to read", paths: ["SKILL.md"], searching: false },
+        { name: "weekly-sum", title: "weekly-sum", description: "Sum this week's sales", paths: ["SKILL.md", "references/pricing.md", "scripts/run.py"], searching: false },
+        { name: "plain-language", title: "plain-language", description: "Rewrite text so it is easy to read", paths: ["SKILL.md"], searching: false },
       ]);
     });
 
     it("matches name and description case-insensitively and then keeps all the files", () => {
       assert.deepEqual(filterSkillTree(skills, "WEEKLY").map((entry) => [entry.name, entry.paths.length]), [["weekly-sum", 3]]);
       assert.deepEqual(filterSkillTree(skills, "easy to read").map((entry) => entry.name), ["plain-language"]);
+      assert.deepEqual(filterSkillTree([{ ...skills[0]!, title: "Wochenumsatz" }], "wochen").map((entry) => [entry.name, entry.title]), [["weekly-sum", "Wochenumsatz"]]);
     });
 
     it("matches a file path and then lists only the matching files", () => {
       assert.deepEqual(filterSkillTree(skills, "pricing"), [
-        { name: "weekly-sum", description: "Sum this week's sales", paths: ["references/pricing.md"], searching: true },
+        { name: "weekly-sum", title: "weekly-sum", description: "Sum this week's sales", paths: ["references/pricing.md"], searching: true },
       ]);
       assert.deepEqual(filterSkillTree(skills, "scripts/"), [
-        { name: "weekly-sum", description: "Sum this week's sales", paths: ["scripts/run.py"], searching: true },
+        { name: "weekly-sum", title: "weekly-sum", description: "Sum this week's sales", paths: ["scripts/run.py"], searching: true },
       ]);
     });
 
@@ -146,8 +147,8 @@ describe("skills model", () => {
     it("says when: today, yesterday, a date, and a date with the year", () => {
       assert.equal(whenLabel("2026-11-17T09:42:00Z", "zh", now, "UTC"), "今天 09:42");
       assert.equal(whenLabel("2026-11-16T16:08:00Z", "zh", now, "UTC"), "昨天 16:08");
-      assert.equal(whenLabel("2026-11-15T10:00:00Z", "zh", now, "UTC"), "11月15日");
-      assert.equal(whenLabel("2025-03-09T10:00:00Z", "zh", now, "UTC"), "2025年3月9日");
+      assert.equal(whenLabel("2026-11-15T10:00:00Z", "zh", now, "UTC"), "11 月 15 日");
+      assert.equal(whenLabel("2025-03-09T10:00:00Z", "zh", now, "UTC"), "2025 年 3 月 9 日");
       assert.equal(whenLabel("2026-11-17T09:42:00Z", "en", now, "UTC"), "Today 09:42");
       assert.equal(whenLabel("2026-11-16T16:08:00Z", "en", now, "UTC"), "Yesterday 16:08");
       assert.equal(whenLabel("2026-11-15T10:00:00Z", "en", now, "UTC"), "Nov 15");

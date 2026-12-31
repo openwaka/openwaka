@@ -307,7 +307,7 @@ test("every person counts once, whatever shape the service wants them in", () =>
   }
   for (const [input, last] of [
     [Object.fromEntries(Array.from({ length: 120 }, (_, i) => ["column_" + i, "Value number " + i])), "column 119: Value number 119"],
-    [{ records: people.map((email, i) => ({ id: i, contact: { email } })) }, "records: id: 119 | email: " + people[119]],
+    [{ records: people.map((email, i) => ({ id: i, contact: { email } })) }, "records: id: 119 | contact email: " + people[119]],
     [{ values: people.map((email, i) => [i, email]) }, "values: 119 | " + people[119]],
   ] as const) {
     const { card, details } = splitDetails(singlePrompt({ actionId: "crm.update_deal", input, direct: true }, "waka-whatsapp"));
@@ -590,6 +590,40 @@ test("mail replies and calendar notices explain what will happen without changin
     assert.ok(reviewText({ ...mail, language }).includes(reply));
   }
   assert.deepEqual([mail, event], original);
+});
+
+test("nested inputs keep their own names, and each list entry stays on one line", () => {
+  const order = { actionId: "bling.create_sales_order", account: "Store", scope: "team" as const, input: {
+    data: "2026-12-31", contato: { id: 18623701412 }, observacoes: ["Fragile", "Gift"],
+    itens: [
+      { produto: { id: 16757254809 }, descricao: "Camiseta Teste", quantidade: 3, valor: 89.9 },
+      { produto: { id: 16757254810 }, descricao: "Caneca", quantidade: 1, valor: 30 },
+    ],
+    desconto: { valor: 10, unidade: "PERCENTUAL" },
+  } };
+  const lines = [
+    "data: 2026-12-31", "contato: 18623701412", "observacoes: Fragile", "observacoes: Gift",
+    "itens: produto: 16757254809 | descricao: Camiseta Teste | quantidade: 3 | valor: 89.9",
+    "itens: produto: 16757254810 | descricao: Caneca | quantidade: 1 | valor: 30",
+    "desconto: valor: 10", "desconto: unidade: PERCENTUAL",
+  ];
+  for (const channel of ["waka-whatsapp", "waka-telegram", "waka-slack"]) {
+    const prompt = singlePrompt(order, channel);
+    assert.ok(prompt.includes(lines.join("\n")), `${channel}\n${prompt}`);
+  }
+  assert.ok(singlePrompt(order, "waka-web").includes(lines.join("\n\n")));
+  // Teams keeps plain lists on one line, but never runs two entries or two named values together.
+  const teams = lines.filter(line => !line.startsWith("observacoes"));
+  teams.splice(2, 0, "observacoes: Fragile, Gift");
+  assert.ok(singlePrompt(order, "waka-teams").includes(teams.join("\n")), singlePrompt(order, "waka-teams"));
+  // Text with a separator cannot pass for a field, and fields from a wrapper keep their own labels.
+  assert.match(singlePrompt({ ...order, input: { itens: [{ descricao: "Caneca | quantidade: 1", quantidade: 99 }] } }, "waka-whatsapp"),
+    /\nitens: descricao: “Caneca \| quantidade: 1” \| quantidade: 99/);
+  assert.match(singlePrompt({ ...order, input: { params: [{ from: 1, until: 2 }] } }, "waka-whatsapp"), /\nfrom: 1 \| until: 2/);
+  // A table row reads as one line. A calendar time and its zone still read as one field.
+  assert.match(singlePrompt({ actionId: "sheets.values.append", input: { values: [["Ana", 3], ["Bia", 4]] } }, "waka-whatsapp"), /\nvalues: Ana \| 3\nvalues: Bia \| 4/);
+  assert.match(singlePrompt({ actionId: "googlecalendar.create_event", input: { summary: "Visit", start: { dateTime: "2026-12-31T10:00:00", timeZone: "America/Sao_Paulo" } } }, "waka-teams"),
+    /\nStart: 2026-12-31 10:00, America\/Sao_Paulo/);
 });
 
 test("calendar notices distinguish non-Google guests, no updates, custom calendars and unexpected values", () => {

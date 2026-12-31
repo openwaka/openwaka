@@ -563,6 +563,20 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(links.map((call) => call.body?.providerConfigId), [shared?.id, shared?.id]);
       assert.notEqual(links[0]?.body?.userId, links[1]?.body?.userId, "each team authorizes as itself");
 
+      // The app keeps its registered callback after a domain change, so both the address and the shared config stay.
+      const address = process.env.BETTER_AUTH_URL;
+      Object.assign(process.env, { BETTER_AUTH_URL: "https://new.example.com", WAKA_OAUTH_CALLBACK_ORIGIN: address });
+      try {
+        const moved = await listServiceAccounts(actor(), "bling");
+        assert.ok(!("ok" in moved));
+        assert.equal(moved.oauthSettings?.callbackUrl, callback);
+        assert.ok((await startCatalogOAuth(actor(), "bling", { scope: "team" })).ok);
+        assert.equal((await fixture.projectClient().listProviderConfigs()).length, 1);
+      } finally {
+        process.env.BETTER_AUTH_URL = address;
+        delete process.env.WAKA_OAUTH_CALLBACK_ORIGIN;
+      }
+
       fixture.markConnected(teamA.connectionRequestId, `bling-team-${randomUUID()}`);
       const connected = await listServiceAccounts(actor(), "bling");
       assert.ok(!("ok" in connected));
@@ -1447,6 +1461,49 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       methods.forEach((name, index) => {
         console[name] = previous[index]!;
       });
+      await fixture.close();
+      await resetOrg(orgA);
+    }
+  });
+
+  it("returns only useful, bounded credential refusal reasons to the submitting form", async (t) => {
+    const events = captureProductEvents(t);
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    setSessionResolverForTests(async () => admin);
+    const submit = async (message: string, custom = false, status = 403) => {
+      const service = custom ? "notification_app" : "notification_webhook";
+      const input = custom ? { values: { appId: "sample-id", appSecret: "sample-secret" } }
+        : { apiKey: "sample-key", extra: { signingSecret: "sample-extra" } };
+      fixture.failNextPost(custom ? "/connected-accounts/custom-credential" : "/connected-accounts/api-key", "provider_error", message, status);
+      const response = await (custom ? saveCustom : saveApiKey)(
+        new Request("http://localhost/connectors/" + service, { method: "POST", body: JSON.stringify({ scope: "team", ...input }) }),
+        { params: Promise.resolve({ orgId: orgA, service }) },
+      );
+      const credential = status < 500;
+      assert.equal(response.status, credential ? 422 : status);
+      const started = await events.next();
+      const failed = await events.next();
+      assert.deepEqual([started.event, failed.event, failed.properties.reason],
+        ["waka_connection_started", "waka_connection_failed", credential ? "credential" : "provider"]);
+      assert.doesNotMatch(JSON.stringify([started, failed]), /Invalid API key|Missing permission|sample-(key|extra|id|secret)/);
+      return response.json();
+    };
+    const refused = { error: "credential_rejected" };
+    try {
+      for (const message of ["", "   ", "401", "HTTP 403 Forbidden", "Request failed with status code 403", "Request failed.", "Connector request failed.", "provider_error"]) {
+        assert.deepEqual(await submit(message), refused);
+      }
+      for (const value of ["sample-key", "sample-extra", "sample-id", "sample-secret"]) {
+        assert.deepEqual(await submit(`Rejected ${value}`, value === "sample-id" || value === "sample-secret"), refused);
+      }
+      // A mistyped account address, such as a Freshdesk domain, answers 404.
+      for (const message of ["", "Not Found", "HTTP 404: Not Found"]) assert.deepEqual(await submit(message, false, 404), refused);
+      assert.deepEqual(await submit("Upstream unavailable", false, 502), { error: "provider_error" });
+      assert.deepEqual(await submit("Invalid API key"), { ...refused, detail: "Invalid API key" });
+      const reason = "Missing permission: " + "a".repeat(600);
+      assert.deepEqual(await submit(reason.replace(": ", ":\r\n  "), true), { ...refused, detail: reason.slice(0, 500) });
+    } finally {
       await fixture.close();
       await resetOrg(orgA);
     }

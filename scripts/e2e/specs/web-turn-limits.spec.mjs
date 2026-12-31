@@ -5,7 +5,7 @@ import { test } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 const INTRO = "Hi, I'm Waka, your team's AI coworker.";
-const PROMPT = "Waka paused this conversation as a safety check";
+const PROMPT = "Setall paused this conversation as a safety check";
 
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
 

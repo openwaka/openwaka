@@ -46,20 +46,28 @@ function pendingHoldSql(organizationId: string | SQL, markup: string) {
 
 export type AvailableCredits = { balance: bigint; held: bigint; available: bigint };
 
+export const aisaHoldPrefix = (organizationId: string) => "aisa-credit-hold:" + organizationId;
+
 /**
- * A team's balance, the credits its unsettled jobs hold, and what is left to spend. Both come from one statement,
- * so a settlement that lands meanwhile is never seen as a deducted balance with its hold still in place.
+ * Read the balance and both kinds of reservation in one snapshot. Job amounts still need markup.
+ * Temporary quotes already include it. Replacing a quote excludes only that call's current reservation.
  */
-export async function readAvailableCredits(organizationId: string, db: Database = database, markup = readCreditMarkup()): Promise<AvailableCredits> {
-  const [row] = await db.execute<{ balance: string; held: string }>(sql`
+export async function readCreditCommitments(organizationId: string, db: Database, markup: string, replacing?: string) {
+  const [row] = await db.execute<{ balance: string; jobs: string; calls: string }>(sql`
     SELECT
       (${creditBalanceSql(organizationId)}) AS balance,
-      (${pendingHoldSql(organizationId, markup)})::text AS held
+      (${pendingHoldSql(organizationId, markup)})::text AS jobs,
+      (SELECT COALESCE(SUM(value::numeric), 0)::text FROM chat_state_cache
+       WHERE key_prefix = ${aisaHoldPrefix(organizationId)} AND expires_at > now()
+       ${replacing === undefined ? sql`` : sql`AND cache_key <> ${replacing}`}) AS calls
   `, "objects");
-  const balance = BigInt(row!.balance);
-  const held = BigInt(row!.held);
-  const available = balance > held ? balance - held : BigInt(0);
-  return { balance, held, available };
+  return { balance: BigInt(row!.balance), jobs: BigInt(row!.jobs), calls: BigInt(row!.calls) };
+}
+
+export async function readAvailableCredits(organizationId: string, db: Database = database, markup = readCreditMarkup()): Promise<AvailableCredits> {
+  const { balance, jobs, calls } = await readCreditCommitments(organizationId, db, markup);
+  const held = jobs + calls;
+  return { balance, held, available: balance > held ? balance - held : BigInt(0) };
 }
 
 /**

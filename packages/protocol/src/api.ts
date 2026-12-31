@@ -286,6 +286,14 @@ export type Goal = {
 
 /** `GET /api/orgs/{orgId}/docs`: the docs the member can open, whose title has `query`. More of them follow from `nextOffset`. */
 export type DocList = { items: (Doc & { creatorName: string | null })[]; nextOffset: number | null; total: number };
+/**
+ * `GET /api/orgs/{orgId}/workspace-files?space={team|personal}&path=workspace/…`: one part of a folder of the team's files, or of those
+ * that only the member sees. The next part follows from `next`, and a part may be empty before the last one. Without storage nothing
+ * is `available`. `GET …/workspace-files/download` with the path of a file returns its bytes.
+ */
+export type WorkspaceListing = { available: boolean; entries: WorkspaceEntry[]; next: string | null };
+/** `path` is where a file is under the open folder, when its name alone does not say so. */
+export type WorkspaceEntry = { name: string; path?: string; kind: "directory" | "file"; size: number | null; updatedAt: string | null };
 /** `GET /api/docs/{docId}` */
 export type Doc = { id: string; title: string; kind: "doc" | "site"; version: { createdAt: string } | null };
 /**

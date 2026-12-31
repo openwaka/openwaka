@@ -390,6 +390,12 @@ nav.docs:
   pt-BR: "Documentos"
   de: "Docs"
 
+nav.files:
+  en: "Files"
+  zh: "文件"
+  pt-BR: "Arquivos"
+  de: "Dateien"
+
 nav.skills:
   en: "Skills"
   zh: "技能"
@@ -4997,6 +5003,150 @@ category.security:
   zh: "安全与身份"
   pt-BR: "Segurança e identidade"
   de: "Sicherheit & Identität"
+
+files.about:
+  en: "Attachments you sent and files Waka finished. Drafts are not listed."
+  zh: "你们发来的附件和 Waka 做好的文件。草稿不在这里。"
+  pt-BR: "Anexos enviados e arquivos que a Waka concluiu. Rascunhos não aparecem."
+  de: "Gesendete Anhänge und fertige Dateien von Waka. Entwürfe stehen hier nicht."
+
+files.team:
+  en: "Team files"
+  zh: "团队文件"
+  pt-BR: "Arquivos da equipe"
+  de: "Teamdateien"
+
+files.personal:
+  en: "Only you"
+  zh: "仅你可见"
+  pt-BR: "Só você"
+  de: "Nur Sie"
+
+files.folders:
+  en: "Folders"
+  zh: "文件夹导航"
+  pt-BR: "Pastas"
+  de: "Ordner"
+
+files.received:
+  en: "Received"
+  zh: "收到的"
+  pt-BR: "Recebidos"
+  de: "Empfangen"
+
+files.received_about:
+  en: "Attachments sent to Waka in chat."
+  zh: "在聊天里发给 Waka 的附件。"
+  pt-BR: "Anexos enviados à Waka no chat."
+  de: "Anhänge, die im Chat an Waka gesendet wurden."
+
+files.made:
+  en: "Made by Waka"
+  zh: "做好的"
+  pt-BR: "Feitos pela Waka"
+  de: "Von Waka erstellt"
+
+files.made_about:
+  en: "Reports, sheets and other finished files."
+  zh: "报告、表格等做好的文件。"
+  pt-BR: "Relatórios, planilhas e outros arquivos prontos."
+  de: "Berichte, Tabellen und andere fertige Dateien."
+
+files.empty:
+  en: "No files yet"
+  zh: "还没有文件"
+  pt-BR: "Nenhum arquivo ainda"
+  de: "Noch keine Dateien"
+
+files.empty_about:
+  en: "Ask Waka in chat to save a file here."
+  zh: "可以在聊天里请 Waka 把文件存到这里。"
+  pt-BR: "Peça à Waka no chat para salvar um arquivo aqui."
+  de: "Bitten Sie Waka im Chat, eine Datei hier zu speichern."
+
+files.no_storage:
+  en: "No file storage"
+  zh: "还没有文件存储"
+  pt-BR: "Sem armazenamento de arquivos"
+  de: "Kein Dateispeicher"
+
+files.no_storage_about:
+  en: "This installation has no workspace storage. Ask your deployment admin to enable it, then ask Waka to save a file."
+  zh: "此安装尚未配置文件存储。请联系部署管理员启用，再请 Waka 保存文件。"
+  pt-BR: "Esta instalação não tem armazenamento de arquivos. Peça ao administrador para ativá-lo e depois peça à Waka para salvar um arquivo."
+  de: "Diese Installation hat keinen Dateispeicher. Bitten Sie die Administration, ihn einzurichten, und anschließend Waka, eine Datei zu speichern."
+
+files.closed:
+  en: "Files are unavailable. Check your team and access, then retry."
+  zh: "无法读取文件。请确认团队和访问权限后重试。"
+  pt-BR: "Arquivos indisponíveis. Confira sua equipe e seu acesso e tente novamente."
+  de: "Dateien sind nicht verfügbar. Prüfen Sie Ihr Team und Ihren Zugriff und versuchen Sie es erneut."
+
+files.offline:
+  en: "No internet. Try again once you're back online."
+  zh: "没有网络，连上后再试。"
+  pt-BR: "Sem internet. Tente de novo quando a conexão voltar."
+  de: "Kein Internet. Versuchen Sie es wieder, sobald Sie online sind."
+
+files.gone:
+  en: "This file was deleted or moved."
+  zh: "这个文件已被删除或移走。"
+  pt-BR: "Este arquivo foi excluído ou movido."
+  de: "Diese Datei wurde gelöscht oder verschoben."
+
+files.refresh:
+  en: "Refresh the list"
+  zh: "刷新列表"
+  pt-BR: "Atualizar a lista"
+  de: "Liste aktualisieren"
+
+files.lost:
+  en: "Couldn't download this file."
+  zh: "没下载成功。"
+  pt-BR: "Não foi possível baixar este arquivo."
+  de: "Diese Datei konnte nicht heruntergeladen werden."
+
+files.unsaved:
+  en: "Couldn't save it there. Choose another place."
+  zh: "没能存到那里，换个位置再试。"
+  pt-BR: "Não foi possível salvar ali. Escolha outro lugar."
+  de: "Dort konnte nicht gespeichert werden. Wählen Sie einen anderen Ort."
+
+files.unshown:
+  en: "This picture can't be shown here. Download it to open it."
+  zh: "这张图片在这里打不开，可以下载后再看。"
+  pt-BR: "Esta imagem não pode ser exibida aqui. Baixe-a para abrir."
+  de: "Dieses Bild lässt sich hier nicht anzeigen. Laden Sie es herunter, um es zu öffnen."
+
+files.left:
+  en: "Couldn't download “%{name}”"
+  zh: "“%{name}”没下载成功"
+  pt-BR: "Não foi possível baixar “%{name}”"
+  de: "„%{name}“ wurde nicht heruntergeladen"
+
+files.download:
+  en: "Download"
+  zh: "下载"
+  pt-BR: "Baixar"
+  de: "Herunterladen"
+
+files.share:
+  en: "Share"
+  zh: "分享"
+  pt-BR: "Compartilhar"
+  de: "Teilen"
+
+files.downloading:
+  en: "Downloading…"
+  zh: "正在下载…"
+  pt-BR: "Baixando…"
+  de: "Wird heruntergeladen…"
+
+files.saved:
+  en: "Saved"
+  zh: "已保存"
+  pt-BR: "Salvo"
+  de: "Gespeichert"
 
 skills.title:
   en: "Skills"

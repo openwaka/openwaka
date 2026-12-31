@@ -13,7 +13,7 @@ import { has, placeName, PLACES, type Place } from "./sidebar";
 import { PAGES } from "./sign-in";
 import { Blank, Card, Cta, dense, divided, Face, Field, Icon, onOpening, Page, Panel, RIPPLE, ROW, Trouble, Waiting, type Back } from "./ui";
 
-export type AccountPlace = "activity" | "goals" | "tasks" | "tools" | "apps" | "docs" | "skills";
+export type AccountPlace = "activity" | "goals" | "tasks" | "tools" | "apps" | "docs" | "files" | "skills";
 
 /** The operator's terms and privacy policy, as far as the server has them. */
 function createLegal() {

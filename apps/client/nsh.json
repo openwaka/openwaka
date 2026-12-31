@@ -9,7 +9,7 @@
   },
   "schemes": ["waka"],
   "singleInstance": true,
-  "dependencies": { "nsh-extra": { "version": "^0.11.1", "features": ["push", "camera"], "targets": ["ios", "android"] }, "nsh-ui": "^0.2.1" },
+  "dependencies": { "nsh-extra": { "version": "^0.11.1", "features": ["push", "camera", "share"], "targets": ["ios", "android"] }, "nsh-ui": "^0.2.1" },
   "android": { "permissions": ["MODIFY_AUDIO_SETTINGS"] },
   "ios": {
     "infoPlist": {
@@ -42,7 +42,8 @@
   "capabilities": {
     "network": { "hosts": ["*"] },
     "webview": { "hosts": ["*"], "media": ["microphone"] },
-    "openUrl": true, "picker": true, "windows": true, "statusBar": true, "clipboard": true, "application": true, "notifications": true
+    "fs": { "read": ["${cacheDir}/shared"], "write": ["${cacheDir}/shared"] },
+    "share": true, "openUrl": true, "picker": true, "windows": true, "statusBar": true, "clipboard": true, "application": true, "notifications": true
   },
   "theme": "theme.json"
 }

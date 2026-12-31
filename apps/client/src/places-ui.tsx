@@ -35,8 +35,8 @@ export const Section = (props: { title: string; note?: string; first?: boolean; 
 export const Nothing = (props: { title?: string; text?: string; about?: string; onRetry?: () => void; children?: JSX.Element }) => (
   <Empty class={`flex-none ${dense() || props.title ? "py-16" : "border border-border py-7"}`}>
     <EmptyHeader>
-      <If when={props.title ?? (dense() && !props.onRetry && props.text)} else={<EmptyDescription>{props.text}</EmptyDescription>}>{(title) => <EmptyTitle>{title()}</EmptyTitle>}</If>
-      <If when={props.about}><EmptyDescription>{props.about}</EmptyDescription></If>
+      <If when={props.title ?? (dense() && !props.onRetry && props.text)} else={<EmptyDescription class="text-pretty">{props.text}</EmptyDescription>}>{(title) => <EmptyTitle>{title()}</EmptyTitle>}</If>
+      <If when={props.about}><EmptyDescription class="text-pretty">{props.about}</EmptyDescription></If>
     </EmptyHeader>
     <If when={props.children}><EmptyContent class="flex-row flex-wrap justify-center gap-2">{props.children}</EmptyContent></If>
     <If when={props.onRetry}>{(retry) => <EmptyContent><Chip label={t("common.retry")} onPress={() => retry()()} /></EmptyContent>}</If>

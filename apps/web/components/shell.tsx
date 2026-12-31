@@ -310,9 +310,10 @@ function GoalsCount() {
 }
 
 /** The button that opens the menu on a narrow screen, with a mark while a goal waits. */
-function MenuButton({ goals }: { goals: boolean }) {
+function MenuButton({ goals, unifiedGoals }: { goals: boolean; unifiedGoals: boolean }) {
   const { t } = useLocale();
-  const count = goalsWaiting(useGoals(goals).data);
+  const data = useGoals(goals && !unifiedGoals).data;
+  const count = unifiedGoals ? 0 : goalsWaiting(data);
   return (
     <span className="relative -ml-1 flex">
       <SidebarTrigger />
@@ -327,6 +328,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
   const { follow } = useChatWorkspace();
   const { t } = useLocale();
   const { showSkillsNav } = useSkillsWorkspace();
+  const { unifiedGoals } = useWorkbenchOrg();
   const { locked, href } = useNavTarget(item);
   const warm = useWarmLink(href);
   const Icon = item.icon;
@@ -334,7 +336,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
   if (rows && item.key === "chat" && !locked) return <ChatNavItem icon={<Icon />} name={name} row={ROW} />;
   // From another conversation back to the main chat, on the same page.
   const onNavigate = item.key === "chat" ? (event: { preventDefault(): void }) => follow(event, { fresh: false }) : undefined;
-  const count = locked ? null : item.key === "activity" ? <ActivityCount /> : item.key === "goals" ? <GoalsCount /> : null;
+  const count = locked ? null : item.key === "activity" ? <ActivityCount /> : item.key === "goals" && !unifiedGoals ? <GoalsCount /> : null;
   if (!rows) {
     return (
       <SidebarMenuItem>
@@ -373,7 +375,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
  * `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits.
  * `goalsHint` and `activityHint`: whether the menu showed Goals and Activity the last time.
  */
-export function Shell({ children, billing = null, goalsHint, activityHint, communityUrl = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean; communityUrl?: string | null }) {
+export function Shell({ children, billing = null, goalsHint, activityHint, unifiedGoalsHint, communityUrl = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean; unifiedGoalsHint?: boolean; communityUrl?: string | null }) {
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
@@ -411,7 +413,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
   return (
     <>
       <title>{pageTitle}</title>
-      <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
+      <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint} unifiedGoalsHint={unifiedGoalsHint} billingEnabled={billing !== null}>
         <ChatWorkspaceProvider><SkillsWorkspaceProvider>
           <SidebarProvider style={{ "--sidebar-width": rail.width } as React.CSSProperties}>
             <ShellFrame pathname={pathname} settings={settings} billing={billing} communityUrl={communityUrl}>
@@ -439,8 +441,12 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const skillsPage = isSkillsPath(pathname);
   const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
-  const { orgId, setupRequired, goals, activity } = useWorkbenchOrg();
-  const mainItems = NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"));
+  const { orgId, setupRequired, goals, activity, unifiedGoals } = useWorkbenchOrg();
+  const mainItems = NAV_CONFIG
+    .filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity") && (!unifiedGoals || item.key !== "reminders"))
+    .map((item) => unifiedGoals && item.key === "goals"
+      ? { ...item, match: (p: string) => p.startsWith("/goals") || p.startsWith("/reminders") }
+      : item);
   const settingsItems = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
   const mainNav = <MainNav pathname={pathname} items={mainItems} />;
   const settingsNav = <SettingsNav pathname={pathname} items={settingsItems} />;
@@ -513,10 +519,10 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
         {/* Narrow screens use a navigation button in the header to open the sidebar. A goal's page has a header of its own. */}
         {goalPage && pathname !== "/goals" ? null : chatPage ? chatBar ? (
           <React.Suspense fallback={<div className="h-12 shrink-0" />}>
-            <ChatBar menu={isMobile ? <MenuButton goals={goals} /> : null} listed={listed} />
+            <ChatBar menu={isMobile ? <MenuButton goals={goals} unifiedGoals={unifiedGoals} /> : null} listed={listed} />
           </React.Suspense>
         ) : null : <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
-          <MenuButton goals={goals} />
+          <MenuButton goals={goals} unifiedGoals={unifiedGoals} />
           <span className="min-w-0 truncate text-md font-semibold">{t(named?.titleKey ?? "appName")}</span>
         </header>}
 

@@ -22,15 +22,20 @@ export function docsPublicHost(env: Env = process.env): string | null {
   return origin && new URL(origin).host;
 }
 
+/** The host the visitor used. The first forwarded value wins over the internal host behind a reverse proxy. */
+export function requestHost(request: Request | Headers): string {
+  const headers = "get" in request ? request : request.headers;
+  return headers.get("x-forwarded-host")?.split(",")[0].trim() || headers.get("host") ||
+    ("url" in request ? new URL(request.url).host : "");
+}
+
 export function isDocsPublicHost(request: Request | Headers, env: Env = process.env): boolean {
   const headers = "get" in request ? request : request.headers;
   if (headers.has(DOC_DOMAIN_ORIGIN)) return true;
   const origin = docsPublicOrigin(env);
   if (!origin) return false;
-  const host = headers.get("x-forwarded-host")?.split(",")[0].trim() || headers.get("host") ||
-    ("url" in request ? new URL(request.url).host : "");
   const url = new URL(origin);
-  return URL.parse(`${url.protocol}//${host}`)?.host === url.host;
+  return URL.parse(`${url.protocol}//${requestHost(request)}`)?.host === url.host;
 }
 
 export function docUrl(docId: string, options: {

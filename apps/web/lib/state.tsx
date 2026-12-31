@@ -98,6 +98,8 @@ export interface ReminderItem {
   /** Total run count. simulationHistory includes only recent runs. */
   runCount: number;
   status: ReminderStatus;
+  /** Non-null when paused automatically by the system (e.g. "delivery_failed", "creator_left"). */
+  pausedFor?: string | null;
   /** When the task really runs next. */
   nextRunAt: string | null;
   /** From when the task runs once a week. Set while Waka's question whether it is still needed is open. */
@@ -160,7 +162,7 @@ export interface DemoContextType {
   refreshChannels: () => void;
   addReminder: (draft: ReminderDraft) => Promise<ReminderWriteResult>;
   updateReminder: (id: string, draft: ReminderDraft) => Promise<ReminderWriteResult>;
-  toggleReminderStatus: (id: string) => Promise<ActionResult>;
+  toggleReminderStatus: (id: string, targetStatus?: "active" | "paused") => Promise<ActionResult>;
   /** Answers Waka's question whether an active task is still needed: its usual schedule stays or comes back. */
   keepReminder: (id: string) => Promise<ActionResult>;
   cancelReminder: (id: string) => Promise<ActionResult>;

@@ -1,29 +1,33 @@
 import { computed, effect, signal, Text, untracked, View } from "nsh";
-import { AlertDialog, Button } from "nsh/base";
+import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { JobResult, JobTask } from "../../../packages/protocol/src/api";
+import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { createChat, type Kept } from "./chat";
+import { report } from "./confirm";
 import type { Doc } from "./docs";
+import { keepDraft, type Drafts } from "./drafts";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { isPrivate, placeText, runText, scheduleText, taskText, type Jobs, type OpenJob } from "./jobs";
 import { createNextStep } from "./next-step";
-import { Bar, Conversation, createRoom, Dock, Stream, type Room } from "./room";
+import { Bar, Conversation, createRoom, Dock, isReport, Stream, type Room } from "./room";
 import type { Requests } from "./requests";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { myTeam } from "./session";
-import { barItem, Card, Cta, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble } from "./ui";
+import { SetupNote, type Setup } from "./setup";
+import { barItem, Card, Cta, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble, wide } from "./ui";
 
 /** The member's own conversation with Waka. `tools` are the logos of what it can work in, and `greets` lets Waka speak first. */
-export function AskPage(props: { room: Room; greets: boolean; tools: string[]; onBack?: () => void; onTools: () => void; onOpenTask?: (taskId: string) => void }) {
+export function AskPage(props: { room: Room; greets: boolean; tools: string[]; setup: Setup; onBack?: () => void; onTools: () => void; onInvite: () => void; onOpenTask?: (taskId: string) => void; onSkills: () => void }) {
   const { room } = props;
   const next = createNextStep(room);
   effect(() => { if (props.greets) untracked(room.chat.greet); });
   return (
     <Conversation room={room} testID="chat">
-      <Stream room={room} next={next} onOpenTask={props.onOpenTask} />
-      <Dock room={room} next={next} ideas={room.chat.loaded() && room.chat.items().length === 1 && !room.chat.sending() && !room.card() ? [t("chat.idea")] : []} />
+      <Stream room={room} next={next} onOpenTask={props.onOpenTask} foot={<If when={wide()}><SetupNote setup={props.setup} onTools={props.onTools} onInvite={props.onInvite} /></If>} />
+      <Dock room={room} next={next} ideas={room.chat.loaded() && room.chat.items().length === 1 && !room.chat.sending() && !room.card() ? [t("chat.idea")] : []} onSkills={props.onSkills} />
       <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
         <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
           <Logos of={props.tools.slice(0, 3)} size={20} />
@@ -52,15 +56,18 @@ function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boo
 }
 
 /** One job: what Waka did for it, when it runs, and what the member and Waka said about it. Its results can go to Slack once the team has it, and `canPost` allows channels. */
-export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; kept: Kept; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onOpenTask?: (taskId: string) => void; onGone: () => void }) {
+export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; kept: Kept; drafts: Drafts; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onOpenTask?: (taskId: string) => void; onSkills: () => void; onGone: () => void }) {
   const { job, jobs, requests } = props;
   const chat = createChat(job, props.kept, () => void jobs.load());
   /** What a run of its task asks in another app, where the member can answer it here too. */
   const asked = () => requests.items().filter(({ run }) => chat.results().some((result) => result.id === run && asks(result)));
   const room = createRoom(chat, { ...requests, items: asked });
+  keepDraft(room, props.drafts);
   const next = createNextStep(room);
   room.bindReader(props.onDoc);
   const live = () => jobs.find(job.id);
+  /** Until the server has named a new conversation, its first message does. */
+  const title = () => live()?.title ?? (job.title || chat.items().find(({ role }) => role === "user")?.text.split("\n")[0] || t("chat.new"));
   const task = () => live()?.task ?? null;
   const panel = signal<"options" | "when" | "where" | "files" | null>(null);
   const close = () => panel.set(null);
@@ -88,7 +95,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
     const news = await jobs.resend(now, run);
     await read();
     busy.set(false);
-    if (news) void AlertDialog.show({ title: news, actions: [{ id: "close", label: t("common.close"), role: "cancel" }] });
+    if (news) report(news);
   }
 
   const files = computed(() => {
@@ -123,6 +130,11 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
     room.write(t("job.when_words"));
   };
 
+  const timing = (now: JobTask) => now.status === "paused" ? t("job.paused_text", { when: taskText(now) }) : taskText(now);
+  /** The latest result is a report, whose card says itself when the next one comes. */
+  const reported = computed(() => { const last = chat.shown().findLast(isReport); return Boolean(last && readReport(last.text)); });
+  const mayChange = (now: JobTask) => now.canManage || Boolean(canSwitch());
+
   const openTask = (taskId: string) => {
     if (live()?.task?.id === taskId) panel.set("options");
     else props.onOpenTask?.(taskId);
@@ -135,31 +147,34 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
         next={next}
         onOpenTask={openTask}
         run={(run) => <If when={!asks(run()) || !asked().length}><LastRun run={run()} channel={task()?.channel ?? "web"} busy={busy()} onResend={() => void resend(run().id)} onAsk={props.onAsk} /></If>}
+        service={live()?.service ?? job.service}
+        repeats={() => { const now = task(); return now && { text: timing(now), onChange: mayChange(now) ? () => now.canManage ? changeWhen() : panel.set("options") : undefined }; }}
         foot={
-          <If when={task()}>
+          <If when={reported() ? null : task()}>
             {(now) => (
               <View testID="schedule" class="flex-row items-center gap-2.5">
                 <Icon name="clock" size={18} class="tint-muted-foreground" />
-                <Text class="shrink flex-1 text-[15px] leading-5 text-muted-foreground">{now().status === "paused" ? t("job.paused_text", { when: taskText(now()) }) : taskText(now())}</Text>
-                <If when={now().canManage || canSwitch()}><TextButton label={t("when.change")} about={t("job.schedule")} onPress={() => panel.set("options")} /></If>
+                <Text class="shrink flex-1 text-[15px] leading-5 text-muted-foreground">{timing(now())}</Text>
+                <If when={mayChange(now())}><TextButton label={t("when.change")} about={t("job.schedule")} onPress={() => panel.set("options")} /></If>
               </View>
             )}
           </If>
         }
       />
-      <Dock room={room} next={next} />
+      {/* Nobody has said anything in a new conversation. */}
+      <Dock room={room} next={next} ideas={job.start && !chat.items().length && !chat.sending() && !live() ? [t("chat.idea")] : []} onSkills={props.onSkills} />
       <Bar
         room={room}
         onBack={props.onBack}
         tile={<ServiceTile service={live()?.service ?? job.service} size={35} />}
-        title={live()?.title ?? job.title}
+        title={title()}
         about={place() || seen()}
         opens={live() ? { label: t("job.options"), onPress: () => panel.set("options") } : undefined}
       >
         <If when={files().length}><IconButton icon="folder" label={t("job.files")} onPress={() => panel.set("files")} class={`h-[47px] w-[47px] ${barItem()}`} /></If>
       </Bar>
 
-      <Panel open={panel() === "options"} title={live()?.title ?? job.title} note={seen()} onClose={close}>
+      <Panel open={panel() === "options"} title={title()} note={seen()} onClose={close}>
         <Options>
           <If when={task()}>
             {(now) => (
@@ -171,7 +186,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; k
             )}
           </If>
           <If when={live() && (mine() || chat.loaded() && (talk() || task()?.canManage))}>
-            <Option look="danger" title={t(talk() ? "job.delete_talk" : "job.delete")} disabled={busy()} onPress={() => { const current = live(); if (current) void jobs.remove(current, talk()).then((gone) => { if (gone) { props.kept.delete(job.id); close(); props.onGone(); } }); }} />
+            <Option look="danger" title={t(talk() ? "job.delete_talk" : "job.delete")} disabled={busy()} onPress={() => { const current = live(); if (current) void jobs.remove(current, talk()).then((gone) => { if (gone) { props.kept.delete(job.id); props.drafts.delete(job.id); close(); props.onGone(); } }); }} />
           </If>
         </Options>
         <Trouble class="px-6 pt-3" text={jobs.unsaved()?.id === job.id && jobs.unsaved()?.text} />

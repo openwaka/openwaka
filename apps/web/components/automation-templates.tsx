@@ -26,15 +26,16 @@ function Scope({ item, locale }: { item: Template; locale: Locale }) {
   );
 }
 
-export function TemplateBrowser({ items, locale, gallery, onSelect }: {
+export function TemplateBrowser({ items, locale, gallery, initialCategory = "all", onSelect }: {
   items: Template[];
   locale: Locale;
   gallery?: string;
+  initialCategory?: "all" | Template["category"];
   onSelect?: (id: string) => void;
 }) {
   const copy = templateCopy[locale];
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<"all" | Template["category"]>("all");
+  const [category, setCategory] = useState<"all" | Template["category"]>(initialCategory);
   const matches = filterAutomationTemplates(items, query, category);
   return (
     <div className="min-w-0 space-y-4">
@@ -192,10 +193,11 @@ async function loadTemplates(url: string): Promise<MemberTemplate[]> {
 }
 
 /** Public install links open the same setup step as a selection in New task. */
-export function MemberTemplates({ orgId, locale, templateId, onDone }: {
+export function MemberTemplates({ orgId, locale, templateId, initialCategory = "all", onDone }: {
   orgId: string;
   locale: Locale;
   templateId?: string;
+  initialCategory?: "all" | AutomationTemplate["category"];
   onDone?: () => void;
 }) {
   const router = useRouter();
@@ -213,7 +215,7 @@ export function MemberTemplates({ orgId, locale, templateId, onDone }: {
   if (!data) return <Skeleton className="h-44" />;
   return (
     <div className="min-w-0 space-y-5">
-      {!templateId && <div hidden={!!item}><TemplateBrowser items={data} locale={locale} onSelect={setSelected} /></div>}
+      {!templateId && <div hidden={!!item}><TemplateBrowser items={data} locale={locale} initialCategory={initialCategory} onSelect={setSelected} /></div>}
       {item && (
         <>
           {!templateId && <button type="button" className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"

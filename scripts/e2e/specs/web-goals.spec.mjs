@@ -626,6 +626,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await raise.press("Enter");
     await facts.getByText("2,500 / 4,000").waitFor();
     await facts.getByText("Checks left: about 3").waitFor();
+    await facts.getByText("Work after approval also uses credits.", { exact: true }).waitFor();
     await facts.getByText(/^Your chat with Waka, outside the cap\s*47$/).waitFor();
     await t.screenshot(page, "goal-credits", { caption: "What the cap covers, the checks that still fit, and the talk beside it." });
     await capOut.waitFor({ state: "detached" });
@@ -1998,6 +1999,60 @@ test("goals: the team's goals with forty people, in every language", async (t) =
     await close();
   }
 }, { timeout: 120_000, billing: true });
+
+test("goals: the remaining check estimate includes work after approval", async t => {
+  const { ada, seed, web, close } = await workspace(t, null);
+  try {
+    const conversation = "goal-" + randomUUID();
+    const id = await seed(ada, {
+      title: "Confirm Friday's attendance", conversation, next: hours(1), cap: 1237, spent: 322,
+      board: { doneWhen: "Everyone has replied", plan: [{ step: "Send a reminder to the last three guests", done: false }] },
+    });
+    const [run] = await t.query(`SELECT r."organizationId",r."chatId",o."messageId" FROM reminder r
+      JOIN reminder_occurrence o ON r.id=o."reminderId" WHERE r.id=$1`, [id]);
+    await t.query(`INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","finishedAt")
+      VALUES ($1,$2,$3,'assistant','[]','done',$4,now())`, [randomUUID(), run.organizationId, run.chatId, run.messageId]);
+    for (const [locale, count, note] of [
+      ["de", "Verbleibende Prüfungen: etwa 1", "Auch die Arbeit nach der Freigabe verbraucht Credits."],
+      ["pt-BR", "Verificações restantes: cerca de 1", "O trabalho após a aprovação também consome créditos."],
+      ["zh", "剩下的大约还够检查 1 次", "批准后继续执行也会消耗积分。"],
+      ["en", "Checks left: about 1", "Work after approval also uses credits."],
+    ]) {
+      await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, locale]);
+      const page = await t.page(ada, { locale, viewport: { width: 1280, height: 900 } });
+      const talk = (await talks(page, () => t.assert.fail("no message sent"))).of(conversation);
+      talk.goalId = id;
+      talk.messages.push({ id: "reply::" + randomUUID(), role: "assistant", parts: [{ type: "text", text: "Three guests have yet to reply." }], metadata: { at: new Date().toISOString() } });
+      await page.goto(web.url + "/goals/" + id);
+      const credits = page.getByRole("complementary");
+      await credits.getByText(count).waitFor({ timeout: 45_000 });
+      await credits.getByText(note, { exact: true }).waitFor();
+      await page.locator("[data-sonner-toast]").first().waitFor({ state: "detached", timeout: 15_000 });
+      await fits(t, page, locale);
+      await t.screenshot(page, "estimate-" + locale, { caption: "With 915 credits left, the page estimates one more check and explains what else uses credits." });
+      if (locale === "zh") {
+        await page.setViewportSize(PHONE);
+        await page.getByRole("button", { name: /Send a reminder to the last three guests/ }).click();
+        await page.getByText(note, { exact: true }).filter({ visible: true }).scrollIntoViewIfNeeded();
+        await page.locator("[data-sonner-toast]").first().waitFor({ state: "detached", timeout: 15_000 });
+        await fits(t, page, "estimate-zh-390");
+        await t.screenshot(page, "estimate-zh-390", { caption: "On a phone, tap the plan to see the estimate.", fullPage: false });
+      }
+      if (locale === "en") {
+        await t.query(`INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","costMicrosUsd")
+          VALUES ($1,$2,$3,'assistant','[]','done',$4,$5)`, [randomUUID(), run.organizationId, run.chatId, "eve-" + run.messageId, 329 * CREDIT]);
+        await page.reload();
+        await credits.getByText("What is left may not cover another check").waitFor();
+        await credits.getByText(note, { exact: true }).waitFor();
+        await t.screenshot(page, "estimate-after-approval", { caption: "The same check now costs 651 credits. The 586 left may not cover another." });
+      }
+      t.assert.deepEqual(page.errors, []);
+      await page.close();
+    }
+  } finally {
+    await close();
+  }
+}, { timeout: 180_000, billing: true });
 
 test("goals: a visible goal follows background work through completion", async t => {
   const { ada, seed, spend, board, web, close } = await workspace(t, null);

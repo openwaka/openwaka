@@ -48,9 +48,11 @@ type ActiveConnectedAccount = {
 export type ConnectedSummary = {
   accounts: ActiveConnectedAccount[];
   mcpServers: string[];
-  /** Enabled MCP servers whose tools are missing until a team admin signs in to them. */
-  mcpSignIn?: Array<{ id: string; name: string }>;
+  personalMcpServers?: string[];
+  /** Enabled MCP servers whose tools are missing until an admin (or owner, for personal servers) signs in to them. */
+  mcpSignIn?: Array<{ id: string; name: string; personal?: boolean }>;
   customApis?: string[];
+  personalCustomApis?: string[];
   /** The deployment can open a sign-in for a new account from a chat. */
   canConnect?: boolean;
 };
@@ -82,7 +84,13 @@ export function formatProviderName(provider: string): string {
 }
 
 export function hasConnectedItems(summary: ConnectedSummary | undefined): boolean {
-  return Boolean(summary && (summary.accounts.length > 0 || summary.mcpServers.length > 0 || summary.customApis?.length));
+  return Boolean(summary && (
+    summary.accounts.length > 0 ||
+    summary.mcpServers.length > 0 ||
+    summary.personalMcpServers?.length ||
+    summary.customApis?.length ||
+    summary.personalCustomApis?.length
+  ));
 }
 
 /**
@@ -91,6 +99,7 @@ export function hasConnectedItems(summary: ConnectedSummary | undefined): boolea
  * - Pass `userId: null` for shared channels (team accounts only; never leaks personal accounts).
  * - Pass `personalOnly: true` to exclude team connector accounts (returns requester personal accounts when `userId` is set, or no connector accounts when `userId` is `null`; `includeMcp` defaults to `!personalOnly`).
  * - Pass `externalOnly: true` in verified external rooms to include only team accounts, MCP servers and REST APIs marked for external channels.
+ * - Pass `personalCustomOwnerMemberId` only in verified 1:1 direct turns where `allowMemberCustomTools` is enabled.
  */
 export async function activeConnectedSummary(input: {
   orgId: string;
@@ -98,12 +107,14 @@ export async function activeConnectedSummary(input: {
   personalOnly?: boolean;
   includeMcp?: boolean;
   externalOnly?: boolean;
+  personalCustomOwnerMemberId?: string;
   env?: NodeJS.ProcessEnv;
 }): Promise<ConnectedSummary> {
   const env = input.env ?? process.env;
   const personalOnly = Boolean(input.personalOnly);
   const externalOnly = Boolean(input.externalOnly);
   const includeMcp = input.includeMcp ?? !personalOnly;
+  const ownerMemberId = !externalOnly && !personalOnly ? input.personalCustomOwnerMemberId : undefined;
   const connectorsEnabled = Boolean(oomolTeamConfigFromEnv(env));
 
   const [rawAccounts, mcp, apis] = await Promise.all([
@@ -111,9 +122,9 @@ export async function activeConnectedSummary(input: {
       ? chatConnectionAccounts(input.orgId, input.userId, personalOnly, undefined, externalOnly).catch(() => [])
       : Promise.resolve([]),
     includeMcp
-      ? mcpServersByReadiness(input.orgId, externalOnly ? { externalOnly: true } : undefined).catch(() => null)
+      ? mcpServersByReadiness(input.orgId, externalOnly ? { externalOnly: true } : ownerMemberId ? { ownerMemberId } : undefined).catch(() => null)
       : null,
-    personalOnly ? [] : readyCustomApis(input.orgId, externalOnly).catch(() => []),
+    personalOnly ? [] : readyCustomApis(input.orgId, externalOnly, ownerMemberId ? { ownerMemberId } : undefined).catch(() => []),
   ]);
 
   const accounts: ActiveConnectedAccount[] = [];
@@ -132,13 +143,25 @@ export async function activeConnectedSummary(input: {
   }
 
   const mcpServers = (mcp?.ready ?? [])
+    .filter((server) => !server.ownerMemberId)
     .map((server) => sanitizeDisplayText(server.name))
     .filter(Boolean);
+  const personalMcpServers = (mcp?.ready ?? [])
+    .filter((server) => Boolean(server.ownerMemberId))
+    .map((server) => sanitizeDisplayText(server.name))
+    .filter(Boolean);
+  const teamApis = apis.filter((api) => !api.ownerMemberId).map((api) => sanitizeDisplayText(api.name)).filter(Boolean);
+  const personalCustomApis = apis.filter((api) => Boolean(api.ownerMemberId)).map((api) => sanitizeDisplayText(api.name)).filter(Boolean);
 
-  return { accounts, mcpServers,
-    ...(mcp?.waiting.length && { mcpSignIn: mcp.waiting.map(({ id, name }) => ({ id, name: sanitizeDisplayText(name) })) }),
-    ...(apis.length && { customApis: apis.map(api => sanitizeDisplayText(api.name)) }),
-    ...(connectorsEnabled && oomolProjectConfigFromEnv(env) && { canConnect: true }) };
+  return {
+    accounts,
+    mcpServers,
+    ...(personalMcpServers.length && { personalMcpServers }),
+    ...(mcp?.waiting.length && { mcpSignIn: mcp.waiting.map(({ id, name, ownerMemberId: owner }) => ({ id, name: sanitizeDisplayText(name), ...(owner ? { personal: true } : {}) })) }),
+    ...(teamApis.length && { customApis: teamApis }),
+    ...(personalCustomApis.length && { personalCustomApis }),
+    ...(connectorsEnabled && oomolProjectConfigFromEnv(env) && { canConnect: true }),
+  };
 }
 
 type ConnectedServiceGroup = {
@@ -259,7 +282,9 @@ export function formatConnectedListDetails(
   const items = [
     ...groups.map((group) => formatServiceGroup(group, { includeScope, accountsLabel })),
     ...(summary.customApis ?? []).map(name => includeScope ? `${name} (REST API)` : name),
+    ...(summary.personalCustomApis ?? []).map(name => includeScope ? `${name} (personal REST API)` : name),
     ...summary.mcpServers.map((name) => (includeScope ? `${name} (MCP)` : name)),
+    ...(summary.personalMcpServers ?? []).map((name) => (includeScope ? `${name} (personal MCP)` : name)),
   ];
   const totalItems = items.length;
   if (totalItems === 0) return { list: "", totalItems: 0, omittedCount: 0 };

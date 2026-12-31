@@ -10,7 +10,7 @@ import type { UIMessage } from "ai";
 import { ChatLine, ChatMessages, textOf, type ChatParts } from "@/components/chat-view";
 import { GoalCapDialog, GoalCapForm, GoalHandoverDialog, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
 import {
-  Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen,
+  Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, visibleGoalLogLines,
 } from "@/components/goal-parts";
 import { Markdown } from "@/components/markdown";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -267,9 +267,14 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
 
   // The conversation, with what Waka said in none of its messages.
-  const written: GoalLine[] = [...goal?.log ?? []].reverse().map(({ at, text }) => ({ at: Date.parse(at), text }));
-  // Finishing writes down a short copy of the result, which stands here itself.
-  if (goal?.result) written.pop();
+  // Finishing writes down a short copy of the result in log; hide any copy already shown by a `:result` reply or `goal.result`.
+  const resultReplies = messages
+    .filter((message) => message.id.endsWith(":result"))
+    .map((message) => {
+      const parsed = Date.parse((message.metadata as { at?: string } | undefined)?.at ?? "");
+      return { at: Number.isNaN(parsed) ? null : parsed, text: textOf(message) };
+    });
+  const written: GoalLine[] = visibleGoalLogLines(goal?.log ?? [], resultReplies, goal?.result);
   const shown = messages.map((message, index): { message: UIMessage; prompt: ResolvedMessagePrompt | null; at: number } => ({ message, prompt: prompts[index] ?? null, at: sentAt(message) }));
   const say = (index: number, text: string, at: number) => {
     shown.splice(index, 0, { message: { id: "goal", role: "assistant", parts: [{ type: "text", text }] }, prompt: null, at });
@@ -369,6 +374,13 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     if (code === "goal_cap_too_low") setDialog("accept");
     else if (code) toast.error(t(errorCopyKey(code)));
   };
+  /** Resume a paused goal; if a late charge crossed the cap while paused, open the cap dialog to raise and resume. */
+  const resume = async () => {
+    moveFocus.current = true;
+    const code = await change({ action: "resume" });
+    if (code === "goal_cap_too_low") setDialog("cap");
+    else if (code) toast.error(t(errorCopyKey(code)));
+  };
   const raise = async (capCredits: number) => {
     const code = await change({ action: "cap", capCredits });
     // The page of a goal that is gone takes the form with it.
@@ -400,7 +412,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   ) : null;
 
   /** Why the goal rests or for whom it waits, where the conversation ends. */
-  const note = !goal || ended ? null
+  const note = !goal || ended || goal.takeOver ? null
     : capped ? t("goalsCapOut", { cap: credits(goal.credits!.cap) })
     : owner ? chat && !reader && (openPrompt >= 0 || goal.state === "waiting") ? mayAnswer ? t("goalsYouCanAnswer") : t("goalsWaitsForOwner", { name: owner }) : null
     : goal.state !== "paused" ? null
@@ -469,7 +481,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                         <div>
                           <p>{note}</p>
                           {owner ? null : capped ? <div className="mt-3"><CapRow credits={goal!.credits!} busy={busy} onRaise={(capCredits) => { moveFocus.current = true; return raise(capCredits); }} /></div> : (
-                            <Button disabled={busy} focusableWhenDisabled className={cn("mt-3", ACT)} onClick={() => void act({ action: "resume" })}>
+                            <Button disabled={busy} focusableWhenDisabled className={cn("mt-3", ACT)} onClick={() => void resume()}>
                               <Play fill="currentColor" strokeWidth={0} />{t("remindersActionResume")}
                             </Button>
                           )}

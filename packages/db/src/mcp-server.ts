@@ -58,6 +58,7 @@ const listSelect = {
   url: true,
   enabled: true,
   allowExternalChannels: true,
+  ownerMemberId: true,
   headersCiphertext: true,
   oauthCiphertext: true,
   createdAt: true,
@@ -67,13 +68,33 @@ const withCreator = { createdBy: { columns: { id: true, name: true, email: true,
 
 export type McpServerRecord = Awaited<ReturnType<typeof listMcpServers>>[number];
 
-/** All MCP servers for this team, ordered by creation time and id. Includes ciphertext; the page layer sends only header names to the browser. */
-export async function listMcpServers(organizationId: string) {
-  return db.query.mcpServer.findMany({ where: { organizationId }, columns: listSelect, with: withCreator, orderBy: { createdAt: "asc", id: "asc" } });
+/**
+ * MCP servers visible to a viewer (team servers plus the viewer's own personal servers).
+ * Without `viewerMemberId`, returns team servers only so callers never expose another member's private servers.
+ */
+export async function listMcpServers(organizationId: string, options?: { viewerMemberId?: string }) {
+  return db.query.mcpServer.findMany({
+    where: options?.viewerMemberId
+      ? { organizationId, OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: options.viewerMemberId }] }
+      : { organizationId, ownerMemberId: { isNull: true } },
+    columns: listSelect,
+    with: withCreator,
+    orderBy: { createdAt: "asc", id: "asc" },
+  });
 }
 
-export async function readMcpServer(organizationId: string, id: string): Promise<McpServerRecord | null> {
-  return db.query.mcpServer.findFirst({ where: { organizationId, id }, columns: listSelect, with: withCreator }).then((row) => row ?? null);
+export async function readMcpServer(
+  organizationId: string,
+  id: string,
+  options?: { viewerMemberId?: string },
+): Promise<McpServerRecord | null> {
+  return db.query.mcpServer.findFirst({
+    where: options?.viewerMemberId
+      ? { organizationId, id, OR: [{ ownerMemberId: { isNull: true } }, { ownerMemberId: options.viewerMemberId }] }
+      : { organizationId, id },
+    columns: listSelect,
+    with: withCreator,
+  }).then((row) => row ?? null);
 }
 
 export type EnabledMcpServer = {
@@ -81,40 +102,49 @@ export type EnabledMcpServer = {
   name: string;
   url: string;
   allowExternalChannels: boolean;
+  ownerMemberId: string | null;
   headersCiphertext: string | null;
   oauthCiphertext?: string | null;
 };
 
-/** Read by the agent each turn: enabled servers for this team, sorted by name for stable model ordering. */
+/**
+ * Read by the agent each turn: enabled servers visible in this turn, sorted by name for stable model ordering.
+ * Defaults to team servers only; pass `ownerMemberId` only in verified 1:1 direct contexts where member custom tools are enabled.
+ */
 export async function listEnabledMcpServers(
   organizationId: string,
-  options?: { externalOnly?: boolean },
+  options?: { externalOnly?: boolean; ownerMemberId?: string },
 ): Promise<EnabledMcpServer[]> {
+  const where = options?.externalOnly
+    ? { organizationId, enabled: true, ownerMemberId: { isNull: true as const }, allowExternalChannels: true }
+    : options?.ownerMemberId
+      ? { organizationId, enabled: true, OR: [{ ownerMemberId: { isNull: true as const } }, { ownerMemberId: options.ownerMemberId }] }
+      : { organizationId, enabled: true, ownerMemberId: { isNull: true as const } };
   return db.query.mcpServer.findMany({
-    where: {
-      organizationId,
-      enabled: true,
-      ...(options?.externalOnly ? { allowExternalChannels: true } : {}),
-    },
-    columns: { id: true, name: true, url: true, allowExternalChannels: true, headersCiphertext: true, oauthCiphertext: true },
+    where,
+    columns: { id: true, name: true, url: true, allowExternalChannels: true, ownerMemberId: true, headersCiphertext: true, oauthCiphertext: true },
     orderBy: { name: "asc", id: "asc" },
   });
 }
 
-export type McpServerWriteResult = { ok: true; id: string } | { ok: false; error: "name_taken" | "not_found" };
+export type McpServerWriteResult = { ok: true; id: string } | { ok: false; error: "name_taken" | "not_found" | "forbidden_role" };
 
-/** Caller validates the name and URL and encrypts headers first. Duplicate team names return name_taken, enforced by the unique index without check-then-write. */
+/** Caller validates the name and URL and encrypts headers first. Duplicate names within the same scope return name_taken, enforced by partial unique indexes without check-then-write. */
 export async function createMcpServer(input: {
   organizationId: string;
   createdByUserId: string;
+  ownerMemberId?: string | null;
   name: string;
   url: string;
   allowExternalChannels?: boolean;
   headersCiphertext: string | null;
   oauthCiphertext?: string | null;
 }): Promise<McpServerWriteResult> {
+  const values = input.ownerMemberId
+    ? { ...input, ownerMemberId: input.ownerMemberId, allowExternalChannels: false }
+    : input;
   try {
-    const row = await db.insert(tables.mcpServer).values(input).returning({ id: tables.mcpServer.id }).then(([row]) => requireRow(row));
+    const row = await db.insert(tables.mcpServer).values(values).returning({ id: tables.mcpServer.id }).then(([row]) => requireRow(row));
     return { ok: true, id: row.id };
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, error: "name_taken" };
@@ -134,13 +164,24 @@ export async function updateMcpServer(
     headersCiphertext?: string | null;
     oauthCiphertext?: string | null;
   },
+  access?: { memberId: string; isAdmin: boolean },
 ): Promise<McpServerWriteResult | { ok: false; error: "auth_required" | "secret_unavailable" }> {
   try {
     return await transaction(async tx => {
-      const [current] = await tx.execute<{ url: string; headersCiphertext: string | null; oauthCiphertext: string | null }>(sql`
-        SELECT url, "headersCiphertext", "oauthCiphertext" FROM mcp_server
+      const [current] = await tx.execute<{ url: string; headersCiphertext: string | null; oauthCiphertext: string | null; ownerMemberId: string | null }>(sql`
+        SELECT url, "headersCiphertext", "oauthCiphertext", "ownerMemberId" FROM mcp_server
         WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
       if (!current) return { ok: false, error: "not_found" } as const;
+      if (access) {
+        if (current.ownerMemberId !== null) {
+          if (current.ownerMemberId !== access.memberId) return { ok: false, error: "not_found" } as const;
+        } else if (!access.isAdmin) {
+          return { ok: false, error: "forbidden_role" } as const;
+        }
+      }
+      if (current.ownerMemberId !== null && patch.allowExternalChannels === true) {
+        return { ok: false, error: "forbidden_role" } as const;
+      }
       const newSignIn = patch.headersCiphertext !== undefined || patch.oauthCiphertext !== undefined;
       if (patch.url && patch.url !== current.url) {
         if (patch.headersCiphertext === undefined && current.headersCiphertext && new URL(current.url).origin !== new URL(patch.url).origin) {
@@ -172,14 +213,14 @@ export async function updateMcpServer(
 export async function withMcpOAuthLock<T>(
   organizationId: string,
   id: string,
-  fn: (state: Record<string, unknown> | null, server: { url: string; enabled: boolean; allowExternalChannels: boolean }) => Promise<{ value: T; next?: object }>,
+  fn: (state: Record<string, unknown> | null, server: { url: string; enabled: boolean; allowExternalChannels: boolean; ownerMemberId: string | null }) => Promise<{ value: T; next?: object }>,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ value: T } | null> {
   // fn makes outbound OAuth requests while this transaction holds a pool connection; cap how many do so at once.
   const held = await mcpOAuthSlots(() => transaction(
     async (tx) => {
-      const rows = await tx.execute<{ url: string; enabled: boolean; allowExternalChannels: boolean; oauthCiphertext: string | null }>(sql`
-        SELECT url, enabled, "allowExternalChannels", "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
+      const rows = await tx.execute<{ url: string; enabled: boolean; allowExternalChannels: boolean; ownerMemberId: string | null; oauthCiphertext: string | null }>(sql`
+        SELECT url, enabled, "allowExternalChannels", "ownerMemberId", "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
       if (rows.length === 0) return null;
       const current = rows[0]!.oauthCiphertext;
       const state = current ? openMcpOAuth(current, env) : null, signedInBy = state?.signedInBy;
@@ -204,14 +245,24 @@ export async function withMcpOAuthLock<T>(
 
 const mcpOAuthSlots = poolSlots(2, 10_000);
 
-export async function deleteMcpServer(organizationId: string, id: string): Promise<boolean> {
+/** Delete an MCP server after verifying team-admin or personal-owner access inside the row lock. */
+export async function deleteMcpServerForActor(
+  organizationId: string,
+  id: string,
+  access: { memberId: string; isAdmin: boolean },
+): Promise<{ status: "deleted"; scope: "team" | "personal" } | { status: "not_found" | "forbidden_role" }> {
   return db.transaction(async (tx) => {
-    const { rowCount } = await tx
-      .delete(tables.mcpServer)
-      .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
-    if ((rowCount ?? 0) !== 1) return false;
+    const [current] = await tx.execute<{ ownerMemberId: string | null }>(sql`
+      SELECT "ownerMemberId" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
+    if (!current) return { status: "not_found" } as const;
+    if (current.ownerMemberId !== null) {
+      if (current.ownerMemberId !== access.memberId) return { status: "not_found" } as const;
+    } else if (!access.isAdmin) {
+      return { status: "forbidden_role" } as const;
+    }
+    await tx.delete(tables.mcpServer).where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
     await deleteToolPolicies({ organizationId, source: "mcp", targetIds: [id] }, tx);
-    return true;
+    return { status: "deleted", scope: current.ownerMemberId ? "personal" : "team" } as const;
   });
 }
 

@@ -1,5 +1,4 @@
 import { batch, cleanup, localeSettings, signal } from "nsh";
-import { AlertDialog } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
@@ -7,12 +6,13 @@ import type { Job, JobDetail, JobList, JobResult, JobTask, NewJob, Resent, TaskS
 import type { Locale } from "../../../packages/protocol/src/locale";
 import type { News } from "../../../packages/protocol/src/news";
 import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-problem";
+import { confirm } from "./confirm";
 import { notifies } from "./notify";
 import { api, get, language, randomId, teamPath, whileOpen } from "./session";
 
 const REFRESH_MS = 20_000;
 
-/** A job that begins now: its first message, and what the server keeps about it. */
+/** A job that begins now: its first message, and what the server keeps about it. Without `text` the member writes that message. */
 export type Start = NewJob & { text: string };
 /** The job whose conversation is open. `start` is set until its first message is on its way. */
 export type OpenJob = Pick<Job, "id" | "title" | "service"> & { start?: Start };
@@ -21,6 +21,9 @@ export type OpenJob = Pick<Job, "id" | "title" | "service"> & { start?: Start };
 export const newJob = (start: Start): OpenJob => ({
   id: randomId(24), title: start.title ?? start.text.split("\n")[0]!.slice(0, 80), service: start.service ?? null, start,
 });
+
+/** A conversation that waits for its first message. It is in no list before that, and gets its title from it. */
+export const emptyJob = (): OpenJob => ({ id: randomId(24), title: "", service: null, start: { text: "" } });
 
 /** What Waka does for the member, and what their teammates share with them. */
 export function createJobs() {
@@ -66,11 +69,7 @@ export function createJobs() {
   async function setActive(job: Job, active: boolean) {
     // A member may pause a team's task, but only its creator or an admin may turn it on again.
     if (!active && !job.task!.canManage) {
-      const { action } = await AlertDialog.show({
-        title: t("job.pause_title", { title: job.title }), description: t("job.pause_body"),
-        actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "pause", label: t("job.pause") }],
-      });
-      if (action !== "pause") return false;
+      if (!await confirm({ title: t("job.pause_title", { title: job.title }), about: t("job.pause_body"), yes: t("job.pause"), mild: true })) return false;
     }
     const status = active ? "active" : "paused";
     patch(job.id, (current) => ({ ...current, state: active ? "idle" : "paused", task: current.task && { ...current.task, status } }));
@@ -79,11 +78,8 @@ export function createJobs() {
 
   /** Whether it is gone, its task and the member's conversation about it together. With `talk` only that conversation goes, and a teammate's job stays. */
   async function remove(job: Job, talk: boolean) {
-    const { action } = await AlertDialog.show({
-      title: t("job.delete_title", { title: job.title }), description: t(talk ? "job.delete_talk_body" : job.task ? "job.delete_task" : "job.delete_body"),
-      actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "delete", label: t(talk ? "job.delete_talk" : "job.delete"), role: "destructive" }],
-    });
-    return action === "delete" && save(job, "DELETE", `jobs/${job.id}`);
+    const about = t(talk ? "job.delete_talk_body" : job.task ? "job.delete_task" : "job.delete_body");
+    return await confirm({ title: t("job.delete_title", { title: job.title }), about, yes: t(talk ? "job.delete_talk" : "job.delete") }) && save(job, "DELETE", `jobs/${job.id}`);
   }
 
   /** Sends the result that a run of its task kept once more. Gives what the member should know, or null when it arrived. */

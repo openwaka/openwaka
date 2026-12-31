@@ -79,7 +79,7 @@ function team(items: ScheduledTask[], { slack = true, services = [] as Connector
   return server;
 }
 
-const NAMES = { tasks: "Scheduled tasks", activity: "Activity", goals: "Goals", apps: "Chat apps", tools: "Integrations" };
+const NAMES = { tasks: "Automations", activity: "Activity", goals: "Goals", apps: "Chat apps", tools: "Integrations" };
 /** Goes to a page: with the sidebar of a wide window, or behind the member's picture on a phone. */
 async function visit(app: App, page: keyof typeof NAMES) {
   if (app.count("id:sidebar")) return app.press(`id:nav-${page}`);
@@ -165,7 +165,7 @@ test("runs, pauses and ends a task, and says when the server refuses", async () 
   await app.press("role:menuitem[Delete]");
   await app.waitFor("text:Delete “Store sales”?");
   await app.press("role:button[Delete]");
-  await app.waitFor("text:No scheduled tasks yet");
+  await app.waitFor("text:No automations yet");
   expect(server.calls).toEqual([
     { call: "POST reminders/sales/run" }, { call: "PATCH sales", body: { status: "paused" } }, { call: "PATCH sales", body: { status: "active" } }, { call: "POST reminders/sales/run" }, { call: "DELETE sales" },
   ]);
@@ -241,15 +241,15 @@ test("lets the creator choose who sees a task, and read what it does before it u
 test("writes a new task", async () => {
   const server = team([]);
   const app = await show("tasks", server.network);
-  await app.waitFor("text:No scheduled tasks yet");
-  await app.press("role:button[New task] >> nth=0");
+  await app.waitFor("text:No automations yet");
+  await app.press("role:button[New automation] >> nth=0");
   await app.waitFor("id:title");
-  expect(app.enabled("role:button[Create task]")).toBe(false);
+  expect(app.enabled("role:button[Create automation]")).toBe(false);
   await app.type("id:title", "Stock check");
   await app.type("id:instruction", "Tell me which products run out this week.");
   await app.press("id:repeats");
   await app.press("text:Every Monday");
-  await app.press("role:button[Create task]");
+  await app.press("role:button[Create automation]");
   await app.waitFor("id:title", { state: "gone" });
   await app.waitFor("text:Every Monday at 8:30 AM");
   expect(server.calls).toEqual([{ call: "POST reminders", body: {
@@ -291,7 +291,7 @@ test("keeps what was written of a new task until Waka has it", async () => {
   const server = team(DAYS.slice(0, 1));
   const app = await show("tasks", server.network);
   server.refuses = "unknown";
-  await app.press("role:button[New task]");
+  await app.press("role:button[New automation]");
   await app.waitFor("id:title");
   // The first field has the keyboard, so Return does not press the way out.
   await app.keyboard.press("s");
@@ -300,18 +300,18 @@ test("keeps what was written of a new task until Waka has it", async () => {
   await app.clear("id:title");
   await app.type("id:title", "Stock");
   await app.type("id:instruction", "Count the shelves");
-  await app.press("role:button[Create task]");
-  await app.waitFor("text:Couldn't create the task. Try again.");
+  await app.press("role:button[Create automation]");
+  await app.waitFor("text:Couldn't create the automation. Try again.");
   await app.keyboard.press("escape");
   await app.waitFor("id:title", { state: "gone" });
-  await app.press("role:button[New task]");
+  await app.press("role:button[New automation]");
   await app.waitFor("id:title");
   expect([app.value("id:title"), app.value("id:instruction")]).toEqual(["Stock", "Count the shelves"]);
-  expect(app.count("text:Couldn't create the task. Try again.")).toBe(0);
+  expect(app.count("text:Couldn't create the automation. Try again.")).toBe(0);
   server.refuses = null;
-  await app.press("role:button[Create task]");
+  await app.press("role:button[Create automation]");
   await app.waitFor("id:title", { state: "gone" });
-  await app.press("role:button[New task]");
+  await app.press("role:button[New automation]");
   await app.waitFor("id:title");
   expect([app.value("id:title"), app.value("id:instruction")]).toEqual(["", ""]);
   await app.type("id:title", "x".repeat(70));
@@ -333,7 +333,7 @@ test("takes no second press on a task that is being changed, and says that one w
   await app.press("role:button[More Store sales]");
   await app.press("role:menuitem[Delete]");
   await app.press("role:button[Delete]");
-  await app.waitFor("id:task >> text:Couldn't delete the task. Try again.");
+  await app.waitFor("id:task >> text:Couldn't delete the automation. Try again.");
 });
 
 test("goes through a row of the tasks with the Tab key, and opens its menu with Return", async () => {
@@ -425,11 +425,11 @@ test("shows the next run of each task with a server that does not say what else 
     await app.press("role:radio[Calendar]");
     await app.waitFor("id:week");
     expect(app.texts("id:slot")).toEqual(["8:30 AMStore sales", "8:30 AMStore sales"]);
-    expect(app.count("text:Only the next run of each task is shown.")).toBe(1);
+    expect(app.count("text:Only the next run of each automation is shown.")).toBe(1);
     await app.press("role:button[Next week]");
     await app.waitFor("text:Jan 4 – Jan 10, 2027");
     // It does not claim that nothing runs then.
-    await app.waitUntil(() => !app.count("id:slot") && app.count("text:Only the next run of each task is shown.") === 1);
+    await app.waitUntil(() => !app.count("id:slot") && app.count("text:Only the next run of each automation is shown.") === 1);
     expect(app.count("text:Nothing runs this week.")).toBe(0);
     expect(asked.filter((query) => query.includes("from=") && query.includes("to=")).length).toBe(2);
   }
@@ -469,7 +469,7 @@ test("writes a new task on a phone in the panels that change it later, and has e
   await app.waitFor("text:Old launch");
   expect(app.count("text:Store sales")).toBe(0);
   await app.press("text:All");
-  await app.press("role:button[New task]");
+  await app.press("role:button[New automation]");
   await app.type("id:title", "Stock check");
   await app.type("id:instruction", "Count the shelves");
   await app.press("id:time");
@@ -482,7 +482,7 @@ test("writes a new task on a phone in the panels that change it later, and has e
   expect(app.accessibility("role:button[Slack]")?.selected).toBe(true);
   await app.press("role:button[Telegram]");
   await app.waitFor("id:to >> text:Telegram");
-  await app.press("role:button[Create task]");
+  await app.press("role:button[Create automation]");
   await app.waitUntil(() => server.calls.some(({ call }) => call.startsWith("POST")));
   expect(server.calls.find(({ call }) => call.startsWith("POST"))?.body).toEqual({ title: "Stock check", instruction: "Count the shelves", schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2, 3, 4, 5] }, platform: "telegram" });
   server.items = Array.from({ length: 8 }, (_, index) => task(`t${index}`, `Task ${index}`));
@@ -529,7 +529,7 @@ test("shows what waits for the member, and leads to where it is handled", async 
   await app.press("text:Open Slack");
   await app.press("text:Answer");
   expect(app.openedUrls()).toEqual(["https://slack.test/m", `${SERVER}/goals/g1?org=org`]);
-  expect(app.count("text:Scheduled tasks that did not finish")).toBe(0);
+  expect(app.count("text:Automations that did not finish")).toBe(0);
   await app.press("text:Open chat");
   await app.waitUntil(() => app.accessibility("id:job-throw")?.selected === true);
 });
@@ -655,7 +655,7 @@ test("says which way it failed when a chat app stays connected", async () => {
     [`DELETE ${ORG}/channels/telegram`]: { status: 500, body: {} },
   }));
   await app.press("role:button[Disconnect Telegram]");
-  await app.waitFor("text:Waka stops answering you there, and results of your scheduled tasks no longer arrive there.");
+  await app.waitFor("text:Waka stops answering you there, and results of your automations no longer arrive there.");
   await app.press("role:alertdialog >> role:button[Disconnect]");
   await app.waitFor("id:telegram >> text:Couldn't disconnect Telegram. Try again.");
   expect(app.count("id:telegram >> text:Connected")).toBe(1);

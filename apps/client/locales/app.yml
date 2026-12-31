@@ -373,10 +373,10 @@ nav.apps:
   de: "Chat-Apps"
 
 nav.tasks:
-  en: "Scheduled tasks"
-  zh: "定时任务"
-  pt-BR: "Tarefas agendadas"
-  de: "Geplante Aufgaben"
+  en: "Automations"
+  zh: "自动任务"
+  pt-BR: "Automações"
+  de: "Automatisierungen"
 
 nav.tools:
   en: "Integrations"
@@ -1105,10 +1105,10 @@ job.rename_title:
   de: "Chat umbenennen"
 
 job.rename_about:
-  en: "Only you see this name. The scheduled task keeps its own."
-  zh: "只有你会看到这个名称，定时任务的名称不变。"
-  pt-BR: "Só você vê este nome. A tarefa agendada mantém o dela."
-  de: "Nur Sie sehen diesen Namen. Die geplante Aufgabe behält ihren."
+  en: "Only you see this name. The automation keeps its own."
+  zh: "只有你会看到这个名称，自动任务的名称不变。"
+  pt-BR: "Só você vê este nome. A automação mantém o dela."
+  de: "Nur Sie sehen diesen Namen. Die Automatisierung behält ihren."
 
 job.name:
   en: "Name"
@@ -1351,10 +1351,10 @@ where.failed:
   de: "Ihre Slack-Kanäle konnten nicht gelesen werden"
 
 where.one_way:
-  en: "Once results go to Slack, they can't come back to this app. For that, create a new task."
-  zh: "结果改发到 Slack 后，就不能再改回应用里。想发回来，要新建一个任务。"
-  pt-BR: "Depois que os resultados vão para o Slack, não podem voltar para o app. Para isso, crie uma nova tarefa."
-  de: "Gehen die Ergebnisse einmal an Slack, können sie nicht zurück in die App. Dafür brauchen Sie eine neue Aufgabe."
+  en: "Once results go to Slack, they can't come back to this app. For that, create a new automation."
+  zh: "结果改发到 Slack 后，就不能再改回应用里。想发回来，要新建一个自动任务。"
+  pt-BR: "Depois que os resultados vão para o Slack, não podem voltar para o app. Para isso, crie uma nova automação."
+  de: "Gehen die Ergebnisse einmal an Slack, können sie nicht zurück in die App. Dafür brauchen Sie eine neue Automatisierung."
 
 where.refused:
   en: "Waka can't post in that channel. Choose another one."
@@ -2809,16 +2809,16 @@ apps.unlink_title:
   de: "%{app} trennen?"
 
 apps.unlink_body:
-  en: "Waka stops answering you there, and results of your scheduled tasks no longer arrive there."
-  zh: "断开后 Waka 不会再在那里回复你，定时任务的结果也不会再发到那里。"
-  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas tarefas agendadas não chegam mais lá."
-  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer geplanten Aufgaben kommen dort nicht mehr an."
+  en: "Waka stops answering you there, and results of your automations no longer arrive there."
+  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里。"
+  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá."
+  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an."
 
 apps.unlink_history:
-  en: "Waka stops answering you there, and results of your scheduled tasks no longer arrive there. That chat's history with Waka is deleted too."
-  zh: "断开后 Waka 不会再在那里回复你，定时任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
-  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas tarefas agendadas não chegam mais lá. O histórico dessa conversa também será apagado."
-  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer geplanten Aufgaben kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
+  en: "Waka stops answering you there, and results of your automations no longer arrive there. That chat's history with Waka is deleted too."
+  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
+  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá. O histórico dessa conversa também será apagado."
+  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
 
 apps.personal_about:
   en: "Talk to Waka in your own %{app}"
@@ -3853,10 +3853,10 @@ account.delete_about:
   de: "Löscht Ihr Konto und Ihre Daten endgültig"
 
 account.erases:
-  en: "Your account, private chats, personal files, memory, tasks and integrations are deleted at once and for good."
-  zh: "你的账号、私聊、个人文件、记忆、任务和集成会立即永久删除，无法恢复。"
-  pt-BR: "Sua conta, conversas privadas, arquivos pessoais, memória, tarefas e integrações serão excluídos de imediato e para sempre."
-  de: "Ihr Konto, private Chats, persönliche Dateien, Gedächtnis, Aufgaben und Integrationen werden sofort und endgültig gelöscht."
+  en: "Your account, private chats, personal files, memory, automations and integrations are deleted at once and for good."
+  zh: "你的账号、私聊、个人文件、记忆、自动任务和集成会立即永久删除，无法恢复。"
+  pt-BR: "Sua conta, conversas privadas, arquivos pessoais, memória, automações e integrações serão excluídos de imediato e para sempre."
+  de: "Ihr Konto, private Chats, persönliche Dateien, Gedächtnis, Automatisierungen und Integrationen werden sofort und endgültig gelöscht."
 
 account.erases_teams:
   en: "These teams go with it: %{teams}"
@@ -4219,10 +4219,10 @@ moment.past:
   de: "%{day} um %{time}"
 
 tasks.title:
-  en: "Scheduled tasks"
-  zh: "定时任务"
-  pt-BR: "Tarefas agendadas"
-  de: "Geplante Aufgaben"
+  en: "Automations"
+  zh: "自动任务"
+  pt-BR: "Automações"
+  de: "Automatisierungen"
 
 tasks.view:
   en: "View"
@@ -4249,10 +4249,10 @@ tasks.templates:
   de: "Vorlagen ansehen"
 
 tasks.new:
-  en: "New task"
+  en: "New automation"
   zh: "新建任务"
-  pt-BR: "Nova tarefa"
-  de: "Neue Aufgabe"
+  pt-BR: "Nova automação"
+  de: "Neue Automatisierung"
 
 tasks.show:
   en: "Show"
@@ -4321,10 +4321,10 @@ tasks.is_done:
   de: "Abgeschlossen"
 
 tasks.search:
-  en: "Search tasks"
+  en: "Search automations"
   zh: "搜索任务"
-  pt-BR: "Buscar tarefas"
-  de: "Aufgaben suchen"
+  pt-BR: "Buscar automações"
+  de: "Automatisierungen suchen"
 
 tasks.only_you:
   en: "%{app}, only you"
@@ -4399,16 +4399,16 @@ tasks.who_me:
   de: "Nur ich"
 
 tasks.who_me_about:
-  en: "Nobody else sees this task or its runs. It uses your own accounts."
+  en: "Nobody else sees this automation or its runs. It uses your own accounts."
   zh: "别人看不到这个任务，也看不到它的运行记录。它使用你自己的账号。"
-  pt-BR: "Ninguém mais vê esta tarefa nem as execuções dela. Ela usa suas próprias contas."
-  de: "Niemand sonst sieht diese Aufgabe und ihre Läufe. Sie nutzt Ihre eigenen Konten."
+  pt-BR: "Ninguém mais vê esta automação nem as execuções dela. Ela usa suas próprias contas."
+  de: "Niemand sonst sieht diese Automatisierung und ihre Läufe. Sie nutzt Ihre eigenen Konten."
 
 tasks.who_team_about:
-  en: "Everyone sees this task, what it does and its runs. It uses only the team's shared accounts."
+  en: "Everyone sees this automation, what it does and its runs. It uses only the team's shared accounts."
   zh: "所有人都能看到这个任务、它要做什么和运行记录。它只使用团队共享的账号。"
-  pt-BR: "Todos veem esta tarefa, o que ela faz e as execuções dela. Ela usa só as contas compartilhadas da equipe."
-  de: "Alle sehen diese Aufgabe, was sie tut und ihre Läufe. Sie nutzt nur die gemeinsamen Konten des Teams."
+  pt-BR: "Todos veem esta automação, o que ela faz e as execuções dela. Ela usa só as contas compartilhadas da equipe."
+  de: "Alle sehen diese Automatisierung, was sie tut und ihre Läufe. Sie nutzt nur die gemeinsamen Konten des Teams."
 
 tasks.delete:
   en: "Delete"
@@ -4423,16 +4423,16 @@ tasks.delete_body:
   de: "Sie läuft nicht mehr, und das lässt sich nicht rückgängig machen. Ihre bisherigen Läufe bleiben in der Webkonsole."
 
 tasks.delete_failed:
-  en: "Couldn't delete the task. Try again."
+  en: "Couldn't delete the automation. Try again."
   zh: "没能删除任务，再试一次。"
-  pt-BR: "Não foi possível excluir a tarefa. Tente de novo."
-  de: "Die Aufgabe wurde nicht gelöscht. Versuchen Sie es erneut."
+  pt-BR: "Não foi possível excluir a automação. Tente de novo."
+  de: "Die Automatisierung wurde nicht gelöscht. Versuchen Sie es erneut."
 
 tasks.empty:
-  en: "No scheduled tasks yet"
-  zh: "还没有定时任务"
-  pt-BR: "Nenhuma tarefa agendada ainda"
-  de: "Noch keine geplanten Aufgaben"
+  en: "No automations yet"
+  zh: "暂无自动任务"
+  pt-BR: "Nenhuma automação ainda"
+  de: "Noch keine Automatisierungen"
 
 tasks.empty_about:
   en: "Give Waka something to do every day or every week."
@@ -4441,16 +4441,16 @@ tasks.empty_about:
   de: "Geben Sie Waka etwas, das jeden Tag oder jede Woche zu tun ist."
 
 tasks.finished_empty:
-  en: "No finished tasks"
-  zh: "没有已结束的任务"
-  pt-BR: "Nenhuma tarefa encerrada"
-  de: "Keine beendeten Aufgaben"
+  en: "No finished automations"
+  zh: "没有已结束的自动任务"
+  pt-BR: "Nenhuma automação encerrada"
+  de: "Keine beendeten Automatisierungen"
 
 tasks.none:
-  en: "No matching tasks"
-  zh: "没有匹配的任务"
-  pt-BR: "Nenhuma tarefa encontrada"
-  de: "Keine passenden Aufgaben"
+  en: "No matching automations"
+  zh: "没有匹配的自动任务"
+  pt-BR: "Nenhuma automação encontrada"
+  de: "Keine passenden Automatisierungen"
 
 tasks.clear:
   en: "Clear filters"
@@ -4459,10 +4459,10 @@ tasks.clear:
   de: "Filter zurücksetzen"
 
 tasks.older:
-  en: "Older finished tasks are not shown."
+  en: "Older finished automations are not shown."
   zh: "更早的已结束任务未显示。"
-  pt-BR: "Tarefas encerradas mais antigas não são exibidas."
-  de: "Ältere beendete Aufgaben werden nicht angezeigt."
+  pt-BR: "Automações encerradas mais antigas não são exibidas."
+  de: "Ältere beendete Automatisierungen werden nicht angezeigt."
 
 tasks.name:
   en: "Title"
@@ -4537,16 +4537,16 @@ tasks.to:
   de: "Ergebnisse senden an"
 
 tasks.create:
-  en: "Create task"
+  en: "Create automation"
   zh: "创建任务"
-  pt-BR: "Criar tarefa"
-  de: "Aufgabe erstellen"
+  pt-BR: "Criar automação"
+  de: "Automatisierung erstellen"
 
 tasks.create_failed:
-  en: "Couldn't create the task. Try again."
+  en: "Couldn't create the automation. Try again."
   zh: "没能创建任务，再试一次。"
-  pt-BR: "Não foi possível criar a tarefa. Tente de novo."
-  de: "Die Aufgabe wurde nicht erstellt. Versuchen Sie es erneut."
+  pt-BR: "Não foi possível criar a automação. Tente de novo."
+  de: "Die Automatisierung wurde nicht erstellt. Versuchen Sie es erneut."
 
 tasks.week_before:
   en: "Previous week"
@@ -4573,10 +4573,10 @@ tasks.week_empty:
   de: "In dieser Woche läuft nichts."
 
 tasks.week_next:
-  en: "Only the next run of each task is shown."
+  en: "Only the next run of each automation is shown."
   zh: "这里只显示每个任务的下一次运行。"
-  pt-BR: "Só a próxima execução de cada tarefa aparece aqui."
-  de: "Hier steht nur der nächste Lauf jeder Aufgabe."
+  pt-BR: "Só a próxima execução de cada automação aparece aqui."
+  de: "Hier steht nur der nächste Lauf jeder Automatisierung."
 
 tasks.week_runs:
   en: "%{count} runs"
@@ -4657,10 +4657,10 @@ activity.requests:
   de: "Anfragen"
 
 activity.unfinished:
-  en: "Scheduled tasks that did not finish"
-  zh: "没做完的定时任务"
-  pt-BR: "Tarefas agendadas que não terminaram"
-  de: "Geplante Aufgaben, die nicht fertig wurden"
+  en: "Automations that did not finish"
+  zh: "没做完的自动任务"
+  pt-BR: "Automações que não terminaram"
+  de: "Automatisierungen, die nicht fertig wurden"
 
 activity.email:
   en: "Email"
@@ -4681,10 +4681,10 @@ activity.open_app:
   de: "%{app} öffnen"
 
 activity.open_task:
-  en: "Open task"
+  en: "Open automation"
   zh: "打开任务"
-  pt-BR: "Abrir tarefa"
-  de: "Aufgabe öffnen"
+  pt-BR: "Abrir automação"
+  de: "Automatisierung öffnen"
 
 activity.review:
   en: "Review"

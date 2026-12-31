@@ -11,7 +11,7 @@ import { note } from "./notes";
 import { PartIcon, Segments, type PartIconName } from "./page-parts";
 import { dateText, named, Nothing, small, WaitingRows } from "./places-ui";
 import { createPull } from "./pull";
-import { bring, createSaving, type Device, type Missing } from "./saving";
+import { bring, createSaving, fits, type Device, type Missing } from "./saving";
 import { api, language, online, teamPath } from "./session";
 import { Blank, Card, dense, divided, FOCUS_IN, Icon, IconButton, Page, pageWidth, RIPPLE, ROW, TAGGED_ROW, takeKeys, TextButton, Trouble, wide, type Back } from "./ui";
 
@@ -58,6 +58,8 @@ const sizeText = (bytes: number) => {
 };
 const about = ({ size, updatedAt }: Pick<WorkspaceEntry, "size" | "updatedAt">) => [size !== null && sizeText(size), updatedAt && dateText(updatedAt)].filter(Boolean).join(" · ");
 
+/** A folder, or a picture that the app shows by itself. */
+const opensHere = ({ kind, name, size }: WorkspaceEntry) => kind === "directory" || isPicture(name) && fits(size);
 /** Two files of a folder may have the same name. */
 const idOf = ({ kind, name, path }: WorkspaceEntry) => `${kind}/${path ?? name}`;
 const iconOf = ({ kind, name }: WorkspaceEntry): PartIconName => {
@@ -83,7 +85,7 @@ const TopFolder = (props: { name: string; at: number; ref: (row: ViewRef) => voi
 /** A folder or a file. What went wrong with a file stands under its name, with the way to try again. */
 function EntryRow(props: { entry: WorkspaceEntry; at: number; keeps: boolean; state: ReturnType<Visit["saving"]["at"]>; ref: (row: ViewRef) => void; onPress: () => void; onRefresh: () => void }) {
   const folder = () => props.entry.kind === "directory";
-  const opens = () => folder() || isPicture(props.entry.name);
+  const opens = () => opensHere(props.entry);
   const roomy = () => pageWidth() >= 640;
   const lost = () => props.state === "busy" || props.state === "done" ? null : props.state;
   /** What happens to it now, in place of what it is. */
@@ -215,7 +217,7 @@ export function FilesPage(props: { visit: Visit; folder: string; back: Back | nu
   /** Where the server has a file. */
   const address = ({ path, name }: WorkspaceEntry) => `workspace-files/download?${query(under(path ?? name))}`;
   function press(entry: WorkspaceEntry) {
-    const opens = entry.kind === "directory" || isPicture(entry.name);
+    const opens = opensHere(entry);
     if (opens) visit.opened = pathOf(entry.name);
     if (entry.kind === "directory") return props.onOpen(pathOf(entry.name));
     if (opens) return props.onPicture({ folder, name: entry.name, path: address(entry), size: entry.size, updatedAt: entry.updatedAt });

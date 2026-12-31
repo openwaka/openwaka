@@ -1,9 +1,9 @@
 import { batch, platform, signal } from "nsh";
 import { FileDialog, revealPath } from "nsh/desktop";
 import type { ShareModule } from "nsh-extra";
-import { mkdir, readdir, unlink, writeFile } from "fs/promises";
+import { mkdir, readdir, rmdir, unlink, writeFile } from "fs/promises";
 
-import { api, me, online, openLink, teamPath, token } from "./session";
+import { api, me, moves, online, openLink, teamPath, token } from "./session";
 
 /** Why a file did not come. `unsaved`: it came, and this device did not keep it. */
 type Lost = "offline" | "gone" | "failed" | "unsaved";
@@ -13,7 +13,10 @@ export type Missing = Lost | Unseen;
 
 /** The most that NSH writes into a file. A larger one is the browser's to download. */
 const MOST = 8 * 1024 * 1024;
-/** Where a phone keeps a file while another app takes it. nsh.json allows the app this folder and no other. */
+/**
+ * Where a phone keeps the files that other apps take. nsh.json allows the app this folder, with all in it, and no other. Each file has a
+ * folder of its own there: it keeps its name, and a later one of the same name does not take its place while an app still reads it.
+ */
 const SHARED = "${cacheDir}/shared";
 
 /** The system's share sheet. Only the apps for phones are built with it (nsh.json). */
@@ -22,12 +25,17 @@ void import("nsh-extra").then(async ({ Share }) => { if (await Share.available()
 
 /** Where a file goes: a computer asks for its place, and a phone has other apps for it. */
 export type Device = {
-  ask: (name: string) => Promise<string | null>; write: (path: string, bytes: Uint8Array) => Promise<void>; remove: (path: string) => Promise<void>;
+  ask: (name: string) => Promise<string | null>;
+  /** From `fs/promises`. */
+  disk: {
+    mkdir: (path: string, options: { recursive: boolean }) => Promise<void>; readdir: (path: string) => Promise<string[]>; rmdir: (path: string) => Promise<void>;
+    unlink: (path: string) => Promise<void>; writeFile: (path: string, bytes: Uint8Array) => Promise<void>;
+  };
   /** Selects a file in the file manager. The app never opens one: that would run a program that came through a chat. */
   reveal: (path: string) => Promise<void>;
   share: () => Pick<ShareModule, "show"> | null;
 };
-const DEVICE: Device = { ask: (name) => FileDialog.saveFile({ fileName: name }), write: writeFile, remove: unlink, reveal: revealPath, share: linked };
+const DEVICE: Device = { ask: (name) => FileDialog.saveFile({ fileName: name }), disk: { mkdir, readdir, rmdir, unlink, writeFile }, reveal: revealPath, share: linked };
 
 /** NSH holds only so much data of files at a time, which one large file may use up. So each is written after the one before it. */
 let writing: Promise<unknown> = Promise.resolve();
@@ -60,18 +68,23 @@ export async function bring(path: string, goesOn: (count: number) => boolean): P
   }
 }
 
-/** Takes away what a phone has handed on. The next person on this device must not find it. */
-export async function forgetShared() {
-  for (const name of await readdir(SHARED).catch(() => [])) await unlink(`${SHARED}/${name}`).catch(() => null);
+/** Takes away the folder of a file that a phone has handed on, or the file itself, as earlier versions put it there without one. */
+async function clear(path: string, { readdir, rmdir, unlink }: Device["disk"]) {
+  for (const name of await readdir(path).catch(() => [])) await unlink(`${path}/${name}`).catch(() => null);
+  await rmdir(path).catch(() => unlink(path)).catch(() => null);
 }
-/** What a phone has handed on since the app began, the last one at the end. */
-const handed = new Set<string>();
+/** Takes away what a phone has handed on. The next person on this device must not find it. */
+export async function forgetShared(disk = DEVICE.disk) {
+  for (const name of await disk.readdir(SHARED).catch(() => [])) await clear(`${SHARED}/${name}`, disk);
+}
+/** The folders of what a phone has handed on since the app began, the last one at the end. */
+const handed: string[] = [];
 
 /**
  * Brings files to this device: a computer asks where each belongs, and a phone hands it to the app that the person picks. `watched` is
  * whether they still look at the page. Once they do not, `onLeft` hears how a file ended: with `show` it was saved.
  */
-export function createSaving(watched: () => boolean, onLeft: (name: string, show: (() => Promise<Unseen | null>) | null) => void, { ask, write, remove, reveal, share } = DEVICE) {
+export function createSaving(watched: () => boolean, onLeft: (name: string, show: (() => Promise<Unseen | null>) | null) => void, { ask, disk, reveal, share } = DEVICE) {
   /** What became of each file, by its path in the API of the team. */
   const states = signal<Record<string, "busy" | "done" | Missing | undefined>>({});
   /** How much of each has come, from 0 to 1. */
@@ -91,32 +104,31 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
   /** Puts a file where it belongs. `wanted` is whether it still belongs there, which each wait may change. */
   async function keep(path: string, name: string, bytes: Blob, wanted: () => boolean): Promise<"done" | undefined | Missing> {
     const place = places.get(path);
-    const target = place ?? `${SHARED}/${name}`;
+    const folder = `${SHARED}/${crypto.randomUUID()}`;
+    const target = place ?? `${folder}/${name}`;
     try {
       return await inTurn(async () => {
         const all = await bytes.bytes();
         if (!wanted()) return;
         if (!place) {
           // The app that got the last one may still read it.
-          for (const old of [...handed].slice(0, -1)) {
-            handed.delete(old);
-            await remove(old).catch(() => null);
-          }
-          await mkdir(SHARED, { recursive: true }).catch(() => null);
+          for (const old of handed.splice(0, handed.length - 1)) await clear(old, disk);
           if (!wanted()) return;
+          await disk.mkdir(folder, { recursive: true });
         }
-        await write(target, all);
+        await disk.writeFile(target, all);
         if (place) return "done";
-        if (!wanted()) return void await remove(target).catch(() => null);
-        handed.delete(target);
-        handed.add(target);
+        if (!wanted()) return void await clear(folder, disk);
         // The sheet is over the page for as long as the person thinks about it. The next file waits, whose sheet would take its place.
         turn(path);
         await share()!.show({ files: [target] });
+        handed.push(folder);
       });
     } catch (error) {
+      // No app has it.
+      if (!place) await clear(folder, disk);
       // The disk is full, and a part of the file stands there under the name of all of it.
-      if ((error as { code?: string }).code === "ENOSPC") await remove(target).catch(() => null);
+      else if ((error as { code?: string }).code === "ENOSPC") await disk.unlink(place).catch(() => null);
       return places.delete(path) ? "unsaved" : "failed";
     }
   }
@@ -133,9 +145,9 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
   /** `bytes` are those that a page shows already. */
   async function save(path: string, name: string, size: number | null, bytes?: Blob) {
     if (states()[path] === "busy" || asking) return;
-    // Whoever is here after a wait may be someone else, or in another team, and has nothing to do with this file.
-    const [member, team] = [token(), me()?.orgId];
-    const here = () => token() === member && me()?.orgId === team;
+    // Whoever is here after a wait may be someone else, in another team, or back from one, and has nothing to do with this file any more.
+    const [member, team, move] = [token(), me()?.orgId, moves()];
+    const here = () => token() === member && me()?.orgId === team && moves() === move;
     /** A computer puts the file where the person said, wherever they are by now. A phone hands it on from the page alone. */
     const wanted = () => here() && (platform.desktop || watched());
     if (!keeps(size)) {

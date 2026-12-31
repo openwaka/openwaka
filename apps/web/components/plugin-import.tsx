@@ -223,7 +223,7 @@ export function PluginImport({ orgId, listed, close, reload }: { orgId: string; 
       </div>
       {reading && <Dialog open onOpenChange={open => { if (!open) setReading(undefined); }}>
         <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-[760px]">
-          <DialogHeader className="min-w-0 px-5 pt-5 pr-14 pb-4 text-left [overflow-wrap:anywhere] sm:px-6 sm:pt-6 sm:pr-14">
+          <DialogHeader className="min-w-0 px-5 pt-5 pr-12 pb-4 text-left [overflow-wrap:anywhere] sm:px-6 sm:pt-6 sm:pr-12">
             <DialogTitle>{reading.skill.name}</DialogTitle>
             <DialogDescription>{t("pluginSkillFrom", { name: packageTitle(reading.item) })}</DialogDescription>
           </DialogHeader>

@@ -520,6 +520,8 @@ test("web: a member sees the team name", async (t) => {
 | `t.stack` | `startWeb`, `startEve`, `env`, `webUrl`, `db` |
 
 `test(name, fn, opts)` takes `timeout` (default 90 s) and the stack switches `billing`, `stripe` and `oneTimeTopUps`. Write assertions on database rows and fake-service records as well as on the page.
+A page created without `appearance` has the default narrow sidebar. Pass `appearance: "sidebar=wide"` for a case about the wide one.
+
 
 ### GitHub workflow
 

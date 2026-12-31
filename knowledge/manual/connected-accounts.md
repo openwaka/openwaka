@@ -17,17 +17,17 @@ Your team owns each connection. Access:
 
 - **Only me** (private). Any member can add one. Nobody else sees it, admins included.
 - **Specific teammates** (shared). The owner selects up to 50 people. Nobody else, even admins, can see it. Removal takes effect immediately.
-- **Whole team** (team). Every member and team automations can use it. Any member can add one, or turn their own account into one.
+- **Whole team** (team). Every member and team automations can use it. Any member can add one or convert their own account.
 
-The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
+The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing access keeps its tool permissions.
 
 Your team can have several accounts per service, each with a unique name (1–40 characters).
 
 ## Availability and prerequisites
 
-Under **Integrations**, **All** and **Connected** count active accounts per service by type. Open a service for status and who added or shared each account. Group totals include **Reconnecting** and **Sign-in expired**.
+Under **Integrations**, **All** and **Connected** count active accounts per service by type. Open a service for status and who added or shared each account. Group totals include **Reconnecting** and **Sign-in expired**. **Needs attention** lists [expired accounts](email-notifications.md).
 
-You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can switch **Allow in external channels** on or off in chat or on the team account's **Access** tab. It starts off. Such accounts show an **External** badge.
+You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours and leaves external channels. With external permissions enabled, admins can switch **Allow in external channels** (off by default) in chat or on the team account's **Access** tab. Such accounts show an **External** badge.
 
 ## How to use it
 

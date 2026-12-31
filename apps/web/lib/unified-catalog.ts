@@ -148,6 +148,14 @@ export function unifyCatalog(list: CatalogList, integrations: Integrations, t: (
   return {
     runtime: ready ? "ready" : list.runtime,
     canManage: list.canManage,
+    expired: [...list.expired ?? [], ...accounts.flatMap((account) => {
+      const platform = platformOf(account.platform, account.source);
+      if (!platform || serviceStatus(account) !== "expired") return [];
+      return [{
+        id: account.targetId, service: account.source, displayName: platform.name, iconUrl: platform.icon, label: account.label,
+        scope: "team" as const, canManage: integrations.canManage, manager: null,
+      }];
+    })],
     categories: [...ids].flatMap((id) => {
       const count = cards.filter(({ categoryIds }) => categoryIds.includes(id)).length;
       return count ? [{ id, displayName: known.get(id)?.displayName ?? CATEGORY_NAMES[id] ?? id, count }] : [];

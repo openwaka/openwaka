@@ -205,6 +205,11 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
   }
 }
 
+/** A name someone chose, on one line and without Markdown, links or mentions. */
+export function escapeSlackText(text: string) {
+  return text.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
+}
+
 type EventRecipient = { organizationId: string; memberId: string; userId: string; title: string };
 
 /**
@@ -236,8 +241,7 @@ export async function openSlackDm(botToken: string, slackUserId: string, text: s
 
 /** The title of an automation, as a line above what it writes to a member. */
 export function automationLine(title: string, locale: string | null | undefined) {
-  const name = title.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
-  return "**" + AUTOMATION_HEADING[isLocale(locale) ? locale : "en"](name) + "**";
+  return "**" + AUTOMATION_HEADING[isLocale(locale) ? locale : "en"](escapeSlackText(title)) + "**";
 }
 
 /**

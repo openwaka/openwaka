@@ -29,9 +29,11 @@ E-Mails an die Admins des Teams:
 - Wenn ein verbundenes Teamkonto abläuft oder ein eigener Team-MCP-Server eine neue Anmeldung braucht.
 - Abrechnung: Zahlung erhalten (Tarif-Guthaben oder aufgeladenes Guthaben), eine fehlgeschlagene Verlängerung, eine Erinnerung etwa einen Tag bevor die Kulanzfrist einer unbezahlten Verlängerung endet, ein beendetes Abonnement, Rechnungen und Erinnerungen zum Aufladen, Budget- und Verbrauchswarnungen sowie Anfragen von Mitgliedern nach mehr Guthaben.
 
+Läuft ein verbundenes Konto ab und nutzt Ihr Team Setall in Slack, sendet Setall Ihnen stattdessen eine Slack-Direktnachricht mit einem Link zum erneuten Verbinden. Die E-Mail erhalten Sie nur, wenn diese Nachricht nicht zugestellt werden kann.
+
 ## Verfügbarkeit und Voraussetzungen
 
-E-Mails setzen voraus, dass E-Mail auf der Installation eingerichtet ist; beim gehosteten Dienst auf setall.com ist das der Fall. Ohne E-Mail sendet Setall keine E-Mails, und alles andere funktioniert weiter: Einladungen werden zu Links zum Kopieren, und die hier aufgeführten Hinweise werden einfach nicht gesendet.
+E-Mails setzen voraus, dass E-Mail auf der Installation eingerichtet ist; beim gehosteten Dienst auf setall.com ist das der Fall. Ohne E-Mail sendet Setall keine E-Mails, und alles andere funktioniert weiter: Einladungen werden zu Links zum Kopieren, und die hier aufgeführten Hinweise werden einfach nicht gesendet, außer denen zu abgelaufenen Konten in Slack.
 
 Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen Admins mit bestätigter E-Mail-Adresse. E-Mails gehen nur an echte Adressen, nie an Platzhalterkonten, die für Chat-Apps angelegt wurden.
 

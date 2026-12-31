@@ -102,6 +102,14 @@ const TopFolder = (props: { name: string; at: number; ref: (row: ViewRef) => voi
   </Button>
 );
 
+/** That a file is on its way, and how much of it has come. A screen reader says the first when it begins, and not each hundredth. */
+const Coming = (props: { part: number }) => (
+  <View class="flex-row gap-1.5">
+    <Text role="status" class={`text-muted-foreground ${small()}`}>{t("files.downloading")}</Text>
+    <If when={props.part}><Text class={`tabular-nums text-muted-foreground ${small()}`}>{props.part.toLocaleString(language(), { style: "percent" })}</Text></If>
+  </View>
+);
+
 /** That a file is on this computer, and the way to it. No phone has this, whose screen readers would not reach a button in the button that a row is. It is as tall as a line of small words. */
 const Saved = (props: { name: string; onShow: () => void }) => (
   <View class="-my-px flex-row items-center gap-2.5">
@@ -125,13 +133,13 @@ const Lost = (props: { why: Missing; name: string; class: string; onSave: () => 
 const lostIn = (state: ReturnType<Visit["saving"]["at"]>) => state === "busy" || state === "done" ? null : state;
 
 /** A folder or a file. What went wrong with a file stands under its name, with the way to try again. */
-function EntryRow(props: { entry: WorkspaceEntry; at: number; keeps: boolean; state: ReturnType<Visit["saving"]["at"]>; ref: (row: ViewRef) => void; onPress: () => void; onShow: () => void; onRefresh: () => void }) {
+function EntryRow(props: { entry: WorkspaceEntry; at: number; keeps: boolean; state: ReturnType<Visit["saving"]["at"]>; part: number; ref: (row: ViewRef) => void; onPress: () => void; onShow: () => void; onRefresh: () => void }) {
   const folder = () => props.entry.kind === "directory";
   const opens = () => opensHere(props.entry);
   const roomy = () => pageWidth() >= 640;
   /** What happens to it now stands in place of what it is, so that no row grows and pushes the others down. */
   const either = (what: () => JSX.Element) => (
-    <If when={props.state === "done"} else={<If when={props.state === "busy"} else={what()}><Text role="status" class={`text-muted-foreground ${small()}`}>{t("files.downloading")}</Text></If>}>
+    <If when={props.state === "done"} else={<If when={props.state === "busy"} else={what()}><Coming part={props.part} /></If>}>
       <Saved name={props.entry.name} onShow={props.onShow} />
     </If>
   );
@@ -289,7 +297,7 @@ export function FilesPage(props: { visit: Visit; folder: string; back: Back | nu
                 <Card>
                   <Each of={now().entries} key={idOf}>
                     {(entry, index) => (
-                      <If when={top} else={<EntryRow ref={bindRow(entry().name)} entry={entry()} at={index()} keeps={saving.keeps(entry().size)} state={saving.at(address(entry()))} onPress={() => press(entry())} onShow={() => void saving.show(address(entry()))} onRefresh={() => refresh(entry())} />}>
+                      <If when={top} else={<EntryRow ref={bindRow(entry().name)} entry={entry()} at={index()} keeps={saving.keeps(entry().size)} state={saving.at(address(entry()))} part={saving.part(address(entry()))} onPress={() => press(entry())} onShow={() => void saving.show(address(entry()))} onRefresh={() => refresh(entry())} />}>
                         <TopFolder ref={bindRow(entry().name)} name={entry().name} at={index()} onPress={() => press(entry())} />
                       </If>
                     )}
@@ -318,8 +326,8 @@ export function PicturePage(props: { visit: Visit; picture: OpenPicture; back: B
   cleanup(() => { closed = true; if (shown()) URL.revokeObjectURL(shown()!.src); });
   async function read() {
     lost.set(null);
-    const bytes = await bring(path);
-    if (closed) return;
+    const bytes = await bring(path, () => !closed);
+    if (closed || !bytes) return;
     if (typeof bytes === "string") return lost.set(bytes);
     const src = URL.createObjectURL(bytes);
     const drawn = await Image.getSize(src).catch(() => null);

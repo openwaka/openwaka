@@ -303,6 +303,18 @@ test("leads to a saved file in the file manager, and says why it cannot", async 
   }
 });
 
+test("says how much of a file has come, and writes files one after another", async () => {
+  const film = { body: "a".repeat(420), parts: [{ body: "b".repeat(580), delay: 1_000 }] };
+  for (const [language, coming, part] of [["en", "Downloading…", "42%"], ["de", "Wird heruntergeladen…", "42 %"]] as const) {
+    const app = await device(COMPUTER, () => listing([file("one film.mp4", 1_000), file("two film.mp4", 1_000)]), film, language);
+    for (const at of [0, 1]) await app.press(`id:file-row >> nth=${at} >> role:button`);
+    for (const at of [0, 1]) await app.waitFor(`id:file-row >> nth=${at} >> text:${part}`);
+    expect(app.count(`text:${coming}`)).toBe(2);
+    for (const name of ["one", "two"]) await app.waitFor(`text:wrote /${name}/${name} film.mp4: ${film.body}${film.parts[0]!.body}`);
+    expect([app.count("id:lost"), app.count(`text:${part}`), app.count(`text:${coming}`)]).toEqual([0, 0, 0]);
+  }
+});
+
 test("leaves no part of a file on a full disk", async () => {
   const app = await device(COMPUTER, () => listing([file("full.csv")]), { body: "a;b" });
   await app.press("id:file-row >> role:button");
@@ -360,6 +372,33 @@ test("hands a file to the apps of a phone", async () => {
   expect([searchParams.get("space"), searchParams.get("path"), urls.length, app.count("text:Downloading…"), app.count("id:lost")]).toEqual(["team", "workspace/outputs/ab/Q3 plan.pdf", 1, 0, 0]);
 });
 
+test("hands one file after another to the apps of a phone, and takes none away that an app still reads", async () => {
+  const names = ["one.pdf", "two.pdf", "three.pdf"];
+  const app = await device(PHONE, () => listing(names.map((name) => file(name))), { body: "pdf" });
+  for (const at of names.keys()) await app.press(`id:file-row >> nth=${at} >> role:button`);
+  await app.waitFor(`text:${names.map((name) => `shared \${cacheDir}/shared/${name}: pdf`).join("; ")}`, { timeout: 10_000 });
+  // Those before the last one do not stay.
+  expect([app.count("text:Downloading…"), app.count("id:lost")]).toEqual([0, 0]);
+  await app.press("id:file-row >> nth=1 >> role:button");
+  await app.waitFor("text:wrote ${cacheDir}/shared/two.pdf: pdf");
+  await app.press("role:button[Stored]");
+  await app.waitFor("text:stored ${cacheDir}/shared/three.pdf, ${cacheDir}/shared/two.pdf");
+});
+
+test("stops for whoever leaves the page of a phone, and begins anew when they are back", async () => {
+  const parts = { body: "a", parts: [{ body: "b", delay: 600 }, { body: "c", delay: 600 }] };
+  const app = await device(PHONE, () => listing([file("Q3 plan.pdf", 3)]), parts);
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("text:Downloading…");
+  await app.press("role:button[Away]");
+  await app.wait(1_500);
+  await app.press("role:button[Away]");
+  await app.waitFor("id:file-row");
+  expect([app.count("text:Downloading…"), app.count("text:nothing"), app.count("id:lost")]).toEqual([0, 1, 0]);
+  await app.press("id:file-row >> role:button");
+  await app.waitFor("text:shared ${cacheDir}/shared/Q3 plan.pdf: abc");
+});
+
 test("does nothing with a file once the member is in another team", async () => {
   // While the dialog is open: no place is taken, nothing is read and nothing is written.
   const computer = await device(COMPUTER, () => listing([file("sales.csv")]), { body: "a;b" });
@@ -398,6 +437,14 @@ test("does nothing with a file once the member is in another team", async () => 
     await app.wait(300);
     return app;
   };
+  // While it waits for another file to be written: that one is where it belongs, and this one is not written at all.
+  const queue = await waiting("one.csv", "two.csv");
+  await queue.press("role:button[Other team]");
+  await queue.press("role:button[Go on]");
+  await queue.waitFor("text:wrote /one.csv/one.csv: a;b");
+  await queue.wait(500);
+  expect([queue.count("text:wrote /one.csv/one.csv: a;b"), queue.count("text:Saved")]).toEqual([1, 0]);
+
   // While a computer writes it, for someone who has left the page: they do not hear of it any more.
   const away = await waiting("desk.csv");
   await away.press("role:button[Away]");

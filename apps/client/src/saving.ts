@@ -1,4 +1,4 @@
-import { platform, signal } from "nsh";
+import { batch, platform, signal } from "nsh";
 import { FileDialog, revealPath } from "nsh/desktop";
 import type { ShareModule } from "nsh-extra";
 import { mkdir, readdir, unlink, writeFile } from "fs/promises";
@@ -32,20 +32,43 @@ const DEVICE: Device = { ask: (name) => FileDialog.saveFile({ fileName: name }),
 /** The app takes a file of this size. A larger one is the browser's, also a picture, which would be read whole to be shown. */
 export const fits = (size: number | null) => (size ?? 0) <= MOST;
 
-/** Reads a file of the team from the server, with the session that a browser may not have. */
-export async function bring(path: string): Promise<Blob | Lost> {
+/** NSH holds only so much data of files at a time, which one large file may use up. So each is written after the one before it. */
+let writing: Promise<unknown> = Promise.resolve();
+function inTurn<T>(act: () => Promise<T>): Promise<T> {
+  const turn = writing.then(act);
+  writing = turn.catch(() => null);
+  return turn;
+}
+
+/**
+ * Reads a file of the team from the server, with the session that a browser may not have. `goesOn` hears how many bytes have come, and
+ * says whether the rest is still wanted. If it is not, there is no file, and nothing went wrong.
+ */
+export async function bring(path: string, goesOn: (count: number) => boolean): Promise<Blob | Lost | undefined> {
   const lost = () => online() ? "failed" : "offline";
   const response = await teamPath(path).then((whole) => api(whole)).catch(() => null);
   if (!response) return lost();
   // The server answers so to whoever may not see the file, too.
   if (!response.ok) return response.status === 404 ? "gone" : "failed";
-  return await response.blob().catch(lost);
+  try {
+    const parts: Uint8Array[] = [];
+    let count = 0;
+    for await (const part of response.body ?? []) {
+      parts.push(part);
+      if (!goesOn(count += part.length)) return;
+    }
+    return new Blob(parts, { type: response.headers.get("Content-Type") ?? "" });
+  } catch {
+    return lost();
+  }
 }
 
 /** Takes away what a phone has handed on. The next person on this device must not find it. */
 export async function forgetShared() {
   for (const name of await readdir(SHARED).catch(() => [])) await unlink(`${SHARED}/${name}`).catch(() => null);
 }
+/** What a phone has handed on since the app began, the last one at the end. */
+const handed = new Set<string>();
 
 /**
  * Brings files to this device: a computer asks where each belongs, and a phone hands it to the app that the person picks. `watched` is
@@ -54,6 +77,8 @@ export async function forgetShared() {
 export function createSaving(watched: () => boolean, onLeft: (name: string, show: (() => Promise<Unseen | null>) | null) => void, { ask, write, remove, reveal, share } = DEVICE) {
   /** What became of each file, by its path in the API of the team. */
   const states = signal<Record<string, "busy" | "done" | Missing | undefined>>({});
+  /** How much of each has come, from 0 to 1. */
+  const parts = signal<Record<string, number>>({});
   /** Where a computer puts it, so that another try need not ask again. */
   const places = new Map<string, string>();
   /** Where a computer has put it. */
@@ -62,32 +87,39 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
   let asking = false;
   /** This device can take a file of this size. Any other is the browser's. */
   const keeps = (size: number | null) => fits(size) && (platform.desktop || Boolean(share()));
-  const turn = (path: string, to?: "busy" | "done" | Missing) => states.update((all) => ({ ...all, [path]: to }));
+  const turn = (path: string, to?: "busy" | "done" | Missing) => batch(() => { states.update((all) => ({ ...all, [path]: to })); parts.update((all) => ({ ...all, [path]: 0 })); });
+  /** Tells each hundredth once. The last one is there when the file is written. */
+  const tell = (path: string, part: number) => { const now = Math.floor(part * 100) / 100; if (now < 1 && now !== parts()[path]) parts.update((all) => ({ ...all, [path]: now })); };
 
-  /** `here` is whether the person who asked for it is still here, in the same team. */
-  async function keep(path: string, name: string, bytes: Blob, here: () => boolean): Promise<"done" | undefined | Missing> {
+  /** Puts a file where it belongs. `wanted` is whether it still belongs there, which each wait may change. */
+  async function keep(path: string, name: string, bytes: Blob, wanted: () => boolean): Promise<"done" | undefined | Missing> {
+    const place = places.get(path);
+    const target = place ?? `${SHARED}/${name}`;
     try {
-      const all = await bytes.bytes();
-      const place = places.get(path);
-      if (place) {
-        if (!here()) return;
-        await write(place, all);
-        return "done";
-      }
-      const wanted = () => here() && watched();
-      if (!wanted()) return;
-      await forgetShared();
-      await mkdir(SHARED, { recursive: true }).catch(() => null);
-      if (!wanted()) return;
-      await write(`${SHARED}/${name}`, all);
-      if (!wanted()) return void await remove(`${SHARED}/${name}`).catch(() => null);
-      // The sheet is over the page for as long as the person thinks about it.
-      turn(path);
-      await share()!.show({ files: [`${SHARED}/${name}`] });
-      return;
+      return await inTurn(async () => {
+        const all = await bytes.bytes();
+        if (!wanted()) return;
+        if (!place) {
+          // The app that got the last one may still read it.
+          for (const old of [...handed].slice(0, -1)) {
+            handed.delete(old);
+            await remove(old).catch(() => null);
+          }
+          await mkdir(SHARED, { recursive: true }).catch(() => null);
+          if (!wanted()) return;
+        }
+        await write(target, all);
+        if (place) return "done";
+        if (!wanted()) return void await remove(target).catch(() => null);
+        handed.delete(target);
+        handed.add(target);
+        // The sheet is over the page for as long as the person thinks about it. The next file waits, whose sheet would take its place.
+        turn(path);
+        await share()!.show({ files: [target] });
+      });
     } catch (error) {
       // The disk is full, and a part of the file stands there under the name of all of it.
-      if ((error as { code?: string }).code === "ENOSPC") await remove(places.get(path) ?? `${SHARED}/${name}`).catch(() => null);
+      if ((error as { code?: string }).code === "ENOSPC") await remove(target).catch(() => null);
       return places.delete(path) ? "unsaved" : "failed";
     }
   }
@@ -107,6 +139,8 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
     // Whoever is here after a wait may be someone else, or in another team, and has nothing to do with this file.
     const [member, team] = [token(), me()?.orgId];
     const here = () => token() === member && me()?.orgId === team;
+    /** A computer puts the file where the person said, wherever they are by now. A phone hands it on from the page alone. */
+    const wanted = () => here() && (platform.desktop || watched());
     if (!keeps(size)) {
       const link = await teamPath(path);
       return here() ? openLink(link) : undefined;
@@ -119,9 +153,9 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
       places.set(path, place);
     }
     turn(path, "busy");
-    const came = bytes ?? await bring(path);
+    const came = bytes ?? await bring(path, (count) => { if (size) tell(path, count / size); return wanted(); });
     if (!here()) return;
-    const end = typeof came === "string" ? came : await keep(path, name, came, here);
+    const end = came instanceof Blob ? await keep(path, name, came, wanted) : came;
     if (!here()) return;
     const place = places.get(path);
     if (end === "done") {
@@ -137,5 +171,5 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
     });
   }
 
-  return { keeps, at: (path: string) => states()[path], forget: (path: string) => turn(path), save, show };
+  return { keeps, at: (path: string) => states()[path], part: (path: string) => parts()[path] ?? 0, forget: (path: string) => turn(path), save, show };
 }

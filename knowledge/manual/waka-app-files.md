@@ -27,7 +27,7 @@ ownerDoc: docs/channels.md
 2. **Choose whose files you see.** **Team files** are for everyone on the team. **Only you** shows your own.
 3. **Open a folder.** **Received** has the attachments, and **Made by Setall** the finished files. Folders come first. On a computer, press the arrow or a name over the list to go back. On a phone, go back as in any other app. More files load while you scroll, and on a phone you can pull the list down to refresh it.
 4. **Look at a picture.** Press it. On a phone, two fingers make it larger.
-5. **Take a file with you.** Press it. On a computer, choose where to save it. **Saved** then stands under its name, with a button that shows the file in its folder: **Show in Finder** on a Mac, **Show in folder** on Windows. The button stays until you leave **Files**. A picture has it too, once you have downloaded it. On a phone, choose an app to open it in, or save it there.
+5. **Take a file with you.** Press it. On a computer, choose where to save it. Its row then says **Saved**, with a button that shows the file in its folder: **Show in Finder** on a Mac, **Show in folder** on Windows. The button stays until you leave **Files**. A picture has it too, once you have downloaded it. While a large file comes, you see how much of it is there. You can go on elsewhere in the app, and a message tells you when the file is saved. On a phone, choose an app to open it in, or save it there.
 6. **If a download fails,** the reason stands under the name of the file. Press **Try again**. If the file was deleted or moved, press **Refresh the list**. If you have moved or deleted the copy on your computer yourself, press **Download again**.
 
 ## Limits and boundaries

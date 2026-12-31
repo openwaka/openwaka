@@ -66,7 +66,7 @@ import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
 import { splitDetails } from "@waka/protocol/approval-details";
 import { recordAiReadiness } from "../../lib/ai-readiness";
-import { batchCopy, batchRows, selectedIndices, webBatchCard, webBatchPrompt } from "@waka/protocol/batch-selection";
+import { batchCopy, batchRows, selectedIndices, webBatchPrompt } from "@waka/protocol/batch-selection";
 import { goalPlan } from "@waka/protocol/goal-plan";
 import { CHAT_UPLOAD_MAX_BYTES } from "@waka/protocol/chat-upload-limits";
 import { isLocale, type Locale } from "../../lib/locale";
@@ -84,6 +84,7 @@ import {
   isVerbatim,
   narrationEnd,
   narrationStart,
+  parseChatPromptOptions,
   parseClickMessage,
   parseChatSignIn,
   commentCardForPage,
@@ -92,6 +93,7 @@ import {
   docAccessMarker,
   choiceDetails,
   promptAnswers,
+  promptInteraction,
   readPromptAnswers,
   skillReviewMarker,
   usageLimitText,
@@ -1617,10 +1619,15 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
       if (read > (job.openedAt ?? "")) await markJobOpened(member.memberId, jobId, read);
     } else if (appleKey() && threadId === webThreadId(member.memberId)) await state.set(`present:${threadId}`, readUpTo, 120_000);
   }
-  // A shorter list cannot have evicted a card. Avoid reading Eve on ordinary history polls.
+  // A full list may have evicted a card. Otherwise only a displaced, unanswered request needs an Eve read.
+  // A pause can reach history before delivery.settled clears the running receipt.
   const candidate = !room && !jobId && (entries >= WEB_HISTORY_LIMIT || messages.some((message, index) =>
-    index < messages.length - 1 && message.role === "assistant" && message.id.startsWith("reply:") && message.parts.some(part =>
-      part.type === "text" && (readPromptAnswers(part.text).length || webBatchCard(part.text)))));
+    index < messages.length - 1 && message.role === "assistant" && message.id.startsWith("reply:") && message.parts.some(part => {
+      if (part.type !== "text" || !part.text.includes("<!--waka-")) return false;
+      const prompt = parseChatPromptOptions(part.text);
+      const id = prompt && promptInteraction(prompt);
+      return !!id && !answered.some(row => row.cache_key === answeredKey(threadId, id));
+    })));
   const openCard = candidate ? await displacedCard(args, threadId, member, messages).catch(() => {
     console.warn("Could not read a waiting web card");
     return undefined;

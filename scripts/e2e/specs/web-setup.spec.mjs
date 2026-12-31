@@ -85,8 +85,8 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   // A team made before the setup page existed: its members never saw it.
   const admin = await t.user("Lia");
   const team = await t.team(admin, "Lia Shop");
-  // In a narrower window the sidebar has a ring with the steps, and a click shows the rest.
-  const page = await t.page(admin, { viewport: { width: 1000, height: 720 } });
+  // The sidebar has a ring with the steps, and a click shows the rest.
+  const page = await t.page(admin);
   await page.goto("/reminders");
   const card = page.getByRole("button", { name: /^Set up Waka/ });
   await card.waitFor({ timeout: 60_000 });
@@ -100,7 +100,7 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   await card.press("Enter");
   await details.waitFor();
   await waitFor(() => details.getByRole("link", { name: "Continue setup" }).evaluate((el) => el === document.activeElement), { timeout: 5_000, message: "the way on has the focus" });
-  await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Waka at the bottom of the narrow sidebar, with the steps done so far. A click shows the way back to setup." });
+  await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Waka at the bottom of the sidebar, with the steps done so far. A click shows the way back to setup." });
 
   await details.getByRole("link", { name: "Continue setup" }).click();
   await page.getByRole("heading", { name: title, exact: true }).waitFor({ timeout: 60_000 });
@@ -118,12 +118,12 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
 
   // A teammate sees one step done. The card counts their WhatsApp once it is linked, and goes once the last step is done.
   const ben = await t.member(admin, team, "Ben");
-  const benPage = await t.page(ben);
+  const benPage = await t.page(ben, { appearance: "sidebar=wide" });
   await benPage.goto("/reminders");
   const benCard = benPage.getByRole("link", { name: /^Set up Waka/ });
   await benCard.waitFor({ timeout: 60_000 });
   t.assert.match(await benCard.innerText(), /^Set up Waka\s+1\/3/);
-  await t.screenshot(benPage, "sidebar-card-wide", { caption: "The full sidebar has the same as one card that leads to setup." });
+  await t.screenshot(benPage, "sidebar-card-wide", { caption: "The wide sidebar has the same as one card that leads to setup." });
   const [member] = await t.query(`select id from member where "organizationId" = $1 and "userId" = $2`, [team.id, ben.userId]);
   await t.query(`insert into whatsapp_binding ("memberId", "waUserId", "boundAt", "teamNumber") values ($1, $2, now(), $3)`, [member.id, t.uid("wa-"), t.stack.env.WHATSAPP_DISPLAY_NUMBER]);
   await benPage.getByRole("link", { name: "Chat apps", exact: true }).click();
@@ -294,9 +294,11 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
     await page.getByRole("link", { name: "Integrations", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/connector", { timeout: 60_000 });
-    const card = page.getByRole("link", { name: /^Set up Waka/ });
+    const card = page.getByRole("button", { name: /^Set up Waka/ });
     await card.waitFor({ timeout: 30_000 });
-    t.assert.match(await card.innerText(), /^Set up Waka\s+0\/3\s+9,000 credits to unlock$/);
+    t.assert.equal(await card.innerText(), "0/3\nSet up Waka");
+    await card.click();
+    await page.getByRole("dialog", { name: "Set up Waka" }).getByText("9,000 credits to unlock", { exact: true }).waitFor();
     t.assert.equal(await page.getByRole("button", { name: "Hide setup guide" }).count(), 0);
     await page.getByRole("link", { name: "Back to setup" }).click();
     await page.waitForURL((url) => url.pathname === "/setup");

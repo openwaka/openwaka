@@ -21,7 +21,7 @@ Setall is a coworker, not a tool.
 
 ## Navigation Modules
 
-The console opens on Chat (`/chat`). The sidebar has the main modules and under them the member's other conversations: **Pinned**, **Recent** and, closed, **Archived**. Cmd+K or Ctrl+K searches them and the pages from anywhere. Settings and Skills put their own list in its place, with "Back to Waka" on top of the settings. On a phone the sidebar is a drawer. In a narrower window it keeps only icons with names, and the conversations open from the bar over the chat.
+The console opens on Chat (`/chat`). The sidebar has the main modules as icons with their names below. It stays the same on every page: Settings and Skills open their own list beside it, and a button in the bar over the chat opens the member's other conversations: **Pinned**, **Recent** and, closed, **Archived**. Cmd+K or Ctrl+K searches them and the pages from anywhere. A member who wants the conversations always in view picks the wide sidebar under Profile → Appearance. It has them under the modules, and Settings and Skills put their list in its place, with "Back to Waka" on top of the settings. On a phone the sidebar is a drawer with the same content as the wide one.
 
 Main modules:
 

@@ -15,8 +15,8 @@ Além do chat principal, você pode manter outros chats privados com a Waka da s
 
 ## Como usar
 
-- **Abrir.** Clique em **+** ao lado de "Chat" na barra lateral. Você também pode usar a caneta no canto superior direito. A primeira linha que você enviar vira o título. Um chat sem mensagens não é salvo.
-- **Ver todos.** "Recentes", na barra lateral, lista os seus outros chats, do mais recente ao mais antigo. No celular, abra o menu. Numa janela estreita, use o botão no canto superior esquerdo.
+- **Abrir.** Clique na caneta no canto superior direito de "Chat". A primeira linha que você enviar vira o título. Um chat sem mensagens não é salvo.
+- **Ver todos.** O botão no canto superior esquerdo de "Chat" abre a lista, com os mais novos primeiro em "Recentes". No celular, abra o menu. Para deixar a lista sempre à vista no computador, escolha a barra lateral larga em Perfil → Aparência.
 - **Buscar.** Clique na lupa acima da lista ou pressione Cmd+K no Mac e Ctrl+K em outros computadores, em qualquer página do console. Digite uma palavra do título ou de uma mensagem. A busca inclui os chats arquivados e o chat principal. As setas e a tecla Enter abrem um resultado. Ela também encontra as páginas do console.
 - **Trocar.** Abra outro chat quando quiser, mesmo enquanto a Waka trabalha. Ela continua, e a resposta só aparece no chat em que você perguntou.
 - **Ver o que há de novo.** Um círculo girando indica que a Waka está trabalhando naquele chat, um ponto amarelo que ela espera a sua resposta um ponto azul que há uma resposta nova e um ponto vermelho que uma resposta falhou. "Chat" mostra o mesmo para o chat principal enquanto outro está aberto.

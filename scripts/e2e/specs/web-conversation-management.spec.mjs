@@ -51,7 +51,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
       };
     };
     const query = (page) => new URL(page.url()).search;
-    const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 } });
+    const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, appearance: "sidebar=wide" });
     const { nav, group, row, menu, item, dialog, aside, note, undo, box, field, option, names, options, choices } = parts(page);
     const listed = (expected, message) => t.waitFor(async () => { const now = await names(); return Object.entries(expected).every(([name, titles]) => now[name].join() === titles.join()); }, { message });
     await page.goto(`${web.url}/chat?job=${ids[BLANKET]}`);
@@ -163,7 +163,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     // From a link, an archived conversation has its title, and the list shows where it is.
     await page.goto(`${web.url}/chat?job=${ids[DECK]}`);
     await page.getByText("The deck has nine slides.").waitFor({ timeout: 60_000 });
-    await t.waitFor(async () => await page.title() === `${DECK} · Waka`, { message: "the title of an archived conversation" });
+    await t.waitFor(async () => await page.title() === `${DECK} · Setall`, { message: "the title of an archived conversation" });
     await listed({ Archived: [DECK] }, "the archive to be open");
     t.assert.equal(await group("Archived").getAttribute("aria-current"), "page");
     await t.screenshot(page, "archived-link", { caption: "An archived conversation opened from a link: Archived is open and shows it." });
@@ -180,7 +180,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     gateway.release(more);
     await page.getByText(`You said: ${more}`).waitFor({ timeout: 60_000 });
     await listed({ Pinned: ["Board deck for October", SALES, LAUNCH], Archived: [] }, "the new title and place without a reload");
-    t.assert.equal(await page.title(), "Board deck for October · Waka");
+    t.assert.equal(await page.title(), "Board deck for October · Setall");
     t.assert.equal(await aside.count(), 0);
     // Archived elsewhere, it moves when this page reads the list again.
     await api(`/${ids[DECK]}`, "PATCH", { archived: true });
@@ -380,7 +380,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     const theirs = ["Angebote für Bürostühle im Frühjahr vergleichen", "Reiseplan für die Messe in Köln", "Rücksendungen im November"];
     for (const [index, text] of theirs.entries()) await say(text, String(index + 1).repeat(32), jonas);
     const german = await t.page(jonas, { locale: "de", viewport: { width: 1440, height: 900 } });
-    await german.context().addCookies([{ name: "waka_appearance", value: "theme=dark", url: web.url }]);
+    await german.context().addCookies([{ name: "waka_appearance", value: "theme=dark&sidebar=wide", url: web.url }]);
     await german.goto(`${web.url}/chat?job=${"2".repeat(32)}`);
     await german.getByText(`You said: ${theirs[1]}`).waitFor({ timeout: 60_000 });
     const pick = async (title, choice) => {

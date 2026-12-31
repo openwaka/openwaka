@@ -22,8 +22,8 @@ Besides your main chat you can keep other private chats with your team’s Waka,
 
 ## How to use it
 
-- **Start.** Click **+** next to Chat in the sidebar, or the pen at the top right. The first line you send becomes the title. A chat without a message is not saved.
-- **See them all.** **Recent** in the sidebar lists your other chats, the latest first. On a phone, open the menu. In a narrow window, use the button at the top left.
+- **Start.** Click the pen at the top right of Chat. The first line you send becomes the title. A chat without a message is not saved.
+- **See them all.** The button at the top left of Chat opens the list, with the latest under **Recent**. On a phone, open the menu. To keep the list in view on a computer, choose the wide sidebar under Profile → Appearance.
 - **Search.** Click the magnifier above the list, or press Cmd+K on a Mac and Ctrl+K elsewhere, on any page of the console. Type a word from the title or from a message. Archived chats and your main chat are searched too. The arrow keys and Enter open a result. The search also finds the pages of the console.
 - **Switch.** Open another chat at any time, also while Waka works. It goes on, and its reply only appears in the chat where you asked.
 - **See what is new.** A spinner means that Waka is working in that chat, an amber dot that it waits for your answer, a blue dot that there is a new reply, a red dot that a reply failed. Chat shows the same for your main chat while another one is open.

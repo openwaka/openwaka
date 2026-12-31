@@ -9,6 +9,7 @@ import { createWebAdapter } from "@chat-adapter/web";
 import {
   billingEnabled,
   db,
+  ensureChat,
   ensureGoalCheck,
   finishEventRun,
   generateNextStepToken,
@@ -22,6 +23,7 @@ import {
   retireActiveNextStepActions,
   saveNextStepActionSet,
   tables,
+  transaction,
   WEB_HISTORY_LIMIT,
   webThreadId,
   type GoalRow,
@@ -1679,7 +1681,22 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   // The main chat takes any ID, but not a message that was meant to start a job.
   if (!place || (jobId ? !await admitToJob(member, jobId, last, args) : meta?.job !== undefined)) return Response.json({ error: "not_found" }, { status: 404 });
   const { threadId, room } = place;
-  if (parseWebThreadId(threadId)?.taskId && meta?.run !== undefined) return Response.json({ error: "not_found" }, { status: 404 });
+  const taskId = parseWebThreadId(threadId)?.taskId;
+  if (taskId) {
+    if (meta?.run !== undefined) return Response.json({ error: "not_found" }, { status: 404 });
+    // Register the same chat used for charges before the adapter stores any history or upload references.
+    // Serialize the first write with cancellation, even on teams that have billing turned off.
+    const registered = await transaction(async tx => {
+      const [live] = await tx.execute(sql`
+        SELECT 1 FROM reminder r JOIN member m ON m."organizationId" = r."organizationId" AND m."userId" = r."createdByUserId"
+        WHERE r.id = ${taskId} AND m.id = ${member.memberId} AND r.status <> 'cancelled' FOR SHARE
+      `, "objects");
+      if (!live) return false;
+      await ensureChat({ organizationId: member.orgId, platform: "web", channelId: threadId, threadRootId: member.memberId, chatType: "p2p" }, tx);
+      return true;
+    });
+    if (!registered) return Response.json({ error: "not_found" }, { status: 404 });
+  }
   if (!room && !click) {
     await retireActiveNextStepActions(member.orgId, member.memberId, "web", threadId).catch(() => undefined);
   }

@@ -25,6 +25,15 @@ test("private task discussion uses the creator's thread, edits in place and asks
     return id;
   }
   const scheduled = await seed("晨间简报"), past = await seed("提交合同", true), waiting = await seed("库存检查", false, true);
+  const external = [];
+  for (const platform of ["slack", "teams"]) {
+    const chatId = randomUUID();
+    await t.query(`INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,$3,$4,'group',$5)`,
+      [chatId, team.id, platform, platform === "slack" ? "CEXAMPLE:123.456" : "unavailable", member]);
+    const id = await seed(platform + " 更新", false, true);
+    await t.query('UPDATE reminder SET "chatId"=$1 WHERE id=$2', [chatId, id]);
+    external.push(id);
+  }
   const address = "discuss-" + scheduled, full = "web:" + member + ":" + address;
   const task = async id => (await t.query('SELECT * FROM reminder WHERE id=$1', [id]))[0];
   const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
@@ -104,14 +113,25 @@ test("private task discussion uses the creator's thread, edits in place and asks
           return messages.at(-1)?.role === "assistant" && messages.some(m => JSON.stringify(m).includes(text));
         }, { timeout: 60000, message: "reply saved" });
       };
+      const details = [];
+      page.on("request", req => {
+        const path = new URL(req.url()).pathname;
+        if (/\/reminders\/[^/]+$/.test(path)) details.push(path);
+      });
       await page.goto(web.url + "/goals");
       await row(scheduled).waitFor({ timeout: 90000 });
       const layout = () => page.locator("[data-goal-row-key]").evaluateAll(rows => rows.map(row => {
         const { x, y } = row.getBoundingClientRect();
         return [row.dataset.goalRowKey, x, y];
       }));
+      for (const id of external) await row(id).waitFor();
       const before = await layout();
-      await menu(li(scheduled), "讨论");
+      if (width !== 390) await li(scheduled).hover();
+      await press(li(scheduled).getByRole("button", { name: "更多操作" }));
+      const discuss = page.getByRole("menuitem", { name: "讨论", exact: true });
+      await discuss.waitFor();
+      t.assert.deepEqual(details, [], "the list reads no task details, including waiting Slack and Teams tasks");
+      await press(discuss);
       await focus(input);
       await panel.getByText("只有你能看到").waitFor();
       t.assert.equal((await panel.boundingBox()).width, width === 1440 ? 576 : width);
@@ -126,6 +146,15 @@ test("private task discussion uses the creator's thread, edits in place and asks
         await panel.waitFor({ state: "detached" });
       }
       await focus(row(scheduled));
+      if (width === 1440) {
+        await press(li(external[0]).getByText("结果一直送不到，已停下"));
+        await modal.getByRole("heading", { name: "slack 更新", exact: true }).waitFor();
+        t.assert.equal(await panel.count(), 0);
+        t.assert.ok(details.includes(prefix + "/reminders/" + external[0]));
+        t.assert.ok(!details.includes(prefix + "/reminders/" + external[1]));
+        await page.keyboard.press("Escape");
+        await modal.waitFor({ state: "detached" });
+      }
       await press(row(scheduled));
       await press(modal.getByRole("button", { name: "讨论", exact: true }));
       await focus(input);
@@ -204,7 +233,9 @@ test("private task discussion uses the creator's thread, edits in place and asks
       await waitFor(async () => (await task(past)).status === "active");
       await page.locator("#unified-goals-active-heading").locator("..").getByText("提交合同", { exact: true }).first().waitFor();
       await proof("restored", "One existing reminder returns to the active list.");
+      const updated = (await task(past)).updatedAt;
       await send(future);
+      t.assert.deepEqual((await task(past)).updatedAt, updated);
       t.assert.equal((await task(past)).scheduleVersion, 1);
       t.assert.equal((await task(past)).chatId, delivery);
       await close();
@@ -215,7 +246,9 @@ test("private task discussion uses the creator's thread, edits in place and asks
     for (const actor of [peer, admin, outsider]) await denied(actor);
     t.assert.doesNotMatch(await messages(full), /T15:00/);
     t.assert.doesNotMatch(await messages("chat"), /改到每天|T15:00/);
+    t.assert.equal((await t.query('SELECT id FROM chat WHERE "channelId"=$1', [full])).length, 1);
     await t.api(owner, prefix + "/reminders/" + scheduled, { method: "DELETE" });
+    t.assert.deepEqual(await t.query('SELECT id FROM chat WHERE "channelId"=$1', [full]), []);
     t.assert.equal((await history(owner, full)).status, 404);
     t.assert.deepEqual(await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix='web' AND cache_key LIKE $1", ["uploads:%:" + full]), []);
     t.assert.match(await messages("discuss-" + past), /T15:00/);

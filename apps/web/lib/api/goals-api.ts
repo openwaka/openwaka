@@ -81,10 +81,10 @@ async function channelRoom(botToken: string, teamId: string, channel: string, si
  * full member: public channels, and those the account is in now. A group DM is a private chat like a DM. Whatever Slack does
  * not answer in time is left out, so its goals and private channel names stay hidden.
  */
-async function openChannelDetails({ organizationId, userId }: Creator, channels: string[]): Promise<Map<string, string | null>> {
+async function openChannelDetails({ organizationId, userId }: Creator, channels: string[], slack?: Slack): Promise<Map<string, string | null>> {
   const unique = [...new Set(channels.filter((channel) => Boolean(channel) && !channel.startsWith("D")))];
   if (!unique.length) return new Map();
-  const { botToken, teamId, signal } = await slackOf(organizationId);
+  const { botToken, teamId, signal } = slack ?? await slackOf(organizationId);
   if (!botToken || !teamId) return new Map();
   const linked = async () => {
     const user = await db.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
@@ -125,17 +125,27 @@ async function threadUrl({ openUrl, botToken, signal }: Slack, { channelId, thre
 
 /** Only resolve an original thread on demand. A destination for new posts has no message to open. */
 export async function taskThreadUrl(actor: OrgActor, chat: { platform: string; channelId: string }) {
+  // Share one deadline across directory checks and link resolution. A slow provider must not block the detail view.
+  const signal = AbortSignal.timeout(1_500);
+  return Promise.race([
+    resolveTaskThread(actor, chat, signal),
+    new Promise<undefined>(resolve => signal.addEventListener("abort", () => resolve(undefined), { once: true })),
+  ]);
+}
+
+async function resolveTaskThread(actor: OrgActor, chat: { platform: string; channelId: string }, signal: AbortSignal) {
   if (chat.platform === "teams") {
     const target = readTeamsDestination(chat.channelId);
-    if (!target?.fields.teamsReplyToId || !await verifiedTeamsConversation(actor.organizationId, actor.userId, target.fields)) return;
+    if (!target?.fields.teamsReplyToId || !await verifiedTeamsConversation(actor.organizationId, actor.userId, target.fields, signal)) return;
     return (await conversationLink({ ...target.fields, orgId: actor.organizationId }, "en"))?.url;
   }
   if (chat.platform !== "slack") return;
   const target = slackThreadTarget(chat.channelId);
   if (!target.threadTs) return;
   const creator = await creatorOf(actor);
-  if (!creator || (!target.channelId.startsWith("D") && !(await openChannels(creator, [target.channelId])).length)) return;
-  const slack = await slackOf(actor.organizationId);
+  if (!creator) return;
+  const slack = { ...await slackOf(actor.organizationId), signal };
+  if (!target.channelId.startsWith("D") && !(await openChannelDetails(creator, [target.channelId], slack)).has(target.channelId)) return;
   const link = await threadUrl(slack, target);
   if (link && link !== slack.openUrl && link.startsWith("https://")) return link;
 }

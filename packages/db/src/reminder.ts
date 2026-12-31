@@ -188,9 +188,13 @@ export async function cancelReminder(
       scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1`,
     }).where(eq(tables.reminder.id, reminderId)).returning().then(([row]) => requireRow(row));
     if (row.createdByUserId && row.capMicros === null && row.executionMode === "turn") {
-      const owner = await tx.query.member.findFirst({
-        where: { organizationId: row.organizationId, userId: row.createdByUserId }, columns: { id: true },
-      });
+      // A discussion has a durable chat row even when its history expired or its first delivery failed.
+      // Both lookups use existing unique indexes. Never scan web state for a task without a discussion.
+      const [owner] = await tx.execute<{ id: string }>(sql`
+        SELECT m.id FROM member m JOIN chat c ON c."organizationId" = m."organizationId"
+          AND c.platform = 'web' AND c."threadRootId" = m.id AND c."channelId" = 'web:' || m.id || ${":discuss-" + row.id}
+        WHERE m."organizationId" = ${row.organizationId} AND m."userId" = ${row.createdByUserId}
+      `, "objects");
       if (owner) await deleteTaskDiscussions(tx, row.organizationId, owner.id, row.id);
     }
     return { row, changed: true };

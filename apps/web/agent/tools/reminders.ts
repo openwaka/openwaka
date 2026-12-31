@@ -442,7 +442,11 @@ function prepareDiscussionEdit(row: Parameters<typeof onceInstant>[0] & { status
   const at = onceInstant(row);
   if (patch.schedule?.kind === "once") {
     const next = nextSlotAfter(patch.schedule, row.timeZone, now);
-    if (!next || next.getTime() === at?.getTime()) throw new Error("Provide a different future time for this reminder.");
+    if (!next) throw new Error("Provide a future time for this reminder.");
+    if (row.status === "active" && next.getTime() === at?.getTime()) {
+      patch.schedule = undefined;
+      if (patch.status === "active") patch.status = undefined;
+    }
     if (row.status === "paused" && at && at <= now) patch.status = "active";
   } else if (row.status === "completed" || (at && at <= now)) {
     if (patch.schedule || patch.status) throw new Error("Ask for a future time before resuming this reminder.");
@@ -1469,7 +1473,12 @@ export async function reminderTools(ctx: DynamicContext) {
           }
           throw new Error(`The task could not be updated (${update.error}).`);
         }
-        if (discussion) prepareDiscussionEdit(row, update.patch, now);
+        if (discussion) {
+          prepareDiscussionEdit(row, update.patch, now);
+          if (!actions && requested === undefined && Object.values(update.patch).every(value => value === undefined)) {
+            return { ok: true, task: view(row) };
+          }
+        }
         const policy = updatePolicy(row, update.patch, requested !== undefined);
         const asks = policy !== "not-applicable" || Boolean(actions?.length);
         if (!ctx.approval && (policy === "user-approval" || actions?.length)) throw new Error(UPDATE_APPROVAL_REQUIRED);

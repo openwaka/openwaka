@@ -140,6 +140,19 @@ test("only an enabled task creator with access gets the original Slack thread", 
   const direct = await w.goal(w.ada, "Direct", "DREPORTS");
   await db.update(tables.reminder).set({ chatId: direct.row.chatId }).where(eq(tables.reminder.id, task.id));
   assert.match((await read(w.ada))?.sourceUrl ?? "", /^https:\/\/team\.slack\.com\/archives\/DREPORTS\/p100/);
+  let aborted = false;
+  t.mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener("abort", () => {
+      aborted = true;
+      reject(init.signal?.reason);
+    });
+  }));
+  const start = performance.now();
+  const detail = await read(w.ada);
+  assert.equal(detail?.id, task.id);
+  assert.equal(detail?.sourceUrl, undefined);
+  assert.equal(aborted, true);
+  assert.ok(performance.now() - start < 3_000, "a stalled provider cannot hold the dialog until the normal verification timeout");
 });
 
 test("only new console tabs of enabled teams get unified goals", async t => {

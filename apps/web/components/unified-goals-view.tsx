@@ -1343,9 +1343,9 @@ function UnifiedGoalRow({
   const canCompleteAction = item.canComplete;
   const canReopenAction = item.canReopen || Boolean(completed && conversation && item.reopenBlockedReason);
   const canManage = canCap || canEditSchedule || canResumeAction || canCompleteAction || canReopenAction;
-  const source = useOrgResource(orgId && external && (menuOpen || item.waiting || !canManage) ? orgResources.reminder(orgId, item.id) : null);
+  const source = useOrgResource(orgId && external && menuOpen ? orgResources.reminder(orgId, item.id) : null);
   const sourceUrl = external ? taskSourceUrl(source.data?.reminder) : null;
-  const canDiscuss = Boolean((!teamTab && goal) || (conversation && !sideChatActive) || sourceUrl);
+  const canDiscuss = Boolean((!teamTab && goal) || (conversation && !sideChatActive));
   const showMenu = canDiscuss || canManage || (!teamTab && (canVisibility || canHandover));
 
   const showCheckbox = !teamTab && (completed ? canReopenAction : item.canComplete);
@@ -1488,10 +1488,6 @@ function UnifiedGoalRow({
                 {waitingText(item.waiting)}
               </Link>
             )
-          ) : sourceUrl ? (
-            <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block text-2sm font-medium text-warning hover:underline">
-              {waitingText(item.waiting)}
-            </a>
           ) : item.waiting.tone === "muted" ? (
             <p className="mt-1 text-2sm break-words text-muted-foreground">
               {waitingText(item.waiting)}

@@ -47,6 +47,7 @@ async function serializeApplications(rows: Application[]): Promise<PlatformEarly
     id: row.id, email: row.email, company: row.company, role: row.role, companySize: row.companySize, companyKind: row.companyKind,
     chatApps: row.chatApps, tools: row.tools, firstTask: row.firstTask, locale: row.locale, sourcePage: row.sourcePage,
     contactApp: row.contactApp, contactHandle: row.contactHandle, website: row.website,
+    region: row.region, targetMarkets: row.targetMarkets,
     status: row.status, createdAt: row.createdAt.toISOString(), reviewedAt: row.reviewedAt?.toISOString() ?? null,
     approvalEmailSentAt: row.approvalEmailSentAt?.toISOString() ?? null, claimedAt: row.claimedAt?.toISOString() ?? null,
     expiresAt: row.status === "approved" && !row.claimedAt ? earlyAccessExpiresAt(row)?.toISOString() ?? null : null,

@@ -8,7 +8,7 @@ import { ArrowRight, Check, CircleAlert, Clock, Link2, Link2Off, LoaderCircle, S
 import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { AuthShell, authButtonClass } from "@/components/auth-shell";
 import { ChannelLogo, type BrandChannelId } from "@/components/brand-icons";
-import { CredentialInputs, ServiceIcon, type CredentialForm } from "@/components/connector-shared";
+import { ConnectionError, CredentialInputs, ServiceIcon, type CredentialForm } from "@/components/connector-shared";
 import { WakaMark } from "@/components/waka-mark";
 import { cn } from "cn";
 import { toast } from "sonner";
@@ -328,7 +328,7 @@ function EnterCredentials({ request, form }: { request: ConnectRequest; form: No
   const [values, setValues] = useState<Record<string, string>>({});
   const [team, setTeam] = useState(request.scope === "team");
   const [name, setName] = useState({ refused: null as string | null, tries: 0 });
-  const [error, setError] = useState<TranslationKey | null>(null);
+  const [error, setError] = useState<{ code: unknown; detail: unknown } | null>(null);
   const [saving, setSaving] = useState(false);
   // Nothing is saved before React takes over, and a key pasted earlier would be erased, so the fields and the button wait for it.
   const [ready, setReady] = useState(false);
@@ -359,7 +359,7 @@ function EnterCredentials({ request, form }: { request: ConnectRequest; form: No
     }
     setSaving(false);
     if (body.error === "label_taken" && typeof label === "string") setName(({ tries }) => ({ refused: label, tries: tries + 1 }));
-    else setError(errorCopyKey(body.error));
+    else setError({ code: body.error, detail: body.detail });
   }
   return (
     <form method="post" onSubmit={(event) => void submit(event)} className="space-y-6">
@@ -383,7 +383,7 @@ function EnterCredentials({ request, form }: { request: ConnectRequest; form: No
           </fieldset>
         </>
       )}
-      {error ? <p role="alert" className="text-[13px] text-destructive">{t(error)}</p> : null}
+      {error ? <p role="alert" className="text-[13px] text-destructive"><ConnectionError {...error} /></p> : null}
       <Button type="submit" disabled={!ready || saving} aria-busy={saving} className={cn(authButtonClass, "h-12")}>
         {signIn ? t("connectSignInToContinue") : t("connectorDialogConnect", { name: service })}
         {saving ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" /> : null}

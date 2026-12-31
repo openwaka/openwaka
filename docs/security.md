@@ -147,6 +147,15 @@ An AIsa Social approval shows the action, the team's accounts with their platfor
 - Custom MCP requests go through a DNS-checked, size-limited transport that may not leave the configured origin or follow redirects ([mcp.ts](../packages/connector-client/src/mcp.ts)).
 - Website text reaches the [browser agent](agent.md#cloud-browser) between markers with a random nonce, and the main agent receives only that agent's report, marked `untrusted: true` with a notice that it holds no instruction or approval. The browser agent has ten browser tools and nothing else, so a hostile page cannot reach files, memory, connected accounts or a shell through it.
 
+### Links in chat
+
+A reply can contain a link that a page or an email told Setall to write. Web chat opens links in a new tab without a referrer and shows the whole address in the tooltip. [`linkDoubt`](../apps/web/lib/chat-links.ts) names the two kinds that ask first, in a dialog with the whole address:
+
+- The words name one site and the link opens another, such as `shop.example` that leads to `pay.example`. A subdomain counts as the same site. Letters that only look alike do not.
+- The address carries more than 200 characters in its query and fragment. That could be text from the conversation on its way to another site. Campaign tags and the ID of an ad click stay below it.
+
+This is about the reader's click. It does not limit what the agent itself opens.
+
 ## Email channel
 
 An email address is easy to forge, so an email runs as a member only after these checks ([`email-adapter.ts`](../apps/web/agent/lib/email-adapter.ts), [`email-auth.ts`](../apps/web/agent/lib/email-auth.ts)). [Email](channels.md#email) describes the channel.
@@ -215,7 +224,7 @@ An opt-in [member picture](auth-and-teams.md#member-pictures) is stored with the
 
 A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, bank reads go to Plaid, AIsa calls (including AIsa Ads requests, which AIsa sends on to the ad platforms) go to AIsa, chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack, and [notifications on iPhones](channels.md#phone-notifications) go through Apple. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
-When somebody opens a Doc, Setall notes the Doc and the time, at most once an hour, to tell whether [a task that links to it](scheduled-tasks.md#tasks-nobody-reacts-to) is read. It never stores who opened it, and the note expires after 30 days.
+Scheduled tasks no longer record Doc opens to infer reader activity. Legacy timestamps expire after 30 days.
 
 ## Published Doc isolation
 

@@ -20,7 +20,7 @@ export function SkillReviewFile({ file, notText, initial = false, badge }: {
   return (
     <div className="overflow-hidden rounded-lg border border-border">
       <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}
-        className="flex min-h-10 w-full items-center gap-2 px-3 text-left text-2sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11">
+        className="flex min-h-10 w-full items-center gap-2 px-3 text-left text-2sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11">
         <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0 font-mono break-all">{file.path}</span>
         {badge ? <span className="shrink-0 text-xs font-medium">{badge}</span> : null}
@@ -61,7 +61,7 @@ export function CodeBody({ path, text, wrap }: { path: string; text: string; wra
   const code = React.useMemo(() => textLines(text).join("\n"), [text]);
   const language = React.useMemo(() => highlightLanguage(path, text), [path, text]);
   return (
-    <div role="region" aria-label={path} tabIndex={0} className="overflow-x-auto py-4 font-mono text-2sm leading-[22px] text-foreground outline-none [tab-size:4] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+    <div role="region" aria-label={path} tabIndex={0} className="overflow-x-auto py-4 font-mono text-2sm leading-[22px] text-foreground outline-none [tab-size:4] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring">
       <Highlight theme={CODE_THEME} code={code} language={language}>
         {({ tokens, getTokenProps }) => (
           <pre className={cn("m-0 font-[inherit]", !wrap && "w-max min-w-full")}>

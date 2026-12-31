@@ -538,6 +538,8 @@ export const reminder = pgTable("reminder", {
   // Model-authored steps and progress. The writer timestamps the latest 50 distinct
   // consecutive updates and the result. Never used for authorization or filtered in SQL.
   board: jsonb().$type<{
+    // Only ordinary scheduled tasks use this key. A goal has its own pause rules.
+    taskPausedFor?: "creator_left" | "delivery_failed";
     plan: { step: string; done: boolean }[];
     progress?: string;
     waitingFor?: string;

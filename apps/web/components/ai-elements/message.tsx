@@ -9,7 +9,7 @@ import { math } from "@streamdown/math";
 import { mermaid } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
 import { CommunityUrl } from "@/components/community-url";
-import { ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, mailtoAddress } from "@/components/chat-reply-parts";
+import { ChatCode, ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, ChatLink, ChatTable, mailtoAddress, useReplyLabels } from "@/components/chat-reply-parts";
 import { useHtmlTheme } from "@/hooks/use-html-theme";
 import { chatFileRefs, chatFileRef, type ChatFileRef } from "@/lib/chat-file-links";
 import { chatMediaLink } from "@waka/protocol/chat-media";
@@ -36,8 +36,8 @@ const DefaultCell = defaultComponents.td;
 
 /**
  * Render same-origin links (such as workspace file downloads, PDF exports, and console pages) as native
- * anchors so they open or download directly without Streamdown's external-link confirmation modal.
- * External links delegate to Streamdown's default link component and keep its confirmation modal.
+ * anchors so they open or download directly. Links to other sites open in a new tab, a doubtful one after a look at its
+ * whole address (see ChatLink). What is no web address goes to Streamdown.
  * Images and videos Waka sent show inline. Other files and Waka Docs stay links with their icon wherever they are
  * written; their cards gather at the end of the reply (see ChatFileCards). Email addresses read as text and copy on click.
  */
@@ -84,6 +84,7 @@ function MessageLink({
       </a>
     );
   }
+  if (href && /^https?:\/\//i.test(href)) return <ChatLink className={className} href={href} words={nodeText(node as HastNode | undefined)}>{children}</ChatLink>;
   return (
     <DefaultLink className={className} href={href} node={node} {...props}>
       {children}
@@ -122,11 +123,11 @@ function MessageTableCell({ node, style, ...props }: ComponentProps<typeof Defau
   return <DefaultCell node={node} style={{ minWidth: cellMinWidth(nodeText(node as HastNode | undefined)), ...style }} {...props} />;
 }
 
-const streamdownComponents = { a: MessageLink, td: MessageTableCell };
+const streamdownComponents = { a: MessageLink, code: ChatCode, table: ChatTable, td: MessageTableCell };
 
 function MessageResponseBody({ className, components, children, isAnimating, ...props }: MessageResponseProps) {
   const docsOrigin = useContext(DocsPublicOrigin);
-  const theme = useHtmlTheme();
+  const theme = useHtmlTheme(), labels = useReplyLabels();
   // Cards wait for the finished reply, so they do not jump around while it streams in.
   const refs = useMemo(
     () => (isAnimating || typeof children !== "string" ? [] : chatFileRefs(children, docsOrigin)),
@@ -144,6 +145,7 @@ function MessageResponseBody({ className, components, children, isAnimating, ...
         mermaid={mermaidOptions[theme]}
         plugins={streamdownPlugins}
         tableMaxHeight={0}
+        translations={labels}
         {...props}
       >
         {children}

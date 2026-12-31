@@ -341,6 +341,13 @@ test("the page title and the buttons beside it never overlap", async t => {
     const page = await open({ locale, viewport: { width: 1280, height: 720 } });
     for (const width of [1280, 1024, 820, 768, 640, 360]) {
       await page.setViewportSize({ width, height: 720 });
+      if (width < 768) {
+        // On a phone the bar has the name of the page, so the title leaves its place to the buttons.
+        await page.locator("header").getByText(locale === "de" ? "Automatisierungen" : "Automations", { exact: true }).waitFor();
+        t.assert.ok((await page.getByRole("heading", { level: 1 }).boundingBox()).width <= 1, `${locale} ${width}: the title shows once`);
+        await shot(t, page, `header-${locale}-${width}`, "The bar has the title, and the buttons stand alone.");
+        continue;
+      }
       const gap = await page.getByRole("heading", { level: 1 }).evaluate(title => {
         const text = document.createRange();
         text.selectNodeContents(title);

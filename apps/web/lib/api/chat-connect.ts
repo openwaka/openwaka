@@ -545,7 +545,7 @@ async function startForUpdate(request: Request, update: string, service: FormDat
  * learns which account was connected. Answers with the page to show next, or an error that leaves the link usable.
  */
 export async function saveChatCredentials(request: Request): Promise<Response> {
-  const answer = (body: { location: string } | { error: string }, status = 200) => Response.json(body, { status, headers: NO_STORE });
+  const answer = (body: { location: string } | { error: string; detail?: string }, status = 200) => Response.json(body, { status, headers: NO_STORE });
   if (!sameOrigin(request)) return answer({ error: "forbidden" }, 403);
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const { token, scope, label, method } = body ?? {};
@@ -569,7 +569,7 @@ export async function saveChatCredentials(request: Request): Promise<Response> {
     : await saveCatalogCustom(summary.actor, link.service, values!, target, { fromChat: true });
   if (!saved.ok) {
     await releaseLink(link);
-    return answer({ error: saved.error }, saved.status);
+    return answer({ error: saved.error, detail: saved.detail }, saved.status);
   }
   // Someone else's browser must not agree for the person who asked.
   if (!sessionUserId || sessionUserId === link.userId) await agreeToRoomReads(link, saved.connectionId);

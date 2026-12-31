@@ -7,6 +7,7 @@
 // 4. One-time reminder prompt ("明天下午 3 点提醒我...") replies with confirmation, no plan card, no new goal row (P10, E13)
 // 5. Closing before Start resumes the unfinished draft; switching to another goal preserves the draft; Start over + Undo works
 // 6. Legacy /goals/new and /goals/new?talk=... redirect to /goals?chat=new[&talk=...] preserving other params & hash
+//    Leaving a linked draft, Start over + Undo there, and a failed goal list keep the address and the open draft in step
 // 7. Full-screen behavior on 1024px & 390px (Esc, Back, focus, inert isolation, draft resume, legacy link, Start)
 // 8. Teams without webGoals (WAKA_FLAG_WEB_GOALS=0) hide the entry and redirect /goals/new and /goals?chat=new back to /goals
 import { randomUUID } from "node:crypto";
@@ -572,6 +573,54 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
         u.searchParams.get("chat") === "new" &&
         u.searchParams.get("talk") === linkedDraftConv &&
         u.searchParams.get("from") === "activity",
+      { timeout: 30_000 },
+    );
+    await sideChat.getByText("好的，请问要覆盖哪些地区的客户？").waitFor({ timeout: 15_000 });
+
+    // Clicking "New goal" while a linked draft is open leaves it: the chat goes back to this browser's own draft, as after a reload.
+    const ownDraft = () => page.evaluate((orgId) => window.localStorage.getItem(`waka:new-goal:${orgId}`), team.id);
+    const own = await ownDraft();
+    t.assert.ok(own && own !== linkedDraftConv, "this browser has a draft of its own");
+    const linkedMessages = talks.of(linkedDraftConv).messages.length;
+    await newGoalBtn.click();
+    await page.waitForURL((u) => u.searchParams.get("chat") === "new" && !u.searchParams.has("talk"), { timeout: 15_000 });
+    await sideChat.getByText("想要什么结果？").waitFor({ timeout: 15_000 });
+    await sideChat.locator('textarea[name="message"]').fill("写进自己的草稿");
+    await sideChat.locator('textarea[name="message"]').press("Enter");
+    await sideChat.getByText("已记下：写进自己的草稿").waitFor({ timeout: 15_000 });
+    t.assert.equal(talks.of(own).messages.length, 2, "the message goes to this browser's own draft");
+    t.assert.equal(talks.of(linkedDraftConv).messages.length, linkedMessages, "the linked draft gets nothing");
+    await page.reload();
+    await sideChat.getByText("已记下：写进自己的草稿").waitFor({ timeout: 30_000 });
+    t.assert.equal(await ownDraft(), own, "a reload keeps the same draft");
+
+    // Start over and Undo on a linked draft: the draft on screen is the one a reload opens.
+    await page.goto(`${web.url}/goals?chat=new&talk=${linkedDraftConv}`);
+    await sideChat.getByText("好的，请问要覆盖哪些地区的客户？").waitFor({ timeout: 30_000 });
+    await sideChat.getByRole("button", { name: "重新开始" }).click();
+    await page.waitForURL((u) => u.searchParams.get("chat") === "new" && !u.searchParams.has("talk"), { timeout: 15_000 });
+    await sideChat.getByText("想要什么结果？").waitFor({ timeout: 15_000 });
+    const cleared = await ownDraft();
+    t.assert.ok(cleared && cleared !== own && cleared !== linkedDraftConv, "Start over begins a new draft");
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: "撤销" }).click();
+    await sideChat.getByText("好的，请问要覆盖哪些地区的客户？").waitFor({ timeout: 15_000 });
+    t.assert.equal(await ownDraft(), linkedDraftConv, "Undo makes the linked draft this browser's own");
+    await page.reload();
+    await sideChat.getByText("好的，请问要覆盖哪些地区的客户？").waitFor({ timeout: 30_000 });
+
+    // The goal list does not load: say so, keep the address, and open the linked draft once a retry works.
+    const goalList = /\/api\/orgs\/[^/]+\/goals(\?|$)/;
+    const offline = (route) => route.abort();
+    await page.route(goalList, offline);
+    await page.goto(`${web.url}/goals/new?talk=${linkedDraftConv}&from=activity#top`);
+    const listError = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "重试" }) });
+    await listError.waitFor({ timeout: 30_000 });
+    t.assert.ok(page.url().endsWith(`/goals/new?talk=${linkedDraftConv}&from=activity#top`), "a failed list keeps the link");
+    await saveProof(t, page, "08-list-error-1440.png", "目标列表加载失败：显示错误和重试，链接不变");
+    await page.unroute(goalList, offline);
+    await listError.getByRole("button", { name: "重试" }).click();
+    await page.waitForURL(
+      (u) => u.pathname === "/goals" && u.searchParams.get("talk") === linkedDraftConv && u.searchParams.get("from") === "activity" && u.hash === "#top",
       { timeout: 30_000 },
     );
     await sideChat.getByText("好的，请问要覆盖哪些地区的客户？").waitFor({ timeout: 15_000 });

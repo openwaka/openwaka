@@ -76,7 +76,7 @@ export function NewGoalView({ inline = false }: { inline?: boolean }) {
   // Activity links to the talk whose plan waits, also when it began on another device.
   const talk = searchParams.get("talk");
   const searchKey = searchParams.toString();
-  const { data } = useGoals();
+  const { data, error, reload } = useGoals();
   // Teams without goals in web chat have nothing to begin here.
   const off = !startedId && !inline && data?.webGoals === false;
   const redirectToSideChat = !startedId && !inline && unifiedGoals && data?.webGoals === true;
@@ -87,6 +87,10 @@ export function NewGoalView({ inline = false }: { inline?: boolean }) {
     else if (sideChatTarget) router.replace(sideChatTarget);
   }, [off, router, sideChatTarget]);
   if (startedId) return <GoalView goalId={startedId} />;
+  // The address keeps its link, so a retry that works still opens the draft it leads to.
+  if (orgId && !inline && unifiedGoals && !data && error) {
+    return <GoalFrame><PageLoadError error={loadErrorText(error)} onRetry={() => void reload().catch(() => undefined)} /></GoalFrame>;
+  }
   // When unified-goals is enabled, wait until webGoals settles so /goals/new redirects cleanly without flashing the legacy form.
   if (!orgId || off || sideChatTarget || (!inline && unifiedGoals && !data)) return <GoalPaneSkeleton draft />;
   return <NewGoal key={orgId} orgId={orgId} inline={inline} linked={isGoalConversation(talk) ? talk : null} />;

@@ -58,12 +58,11 @@ export function useNewGoalDraft({
   const [prevLinked, setPrevLinked] = React.useState(linked);
   const openedConversationRef = React.useRef<string | null>(null);
 
-  // Sync when a valid `?talk=` link arrives for a different draft while still unstarted.
+  // The open draft follows the address while nothing has started: a `?talk=` link opens that draft, and without one
+  // it is this browser's own, the same one a reload opens.
   if (prevLinked !== linked) {
     setPrevLinked(linked);
-    if (linked && linked !== conversation && !startedGoalId) {
-      setConversation(linked);
-    }
+    if (!startedGoalId) setConversation(linked ?? goalDraft(orgId));
   }
 
   const again = () => {

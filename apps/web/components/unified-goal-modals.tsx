@@ -1050,8 +1050,8 @@ function ScheduledTaskModal({
           <div className="divide-y divide-divider-subtle overflow-hidden rounded-xl bg-muted/50">
             {isActive && item.nextRunAt ? (
               <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                <span className="text-muted-foreground">{t("remindersColNextRun")}</span>
-                <span className="font-medium text-foreground tabular-nums">{formatAt(item.nextRunAt, item.timeZone)}</span>
+                <span className="text-muted-foreground">{t(isOnce ? "unifiedGoalsOnceScheduled" : "remindersColNextRun")}</span>
+                <span className="font-medium text-foreground tabular-nums">{isOnce ? scheduleSubtitle : formatAt(item.nextRunAt, item.timeZone)}</span>
               </div>
             ) : null}
             <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">

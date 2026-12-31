@@ -2345,6 +2345,7 @@
   "unifiedGoalsToastOnceCompleted": "Abgeschlossen. Es wird keine Erinnerung mehr gesendet.",
   "unifiedGoalsToastReopened": "Zurück in Arbeit",
   "unifiedGoalsOnceReminded": "Erinnert am {time}",
+  "unifiedGoalsOnceScheduled": "Geplant für",
   "unifiedGoalsOnceNotSent": "Diese Erinnerung wurde nicht gesendet",
   "unifiedGoalsOncePastNotice": "Der Zeitpunkt dieses einmaligen Ziels ist bereits vorbei. Neuplanen oder Zurücksetzen in Arbeit wird noch nicht unterstützt.",
   "unifiedGoalsOncePastCannotReopen": "Der Zeitpunkt dieses einmaligen Ziels ist bereits vorbei und es kann nicht wieder in Arbeit gesetzt werden.",

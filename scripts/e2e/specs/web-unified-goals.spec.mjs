@@ -827,6 +827,12 @@ test(
         );
         t.assert.equal(restoredOnce.status, "active", "Undo restores upcoming one-off to active");
         t.assert.equal(restoredOnce.nextRunAtUtc, ws.onceUpcomingSlot.utcIso, "Undo preserves exact original scheduled time");
+        await page.locator(`button[data-goal-row-key="once:${ws.onceTask.id}"]`).click();
+        const upcomingDialog = page.getByRole("dialog");
+        await upcomingDialog.getByText("计划时间", { exact: true }).waitFor({ timeout: 15_000 });
+        t.assert.equal(await upcomingDialog.getByText("下次运行").count(), 0, "A one-time goal has a scheduled time, not a next run");
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "detached" });
 
         // 4c. Failed one-time reminder: check off -> cancels via DELETE with NO Undo -> moves to Completed -> modal still shows not sent + original reason, never "提醒过了"
         const [cancelResp] = await Promise.all([

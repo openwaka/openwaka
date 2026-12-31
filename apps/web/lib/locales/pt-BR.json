@@ -2345,6 +2345,7 @@
   "unifiedGoalsToastOnceCompleted": "Concluído. Não vamos mais lembrar.",
   "unifiedGoalsToastReopened": "Voltou para em andamento",
   "unifiedGoalsOnceReminded": "Lembrado em {time}",
+  "unifiedGoalsOnceScheduled": "Programado para",
   "unifiedGoalsOnceNotSent": "Este lembrete não foi enviado",
   "unifiedGoalsOncePastNotice": "O horário deste lembrete único já passou. Reagendar ou voltar para em andamento ainda não está disponível.",
   "unifiedGoalsOncePastCannotReopen": "O horário deste lembrete único já passou e ele não pode voltar para em andamento.",

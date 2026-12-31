@@ -32,7 +32,7 @@ import {
   webThreadId,
 } from "@waka/db";
 import { runNotSent } from "@waka/db/turn-outcome";
-import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
+import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { FIRST_UPDATE_MAX } from "@waka/protocol/morning-updates";
 import { sql } from "drizzle-orm";
 import { deliverFinalReply } from "../../agent/lib/final-reply";
@@ -41,7 +41,6 @@ import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
 import type { DeliveryChannel } from "../channels-data";
 import { captureProductEvent } from "../analytics/product-server";
 import { linkJobTask, ownJobThread } from "../jobs";
-import { quietPaces } from "../quiet-tasks";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { creditPricing } from "../aisa-price";
@@ -332,9 +331,9 @@ type ReminderRecord = typeof tables.reminder.$inferSelect & {
 };
 
 /** API representation of a task. The schedule matches the write format so the form can send it back directly. */
-export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length, pace?: WeeklyPace) {
+export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length) {
   const schedule = scheduleFromColumns(row);
-  const nextRunAt = pace && schedule && row.nextRunAt ? weeklySlot(schedule, row.timeZone, row.nextRunAt, pace) : row.nextRunAt;
+  const nextRunAt = row.nextRunAt;
   return {
     id: row.id,
     title: row.title,
@@ -359,8 +358,8 @@ export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: Remin
     /** The creator and admins manage visible tasks. Members can also pause an active team task. */
     canManage: canManageReminder(actor, row),
     nextRunAt: nextRunAt ? nextRunAt.toISOString() : null,
-    /** From when the task runs once a week. Set while Waka's question whether it is still needed is open. */
-    weeklyFrom: pace?.from.toISOString() ?? null,
+    /** Retained for older clients. Reader activity no longer affects the schedule. */
+    weeklyFrom: null,
     createdAt: row.createdAt.toISOString(),
     runCount,
     runs: runs.map(run => run.canResend && (!canManageReminder(actor, row) || row.status === "cancelled") ? { ...run, canResend: false } : run),
@@ -383,8 +382,8 @@ export async function listRemindersForOrg(actor: OrgActor) {
   ]);
   const hasMore = finished.length > REMINDER_LIST_FINISHED;
   const rows = [...open, ...finished.slice(0, REMINDER_LIST_FINISHED)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns(rows), quietPaces(open)]);
-  const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0, paces.get(row.id)));
+  const { runs, totals } = await loadReminderRuns(rows);
+  const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0));
   const targets: Array<{ platform: "web" | "whatsapp" | ChatAppTarget }> = [{ platform: "web" }];
   const [whatsappError, chatApps] = await Promise.all([
     reminderChannelError({ organizationId: actor.organizationId, creatorUserId: actor.userId, chatId: null }),
@@ -453,14 +452,14 @@ const REMINDER_DETAIL_RUNS = 50;
 export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const [{ runs, totals, threads }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []), quietPaces([row])]);
+  const { runs, totals, threads } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []);
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
   return toReminderView(actor, row, list.map((run) => {
     const job = mine ? jobOfThread(threads.get(run.id))?.jobId : undefined;
     return { ...run, ...(kept.has(run.id) && { continuable: true as const }), ...(job && { job }) };
-  }), totals.get(row.id) ?? 0, paces.get(row.id));
+  }), totals.get(row.id) ?? 0);
 }
 
 /** For someone who can edit a task: the shared room it posts to, and whether its instruction is locked for them. Null when the task is not visible. */

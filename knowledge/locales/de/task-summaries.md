@@ -6,7 +6,7 @@ summary: Aufgaben mit Handlungsbedarf prüfen, ändern oder pausieren.
 
 ## Überblick
 
-Alle sieben Tage prüft Setall, ob die Zustellung wiederholt fehlschlägt oder häufige Berichte ohne Reaktion bleiben. Nur bei Handlungsbedarf erhalten Sie pro Team eine private Übersicht mit Ausführungen, Zustellungen, Fehlern und Lösungsvorschlägen für bis zu fünf Aufgaben.
+Alle sieben Tage prüft Waka wiederkehrende Aufgaben. Nur wenn die Zustellung fünfmal in Folge an einem ungültigen Ziel, einer getrennten Verbindung oder fehlenden Rechten scheitert, erhalten Sie pro Team eine private Übersicht mit Zustellzahlen, Ursachen und Lösungsvorschlägen für bis zu fünf Aufgaben.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -14,11 +14,11 @@ Die Übersicht ist standardmäßig aktiviert. Sie gilt für Ihre aktiven [wieder
 
 ## Verwendung
 
-In einer Slack-Direktnachricht können Sie den angebotenen Wochentermin wählen, pausieren oder 90 Tage lang keine weiteren Hinweise zur Aufgabe erhalten. Andere Nachrichten verlinken die Aufgaben. Schalten Sie die Übersicht im Konto oder im privaten Chat aus. Die Aufgaben laufen weiter.
+In einer Slack-Direktnachricht können Sie die Aufgabe pausieren oder sie 90 Tage ohne weitere Hinweise weiterlaufen lassen. Über den Link können Sie sie bearbeiten. Die Übersicht lässt sich im Konto oder im privaten Chat deaktivieren. Die Aufgaben laufen weiter.
 
 ## Grenzen
 
-Nach fünf zugestellten Berichten mit Werkzeugnutzung und mindestens sieben Tagen ohne Reaktion kann ein Hinweis erscheinen. Bleibt er sieben Tage unbeantwortet, läuft die Aufgabe bis zur nächsten Reaktion nur wöchentlich. Das gilt nicht für WhatsApp und Teams-Gruppenchats. Ein selbst gewählter Wochentermin bleibt bestehen.
+Wählen Sie bei einem archivierten Kanal einen aktiven Kanal. Verbinden Sie ein getrenntes Konto erneut und prüfen Sie die Rechte. Eine erfolgreiche Zustellung ändert den Zeitplan auch ohne Antwort nicht.
 
 ## Häufige Irrtümer
 

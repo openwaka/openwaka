@@ -2240,7 +2240,7 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
-          if (action?.action_id === SUMMARY_ACTIONS.weekly || action?.action_id === SUMMARY_ACTIONS.pause || action?.action_id === SUMMARY_ACTIONS.keep) {
+          if (action?.action_id === SUMMARY_ACTIONS.pause || action?.action_id === SUMMARY_ACTIONS.keep) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;
             if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
@@ -2261,8 +2261,8 @@ const routes = slack.routes.map((route) => {
               args.waitUntil((async () => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
                 const answer = member && await (id === WEEKDAYS_ACTION
-                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause));
-                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value));
+                if (answer && "card" in answer && answer.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
                 else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
               })().catch(() => console.warn("Slack automation answer failed")));
             }

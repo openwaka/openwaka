@@ -36,7 +36,7 @@ import {
   assertLockedReminderUpdateAllowed, assertNoRequestedRun, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isCreatorOnlyTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
-import { nextSlotAfter, wallClock, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
+import { nextSlotAfter, wallClock, type Schedule } from "@waka/db/reminder-schedule";
 import { defineState } from "eve/context";
 import { calls, deliveries } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet, type ToolContext } from "eve/tools";
@@ -46,7 +46,6 @@ import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { aisaPrice } from "../../lib/aisa-price";
 import { linkJobTask, threadExists } from "../../lib/jobs";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
-import { quietPaces } from "../../lib/quiet-tasks";
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
@@ -573,17 +572,10 @@ function taskDestination(task: Task, locale: Locale, room?: ReminderRoom, creato
   return reminderDestination(channel, locale, room, creator);
 }
 
-/** Tells the model about a task nobody reacted to, and how to answer for the creator. */
-export function stillNeeded(nextRunAt: Date, { from }: WeeklyPace, timeZone: string) {
-  return nextRunAt >= from
-    ? "Runs once a week for now instead of on its schedule: nobody reacted to its results, and the creator did not answer whether it is still needed. Status active brings the schedule back."
-    : `Nobody reacted to its results, so the creator was asked whether it is still needed. Without an answer it runs once a week from ${describeInstant(from, timeZone)}. Status active keeps the schedule.`;
-}
-
 /** A task as the model reads it. */
-export function view(task: Task, destination = taskDestination(task, "en"), pace?: WeeklyPace) {
+export function view(task: Task, destination = taskDestination(task, "en")) {
   const schedule = scheduleFromColumns(task);
-  const nextRunAt = pace && schedule && task.nextRunAt ? weeklySlot(schedule, task.timeZone, task.nextRunAt, pace) : task.nextRunAt;
+  const nextRunAt = task.nextRunAt;
   return {
     id: task.id, title: task.title, instruction: task.instruction, status: task.status,
     visibility: task.visibility, contextMode: effectiveContextMode(task), timeZone: task.timeZone, creator: task.createdBy?.name ?? null,
@@ -591,7 +583,6 @@ export function view(task: Task, destination = taskDestination(task, "en"), pace
     schedule: schedule ? scheduleToInput(schedule) : null,
     nextRunAt: nextRunAt ? describeInstant(nextRunAt, task.timeZone) : null,
     destination,
-    ...(pace && nextRunAt && { stillNeeded: stillNeeded(nextRunAt, pace, task.timeZone) }),
   };
 }
 
@@ -709,10 +700,9 @@ export function listScheduledTasksTool(offerTeam: boolean) {
         })) };
       }
       const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
-      const paces = await quietPaces(rows);
       // What runs may do names people and accounts, so keep it out of external or unverified rooms.
       const approved = !verified ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
-      const tasks = rows.map(row => ({ ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) })), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
+      const tasks = rows.map(row => ({ ...view(row), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) })), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
       return {

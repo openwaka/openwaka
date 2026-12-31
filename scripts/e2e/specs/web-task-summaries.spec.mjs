@@ -35,8 +35,8 @@ test("weekly automation summaries can be disabled on desktop and restored on a p
     t.assert.equal(await toggle.isChecked(), enabled);
     t.assert.match(await section.innerText(), locale === "en" ? /16 team credits/ : /16 积分/);
     const hint = await section.innerText();
-    t.assert.match(hint, locale === "en" ? /delivery keeps failing or frequent updates get no response/ : /结果反复送不到，或高频任务长期无人互动/);
-    t.assert.doesNotMatch(hint, /15,000|\{limit\}/);
+    t.assert.match(hint, locale === "en" ? /five consecutive delivery failures/ : /连续 5 次送不到/);
+    t.assert.doesNotMatch(hint, /无人互动|no response|15,000|\{limit\}/);
     // A section inside the viewport can still be hidden behind the sticky phone header.
     const waitForSummary = () => page.waitForFunction(phone => {
       const section = document.getElementById("task-summaries");

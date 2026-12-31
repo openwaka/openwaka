@@ -23,8 +23,8 @@ test("one real Gateway recommendation debits the disposable team once and matche
     organizationId: orgId, userId, digestId: randomUUID(), locale: "zh",
     tasks: [{
       id: "weekly-report", title: "每日库存检查", instruction: "每天早上把库存预警发到运营频道。",
-      flags: ["failing"], windowRuns: 7, deliveredRuns: 2, failedRuns: 5, deterministicFailStreak: 5,
-      latestFailureReason: "slack_send_failed is_archived", weeklyLabel: null,
+      windowRuns: 7, deliveredRuns: 2, failedRuns: 5, deterministicFailStreak: 5,
+      latestFailureReason: "slack_send_failed is_archived",
     }],
   });
   assert.equal(result.usedAi, true);

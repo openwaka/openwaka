@@ -23,7 +23,7 @@ Settings are validated at server start ([`validateBillingSettings`](../apps/web/
 
 ## What is billed
 
-A [weekly automation summary](scheduled-tasks.md#tasks-nobody-reacts-to) checks the database for free. Only a digest needing attention can call the fast model once. The team pays the reported cost with its usual markup, shown under **Task summaries** in Usage, separately from chat requests. The check falls back to rules when the quoted maximum would exceed 16 credits or available funds. An unknown or unexpectedly over-budget cost is logged for reconciliation without an estimated debit.
+A [weekly automation summary](scheduled-tasks.md#weekly-summaries-and-automatic-pauses) checks the database for free. Only a digest needing attention can call the fast model once. The team pays the reported cost with its usual markup, shown under **Task summaries** in Usage, separately from chat requests. The check falls back to rules when the quoted maximum would exceed 16 credits or available funds. An unknown or unexpectedly over-budget cost is logged for reconciliation without an estimated debit.
 
 [Overnight skill refinement](skills.md#overnight-refinement) uses the same credit checks and charges as model turns. Its content-free charges are unattributed to individual members. It sends no messages or balance notifications.
 

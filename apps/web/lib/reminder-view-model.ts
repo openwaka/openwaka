@@ -10,7 +10,6 @@ import {
   slotsBetween,
   wallClock,
   wallToInstant,
-  weeklySlots,
   type ScheduleInput,
 } from "@waka/db/reminder-schedule";
 import { runNotSent, type RunStatus } from "@waka/db/turn-outcome";
@@ -257,9 +256,7 @@ export function weekEntries(
       const from = new Date(Math.max(now.getTime(), weekStart.getTime()));
       if (shaped.ok && from.getTime() < weekEnd.getTime()) {
         const to = new Date(weekEnd.getTime() - 1);
-        const slots = item.weeklyFrom && item.nextRunAt
-          ? weeklySlots(shaped.schedule, item.timeZone, new Date(item.nextRunAt), to, new Date(item.weeklyFrom)).filter((at) => at >= weekStart)
-          : slotsBetween(shaped.schedule, item.timeZone, from, to, weekSlotLimit);
+        const slots = slotsBetween(shaped.schedule, item.timeZone, from, to, weekSlotLimit);
         for (const at of slots) if (at.getTime() > now.getTime()) raw.push({ at, kind: "upcoming", status: null });
       }
     }

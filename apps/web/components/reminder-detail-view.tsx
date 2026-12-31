@@ -37,7 +37,6 @@ import { TaskApprovals } from "@/components/task-approvals";
 import { describeSchedule, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { errorCopyKey } from "@/lib/error-copy";
-import { shortDay } from "@/lib/locale";
 import { formatDuration, isChannelProblem, failingRun, runHistoryCsv } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
 import { runPath } from "@/lib/run-link";
@@ -161,8 +160,6 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   const creatorOnly = isCreatorOnly(item);
   const ready = channelReady(item);
   const canPause = (isActive && item.visibility === "org") || (manage && !isCancelled && !isCompleted);
-  const unreadBy = item.weeklyFrom;
-  const runsWeekly = !!unreadBy && !!item.nextRunAt && item.nextRunAt >= unreadBy;
   const canRun = manage && isActive && ready && !creatorOnly && actions.submittingRunId !== item.id;
 
   const resend = async (run: SimulationRecord) => {
@@ -306,18 +303,6 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
               {t("remindersActionResume")}
             </Button>
           ) : null}
-        </div>
-      ) : null}
-      {unreadBy ? (
-        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border border-border bg-muted px-4 py-3">
-          <Clock className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.7} aria-hidden />
-          <p className="min-w-0 flex-1 basis-60 text-[13px] text-foreground">
-            {runsWeekly ? t("remindersWeeklyBanner") : t("remindersUnreadBanner", { date: shortDay(new Date(unreadBy), item.timeZone, locale) })}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {manage ? <Button size="sm" onClick={() => void actions.keep(item)}>{t(runsWeekly ? "remindersActionUsual" : "remindersActionKeep")}</Button> : null}
-            {canPause && !runsWeekly ? <Button size="sm" variant="outline" onClick={() => void actions.toggle(item)}>{t("remindersActionPause")}</Button> : null}
-          </div>
         </div>
       ) : null}
       {privateChat ? <p className="text-xs text-muted-foreground">{t(privateChatNoteKey(item))}</p> : null}

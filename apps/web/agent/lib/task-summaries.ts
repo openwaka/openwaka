@@ -5,13 +5,12 @@ import {
   TASK_SUMMARY_STATE_PREFIX,
   TASK_SUMMARY_OPT_OUT_PREFIX,
   pauseDepartedCreatorReminders,
-  scheduleFromColumns,
   tables,
   TASK_SUMMARY_LEFT_NOTICE_PREFIX,
   type DepartedCreatorPausedTask,
 } from "@waka/db";
 import { assertLockedReminderUpdateAllowed } from "@waka/db/reminder-management";
-import { formatClock, wallClock } from "@waka/db/reminder-schedule";
+import { wallClock } from "@waka/db/reminder-schedule";
 import { inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
@@ -20,13 +19,6 @@ import { isTaskSummaryEnabled } from "../../lib/feature-flags";
 import { emailLocale, shortDay, type Locale } from "../../lib/locale";
 import { bestEffortNotice, sendNotice } from "../../lib/notification-emails";
 import { consoleUrl } from "../../lib/org-link";
-import {
-  captureQuiet,
-  closeQuestion,
-  openDeliveredQuestion,
-  readQuietTask,
-  weeklyFrom,
-} from "../../lib/quiet-tasks";
 import { editTrackedReminder } from "../../lib/reminder-analytics";
 import {
   claimSummaryCheckSlot,
@@ -43,22 +35,19 @@ import {
   recordSummarySent,
   shouldAutoPauseFailing,
   SUMMARY_INTERVAL_MS,
-  weeklySuggestionFor,
   type ReminderWindowStats,
 } from "../../lib/task-summaries";
 import { escapeSlackTextChunk } from "./approval-ux";
-import { hasEmoji, oneLine } from "./quiet-question";
+import { oneLine } from "./quiet-question";
 import { deliverPrivately } from "./skill-review";
 import { postMemberDm } from "./slack-dm";
 import {
   generateSummaryRecommendations,
-  type SummaryFlagKind,
   type SummaryModelCaller,
   type SummaryRecommendationTask,
 } from "./task-summary-ai";
 
 export const SUMMARY_ACTIONS = {
-  weekly: "waka_summary_weekly",
   pause: "waka_summary_pause",
   keep: "waka_summary_keep",
   open: "waka_summary_open",
@@ -67,41 +56,19 @@ export const SUMMARY_ACTIONS = {
 const MAX_FLAGGED_IN_DIGEST = 5;
 const LEFT_NOTICE_TTL_MS = 90 * 24 * 3_600_000;
 
-const WEEKDAY_NAMES: Record<Locale, readonly string[]> = {
-  en: ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-  zh: ["", "每周一", "每周二", "每周三", "每周四", "每周五", "每周六", "每周日"],
-  "pt-BR": ["", "seg", "ter", "qua", "qui", "sex", "sáb", "dom"],
-  de: ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
-};
-
-function formatWeeklySlot(locale: Locale, weekday: number, minuteOfDay: number): string {
-  const day = WEEKDAY_NAMES[locale][weekday] ?? WEEKDAY_NAMES[locale][1]!;
-  const time = formatClock(minuteOfDay);
-  switch (locale) {
-    case "zh": return `${day} ${time}`;
-    case "pt-BR": return `${day} às ${time}`;
-    case "de": return `${day} ${time}`;
-    case "en":
-    default: return `${day} ${time}`;
-  }
-}
-
 type Copy = {
   header: (from: string, to: string) => string;
   overview: (tasks: number, runs: number, flagged: number) => string;
   statsLine: (runs: number, delivered: number, failed: number, reason: string | null) => string;
-  unreadNote: (by: string) => string;
   failingWarn: string;
   recommendation: (text: string) => string;
   more: (count: number) => string;
   otherNormal: (count: number) => string;
-  btnWeekly: (slot: string) => string;
   btnPause: string;
   btnKeep: string;
   btnConsole: string;
   viewAll: string;
   turnOff: string;
-  confirmedWeekly: (title: string, slot: string) => string;
   confirmedPause: (title: string) => string;
   confirmedKeep: (title: string) => string;
   alreadyDone: string;
@@ -116,19 +83,16 @@ const copy: Record<Locale, Copy> = {
     overview: (tasks, runs, flagged) =>
       `${tasks} recurring automation${tasks === 1 ? "" : "s"} ran ${runs} time${runs === 1 ? "" : "s"}. ${flagged} need${flagged === 1 ? "s" : ""} your attention:`,
     statsLine: (runs, delivered, failed, reason) =>
-      `${runs} run${runs === 1 ? "" : "s"} (${delivered} delivered${failed ? `, ${failed} failed${reason ? `: ${reason}` : ""}` : ""})`,
-    unreadNote: (by) => `No recent signs anyone reads this. If I don’t hear back by ${by}, I’ll run it once a week.`,
-    failingWarn: "Repeated target or permission failures. After two unanswered summaries over two weeks, it will pause automatically.",
+      `${runs} run${runs === 1 ? "" : "s"} (${delivered} delivered${failed ? `, ${failed} failed` : ""})${reason ? ` · ${reason}` : ""}`,
+    failingWarn: "If delivery still fails after two notices and at least two weeks without action, this automation will pause automatically.",
     recommendation: (text) => `Suggestion: ${text}`,
     more: (count) => `${count} more ${count === 1 ? "needs" : "need"} attention. See all automations.`,
     otherNormal: (count) => `${count} other recurring automation${count === 1 ? "" : "s"} did not need a suggestion.`,
-    btnWeekly: (slot) => `Switch to ${slot}`,
     btnPause: "Pause",
     btnKeep: "Keep (90d)",
     btnConsole: "Edit in console",
     viewAll: "View all automations",
     turnOff: "Turn off weekly summaries",
-    confirmedWeekly: (title, slot) => `“${title}” now runs weekly (${slot}).`,
     confirmedPause: (title) => `“${title}” is paused.`,
     confirmedKeep: (title) => `“${title}” stays as it is. I won’t ask again for 90 days.`,
     alreadyDone: "This automation is no longer available to update.",
@@ -141,19 +105,16 @@ const copy: Record<Locale, Copy> = {
     overview: (tasks, runs, flagged) =>
       `${tasks} 个重复任务共运行 ${runs} 次，其中 ${flagged} 个建议你看看：`,
     statsLine: (runs, delivered, failed, reason) =>
-      `运行 ${runs} 次（送达 ${delivered} 次${failed ? `，失败 ${failed} 次${reason ? `：${reason}` : ""}` : ""}）`,
-    unreadNote: (by) => `近期未检测到有人查看或互动。如果到 ${by} 未收到答复，我会临时降为每周运行一次。`,
-    failingWarn: "任务目标或权限持续失效；经两次送达小结且满两周未处理后将自动暂停。",
+      `运行 ${runs} 次（送达 ${delivered} 次${failed ? `，失败 ${failed} 次` : ""}）${reason ? ` · ${reason}` : ""}`,
+    failingWarn: "如果连续两次收到小结，且从首次提醒起满两周仍未处理，任务会自动暂停。",
     recommendation: (text) => `建议：${text}`,
     more: (count) => `另有 ${count} 个任务需要处理，请到控制台查看。`,
     otherNormal: (count) => `其余 ${count} 个重复任务本周没有建议。`,
-    btnWeekly: (slot) => `改为${slot}`,
     btnPause: "暂停",
     btnKeep: "保持不变（90 天）",
     btnConsole: "去控制台修改",
     viewAll: "查看全部任务",
     turnOff: "关闭每周小结",
-    confirmedWeekly: (title, slot) => `「${title}」已改为${slot}运行。`,
     confirmedPause: (title) => `「${title}」已暂停。`,
     confirmedKeep: (title) => `「${title}」保持不变，90 天内不再提醒。`,
     alreadyDone: "这个任务已无法修改或已删除。",
@@ -166,19 +127,16 @@ const copy: Record<Locale, Copy> = {
     overview: (tasks, runs, flagged) =>
       `${tasks} automaç${tasks === 1 ? "ão recorrente foi executada" : "ões recorrentes foram executadas"} ${runs} vez${runs === 1 ? "" : "es"}. ${flagged} precisa${flagged === 1 ? "" : "m"} da sua atenção:`,
     statsLine: (runs, delivered, failed, reason) =>
-      `${runs} execuç${runs === 1 ? "ão" : "ões"} (${delivered} entregue${delivered === 1 ? "" : "s"}${failed ? `, ${failed} falha${failed === 1 ? "" : "s"}${reason ? `: ${reason}` : ""}` : ""})`,
-    unreadNote: (by) => `Sem sinais recentes de leitura. Se eu não tiver resposta até ${by}, vou executá-la uma vez por semana.`,
+      `${runs} execuç${runs === 1 ? "ão" : "ões"} (${delivered} entregue${delivered === 1 ? "" : "s"}${failed ? `, ${failed} falha${failed === 1 ? "" : "s"}` : ""})${reason ? ` · ${reason}` : ""}`,
     failingWarn: "Falhas repetidas de destino ou permissão. Após dois resumos sem resposta em duas semanas, ela será pausada automaticamente.",
     recommendation: (text) => `Sugestão: ${text}`,
     more: (count) => `Há mais ${count} para revisar. Veja todas as automações.`,
     otherNormal: (count) => `${count} outra${count === 1 ? "" : "s"} automaç${count === 1 ? "ão recorrente ficou" : "ões recorrentes ficaram"} sem sugestões.`,
-    btnWeekly: (slot) => `Mudar para ${slot}`,
     btnPause: "Pausar",
     btnKeep: "Manter (90d)",
     btnConsole: "Editar no console",
     viewAll: "Ver todas as automações",
     turnOff: "Desativar resumos semanais",
-    confirmedWeekly: (title, slot) => `“${title}” agora roda semanalmente (${slot}).`,
     confirmedPause: (title) => `“${title}” está pausada.`,
     confirmedKeep: (title) => `“${title}” continua como está. Não vou perguntar de novo por 90 dias.`,
     alreadyDone: "Esta automação não está mais disponível para alteração.",
@@ -191,19 +149,16 @@ const copy: Record<Locale, Copy> = {
     overview: (tasks, runs, flagged) =>
       `${tasks} wiederkehrende Automatisierung${tasks === 1 ? "" : "en"} lief${tasks === 1 ? "" : "en"} ${runs}-mal. ${flagged} sollte${flagged === 1 ? "" : "n"} geprüft werden:`,
     statsLine: (runs, delivered, failed, reason) =>
-      `${runs} Durchläufe (${delivered} zugestellt${failed ? `, ${failed} fehlgeschlagen${reason ? `: ${reason}` : ""}` : ""})`,
-    unreadNote: (by) => `Keine Hinweise darauf, dass jemand die Ergebnisse liest. Wenn ich bis zum ${by} nichts höre, führe ich sie einmal pro Woche aus.`,
+      `${runs} Durchläufe (${delivered} zugestellt${failed ? `, ${failed} fehlgeschlagen` : ""})${reason ? ` · ${reason}` : ""}`,
     failingWarn: "Wiederholte Ziel- oder Berechtigungsfehler. Nach zwei unbeantworteten Zusammenfassungen innerhalb von zwei Wochen wird sie automatisch pausiert.",
     recommendation: (text) => `Empfehlung: ${text}`,
     more: (count) => `Weitere ${count} erfordern Ihre Aufmerksamkeit. Öffnen Sie die Übersicht der Automatisierungen.`,
     otherNormal: (count) => `${count} weitere wiederkehrende Automatisierung${count === 1 ? "" : "en"} ohne Empfehlung.`,
-    btnWeekly: (slot) => `Auf ${slot} umstellen`,
     btnPause: "Pausieren",
     btnKeep: "Beibehalten (90 T.)",
     btnConsole: "In Konsole bearbeiten",
     viewAll: "Alle Automatisierungen ansehen",
     turnOff: "Wöchentliche Zusammenfassungen ausschalten",
-    confirmedWeekly: (title, slot) => `„${title}“ läuft jetzt wöchentlich (${slot}).`,
     confirmedPause: (title) => `„${title}“ ist pausiert.`,
     confirmedKeep: (title) => `„${title}“ bleibt, wie sie ist. Ich frage 90 Tage lang nicht erneut.`,
     alreadyDone: "Diese Automatisierung kann nicht mehr geändert werden.",
@@ -220,10 +175,6 @@ type FlaggedItem = {
   reminder: ReminderRow;
   chat: ChatRow | null;
   stats: ReminderWindowStats;
-  flags: SummaryFlagKind[];
-  weeklyOption: { weekday: number; minuteOfDay: number; label: string } | null;
-  unreadEligible: boolean;
-  failingEligible: boolean;
 };
 
 type DeliveryChannel = "slack" | "teams" | "telegram" | "imessage" | "web";
@@ -272,14 +223,12 @@ function buildSlackDigest(input: {
   flagged: readonly FlaggedItem[];
   recommendations: ReadonlyMap<string, string>;
   now: Date;
-  timeZone: string;
 }): { text: string; blocks: Record<string, unknown>[] } {
   const labels = copy[input.locale];
   const header = labels.header(input.fromLabel, input.toLabel);
   const overview = labels.overview(input.totalTasks, input.totalRuns, input.flagged.length);
   const shown = input.flagged.slice(0, MAX_FLAGGED_IN_DIGEST);
   const normalCount = Math.max(0, input.totalTasks - input.flagged.length);
-  const byDay = (tz: string) => shortDay(weeklyFrom(input.now), tz, input.locale);
 
   const blocks: Record<string, unknown>[] = [
     {
@@ -297,30 +246,19 @@ function buildSlackDigest(input: {
       item.stats.windowRuns,
       item.stats.deliveredRuns,
       item.stats.failedRuns,
-      item.failingEligible ? reasonLabel(item.stats.latestFailureReason, input.locale) : null,
+      reasonLabel(item.stats.latestFailureReason, input.locale),
     );
-    const notes: string[] = [];
-    if (item.unreadEligible) notes.push(labels.unreadNote(byDay(item.reminder.timeZone)));
-    if (item.failingEligible) notes.push(labels.failingWarn);
     const rec = input.recommendations.get(item.reminder.id) ?? "";
     const sectionText = [
       `*${titleLink}*`,
       escapeSlackTextChunk(stats),
-      ...notes.map((line) => escapeSlackTextChunk(line)),
+      escapeSlackTextChunk(labels.failingWarn),
       escapeSlackTextChunk(labels.recommendation(rec)),
     ].join("\n");
 
     blocks.push({ type: "section", text: { type: "mrkdwn", text: sectionText, verbatim: true } });
 
     const elements: Record<string, unknown>[] = [];
-    if (item.weeklyOption) {
-      elements.push({
-        type: "button",
-        action_id: SUMMARY_ACTIONS.weekly,
-        text: { type: "plain_text", text: labels.btnWeekly(item.weeklyOption.label) },
-        value: JSON.stringify({ id: item.reminder.id, version: item.reminder.updatedAt.toISOString(), sent: input.now.toISOString(), w: item.weeklyOption.weekday, m: item.weeklyOption.minuteOfDay }),
-      });
-    }
     elements.push({
       type: "button",
       action_id: SUMMARY_ACTIONS.pause,
@@ -347,7 +285,7 @@ function buildSlackDigest(input: {
       elements,
     });
 
-    plainLines.push([`${title}: ${stats}`, ...notes, labels.recommendation(rec)].join(" "));
+    plainLines.push([`${title}: ${stats}`, labels.failingWarn, labels.recommendation(rec)].join(" "));
   }
 
   const footerParts: string[] = [];
@@ -381,14 +319,12 @@ function buildMarkdownDigest(input: {
   totalRuns: number;
   flagged: readonly FlaggedItem[];
   recommendations: ReadonlyMap<string, string>;
-  now: Date;
 }): { subject: string; markdown: string; paragraphs: string[] } {
   const labels = copy[input.locale];
   const header = labels.header(input.fromLabel, input.toLabel);
   const overview = labels.overview(input.totalTasks, input.totalRuns, input.flagged.length);
   const shown = input.flagged.slice(0, MAX_FLAGGED_IN_DIGEST);
   const normalCount = Math.max(0, input.totalTasks - input.flagged.length);
-  const byDay = (tz: string) => shortDay(weeklyFrom(input.now), tz, input.locale);
 
   const mdLines: string[] = [`**${header}**`, "", overview];
   const paragraphs: string[] = [overview];
@@ -400,15 +336,12 @@ function buildMarkdownDigest(input: {
       item.stats.windowRuns,
       item.stats.deliveredRuns,
       item.stats.failedRuns,
-      item.failingEligible ? reasonLabel(item.stats.latestFailureReason, input.locale) : null,
+      reasonLabel(item.stats.latestFailureReason, input.locale),
     );
     const rec = input.recommendations.get(item.reminder.id) ?? "";
-    const notes: string[] = [];
-    if (item.unreadEligible) notes.push(labels.unreadNote(byDay(item.reminder.timeZone)));
-    if (item.failingEligible) notes.push(labels.failingWarn);
 
-    mdLines.push("", `**${title}**`, stats, ...notes, labels.recommendation(rec), `[${labels.btnConsole}](${taskUrl})`);
-    paragraphs.push([`${title} — ${stats}`, ...notes, labels.recommendation(rec)].join(" "));
+    mdLines.push("", `**${title}**`, stats, labels.failingWarn, labels.recommendation(rec), `[${labels.btnConsole}](${taskUrl})`);
+    paragraphs.push([`${title} — ${stats}`, labels.failingWarn, labels.recommendation(rec)].join(" "));
   }
 
   if (input.flagged.length > shown.length) {
@@ -600,7 +533,7 @@ export type RunSummariesResult = {
  * 1. Auto-pause active ordinary tasks whose creator left the team (silent for personal, notify admins for team).
  * 2. Every 7 days per creator (staggered Mon–Fri on first rollout), evaluate active recurring tasks with 0 model calls.
  * 3. Auto-pause tasks with ≥5 consecutive deterministic failures after 2 delivered notices over ≥14 days.
- * 4. If at least 1 task needs attention (persistent delivery failure or no reader activity), generate AI recommendations
+ * 4. If at least 1 task needs attention (persistent delivery failure), generate AI recommendations
  *    (team-billed, with deterministic fallback) and send ONE bundled digest per creator per team.
  */
 export async function runScheduledTaskSummaries(options: RunSummariesOptions = {}): Promise<RunSummariesResult> {
@@ -734,51 +667,12 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
               continue;
             }
           }
+          flagged.push({ reminder, chat, stats });
         }
-
-        const flags: SummaryFlagKind[] = [];
-        let unreadEligible = false;
-        let failingEligible = false;
-
-        if (stats.deterministicFailStreak >= DETERMINISTIC_FAIL_STREAK) {
-          flags.push("failing");
-          failingEligible = true;
-        }
-
-        // Strict unread check reusing quiet-tasks.ts (excludes WhatsApp & non-Slack group rooms, requires 5 delivered tool runs).
-        try {
-          const quiet = await readQuietTask(reminder, now);
-          if (quiet && !quiet.askedAt) {
-            const reacted = await hasEmoji(quiet);
-            if (!reacted) {
-              flags.push("unread");
-              unreadEligible = true;
-            }
-          }
-        } catch {
-          // If Slack cannot confirm reactions, never label as unread.
-        }
-
-        if (!flags.length) continue;
-
-        const schedule = scheduleFromColumns(reminder);
-        const suggestion = schedule ? weeklySuggestionFor(schedule, reminder.timeZone) : null;
-        flagged.push({
-          reminder,
-          chat,
-          stats,
-          flags,
-          weeklyOption: suggestion ? { ...suggestion, label: formatWeeklySlot(locale, suggestion.weekday, suggestion.minuteOfDay) } : null,
-          unreadEligible,
-          failingEligible,
-        });
       }
 
       // Only send when at least one task needs attention (0 model calls otherwise).
       if (!flagged.length) continue;
-
-      // Prioritize broken delivery over tasks that may have no readers.
-      flagged.sort((a, b) => Number(b.failingEligible) - Number(a.failingEligible));
 
       const shown = flagged.slice(0, MAX_FLAGGED_IN_DIGEST);
       const digestId = randomUUID();
@@ -786,13 +680,11 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
         id: item.reminder.id,
         title: item.reminder.title,
         instruction: item.reminder.instruction,
-        flags: item.flags,
         windowRuns: item.stats.windowRuns,
         deliveredRuns: item.stats.deliveredRuns,
         failedRuns: item.stats.failedRuns,
         deterministicFailStreak: item.stats.deterministicFailStreak,
-        latestFailureReason: item.failingEligible ? reasonLabel(item.stats.latestFailureReason, locale) : null,
-        weeklyLabel: item.weeklyOption?.label ?? null,
+        latestFailureReason: reasonLabel(item.stats.latestFailureReason, locale),
       }));
 
       const { recommendations, usedAi } = await generateSummaryRecommendations({
@@ -810,10 +702,10 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
       const preferred = await chooseDeliveryChannel(organizationId, shown);
       const to = { organizationId, memberId: member.id, userId };
       const digest = { organizationId, locale, fromLabel, toLabel, totalTasks: reminders.length, totalRuns, flagged, recommendations, now };
-      const channel = await deliverToCreator(preferred, member.user, async direct => {
+      await deliverToCreator(preferred, member.user, async direct => {
         if (direct === "slack") {
           const linked = !isSlackPlaceholderEmail(member.user.email);
-          const card = buildSlackDigest({ ...digest, linked, timeZone });
+          const card = buildSlackDigest({ ...digest, linked });
           const links = linked ? [consoleUrl("/reminders", organizationId), consoleUrl("/account#task-summaries", organizationId)] : [];
           return postMemberDm(to, card, [card.text, ...links].join("\n"));
         }
@@ -827,16 +719,10 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
         }));
       });
 
-      // Confirmed delivery: open quiet-task timers & record failure notices ONLY for tasks shown in this digest.
+      // Only detailed tasks in a confirmed delivery count toward automatic pause.
       await recordSummarySent(organizationId, userId, now);
       for (const item of shown) {
-        if (item.unreadEligible) {
-          await openDeliveredQuestion(item.reminder.id, now);
-          captureQuiet(item.reminder, channel, "asked");
-        }
-        if (item.failingEligible) {
-          await recordFailureNoticeDelivered(item.reminder.id, now);
-        }
+        await recordFailureNoticeDelivered(item.reminder.id, now);
       }
       result.digestsSent += 1;
     } catch (error) {
@@ -847,11 +733,11 @@ export async function runScheduledTaskSummaries(options: RunSummariesOptions = {
   return result;
 }
 
-type SummaryActionPayload = { id?: string; version?: string; sent?: string; w?: number; m?: number };
+type SummaryActionPayload = { id?: string; version?: string; sent?: string };
 
 /**
  * Handle a Slack button click on a weekly summary card.
- * Verifies the clicker is the task's creator, performs the real action (real schedule edit, pause, or 90-day keep),
+ * Verifies the clicker is the task's creator, performs the real action (pause or 90-day keep),
  * and replaces only that task's button block so other tasks in the same digest stay interactive.
  */
 export async function answerSummaryAction(
@@ -894,30 +780,7 @@ export async function answerSummaryAction(
       await isKeepSnoozed(id, now)) return { notice: labels.alreadyDone };
   let confirmation: string;
 
-  if (actionId === SUMMARY_ACTIONS.weekly) {
-    const weekday = payload.w;
-    const minuteOfDay = payload.m;
-    if (
-      typeof weekday !== "number" || !Number.isInteger(weekday) || weekday < 1 || weekday > 7 ||
-      typeof minuteOfDay !== "number" || !Number.isInteger(minuteOfDay) || minuteOfDay < 0 || minuteOfDay > 1439
-    ) {
-      return { notice: labels.alreadyDone };
-    }
-    const schedule = scheduleFromColumns(reminder);
-    const slot = schedule && weeklySuggestionFor(schedule, reminder.timeZone);
-    if (!slot || slot.weekday !== weekday || slot.minuteOfDay !== minuteOfDay) return { notice: labels.alreadyDone };
-    const patch = { schedule: { kind: "weekly" as const, weekdays: [weekday], minuteOfDay } };
-    const updated = await editTrackedReminder(
-      actor, "agent", "slack", id, patch, now,
-      (locked, tx) => {
-        if (!valid(locked)) throw new Error("automation_changed");
-        return assertLockedReminderUpdateAllowed(tx, actor, locked, patch);
-      },
-    );
-    if (!updated) return { notice: labels.alreadyDone };
-    await clearFailureNoticeState(id).catch(() => {});
-    confirmation = labels.confirmedWeekly(title, formatWeeklySlot(locale, weekday, minuteOfDay));
-  } else if (actionId === SUMMARY_ACTIONS.pause) {
+  if (actionId === SUMMARY_ACTIONS.pause) {
     const patch = { status: "paused" as const };
     const updated = await editTrackedReminder(
       actor, "agent", "slack", id, patch, now,
@@ -930,8 +793,6 @@ export async function answerSummaryAction(
     await clearFailureNoticeState(id).catch(() => {});
     confirmation = labels.confirmedPause(title);
   } else if (actionId === SUMMARY_ACTIONS.keep) {
-    const closedQuiet = await closeQuestion(id, now);
-    if (closedQuiet) captureQuiet(reminder, "slack", "kept", "button");
     await recordKeepSnooze(id, now);
     await clearFailureNoticeState(id).catch(() => {});
     confirmation = labels.confirmedKeep(title);

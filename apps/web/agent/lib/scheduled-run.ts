@@ -23,7 +23,6 @@ import { whoReads, SHARED_GOAL_RULES, TEAM_AUDIENCE, webGoalRoom } from "./web-c
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
 import { tellRunCreator } from "./slack-run-notice";
-import { quietTasks } from "./quiet-question";
 import { mayAsk } from "./scheduled-ask";
 import { waitingInChat } from "./scheduled-budget";
 import { finishScheduledRun } from "./scheduled-result";
@@ -229,8 +228,7 @@ type Dispatch = (input: {
  */
 export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds, summaryTeams, departedIds }: { reminderIds?: string[]; summaryTeams?: ReadonlySet<string>; departedIds?: string[] } = {}) {
   const jobs: ScheduledRunJob[] = [];
-  const quiet = quietTasks(now);
-  const { outcomes } = await pollDueReminders({ now, reminderIds, pauseDepartedFor: summaryTeams, dispatch: (job) => jobs.push(job), passOver: quiet.passOver });
+  const { outcomes } = await pollDueReminders({ now, reminderIds, pauseDepartedFor: summaryTeams, dispatch: (job) => jobs.push(job) });
   // The poll pauses a goal or ordinary task whose creator left the team, and skips with this reason.
   for (const { reminderId, outcome, reason } of outcomes) {
     if (outcome === "failed" && reason) pushFailure({ reminderId }, reason);
@@ -252,7 +250,6 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
     if (!turn) continue;
     await dispatchScheduledTurn(send, job, turn);
   }
-  await quiet.ask(summaryTeams);
   // Still a failed tick, so that the alert on it fires.
   if (errors.length) throw errors[0];
 }

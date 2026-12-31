@@ -34,7 +34,6 @@ export type Notice =
   | { kind: "goal_shared"; owner: string; title: string; path: string; /** The goal is offered to this person, who is already in it. */ offer?: true }
   | { kind: "goal"; title: string; state: "waiting" | "paused" | "finished"; path: string }
   | InTeam & { kind: "task_failed"; task: string; detail: string; path: string }
-  | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
   | InTeam & { kind: "task_summary"; subject: string; paragraphs: string[]; path: string }
   | InTeam & { kind: "task_auto_paused"; task: string; detail: string; path: string }
   | InTeam & { kind: "task_creator_left"; count: number; team: string; task: string; detail: string; path: string }
@@ -159,11 +158,6 @@ function en(notice: Notice): Content {
       subject: `Your automation “${notice.task}” did not finish`, title: [{ accent: notice.task }, " did not finish"],
       paragraphs: [notice.detail],
       action: { label: "View this run", path: notice.path }, reason: "You received this because you created this automation.",
-    };
-    case "task_unread": return {
-      subject: `Do you still need “${notice.task}”?`, title: ["Do you still need ", { accent: notice.task }, "?"],
-      paragraphs: [notice.detail],
-      action: { label: "Keep or pause it", path: notice.path }, reason: "You received this because you created this automation.",
     };
     case "task_summary": return {
       subject: notice.subject, title: [notice.subject],
@@ -315,11 +309,6 @@ function zh(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "查看这次运行", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
     };
-    case "task_unread": return {
-      subject: `还需要「${notice.task}」吗？`, title: ["还需要", { accent: `「${notice.task}」` }, "吗？"],
-      paragraphs: [notice.detail],
-      action: { label: "保持不变或暂停", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
-    };
     case "task_summary": return {
       subject: notice.subject, title: [notice.subject],
       paragraphs: notice.paragraphs,
@@ -470,11 +459,6 @@ function pt(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Ver esta execução", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
     };
-    case "task_unread": return {
-      subject: `Você ainda precisa de “${notice.task}”?`, title: ["Você ainda precisa de ", { accent: notice.task }, "?"],
-      paragraphs: [notice.detail],
-      action: { label: "Manter ou pausar", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
-    };
     case "task_summary": return {
       subject: notice.subject, title: [notice.subject],
       paragraphs: notice.paragraphs,
@@ -624,11 +608,6 @@ function de(notice: Notice): Content {
       subject: `Ihre Automatisierung „${notice.task}“ wurde nicht abgeschlossen`, title: [{ accent: notice.task }, " wurde nicht abgeschlossen"],
       paragraphs: [notice.detail],
       action: { label: "Diesen Durchlauf ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
-    };
-    case "task_unread": return {
-      subject: `Brauchen Sie „${notice.task}“ noch?`, title: ["Brauchen Sie ", { accent: notice.task }, " noch?"],
-      paragraphs: [notice.detail],
-      action: { label: "Beibehalten oder pausieren", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
     };
     case "task_summary": return {
       subject: notice.subject, title: [notice.subject],

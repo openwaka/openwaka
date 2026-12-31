@@ -38,7 +38,7 @@ Use web chat, linked apps, [Teams](channel-teams.md) or Automations. Each run co
 - Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. You must belong to private or shared channels.
 - Cancel for good after approval, or pause to skip runs.
 - With [email](email-notifications.md) set up, web chat results and failures are emailed.
-- Every seven days you get a private [summary](task-summaries.md) per team if recurring tasks need attention. Turn it off in Account.
+- If deliveries repeatedly fail, you can get a private [weekly summary](task-summaries.md) with suggested fixes. Turn it off in Account.
 - Run now or ask in chat for active tasks you manage. Repeats within a minute reuse the run. Runs refreshes for up to 2 minutes.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
 - Fix failed delivery ([Slack sends a DM](slack-notices.md)). Choose Send again or ask in chat to repost the saved result here for free. For uncertain delivery, check the chat. Waka won’t resend.

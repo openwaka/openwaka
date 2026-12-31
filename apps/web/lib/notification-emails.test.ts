@@ -34,7 +34,6 @@ const NOTICES: Notice[] = [
   { kind: "credits_added", organizationId: ORG, team: "Tea <Co>", credits: "4,000", source: "top_up" },
   ...(["waiting", "paused", "finished"] as const).map(state => ({ kind: "goal" as const, state, title: "Stock <check>", path: goalLinkPath(ORG, "g1") })),
   { kind: "task_failed", organizationId: ORG, task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
-  { kind: "task_unread", organizationId: ORG, task: "Stock <check>", detail: "Should it stay as it is?", path: "/reminders/t1" },
   { kind: "task_summary", organizationId: ORG, subject: "Weekly summary <Co>", paragraphs: ["Stock <check> ran 7 times."], path: "/reminders" },
   { kind: "task_auto_paused", organizationId: ORG, task: "Stock <check>", detail: "Paused after repeated failures.", path: "/reminders/t1" },
   { kind: "task_creator_left", count: 1, organizationId: ORG, team: "Tea <Co>", task: "Stock <check>", detail: "Paused because its creator left.", path: "/reminders" },

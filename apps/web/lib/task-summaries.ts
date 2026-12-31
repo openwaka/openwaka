@@ -10,7 +10,7 @@ import {
   TASK_SUMMARY_OPT_OUT_PREFIX,
   TASK_SUMMARY_STATE_PREFIX,
 } from "@waka/db";
-import { parseLocalDateTime, runsMoreThanWeekly, wallClock, wallToInstant, type Schedule } from "@waka/db/reminder-schedule";
+import { wallClock } from "@waka/db/reminder-schedule";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
@@ -65,23 +65,6 @@ export function isDeterministicFailure(reason: string | null | undefined): boole
 export function staggerWeekday(organizationId: string, userId: string): number {
   const hash = createHash("sha256").update(`${organizationId}:${userId}`).digest();
   return (hash.readUInt32BE(0) % 5) + 1;
-}
-
-/** Concrete weekly schedule suggestion for a task that currently runs more than once a week. */
-export function weeklySuggestionFor(schedule: Schedule, timeZone: string): { weekday: number; minuteOfDay: number } | null {
-  if (!runsMoreThanWeekly(schedule)) return null;
-  if (schedule.kind === "weekly") {
-    const weekday = schedule.weekdays.includes(1) ? 1 : Math.min(...schedule.weekdays);
-    return { weekday, minuteOfDay: schedule.minuteOfDay };
-  }
-  if (schedule.kind === "interval") {
-    const parsed = parseLocalDateTime(schedule.start);
-    if (!parsed) return { weekday: 1, minuteOfDay: 9 * 60 };
-    const instant = wallToInstant(parsed, timeZone);
-    const wall = wallClock(instant, timeZone);
-    return { weekday: wall.weekday, minuteOfDay: parsed.hour * 60 + parsed.minute };
-  }
-  return null;
 }
 
 export async function isSummaryOptedOut(userId: string): Promise<boolean> {

@@ -6,7 +6,7 @@ summary: Veja quais tarefas precisam de atenção e decida se quer mantê-las, a
 
 ## O que faz
 
-A cada sete dias, o Setall verifica se há falhas repetidas de entrega ou relatórios frequentes sem reações. Só quando necessário, você recebe um resumo privado por equipe com execuções, entregas, falhas e sugestões de ajustes para até cinco tarefas.
+A cada sete dias, a Waka verifica as automações recorrentes. Só após cinco falhas de entrega seguidas por destino inválido, conta desconectada ou acesso revogado você recebe um resumo privado por equipe com as entregas, as causas e as sugestões de correção para até cinco tarefas.
 
 ## Disponibilidade e pré-requisitos
 
@@ -14,11 +14,11 @@ O resumo vem ativado por padrão e vale para suas [automações recorrentes](sch
 
 ## Como usar
 
-Na mensagem direta do Slack, escolha o horário semanal sugerido, pause a tarefa ou mantenha tudo como está por 90 dias sem novos avisos. Outros canais enviam links. Desative o resumo na conta ou no chat privado. As tarefas continuam rodando.
+Na mensagem direta do Slack, pause a tarefa ou mantenha a programação sem novos avisos por 90 dias. Abra o link para editar a tarefa. Desative o resumo na conta ou no chat privado. As tarefas continuam rodando.
 
 ## Limites
 
-Após cinco entregas com uso de ferramentas e pelo menos sete dias sem reação, você pode receber um aviso. Sem resposta por mais sete dias, a tarefa passa a rodar semanalmente até alguém reagir. Isso não se aplica ao WhatsApp nem a grupos do Teams. O horário semanal escolhido por você é permanente.
+Se o canal foi arquivado, escolha um canal ativo. Se a conta foi desconectada, reconecte-a e confira as permissões. Quando a entrega funciona, a tarefa segue a programação mesmo sem resposta.
 
 ## Equívocos comuns
 

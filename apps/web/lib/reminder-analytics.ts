@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import { cancelReminder, editReminder, effectiveContextMode, scheduleFromColumns, tables } from "@waka/db";
 import { assertLockedReminderUpdateAllowed, type ReminderActor } from "@waka/db/reminder-management";
 import { captureProductEvent } from "./analytics/product-server";
-import { captureQuiet, closeQuestion } from "./quiet-tasks";
 import { clearFailureNoticeState, clearKeepSnooze } from "./task-summaries";
 import { endsConsents } from "../agent/lib/scheduled-consent";
 import { clearTaskConsents, readTaskConsents, type TaskConsent } from "../agent/lib/scheduled-consent-store";
@@ -51,10 +50,6 @@ export async function editTrackedReminder(
   if (before.aisaBudgetMicros !== after.aisaBudgetMicros) changes.push("budget");
   if (before.status !== after.status) changes.push("status");
   if (!isDeepStrictEqual(...approvals)) changes.push("approvals");
-  // A question that stays open here still ends at the next slot, which sees that the task was changed.
-  if (await closeQuestion(id, now ?? new Date()).catch(() => false)) {
-    captureQuiet(after, channel, patch.status === "paused" ? "paused" : "kept", changes.some(change => change !== "status") ? "edit" : source === "web" ? "console" : "chat");
-  }
   if (changes.length) {
     await clearFailureNoticeState(id).catch(() => {});
     if (changes.some((change) => change !== "status") || (before.status === "paused" && patch.status === "active")) {

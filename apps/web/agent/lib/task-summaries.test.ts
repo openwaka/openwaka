@@ -28,6 +28,7 @@ import { after, test, type TestContext } from "node:test";
 import { readUsageBreakdown, readWorkSummary } from "../../lib/api/billing-usage";
 import {
   fallbackRecommendation,
+  generateSummaryRecommendations,
   summaryFitsBudget,
   type SummaryModelCaller,
 } from "./task-summary-ai";
@@ -39,7 +40,6 @@ import {
   readFailureNoticeState,
   setSummaryOptOut,
   staggerWeekday,
-  weeklySuggestionFor,
 } from "../../lib/task-summaries";
 import { scheduledDeliveryParts } from "./scheduled-result";
 import { dispatchDueReminders } from "./scheduled-run";
@@ -337,7 +337,7 @@ test("a healthy automation with large charges never triggers a summary or an AI 
   assert.equal((await db.query.reminder.findFirst({ where: { id: task.id } }))!.status, "active");
 });
 
-test("bundled digest combines failing and unread tasks; bills team under task_summary; supports real weekly edit, pause, and 90d keep", async (t) => {
+test("bundled digest covers only delivery failures, bills once, and supports pause and 90d keep", async (t) => {
   const { orgId, userId, memberId } = await slackWorkspace(t);
   process.env.WAKA_BILLING = "1";
   await grantManualCredits(orgId, BigInt(5_000_000));
@@ -349,7 +349,7 @@ test("bundled digest combines failing and unread tasks; bills team under task_su
     organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
     title: "Broken sync", instruction: "Post to archived channel", timeZone: "UTC", schedule: DAILY_9AM, now: created,
   });
-  const weeklyTask = await createReminder({
+  const ignoredTask = await createReminder({
     organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
     title: "Morning news", instruction: "Send news", timeZone: "UTC", schedule: DAILY_9AM, now: new Date("2026-08-20"),
   });
@@ -358,20 +358,20 @@ test("bundled digest combines failing and unread tasks; bills team under task_su
     title: "Silent monitor", instruction: "Alert only on outage", timeZone: "UTC", schedule: DAILY_9AM, now: created,
   });
 
-  const unread = await createReminder({
+  const disconnected = await createReminder({
     organizationId: orgId, createdByUserId: userId, chatId: chat.id, visibility: "org",
-    title: "Daily digest", instruction: "Send a digest", timeZone: "UTC", schedule: DAILY_9AM, now: new Date("2026-08-20"),
+    title: "Lost access", instruction: "Send a digest", timeZone: "UTC", schedule: DAILY_9AM, now: new Date("2026-08-20"),
   });
-  await db.update(tables.reminder).set({ updatedAt: new Date("2026-08-20") }).where(eq(tables.reminder.id, unread.id));
-  await db.update(tables.reminder).set({ updatedAt: new Date("2026-08-20") }).where(eq(tables.reminder.id, weeklyTask.id));
+  await db.update(tables.reminder).set({ updatedAt: new Date("2026-08-20") }).where(eq(tables.reminder.id, disconnected.id));
+  await db.update(tables.reminder).set({ updatedAt: new Date("2026-08-20") }).where(eq(tables.reminder.id, ignoredTask.id));
   for (let d = 2; d <= 6; d++) {
     await seedOccurrence({
-      reminderId: weeklyTask.id, organizationId: orgId, chatId: chat.id, userId,
+      reminderId: ignoredTask.id, organizationId: orgId, chatId: chat.id, userId,
       scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "delivered", usedTool: true, costMicrosUsd: 10_000_000,
     });
     await seedOccurrence({
-      reminderId: unread.id, organizationId: orgId, chatId: chat.id, userId,
-      scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "delivered", usedTool: true,
+      reminderId: disconnected.id, organizationId: orgId, chatId: chat.id, userId,
+      scheduledAt: new Date(`2026-09-0${d}T09:00:00Z`), status: "failed", error: "slack_send_failed token_revoked",
     });
     await seedOccurrence({
       reminderId: failingTask.id, organizationId: orgId, chatId: chat.id, userId,
@@ -392,8 +392,7 @@ test("bundled digest combines failing and unread tasks; bills team under task_su
       text: JSON.stringify({
         recommendations: {
           [failingTask.id]: "Reconnect or pick an active channel, or pause it.",
-          [weeklyTask.id]: "Switch to weekly Monday 09:00 to give readers time to catch up.",
-          [unread.id]: "Pause to save credits.",
+          [disconnected.id]: "Switch to weekly to save credits.",
         },
       }),
       finishReason: "stop",
@@ -409,12 +408,12 @@ test("bundled digest combines failing and unread tasks; bills team under task_su
   assert.deepEqual(res, { departedPaused: 0, autoPausedFailing: 0, digestsSent: 1, aiCalls: 1 });
   assert.equal(posts.length, 1, "one bundled Slack DM for all flagged tasks");
   assert.match(capturedPrompt, /Broken sync/);
-  assert.match(capturedPrompt, /Morning news/);
-  assert.doesNotMatch(capturedPrompt, /Silent monitor|credit|spend|costMicros/i);
-  assert.doesNotMatch(JSON.stringify(posts[0]), /Silent monitor|credits|spending|costs/i);
-  assert.match(posts[0]!.text, /No recent signs anyone reads this/);
+  assert.match(capturedPrompt, /Lost access/);
+  assert.doesNotMatch(capturedPrompt, /Morning news|Silent monitor|credit|spend|costMicros|unread|weeklyOption/i);
+  assert.doesNotMatch(JSON.stringify(posts[0]), /Morning news|Silent monitor|credits|spending|costs|waka_summary_weekly|Switch to weekly|no recent signs/i);
+  assert.match(posts[0]!.text, /Check the destination/);
   assert.match(posts[0]!.text, /Reconnect or pick an active channel/);
-  assert.match(posts[0]!.text, /Switch to weekly Monday 09:00/);
+  assert.equal(await readFailureNoticeState(ignoredTask.id, now), null);
 
   // Verify billing attribution on Usage page: appears under task_summary, does not inflate work requests.
   const actor = { organizationId: orgId, userId, role: "admin" };
@@ -425,38 +424,53 @@ test("bundled digest combines failing and unread tasks; bills team under task_su
   const work = await readWorkSummary(orgId);
   assert.equal(work, null, "task_summary charge does not inflate user requests");
 
-  // Verify Slack buttons: creator-only, real weekly schedule edit (not passOver), pause, and 90-day keep.
   const blocks = posts[0]!.blocks!;
-  const weeklyActions = blocks.find((b) => b.block_id === `summary_actions:${weeklyTask.id}`) as { elements: { action_id: string; value: string }[] };
-  const failingActions = blocks.find((b) => b.block_id === `summary_actions:${failingTask.id}`) as { elements: { action_id: string; value: string }[] };
-  const weeklyBtn = weeklyActions.elements.find((e) => e.action_id === SUMMARY_ACTIONS.weekly)!;
-  const pauseBtn = failingActions.elements.find((e) => e.action_id === SUMMARY_ACTIONS.pause)!;
-
-  // Non-creator cannot click.
-  assert.equal(await answerSummaryAction({ orgId, userId: randomUUID() }, SUMMARY_ACTIONS.weekly, weeklyBtn.value, blocks), null);
-
-  // Clicking "Switch to Mon 09:00" performs a real schedule edit and keeps failingTask's buttons intact.
-  const weeklyRes = await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.weekly, weeklyBtn.value, blocks);
-  assert.ok(weeklyRes?.card);
-  const reloadedWeekly = (await db.query.reminder.findFirst({ where: { id: weeklyTask.id } }))!;
-  assert.deepEqual(scheduleFromColumns(reloadedWeekly), { kind: "weekly", weekdays: [1], minuteOfDay: 540 });
-  assert.ok(weeklyRes.card.blocks.some((b) => b.block_id === `summary_actions:${failingTask.id}`), "other task's buttons stay interactive");
-
-  // Clicking "Pause" pauses failingTask.
-  const pauseRes = await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.pause, pauseBtn.value, weeklyRes.card.blocks);
-  assert.ok(pauseRes?.card);
+  const actions = (id: string) => (blocks.find(b => b.block_id === `summary_actions:${id}`) as {
+    elements: { action_id: string; value: string }[];
+  }).elements;
+  const buttons = actions(failingTask.id);
+  assert.deepEqual(buttons.map(b => b.action_id), [SUMMARY_ACTIONS.pause, SUMMARY_ACTIONS.keep, SUMMARY_ACTIONS.open]);
+  const pause = buttons[0]!.value;
+  assert.equal(await answerSummaryAction({ orgId, userId: randomUUID() }, SUMMARY_ACTIONS.pause, pause, blocks), null);
+  assert.equal(await answerSummaryAction({ orgId, userId }, "waka_summary_weekly", pause, blocks), null);
+  const paused = await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.pause, pause, blocks);
+  assert.ok(paused?.card);
+  assert.ok(paused.card.blocks.some(b => b.block_id === `summary_actions:${disconnected.id}`));
   assert.equal((await db.query.reminder.findFirst({ where: { id: failingTask.id } }))!.status, "paused");
-
-  // Clicking "Keep (90d)" sets 90-day snooze so next summary skips it.
-  const keepBtn = weeklyActions.elements.find((e) => e.action_id === SUMMARY_ACTIONS.keep)!;
-  assert.ok((await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.keep, keepBtn.value, blocks))?.notice, "a previous version cannot change an edited task");
-  const unreadActions = blocks.find(b => b.block_id === `summary_actions:${unread.id}`) as typeof weeklyActions;
-  const unreadKeep = unreadActions.elements.find(e => e.action_id === SUMMARY_ACTIONS.keep)!;
-  const keepRes = await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.keep, unreadKeep.value, blocks);
-  assert.ok((await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.pause, unreadKeep.value, blocks))?.notice);
-  assert.ok(keepRes?.card);
-  const keepRow = await db.query.chatStateCache.findFirst({ where: { keyPrefix: TASK_SUMMARY_KEEP_PREFIX, cacheKey: unread.id } });
+  assert.ok((await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.keep, pause, blocks))?.notice);
+  const keep = actions(disconnected.id).find(b => b.action_id === SUMMARY_ACTIONS.keep)!.value;
+  assert.ok((await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.keep, keep, paused.card.blocks))?.card);
+  assert.ok((await answerSummaryAction({ orgId, userId }, SUMMARY_ACTIONS.pause, keep, blocks))?.notice);
+  const unchanged = (await db.query.reminder.findFirst({ where: { id: disconnected.id } }))!;
+  assert.deepEqual(scheduleFromColumns(unchanged), DAILY_9AM);
+  const keepRow = await db.query.chatStateCache.findFirst({ where: { keyPrefix: TASK_SUMMARY_KEEP_PREFIX, cacheKey: disconnected.id } });
   assert.ok(keepRow?.expiresAt && keepRow.expiresAt.getTime() > Date.now() + 80 * DAY);
+});
+
+test("off-topic model advice falls back to repair instructions in every supported language", async t => {
+  const { orgId, userId } = await slackWorkspace(t);
+  process.env.WAKA_BILLING = "0";
+  for (const [locale, suggestion] of [
+    ["en", "Nobody responded. Pause it."],
+    ["zh", "没人互动，建议改为每周运行。"],
+    ["de", "Führen Sie die Aufgabe seltener aus."],
+    ["pt-BR", "Mude para uma execução semanal."],
+    ["en", "Pause to save credits."],
+  ] as const) {
+    let calls = 0;
+    const result = await generateSummaryRecommendations({
+      organizationId: orgId, userId, digestId: randomUUID(), locale,
+      tasks: [{ id: "failed", title: "Report", instruction: "Send a report", windowRuns: 5, deliveredRuns: 0, failedRuns: 5,
+        deterministicFailStreak: 5, latestFailureReason: "channel archived" }],
+      callModel: async () => {
+        calls++;
+        return { text: JSON.stringify({ recommendations: { failed: suggestion } }),
+          finishReason: "stop", costMicrosUsd: 0, modelId: "test", inputTokens: 10, outputTokens: 10, cachedInputTokens: 0 };
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(result.recommendations.get("failed"), fallbackRecommendation(locale));
+  }
 });
 
 test("empty team credits or AI errors fall back to deterministic recommendations and still deliver the summary", async (t) => {
@@ -487,7 +501,7 @@ test("empty team credits or AI errors fall back to deterministic recommendations
   assert.deepEqual(res, { departedPaused: 0, autoPausedFailing: 0, digestsSent: 1, aiCalls: 0 });
   assert.equal(modelCalls, 0);
   assert.equal(posts.length, 1);
-  assert.match(posts[0]!.text, /Check the broken channel or app connection/);
+  assert.match(posts[0]!.text, /Check the destination/);
   assert.equal(state.attempts, 2);
   assert.equal(posts[0]!.channel, "DCREATOR");
   assert.equal(posts[0]!.blocks, undefined);
@@ -495,15 +509,7 @@ test("empty team credits or AI errors fall back to deterministic recommendations
   assert.match(posts[0]!.text, /\/account\?org=.*#task-summaries/);
   assert.equal(emails.length, 0);
 
-  // Verify fallbackRecommendation helper in zh too.
-  assert.match(
-    fallbackRecommendation({
-      id: task.id, title: task.title, instruction: task.instruction, flags: ["failing"],
-      windowRuns: 5, deliveredRuns: 0, failedRuns: 5, deterministicFailStreak: 5,
-      latestFailureReason: "slack_channel_unavailable", weeklyLabel: null,
-    }, "zh"),
-    /检查目标频道/,
-  );
+  assert.match(fallbackRecommendation("zh"), /检查目标频道/);
 });
 
 test("a rejected Slack DM falls back to private web and verified email, including the pause notice", async t => {
@@ -742,8 +748,6 @@ test("opt-out suppresses summaries and account/org deletion cleans up all summar
   });
   assert.deepEqual(leftover, []);
   assert.equal(TASK_SUMMARY_CHARGE_CHANNEL, "billing:task-summary");
-  assert.deepEqual(weeklySuggestionFor(DAILY_9AM, "UTC"), { weekday: 1, minuteOfDay: 540 });
-  assert.equal(weeklySuggestionFor({ kind: "weekly", weekdays: [3], minuteOfDay: 540 }, "UTC"), null);
 });
 
 test("summary preflight includes markup, available credit and the deployment's credit value", t => {

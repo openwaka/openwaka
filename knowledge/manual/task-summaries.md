@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Every seven days, Setall checks for repeated delivery failures and frequent reports with no signs of a reader. Only if a task needs attention, you get one private summary per team. It shows runs, deliveries, failures and suggested fixes for up to five tasks.
+Every seven days, Waka checks for recurring automations that failed to deliver five times in a row because a destination or account is unavailable or access was revoked. Only then do you get a private summary per team with delivery counts, reasons and suggested fixes for up to five tasks.
 
 ## Availability and prerequisites
 
@@ -21,11 +21,11 @@ Summaries are on by default for your active [recurring automations](scheduled-ta
 
 ## How to use it
 
-In Slack DMs, choose a weekly time when offered, pause a task or keep it unchanged for 90 days without further reminders. Other messages link to Automations. Turn summaries off in Account or ask in a private chat. Turning off summaries does not pause tasks.
+In Slack DMs, pause a task or keep it running without further reminders for 90 days. Follow the link to edit it in Automations. Turn summaries off in Account or ask in a private chat. Turning off summaries does not pause tasks.
 
 ## Limits and boundaries
 
-After five delivered reports that used tools and at least seven days without reactions, you may get a warning. Without an answer for seven more days, the task runs weekly until someone reacts. This does not apply to WhatsApp or Teams group chats. Choosing a weekly schedule yourself changes it permanently.
+If a channel was archived, choose an active channel. If an account was disconnected, reconnect it and check its permissions. A task that delivers successfully keeps its schedule even if nobody replies.
 
 ## Common misconceptions
 

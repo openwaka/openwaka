@@ -13,13 +13,13 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-[Slack](channel-slack.md) rooms share history and results. Only requesters approve. Cross-posts name senders. Mutes keep history. DM relays keep both names and thread until answered or 30 days. Replies are optional.
+[Slack](channel-slack.md) rooms share history and results. Only requesters approve. Cross-posts name senders. Mutes keep history. DM relays keep both names and thread until answered or 30 days. No reply needed.
 
 Even without mentions, Setall may save up to 20 top-level posts per joined Slack channel. Public internal channels add up to 20 replies (3 per thread, even old ones). Encrypted copies expire in 24h.
 
 Private, even from admins:
 
-- Department: read or clear in Profile or private chat. Deleted with membership, account or team. Analytics counts changes, never values.
+- Department: view or clear in Profile or DM. Deleted with membership, account or team. Analytics counts changes, never values.
 - Direct chats and your [Activity](activity.md) page. If you leave, admins can read and [take over](slack-goals.md) your unfinished web goals.
 - Slack listeners, private automations, files and memory. Only direct chats use personal memory.
 - Accounts you have not [shared](connected-accounts.md).
@@ -38,7 +38,7 @@ Shared with your team:
 
 See the operator’s privacy notice and [application retention](early-access.md). Files need storage. Self-hosted telemetry defaults off.
 
-Analytics tracks usage, approvals, delivery and billing by category, count and time. No chat text, filenames or credentials.
+Analytics logs usage, approvals, delivery and billing by category, count and time. No chat text, filenames or credentials.
 
 With consent, Setall links sign-up, new subscriptions and manual top-ups to Google or Meta ad clicks for up to 90 days.
 

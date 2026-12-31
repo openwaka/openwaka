@@ -16,7 +16,7 @@ ownerDoc: docs/scheduled-tasks.md
 These features differ from [replies without an @mention](channel-slack.md). Away cover takes priority if both apply.
 
 - **Heartbeat** looks for stuck work: a scheduled team automation that keeps failing, a question nobody answered, or a Doc that recent messages show is out of date. Before it writes, Setall looks up what it can, such as a missing fact on the web, and says what it found.
-- **Workflow Discovery** looks for work people repeat by hand, such as a report someone writes every Friday. Setall tells that person what it noticed and offers to take it over.
+- **Workflow Discovery** spots repeated manual work, like writing a Friday report. Setall tells the person and offers to take over.
 - **Out-of-office cover** answers a factual question in a thread when the teammate you mentioned is away. It is off until an admin turns it on.
 
 Most checks end in silence. Setall writes only when it finds something concrete.

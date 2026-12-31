@@ -21,13 +21,13 @@ For long reports, research and analysis, Setall usually publishes a Doc with the
 
 Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram, iMessage and private or internal [Teams chats](channel-teams.md). Full members of a connected Slack workspace can join with Continue with Slack. From a team Doc link, it opens the right workspace.
 
-New Docs default to **Team members**, even in a private chat. The creator or a team admin can change access in **Share**, or limit it in a direct chat with Setall.
+New Docs default to **Team members**, even in a private chat. Creators and team admins can change access in **Share** or limit it by DM with Setall.
 
 - **Specific people** lets the creator, team admins and selected teammates open the Doc. Leave the list empty for just the creator and admins. Removed readers lose access at once. A blocked teammate can press **Request access**; the creator (or admins if they left) decides in chat or on **Activity**.
 - **Team members** lets any signed-in team member open it.
 - **Public link** lets anyone with the link read and download the latest version without signing in, including future updates. Confirm before changing public access. Downloaded copies cannot be recalled.
 
-On hosted Setall, team links and Slack previews open on setall.com, public links on setall.ai without a session. Manage Docs and older versions from the Docs page on setall.com.
+On hosted Setall, team links and Slack previews open on setall.com, public links on setall.ai without a session. Manage Docs and previous versions in Docs on setall.com.
 
 ## How to use it
 

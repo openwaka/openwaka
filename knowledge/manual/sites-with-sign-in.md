@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Setall sends a link to your **Site**, such as a client portal. Open it from Docs to see connected data. Only the site shows it. Each site has its own address. Old links still work and updates keep your data.
+Setall links to your **Site**, like a client portal. Open it from Docs. Only the site shows connected data. Each site has its own URL. Updates keep old links and data.
 
 Setall uses the site’s language for sign-in and keeps your choice on updates. It follows the browser on request, when the language is unclear or unsupported, or when a restored version has no language set. English is the fallback.
 
@@ -21,7 +21,7 @@ For a read-only view of a connected account, ask for a [site with live data](sit
 
 ## Availability and prerequisites
 
-- Availability depends on your installation and [plan](credits-and-billing.md) (all teams or paid Team plans). Ask your operator about team limits. Hosting and the database use no credits beyond the chat turns.
+- Access depends on setup and [plan](credits-and-billing.md) (all teams or paid Team plans). Ask your operator about team limits. Hosting and the database use no credits beyond the chat turns.
 - Ask in a direct chat with Setall or in a room only your team can read. Rooms with guests or other companies and automations cannot create or change these sites.
 - The person who created the site and team admins can change, restore, share or delete it, and manage its clients and data in chat.
 

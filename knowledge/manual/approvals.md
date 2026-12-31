@@ -60,11 +60,11 @@ Only you decide. Any admin can review submitted skills. Click a button, type a l
 
 ## How to use it
 
-Ask “Who gets this?” Setall answers first. For one pending action, use the new card or list. Old buttons expire.
+Ask "Who gets this?" Setall answers first. For one pending action, use the new card or list. Old buttons expire.
 
-“Send it” can approve once. Edits need review. Questions, hesitation, refusals and topic changes never approve. Use buttons for browser steps, more time, Auto and budgets.
+"Send it" can approve once. Edits need review. Questions, hesitation, refusals and topic changes never approve. Use buttons for browser steps, more time, Auto and budgets.
 
-Say “let me approve first” for direct app actions.
+Say "let me approve first" for direct app actions.
 
 Gmail shows inline file names and sizes. Changes need approval.
 

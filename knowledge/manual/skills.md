@@ -13,7 +13,7 @@ ownerDoc: docs/skills.md
 
 ## What it does
 
-A skill gives Setall a procedure, sometimes with scripts and references. Setall loads matching skills first.
+Setall first loads matching skills: procedures that may include scripts and references.
 
 Built-in skills start enabled.
 

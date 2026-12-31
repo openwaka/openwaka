@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 DM Setall or use @Setall in an internal group or channel. Replies stay there.
 
-Setall can err. Check important facts. The welcome or first private answer, and `help`, show where to email a link to report an inappropriate reply.
+Setall can err. Check important facts. The welcome or first DM and `help` show where to email a link to an inappropriate reply.
 
 ## Availability and prerequisites
 

@@ -19,7 +19,7 @@ Setall checks inputs and uses accounts you can access in shops, ad networks and 
 
 Open Integrations in the web console. If you see "The integration catalog isn't set up on this deployment", catalog services are unavailable. Custom MCP servers and [custom REST APIs](custom-integrations.md) still work without it.
 
-Any member can connect a private or team account and share a private one later. You manage the accounts you connect. Admins manage every team account. See [Private, shared and team accounts](connected-accounts.md).
+Any member can connect a private or team account and share a private one later. Manage accounts you connect. Admins manage all team accounts. See [Private, shared and team accounts](connected-accounts.md).
 
 ## How to use it
 

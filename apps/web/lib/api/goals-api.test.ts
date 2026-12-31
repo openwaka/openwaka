@@ -164,8 +164,15 @@ test("lists and detail distinguish owner, access, credit and legacy pauses", asy
   assert.deepEqual(await w.change(row.id, { action: "complete" }), [409, "conflict"]);
   await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
   await reason("credits");
+  assert.equal((await w.list()).body.goals[0]?.capped, true);
   assert.deepEqual(await w.change(row.id, { action: "reopen" }), [400, "goal_cap_too_low"]);
   await w.change(row.id, { action: "cap", capCredits: 200 });
+  await reason(null);
+  // Team-level credits pause while under the goal's own cap omits `capped` so the UI distinguishes it from own-cap exhaustion.
+  await pauseGoal(w.orgId, row.id, { reason: "credits" });
+  await reason("credits");
+  assert.equal((await w.list()).body.goals[0]?.capped, undefined);
+  await w.change(row.id, { action: "resume" });
   await reason(null);
   await changeGoal(actor, row.id, { action: "finish", result: "Done" });
   await w.spend(row, 100);

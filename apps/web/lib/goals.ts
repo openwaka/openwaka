@@ -3,6 +3,9 @@ import { withOrg } from "./org-link";
 /** Set in the browser while its last page load showed Goals in the menu. Names no person or team. */
 export const GOALS_NAV_COOKIE = "waka_goals";
 
+/** Set in the browser while its last page load had the unified Goals experience on. Names no person or team. */
+export const UNIFIED_GOALS_NAV_COOKIE = "waka_unified_goals";
+
 /** The page of a goal for a link outside the console. */
 export const goalLinkPath = (organizationId: string, id: string) => withOrg(`/goals/${id}`, organizationId);
 
@@ -28,6 +31,8 @@ export type GoalSummary = {
   state: GoalState;
   createdAt: string;
   pausedFor: "owner" | "credits" | "access" | null;
+  /** True when the goal's own credit cap has been reached (distinguishes own-cap pause from team-credits pause). */
+  capped?: true;
   /** Only when the reader may open the successor of a handed-over goal. */
   replacedBy?: string;
   progress: string | null;

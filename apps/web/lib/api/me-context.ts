@@ -61,14 +61,14 @@ async function readUser(id: string) {
 
 async function hasGoals({ organizationId, id }: MembershipRow, userId: string): Promise<boolean> {
   const { chatParticipant, reminder } = tables;
-  const [slack, web, goal, joined] = await Promise.all([
-    isSlackGoalsEnabled(organizationId), isWebGoalsEnabled(organizationId),
+  const [slack, web, unified, goal, joined] = await Promise.all([
+    isSlackGoalsEnabled(organizationId), isWebGoalsEnabled(organizationId), isUnifiedGoalsEnabled(organizationId),
     db.query.reminder.findFirst({ where: { organizationId, capMicros: { isNotNull: true },
       OR: [{ createdByUserId: userId, chat: { threadRootId: id } }, { visibility: "org", chat: { platform: "web" } }] }, columns: { id: true } }),
     db.select({ id: reminder.id }).from(chatParticipant).innerJoin(reminder, eq(reminder.chatId, chatParticipant.chatId))
       .where(and(eq(chatParticipant.organizationId, organizationId), eq(chatParticipant.memberId, id), isNotNull(reminder.capMicros))).limit(1),
   ]);
-  return Boolean(goal || slack || web || joined.length);
+  return Boolean(goal || slack || web || unified || joined.length);
 }
 
 function listMemberships(userId: string): Promise<MembershipRow[]> {

@@ -21,7 +21,7 @@ const enabled = () => !!analyticsConfig(process.env.POSTHOG_KEY, process.env.POS
 
 const approvalKind = (request: { kind: string; prompt: string }, tool: string | undefined) =>
   batchRows(request.prompt)?.rows.length ? "batch" : request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : tool === "goal" ? "goal"
-    : (tool === "schedule_task" || tool === "update_scheduled_task") && hasConsentSection(request.prompt) ? "task_actions" : "action";
+    : (tool === "schedule_task" || tool === "update_scheduled_task" || tool === "tasks") && hasConsentSection(request.prompt) ? "task_actions" : "action";
 
 /** A step that an ordinary scheduled run asks its creator about. No other approval opens in such a run. */
 const isStep = (caller: Parameters<typeof hasScheduledCard>[0], request: { kind?: string }) => request.kind === "approval" && hasScheduledCard(caller, request);

@@ -48,7 +48,7 @@ export function LinkWaiting({ label, countdown }: { label: string; countdown: st
   return (
     <p className="flex flex-col items-center justify-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground sm:flex-row">
       <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className="size-1.5 rounded-full bg-success-dot" />
+        <span aria-hidden className="size-1.5 rounded-full bg-warning-dot" />
         {label}
       </span>
       {countdown ? (

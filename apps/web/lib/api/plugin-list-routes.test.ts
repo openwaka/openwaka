@@ -15,6 +15,8 @@ import { POST as checkRoute, PUT as applyRoute } from "../../app/api/orgs/[orgId
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { listedPlugins } from "../plugin-list";
+import { addMcpServer, editMcpServer } from "./mcp-servers";
+import { pluginServiceDetails } from "./plugin-service-status";
 import { installedPlugins, type Installed } from "./plugin-store";
 
 /** Installing from our list, against the real routes and store. GitHub only answers for the commits a test serves. */
@@ -106,6 +108,47 @@ after(async () => {
   await db.delete(tables.user).where(inArray(tables.user.id, people));
   for (const key of env) if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
   await rm(dir, { recursive: true, force: true });
+});
+
+it("shows the bound service, handles older installs and identifies the plugin on a team name conflict", async t => {
+  const endpoint = "https://catalog.example.org/tools";
+  const actor = { organizationId: orgId, userId: admin };
+  const server = await addMcpServer(actor, { name: "Stock", url: endpoint });
+  assert.ok(server.ok);
+  github(t, { [reviewed]: { ...files("Orders."), ".mcp.json": JSON.stringify({ Stock: { type: "http", url: endpoint } }) } });
+  const item = await installed();
+  const expected = { name: "Stock", domain: "catalog.example.org", status: "off" };
+  const detail = async () => (await listing())[0].connections[0];
+  const { management, ...details } = await detail();
+  assert.deepEqual(details, { ...expected, teamName: "Stock 2" });
+  const savedService = await db.query.mcpServer.findFirst({ where: { organizationId: orgId, pluginInstallationId: item.id } });
+  assert.ok(savedService);
+  assert.equal(management.id, savedService.id);
+  assert.equal(management.version, savedService.updatedAt.getTime());
+  assert.equal(management.enabled, false);
+  const collision = { ok: false, status: 409, error: "name_taken", pluginName: item.displayName || item.name };
+  process.env.WAKA_FLAG_PLUGIN_PREVIEW = "";
+  try {
+    assert.deepEqual(await addMcpServer(actor, { name: "Stock 2", url: endpoint }), { ok: false, status: 409, error: "name_taken" });
+  } finally {
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId;
+  }
+  assert.deepEqual(await addMcpServer(actor, { name: "Stock 2", url: endpoint }), collision);
+  assert.deepEqual(await editMcpServer(actor, server.server.id, { name: "Stock 2" }), collision);
+  as(member);
+  assert.deepEqual(await detail(), expected);
+  const service = tables.mcpServer;
+  const bound = eq(service.pluginInstallationId, item.id);
+  await db.update(service).set({ enabled: true }).where(bound);
+  assert.deepEqual(await detail(), { ...expected, status: "enabled" });
+  const status = await pluginServiceDetails(orgId, [item], false);
+  assert.deepEqual(status({ ...item, servicesPending: true }), [{ ...expected, status: "pending" }]);
+  assert.deepEqual(status({ ...item, enabled: false }), [{ ...expected, status: "paused" }]);
+  await db.update(service).set({ oauthCiphertext: "unreadable-test-value" }).where(bound);
+  assert.deepEqual(await detail(), { ...expected, status: "signIn" });
+  await db.delete(service).where(bound);
+  assert.deepEqual(await detail(), { ...expected, status: "missing" });
+  await db.delete(service).where(eq(service.id, server.server.id));
 });
 
 describe("installing from the plugin list", () => {

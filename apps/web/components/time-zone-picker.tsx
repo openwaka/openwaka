@@ -94,7 +94,7 @@ export function TimeZonePicker({
           <span className="text-foreground">{selected?.city ?? value}</span>
           {selected?.name ? <span className="ml-2 text-muted-foreground">{selected.name}</span> : null}
         </span>
-        {selected ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{selected.offset}</span> : null}
+        {selected && selected.id !== "UTC" ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{selected.offset}</span> : null}
         {busy ? (
           <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
         ) : (
@@ -129,9 +129,9 @@ export function TimeZonePicker({
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-foreground">{option.city}</span>
-                          <span className="block truncate text-xs text-muted-foreground">
+                          {option.id === "UTC" ? null : <span className="block truncate text-xs text-muted-foreground">
                             {option.name || option.id}
-                          </span>
+                          </span>}
                         </span>
                         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{option.offset}</span>
                         <Combobox.ItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">

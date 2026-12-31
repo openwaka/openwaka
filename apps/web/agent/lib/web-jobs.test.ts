@@ -354,6 +354,14 @@ test("history has times and leaves out a quiet first message, also after a reloa
   assert.deepEqual(texts(await read(ana)), []);
 });
 
+test("a file and a Doc linked before a domain change open on the current host", async (t) => {
+  t.mock.property(process, "env", { ...process.env, BETTER_AUTH_URL: "https://new.example.com", WAKA_PREVIOUS_APP_HOSTS: "old.example.org" });
+  const ana = await join(), file = `/api/orgs/${orgId}/files/${"a".repeat(64)}/chart.png`;
+  const reply = (host: string) => `[chart.png](https://${host}${file}) [Plan](https://${host}/p/doc1?version=2)`;
+  await talk(ana, "chat", "Send both", reply("old.example.org") + " [Other](https://example.com/p/doc1)");
+  assert.equal((texts(await read(ana)) as string[]).at(-1), reply("new.example.com") + " [Other](https://example.com/p/doc1)");
+});
+
 for (const place of ["main chat", "job"] as const) test(`the ${place} keeps its latest 500 messages until 90 days after the last one`, async () => {
   const DAY = 86_400_000, ana = await join(), job = place === "job" ? newId() : undefined;
   const lists = tables.chatStateLists, list = eq(lists.listKey, "msg-history:" + webThreadId(ana.memberId, job));

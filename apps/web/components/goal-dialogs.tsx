@@ -157,7 +157,7 @@ function HandoverForm({ people, busy, onClose, onAdd, onOffer }: { people: Peopl
           <fieldset disabled={busy} className="max-h-[286px] w-full min-w-0 divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
             <legend className="sr-only">{t("goalsHandoverTitle")}</legend>
             {people.map((person) => (
-              <label key={person.memberId} className="relative flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 text-sm transition-colors hover:bg-accent/50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+              <label key={person.memberId} className="relative flex min-h-12 items-center gap-3 px-4 py-2 text-sm transition-colors hover:bg-accent/50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
                 <input type="radio" name={name} checked={chosen === person.memberId} onChange={() => setChosen(person.memberId)}
                   className="size-3 shrink-0 appearance-none rounded-full border-2 border-input-hover outline-none checked:border-4 checked:border-foreground" />
                 <PersonAvatar id={person.name} personId={person.memberId} label={person.name} className="size-7 text-xs" />
@@ -173,14 +173,14 @@ function HandoverForm({ people, busy, onClose, onAdd, onOffer }: { people: Peopl
       {error ? <p role="alert" className="text-2sm text-destructive">{error}</p> : null}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
-        <Button type="submit" disabled={busy || !chosen} focusableWhenDisabled={busy}>{t("goalsHandoverOffer")}</Button>
+        <Button type="submit" disabled={busy || !chosen} focusableWhenDisabled={busy}>{t("goalsHandover")}</Button>
       </DialogFooter>
     </form>
   );
 }
 
 export function GoalCapDialog({ open, onClose, ...props }: {
-  open: boolean; credits: { used: number; cap: number }; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
+  open: boolean; credits: { used: number; cap: number }; note?: React.ReactNode; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -192,8 +192,8 @@ export function GoalCapDialog({ open, onClose, ...props }: {
 }
 
 /** The dialog mounts it on each opening, so it starts from the saved cap. */
-function CapForm({ credits: { used, cap }, busy, onClose, onSave }: {
-  credits: { used: number; cap: number }; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
+function CapForm({ credits: { used, cap }, note, busy, onClose, onSave }: {
+  credits: { used: number; cap: number }; note?: React.ReactNode; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
 }) {
   const { t } = useLocale();
   const save = async (next: number) => {
@@ -210,6 +210,7 @@ function CapForm({ credits: { used, cap }, busy, onClose, onSave }: {
             <DialogDescription>{t("goalsCapDesc")}</DialogDescription>
           </DialogHeader>
           <div>{field}{error}</div>
+          {note}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
             <Button type="submit" disabled={busy} focusableWhenDisabled>{t("save")}</Button>

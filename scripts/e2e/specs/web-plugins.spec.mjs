@@ -19,9 +19,9 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
   const admin = await t.user("Shop Admin"), team = await t.team(admin, "Inventory"), member = await t.member(admin, team, "Shop Member");
   const page = await visitorPage(t, admin);
   await page.goto("/connector?plugin=unavailable");
-  await button(page, "Add Custom").click({ timeout: 60_000 });
+  await button(page, "Add custom").click({ timeout: 60_000 });
   await page.getByRole("menuitem", { name: "API", exact: true }).waitFor();
-  await page.getByRole("menuitem", { name: "MCP Server", exact: true }).waitFor();
+  await page.getByRole("menuitem", { name: "MCP server", exact: true }).waitFor();
   t.assert.equal(await menu(page).count(), 0);
   t.assert.equal((await fetch(t.base + "/api/orgs/" + team.id + "/plugins/catalog", { headers: { cookie: admin.cookie } })).status, 404);
   await page.keyboard.press("Escape");
@@ -32,7 +32,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     const other = await visitorPage(t, member, { viewport: { width: 390, height: 844 } });
     await other.addInitScript(() => localStorage.setItem("__ph_opt_in_out_phc_e2e", "0"));
     const open = async () => {
-      await button(page, "Add Custom").click({ timeout: 60_000 });
+      await button(page, "Add custom").click({ timeout: 60_000 });
       await menu(page).click({ timeout: 15_000 });
     };
     const dialog = page.getByRole("dialog");
@@ -69,6 +69,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.equal(opened.properties.$groups.team, team.id);
     t.assert.equal(opened.properties.rank_band, "first");
     t.assert.doesNotMatch(JSON.stringify(opened), /inventory|catalog\.example|SKILL\.md/);
+    await page.getByText("Service off", { exact: true }).waitFor();
     await t.screenshot(page, "installed", { caption: "The team admin can inspect the installed plugin and its service declarations." });
     await button(page, "Turn off").click();
     await button(dialog, "Cancel").click();
@@ -81,6 +82,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
       await button(dialog, action).click();
       await dialog.waitFor({ state: "hidden" });
       await button(page, enabled ? "Turn off" : "Turn on").waitFor();
+      await page.getByText(enabled ? "Service off" : "Plugin paused", { exact: true }).waitFor();
       t.assert.equal((await list())[0].enabled, enabled);
     }
     await button(page, "Compare ZIP").waitFor();
@@ -109,13 +111,14 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.equal(await button(other, "Compare ZIP").count(), 0);
     t.assert.equal(await button(other, "Turn off").count(), 0);
     t.assert.equal(await other.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await other.getByText("Service off", { exact: true }).waitFor();
     await t.screenshot(other, "member-mobile", { fullPage: false, caption: "A member can read plugin details on a phone without admin controls." });
     await other.goto(web.url + "/connector");
     await other.getByRole("link", { name: /inventory.*1 skill/i }).first().waitFor();
-    // A member can add personal tools, but no plugin.
-    await button(other, "Add Custom").click();
+    // Members can add an API or a server for themselves, and never a plugin.
+    await button(other, "Add custom").click();
     await other.getByRole("menuitem", { name: "API", exact: true }).waitFor();
-    await other.getByRole("menuitem", { name: "MCP Server", exact: true }).waitFor();
+    await other.getByRole("menuitem", { name: "MCP server", exact: true }).waitFor();
     t.assert.equal(await menu(other).count(), 0);
     await other.keyboard.press("Escape");
     await other.getByRole("link", { name: /inventory.*1 skill/i }).first().click();
@@ -124,7 +127,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await other.reload();
     await other.getByRole("heading", { name: "Integrations" }).first().waitFor();
     t.assert.equal(await other.getByText("Check today's inventory.", { exact: true }).count(), 0);
-    await button(other, "Add Custom").click();
+    await button(other, "Add custom").click();
     await other.getByRole("menuitem", { name: "API", exact: true }).waitFor();
     t.assert.equal(await menu(other).count(), 0);
     const repo = "inventory/catalog";
@@ -226,6 +229,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     t.assert.equal(revised.connections[0].domain, "arrivals.example.org");
     await page.locator('a[href*="/tree/' + "c".repeat(40) + '/shipping"]').waitFor();
     await page.getByText("First check pending").waitFor();
+    await page.getByText("Listed for the team as “inventory 2”", { exact: true }).waitFor();
     await t.screenshot(page, "updated-branch", { caption: "The installed link points to the reviewed revision, even though the branch moved before approval." });
     const results = () => t.posthog.events.filter(e => e.event === "waka_plugin_update_checked" && e.properties.org_id === team.id);
     await t.waitFor(() => results().length === 5, { message: "five comparison results" });
@@ -319,3 +323,40 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await web.stop();
   }
 }, { timeout: 300_000 });
+
+test("plugins: a reserved team service name identifies its plugin and an older installation explains how to set up the service", async t => {
+  const admin = await t.user("Shop Admin"), team = await t.team(admin, "Shop");
+  const web = await t.stack.startWeb("plugin-service-status", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
+  try {
+    const page = await t.page(admin);
+    const dialog = page.getByRole("dialog");
+    const add = async label => {
+      await button(page, "Add custom").click({ timeout: 60_000 });
+      await page.getByRole("menuitem", { name: label, exact: true }).click();
+    };
+    await page.goto(web.url + "/connector");
+    await add("Install from GitHub or ZIP");
+    await upload(dialog, catalog("shop"));
+    await button(dialog, "Install").click();
+    await dialog.waitFor({ state: "hidden" });
+    await add("MCP server");
+    await dialog.locator("#mcp-name").fill("inventory");
+    await dialog.locator("#mcp-url").fill("https://warehouse.example.org/mcp");
+    await dialog.locator('button[form="mcp-server-form"]').click();
+    await page.getByText("The “shop” plugin already uses this service name. Choose another name.").waitFor();
+    await t.screenshot(page, "service-name", { fullPage: false, caption: "An admin can tell which plugin already uses the name and choose a different one." });
+    // Model an older installation, before the importer recorded its services.
+    const [old] = await t.query(`DELETE FROM mcp_server WHERE "organizationId" = $1 AND "pluginServerName" = 'inventory'
+      RETURNING "pluginInstallationId"`, [team.id]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(web.url + "/connector?plugin=" + old.pluginInstallationId);
+    await page.getByText("Setup needed", { exact: true }).waitFor();
+    await page.getByText(/A team admin can update the plugin or reinstall it/).waitFor();
+    const heading = page.getByRole("heading", { name: /shop/, level: 1 });
+    t.assert.ok((await heading.boundingBox()).width > 1, "the plugin title is not hidden by the phone toolbar");
+    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await t.screenshot(page, "service-setup", { fullPage: false, caption: "The plugin is installed but has no matching service yet. An admin can update or reinstall it." });
+  } finally {
+    await web.stop();
+  }
+});

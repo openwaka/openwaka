@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COUNTRY_CODES } from "./countries";
 import { LOCALES } from "./locale";
 
 export const APPLICATION_ROLES = ["founder", "marketing", "sales", "operations", "product", "other"] as const;
@@ -21,13 +22,28 @@ const tools = new Set([...COMMON_TOOLS, ...Object.values(ROLE_TOOLS).flat(), "ot
 export const applicationLine = z.string().refine(value => !/\p{Cc}/u.test(value), "Control characters are not allowed")
   .transform(value => value.replace(/\s+/gu, " ").trim()).pipe(z.string().max(200));
 const other = applicationLine.default("");
+/** Choosing "other" needs its text. */
+export function requireOtherText(...fields: ("role" | "companyKind" | "chatApps" | "tools")[]) {
+  return (value: Record<string, unknown>, ctx: z.RefinementCtx) => {
+    for (const field of fields) {
+      const chosen = value[field];
+      const other = Array.isArray(chosen) ? chosen.includes("other") : chosen === "other";
+      if (other && !value[`${field}Other`]) ctx.addIssue({ code: "custom", path: [`${field}Other`], message: "Required" });
+    }
+  };
+}
+export const MAX_TARGET_MARKETS = 50;
+const markets = new Set(["global", ...COUNTRY_CODES]);
+/** Countries and regions, or only "global". */
+const applicationTargetMarkets = z.array(z.string().refine(value => markets.has(value))).max(MAX_TARGET_MARKETS)
+  .refine(value => value.length === 1 || !value.includes("global")).transform(value => [...new Set(value)]);
+/** Where an application was sent from. It comes from an IP database, so a code outside our list never refuses an application. */
+export const applicationRegion = z.string().regex(/^[a-z]{2}$/i).transform(value => value.toUpperCase());
 export const applicationIdentitySchema = z.object({
   email: z.email().max(254).transform(value => value.toLowerCase()),
   company: applicationLine.pipe(z.string().min(1)),
   role: z.enum(APPLICATION_ROLES), roleOther: other,
-}).superRefine((value, ctx) => {
-  if (value.role === "other" && !value.roleOther) ctx.addIssue({ code: "custom", path: ["roleOther"], message: "Required" });
-});
+}).superRefine(requireOtherText("role"));
 export const applicationSchema = applicationIdentitySchema.safeExtend({
   companySize: z.enum(APPLICATION_SIZES),
   companyKind: z.enum(APPLICATION_KINDS), companyKindOther: other,
@@ -36,15 +52,9 @@ export const applicationSchema = applicationIdentitySchema.safeExtend({
   firstTask: z.string().transform(value => value.replace(/\r\n?/g, "\n"))
     .refine(value => !/\p{Cc}/u.test(value.replaceAll("\n", "")), "Control characters are not allowed")
     .pipe(z.string().trim().min(1).max(1000)),
+  targetMarkets: applicationTargetMarkets.optional(),
   locale: z.enum(LOCALES), sourcePage: applicationSourcePage.default("direct"),
-}).strict().superRefine((value, ctx) => {
-  for (const [field, selected] of [
-    ["companyKindOther", value.companyKind === "other"],
-    ["chatAppsOther", value.chatApps.includes("other")], ["toolsOther", value.tools.includes("other")],
-  ] as const) {
-    if (selected && !value[field]) ctx.addIssue({ code: "custom", path: [field], message: "Required" });
-  }
-});
+}).strict().superRefine(requireOtherText("companyKind", "chatApps", "tools"));
 export type ApplicationInput = z.input<typeof applicationSchema>;
 
 /** Keep selections from an earlier role immediately before Other. */

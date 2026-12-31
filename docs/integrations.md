@@ -382,7 +382,7 @@ Full schemas never reach the model through search; `integration_describe` return
 
 ## Custom REST APIs
 
-Admins use **Integrations → Add Custom → API** to add **Team** or **Only me** personal APIs, and regular members can add **Only me** personal APIs when the team switch `organization.allowMemberCustomTools` is on (default `true`, toggled by admins in **Members → Settings** or `workspace_settings`). The **Custom** tab lists team APIs plus the caller's own personal APIs alongside MCP servers even without a catalog. Members can inspect team APIs at `/connector/api/{id}` and manage their own personal APIs; teammates and team admins cannot see or access another member's personal APIs. If an admin turns `allowMemberCustomTools` off, existing personal APIs pause immediately in runtime, editing and permission updates while remaining visible to their owner so they can still view or delete them. Only admins manage team APIs and external access (personal APIs reject `allowExternalChannels = true` in both API validation and a DB check constraint). The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
+Admins use **Integrations → Add custom → API** to add **Team** or **Only me** personal APIs, and regular members can add **Only me** personal APIs when the team switch `organization.allowMemberCustomTools` is on (default `true`, toggled by admins in **Members → Settings** or `workspace_settings`). The **Custom** tab lists team APIs plus the caller's own personal APIs alongside MCP servers even without a catalog. Members can inspect team APIs at `/connector/api/{id}` and manage their own personal APIs; teammates and team admins cannot see or access another member's personal APIs. If an admin turns `allowMemberCustomTools` off, existing personal APIs pause immediately in runtime, editing and permission updates while remaining visible to their owner so they can still view or delete them. Only admins manage team APIs and external access (personal APIs reject `allowExternalChannels = true` in both API validation and a DB check constraint). The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
 
 The [organization endpoints](../apps/web/app/api/orgs/%5BorgId%5D/custom-apis/route.ts) support list/create, read/patch/delete by ID and read/patch at `/{id}/tools`. Names are unique per team for team APIs and per owner for personal APIs, so a personal API can share a name with a team API. The tools route accepts the same action updates and reset as connector tools, using the uppercase method as `actionId`. Removing a method clears its override. Deletion cascades to all overrides and deletes the sealed credential, and member removal/account deletion deletes the member's personal APIs and policies. Disabling keeps both. Blank credentials preserve an existing secret for an unchanged target and auth configuration. Changes to the base URL or authentication require a replacement.
 
@@ -529,13 +529,13 @@ The source is available only when `AISA_API_KEY` is set, for a member's turn or 
 
 ## Custom MCP servers
 
-[Services declared by plugins](skills.md#plugin-service-ownership) belong to their installation. They are separate from the standalone team and personal servers described here.
+[Services declared by plugins](skills.md#plugin-service-ownership) belong to their installation. They are separate from the standalone team and personal servers described here. If a team service name is already in use by a plugin, the create and rename forms identify the plugin for an admin with plugin preview enabled. Personal names remain separate.
 
 Team admins can add shared **Team** [MCP](https://modelcontextprotocol.io) servers whose tools are available to every member's turns in that team. When `organization.allowMemberCustomTools` is on (default `true` for new teams, while existing teams are backfilled to `false` by `20261230122207_personal_custom_tools` until enabled after old-deployment sessions finish; toggled by admins in **Members → Settings** or `workspace_settings`), any member can also add private **Only me** personal MCP servers that only they can see and use, strictly in verified 1:1 direct chats and personal scheduled tasks delivering to their own 1:1 direct chat (excluded from channels, external channels, Goals, event triggers and live data in Docs/Sites).
 
 ### Adding and managing
 
-Choose **Add Custom → MCP Server** in Integrations. Saved servers appear under **Custom**.
+Choose **Add custom → MCP server** in Integrations. Saved servers appear under **Custom**.
 
 | Action | Who |
 | --- | --- |
@@ -557,7 +557,7 @@ A server has a name (1 to 40 characters, unique per team for team servers and pe
 
 ### OAuth
 
-For a server that uses OAuth, an admin presses **Authorize** on its detail page. Setall registers itself with the server's authorization server, or presents its client metadata document at `/oauth/mcp-client` on HTTPS deployments, and uses PKCE. The authorization server returns to `/api/mcp-oauth/callback`, which exchanges the code, stores the grant and sends the popup to `/connector/callback`. Servers that require an app registered by hand in a developer console are not supported.
+For a server that uses OAuth, an admin presses **Authorize** on its detail page. Setall registers itself with the server's authorization server, or presents its client metadata document at `/oauth/mcp-client` on HTTPS deployments, and uses PKCE. The authorization server returns to `/api/mcp-oauth/callback`, which exchanges the code, stores the grant and sends the popup to `/connector/callback`. Only [plugin service setup](skills.md#plugin-service-sign-in) accepts an app registered by hand. The admin enters its Client ID and Client Secret on the plugin page. The secret stays in the encrypted grant record and is never returned to the page or put in the authorization URL.
 
 Each flow has its own encrypted, ten-minute `HttpOnly` cookie binding the verifier and state to the admin and server. Other tabs can authorize different servers. Starting again for the same server supersedes its previous pending state. Starts and edits lock the server before reading its URL and authentication. The callback checks the pending state and URL in the existing encrypted OAuth record under lock before exchanging a code.
 

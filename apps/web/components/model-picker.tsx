@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
 
 import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { sendJson } from "@/lib/api/real-client";
 import { useLocale } from "@/lib/i18n";
 import { MODEL_USE_DEFAULT, modelDisplayName, type ModelOption, type ModelPreferences, type ModelSettings } from "@/lib/model-catalog";
+import { useAutoSave } from "@/lib/use-auto-save";
 
 function settingsUrl(orgId: string) {
   return `/api/orgs/${encodeURIComponent(orgId)}/model-settings`;
@@ -75,33 +76,22 @@ export function ModelSettingsSection({ orgId }: { orgId: string }) {
   const { t } = useLocale();
   const [attempt, setAttempt] = useState(0);
   const { settings, setSettings, failed } = useModelSettings(orgId, attempt);
-  const [saving, setSaving] = useState(false);
-  async function save(key: keyof ModelPreferences, value: string | null) {
-    if (!settings || saving || value === settings[key]) return;
-    setSaving(true);
-    try {
-      const response = await fetch(settingsUrl(orgId), {
-        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ [key]: value }),
-      });
-      if (!response.ok) throw new Error("model_settings_failed");
-      setSettings(await response.json());
-      toast.success(t("modelSaved"));
-    } catch {
-      toast.error(t("teamErrorSave"));
-    } finally {
-      setSaving(false);
-    }
+  const { save: send, saves, saving, shown } = useAutoSave();
+  function save(key: keyof ModelPreferences, value: string | null) {
+    if (!settings || value === settings[key]) return;
+    void send(key, value, () => sendJson(settingsUrl(orgId), "PATCH", { [key]: value }),
+      () => setSettings(current => current && { ...current, [key]: value }));
   }
   function row(key: keyof ModelPreferences, label: string, inherit: string) {
     if (!settings) return null;
     const command = key === "fastModel" || key === "deepModel";
-    const value = settings[key];
+    const value = shown(key, settings[key]);
     const editable = key === "personalDefaultModel" || settings.isAdmin;
     return (
-      <SettingRow label={label}>
+      <SettingRow label={label} save={editable ? { state: saves[key] } : undefined}>
         {editable ? (
-          <ModelPicker {...{ label, inherit, command, value }} catalog={settings.catalog} disabled={saving}
-            onChange={id => void save(key, id)} />
+          <ModelPicker {...{ label, inherit, command, value }} catalog={settings.catalog} disabled={saving(key)}
+            onChange={id => save(key, id)} />
         ) : (
           <span className="text-sm">{value === MODEL_USE_DEFAULT ? t("modelUseDefault") : value ? modelDisplayName(value) : inherit}</span>
         )}

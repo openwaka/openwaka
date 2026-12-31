@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, listOwnGoals, parseWebThreadId, readCreditUsd, scheduleGoalCheck, startGoal, visibleGoals, webConversationThreadId, type GoalActor,
 } from "@waka/db";
-import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
+import { defineDynamic, defineTool, type DynamicContext, type ToolContext } from "eve/tools";
 import { z } from "zod";
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -23,6 +23,7 @@ import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { chargeAnchorId } from "../lib/turn-credits";
 import { readTurnLimits } from "../lib/turn-limits";
+import { unifiedTurn } from "../lib/task-rollout";
 import { webGoalRoom } from "../lib/web-conversation";
 
 const text = z.string().trim().min(1);
@@ -175,18 +176,21 @@ async function colleagueRoom({ current }: MemberAuth, raw: unknown) {
   return { input, id: room.id, actor: { organizationId: orgId, userId, memberId } };
 }
 
+const goalDescription = "Manage a long-running goal in this conversation. Main web chat and Microsoft Teams allow only read and start. Read lists unfinished goals there, and people do the rest on the goal page at its path. After starting there, reply in one line with a Markdown link to the returned path. Read before starting. Settle what done means, a plan and total credits. Start shows them on a card for approval, so call it instead of writing the plan in chat. In a private web goal do not ask for accounts: checks can use the person’s own and the team’s. In Slack, or if others read the goal or its result, settle accounts too and pass connectionIds to start, from read with service there and accounts elsewhere. Request authorize only when an account is refused, and in Slack for a new account. Watch matching events by sourceId, connectionId + triggerId, slackChannel or webhook name. A new watch replaces the filter on that source. For Gmail replies watch all outstanding thread IDs together with at for the one follow-up. Update progress with what is pending and until when. A Gmail watch sets the next check. Otherwise choose it after each step. Ask before the first email outside the company or a major plan change. Report only results, problems or decisions. Slow down after unanswered updates. Finish sends result and ends the turn. People also pause, resume, stop and change the cap on the Goals page, which this conversation does not show. Trust the status returned here over earlier messages, and never pause or resume to undo a change you did not make.";
+const goalInput = z.object({
+  ...watchInput.partial().shape,
+  action: z.enum(["read", "start", "accounts", "authorize", "watch", "unwatch", "check", "update", "finish", "pause", "resume", "stop", "cap"]),
+  visibility, title: title.optional(), doneWhen: doneWhen.optional(), capCredits: capCredits.optional(),
+  plan: z.union([startPlan, updatedPlan]).optional().describe("Start with step names. For update and finish, send every step with its done flag. When finishing, drop steps that were not needed."),
+  connectionIds: z.array(text).optional(), service: text.optional(), at: z.iso.datetime({ offset: true }).optional(),
+  progress: progress.optional(), waitingFor: waitingFor.optional(), result: result.optional(),
+});
+
 // Providers expect a top-level object. Validate each action's required fields
 // with the same discriminated schema at approval and execution.
 export const goal = defineTool({
-  description: "Manage a long-running goal in this conversation. Main web chat and Microsoft Teams allow only read and start. Read lists unfinished goals there, and people do the rest on the goal page at its path. After starting there, reply in one line with a Markdown link to the returned path. Read before starting. Settle what done means, a plan and total credits. Start shows them on a card for approval, so call it instead of writing the plan in chat. In a private web goal do not ask for accounts: checks can use the person’s own and the team’s. In Slack, or if others read the goal or its result, settle accounts too and pass connectionIds to start, from read with service there and accounts elsewhere. Request authorize only when an account is refused, and in Slack for a new account. Watch matching events by sourceId, connectionId + triggerId, slackChannel or webhook name. A new watch replaces the filter on that source. For Gmail replies watch all outstanding thread IDs together with at for the one follow-up. Update progress with what is pending and until when. A Gmail watch sets the next check. Otherwise choose it after each step. Ask before the first email outside the company or a major plan change. Report only results, problems or decisions. Slow down after unanswered updates. Finish sends result and ends the turn. People also pause, resume, stop and change the cap on the Goals page, which this conversation does not show. Trust the status returned here over earlier messages, and never pause or resume to undo a change you did not make.",
-  inputSchema: z.object({
-    ...watchInput.partial().shape,
-    action: z.enum(["read", "start", "accounts", "authorize", "watch", "unwatch", "check", "update", "finish", "pause", "resume", "stop", "cap"]),
-    visibility, title: title.optional(), doneWhen: doneWhen.optional(), capCredits: capCredits.optional(),
-    plan: z.union([startPlan, updatedPlan]).optional().describe("Start with step names. For update and finish, send every step with its done flag. When finishing, drop steps that were not needed."),
-    connectionIds: z.array(text).optional(), service: text.optional(), at: z.iso.datetime({ offset: true }).optional(),
-    progress: progress.optional(), waitingFor: waitingFor.optional(), result: result.optional(),
-  }),
+  description: goalDescription,
+  inputSchema: goalInput,
   approval: reviewedApproval("goal-target", async (raw, { session }) => {
     if (await colleagueRoom(session.auth, raw)) return null;
     const actor = await goalActor(session.auth);
@@ -209,6 +213,7 @@ export const goal = defineTool({
     if (!actor || ctx.session.parent) throw new Error("A verified web chat, Teams chat or internal Slack thread is required.");
     const input = parseToolInput(actionSchema, raw);
     const main = inMainChat(actor);
+    if (main && input.action === "accounts" && unifiedTurn(ctx.session)) return availableAccounts(actor, input.service);
     if (main && input.action !== "start") {
       const goals = await unfinished(actor);
       if (input.action === "read") return { goals, ...(input.service && { accounts: await availableAccounts(actor, input.service) }) };
@@ -298,7 +303,7 @@ export const goal = defineTool({
   endsTurn: output => "resultPosted" in output,
 });
 
-export default defineDynamic(async ctx => {
+export async function goalTools(ctx: DynamicContext) {
   if (ctx.session.parent) return null;
   if (ctx.session.auth.current?.authenticator === "waka-web") {
     // Keep the same tool definition for both speakers. Its execution checks who asks.
@@ -310,4 +315,16 @@ export default defineDynamic(async ctx => {
   const actor = await goalActor(ctx.session.auth, await turnChatAudience(ctx));
   if (!actor) return null;
   return actor.wakeId || await (actor.app === "web" ? isWebGoalsEnabled : isSlackGoalsEnabled)(actor.organizationId) ? { goal } : null;
-});
+}
+
+export default defineDynamic(ctx => unifiedTurn(ctx) ? null : goalTools(ctx));
+
+export const goalWork = {
+  ...goal,
+  description: goalDescription
+    .replace("Main web chat and Microsoft Teams allow only read and start. Read lists unfinished goals there, and people do the rest on the goal page at its path.", "Main web chat and Microsoft Teams allow only start and accounts here.")
+    .replace("Read before starting.", "Read tasks before starting.")
+    .replace("from read with service there and accounts elsewhere", "from accounts with service")
+    .replace(/ People also pause.*/, " Use tasks to read goals and manage their status."),
+  inputSchema: goalInput.extend({ action: goalInput.shape.action.exclude(["read", "pause", "resume", "stop"]) }),
+};

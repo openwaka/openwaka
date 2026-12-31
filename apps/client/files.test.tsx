@@ -275,7 +275,43 @@ test("hands a file to the apps of a phone", async () => {
   expect([searchParams.get("space"), searchParams.get("path"), urls.length, app.count("text:Downloading…"), app.count("id:lost")]).toEqual(["team", "workspace/outputs/ab/Q3 plan.pdf", 1, 0, 0]);
 });
 
+test("does nothing with a file once the member is in another team", async () => {
+  // While the dialog is open: no place is taken, nothing is read and nothing is written.
+  const computer = await device(COMPUTER, () => listing([file("sales.csv")]), { body: "a;b" });
+  const downloads = (app: App) => app.requests().filter(({ url }) => url.includes("/download")).length;
+  await computer.press("id:file-row >> role:button");
+  await computer.press("id:file-row >> role:button");
+  await computer.waitFor("text:Couldn't save it there. Choose another place.");
+  const before = downloads(computer);
+  await computer.press("role:button[Hold]");
+  await computer.press("role:button[Try again sales.csv]");
+  await computer.waitFor("text:asked for sales.csv");
+  await computer.press("role:button[Other team]");
+  await computer.press("role:button[Go on]");
+  await computer.wait(300);
+  expect([downloads(computer) - before, computer.count("text:asked for sales.csv"), computer.count("text:Saved")]).toEqual([0, 1, 0]);
+
+  // While a phone writes it: no app gets it, and it does not stay behind.
+  const phone = await device(PHONE, () => listing([file("Q3 plan.pdf")]), { body: "pdf" });
+  await phone.press("role:button[Hold]");
+  await phone.press("id:file-row >> role:button");
+  await phone.waitFor("text:Downloading…");
+  await phone.wait(200);
+  await phone.press("role:button[Other team]");
+  await phone.press("role:button[Go on]");
+  await phone.waitFor("text:removed ${cacheDir}/shared/Q3 plan.pdf");
+});
+
 test("leaves a file that this device cannot take to the browser, and says so before", async () => {
+  const large = await start(COMPUTER, folders({ "team/outputs": listing([file("poster.png", 9 * 1024 * 1024), file("shop.png", 8 * 1024 * 1024)]) }));
+  await made(large);
+  await large.waitFor("id:file-row");
+  await large.press("role:button[poster.png 9 MB Dec 20, 2026]");
+  await large.waitUntil(() => large.openedUrls().length === 1);
+  expect([new URL(large.openedUrls()[0]!).searchParams.get("path"), large.count("id:picture"), large.requests().filter(({ url }) => url.includes("/download")).length]).toEqual(["workspace/outputs/poster.png", 0, 0]);
+  await large.press("role:button[shop.png 8 MB Dec 20, 2026]");
+  await large.waitFor("id:picture");
+
   const app = await start(COMPUTER, folders({ "team/outputs": listing([file("a film.mp4", 9 * 1024 * 1024), file("sales.csv")]) }));
   await made(app);
   await app.waitFor("id:file-row");

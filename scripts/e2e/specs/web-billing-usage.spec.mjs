@@ -151,7 +151,7 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
 
   // Profile: an admin's own usage has nothing of the team's.
   await page.goto("/account");
-  await page.getByRole("tab", { name: "Profile", selected: true }).waitFor();
+  await page.getByRole("tab", { name: "General", selected: true }).waitFor();
   await page.getByRole("tab", { name: "Usage" }).click();
   await page.getByRole("heading", { name: "Your usage" }).waitFor();
   t.assert.equal(new URL(page.url()).searchParams.get("tab"), "usage");

@@ -4,7 +4,7 @@ import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
 const models = {
-  "Workspace default": ["Gemini 4 Neon", "google/gemini-4-neon"],
+  "Team default": ["Gemini 4 Neon", "google/gemini-4-neon"],
   "Your personal default": ["Claude Opus 5.6", "anthropic/claude-opus-5.6"],
   "!fast": ["Gemini 3.8 Flash", "google/gemini-3.8-flash"],
   "!deep": ["GPT-6.3 Astra", "openai/gpt-6.3-astra"],
@@ -95,7 +95,7 @@ test("model settings survive reload and commands route only the requested Web re
     const section = memberPage.getByRole("region", { name: "Model", exact: true });
     await section.getByRole("combobox", { name: "Your personal default" }).waitFor();
     t.assert.equal(await section.getByRole("combobox").count(), 1);
-    for (const key of ["Workspace default", "!fast", "!deep"]) await section.getByText(models[key][0], { exact: true }).waitFor();
+    for (const key of ["Team default", "!fast", "!deep"]) await section.getByText(models[key][0], { exact: true }).waitFor();
     await t.screenshot(memberPage, "member-settings", { caption: "Members see the workspace and command models and can edit only their own choice." });
     t.assert.deepEqual(memberPage.errors, []);
     await page.goto(web.url + "/chat");
@@ -294,6 +294,7 @@ test("a refused or queued message keeps the model picked for it, and the picker 
     await segment("Smart").click();
     await input.fill("#e2e queued");
     await when.click();
+    await page.getByRole("menuitemradio", { name: /Add now/ }).waitFor();
     t.assert.deepEqual(await page.getByRole("menuitemradio").evaluateAll((items) => items.map((item) => [item.querySelector("span.flex-1").textContent, item.getAttribute("aria-checked")])),
       [["Add now", "true"], ["Send after this reply", "false"]]);
     await t.screenshot(page, "composer-when", { caption: "While Waka answers, the arrow beside Send offers to send the message after the reply." });

@@ -55,7 +55,7 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
     signInParts.push(externalOnly
       // Never put internal console links or org IDs into an external room's prompt context.
       ? `These team MCP servers have no working sign-in, so their tools are missing here: ${teamSignIn.map(({ name }) => name).join(", ")}. When a request needs one, say that a team admin has to sign in on the Integrations page.`
-      : `These team MCP servers have no working sign-in, so their tools are missing here: ${teamSignIn.map(({ id, name }) => `${name}: ${chatLink(mcpServerPath(id), scope.orgId, principal.authenticator)}`).join("; ")}. When a request needs one, say that a team admin has to sign in on that page.`);
+      : `These team MCP servers have no working sign-in, so their tools are missing here: ${teamSignIn.map(({ id, name, pluginInstallationId }) => `${name}: ${chatLink(mcpServerPath(id, pluginInstallationId), scope.orgId, principal.authenticator)}`).join("; ")}. When a request needs one, say that a team admin has to sign in on that page.`);
   }
   if (!isExternalSender && !externalOnly && personalSignIn.length) {
     signInParts.push(`These personal MCP servers have no working sign-in, so their tools are missing here: ${personalSignIn.map(({ id, name }) => `${name}: ${chatLink(mcpServerPath(id), scope.orgId, principal.authenticator)}`).join("; ")}. When a request needs one, say that the user has to sign in on that page.`);

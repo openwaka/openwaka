@@ -3,7 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 
-import { DialogShell, ServiceIcon, useNarrow } from "@/components/connector-shared";
+import { DialogShell, FormFailure, ServiceIcon, useNarrow } from "@/components/connector-shared";
 import { Button } from "@/components/ui/button";
 import { WakaMark } from "@/components/waka-mark";
 import { fetchServiceSignIn, startServiceSignIn } from "@/lib/api/real-client";
@@ -35,7 +35,8 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, initialSource
   const [signIn, setSignIn] = React.useState<SignIn | null>(null);
   const { name } = platform;
 
-  const failed = (code: unknown) => toast.error(t("connectorErrorConnect", { name }), { description: t(errorCopyKey(code)) });
+  const [failure, setFailure] = React.useState<string | null>(null);
+  const failed = (code: unknown) => setFailure(t(errorCopyKey(code)));
   const settle = React.useEffectEvent((connected: boolean) => {
     if (connected) {
       toast.success(t("connectorToastConnected", { name }));
@@ -67,6 +68,7 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, initialSource
   const start = async () => {
     // Opened before the request, while the browser still counts it as part of the click.
     const popup = window.open("about:blank", "waka-service-sign-in", "popup,width=500,height=700");
+    setFailure(null);
     setStarting(true);
     const { status, body } = await startServiceSignIn(orgId, source, { platform: platform[source]!, ...(reconnect && { reconnectId: reconnect.targetId }) });
     setStarting(false);
@@ -106,11 +108,11 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, initialSource
             <a href={signIn.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{t("connectorAuthorizeHint")}</a>
           </p>
         </div>
-      ) : reconnect || sources.length < 2 ? null : (
+      ) : <>{reconnect || sources.length < 2 ? null : (
         <fieldset className="space-y-3 text-left">
           <legend className="sr-only">{t("integrationConnectKind")}</legend>
           {sources.map((each) => (
-            <label key={each} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
+            <label key={each} className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
               <input type="radio" name="service-source" value={each} checked={source === each} onChange={() => setSource(each)} className="mt-1 accent-primary" />
               <span className="space-y-1">
                 <span className="block text-sm font-medium">{t(each === "social" ? "integrationKindSocial" : "integrationKindAds")}</span>
@@ -119,13 +121,14 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, initialSource
             </label>
           ))}
         </fieldset>
-      )}
+      )}{failure ? <FormFailure title={t("connectorErrorConnect", { name })} reason={failure} /> : null}</>}
       footer={signIn ? (
         <Button type="button" variant="outline" onClick={onClose}>{t("connectorDismiss")}</Button>
       ) : (
-        <Button type="button" className={narrow ? "w-full" : undefined} disabled={starting} onClick={() => void start()}>
-          {t("connectorAuthorizeAction", { name })}
-        </Button>
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
+          <Button type="button" disabled={starting} onClick={() => void start()}>{t("connectorAuthorizeAction", { name })}</Button>
+        </>
       )}
     />
   );

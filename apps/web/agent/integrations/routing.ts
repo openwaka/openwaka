@@ -159,6 +159,13 @@ export function management(raw: unknown) {
 /** Event selectors see the public name and the original input, including on other workers. */
 export function underlyingName(call?: { name?: string; input?: unknown } | null) {
   try {
+    if (call?.name === "tasks") {
+      const input = call.input as { key?: string; action?: string };
+      if (input.action === "read") return "tasks";
+      if (input.key?.startsWith("event:")) return "manage_event_trigger";
+      if (input.key?.startsWith("once:") && input.action === "complete") return "cancel_scheduled_task";
+      if (input.key?.startsWith("schedule:") || input.key?.startsWith("once:")) return "update_scheduled_task";
+    }
     if (call?.name === "integration_execute") return execution(call.input).name;
     if (call?.name === "integration_connect") return connection(call.input).name;
     if (call?.name === "integration_manage") {

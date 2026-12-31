@@ -57,12 +57,12 @@
     },
     "hero": {
       "repository": "Viktor 的开源替代方案",
-      "badge": "WhatsApp、Telegram、Slack 里都能用",
+      "badge": "Slack、Microsoft Teams、WhatsApp、Telegram 里都能用",
       "title": [
         "介绍一下，",
         "团队新同事 Setall。"
       ],
-      "body": "“客户周报好了吗？”“哪些货该补了？”“这周上线了什么？”在网页或 <channels>Slack、WhatsApp、Telegram</channels> 里问问 Setall。这位 AI 同事会从团队的工具里取数，把报告做好发回来。在 Slack 里，同事还能在同一条消息下接着问。",
+      "body": "“客户周报好了吗？”“哪些货该补了？”“这周上线了什么？”在网页或 <channels>Slack、Microsoft Teams、WhatsApp、Telegram</channels> 里问问 Setall。这位 AI 同事会从团队的工具里取数，把报告做好发回来。在 Slack 和 Teams 里，同事还能在同一条消息下接着问。",
       "note": "打开网页就能聊 · 无需安装 · 内置广告、达人和市场调研数据"
     },
     "demo": {
@@ -376,6 +376,211 @@
           }
         ]
       },
+      "teams": {
+        "team": "Bloom",
+        "channels": "频道",
+        "replies": "{n} 条回复",
+        "composer": "发消息到 {chat}",
+        "scenes": [
+          {
+            "chat": "上线筹备",
+            "label": "Mia 在 Microsoft Teams 频道里请 @Setall 整理周四调价上线交接清单。Setall 发来摘要和表格，Leo 在同一频道里接着追问。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:40",
+                "mention": true,
+                "text": "帮我整理周四调价上线的交接清单。我负责更新网站，Leo 负责测结账流程，Ana 准备客户 FAQ。"
+              },
+              {
+                "kind": "waka",
+                "time": "09:41",
+                "text": "周四上线的交接清单做好了。我按负责人拆好了事项，并把上线前的结账验证标成了前置项。",
+                "file": {
+                  "name": "调价上线交接清单.xlsx",
+                  "size": "24 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:46",
+                "text": "结账流程我该先测哪几个场景？"
+              },
+              {
+                "kind": "waka",
+                "time": "09:47",
+                "text": "先测表里前三行：年付升级、续费优惠券和含税发票，这三项都会用到新价格档位。"
+              }
+            ]
+          },
+          {
+            "chat": "客户同步",
+            "label": "Mia 在 Microsoft Teams 频道里请 Setall 整理 Northwind 本周投放复盘并发邮件给客户负责人。Setall 在发送前弹出确认卡片，等 Mia 批准后才发出。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:10",
+                "mention": true,
+                "text": "汇总一下 Northwind 这周的投放数据，写份复盘文档发给对方负责人。"
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "这周转化率涨了 14%，获客成本降了 11%。我把各渠道亮点整理进文档了。",
+                "file": {
+                  "name": "Northwind 本周复盘.docx",
+                  "size": "21 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "我用团队邮箱把这份复盘发给 Northwind 负责人，并附上文档，可以吗？",
+                "buttons": [
+                  "批准",
+                  "拒绝"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "14:14",
+                "text": "邮件已发出。你可以在团队邮箱的「已发送」里查看。",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "运营周报",
+            "label": "Leo 在 Microsoft Teams 频道里请 Setall 每周一早上 9 点发运营周报。Setall 按时把汇总和表格发到该频道。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "周五 17:00",
+                "mention": true,
+                "text": "每周一早上 9 点，把上周客服积压单量和响应时长发到这里。"
+              },
+              {
+                "kind": "waka",
+                "time": "17:00",
+                "text": "已安排。每周一早上 9 点，我会把上周工单汇总和待处理阻塞项发到这个频道。下周一发第一份。"
+              },
+              {
+                "kind": "waka",
+                "time": "周一 09:00",
+                "text": "上周 96% 的工单在时效内响应，目前剩余 12 单待处理，其中 3 单计费咨询需要今天跟进。明细见附件。",
+                "file": {
+                  "name": "运营周报.xlsx",
+                  "size": "26 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "销售跟进",
+            "label": "Mia 在 Microsoft Teams 频道里问 @Setall 哪些大客户商机在法务审核卡了一周以上。Setall 从 CRM 整理出表格，Leo 接着追问。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "哪些大客户商机在安全或法务评审卡了超过一周？"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "共有 4 个商机超过 7 天未推进，总金额 14.8 万美元。Contoso 在等 SOC 2 摘要，Fabrikam 需要退回合同修订版。",
+                "file": {
+                  "name": "停滞大客户商机.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "本月哪一单预计最先签约？"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso（5.4 万美元），预计 25 日签约。表格第一行列出了负责人和最近邮件时间。"
+              }
+            ]
+          },
+          {
+            "chat": "用户反馈",
+            "label": "Leo 在 Microsoft Teams 频道里请 Setall 汇总本周客户访谈纪要，Mia 接着让它为前三项需求建 Linear 任务。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "把这周的客户访谈记录按主题归类，标出提得最多的诉求。"
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "已整理 18 场访谈记录：单点登录配置被提到 7 次，CSV 导出速度 5 次，角色权限 4 次。完整整理见附件。",
+                "file": {
+                  "name": "本周客户诉求汇总.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "给这三项分别建一个 Linear 任务。"
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "建好了。三个任务都已在 Linear 里，各自附上了客户原话摘录。"
+              }
+            ]
+          }
+        ]
+      },
       "whatsapp": {
         "chats": "对话",
         "composer": "输入消息",
@@ -677,7 +882,7 @@
       "items": [
         {
           "title": "选好在哪儿聊",
-          "body": "创建团队后，就能在网页上和 Setall 聊。管理员接入 Slack 后，工作区正式成员可直接使用。用 WhatsApp 或 Telegram 则需要先关联个人账号。"
+          "body": "创建团队后，就能在网页上和 Setall 聊。管理员接入 Slack 或 Microsoft Teams 后，Slack 正式成员和 Teams 成员可直接使用。用 WhatsApp 或 Telegram 则需要先关联个人账号。"
         },
         {
           "title": "连上你的工具",
@@ -685,7 +890,7 @@
         },
         {
           "title": "说说你想做什么",
-          "body": "像给同事发消息一样，私聊 Setall 或在 Slack 频道里提及它。"
+          "body": "给 Setall 发私信，或在 Slack、Teams 频道里提及它。把交代给同事的背景和要求一起写上就行。"
         }
       ],
       "connect": "连接",
@@ -713,8 +918,18 @@
     },
     "channels": {
       "title": "在常用的聊天应用里找 Setall",
-      "note": "管理员先为团队接入聊天应用。WhatsApp 和 Telegram 需要个人绑定，Slack 正式成员可以直接用。",
+      "note": "管理员先为团队接入聊天应用。WhatsApp 和 Telegram 需要个人绑定，Slack 正式成员和 Teams 成员可以直接用。",
       "cards": {
+        "slack": {
+          "name": "Slack",
+          "body": "可以私信 Setall，也可以在它已加入的频道里提及它。工作区正式成员无需关联码。",
+          "demo": "查看 Slack 演示"
+        },
+        "teams": {
+          "name": "Microsoft Teams",
+          "body": "可以私聊 Setall，也可以在内部频道或群聊里提及它。支持免 @ 追问、收发文件，并在卡片上直接确认操作。",
+          "demo": "查看 Teams 演示"
+        },
         "whatsapp": {
           "name": "WhatsApp",
           "body": "用一次性关联码绑定手机号，就能私聊 Setall，发文件或语音。Setall 会把做好的文件发回来。AI 对话支持巴西、土耳其、欧盟和欧洲经济区的号码。",
@@ -724,11 +939,6 @@
           "name": "Telegram",
           "body": "在「聊天应用」里点击 Telegram 旁的「连接」，打开与机器人的对话，点 Start 就可以私聊了。需要确认时，直接点消息下方的按钮。",
           "demo": "查看 Telegram 演示"
-        },
-        "slack": {
-          "name": "Slack",
-          "body": "可以私信 Setall，也可以在它已加入的频道里提及它。工作区正式成员无需关联码。",
-          "demo": "查看 Slack 演示"
         }
       }
     },
@@ -739,15 +949,15 @@
       "items": [
         {
           "q": "团队怎么开始用 Setall？",
-          "a": "创建团队后，就能在网页上和 AI 同事 Setall 聊天。邀请同事加入，再按需接入 WhatsApp、Telegram 或 Slack。各个团队的聊天、文件和连接彼此独立。"
+          "a": "创建团队后，就能在网页上和 AI 同事 Setall 聊天。邀请同事加入，再按需接入 Slack、Microsoft Teams、WhatsApp 或 Telegram。各个团队的聊天、文件和连接彼此独立。"
         },
         {
           "q": "哪些聊天应用支持 Setall？",
-          "a": "除了网页聊天，你还可以用 WhatsApp、Telegram 和 Slack。管理员接入后，发一次性关联码即可绑定 WhatsApp，在 Telegram 里点 Start 即可绑定。两者都只支持私聊。Slack 正式成员还可以在频道里提及它。WhatsApp 的 AI 对话支持巴西、土耳其、欧盟和欧洲经济区的号码。"
+          "a": "除了网页聊天，你还可以用 Slack、Microsoft Teams、WhatsApp 和 Telegram。管理员接入后，Slack 正式成员和 Teams 成员可直接在私聊或内部频道使用；WhatsApp 发一次性关联码、Telegram 点 Start 绑定（两者只支持私聊）。WhatsApp 的 AI 对话支持巴西、土耳其、欧盟和欧洲经济区的号码。"
         },
         {
           "q": "Setall 能处理哪些文件？",
-          "a": "在 WhatsApp、Telegram 或 Slack 里，可以把图片、PDF 和其他文件发给 Setall。网页聊天每条消息最多可附 10 个文件，每个不超过 100 MB。需要转写语音时，请在聊天应用里直接发语音消息。"
+          "a": "在网页或 Slack、Microsoft Teams、Telegram、WhatsApp 里，都可以把图片、PDF 和其他文件发给 Setall。网页聊天每条消息最多可附 10 个文件，每个不超过 100 MB。需要转写语音时，请在聊天应用里直接发语音消息。"
         },
         {
           "q": "Setall 能连哪些服务？",
@@ -755,7 +965,7 @@
         },
         {
           "q": "怎样设置自动任务？",
-          "a": "在网页聊天、WhatsApp、Telegram 或 Slack 里告诉 Setall 要做什么、什么时候做，也可以在控制台的「自动任务」里创建。任务可以只执行一次，也可以按天、工作日、周或月重复，最短间隔为 10 分钟。你还可以让任务在某件事发生时开始，例如已连接的 Gmail 收到新邮件。结果会发回原对话。WhatsApp 只允许在你上次发消息后的 24 小时内回复。"
+          "a": "在网页聊天、Slack、Microsoft Teams、WhatsApp 或 Telegram 里告诉 Setall 要做什么、什么时候做，也可以在控制台的「自动任务」里创建。任务可以只执行一次，也可以按天、工作日、周或月重复，最短间隔为 10 分钟。你还可以让任务在某件事发生时开始，例如已连接的 Gmail 收到新邮件。结果会发回原对话。WhatsApp 只允许在你上次发消息后的 24 小时内回复。"
         },
         {
           "q": "能让 Setall 按团队的习惯做事吗？",
@@ -898,7 +1108,7 @@
           },
           {
             "k": "工作地点",
-            "v": "网页聊天、Slack、Telegram"
+            "v": "网页聊天、Slack、Microsoft Teams、Telegram"
           },
           {
             "k": "服务对象",
@@ -1566,7 +1776,7 @@
   "Meta": {
     "home": {
       "title": "Setall · 你团队里的 AI 同事",
-      "description": "在网页、Slack、WhatsApp 或 Telegram 里让 Setall 整理客户报告、店铺早报或本周进展。发给公司外部的邮件，发出前都会先请你确认。"
+      "description": "在网页、Slack、Microsoft Teams、WhatsApp 或 Telegram 里让 Setall 整理客户报告、店铺早报或本周进展。对外邮件发出前先请你确认。"
     },
     "product": {
       "overview": {
@@ -1660,6 +1870,7 @@
     "headline": "与 Setall 协作",
     "accent": "就在 Microsoft Teams",
     "intro": "你可以私聊 Setall，也可以在内部频道或群聊中提及它。让它整理交接清单、生成文件，或定时把进展发到当前会话。",
+    "add": "接入 Teams",
     "guide": "阅读设置指南",
     "support": "联系支持团队",
     "sample": {
@@ -1693,7 +1904,7 @@
     }
   },
   "Slack": {
-    "nameNote": "Setall（原名 Waka）在 Slack 里目前仍显示为 Waka。",
+    "nameNote": "Setall 原名 Waka。",
     "headline": "Slack 里的",
     "accent": "AI 同事 Setall",
     "intro": "在频道里提问，或私信 Setall。它能查找和阅读团队的文件与文档，连接常用工具，还能定时执行任务，比如每周把销售报告发到频道里。",
@@ -1715,7 +1926,7 @@
       }
     ],
     "accuracy": "AI 生成的回答可能有误。采取行动前，请先核实重要信息。",
-    "plan": "在 Slack 的 AI 智能体界面里使用 Setall，需要订阅 Slack 付费套餐。私信、在频道里 @Waka 和话题回复，用 Slack 免费套餐就可以。"
+    "plan": "在 Slack 的 AI 智能体界面里使用 Setall，需要订阅 Slack 付费套餐。私信、在频道里 @Setall 和话题回复，用 Slack 免费套餐就可以。"
   },
   "Experts": {
     "intro": "从你推荐的客户首次付费起，连续 12 个月，你都能获得 20% 的佣金。符合条件的 Team 订阅费和积分充值都计入其中。",

@@ -1,7 +1,5 @@
 "use client";
 
-import type { Locale } from "@/lib/locale";
-
 import * as React from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -10,22 +8,10 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { formatClock } from "@waka/db/reminder-schedule";
 import { runNotSent } from "@waka/db/turn-outcome";
+import { dayText, weekdayText } from "@/lib/dates";
 import { useLocale } from "@/lib/i18n";
 import { shiftDays, shiftWeek, weekEntries, weekStartOf, type CalendarEntry } from "@/lib/reminder-view-model";
 import type { ReminderItem } from "@/lib/state";
-
-/** Localized short weekday and date, e.g. Mon 11/2. */
-export function dayFormatter(locale: Locale, timeZone: string) {
-  const tag = locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US";
-  const weekday = new Intl.DateTimeFormat(tag, { timeZone, weekday: "short" });
-  const date = new Intl.DateTimeFormat(locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US", { timeZone, month: "numeric", day: "numeric" });
-  return { format: (day: Date) => `${weekday.format(day)} ${date.format(day)}` };
-}
-
-function rangeLabel(start: Date, end: Date, locale: Locale, timeZone: string) {
-  const format = new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en-US", { timeZone, month: "short", day: "numeric" });
-  return `${format.format(start)} – ${format.format(end)}`;
-}
 
 /** Use green for sent, red for unsent, an accent outline for upcoming runs and gray otherwise. */
 function tone(entry: CalendarEntry) {
@@ -58,7 +44,7 @@ export function ReminderCalendar({ items, timeZone }: { items: ReminderItem[]; t
   }, []);
 
   const todayIndex = offset === 0 ? days.findIndex((day, index) => now >= day && (index === 6 || now < days[index + 1]!)) : -1;
-  const format = dayFormatter(locale, timeZone);
+  const format = { format: (day: Date) => weekdayText(day, locale, { timeZone, now: now.getTime() }) };
 
   return (
     <div className="space-y-3">
@@ -69,7 +55,7 @@ export function ReminderCalendar({ items, timeZone }: { items: ReminderItem[]; t
         <Button variant="outline" size="icon-sm" aria-label={t("remindersCalendarNext")} onClick={() => setOffset((value) => value + 1)}>
           <ChevronRight />
         </Button>
-        <h2 className="text-sm font-semibold text-foreground tabular-nums">{rangeLabel(days[0]!, days[6]!, locale, timeZone)}</h2>
+        <h2 className="text-sm font-semibold text-foreground tabular-nums">{days.filter((_, index) => index % 6 === 0).map((day) => dayText(day, locale, { timeZone, now: now.getTime() })).join(" – ")}</h2>
         {offset !== 0 ? (
           <Button variant="ghost" size="sm" onClick={() => setOffset(0)}>
             {t("remindersCalendarToday")}

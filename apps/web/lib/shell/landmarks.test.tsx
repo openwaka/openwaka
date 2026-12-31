@@ -101,6 +101,11 @@ describe("app shell landmarks", () => {
     return { html, hrefs: links.map(([, href]) => href), open: links.filter(([link]) => link.includes('aria-current="page"')).map(([, href]) => href) };
   }
 
+  it("marks the pages whose name is in the bar of a phone, so that they leave out their own title there", () => {
+    for (const path of ["/activity", "/goals", "/reminders", "/files", "/skills", "/team", "/account"]) assert.match(sidebar(path).html, /data-titled="true"/, path);
+    for (const path of ["/chat", "/goals/new", "/skills/weekly-report", "/connector/gmail", "/setup"]) assert.doesNotMatch(sidebar(path).html, /data-titled/, path);
+  });
+
   it("keeps the same navigation on every page by default, with the settings beside it", () => {
     const pages = ["/chat", "/activity", "/goals", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"];
     const { html, hrefs, open } = sidebar("/connector");

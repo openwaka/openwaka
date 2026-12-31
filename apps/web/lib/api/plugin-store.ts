@@ -185,8 +185,9 @@ export async function changePlugin(objects: ObjectStore, orgId: string, id: stri
   if (enabled !== null) return { ok: true, changed: true, plugin: next } as const;
   // Keep a disabled entry until cleanup succeeds. A retry only deletes this installation's archive.
   if (current.connections.length || current.servicesPending) {
-    await syncPluginServices(orgId, id, new Map(), async () =>
+    const removed = await syncPluginServices(orgId, id, new Map(), async () =>
       (await installedPlugins(objects, orgId)).some(row => row.id === id && row.removing));
+    if (!removed) return conflict;
   }
   await cleanRetired(objects, orgId, current);
   if (current.previousFingerprint) await objects.delete(packageKey(orgId, { ...current, fingerprint: current.previousFingerprint }));

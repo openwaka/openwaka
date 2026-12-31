@@ -120,7 +120,7 @@ function ManagedReader({ orgId, skill, path }: { orgId: string; skill: ManagedEn
               shadowed={skill.shadowed}
               files={skill.files}
             />
-            {detail.data.ignoredFields?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: detail.data.ignoredFields.join(", ") })}</p> : null}
+            {detail.data.ignoredFields?.length ? <p className="mx-auto w-full max-w-[844px] px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: detail.data.ignoredFields.join(", ") })}</p> : null}
             {detail.data.connectors?.length ? <SkillAccounts providers={detail.data.connectors} /> : null}
             <MarkdownArticle source={detail.data.instructions} />
           </>

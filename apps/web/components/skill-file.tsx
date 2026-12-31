@@ -301,7 +301,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
             enabled={skill.enabled}
             files={skill.files.map((entry) => entry.path)}
           />
-          {skill.ignoredFields?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: skill.ignoredFields.join(", ") })}</p> : null}
+          {skill.ignoredFields?.length ? <p className="mx-auto w-full max-w-[844px] px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: skill.ignoredFields.join(", ") })}</p> : null}
           {skill.connectors?.length ? <SkillAccounts providers={skill.connectors} /> : null}
           <MarkdownArticle lead={skill.description} source={skill.instructions} />
         </>

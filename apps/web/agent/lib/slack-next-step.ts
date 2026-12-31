@@ -167,6 +167,8 @@ type SlackClick = {
   responseUrl?: string;
   connection: SlackWebhookConnection;
   args: RouteHandlerArgs<unknown>;
+  /** Whether the session at this address waits for this person: an approval, a question, a budget or a sign-in. */
+  waitsFor: (address: string, auth: ReturnType<typeof slackMemberAuth>) => Promise<boolean>;
 };
 
 /** A channel follow-up starts a new queued turn. It never answers a pending request. */
@@ -183,6 +185,10 @@ async function askInThread(
   if (audience !== "public" && audience !== "private") return copy.actionFailed;
   const member = await resolveSlackMember(userId, teamId, true, true, signal);
   if (!member || member.orgId !== stored.orgId) return copy.actionFailed;
+  const thread = slackContinuationToken({ channelId, threadTs });
+  // Eve withdraws an open request when the person it waits for sends a message, even a queued one. Others' messages wait.
+  const asker = slackMemberAuth(connection, member, userId, thread);
+  if (await params.waitsFor(slackSessionAddress(thread, connection, asker.attributes), asker)) return copy.openRequest;
   const { name } = await memberInfo(member.userId, member.orgId);
   const claim = await claimSlackPrompt(stored, member.memberId, index);
   if (!claim) {
@@ -199,7 +205,6 @@ async function askInThread(
     });
     if (!receipt.ok || typeof receipt.ts !== "string") throw new Error("Slack follow-up was not posted");
     postedTs = receipt.ts;
-    const thread = slackContinuationToken({ channelId, threadTs });
     const auth = slackMemberAuth(connection, member, userId, thread, { slackMessageTs: postedTs, slackPrompt: "true" });
     const { message } = slackModelTurn({
       botUserId: connection.botUserId, isMentioned: true,

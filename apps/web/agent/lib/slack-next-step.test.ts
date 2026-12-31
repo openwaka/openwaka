@@ -55,6 +55,7 @@ async function buttons(t: TestContext) {
   });
   const stats = captureProductEvents(t);
   let fail = false;
+  const waiting = new Set<string>(), asked: string[] = [];
   const click = (sender: string, i = 0, ts = messageTs) => handleSlackNextStepAction({
     actionValue: JSON.stringify({ t: token, i }), userId: sender, teamId, channelId, messageTs: ts,
     responseUrl: "https://hooks.slack.com/actions/" + teamId + "/1/test", connection,
@@ -68,8 +69,13 @@ async function buttons(t: TestContext) {
         },
       }),
     } as never,
+    waitsFor: async (address, auth) => {
+      asked.push(address);
+      assert.ok(auth.issuer?.startsWith("slack:" + connection.id + ":"), "the principal of the thread, which Eve compares");
+      return waiting.has(String(Reflect.get(auth.attributes, "slackUserId")));
+    },
   });
-  return { click, posts, notices, events, stats, userId, bobId, room, connection, memberId, orgId, token,
+  return { click, waiting, asked, posts, notices, events, stats, userId, bobId, room, connection, memberId, orgId, token,
     fail: (value: boolean) => { fail = value; } };
 }
 
@@ -115,4 +121,20 @@ test("a failed dispatch can retry without resetting other clicks; schedules, mov
   b.fail(false);
   await b.click("USENDER");
   assert.equal(b.events.length, 1);
+});
+
+test("a click is not sent while the thread waits for the person who clicked, and works once that is done", async t => {
+  const b = await buttons(t);
+  b.waiting.add("USENDER");
+  await b.click("USENDER");
+  assert.deepEqual([b.events.length, b.posts.length], [0, 0], "Eve would withdraw the open request, even for a queued message");
+  assert.match(b.notices.join(" "), /still waiting for you in this thread/);
+  assert.deepEqual(b.asked.map(address => JSON.parse(address)), [["CPUBLIC:123.456", "team", b.connection.id]]);
+  // Someone else's question waits in Eve's queue.
+  await b.click("UOTHER");
+  assert.deepEqual(b.events.map(event => event.options.auth?.principalId), [b.bobId]);
+  b.waiting.clear();
+  await b.click("USENDER");
+  assert.deepEqual(b.events.map(event => event.options.auth?.principalId), [b.bobId, b.userId], "the first click used nothing up");
+  assert.equal(b.notices.length, 1);
 });

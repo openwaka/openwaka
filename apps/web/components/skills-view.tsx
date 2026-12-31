@@ -11,6 +11,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, FileText, MessageSquareText, Upload } from "lucide-react";
 import { cn } from "cn";
 
+import { SkillDirectory } from "@/components/skill-directory";
 import { MyPreferences } from "@/components/my-preferences";
 import { PageHeader, PageLoadError } from "@/components/page-header";
 import { SkillChannelLinks } from "@/components/skill-channel-links";
@@ -37,9 +38,11 @@ type CategoryFilter = "all" | PlaybookCategory;
 
 /** `/skills`: the gallery, or the member's own preferences with `?tab=preferences`. */
 export function SkillsView() {
-  const { orgId } = useWorkbenchOrg();
-  if (useSearchParams().get("tab") !== "preferences") return <SkillsHome />;
-  return orgId ? <MyPreferences key={orgId} orgId={orgId} /> : null;
+  const { orgId, pluginPreview } = useWorkbenchOrg();
+  if (useSearchParams().get("tab") === "preferences") {
+    return orgId ? <MyPreferences key={orgId} orgId={orgId} backToSkills={pluginPreview} /> : null;
+  }
+  return pluginPreview ? <SkillDirectory key={orgId} /> : <SkillsHome />;
 }
 
 /** The Skills home: an editorial Playbook Gallery with 1-click chat launch and admin creation/import actions. */

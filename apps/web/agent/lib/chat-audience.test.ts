@@ -81,6 +81,33 @@ async function assertNoDocDeletion(ctx: DynamicContext) {
   } as unknown as ToolContext), /internal team chat|unavailable in this chat|current workspace member/);
 }
 
+test("an admin edits team skills only in a verified internal chat", async t => {
+  const { orgId, memberId, room, makeContext } = await slackWorkspace(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, memberId));
+  const edits: string[] = [];
+  const tool = withWorkspace(defineTool({
+    description: "Edit a skill.",
+    inputSchema: z.object({ path: z.string() }),
+    execute({ path }) { edits.push(path); },
+  }), input => input, input => [input.path]);
+  const path = "/team/skills/report/SKILL.md";
+  const edit = async () => {
+    const ctx = makeContext("CPUBLIC");
+    const result = await tool.execute({ path }, ctx as unknown as ToolContext);
+    assert.ok(result);
+    for await (const value of result) assert.equal(value, undefined);
+  };
+  await edit();
+  room.external = true;
+  assert.equal((await chatAudience(makeContext("CPUBLIC").session.auth)).teamAllowed, true);
+  await assert.rejects(edit(), /Only an admin can change team skills/);
+  room.external = false;
+  room.unavailable = true;
+  await assert.rejects(edit(), /Only an admin can change team skills/);
+  assert.deepEqual(edits, [path]);
+});
+
 test("Slack file, skill, MCP and reminder tools enforce the room audience at use time", async t => {
   const { orgId, userId, memberId, directory, makeContext, room } = await slackWorkspace(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";

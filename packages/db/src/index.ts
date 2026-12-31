@@ -131,7 +131,7 @@ export {
   withMcpOAuthLock,
 } from "./mcp-server";
 export type { McpServerRecord } from "./mcp-server";
-export { syncPluginServices } from "./plugin-services";
+export { pluginToolReviewPrefix, syncPluginServices } from "./plugin-services";
 
 export {
   type DocActor,

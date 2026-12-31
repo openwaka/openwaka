@@ -44,7 +44,7 @@ export async function mcpServersByReadiness(orgId: string, options?: { externalO
 export async function lockMcpOAuth<T>(
   organizationId: string,
   id: string,
-  fn: (state: McpOAuthState, url: string, server: { ownerMemberId: string | null }) => Promise<{ value: T; next?: McpOAuthState }>,
+  fn: (state: McpOAuthState, url: string, server: { ownerMemberId: string | null }) => Promise<{ value: T; next?: McpOAuthState; tokenRefresh?: true }>,
   source: "agent" | "web" = "web",
   expected?: { url: string; externalOnly?: boolean },
 ): Promise<T> {

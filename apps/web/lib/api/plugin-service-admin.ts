@@ -1,5 +1,5 @@
 import { McpOAuthError } from "@waka/connector-client/mcp-oauth";
-import { db, sealMcpHeaders, sealMcpOAuth, stopServiceDocData, tables, toolPolicyStore, TOOL_POLICY_MODES, type ToolPolicyUpdate } from "@waka/db";
+import { db, pluginToolReviewPrefix, sealMcpHeaders, sealMcpOAuth, stopServiceDocData, tables, toolPolicyStore, TOOL_POLICY_MODES, type ToolPolicyUpdate } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -29,9 +29,21 @@ const command = z.discriminatedUnion("action", [
 ]);
 type Row = typeof tables.mcpServer.$inferSelect;
 type Replacement = Pick<Row, "headersCiphertext" | "oauthCiphertext">;
-type Change = { replace: Replacement } | { disable: true } | { choices: ToolPolicyUpdate[]; external: boolean };
+type Change = { replace: Replacement } | { disable: true } | { choices: ToolPolicyUpdate[]; external: boolean; reviewed: string[] };
 const stale = () => json({ error: "service_changed" }, 409);
 const target = (row: Row) => ({ organizationId: row.organizationId, source: "mcp" as const, targetId: row.id });
+
+const reviewKey = (row: Row) => ({ keyPrefix: pluginToolReviewPrefix(row.organizationId), cacheKey: row.id });
+
+// Policies omit tools left off. Only a complete list saved for this connection version can distinguish those from new names.
+async function lastReview(row: Row) {
+  const entry = await db.query.chatStateCache.findFirst({ where: reviewKey(row), columns: { value: true } });
+  if (!entry) return;
+  try {
+    const saved = z.object({ version, names: z.array(z.string()) }).safeParse(JSON.parse(entry.value));
+    if (saved.success && saved.data.version === row.updatedAt.getTime()) return new Set(saved.data.names);
+  } catch { /* No reliable comparison. */ }
+}
 
 /** Network and object reads precede a short transaction. The same installation, account and settings must still be current. */
 async function commit(userId: string, row: Row, change: Change) {
@@ -55,11 +67,19 @@ async function commit(userId: string, row: Row, change: Change) {
       }
     }
     if (!("disable" in change)) await policies.save(userId, "resetAll");
-    if ("choices" in change) await policies.save(userId, change.choices);
+    const updatedAt = new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1));
+    if ("choices" in change) {
+      await policies.save(userId, change.choices);
+      const cache = tables.chatStateCache;
+      const value = JSON.stringify({ version: updatedAt.getTime(), names: change.reviewed });
+      await tx.insert(cache).values({ ...reviewKey(row), value, updatedAt }).onConflictDoUpdate({
+        target: [cache.keyPrefix, cache.cacheKey], set: { value, updatedAt },
+      });
+    }
     await tx.update(server).set({
       ...("replace" in change ? change.replace : {}),
       enabled: "choices" in change, allowExternalChannels: "choices" in change && change.external,
-      updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
+      updatedAt,
     }).where(where);
     if (!("choices" in change)) await stopServiceDocData(tx, { mcpServerId: id }, "replace" in change);
     return true;
@@ -131,13 +151,17 @@ export async function managePluginService(actor: OrgActor, installationId: strin
     }
     if (!mcpReady(row) || (!row.oauthCiphertext && !row.headersCiphertext)) return json({ error: "sign_in_required" }, 409);
     const view = await catalog(row, signal);
-    if (request.action === "review") return await activeMcpService(organizationId, row) ? json(view) : stale();
+    if (request.action === "review") {
+      const saved = await lastReview(row);
+      const tools = view.tools.map(tool => saved && !saved.has(tool.actionId) ? { ...tool, isNew: true } : tool);
+      return await activeMcpService(organizationId, row) ? json({ ...view, tools }) : stale();
+    }
     if (request.review !== view.review || (request.external && !view.externalOffered)) return stale();
     const ids = new Set(view.tools.map(t => t.actionId));
     if (!request.choices.some(c => c.mode !== "off") || request.choices.some(c => !ids.delete(c.actionId))) {
       return json({ error: "invalid_input" }, 400);
     }
-    if (!await commit(userId, row, request)) return stale();
+    if (!await commit(userId, row, { ...request, reviewed: view.tools.map(t => t.actionId) })) return stale();
     captureProductEvent("waka_approval_policy_changed", metric, {
       channel: "web", scope: "team", mode: policyMetric(request.choices), entry_point: "tools",
     });

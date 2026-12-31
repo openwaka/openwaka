@@ -2228,6 +2228,10 @@ const routes = slack.routes.map((route) => {
                 responseUrl: payload.response_url,
                 connection,
                 args,
+                waitsFor: async (address, auth) => {
+                  const session = await args.resolveSession(address);
+                  return !!session && [...(await slackSessionState(session, auth)).interactions.values()].some(Boolean);
+                },
               }).catch(() => console.warn("Slack next-step action failed")));
             }
             return new Response("ok");

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureMainChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
+import { pluginToolReviewPrefix } from "./plugin-services";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
 import { deleteToolPolicies } from "./service-tool-policy";
@@ -635,6 +636,7 @@ export async function deleteOrganizationDatabaseRecords(
       .returning({ id: tables.organization.id });
     if (removed.length === 0) return { deleted: false, storageCleanupIds: [] };
     await tx.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [
+      pluginToolReviewPrefix(orgId),
       "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId, "openwaka:teams-upload:" + orgId,
       "openwaka:teams-draft:" + orgId,
       "openwaka:slack-doc:" + orgId, "openwaka:slack-doc-task:" + orgId,

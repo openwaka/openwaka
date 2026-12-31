@@ -29,6 +29,8 @@ Standardmäßig gehen Ergebnisse an den Chat, in dem Sie die Automatisierung ein
 
 Alle im Kanal oder Gruppenchat können die Ergebnisse lesen, auch private Nachrichten oder Angaben aus dem Quellkonto. Solange Sie Zugriff haben, kann der Agent darüber Informationen lesen. Ihre anderen privaten Konten, Dateien, Notizen und Erinnerungen bleiben privat. In Kanälen und Gruppenchats in Teams erscheinen nur Ergebnisse von Team-Automatisierungen, und keine, solange Externe dabei sind. Für externe Slack-Kanäle bestätigen Sie zuerst eine private Vorschau, außer wenn automatisches Posten aktiv ist. Eine Pause im Workspace blockiert die Veröffentlichung.
 
+Für einen externen Slack-Kanal brauchen Sie ein Teamkonto, das für externe Kanäle freigegeben ist. Ergebnisse aus persönlichen Konten und privaten Kanalabos bleiben im Team. Setall prüft die Freigabe vor dem Senden erneut, auch bei automatischer Veröffentlichung.
+
 Scheitert die Zugriffsprüfung, stoppt die Zustellung. Setall benachrichtigt Sie einmal im Web-Chat und per verknüpfter Slack-DM, bei Ergebnissen für Teams auch in Ihrem privaten Teams-Chat. Nach Ablauf des 24-Stunden-Fensters bei WhatsApp antworten Sie auf eine Benachrichtigung, um alle wartenden Ergebnisse der Reihe nach mit Titel zu erhalten. Sie verfallen nach sieben Tagen.
 
 ## Verwendung

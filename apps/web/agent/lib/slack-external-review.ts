@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SlackApiOptions } from "@chat-adapter/slack/api";
-import { applyDocReview, db, deletePrefixObjects, DocError, settleWaitingApproval, type ApprovalOutcome } from "@waka/db";
+import { applyDocReview, db, deletePrefixObjects, DocError, eventSourceAllowsExternal, settleWaitingApproval, type ApprovalOutcome } from "@waka/db";
 import { sql, type SQL } from "drizzle-orm";
 import type { ChannelEventContext } from "eve/channels";
 import type { SlackEventContext } from "eve/channels/slack";
@@ -806,13 +806,14 @@ async function postingBlocked(review: Review, connection: SlackWebhookConnection
   const labels = copy[review.locale];
   if (review.eventRunId) {
     const run = await db.query.eventHandlerRun.findFirst({
-      where: { id: review.eventRunId, organizationId: review.orgId, status: { in: ["running", "completed"] } }, columns: { handlerId: true },
+      where: { id: review.eventRunId, organizationId: review.orgId, status: { in: ["running", "completed"] } }, columns: { handlerId: true, sourceId: true },
     });
-    const chat = run && await db.query.chat.findFirst({
+    if (!run || !await eventSourceAllowsExternal(review.orgId, run.sourceId)) return labels.automationOff;
+    const chat = await db.query.chat.findFirst({
       where: { organizationId: review.orgId, platform: "slack", channelId: review.channelId, threadRootId: connection.id }, columns: { id: true },
     });
     if (!chat || !await db.query.eventHandler.findFirst({
-      where: { id: run!.handlerId, status: "active", deliveryChannel: "chat", targetChatId: chat.id, createdByUserId: review.userId },
+      where: { id: run.handlerId, status: "active", deliveryChannel: "chat", targetChatId: chat.id, createdByUserId: review.userId },
       columns: { id: true },
     })) return labels.automationOff;
   }

@@ -1717,6 +1717,8 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
   const wasStreaming = React.useRef(false);
   const previousInterval = React.useRef(interval);
   const wasActive = React.useRef(active);
+  /** A reply ended and its end is not read yet. Leaving the conversation stops a read, and the next one makes up for it. */
+  const unread = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
@@ -1726,6 +1728,7 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
     const finished = wasStreaming.current && !streaming;
     const finishedFollowUp = finished && approvalFollowUp.current && approvalFollowUp.current === replied.current;
     wasStreaming.current = streaming;
+    if (finished && (listed || elsewhere)) unread.current = true;
     const returned = active && !wasActive.current;
     wasActive.current = active;
     if (!begun || (streaming && !interrupted.length)) return;
@@ -1751,13 +1754,16 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
       if (controller.signal.aborted) return;
       // Read before the reply on this page was saved: it would take that reply away.
       if (saving && history?.pending?.includes(saving) && rereads-- > 0) retry = window.setTimeout(() => void refresh(), 1_000);
-      else if (latest.current === shown) apply(history);
+      else if (latest.current === shown) {
+        if (history) unread.current = false;
+        apply(history);
+      }
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     // A background reply can arrive with the final status, after the last history read.
     const ended = previousInterval.current > 0 && !interval;
     previousInterval.current = interval;
-    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || (finished && (listed || elsewhere))) void refresh();
+    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || unread.current) void refresh();
     deferred.current = streaming;
     const stop = () => {
       controller.abort();

@@ -10,9 +10,9 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import { PERSONAL_CONTEXT_PATH } from "../../lib/api/personal-context";
-import { automatedTurn, chatAudience, requireTeamAudience, turnChatAudience } from "./chat-audience";
+import { automatedTurn, chatAudience, requireTeamAudience, teamAudience, turnChatAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
-import { isSlackGuest, requireMember } from "./tool-support";
+import { isSlackGuest, memberScope, requireMember } from "./tool-support";
 import { verifiedChat } from "./verified-chat";
 
 type SandboxRun = Pick<SandboxSession, "run">;
@@ -27,9 +27,13 @@ export const SHARED_RESULTS = "/tmp/waka-results";
 const TEAM_SKILLS_PATH = `/team${SKILLS_DIR}`;
 const TEAM_SKILLS_REFUSAL = "Only an admin can change team skills. Tell the user to ask an admin, or offer to save it in their private files under /member instead.";
 
-async function canChangeTeamSkills(auth: Auth): Promise<boolean> {
-  const { orgId, userId, memberId } = sessionIdentity(auth.current ? { current: auth.current } : undefined);
-  if (!userId || !memberId) return false;
+async function canChangeTeamSkills(auth: Auth, room?: Awaited<ReturnType<typeof chatAudience>>): Promise<boolean> {
+  if (automatedTurn(auth) || auth.current?.attributes.eventRunId || isSlackGuest(auth)) return false;
+  const scope = memberScope(auth);
+  if (!scope?.userId || !scope.memberId) return false;
+  const { audience, teamAllowed } = room ?? await chatAudience(auth);
+  if (!teamAllowed || !teamAudience(audience)) return false;
+  const { orgId, userId, memberId } = scope;
   const member = await db.query.member.findFirst({ where: { id: memberId, organizationId: orgId, userId }, columns: { role: true } });
   if (!member) throw new Error("A current workspace member is required.");
   return isOrgAdminRole(member.role);
@@ -377,7 +381,8 @@ export async function workspaceDirectory(ctx: {
   if (alwaysLocal(auth)) return "/workspace";
   const { identity, sharedSlack } = workspaceIdentity(auth);
   await requireMember(auth);
-  const { audience, teamAllowed } = await chatAudience(auth);
+  const room = await chatAudience(auth);
+  const { audience, teamAllowed } = room;
   if (!teamAllowed || isSlackGuest(auth)) {
     const sandbox = await ctx.getSandbox();
     if (process.env.VERCEL) {
@@ -399,7 +404,7 @@ export async function workspaceDirectory(ctx: {
     const result = await sandbox.run({ command: 'test -d /team/workspace || sudo -n install -d -o "$(id -u)" -g "$(id -g)" /team/workspace', signal: ctx.abortSignal });
     if (result.exitCode !== 0) throw new Error("Could not prepare the team workspace.");
   } else {
-    space.teamSkillsWritable = await canChangeTeamSkills(auth);
+    space.teamSkillsWritable = await canChangeTeamSkills(auth, room);
     await mountWorkspace(await ctx.getSandbox(), space, ctx.abortSignal);
   }
   // Only the people in a goal may read its files. /team is open to the whole team.

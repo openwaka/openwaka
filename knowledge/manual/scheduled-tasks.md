@@ -35,7 +35,7 @@ Use web chat, linked apps, [Teams](channel-teams.md) or Automations. Each run co
 - DM Setall for a sample in the same app.
 - Check the next run, zone and destination when creating, copying, resuming, moving or rescheduling. Late approval of a repeat shows the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.”
-- Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. You must belong to private or shared channels.
+- Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. You must belong to private or shared channels. Each Slack run checks the channel again, even for thread replies.
 - Cancel with approval, or pause to skip runs. With automations in **Goals**, completing a repeat pauses it. Completing a one-off cancels it.
 - With [email](email-notifications.md) set up, web chat results and failures are emailed.
 - If deliveries repeatedly fail, you can get a private [weekly summary](task-summaries.md) with suggested fixes. Turn it off in Account.

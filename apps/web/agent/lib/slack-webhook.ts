@@ -353,7 +353,7 @@ async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestIn
   }
   if (result?.ok === true && trackFields) {
     await recordDeliveredPost(connection.id, operation, trackFields, result)
-      .catch((err) => console.warn("Could not record Waka's Slack post", err));
+      .catch((err) => console.warn("Could not record Setall's Slack post", err));
   }
 
   return response;

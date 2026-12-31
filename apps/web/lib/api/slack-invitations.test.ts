@@ -84,7 +84,7 @@ function addColleagues(w: Workspace, count: number) {
   return ids;
 }
 
-test("an admin sees the full members of the workspace and what Waka would write", async t => {
+test("an admin sees the full members of the workspace and what Setall would write", async t => {
   const w = await setup(t);
   const { orgId, slackTeamId, person, directory, slack, lists } = w;
   const users = { ada: randomUUID(), bo: randomUUID(), member: await makeTestUser(), outsider: await makeTestUser() };
@@ -116,7 +116,7 @@ test("an admin sees the full members of the workspace and what Waka would write"
       { id: "UMIA", name: "Mia Chen", image: "https://a.test/192.png", state: "new" },
       { id: "UZOE", name: "Zoe", image: null, state: "new" },
     ],
-    message: "Hi Mia, I'm Waka, your team's AI assistant. Daniel added me to your Slack. Ask me a question or give me something to do, right here in this chat.",
+    message: "Hi Mia, I'm Setall, your team's AI assistant. Daniel added me to your Slack. Ask me a question or give me something to do, right here in this chat.",
   });
 
   const reads = lists.length;
@@ -158,10 +158,10 @@ test("everyone is written to once, in their own language", async t => {
   const { status, sent, failed } = await call(w, ids);
   assert.deepEqual([status, sent.sort(), failed], [200, ["UKIM", "ULENA", "UNOOR", "URUI"], ["UGUEST"]]);
   assert.deepEqual(Object.fromEntries(posts.map(post => [post.to, post.text])), {
-    ULENA: "_Von Daniel über Waka_\n\nHallo Lena, ich bin Waka, der KI-Assistent Ihres Teams. Daniel hat mich zu Ihrem Slack hinzugefügt. Stellen Sie mir eine Frage oder geben Sie mir eine Aufgabe, direkt hier in diesem Chat.",
-    URUI: "_De Daniel via Waka_\n\nOlá, Rui. Sou a Waka, a assistente de IA da sua equipe. Daniel me adicionou ao Slack de vocês. Faça uma pergunta ou me passe uma tarefa aqui mesmo, nesta conversa.",
-    UNOOR: "_由 Daniel 通过 Waka 发送_\n\nNoor 你好，我是 Waka，你们团队的 AI 助手。Daniel 把我加进了你们的 Slack。想问什么，或者有什么事要我做，直接在这里发给我就行。",
-    UKIM: "_From Daniel via Waka_\n\nHi Kim(https evil.test) !channel U0123456789, I'm Waka, your team's AI assistant. Daniel added me to your Slack. Ask me a question or give me something to do, right here in this chat.",
+    ULENA: "_Von Daniel über Setall_\n\nHallo Lena, ich bin Setall, der KI-Assistent Ihres Teams. Daniel hat mich zu Ihrem Slack hinzugefügt. Stellen Sie mir eine Frage oder geben Sie mir eine Aufgabe, direkt hier in diesem Chat.",
+    URUI: "_De Daniel via Setall_\n\nOlá, Rui. Sou a Setall, a assistente de IA da sua equipe. Daniel me adicionou ao Slack de vocês. Faça uma pergunta ou me passe uma tarefa aqui mesmo, nesta conversa.",
+    UNOOR: "_由 Daniel 通过 Setall 发送_\n\nNoor 你好，我是 Setall，你们团队的 AI 助手。Daniel 把我加进了你们的 Slack。想问什么，或者有什么事要我做，直接在这里发给我就行。",
+    UKIM: "_From Daniel via Setall_\n\nHi Kim(https evil.test) !channel U0123456789, I'm Setall, your team's AI assistant. Daniel added me to your Slack. Ask me a question or give me something to do, right here in this chat.",
   });
   const event = await events.next();
   assert.equal(event.event, "waka_slack_teammates_invited");
@@ -209,7 +209,7 @@ test("whoever has not come a day after the invitation gets one reminder, however
   const events = captureProductEvents(t);
   const [one, two] = await Promise.all([call(w, ["UMIA"]), call(w, ["UMIA"])]);
   assert.deepEqual([...one.sent, ...two.sent, ...one.failed, ...two.failed], ["UMIA"]);
-  assert.deepEqual(posts, [{ to: "UMIA", text: "_From Daniel via Waka_\n\nHi Mia, I'm still here if you want a hand. Ask me a question or give me something to do, right here in this chat." }]);
+  assert.deepEqual(posts, [{ to: "UMIA", text: "_From Daniel via Setall_\n\nHi Mia, I'm still here if you want a hand. Ask me a question or give me something to do, right here in this chat." }]);
   const { sent_count, reminded_count } = ownProperties(await events.next());
   assert.deepEqual([sent_count, reminded_count], [1, 1]);
 
@@ -228,7 +228,7 @@ test("whoever has not come a day after the invitation gets one reminder, however
   assert.equal((await mia()).remindable, undefined);
 });
 
-test("whoever asked Waka to stop gets no invitation and no reminder until they take it back", async t => {
+test("whoever asked Setall to stop gets no invitation and no reminder until they take it back", async t => {
   const w = await setup(t);
   const { posts, slack } = w;
   const [never, late] = addColleagues(w, 2);
@@ -261,10 +261,10 @@ test("a team with the tools page gets other words above a button to it, in each 
   directory.push(person("ULENA", "Lena", {}, { locale: "de-DE" }), person("URUI", "Rui", {}, { locale: "pt-BR" }), person("UNOOR", "Noor", {}, { locale: "zh-CN" }));
   const ids = ["UMIA", "ULENA", "URUI", "UNOOR"];
   const texts = {
-    UMIA: "_From Daniel via Waka_\n\nHi Mia, I'm Waka, your team's AI assistant. Daniel added me to your Slack. Connect a tool you use, and I can look things up there for you. Or just tell me what you need, right here in this chat.",
-    ULENA: "_Von Daniel über Waka_\n\nHallo Lena, ich bin Waka, der KI-Assistent Ihres Teams. Daniel hat mich zu Ihrem Slack hinzugefügt. Verbinden Sie ein Tool, das Sie nutzen, dann schlage ich dort für Sie nach. Oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.",
-    URUI: "_De Daniel via Waka_\n\nOlá, Rui. Sou a Waka, a assistente de IA da sua equipe. Daniel me adicionou ao Slack de vocês. Conecte uma ferramenta que você usa e eu consulto as informações dela para você. Ou me diga do que precisa aqui mesmo, nesta conversa.",
-    UNOOR: "_由 Daniel 通过 Waka 发送_\n\nNoor 你好，我是 Waka，你们团队的 AI 助手。Daniel 把我加进了你们的 Slack。把你常用的工具连上，我就能帮你查里面的内容。有事要我做，也可以直接在这里告诉我。",
+    UMIA: "_From Daniel via Setall_\n\nHi Mia, I'm Setall, your team's AI assistant. Daniel added me to your Slack. Connect a tool you use, and I can look things up there for you. Or just tell me what you need, right here in this chat.",
+    ULENA: "_Von Daniel über Setall_\n\nHallo Lena, ich bin Setall, der KI-Assistent Ihres Teams. Daniel hat mich zu Ihrem Slack hinzugefügt. Verbinden Sie ein Tool, das Sie nutzen, dann schlage ich dort für Sie nach. Oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.",
+    URUI: "_De Daniel via Setall_\n\nOlá, Rui. Sou a Setall, a assistente de IA da sua equipe. Daniel me adicionou ao Slack de vocês. Conecte uma ferramenta que você usa e eu consulto as informações dela para você. Ou me diga do que precisa aqui mesmo, nesta conversa.",
+    UNOOR: "_由 Daniel 通过 Setall 发送_\n\nNoor 你好，我是 Setall，你们团队的 AI 助手。Daniel 把我加进了你们的 Slack。把你常用的工具连上，我就能帮你查里面的内容。有事要我做，也可以直接在这里告诉我。",
   };
   const { people, message } = await call(w);
   assert.equal(message, texts[people[0].id as keyof typeof texts].split("\n\n")[1], "an admin sees the words that are sent");
@@ -282,10 +282,10 @@ test("a team with the tools page gets other words above a button to it, in each 
   for (const id of ids) await age(w, id, { updatedAt: sql`now() - interval '1 day'` });
   assert.deepEqual((await call(w, ids)).failed, []);
   assert.deepEqual(byReader(post => post.text), {
-    UMIA: "_From Daniel via Waka_\n\nHi Mia, I'm still here if you want a hand. Connect a tool you use, or just tell me what you need, right here in this chat.",
-    ULENA: "_Von Daniel über Waka_\n\nHallo Lena, ich bin weiterhin für Sie da. Verbinden Sie ein Tool, das Sie nutzen, oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.",
-    URUI: "_De Daniel via Waka_\n\nOlá, Rui. Continuo por aqui se você precisar de ajuda. Conecte uma ferramenta que você usa ou me diga do que precisa aqui mesmo, nesta conversa.",
-    UNOOR: "_由 Daniel 通过 Waka 发送_\n\nNoor 你好，需要帮忙的话，随时来找我。可以先把你常用的工具连上，也可以直接在这里告诉我要做什么。",
+    UMIA: "_From Daniel via Setall_\n\nHi Mia, I'm still here if you want a hand. Connect a tool you use, or just tell me what you need, right here in this chat.",
+    ULENA: "_Von Daniel über Setall_\n\nHallo Lena, ich bin weiterhin für Sie da. Verbinden Sie ein Tool, das Sie nutzen, oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.",
+    URUI: "_De Daniel via Setall_\n\nOlá, Rui. Continuo por aqui se você precisar de ajuda. Conecte uma ferramenta que você usa ou me diga do que precisa aqui mesmo, nesta conversa.",
+    UNOOR: "_由 Daniel 通过 Setall 发送_\n\nNoor 你好，需要帮忙的话，随时来找我。可以先把你常用的工具连上，也可以直接在这里告诉我要做什么。",
   });
   assert.deepEqual(byReader(post => post.button?.text.text), labels);
 });

@@ -9,13 +9,13 @@ import { Cta, dense, Field, onOpening, TextButton, Trouble } from "./ui";
 
 const WAYS = ["site", "key", "mcp", "ask"] as const;
 type Way = typeof WAYS[number];
-/** What this member may add here. `sites` is null while no one can let Waka use websites here. */
+/** What this member may add here. `sites` is null while no one can let Setall use websites here. */
 export type MayAdd = { sites: boolean | null; keys: boolean; mcp: boolean };
 
 const withScheme = (text: string) => /^https?:\/\//.test(text.trim()) ? text.trim() : `https://${text.trim()}`;
 const isAddress = (text: string) => URL.canParse(withScheme(text)) && new URL(withScheme(text)).hostname.includes(".");
 
-/** Connects a tool that is not in the catalog: by its website, a key or an MCP server, or through the colleague who runs it. With `only` there is no choice of the way. `onChat` writes to Waka, which signs in to websites, and `onSaved` hears which way it was. */
+/** Connects a tool that is not in the catalog: by its website, a key or an MCP server, or through the colleague who runs it. With `only` there is no choice of the way. `onChat` writes to Setall, which signs in to websites, and `onSaved` hears which way it was. */
 export function NotListed(props: { open: boolean; may: MayAdd; only?: Way; name?: string; onChat: (text: string) => void; onSaved: (way: Way) => void; onClose: () => void }) {
   const way = signal<Way>("site");
   const name = signal("");

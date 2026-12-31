@@ -160,13 +160,13 @@ export async function beginMcpAuthorization(input: {
   } else if (input.clientMetadataUrl && metadata?.client_id_metadata_document_supported === true) {
     client = { client_id: input.clientMetadataUrl };
   } else if (metadata && !metadata.registration_endpoint) {
-    throw new McpOAuthError("registration_unsupported", "The authorization server supports neither dynamic client registration nor Waka's client ID metadata document.");
+    throw new McpOAuthError("registration_unsupported", "The authorization server supports neither dynamic client registration nor Setall's client ID metadata document.");
   } else {
     try {
       client = await registerClient(info.authorizationServerUrl, {
         metadata,
         clientMetadata: {
-          client_name: "Waka",
+          client_name: "Setall",
           ...(input.clientUri ? { client_uri: input.clientUri } : {}),
           ...(input.logoUri ? { logo_uri: input.logoUri } : {}),
           redirect_uris: [input.redirectUrl],
@@ -289,7 +289,7 @@ export async function finishMcpAuthorization(input: {
  * again, and this throws not_authorized.
  */
 export async function freshMcpAccessToken(input: {
-  lock: <T>(fn: (current: McpOAuthState) => Promise<{ value: T; next?: McpOAuthState }>) => Promise<T>;
+  lock: <T>(fn: (current: McpOAuthState) => Promise<{ value: T; next?: McpOAuthState; tokenRefresh?: true }>) => Promise<T>;
   rejected?: string;
   options?: McpConnectOptions;
   now?: () => number;
@@ -316,7 +316,7 @@ export async function freshMcpAccessToken(input: {
       throw oauthFailure(error, "token_failed", "Refreshing the MCP access token failed.", input.options?.signal);
     }
     const fresh = toTokens(tokens, now(), grant.tokens.refreshToken);
-    return { value: fresh.accessToken, next: { ...state, grant: { ...grant, tokens: fresh } } };
+    return { value: fresh.accessToken, next: { ...state, grant: { ...grant, tokens: fresh } }, tokenRefresh: true };
   });
   if (!token) throw new McpOAuthError("not_authorized", "A team admin needs to authorize this MCP server again.");
   return token;

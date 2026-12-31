@@ -25,7 +25,7 @@ const reply = (turnId: string, runId = "reply"): [string, Record<string, unknown
   ["content.completed", { partId: "part", runId, kind: "text", phase: "reply", text: "Here it is." }],
 ];
 
-test("a request that credits stopped is saved, before it starts or halfway, and its notice says that Waka continues", async (t) => {
+test("a request that credits stopped is saved, before it starts or halfway, and its notice says that Setall continues", async (t) => {
   captureEvents(t);
   const f = await stoppedRequestFixture(t);
   const web = f.chat(f.auth.web(f, { alwaysApprove: "true", batchApproval: "x", goalCap: "5" }));
@@ -84,7 +84,7 @@ async function titles(t: TestContext, channel: "slack" | "phone") {
   };
 }
 
-test("a title cannot mention anyone or format Waka's line", async (t) => {
+test("a title cannot mention anyone or format Setall's line", async (t) => {
   const titled = await titles(t, "slack");
   for (const [words, title] of [
     ["Tell @anna the price", "Tell anna the price"], ["Ask @UANNA12345", "Ask UANNA12345"], ["Warn <`!channel> now", "Warn !channel now"],
@@ -127,7 +127,7 @@ test("a job's request leads back to its conversation, has the job's title where 
   assert.equal(await late.row(), null, "a turn that still ran saves nothing for a conversation that is gone");
 });
 
-test("nothing is saved where Waka cannot safely continue, and the old notice stays", async (t) => {
+test("nothing is saved where Setall cannot safely continue, and the old notice stays", async (t) => {
   captureEvents(t);
   const f = await stoppedRequestFixture(t);
   /** Runs a turn that the hook stops, with one thing different from a request that is saved. */
@@ -295,7 +295,7 @@ test("the person's next message replaces what waits, a colleague's does not", as
   assert.equal(await web.row(), null, "the same request already runs elsewhere");
 });
 
-test("a reply that does not mention Waka replaces what waits only once Waka answers it", async (t) => {
+test("a reply that does not mention Setall replaces what waits only once Setall answers it", async (t) => {
   captureEvents(t);
   const f = await stoppedRequestFixture(t);
   for (const [mention, followUp] of [
@@ -305,12 +305,12 @@ test("a reply that does not mention Waka replaces what waits only once Waka answ
     const chat = f.chat(mention);
     await chat.start("Send the report " + randomUUID());
     assert.ok((await chat.start("Thanks, Bob!", { auth: followUp })).cancelled);
-    assert.equal((await chat.row())?.state, "waiting", "Waka could not read it");
+    assert.equal((await chat.row())?.state, "waiting", "Setall could not read it");
     await f.fund(1_000_000);
     const silent = await chat.start("Thanks, Bob!", { auth: followUp });
     await chat.put(...tool("quiet", "no_reply", silent.turnId, ["call.settled", { callId: "quiet", outcome: "completed", output: {} }]));
     await chat.settle(silent);
-    assert.equal((await chat.row())?.state, "waiting", "Waka said nothing");
+    assert.equal((await chat.row())?.state, "waiting", "Setall said nothing");
     await chat.say("Never mind, book a room", { auth: followUp });
     assert.equal(await chat.row(), null);
   }
@@ -330,7 +330,7 @@ test("a turn that answers in full after its request was saved leaves nothing to 
   assert.equal(await chat.row(), null);
 });
 
-test("!stop calls off what waits, without credits, with them and while Waka continues", async (t) => {
+test("!stop calls off what waits, without credits, with them and while Setall continues", async (t) => {
   captureEvents(t);
   const f = await stoppedRequestFixture(t);
   const chat = f.chat(f.auth.web());

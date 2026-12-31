@@ -1,17 +1,17 @@
 ---
 id: email-notifications
-title: E-Mails von Waka
-summary: Welche E-Mails Waka sendet (Anmeldecodes, Einladungen, Team- und Kontoänderungen, Abrechnung, Automatisierungen, abgelaufene Konten), wer sie erhält und in welcher Sprache.
+title: E-Mails von Setall
+summary: Welche E-Mails Setall sendet (Anmeldecodes, Einladungen, Team- und Kontoänderungen, Abrechnung, Automatisierungen, abgelaufene Konten), wer sie erhält und in welcher Sprache.
 ---
 
 ## Überblick
 
-Wenn E-Mail auf der Installation eingerichtet ist, schickt Waka kurze E-Mails zu Ihrem Konto, Ihrem Team und Ihrer Arbeit. Jede E-Mail hat eine Überschrift, ein paar Zeilen und meist eine Schaltfläche, die die passende Seite in der Web-App öffnet, und nennt unten den Grund, warum Sie sie erhalten.
+Wenn E-Mail auf der Installation eingerichtet ist, schickt Setall kurze E-Mails zu Ihrem Konto, Ihrem Team und Ihrer Arbeit. Jede E-Mail hat eine Überschrift, ein paar Zeilen und meist eine Schaltfläche, die die passende Seite in der Web-App öffnet, und nennt unten den Grund, warum Sie sie erhalten.
 
 E-Mails an Sie:
 
 - Anmeldecodes und Codes für die zusätzliche Bestätigung.
-- Wenn eine [E-Mail an Waka](channel-email.md) Ihre Bestätigung erfordert, sendet Waka einen separaten Hinweis an Ihre verifizierte Anmeldeadresse. Er enthält keine Inhalte der E-Mail und öffnet nur die Chat-Apps. Ignorieren Sie ihn, wenn die Nachricht nicht von Ihnen stammt. Sie erhalten pro Konto höchstens einen Hinweis in 24 Stunden. Eine erfolgreiche Bestätigung setzt das Limit zurück. Erst wenn eine neue E-Mail Ihre Bestätigung erfordert, erhalten Sie wieder einen Hinweis. Wenn Sie eine Nachricht bestätigen und die Seite verlassen, erinnert Waka Sie bis dahin nicht an die übrigen Nachrichten. Wenn Sie den Hinweis ignorieren, **Nicht von mir** wählen oder die Bestätigung fehlschlägt, bleibt das Limit bestehen.
+- Wenn eine [E-Mail an Setall](channel-email.md) Ihre Bestätigung erfordert, sendet Setall einen separaten Hinweis an Ihre verifizierte Anmeldeadresse. Er enthält keine Inhalte der E-Mail und öffnet nur die Chat-Apps. Ignorieren Sie ihn, wenn die Nachricht nicht von Ihnen stammt. Sie erhalten pro Konto höchstens einen Hinweis in 24 Stunden. Eine erfolgreiche Bestätigung setzt das Limit zurück. Erst wenn eine neue E-Mail Ihre Bestätigung erfordert, erhalten Sie wieder einen Hinweis. Wenn Sie eine Nachricht bestätigen und die Seite verlassen, erinnert Setall Sie bis dahin nicht an die übrigen Nachrichten. Wenn Sie den Hinweis ignorieren, **Nicht von mir** wählen oder die Bestätigung fehlschlägt, bleibt das Limit bestehen.
 - Bei [Early Access](early-access.md) eine Zusage in der Antragssprache mit Ablaufdatum. Danach Konto aktivieren. Wird das erste berechtigte Team vor Ablauf erstellt, erhält es 200 $. Erneuter Versand ersetzt den Link, verlängert aber keine Frist. Ablehnung sendet nichts.
 - Eine Willkommens-E-Mail, wenn Sie ein Konto erstellen. Konten, die über „Weiter mit Slack“ oder „Zu Slack hinzufügen“ entstehen, erhalten keine.
 - Eine Bestätigung, nachdem Ihr Konto gelöscht wurde.
@@ -20,8 +20,8 @@ E-Mails an Sie:
 - Wenn jemand eine Einladung annimmt, die Sie gesendet haben.
 - Bei geplanten Automatisierungen im Web-Chat erhalten Sie den Anfang jedes Ergebnisses und bei Fehlern einen Link zum Lauf. Bei wiederholten Zustellfehlern erhalten Sie [Lösungsvorschläge](task-summaries.md).
 - Wenn eines Ihrer eigenen verbundenen Konten abläuft oder einer Ihrer persönlichen MCP-Server eine neue Anmeldung braucht.
-- Wenn ein Teammitglied ein von Ihnen erstelltes Doc sehen möchte und Waka Sie in Slack, Teams, Telegram und iMessage nicht erreicht. Ist die erstellende Person nicht mehr im Team, erhalten stattdessen bis zu fünf Admins diese E-Mail.
-- Wenn Sie Zugriff auf ein angefragtes Doc bekommen und Waka Sie in diesen Apps nicht erreicht.
+- Wenn ein Teammitglied ein von Ihnen erstelltes Doc sehen möchte und Setall Sie in Slack, Teams, Telegram und iMessage nicht erreicht. Ist die erstellende Person nicht mehr im Team, erhalten stattdessen bis zu fünf Admins diese E-Mail.
+- Wenn Sie Zugriff auf ein angefragtes Doc bekommen und Setall Sie in diesen Apps nicht erreicht.
 
 E-Mails an die Admins des Teams:
 
@@ -31,7 +31,7 @@ E-Mails an die Admins des Teams:
 
 ## Verfügbarkeit und Voraussetzungen
 
-E-Mails setzen voraus, dass E-Mail auf der Installation eingerichtet ist; beim gehosteten Dienst auf openwaka.com ist das der Fall. Ohne E-Mail sendet Waka keine E-Mails, und alles andere funktioniert weiter: Einladungen werden zu Links zum Kopieren, und die hier aufgeführten Hinweise werden einfach nicht gesendet.
+E-Mails setzen voraus, dass E-Mail auf der Installation eingerichtet ist; beim gehosteten Dienst auf setall.com ist das der Fall. Ohne E-Mail sendet Setall keine E-Mails, und alles andere funktioniert weiter: Einladungen werden zu Links zum Kopieren, und die hier aufgeführten Hinweise werden einfach nicht gesendet.
 
 Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen Admins mit bestätigter E-Mail-Adresse. E-Mails gehen nur an echte Adressen, nie an Platzhalterkonten, die für Chat-Apps angelegt wurden.
 
@@ -39,17 +39,17 @@ Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen A
 
 - Sprache: Jede E-Mail verwendet die Sprache, die in Ihrem Profil gespeichert ist. Anmeldecodes verwenden die Sprache der Seite, auf der Sie waren, ebenso die Willkommens-E-Mail, solange noch keine Sprache gespeichert ist.
 - Links: Die Schaltflächen öffnen die Seite, die Sie brauchen, etwa Mitglieder, Abrechnung, Automatisierungen oder Integrationen. Melden Sie sich an, wenn Sie dazu aufgefordert werden.
-- Bilder: Das Waka-Logo und die Schriften werden von der Website der Installation geladen. Wenn Ihr E-Mail-Programm Bilder blockiert, bleibt der Text vollständig lesbar.
+- Bilder: Das Setall-Logo und die Schriften werden von der Website der Installation geladen. Wenn Ihr E-Mail-Programm Bilder blockiert, bleibt der Text vollständig lesbar.
 
 ## Grenzen
 
-- Einzelne E-Mails lassen sich nicht abbestellen. Anmeldecodes, Einladungen und Abrechnungs-E-Mails sind für die Nutzung von Waka nötig.
+- Einzelne E-Mails lassen sich nicht abbestellen. Anmeldecodes, Einladungen und Abrechnungs-E-Mails sind für die Nutzung von Setall nötig.
 - Die E-Mail zu einer Automatisierung enthält etwa die ersten 400 Zeichen des Ergebnisses; dieser Teil liegt damit in Ihrem Postfach. Das vollständige Ergebnis bleibt im Web-Chat.
-- E-Mails werden einmal gesendet, wenn etwas passiert. Schlägt der Versand fehl, versucht Waka es nicht erneut, und die Aktion selbst wird trotzdem ausgeführt.
-- Waka sendet keine Werbe-E-Mails, keine Onboarding-Serien und keine Aufforderungen zurückzukommen.
+- E-Mails werden einmal gesendet, wenn etwas passiert. Schlägt der Versand fehl, versucht Setall es nicht erneut, und die Aktion selbst wird trotzdem ausgeführt.
+- Setall sendet keine Werbe-E-Mails, keine Onboarding-Serien und keine Aufforderungen zurückzukommen.
 
 ## Häufige Irrtümer
 
-- Eine Antwort auf diese E-Mails erreicht weder Waka noch Ihr Team. Um Waka per E-Mail zu schreiben, nutzen Sie die Adresse unter Chat-Apps, falls Ihr Team sie hat. Siehe [Waka per E-Mail schreiben](channel-email.md).
+- Eine Antwort auf diese E-Mails erreicht weder Setall noch Ihr Team. Um Setall per E-Mail zu schreiben, nutzen Sie die Adresse unter Chat-Apps, falls Ihr Team sie hat. Siehe [Setall per E-Mail schreiben](channel-email.md).
 - Eine E-Mail gewährt keinen Zugriff. Ein entferntes Mitglied bleibt entfernt, auch wenn es eine ältere Einladungs-E-Mail öffnet.
 - Ergebnisse, die an WhatsApp, Telegram, iMessage oder Slack gehen, kommen in diesem Chat an, nicht per E-Mail. Automatisierungen, die ein Ereignis startet, senden keine E-Mail.

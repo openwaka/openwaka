@@ -294,7 +294,7 @@ test("WhatsApp records a failure with no template and does not retry a failed no
     throw graphError(text === "A result" ? 131026 : 131047);
   }, delivery);
   assert.deepEqual(messages, [
-    "A result", `Waka couldn’t deliver the result of “${title}”. Try again or check the automation.`,
+    "A result", `Setall couldn’t deliver the result of “${title}”. Try again or check the automation.`,
   ]);
   assert.equal((await readRun(run.id)).error, "whatsapp_send_failed http=400");
   assert.deepEqual(delivery.notices, []);

@@ -17,7 +17,7 @@ test("puts what the person says into the composer, after two failures without te
   const app = await open("./App.tsx", {
     storage: { server: SERVER, token: "session.signature" }, localeSettings: { languages: ["en"] },
     network: {
-      [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: "Hi, I'm Waka." }] }], pending: [], handled: [] } },
+      [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text: "Hi, I'm Setall." }] }], pending: [], handled: [] } },
       [`POST ${SERVER}/api/me/voice`]: ({ headers }) => {
         types.push(Object.entries(headers).find(([name]) => name.toLowerCase() === "content-type")?.[1]);
         return replies.shift()!;
@@ -26,7 +26,7 @@ test("puts what the person says into the composer, after two failures without te
   });
   await app.waitFor("id:ask");
   if (!app.count("id:composer")) await app.press("id:ask");
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   await app.type("id:composer", "报告");
   await app.press("role:button[Speak]");
   await app.press("role:button[Discard recording]");
@@ -38,7 +38,7 @@ test("puts what the person says into the composer, after two failures without te
   await app.press("role:button[Done]");
   await app.waitFor("role:button[Try again]");
   await app.press("role:button[Try again]");
-  await app.waitFor("text:Your team has used up its Waka credits. Your recording is still here.");
+  await app.waitFor("text:Your team has used up its Setall credits. Your recording is still here.");
   await app.press("role:button[Try again]");
   await app.waitFor("id:composer");
   expect(app.value("id:composer")).toBe("报告周五之前发给老王");

@@ -38,7 +38,7 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
       input: JSON.stringify({ title: "Launch notes", markdown: "# Checklist\n\n- Test the release" }),
     }] : [
       { type: "text-start", id: "r" },
-      { type: "text-delta", id: "r", delta: url ? `Published [Launch notes](${url}).` : "Hi from Waka." },
+      { type: "text-delta", id: "r", delta: url ? `Published [Launch notes](${url}).` : "Hi from Setall." },
       { type: "text-end", id: "r" },
     ];
     parts.push({
@@ -63,11 +63,11 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     const shareOrigin = web.url.replace("localhost", "127.0.0.1");
     const page = await t.page(author);
     await page.goto(web.url + "/pages");
-    await page.getByText("Ask Waka in chat to write a doc for your team.", { exact: true }).waitFor();
+    await page.getByText("Ask Setall in chat to write a doc for your team.", { exact: true }).waitFor();
     await page.goto(web.url + "/chat");
-    await page.locator(".is-assistant").getByText("Hi from Waka.").waitFor({ timeout: 60_000 });
+    await page.locator(".is-assistant").getByText("Hi from Setall.").waitFor({ timeout: 60_000 });
     await page.getByRole("button", { name: "Send", exact: true }).waitFor();
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     await input.fill("#e2e publish");
     await input.press("Enter");
     const reply = page.locator(".is-assistant").filter({ hasText: "Published Launch notes." });
@@ -106,7 +106,7 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     t.assert.equal((await visitor.request.get(web.url + pdfPath)).status(), 404);
     await page.getByRole("button", { name: "Send", exact: true }).waitFor();
     await input.fill("Send me Launch notes as a PDF #e2e export PDF");
-    await t.screenshot(page, "chat-pdf-request", { caption: "在网页聊天里请 Waka 把文档发成 PDF（结尾的 #e2e 标记让假模型调用 export_doc_pdf 工具）。" });
+    await t.screenshot(page, "chat-pdf-request", { caption: "在网页聊天里请 Setall 把文档发成 PDF（结尾的 #e2e 标记让假模型调用 export_doc_pdf 工具）。" });
     await input.press("Enter");
     const exportLink = page.locator(".is-assistant").getByRole("link", { name: "Launch notes-v1.pdf" });
     await exportLink.waitFor({ timeout: 60_000 });
@@ -415,7 +415,7 @@ test("a site with sign-in opens at its own address, keeps its data on restore an
   t.assert.equal(await page.evaluate(() => navigator.clipboard.readText()), siteUrl);
 
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  await dialog.getByText("Teammates sign in with their Waka email. To add a client, ask Waka in chat.").waitFor();
+  await dialog.getByText("Teammates sign in with their Setall email. To add a client, ask Setall in chat.").waitFor();
   t.assert.deepEqual(await dialog.getByRole("radio").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))), ["Specific people", "Team members"]);
   t.assert.equal(await address.inputValue(), siteUrl);
   await dialog.getByRole("radio", { name: "Specific people" }).check();

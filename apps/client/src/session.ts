@@ -23,7 +23,7 @@ let pending: { state: string; verifier: string; method?: SignInMethod; newTeam?:
 
 /** undefined while the stored session loads, null when signed out. */
 export const token = signal<string | null | undefined>(undefined);
-/** The session here has ended, whoever ended it, and with it what Waka tells the person. */
+/** The session here has ended, whoever ended it, and with it what Setall tells the person. */
 export const signedOut = signal(false);
 export const signInError = signal(false);
 /** Grows when the browser sends the person back to choose another way to sign in. */
@@ -77,10 +77,13 @@ export const language = () => {
 export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
 
 const DEVICES: Partial<Record<typeof platform.os, string>> = { ios: "iPhone", macos: "Mac", windows: "Windows", android: "Android" };
-/** Names this device in the person's list of signed-in devices. The server reads it at sign-in (apps/web/lib/device-name.ts). */
+/**
+ * Names this device in the person's list of signed-in devices. The server reads it at sign-in (apps/web/lib/device-name.ts), and
+ * one from before the app was called Setall knows only the former name.
+ */
 const userAgent = () => `Waka (${platform.idiom === "pad" ? "iPad" : DEVICES[platform.os] ?? platform.os})`;
 
-/** Calls the Waka API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
+/** Calls the Setall API as the signed-in member, or with the session `as`, with JSON or the bytes of a `Blob`. Signs the app out when its session is over. */
 export async function api(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; as?: string } = {}) {
   const sent = init.as ?? token();
   const bytes = init.body instanceof Blob ? init.body : null;
@@ -105,7 +108,7 @@ export async function api(path: string, init: { method?: string; body?: unknown;
   return response;
 }
 
-/** Reads JSON from the Waka API, and throws unless it answers 200. */
+/** Reads JSON from the Setall API, and throws unless it answers 200. */
 export async function get<T>(path: string): Promise<T> {
   const response = await api(path);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -130,7 +133,7 @@ export const myTeam = computed(() => me()?.organizations.find((organization) => 
 export const isAdmin = () => myTeam()?.role === "admin";
 
 /**
- * Scheduled tasks run in the member's own time zone, and Waka's own notices are in their language. Where the account has none
+ * Scheduled tasks run in the member's own time zone, and Setall's own notices are in their language. Where the account has none
  * yet, it gets the phone's, as it gets the browser's on the first visit of the web console.
  */
 export async function saveDefaults() {
@@ -269,7 +272,7 @@ export async function forgetSession(gone = false) {
   await Storage.removeItem(WRITTEN);
 }
 
-/** A path on the Waka server, or another site's address unchanged. */
+/** A path on the Setall server, or another site's address unchanged. */
 export const serverUrl = (path: string) => new URL(path, server).toString();
 
 /** A page of the web console in the team of this session, because the browser may have another one open. */

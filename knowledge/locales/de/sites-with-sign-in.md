@@ -6,9 +6,9 @@ summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail an
 
 ## Überblick
 
-Bitten Sie Waka um ein Kundenportal, ein Antragsformular oder eine Bestellliste. Waka veröffentlicht die Website und schickt einen Link. Eingaben bleiben bei Änderungen erhalten.
+Bitten Sie Setall um ein Kundenportal, ein Antragsformular oder eine Bestellliste. Setall veröffentlicht die Website und schickt einen Link. Eingaben bleiben bei Änderungen erhalten.
 
-Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse, etwa eine Subdomain von openwaka.ai. Alte Links funktionieren weiterhin. Bei neuen Websites und Änderungen verwendet Waka für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch. Wenn die Website Daten aus verbundenen Konten nutzt, öffnen Sie die Website selbst. Docs zeigt keinen Aktualisierungsstatus an.
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse. Alte Links funktionieren weiterhin. Bei neuen Websites und Änderungen verwendet Setall für die Anmeldung die Sprache der Inhalte und behält Ihre Sprachwahl bei. Auf Wunsch gilt die Browsersprache. Das gilt auch, wenn die Sprache unklar ist, nicht unterstützt wird oder in einer wiederhergestellten Version fehlt. Ist keine passende Übersetzung verfügbar, erscheint die Anmeldung auf Englisch. Wenn die Website Daten aus verbundenen Konten nutzt, öffnen Sie die Website selbst. Docs zeigt keinen Aktualisierungsstatus an.
 
 Zum reinen Anzeigen genügt eine [Website mit Live-Daten](sites.md).
 
@@ -22,29 +22,29 @@ Zum reinen Anzeigen genügt eine [Website mit Live-Daten](sites.md).
 
 **Website anfordern.** „Lass Kunden ihre Projekte sehen und Lieferungen freigeben. Ana gehört zu Studio A.“ Nennen Sie E-Mails und Rechte. Prüfen Sie Titel, Kunden und Zielchat auf der Karte. Erst nach Ihrer Freigabe geht die Website online.
 
-**Anmelden.** Wenn Sie mit bestätigter E-Mail-Adresse bei Waka angemeldet sind und Zugriff haben, gelangen Sie über den Standardlink im Webchat direkt auf die Website. Sie melden sich je Website und Adresse einzeln an. Veröffentlichen Sie ältere Websites dafür einmal neu. Falls ein Code nötig ist, verwenden Sie Ihre Waka-Adresse. Wenn Waka den Code sendet, steht der Name der Website im Betreff. Kunden erhalten den Code weiterhin an die eingeladene E-Mail-Adresse und brauchen kein Waka-Konto.
+**Anmelden.** Wenn Sie mit bestätigter E-Mail-Adresse bei Setall angemeldet sind und Zugriff haben, gelangen Sie über den Standardlink im Webchat direkt auf die Website. Sie melden sich je Website und Adresse einzeln an. Veröffentlichen Sie ältere Websites dafür einmal neu. Falls ein Code nötig ist, verwenden Sie Ihre Setall-Adresse. Wenn Setall den Code sendet, steht der Name der Website im Betreff. Kunden erhalten den Code weiterhin an die eingeladene E-Mail-Adresse und brauchen kein Setall-Konto.
 
 **Zugriff.** Teammitglieder mit Zugriff sehen und ändern alle Daten. Kunden sehen und ändern nur Daten ihres Kundenkontos, das mehrere Personen teilen können.
 
-**Dateien hochladen.** Bitten Sie Waka um eine Upload-Schaltfläche. Auf der Live-Website sind bis zu 20 MB pro Datei möglich. Öffnen Sie Dateien nach dem Download. Kunden können nur Dateien ihres Kontos herunterladen, das Team mit Zugriff alle, auch eigene Uploads. Auf Wunsch kann das Team Dateien löschen. Eine Website nutzt höchstens ein Fünftel des Teamspeichers. Mit der Website werden auch ihre Dateien gelöscht.
+**Dateien hochladen.** Bitten Sie Setall um eine Upload-Schaltfläche. Auf der Live-Website sind bis zu 20 MB pro Datei möglich. Öffnen Sie Dateien nach dem Download. Kunden können nur Dateien ihres Kontos herunterladen, das Team mit Zugriff alle, auch eigene Uploads. Auf Wunsch kann das Team Dateien löschen. Eine Website nutzt höchstens ein Fünftel des Teamspeichers. Mit der Website werden auch ihre Dateien gelöscht.
 
-**Kunden verwalten.** Bitten Sie Waka im Chat, eine Adresse samt Kundenkonto hinzuzufügen oder zu entfernen. Nach Freigabe endet der Zugriff sofort, auch bei laufender Sitzung. Waka meldet unbekannte Adressen.
+**Kunden verwalten.** Bitten Sie Setall im Chat, eine Adresse samt Kundenkonto hinzuzufügen oder zu entfernen. Nach Freigabe endet der Zugriff sofort, auch bei laufender Sitzung. Setall meldet unbekannte Adressen.
 
 **Teammitglieder auswählen.** Mit **Teilen** auf der Seite Docs öffnen Sie die Website für das ganze Team oder für einzelne Personen. Wer das Team verlässt, verliert den Zugriff.
 
-**Live-Daten.** Nennen Sie Konto und Felder. Waka testet den Abruf und zeigt auf der Freigabekarte auch die Zuordnung zu Kunden. Kunden sehen nur eigene Zeilen, das Team alle. Bei Fehlern erscheint der letzte Stand, bei getrennter Verbindung ein Hinweis. Wählen Sie in Tabellen einen Bereich mit Daten in Zeilen und eindeutigen, nicht leeren Textüberschriften ohne Punkte in der ersten Zeile.
+**Live-Daten.** Nennen Sie Konto und Felder. Setall testet den Abruf und zeigt auf der Freigabekarte auch die Zuordnung zu Kunden. Kunden sehen nur eigene Zeilen, das Team alle. Bei Fehlern erscheint der letzte Stand, bei getrennter Verbindung ein Hinweis. Wählen Sie in Tabellen einen Bereich mit Daten in Zeilen und eindeutigen, nicht leeren Textüberschriften ohne Punkte in der ersten Zeile.
 
-**Eigene Domain.** Wählen Sie **Eigene Domain** unter **Teilen** oder fragen Sie Waka. Übertragen Sie die DNS-Einträge und wählen Sie binnen zwei Stunden **Erneut prüfen**. Zertifikat und Anmeldung folgen automatisch. Die ursprüngliche Adresse bleibt bestehen. Pro Team gelten 20 Domains für Docs und Websites.
+**Eigene Domain.** Wählen Sie **Eigene Domain** unter **Teilen** oder fragen Sie Setall. Übertragen Sie die DNS-Einträge und wählen Sie binnen zwei Stunden **Erneut prüfen**. Zertifikat und Anmeldung folgen automatisch. Die ursprüngliche Adresse bleibt bestehen. Pro Team gelten 20 Domains für Docs und Websites.
 
-**Ändern.** Nur Ersteller und Team-Admins sehen die Vorschau mit eigener Adresse und Datenbank. Andere nutzen die Live-Version weiter. Veröffentlichen oder verwerfen Sie die Vorschau unter Docs oder im Chat. Auf Wunsch veröffentlicht Waka direkt. Prüfen Sie bei einer Umbenennung beide Namen auf der Karte. Erst die Veröffentlichung macht den neuen Namen sichtbar.
+**Ändern.** Nur Ersteller und Team-Admins sehen die Vorschau mit eigener Adresse und Datenbank. Andere nutzen die Live-Version weiter. Veröffentlichen oder verwerfen Sie die Vorschau unter Docs oder im Chat. Auf Wunsch veröffentlicht Setall direkt. Prüfen Sie bei einer Umbenennung beide Namen auf der Karte. Erst die Veröffentlichung macht den neuen Namen sichtbar.
 
-**Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
+**Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Setall sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
 
-**Design.** Waka übernimmt Ihr [Markendesign](personalization-and-brand-kit.md), auch für die Anmeldung.
+**Design.** Setall übernimmt Ihr [Markendesign](personalization-and-brand-kit.md), auch für die Anmeldung.
 
-**Nachrichten.** Bitten Sie Waka, etwa Freigaben im ursprünglichen Chat zu melden. Löschen Sie die Automatisierung, um die Meldungen zu beenden. Die Website bleibt aktiv.
+**Nachrichten.** Bitten Sie Setall, etwa Freigaben im ursprünglichen Chat zu melden. Löschen Sie die Automatisierung, um die Meldungen zu beenden. Die Website bleibt aktiv.
 
-**Wiederherstellen.** Wählen Sie unter Docs im **Versionsverlauf** die Version und **Diese Version wiederherstellen** oder fragen Sie Waka. Das dauert bis zu zwei Minuten und lässt Daten unverändert.
+**Wiederherstellen.** Wählen Sie unter Docs im **Versionsverlauf** die Version und **Diese Version wiederherstellen** oder fragen Sie Setall. Das dauert bis zu zwei Minuten und lässt Daten unverändert.
 
 **Löschen.** Beim Löschen werden die Website, alle Versionen und alle eingegebenen Daten entfernt. Das ist endgültig.
 
@@ -55,11 +55,11 @@ Zum reinen Anzeigen genügt eine [Website mit Live-Daten](sites.md).
 - Live-Daten aus verbundenen Konten sind auf der Website schreibgeschützt; Besucher können das verbundene Konto dort nicht ändern.
 - Eine neue Vorschau ersetzt die alte. Veröffentlichen oder Wiederherstellen entfernt die Vorschau. Bei Fehlern bleibt die letzte Version online.
 - Frühere Versionen lassen sich nicht öffnen. Unter der Adresse läuft immer die neueste.
-- Ein Teammitglied ohne bestätigte E-Mail-Adresse in Waka kann sich nicht anmelden.
+- Ein Teammitglied ohne bestätigte E-Mail-Adresse in Setall kann sich nicht anmelden.
 
 ## Häufige Irrtümer
 
-- „Kunden brauchen ein Waka-Konto.“ Nein. Es genügt die E-Mail-Adresse, die Sie Waka genannt haben.
+- „Kunden brauchen ein Setall-Konto.“ Nein. Es genügt die E-Mail-Adresse, die Sie Setall genannt haben.
 - „Eine alte Version bringt alte Daten zurück.“ Nein. Geänderte oder entfernte Daten bleiben so.
 - „Eine Änderung der Website löscht die Eingaben.“ Nein. Das geschieht nur, wenn Sie die Website löschen.
-- „Kunden füge ich unter Teilen hinzu.“ Teilen ist für Teammitglieder. Bitten Sie Waka im Chat, einen Kunden hinzuzufügen oder zu entfernen.
+- „Kunden füge ich unter Teilen hinzu.“ Teilen ist für Teammitglieder. Bitten Sie Setall im Chat, einen Kunden hinzuzufügen oder zu entfernen.

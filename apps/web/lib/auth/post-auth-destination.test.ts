@@ -81,7 +81,7 @@ describe("resolvePostAuthDestination", () => {
     });
   });
 
-  it("creates no team on the way back to the Waka app", () => {
+  it("creates no team on the way back to the Setall app", () => {
     const next = "/native-sign-in?challenge=c&state=s";
     for (const allowCreateTeam of [true, false]) {
       assert.deepEqual(resolvePostAuthDestination({ next, organizations: [], allowCreateTeam }), { path: next, activateOrganizationId: null, createTeam: false });

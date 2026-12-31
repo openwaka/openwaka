@@ -8,7 +8,7 @@ const DESKTOP = { width: 1280, height: 800 }, PHONE = { width: 390, height: 844 
 const PLAN = "三季度计划", SALARIES = "薪资表", FORECAST = "收入预测";
 const SENT = "如果文档还在，并且属于你的团队，已经向能分享它的人发出申请。";
 const ENDED = "这个申请已经失效。你可以在文档页的「分享」里修改谁能查看，或在这里告诉我。";
-const INTRO = "你好，我是 Waka，你们团队的 AI 同事。";
+const INTRO = "你好，我是 Setall，你们团队的 AI 同事。";
 const wants = (title) => `Mia Member想查看你的文档「${title}」`;
 
 const MODEL = "anthropic/claude-sonnet-5.5";
@@ -107,7 +107,7 @@ async function walkthrough(t, origin) {
   t.assert.equal(await cards.first().getByRole("link", { name: "打开文档" }).getAttribute("href"), `/p/${plan}`);
   // The card is all her first visit holds, so Waka still introduces itself.
   await chat.getByText(INTRO).waitFor({ timeout: 60_000 });
-  await t.screenshot(chat, "allow-1-card", { caption: "创建者 Ada 在自己和 Waka 的私聊里收到卡片。" });
+  await t.screenshot(chat, "allow-1-card", { caption: "创建者 Ada 在自己和 Setall 的私聊里收到卡片。" });
   // While the answer is being saved, the request already reads as ended. Ada comes back to the tab at that moment.
   let save, saved = false, reads = 0;
   const saving = new Promise((resolve) => { save = resolve; });

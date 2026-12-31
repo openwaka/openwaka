@@ -59,9 +59,9 @@ async function send(app: App, text: string) {
   await app.press("role:button[Send]");
 }
 
-const HELLO = say("hello", "assistant", "Hi, I'm Waka.");
+const HELLO = say("hello", "assistant", "Hi, I'm Setall.");
 
-test("holds the place of a reply from the moment a message is sent, says there what Waka does, and fills it with the reply", async () => {
+test("holds the place of a reply from the moment a message is sent, says there what Setall does, and fills it with the reply", async () => {
   const server = waka([HELLO], (id, text) => {
     server.state.messages = [HELLO, say(id, "user", text), say(`reply:${id}:s:t`, "assistant", "Sales are up 12%.")];
     server.state.handled = [id];
@@ -89,7 +89,7 @@ test("copies a message with its button and from the menu of a right click, and s
   await alone.waitFor("role:button[Copied]");
   const app = await openChat(waka([HELLO, say("q", "user", "How are **sales**?\nAnd stock?")], () => ({ status: 503 })).network);
   // On the words themselves, which can be selected and so take the right button first. What the member wrote stays as it is.
-  for (const [words, text] of [["Hi, I'm Waka.", "Hi, I'm Waka."], ["How are **sales**?\nAnd stock?", "How are **sales**?\nAnd stock?"]]) {
+  for (const [words, text] of [["Hi, I'm Setall.", "Hi, I'm Setall."], ["How are **sales**?\nAnd stock?", "How are **sales**?\nAnd stock?"]]) {
     await app.rightClick(`text:${words}`);
     await app.waitUntil(() => app.menu() !== null);
     expect(app.menu()!.map((item) => "label" in item && item.label)).toEqual(["Copy message"]);
@@ -319,7 +319,7 @@ test("shows where the messages will be while a conversation loads, and a way to 
   const server = waka([HELLO], () => ({ status: 503 }));
   const app = await openChat({ ...server.network, [`GET ${CHAT}*`]: { delay: 1_500, body: { messages: [HELLO], pending: [], handled: [] } } });
   await app.waitFor("id:skeleton");
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   expect(app.count("id:skeleton")).toBe(0);
 
   let fails = true;
@@ -327,7 +327,7 @@ test("shows where the messages will be while a conversation loads, and a way to 
   await other.waitFor("id:load-failed");
   fails = false;
   await other.press("id:load-failed >> role:button[Try again]");
-  await other.waitFor("text:Hi, I'm Waka.");
+  await other.waitFor("text:Hi, I'm Setall.");
 });
 
 test("offers what to begin with on a computer, from the team's own templates, and asks for it with one press", async () => {
@@ -347,7 +347,7 @@ test("offers what to begin with on a computer, from the team's own templates, an
 
 test("discards a recording on a computer with Escape, as its button says", async () => {
   const app = await openChat(waka([HELLO], () => ({ status: 503 })).network);
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   await app.type("id:composer", "Report");
   await app.press("role:button[Speak]");
   await app.hover("role:button[Discard recording]");

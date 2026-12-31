@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { createEventTrigger, db, eventTriggers, isBuiltInSource, listConnectionAccounts } from "@waka/db";
+import { createEventTrigger, db, EventHandlerConfigError, eventTriggers, isBuiltInSource, listConnectionAccounts } from "@waka/db";
 import { z } from "zod";
 import { chatConnectSummary } from "../../lib/api/catalog-connection";
 import { appProject, createSubscription, syncSubscription } from "../../lib/app-subscriptions";
@@ -59,13 +59,16 @@ export async function planAppTrigger(actor: Actor, input: AppInput, reuse = fals
     kind: "app" as const, name, connectionId, personal, connectedAccountId: account.connectedAccountId,
     remoteUserId: account.subjectId, appTriggerId: triggerId, appTriggerConfig: config,
   };
-  return { target, sourceId: existing ? existing.id : duplicate?.id, trigger: connectorToolName(undefined, triggerId), pin: connectorFingerprint({ input, target }, account) };
+  return { target, allowExternal: !personal && account.allowExternalChannels, sourceId: existing ? existing.id : duplicate?.id, trigger: connectorToolName(undefined, triggerId), pin: connectorFingerprint({ input, target }, account) };
 }
 
 export async function saveAppTrigger(actor: Actor, input: AppInput & Parameters<typeof createEventTrigger>[2], verify: (pin: string, target: Awaited<ReturnType<typeof planAppTrigger>>["target"]) => void,
   destination?: Parameters<typeof createEventTrigger>[2]["destination"]) {
-  const { target, pin, sourceId } = await planAppTrigger(actor, input, !!input.goal);
+  const { target, pin, sourceId, allowExternal } = await planAppTrigger(actor, input, !!input.goal);
   verify(pin, target);
+  if (destination && "external" in destination && destination.external && !allowExternal) {
+    throw new EventHandlerConfigError("Choose an internal Slack channel or a private chat for this source.");
+  }
   if (sourceId) return createEventTrigger(actor, { sourceId }, { ...input, destination }, syncSubscription);
   const creation = createSubscription({
     userId: target.remoteUserId, connectedAccountId: target.connectedAccountId,

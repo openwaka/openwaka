@@ -93,8 +93,8 @@ export default defineEval<typeof config>({
 
       const token = id(), profile = async () => (await f.sql('SELECT "wakaName",logo,"inviteToken" FROM organization WHERE id=$1', org))[0];
       await f.sql('UPDATE organization SET logo=$2,"inviteToken"=$3 WHERE id=$1', org, "data:image/png;base64,AAAA", token);
-      const named = await review(admin, settings({ action: "update_org", wakaName: "Momo", logo: null }), "Waka's name and the team picture", {
-        shows: ["Waka → Momo", "Team picture"], untouched: async () => !(await profile()).wakaName });
+      const named = await review(admin, settings({ action: "update_org", wakaName: "Momo", logo: null }), "Setall's name and the team picture", {
+        shows: ["Setall → Momo", "Team picture"], untouched: async () => !(await profile()).wakaName });
       f.check(named.status === "completed" && await profile(), "both are saved after approval", { wakaName: "Momo", logo: null, inviteToken: token });
       const unlinked = await review(admin, settings({ action: "turn_off_invite_link" }), "Invite link", {
         shows: ["Invite link", "On → Off"], untouched: async () => (await profile()).inviteToken === token });
@@ -185,7 +185,7 @@ export default defineEval<typeof config>({
         await inChannel("Use Sonnet in this channel.", { defaultModel: model }, ["#room", "Claude Sonnet 5.6"], async () =>
           (await s.sql("SELECT default_model AS model FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.room))[0]?.model === model);
         const outside = async () => (await s.sql("SELECT allow_external_prompt, thread_reply_mode FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.connect))[0];
-        await inChannel("Let outside people ask Waka in #connect.", { channel: "connect", externalPeopleCanAsk: true },
+        await inChannel("Let outside people ask Setall in #connect.", { channel: "connect", externalPeopleCanAsk: true },
           ["#connect", "team's credits", "tools enabled for external channels", "publicly", "without review"], async () => {
             const row = await outside();
             return row?.allow_external_prompt === true && row.thread_reply_mode === "auto";
@@ -212,7 +212,7 @@ export default defineEval<typeof config>({
         const kept = await review(desk, join, "Declined join", { shows: ["#launch"], answer: "Deny", untouched: async () => !joins() });
         s.check(kept.status === "rejected" && !joins(), "a declined join changes nothing");
         const joined = await review(desk, join, "Approved join", { shows: ["#launch", "can read messages there"], untouched: async () => !joins() });
-        s.check(joined.status === "completed" && joins() === 1 && s.channels.get(launch)!.is_member === true, "Waka joins the approved public channel once");
+        s.check(joined.status === "completed" && joins() === 1 && s.channels.get(launch)!.is_member === true, "Setall joins the approved public channel once");
         const replies = async () => (await f.sql("SELECT reply_without_mention FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, launch))[0]?.reply_without_mention;
         const tg = await telegram(f, boss), first = f.models.length;
         f.script = (_, i) => i === first ? [slack({ channel: "launch", replyWithoutMention: false })] : "Done.";

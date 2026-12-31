@@ -224,7 +224,7 @@ export function Parts(props: Within & { of: Part[] }) {
           <If
             when={points()}
             else={
-              // The room over a heading parts it from what it follows. The first one follows nothing, and stands beside Waka's mark.
+              // The room over a heading parts it from what it follows. The first one follows nothing, and stands beside Setall's mark.
               <Words
                 document={text()} whole={props.whole} class={`${prose()} ${text()?.blocks[0]?.type === "heading" ? "-mt-1" : ""}`} classes={proseParts()} styles={{ tableCell: roomyCell() }}
                 renderCodeBlock={(code) => <CodeBlock of={code} whole={props.whole} />} onLinkPress={({ url }) => props.onLink(url)}

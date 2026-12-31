@@ -185,7 +185,7 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     t.assert.deepEqual([session.user.id, session.user.email, session.session.activeOrganizationId], [regularId, regular.email, team.id]);
     await downloader.goto(tls.origin + "/reminders");
     await downloader.getByText("Weekly stock count").filter({ visible: true }).first().waitFor({ timeout: 120_000 });
-    await t.screenshot(downloader, "teams-only-account-kept", { caption: "A person who only used Waka in Teams signs in, downloads the file and finds the task they created there." });
+    await t.screenshot(downloader, "teams-only-account-kept", { caption: "A person who only used Setall in Teams signs in, downloads the file and finds the task they created there." });
 
     // A guest gets an account but not the team, and an address Microsoft has not verified opens nothing.
     const outsider = await visitor();
@@ -198,7 +198,7 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     await signIn(refused, unverified);
     await refused.getByRole("alert").filter({ hasText: "sign you in with Microsoft Teams" }).waitFor({ timeout: 120_000 });
     t.assert.equal((await refused.context().cookies()).some(({ name }) => name.includes("session_token")), false);
-    await t.screenshot(refused, "teams-refused", { caption: "An account whose email Microsoft has not verified cannot use the address of an existing Waka account." });
+    await t.screenshot(refused, "teams-refused", { caption: "An account whose email Microsoft has not verified cannot use the address of an existing Setall account." });
     t.assert.equal((await t.query('SELECT id FROM account WHERE "userId" = $1', [admin.userId])).length, 0);
 
     // Someone who signs in by email connects the work account they use in Teams, which has another address.
@@ -219,14 +219,14 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     await profile.getByText("Not connected", { exact: true }).waitFor({ timeout: 120_000 });
     await t.screenshot(profile, "profile-not-connected", { caption: "The profile offers to connect the Microsoft account used in Teams." });
     await connect(profile, colleague, "Connect");
-    await profile.getByRole("alert").filter({ hasText: "belongs to another Waka account" }).waitFor();
-    await t.screenshot(profile, "profile-account-in-use", { caption: "A Microsoft account that another Waka account uses is refused with the next step." });
+    await profile.getByRole("alert").filter({ hasText: "belongs to another Setall account" }).waitFor();
+    await t.screenshot(profile, "profile-account-in-use", { caption: "A Microsoft account that another Setall account uses is refused with the next step." });
     await connect(profile, unverified, "Connect");
     await profile.getByRole("alert").filter({ hasText: "Couldn’t connect" }).waitFor();
     await connect(profile, work, "Connect");
     await profile.getByText("Connected", { exact: true }).waitFor();
     await profile.getByText("Microsoft account connected", { exact: true }).waitFor();
-    await t.screenshot(profile, "profile-connected", { caption: "The account is connected although its email differs. The Waka email stays the same." });
+    await t.screenshot(profile, "profile-connected", { caption: "The account is connected although its email differs. The Setall email stays the same." });
     await profile.reload();
     await profile.getByText("Connected", { exact: true }).waitFor();
     t.assert.equal(await profile.getByText("Microsoft account connected", { exact: true }).count(), 0);

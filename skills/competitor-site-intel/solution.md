@@ -25,19 +25,19 @@ audiences: [agencies, tech]
 Owners, marketers and agencies usually juggle three paid SEO tools, copy numbers into a spreadsheet by hand, and still can't say whether a rival is growing, where its visitors come from or which pages carry it.
 
 - **One comparison, one cost**: Visits, search traffic, links and keywords for up to three sites in a single priced run, with the cost shown before anything is bought.
-- **Estimates labelled as estimates**: Every number says where it came from and which market it covers; when two estimates disagree, Waka says so instead of picking one.
+- **Estimates labelled as estimates**: Every number says where it came from and which market it covers; when two estimates disagree, Setall says so instead of picking one.
 - **Moves, not dashboards**: The reply ends with three concrete things to do, each tied to a page, keyword or link gap found in the data.
 
 ### How it works
 #### From a few site names to a verdict you can act on
-1. **Name the sites**: Tell Waka your site, up to two competitors, the country you sell in and a spending cap if you have one.
-2. **Approve the price**: Waka shows what the traffic and search data will cost and waits for your OK.
-3. **Compare side by side**: Waka lines up visits, search traffic now and a year ago, link strength, top keywords and the keywords you share.
+1. **Name the sites**: Tell Setall your site, up to two competitors, the country you sell in and a spending cap if you have one.
+2. **Approve the price**: Setall shows what the traffic and search data will cost and waits for your OK.
+3. **Compare side by side**: Setall lines up visits, search traffic now and a year ago, link strength, top keywords and the keywords you share.
 4. **Get the verdict and the sheet**: A short answer in chat with who's ahead and three moves, plus a spreadsheet with every figure and where it came from.
 
 ### What you get
 #### What the analytics-tools comparison delivered
-Here is a real run from December 7, 2026: plausible.io as "your site" against usefathom.com and simpleanalytics.com. Waka sent a short verdict and a spreadsheet for $0.42 in AIsa data (model usage not included).
+Here is a real run from December 7, 2026: plausible.io as "your site" against usefathom.com and simpleanalytics.com. Setall sent a short verdict and a spreadsheet for $0.42 in AIsa data (model usage not included).
 
 | Section | Plausible vs. Fathom vs. Simple Analytics | Output |
 | --- | --- | --- |
@@ -53,23 +53,23 @@ Here is a real run from December 7, 2026: plausible.io as "your site" against us
 
 ### FAQ
 - **Do I need a Similarweb, Semrush or Ahrefs account?**
-  No. Waka uses built-in AIsa data for visits, search traffic, links and keywords. You only approve the AIsa cost before the run.
+  No. Setall uses built-in AIsa data for visits, search traffic, links and keywords. You only approve the AIsa cost before the run.
 - **How accurate are the numbers?**
-  They are third-party estimates, good for comparing sites against each other rather than as exact counts. Each figure names its source and market, and when two estimates disagree Waka marks the figure Unverified instead of picking one.
+  They are third-party estimates, good for comparing sites against each other rather than as exact counts. Each figure names its source and market, and when two estimates disagree Setall marks the figure Unverified instead of picking one.
 - **Can it show where visitors come from, like social, email or direct?**
   Only if you ask and your budget covers it. That breakdown costs about $0.53 per site and top countries about $2.25 per site, so the default run checks search traffic and search ads and marks the rest as not bought.
 - **What should I run after this?**
   Use keyword-niche-research to size the keyword gaps it found, or ai-visibility-check to see how AI assistants describe you and your rivals. You can also schedule the same comparison monthly.
 
 ### CTA
-- label: Try it in OpenWaka
+- label: Try it in Setall
 - heading: See who's winning your market's traffic, and why
-- body: Open Waka chat with /competitor-site-intel and the Plausible vs. Fathom vs. Simple Analytics comparison prefilled, or swap in your own site and rivals.
+- body: Open Setall chat with /competitor-site-intel and the Plausible vs. Fathom vs. Simple Analytics comparison prefilled, or swap in your own site and rivals.
 
 ## zh
 
 - title: 竞品网站对比
-- tagline: 把你的网站和最多两个竞品网站放在一起，对比访问量、搜索流量趋势、外链和主要关键词。Waka 会根据差距给出三条优化建议。
+- tagline: 把你的网站和最多两个竞品网站放在一起，对比访问量、搜索流量趋势、外链和主要关键词。Setall 会根据差距给出三条优化建议。
 - blurb: 对比网站流量和关键词表现
 - deliverable: 网站对比报告和三条优化建议
 - cover: /solutions/competitor-site-intel/cover.png
@@ -90,14 +90,14 @@ Here is a real run from December 7, 2026: plausible.io as "your site" against us
 
 ### How it works
 #### 从几个网址到能直接动手的结论
-1. **说出要比的网站**：告诉 Waka 你的网站、最多两个竞品、你主要卖哪个国家，以及预算上限（如果有）。
-2. **确认价格**：Waka 先报出流量和搜索数据要花多少钱，等你点头。
+1. **说出要比的网站**：告诉 Setall 你的网站、最多两个竞品、你主要卖哪个国家，以及预算上限（如果有）。
+2. **确认价格**：Setall 先报出流量和搜索数据要花多少钱，等你点头。
 3. **并排对比**：把访问量、现在和一年前的搜索流量、外链强度、靠前的关键词以及大家都在抢的词放在一起看。
 4. **拿到结论和表格**：聊天里一段简短回答，说清谁领先、该做哪三件事；另附一张表，列出每个数字和来源。
 
 ### What you get
 #### 网站分析工具三家对比的实际结果
-下面是 2026 年 12 月 7 日的一次真实运行：把 plausible.io 当作“你的网站”，对比 usefathom.com 和 simpleanalytics.com。Waka 发回一段简短结论和一张表格，AIsa 数据花费 $0.42（不含模型用量）。
+下面是 2026 年 12 月 7 日的一次真实运行：把 plausible.io 当作“你的网站”，对比 usefathom.com 和 simpleanalytics.com。Setall 发回一段简短结论和一张表格，AIsa 数据花费 $0.42（不含模型用量）。
 
 | 交付项 | Plausible 对比 Fathom 和 Simple Analytics | 交付位置 |
 | --- | --- | --- |
@@ -113,18 +113,18 @@ Here is a real run from December 7, 2026: plausible.io as "your site" against us
 
 ### FAQ
 - **需要我自己有 Similarweb、Semrush 或 Ahrefs 账号吗？**
-  不需要。Waka 用内置的 AIsa 数据查访问量、搜索流量、外链和关键词，你只需要在运行前确认 AIsa 费用。
+  不需要。Setall 用内置的 AIsa 数据查访问量、搜索流量、外链和关键词，你只需要在运行前确认 AIsa 费用。
 - **这些数字有多准？**
-  都是第三方估算，适合拿来横向比较几个网站，不是精确统计。每个数字都写明来源和市场；两个估算对不上时，Waka 会标为 Unverified，而不是随便挑一个。
+  都是第三方估算，适合拿来横向比较几个网站，不是精确统计。每个数字都写明来源和市场；两个估算对不上时，Setall 会标为 Unverified，而不是随便挑一个。
 - **能看到访客来自社交、邮件还是直接访问吗？**
   你明确要、预算也够的时候可以。渠道占比每个网站约 $0.53，主要国家每个网站约 $2.25，所以默认只查搜索流量和搜索广告，其余标为未购买。
 - **查完之后还能接着做什么？**
   用 keyword-niche-research 估算找到的关键词缺口有多大，或者用 ai-visibility-check 看 AI 助手怎么介绍你和对手。也可以把同样的对比设成每月自动跑一次。
 
 ### CTA
-- label: 在 OpenWaka 中试用
+- label: 在 Setall 中试用
 - heading: 看清你所在市场的流量被谁拿走了，以及为什么
-- body: 打开 Waka 对话，自动带上 /competitor-site-intel 和 Plausible、Fathom、Simple Analytics 的对比示例，换成你自己的网站和对手就能开跑。
+- body: 打开 Setall 对话，自动带上 /competitor-site-intel 和 Plausible、Fathom、Simple Analytics 的对比示例，换成你自己的网站和对手就能开跑。
 
 ## pt-BR
 
@@ -145,19 +145,19 @@ Here is a real run from December 7, 2026: plausible.io as "your site" against us
 Donos de negócio, profissionais de marketing e agências costumam abrir três ferramentas pagas de SEO, copiar números para uma planilha na mão e, no fim, ainda não sabem se o concorrente está crescendo, de onde vêm as visitas nem quais páginas sustentam o tráfego.
 
 - **Um comparativo, um custo**: Visitas, busca, links e palavras-chave de até três sites numa só execução, com o preço mostrado antes de qualquer compra.
-- **Estimativa tratada como estimativa**: Cada número diz de onde veio e qual mercado cobre; quando duas estimativas não batem, a Waka avisa em vez de escolher uma.
+- **Estimativa tratada como estimativa**: Cada número diz de onde veio e qual mercado cobre; quando duas estimativas não batem, a Setall avisa em vez de escolher uma.
 - **Ações, não painéis**: A resposta termina com três passos concretos, cada um ligado a uma página, palavra-chave ou diferença de links encontrada nos dados.
 
 ### How it works
 #### De alguns endereços a uma conclusão que dá para usar
 1. **Diga quais sites comparar**: Informe seu site, até dois concorrentes, o país onde você vende e um teto de gasto, se tiver.
-2. **Aprove o preço**: A Waka mostra quanto custam os dados de tráfego e busca e espera seu OK.
-3. **Compare lado a lado**: A Waka coloca juntos visitas, tráfego de busca hoje e um ano atrás, força dos links, principais palavras-chave e as que vocês disputam.
+2. **Aprove o preço**: A Setall mostra quanto custam os dados de tráfego e busca e espera seu OK.
+3. **Compare lado a lado**: A Setall coloca juntos visitas, tráfego de busca hoje e um ano atrás, força dos links, principais palavras-chave e as que vocês disputam.
 4. **Receba a conclusão e a planilha**: Uma resposta curta no chat com quem está na frente e três passos, mais uma planilha com cada número e sua fonte.
 
 ### What you get
 #### O que o comparativo de ferramentas de analytics entregou
-Veja uma execução real de 7 de dezembro de 2026: plausible.io como "seu site" contra usefathom.com e simpleanalytics.com. A Waka enviou uma conclusão curta e uma planilha por $0.42 em dados da AIsa (sem contar o uso do modelo).
+Veja uma execução real de 7 de dezembro de 2026: plausible.io como "seu site" contra usefathom.com e simpleanalytics.com. A Setall enviou uma conclusão curta e uma planilha por $0.42 em dados da AIsa (sem contar o uso do modelo).
 
 | Item | Plausible vs. Fathom vs. Simple Analytics | Entrega |
 | --- | --- | --- |
@@ -173,23 +173,23 @@ Veja uma execução real de 7 de dezembro de 2026: plausible.io como "seu site" 
 
 ### FAQ
 - **Preciso ter conta na Similarweb, Semrush ou Ahrefs?**
-  Não. A Waka usa os dados da AIsa já integrados para visitas, busca, links e palavras-chave. Você só aprova o custo da AIsa antes de rodar.
+  Não. A Setall usa os dados da AIsa já integrados para visitas, busca, links e palavras-chave. Você só aprova o custo da AIsa antes de rodar.
 - **Quão precisos são os números?**
-  São estimativas de terceiros, boas para comparar sites entre si, não contagens exatas. Cada número traz fonte e mercado, e quando duas estimativas não batem a Waka marca o dado como Unverified em vez de escolher uma.
+  São estimativas de terceiros, boas para comparar sites entre si, não contagens exatas. Cada número traz fonte e mercado, e quando duas estimativas não batem a Setall marca o dado como Unverified em vez de escolher uma.
 - **Dá para ver se as visitas vêm de redes sociais, e-mail ou acesso direto?**
   Só se você pedir e o orçamento cobrir. Essa divisão custa cerca de $0.53 por site e os principais países cerca de $2.25 por site, então a execução padrão checa busca e anúncios de busca e marca o resto como não comprado.
 - **O que rodar depois?**
   Use keyword-niche-research para medir as lacunas de palavras-chave encontradas, ou ai-visibility-check para ver como assistentes de IA descrevem você e os concorrentes. Também dá para agendar o mesmo comparativo todo mês.
 
 ### CTA
-- label: Testar no OpenWaka
+- label: Testar no Setall
 - heading: Descubra quem leva o tráfego do seu mercado, e por quê
-- body: Abra o chat da Waka com /competitor-site-intel e o comparativo Plausible vs. Fathom vs. Simple Analytics preenchido, ou troque pelo seu site e seus concorrentes.
+- body: Abra o chat da Setall com /competitor-site-intel e o comparativo Plausible vs. Fathom vs. Simple Analytics preenchido, ou troque pelo seu site e seus concorrentes.
 
 ## de
 
 - title: Vergleich mit Konkurrenz-Websites
-- tagline: Nennen Sie Ihre Website und bis zu zwei Wettbewerber. Waka prüft Besuche, Suchwachstum, Backlinks und Keywords und nennt den Führenden und drei nächste Schritte.
+- tagline: Nennen Sie Ihre Website und bis zu zwei Wettbewerber. Setall prüft Besuche, Suchwachstum, Backlinks und Keywords und nennt den Führenden und drei nächste Schritte.
 - blurb: Sehen Sie, wer mehr Besucher hat, und warum.
 - deliverable: Ein direkter Vergleich Ihrer Website mit denen Ihrer Wettbewerber
 - cover: /solutions/competitor-site-intel/cover.png
@@ -205,19 +205,19 @@ Veja uma execução real de 7 de dezembro de 2026: plausible.io como "seu site" 
 Inhaber, Marketer und Agenturen jonglieren meist mit drei kostenpflichtigen SEO-Tools, übertragen Zahlen von Hand in eine Tabelle und können trotzdem nicht sagen, ob ein Wettbewerber wächst, woher seine Besucher kommen oder welche Seiten ihn tragen.
 
 - **Ein Vergleich, ein Preis**: Besuche, Suchtraffic, Links und Keywords für bis zu drei Websites in einem Lauf mit Preis, der vor jedem Kauf angezeigt wird.
-- **Schätzungen als Schätzungen gekennzeichnet**: Jede Zahl nennt ihre Herkunft und den Markt, den sie abdeckt. Weichen zwei Schätzungen voneinander ab, sagt Waka das, statt eine auszuwählen.
+- **Schätzungen als Schätzungen gekennzeichnet**: Jede Zahl nennt ihre Herkunft und den Markt, den sie abdeckt. Weichen zwei Schätzungen voneinander ab, sagt Setall das, statt eine auszuwählen.
 - **Handlungsschritte statt Dashboards**: Die Antwort endet mit drei konkreten Schritten, jeder an eine Seite, ein Keyword oder eine Link-Lücke aus den Daten geknüpft.
 
 ### How it works
 #### Von ein paar Website-Namen zu einem Urteil, mit dem Sie arbeiten können
-1. **Websites nennen**: Sagen Sie Waka Ihre Website, bis zu zwei Wettbewerber, das Land, in dem Sie verkaufen, und falls vorhanden eine Ausgabengrenze.
-2. **Preis freigeben**: Waka zeigt, was die Traffic- und Suchdaten kosten, und wartet auf Ihr OK.
-3. **Nebeneinander vergleichen**: Waka stellt Besuche, Suchtraffic heute und vor einem Jahr, Linkstärke, Top-Keywords und gemeinsame Keywords gegenüber.
+1. **Websites nennen**: Sagen Sie Setall Ihre Website, bis zu zwei Wettbewerber, das Land, in dem Sie verkaufen, und falls vorhanden eine Ausgabengrenze.
+2. **Preis freigeben**: Setall zeigt, was die Traffic- und Suchdaten kosten, und wartet auf Ihr OK.
+3. **Nebeneinander vergleichen**: Setall stellt Besuche, Suchtraffic heute und vor einem Jahr, Linkstärke, Top-Keywords und gemeinsame Keywords gegenüber.
 4. **Urteil und Tabelle erhalten**: Eine kurze Antwort im Chat mit dem Ergebnis, wer vorn liegt, und drei Schritten, dazu eine Tabelle mit jeder Zahl und ihrer Herkunft.
 
 ### What you get
 #### Was der Vergleich der Analytics-Tools geliefert hat
-Hier ein echter Lauf vom 7. Dezember 2026: plausible.io als „Ihre Website“ gegen usefathom.com und simpleanalytics.com. Waka schickte ein kurzes Urteil und eine Tabelle für 0,42 $ an AIsa-Daten (ohne Modellnutzung).
+Hier ein echter Lauf vom 7. Dezember 2026: plausible.io als „Ihre Website“ gegen usefathom.com und simpleanalytics.com. Setall schickte ein kurzes Urteil und eine Tabelle für 0,42 $ an AIsa-Daten (ohne Modellnutzung).
 
 | Abschnitt | Plausible vs. Fathom vs. Simple Analytics | Ergebnis |
 | --- | --- | --- |
@@ -233,15 +233,15 @@ Hier ein echter Lauf vom 7. Dezember 2026: plausible.io als „Ihre Website“ g
 
 ### FAQ
 - **Brauche ich ein Konto bei Similarweb, Semrush oder Ahrefs?**
-  Nein. Waka nutzt die integrierten AIsa-Daten für Besuche, Suchtraffic, Links und Keywords. Sie geben nur die AIsa-Kosten vor dem Lauf frei.
+  Nein. Setall nutzt die integrierten AIsa-Daten für Besuche, Suchtraffic, Links und Keywords. Sie geben nur die AIsa-Kosten vor dem Lauf frei.
 - **Wie genau sind die Zahlen?**
-  Es sind Schätzungen von Drittanbietern. Sie eignen sich, um Websites miteinander zu vergleichen, nicht als exakte Zählung. Jede Zahl nennt Quelle und Markt. Weichen zwei Schätzungen voneinander ab, markiert Waka die Zahl als Unverified, statt eine auszuwählen.
+  Es sind Schätzungen von Drittanbietern. Sie eignen sich, um Websites miteinander zu vergleichen, nicht als exakte Zählung. Jede Zahl nennt Quelle und Markt. Weichen zwei Schätzungen voneinander ab, markiert Setall die Zahl als Unverified, statt eine auszuwählen.
 - **Kann der Skill zeigen, woher die Besucher kommen, etwa aus Social Media, E-Mail oder direkt?**
   Nur, wenn Sie danach fragen und Ihr Budget reicht. Diese Aufschlüsselung kostet etwa 0,53 $ pro Website und die Top-Länder etwa 2,25 $ pro Website. Der Standardlauf prüft daher Suchtraffic und Suchanzeigen und markiert den Rest als nicht gekauft.
 - **Was sollte ich danach ausführen?**
   Nutzen Sie keyword-niche-research, um die gefundenen Keyword-Lücken zu bewerten, oder ai-visibility-check, um zu sehen, wie KI-Assistenten Sie und Ihre Wettbewerber beschreiben. Sie können denselben Vergleich auch monatlich planen.
 
 ### CTA
-- label: In OpenWaka ausprobieren
+- label: In Setall ausprobieren
 - heading: Sehen Sie, wer den Traffic Ihres Marktes gewinnt, und warum
-- body: Öffnen Sie den Waka-Chat mit /competitor-site-intel und dem vorausgefüllten Vergleich Plausible vs. Fathom vs. Simple Analytics, oder setzen Sie stattdessen Ihre eigene Website und Ihre Wettbewerber ein.
+- body: Öffnen Sie den Setall-Chat mit /competitor-site-intel und dem vorausgefüllten Vergleich Plausible vs. Fathom vs. Simple Analytics, oder setzen Sie stattdessen Ihre eigene Website und Ihre Wettbewerber ein.

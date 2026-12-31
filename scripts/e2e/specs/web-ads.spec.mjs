@@ -70,7 +70,7 @@ const openapi = {
   },
 };
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const CREATE = { adAccountId: "act_1", name: "Winter Sale", budgetAmount: 50, budgetType: "daily" };
 
 test("web: ads changes stay inside the team's ad connections and wait for the requester's approval card", async (t) => {
@@ -164,7 +164,7 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const campaignPosts = () => adsCalls.filter((call) => call.method === "POST" && call.path === "/apis/v1/ads/campaigns");
 
     // 1. Another team's connection is refused before any card or campaign request.
@@ -187,7 +187,7 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
 
     await page.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first().click();
     await replies.filter({ hasText: "Winter Sale was created paused." }).waitFor({ timeout: 60_000 });
-    await t.screenshot(page, "ads-created-paused", { caption: "After Approve, the campaign is created paused and Waka confirms it in chat." });
+    await t.screenshot(page, "ads-created-paused", { caption: "After Approve, the campaign is created paused and Setall confirms it in chat." });
 
     const posts = campaignPosts();
     t.assert.equal(posts.length, 1);

@@ -126,7 +126,7 @@ def docx():
     for tag, text in [("del", "old-value"), ("ins", "new-value")]:
         mark = OxmlElement("w:" + tag)
         mark.set(qn("w:id"), "2" if tag == "ins" else "1")
-        mark.set(qn("w:author"), "Waka QA")
+        mark.set(qn("w:author"), "Setall QA")
         r = p.add_run(text)._r
         if tag == "del":
             r.find(qn("w:t")).tag = qn("w:delText")

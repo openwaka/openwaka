@@ -3,6 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { useWorkbenchOrg } from "@/components/workbench-state";
 import { authClient } from "@/lib/auth/client";
 import { suggestAccountName, ACCOUNT_NAME_MAX } from "@waka/protocol/connector-account-name";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -775,4 +776,13 @@ function connectableModes(service: CatalogCard): ConnectMethod[] {
   if (service.modes.includes("api_key")) modes.push("api_key");
   if (service.modes.includes("custom")) modes.push("custom");
   return modes;
+}
+
+/** Links already in messages and bookmarks still point to the same routes in a preview team. */
+export function useConnectorBreadcrumbs(custom = false) {
+  const { t } = useLocale();
+  const { pluginPreview } = useWorkbenchOrg();
+  const items = [{ href: "/connector", label: t(pluginPreview ? "pluginDirectory" : "connectorTitle") }];
+  if (custom) items.push({ href: "/connector?tab=mcp", label: t(pluginPreview ? "pluginDirectoryCustom" : "customTab") });
+  return items;
 }

@@ -26,7 +26,7 @@ test("only exact leading available names transform the user input and preserve a
 test("Slack rewrites only the current message addressed to the verified bot", async () => {
   const envelope = (text: string) => "<slack_message>\n<bot>\nid: U123\nmentioned: true\n</bot>\n<content>\n" + text + "\n</content>\n</slack_message>";
   const history = "<slack_thread_context>\n" + envelope("<@U123> /report previous") + "\n</slack_thread_context>\n\n";
-  assert.equal(await applySkillCommand(history + envelope("<@U123|OpenWaka> /report today"), "org", "slack", list),
+  assert.equal(await applySkillCommand(history + envelope("<@U123|Setall> /report today"), "org", "slack", list),
     history + envelope(instruction + "\n\ntoday"));
   assert.equal(await applySkillCommand(history + envelope(slackSkillText("report", "today")), "org", "slack", list),
     history + envelope(instruction + "\n\ntoday"), "the text copied from Skills works even when Slack keeps the name as text");

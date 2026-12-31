@@ -5,7 +5,7 @@
   voc.py report items.json themes.json -o spec.json [--title TEXT]
   python3 ../references/build_xlsx.py spec.json outputs/<target>-voice-of-customer.xlsx
 
-RUN.json is either an `aisa_run` result saved by Waka ({"calls": [{"tool", "ok", "costUsd", "data"}]})
+RUN.json is either an `aisa_run` result saved by Setall ({"calls": [{"tool", "ok", "costUsd", "data"}]})
 or `aisa call --json` output ({"results": [{"tool", "successful", "customer_cost_micros_usd", "data"}]}).
 
 --name maps what a review is about to a readable target: KEY is an id the results carry (Google Play / App Store

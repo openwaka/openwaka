@@ -20,7 +20,7 @@ const ONE_MESSAGE = new Set([
 ]);
 const oneMessage = (key: string) => ONE_MESSAGE.has(key) || /^(?:always|batch|budget)[A-Z]/.test(key);
 
-const NOTE = "Note from Waka, not written by the person:";
+const NOTE = "Note from Setall, not written by the person:";
 const RULES = "Never repeat a step that was already done, and never name the account: others may read this chat. Write in the language of this conversation.";
 
 /** What the model reads. It decides from the conversation whether the earlier request still stands. */

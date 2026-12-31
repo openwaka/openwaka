@@ -517,7 +517,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
                   <>
                     <DropdownMenuItem onClick={() => setEditing(true)}>
                       <Bot />
-                      {tr("Edit with Waka", "让 Waka 修改", "Editar com a Waka", "Mit Waka bearbeiten")}
+                      {tr("Edit with Setall", "让 Setall 修改", "Editar com a Setall", "Mit Setall bearbeiten")}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => open("rename")}>
                       <Pencil />

@@ -131,7 +131,7 @@ export {
   withMcpOAuthLock,
 } from "./mcp-server";
 export type { McpServerRecord } from "./mcp-server";
-export { syncPluginServices } from "./plugin-services";
+export { pluginToolReviewPrefix, syncPluginServices } from "./plugin-services";
 
 export {
   type DocActor,
@@ -209,6 +209,7 @@ export {
   type WhatsappSettings,
 } from "./whatsapp-settings";
 
+export { directoryEmail, setTeamsAccountBlock } from "./teams-directory";
 export { consumeTelegramCode, resolveTelegramMove, startTelegramBinding, telegramMemberOf, telegramThreadId } from "./telegram-binding";
 export {
   hashImessageBindCode,

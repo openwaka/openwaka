@@ -45,7 +45,7 @@ const executeInput = z.object({
   query: z.record(z.string(), z.unknown()).optional(),
   body: z.record(z.string(), z.unknown()).optional(),
   startDelivery: z.boolean().optional()
-    .describe("true only when the member explicitly asked to turn delivery on now. Without it Waka creates and keeps things paused."),
+    .describe("true only when the member explicitly asked to turn delivery on now. Without it Setall creates and keeps things paused."),
   askFirst: z.boolean().optional(),
   language,
 }).strict();
@@ -273,7 +273,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       description: "Run one AIsa Ads operation on one of this team's ad connections. Find it with integration_search and read its inputs with integration_describe first. " +
         "Pass connectionId from integration_search, never profileId or accountId. Money amounts are whole units of the ad account's currency (50 means 50.00, not cents); " +
         "dates without an offset are in the ad account's time zone. Reads run directly. Changes show the requesting member an approval card by themselves when needed, and scheduled tasks cannot make them. " +
-        "Waka creates campaigns, ad sets and ads paused: set startDelivery: true only when the member explicitly asked to start delivery now. " +
+        "Setall creates campaigns, ad sets and ads paused: set startDelivery: true only when the member explicitly asked to start delivery now. " +
         "If a result says outcome_unknown, never run it again; check with a read first. If an approval was withdrawn or denied, do not ask again unless the member does. " +
         "Pass language (the language the person is writing in).",
       inputSchema: executeInput,
@@ -389,7 +389,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           }
           // An internal Slack room shows only the button. Its link opens for the admin who asked.
           if ((await chatAudience(auth)).audience !== "direct" && !await liveInternalSlackChat(auth).catch(() => null)) {
-            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the ad account." };
+            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Setall directly (web chat or a direct message) to connect the ad account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
           const target = {

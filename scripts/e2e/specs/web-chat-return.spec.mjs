@@ -5,7 +5,7 @@ import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
-const INTRO = "Hi, I'm Waka, your team's AI coworker.";
+const INTRO = "Hi, I'm Setall, your team's AI coworker.";
 const START = "The first half of the report. ";
 const END = "The second half.";
 
@@ -99,7 +99,7 @@ const cutNextStream = (page, how) => page.evaluate((how) => {
   };
 }, how);
 
-test("web chat still says Waka is working after a reload, on another device and after a cut stream, until the turn ends", async (t) => {
+test("web chat still says Setall is working after a reload, on another device and after a cut stream, until the turn ends", async (t) => {
   const owner = await t.user("Returning Owner");
   const team = await t.team(owner, "Returning Team");
   const gateway = await startGateway();
@@ -111,7 +111,7 @@ test("web chat still says Waka is working after a reload, on another device and 
     }, { cleanEnv: true });
     const page = await visitorPage(t, owner, { viewport: { width: 1280, height: 900 } });
     await page.goto(web.url + "/chat");
-    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const input = page.getByRole("textbox", { name: "Message Setall" });
     const stop = page.getByRole("button", { name: "Stop", exact: true });
     const replies = page.locator(".is-assistant");
     const working = page.getByText("Still working…");
@@ -161,7 +161,7 @@ test("web chat still says Waka is working after a reload, on another device and 
     t.assert.equal(await dots.count(), 3, "one indicator");
     await stop.waitFor();
     await page.unroute(later);
-    await t.screenshot(page, "return-desktop", { caption: "After a reload while Waka works: the message, the indicator and Stop are there." });
+    await t.screenshot(page, "return-desktop", { caption: "After a reload while Setall works: the message, the indicator and Stop are there." });
     const phone = await t.page(owner, { viewport: { width: 390, height: 844 }, touch: true });
     await phone.goto(web.url + "/chat");
     await phone.getByText("Still working…").waitFor({ timeout: 30_000 });
@@ -212,7 +212,7 @@ test("web chat still says Waka is working after a reload, on another device and 
       t.assert.equal(await dots.count(), 3, "still one indicator after another read");
       t.assert.equal(await reply(START.trim()).count(), how === "error" ? 1 : 2, "the first words stay after another read");
       t.assert.equal(await page.getByRole("alert").filter({ hasText: "wasn't sent" }).count(), 0);
-      if (how === "error") await t.screenshot(page, "stream-cut", { caption: "The connection dropped after the first words. They stay, and the page says Waka is still working." });
+      if (how === "error") await t.screenshot(page, "stream-cut", { caption: "The connection dropped after the first words. They stay, and the page says Setall is still working." });
       gateway.release(said);
       await page.waitForFunction((text) => [...document.querySelectorAll(".is-assistant")].at(-1)?.textContent.includes(text), END, { timeout: 20_000 });
       await working.waitFor({ state: "hidden" });
@@ -232,9 +232,9 @@ test("web chat still says Waka is working after a reload, on another device and 
     await page.reload();
     await choice.waitFor({ timeout: 30_000 });
     t.assert.ok(await choice.isEnabled());
-    await quiet("Waka waits for an answer");
+    await quiet("Setall waits for an answer");
     await atBottom(page);
-    await t.screenshot(page, "return-question", { caption: "Coming back to a question: the card is open and nothing says Waka is working." });
+    await t.screenshot(page, "return-question", { caption: "Coming back to a question: the card is open and nothing says Setall is working." });
     await choice.click();
     await gateway.asked(ask);
     await page.reload();
@@ -255,10 +255,10 @@ test("web chat still says Waka is working after a reload, on another device and 
     }, { timeout: 60_000, message: "the failure notice" });
     await page.reload();
     t.assert.match(notice, /^I hit an error/, "chat apps and the history keep the words of the server");
-    await page.locator("[data-slot=chat-reply-failed]").filter({ hasText: "Waka hit an error and couldn't finish this reply." }).waitFor({ timeout: 30_000 });
+    await page.locator("[data-slot=chat-reply-failed]").filter({ hasText: "Setall hit an error and couldn't finish this reply." }).waitFor({ timeout: 30_000 });
     await quiet("the turn failed");
     await atBottom(page);
-    await t.screenshot(page, "return-failed", { caption: "Coming back to a failed turn: its notice, and nothing that says Waka is working." });
+    await t.screenshot(page, "return-failed", { caption: "Coming back to a failed turn: its notice, and nothing that says Setall is working." });
 
     // A long draft takes room from the conversation. The end of the conversation stays in sight, and so does the next reply.
     const lines = "First line\nSecond line\nThird line\nFourth line\nFifth line\nSixth line";

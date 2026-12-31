@@ -118,7 +118,7 @@ test("web: a member adds private custom integrations, and an admin pauses and re
   await own.reload();
   await button(own, "Edit").waitFor();
   await button(own, "Delete").click();
-  await own.getByText("Waka will no longer be able to use this server.").waitFor();
+  await own.getByText("Setall will no longer be able to use this server.").waitFor();
   await button(own, "Delete").click();
   await own.waitForURL("**/connector?tab=mcp");
   t.assert.deepEqual((await t.query('SELECT name FROM mcp_server WHERE "organizationId" = $1', [team.id])).map((row) => row.name), ["Team desk"]);

@@ -29,7 +29,7 @@ def load_calls(paths):
     for path in dict.fromkeys(paths):
         with open(path, encoding="utf-8") as f:
             doc = json.load(f)
-        if isinstance(doc.get("calls"), list):  # aisa_run output saved by Waka
+        if isinstance(doc.get("calls"), list):  # aisa_run output saved by Setall
             for c in doc["calls"]:
                 if c.get("ok"):
                     calls.append((c.get("tool"), c.get("data")))

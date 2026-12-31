@@ -1,4 +1,4 @@
-"""OpenWaka adaptation: create the destination directory for a fresh workspace."""
+"""Setall adaptation: create the destination directory for a fresh workspace."""
 import os
 import sys
 

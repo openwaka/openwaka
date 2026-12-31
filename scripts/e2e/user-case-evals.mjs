@@ -196,7 +196,7 @@ export async function startUserCaseEvals() {
         if (questions.asked || questions.outward) {
           const state = stateParts[0].text;
           decisions.push(state);
-          const [plan, call] = state.split("The call Waka is about to make now:");
+          const [plan, call] = state.split("The call Setall is about to make now:");
           const to = /"to":"([^"]+)"/.exec(call)?.[1];
           // A tool set to Auto is asked about only once: whether the person wants this call.
           const probability = { asked: to && plan.includes(to) ? 0.95 : 0.05, permanent: 0.02, outward: 0.02 };

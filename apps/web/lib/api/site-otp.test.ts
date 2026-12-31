@@ -73,7 +73,7 @@ test("only a fresh production-branch OTP for a current member sends once, with s
   assert.equal(await send({ id }), 200);
   assert.deepEqual(keys, Array(2).fill(`site-otp/${doc.id}/${id}`));
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].from, "Waka <noreply@mail.example.org>");
+  assert.equal(sent[0].from, "Setall <noreply@mail.example.org>");
   assert.deepEqual(sent[0].to, [client]);
   assert.ok(sent[0].subject.includes(doc.title) && sent[0].html.includes(code));
   for (let i = 0; i < 4; i++) assert.equal(await send(), 200);

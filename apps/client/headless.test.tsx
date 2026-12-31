@@ -12,7 +12,7 @@ const SERVER = "http://localhost:3000";
 const TOKEN = "session.signature";
 const METHODS = `GET ${SERVER}/api/auth/native-app/methods`;
 const CONTEXT = `GET ${SERVER}/api/me/context?user&goals&activity`;
-const hello = (text = "Hi, I'm Waka.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
+const hello = (text = "Hi, I'm Setall.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
 const context = (team?: { id: string; name: string }) =>
   ({ body: { orgId: team?.id ?? null, organizations: team ? [{ ...team, role: "admin" }] : [], user: { name: "Ann Lee", image: null } } satisfies MemberContext });
 
@@ -50,7 +50,7 @@ test("signs in the way the person picks, with the link that answers its own requ
 
   await app.openWithUrl(`waka://signed-in?code=issued&state=${page.searchParams.get("state")}`);
   await chat(app);
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   expect(exchanged.length).toBe(1);
   expect(exchanged[0]!.code).toBe("issued");
   const digest = createHash("sha256").update(exchanged[0]!.verifier).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -119,7 +119,7 @@ test("keeps every button on the screen with larger text, and the title on one li
     const last = app.layout("role:button[Continue with Email]")!;
     expect(last.y + last.height <= size.height).toBe(true);
   }
-  for (const [locale, title] of [["en", "Give your whole team Waka"], ["zh-CN", "让整个团队用上 Waka"], ["pt-BR", "Waka para toda a equipe"], ["de", "Waka für Ihr ganzes Team"]] as const) {
+  for (const [locale, title] of [["en", "Give your whole team Setall"], ["zh-CN", "让整个团队用上 Setall"], ["pt-BR", "Setall para toda a equipe"], ["de", "Setall für Ihr ganzes Team"]] as const) {
     const app = await open("./App.tsx", { width: 375, height: 812, locale, network: offers(...EVERY) });
     expect(app.layout(`text:${title}`)!.height).toBe(32);
   }
@@ -135,7 +135,7 @@ test("offers Apple on every phone but Android's, and on a computer one way, thro
   }
   for (const platform of ["macos", "windows"] as const) {
     const app = await open("./App.tsx", { ...COMPUTER, platform, network: offers(...EVERY) });
-    await app.waitFor("text:Welcome to Waka");
+    await app.waitFor("text:Welcome to Setall");
     expect([app.count("role:button[Continue in your browser]"), app.count("role:button[Continue with Google]")]).toEqual([1, 0]);
   }
 });
@@ -205,12 +205,12 @@ test("signs in on a computer through the browser, where someone new sets up thei
   expect([page.pathname, page.searchParams.get("method")]).toEqual(["/native-sign-in", null]);
   // The login page leads back here when the person cancels, and so does the app itself.
   await app.openWithUrl("waka://sign-in");
-  await app.waitFor("text:Welcome to Waka");
+  await app.waitFor("text:Welcome to Setall");
 
   await app.press("role:button[New here? Set up your team]");
   await app.waitFor("text:Finish in your browser");
   await app.press("role:button[Back]");
-  await app.waitFor("text:Welcome to Waka");
+  await app.waitFor("text:Welcome to Setall");
   await app.press("role:button[New here? Set up your team]");
   const team = new URL(app.openedUrls().at(-1)!);
   const next = new URL(team.searchParams.get("next")!, SERVER);
@@ -229,7 +229,7 @@ test("signs in with a link that starts the app again, once", async () => {
 
   const app = await open("./App.tsx", { network, urlScheme, storage: closed.storage() });
   await chat(app);
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   expect(exchanged.length).toBe(1);
 
   const { token: _, ...signedOut } = app.storage();
@@ -348,7 +348,7 @@ test("reads the conversation again as soon as the person comes back or the compu
   await app.waitFor("text:While asleep.", { timeout: 2000 });
 });
 
-test("asks Waka once to introduce itself, and not after something else has come to the conversation", async () => {
+test("asks Setall once to introduce itself, and not after something else has come to the conversation", async () => {
   let messages: ChatHistory["messages"] = [];
   let asked = 0;
   const app = await open("./App.tsx", {
@@ -376,7 +376,7 @@ test("asks Waka once to introduce itself, and not after something else has come 
   expect(asked).toBe(1);
 });
 
-test("goes on waiting for what Waka began before the app was opened, past the card it showed", async () => {
+test("goes on waiting for what Setall began before the app was opened, past the card it showed", async () => {
   const card = `Update the price?\n\n1. Approve\n2. Deny\n\n${promptAnswers("ask", ["approve", "deny"])}`;
   const messages: ChatHistory["messages"] = [
     { id: "price", role: "user", parts: [{ type: "text", text: "Lower the price" }] },
@@ -394,6 +394,7 @@ test("goes on waiting for what Waka began before the app was opened, past the ca
   });
   await chat(app);
   await app.waitFor("text:On it · 3 min");
+  expect(app.count("id:line-working")).toBe(1);
   await app.wait(2000);
   await app.press("role:button[Stop]");
   await app.waitFor("text:Couldn't stop. Try again.");
@@ -401,7 +402,7 @@ test("goes on waiting for what Waka began before the app was opened, past the ca
   running = undefined;
   messages.push({ id: "reply:price:s:end", role: "assistant", parts: [{ type: "text", text: "It is lower now." }] });
   await app.waitFor("text:It is lower now.", { timeout: 6000 });
-  expect(app.count("role:button[Stop]")).toBe(0);
+  expect([app.count("role:button[Stop]"), app.count("id:line-working")]).toEqual([0, 0]);
 });
 
 test("keeps a reply on the screen when the person writes again before the server has saved it", async () => {
@@ -415,7 +416,7 @@ test("keeps a reply on the screen when the person writes again before the server
     network: {
       [`GET ${SERVER}/eve/v1/web*`]: () => ({
         body: {
-          messages: [say("hello", "assistant", "Hi, I'm Waka."), ...sent.flatMap(({ id, text }, at) => [say(id, "user", text), ...(saved ? [say(`reply:${id}:s:t`, "assistant", replies[at]!.join(""))] : [])])],
+          messages: [say("hello", "assistant", "Hi, I'm Setall."), ...sent.flatMap(({ id, text }, at) => [say(id, "user", text), ...(saved ? [say(`reply:${id}:s:t`, "assistant", replies[at]!.join(""))] : [])])],
           pending: saved ? [] : sent.map(({ id }) => id), handled: saved ? sent.map(({ id }) => id) : [],
         } satisfies ChatHistory,
       }),
@@ -466,6 +467,20 @@ test("counts a press when the conversation is read again before the finger lifts
     await app.wait(100);
   }
   expect(pressed).toEqual(["stock", "always"]);
+});
+
+test("keeps a time of day whole in what a request says, and sets a name apart from what it names", async () => {
+  const lines = ["Every day 08:30", "每天 8:30", "https://shop.test:8080/stock", "Next run: every day 09:15", "Room 4: Ann"];
+  for (const device of [COMPUTER, {}]) {
+    const app = await open("./App.tsx", {
+      ...device, storage: { token: TOKEN },
+      network: { [`GET ${SERVER}/eve/v1/web`]: hello(`Change this task?\n${lines.join("\n")}\n\n1. Approve\n2. Deny\n\n${promptAnswers("ask", ["approve", "deny"])}`) },
+    });
+    await chat(app);
+    await app.waitFor("id:approval");
+    const texts = app.texts();
+    expect(texts.slice(texts.indexOf(lines[0]!)).slice(0, 7)).toEqual([...lines.slice(0, 3), "Next run", "every day 09:15", "Room 4", "Ann"]);
+  }
 });
 
 /** Opens the days and the time of a job that runs on weekdays at 18:00. */
@@ -567,9 +582,9 @@ test("answers on a job's page what its run asks in another app", async () => {
   } });
   // The run of another job asks in the member's own chat, and its page leads there.
   await app.press("id:job-stock");
-  await app.waitFor("id:run >> text:Answer it in your chat with Waka.");
+  await app.waitFor("id:run >> text:Answer it in your chat with Setall.");
   expect(app.count("role:button[Always for this task]")).toBe(0);
-  await app.press("id:run >> role:button[Ask Waka]");
+  await app.press("id:run >> role:button[Ask Setall]");
   await app.waitFor("id:chat");
   await app.press("role:button[Back]");
   await app.press("role:button[Back]");
@@ -686,7 +701,7 @@ test("asks a team only for what is missing and for what the member can do, and n
 
   // A member cannot invite anyone, but can ask for a tool.
   const member = await home("member", false, []);
-  await member.waitFor("id:setup >> text:Waka needs a tool to work with");
+  await member.waitFor("id:setup >> text:Setall needs a tool to work with");
   await member.press("role:button[Ask a teammate to connect one]");
   await member.waitFor("text:Copied. Send it to a teammate.");
   expect(member.clipboard()).toContain(`${SERVER}/connector`);
@@ -694,7 +709,7 @@ test("asks a team only for what is missing and for what the member can do, and n
 
   // Whoever has not been invited waits below for as long as the card asks for a tool.
   const app = await home("admin", false, ["invited", "new"]);
-  await app.waitFor("id:setup >> text:Waka needs a tool to work with");
+  await app.waitFor("id:setup >> text:Setall needs a tool to work with");
   await app.waitFor("text:Invite 1 more person");
   await app.press("id:setup >> role:button[Close]");
   await app.waitFor("id:setup", { state: "gone" });
@@ -703,7 +718,7 @@ test("asks a team only for what is missing and for what the member can do, and n
   await again.waitFor("text:Invite 1 more person");
   expect([again.count("id:setup"), reads]).toEqual([0, 0]);
 
-  // A team that had all of it before gets no card. Invitations that Waka has forgotten do not bring back a card that was done.
+  // A team that had all of it before gets no card. Invitations that Setall has forgotten do not bring back a card that was done.
   for (const [people, storage, below] of [[["invited"], {}, "Sent to 1 person"], [["joined", "new"], { "setup:org": "done" }, "Invite 1 more person"]] as const) {
     const ready = await home("admin", true, [...people], storage);
     await ready.waitFor(`text:${below}`);
@@ -758,7 +773,7 @@ test("keeps the fill of Send under the pointer and while there is nothing to sen
     ...COMPUTER, colorScheme: "light", storage: { token: TOKEN },
     network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
   });
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   const send = "role:button[Send]", fill = () => app.viewStyle(send)!.backgroundColor;
   const off = fill();
   // Its arrow is white, and could not be seen without one.
@@ -766,7 +781,7 @@ test("keeps the fill of Send under the pointer and while there is nothing to sen
   await app.hover(send);
   expect(fill()).toBe(off);
   await app.type("id:composer", "Compare the offers");
-  await app.hover("text:Hi, I'm Waka.");
+  await app.hover("text:Hi, I'm Setall.");
   expect(fill()).toBe("#1029d6ff");
   await app.hover(send);
   await app.wait(400);
@@ -805,7 +820,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
       },
     },
   });
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   await app.paste("id:composer", { text: "Is this right?" });
   // A file manager copies the name of a file along with it.
   await app.paste("id:composer", { text: "nsh.json", uris: [file] });
@@ -820,7 +835,7 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
   const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, conversation: true, cancels: 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null };
-  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false, unread: false };
+  const server = { mine: null as Job[] | null, reply: "Hi, I'm Setall.", ended: false, unread: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform, storage: { token: TOKEN }, clock: {},
@@ -847,7 +862,7 @@ async function watched(platform: "macos" | "windows", permission: "default" | "g
 test("tells the person on a computer what waits for them, but only while they look elsewhere", async () => {
   const { app, server, stock, shown, closed, badges, read } = await watched("macos", "default");
   await app.press("role:button[Turn on notifications]");
-  await app.waitFor("text:Know when Waka needs you", { state: "gone" });
+  await app.waitFor("text:Know when Setall needs you", { state: "gone" });
 
   // The app may open behind other windows when the computer starts. What it finds then is not new.
   await app.setLifecycle("background");
@@ -882,14 +897,14 @@ test("tells the person on a computer what waits for them, but only while they lo
   expect(shown.at(-1)).toEqual({ id: "chat", title: "Ben wants to see your document “Q3 plan”", body: "" });
   expect(badges).toEqual([]);
 
-  // What a run did in another app has no words of Waka's here.
+  // What a run did in another app has no words of Setall's here.
   const task: Job["task"] = { id: "stock", status: "active", visibility: "personal", canManage: true, schedule: null, channel: "slack", room: null };
   server.mine = [{ ...stock, state: "asks", at: "2026-12-20T08:03:00Z", task }];
   await read();
   expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Needs your answer" });
   server.mine = [{ ...stock, state: "failed", at: "2026-12-20T08:04:00Z", task, problem: "channel_not_connected" }];
   await read();
-  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Slack isn't connected to Waka any more. Connect it again in Chat apps." });
+  expect(shown.at(-1)).toEqual({ id: "stock", title: "Stock check", body: "Slack isn't connected to Setall any more. Connect it again in Chat apps." });
 
   // Nothing else would come once the server has ended the session.
   server.ended = true;
@@ -903,7 +918,7 @@ test("tells the person on Windows without asking first, and counts on the taskba
   server.mine = [stock];
   await read();
   await app.waitFor("id:job-stock");
-  expect(app.count("text:Know when Waka needs you")).toBe(0);
+  expect(app.count("text:Know when Setall needs you")).toBe(0);
   await app.setLifecycle("background");
   server.mine = [{ ...stock, state: "asks" }];
   server.reply = "Ben answered your email about the delivery of the grey throws.";
@@ -941,7 +956,7 @@ test("sends the first message of a job once when the window becomes narrow and w
         [`POST ${SERVER}/eve/v1/web`]: ({ body }: { body?: string | null }) => {
           const [message] = (JSON.parse(body!) as { messages: { id: string; parts: { text: string }[] }[] }).messages;
           posted.push({ id: message!.id, text: message!.parts[0]!.text });
-          // The connection drops while Waka works, or before the server has the message.
+          // The connection drops while Setall works, or before the server has the message.
           return { error: "connection lost", delay: 300 };
         },
       },
@@ -975,7 +990,7 @@ test("keeps what a page has at its top right clear of the window's buttons on Wi
     modules: { "nsh/desktop": { titleBar: buttons } },
   });
   const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   const { x, width } = app.layout("id:bar-new")!;
   expect(x + width).toBeLessThanOrEqual(1000 - buttons.right);
   expect(app.count("id:under-buttons")).toBe(0);
@@ -1019,7 +1034,7 @@ test("has no title bar in a wide window: the sidebar begins under the buttons of
     network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(), [`GET ${SERVER}/api/orgs/org/docs*`]: { body: { items: [] } } },
     modules: { "nsh/desktop": { titleBar: buttons } },
   });
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   expect(app.layout("id:sidebar")!.y).toBe(0);
   expect(app.layout("id:team-pill")!.y).toBe(buttons.height);
   expect(app.count("id:under-buttons")).toBe(0);
@@ -1037,8 +1052,8 @@ test("does not ask again about notifications after a no, and says where they can
   const first = await start({ token: TOKEN });
   await first.press("role:button[Not now]");
   const app = await start(first.storage());
-  await app.waitFor("text:Hi, I'm Waka.");
-  expect(app.count("text:Know when Waka needs you")).toBe(0);
+  await app.waitFor("text:Hi, I'm Setall.");
+  expect(app.count("text:Know when Setall needs you")).toBe(0);
   permission = "denied";
   await app.setLifecycle("background");
   await app.setLifecycle("active");
@@ -1165,6 +1180,20 @@ test("opens the account without a network, and shows the links the next time onc
   expect(app.layout("text:Delete account")!.y).toBe(place);
 });
 
+test("is still the app that people installed as Waka, and takes its links under both names", async () => {
+  // With another ID, whoever has the app would get a second one, signed out and empty. See docs/channels.md#native-client.
+  expect(config.id).toBe("com.openwaka.client");
+  expect(config.schemes).toEqual(["waka", "setall"]);
+  for (const scheme of config.schemes) {
+    const { exchanged, network } = signInServer();
+    const app = await open("./App.tsx", { platform: "macos", network });
+    await app.press("role:button[Continue in your browser]");
+    await app.openWithUrl(`${scheme}://signed-in?code=issued&state=${new URL(app.openedUrls()[0]!).searchParams.get("state")}`);
+    await app.waitUntil(() => app.storage().token === TOKEN);
+    expect(exchanged.map(({ code }) => code)).toEqual(["issued"]);
+  }
+});
+
 test("allows no plain HTTP in an Android package", async () => {
   // nsh allows it for the local web app by itself, but only in `nsh run`. See docs/testing.md#native-client.
   const android: { permissions: string[]; usesCleartextTraffic?: boolean } = config.android;
@@ -1235,7 +1264,7 @@ test("says at a setting of the computer why it did not change, until the person 
   await app.keyboard.press("mod+,");
   await app.waitFor("id:computer");
   await app.press("text:Open when the computer starts");
-  await app.waitFor("id:set-login >> text:Couldn't change this. Allow Waka in your computer's settings.");
+  await app.waitFor("id:set-login >> text:Couldn't change this. Allow Setall in your computer's settings.");
   await app.press("text:Keep running when the window is closed");
-  await app.waitFor("id:set-login >> text:Couldn't change this. Allow Waka in your computer's settings.", { state: "gone" });
+  await app.waitFor("id:set-login >> text:Couldn't change this. Allow Setall in your computer's settings.", { state: "gone" });
 });

@@ -12,7 +12,7 @@ test("public shipped topics do not mention features that are not released", asyn
 });
 
 test("a mention of an unreleased term is reported with its file and term", () => {
-  const topic = { id: "memory", title: "Memory", summary: "Remembers things.", visibility: "public", status: "shipped", body: "Waka will Greet The Channel soon." };
+  const topic = { id: "memory", title: "Memory", summary: "Remembers things.", visibility: "public", status: "shipped", body: "Setall will Greet The Channel soon." };
   const manual = { topics: [topic, { ...topic, id: "beta-one", status: "beta" }, { ...topic, id: "inside", visibility: "internal" }], unreleased: [{ id: "x", reason: "r", terms: ["greet the channel"] }] };
   assert.deepEqual(unreleasedMentions(manual), [{ file: "knowledge/manual/memory.md", id: "x", term: "greet the channel" }]);
 });

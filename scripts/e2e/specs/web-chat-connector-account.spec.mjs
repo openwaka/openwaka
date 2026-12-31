@@ -53,7 +53,7 @@ test("web: connecting from chat lets the member name the account, add another, o
       return void res.end(sse({ type: "tool-call", toolCallId: share.sharing, toolName: "integration_manage",
         input: JSON.stringify({ action: "share_account", source: "oomol", service: "gmail", account: "My inbox", language: "en", ...share }) }) + finish(true));
     }
-    if (!id) return void res.end(reply("intro", "Hi, I'm Waka."));
+    if (!id) return void res.end(reply("intro", "Hi, I'm Setall."));
     const result = toolResult(prompt, id);
     if (!result) return void res.end(toolCall(id, { service: id === "connect-drive" ? "one_drive" : "e2e_github", language: "en", ...(["connect-second", "connect-third", "connect-team"].includes(id) ? { another: true } : {}), ...(id === "connect-choice" ? {} : { scope: id === "connect-team" ? "team" : "personal" }) }));
     res.end(reply(`${id}-done`, `Done ${id}: ${/"account":"([^"]+)"/.exec(result)?.[1] ?? result}`));
@@ -92,9 +92,9 @@ test("web: connecting from chat lets the member name the account, add another, o
       await routeSignIn(page);
       await page.goto(web.url + "/chat");
       const replies = page.locator(".is-assistant");
-      await replies.filter({ hasText: "Hi, I'm Waka." }).waitFor({ timeout: 90_000 });
+      await replies.filter({ hasText: "Hi, I'm Setall." }).waitFor({ timeout: 90_000 });
       const ask = async (text, beforeOpen) => {
-        const input = page.getByRole("textbox", { name: "Message Waka" });
+        const input = page.getByRole("textbox", { name: "Message Setall" });
         await input.fill(text);
         await input.press("Enter");
         const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
@@ -219,7 +219,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     t.assert.equal(await fourth.getByRole("radio", { name: "Only me" }).isChecked(), true);
     await fourth.getByRole("radio", { name: "Whole team" }).check();
     await fourth.waitForFunction(() => document.querySelector("#connect-account-name")?.value === "Team E2E GitHub", null, { timeout: 30_000 });
-    await fourth.getByText("Through Waka, teammates can see everything in this account.", { exact: true }).waitFor();
+    await fourth.getByText("Through Setall, teammates can see everything in this account.", { exact: true }).waitFor();
     await t.screenshot(fourth, "connect-member-choice", { caption: "A member picks who can use the account next to its name. Everything is prefilled." });
     await fourth.getByRole("button", { name: "Continue to E2E GitHub" }).click();
     await fourth.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
@@ -236,12 +236,12 @@ test("web: connecting from chat lets the member name the account, add another, o
        SELECT $1, $2, 'gmail', 'My inbox', 'active', $3, 'ca_inbox', 'proj-e2e', 'pc_gmail', id, id, now() FROM member WHERE "organizationId" = $2 AND "userId" = $3`,
       [randomUUID(), team.id, member.userId]);
     for (const [request, sharing, name] of [["Share my inbox with Ravi", "share", "share-card-teammate"], ["Share my inbox with everyone", "share_team", "share-card-team"]]) {
-      const input = page.getByRole("textbox", { name: "Message Waka" });
+      const input = page.getByRole("textbox", { name: "Message Setall" });
       await input.fill(request);
       await input.press("Enter");
       const deny = replies.getByRole("button", { name: "Deny", exact: true });
       await deny.waitFor({ timeout: 60_000 });
-      await replies.last().getByText("Through Waka, teammates can see everything in this account, including emails with sign-in codes and password resets.").waitFor();
+      await replies.last().getByText("Through Setall, teammates can see everything in this account, including emails with sign-in codes and password resets.").waitFor();
       await deny.scrollIntoViewIfNeeded();
       await t.screenshot(page, name, { caption: "The approval card for sharing a mailbox from chat says what teammates can see.", fullPage: false });
       await deny.click();
@@ -255,7 +255,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     await routeSignIn(signedOut);
     await signedOut.goto(signedIn.url());
     await signedIn.close();
-    await signedOut.getByRole("link", { name: "Sign in to Waka" }).click();
+    await signedOut.getByRole("link", { name: "Sign in to Setall" }).click();
     const sentAt = t.mailCursor();
     await signedOut.getByLabel("Work email").fill(peer.email);
     await signedOut.getByRole("button", { name: "Continue with email", exact: true }).click();

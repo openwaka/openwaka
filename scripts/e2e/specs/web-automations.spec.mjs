@@ -148,7 +148,7 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   await form.getByRole("button", { name: "Create automation" }).click();
   await form.getByText("Enter a title (at most 60 characters)").waitFor();
   await form.getByLabel("Title").fill("Pipeline review");
-  await form.getByLabel("What should Waka do?").fill("List the deals that did not move this week.");
+  await form.getByLabel("What should Setall do?").fill("List the deals that did not move this week.");
   await form.getByRole("tab", { name: "On a schedule", selected: true }).waitFor();
   await shot(t, page, "form-schedule-en-1280", "The schedule side of the form.");
   await form.getByRole("button", { name: "Create automation" }).click();
@@ -156,11 +156,11 @@ test("one form creates a schedule and an event, and an event can be paused, resu
 
   await start();
   await form.getByLabel("Title").fill("Large order alert");
-  await form.getByLabel("What should Waka do?").fill("Send me the customer and the amount of orders over $500.");
+  await form.getByLabel("What should Setall do?").fill("Send me the customer and the amount of orders over $500.");
   await form.getByRole("tab", { name: "Webhook" }).click();
   // Switching sides keeps what was typed.
   t.assert.equal(await form.getByLabel("Title").inputValue(), "Large order alert");
-  await form.getByText("To watch Gmail, a Slack channel or another app, ask Waka in chat.").waitFor();
+  await form.getByText("To watch Gmail, a Slack channel or another app, ask Setall in chat.").waitFor();
   await form.getByText("Everyone on your team can see this automation and its instructions.").waitFor();
   await shot(t, page, "form-event-en-1280", "The event side of the same form.");
   await form.getByRole("tab", { name: "Script" }).click();
@@ -174,7 +174,7 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   await shot(t, page, "form-script-en-1280", "With Script chosen, the form asks what the script does.");
   await form.getByRole("tab", { name: "Agent" }).click();
   t.assert.equal(await form.getByText("Describe what the script does (at most 2000 characters)").count(), 0);
-  await form.getByLabel("What should Waka do?").fill("Send me the customer and the amount of orders over $500.");
+  await form.getByLabel("What should Setall do?").fill("Send me the customer and the amount of orders over $500.");
   await form.getByRole("button", { name: "Create automation" }).click();
   await page.getByRole("link", { name: "Open setup link" }).waitFor();
   t.assert.equal((await titles(page))[0], "Large order alert");
@@ -240,7 +240,7 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   await form.getByRole("tab", { name: "Webhook", selected: true }).waitFor();
   await form.getByRole("tab", { name: "On a schedule" }).click();
   await form.getByLabel("Title").fill("Renewal check");
-  await form.getByLabel("What should Waka do?").fill("List the contracts that end this month.");
+  await form.getByLabel("What should Setall do?").fill("List the contracts that end this month.");
   await form.getByRole("button", { name: "Create automation" }).click();
   await page.getByRole("button", { name: "Open Renewal check", exact: true }).waitFor();
 
@@ -315,7 +315,7 @@ test("a channel that is still loading or gone is never shown by its ID or saved"
   await channel.filter({ hasText: "Choose a channel" }).waitFor();
   t.assert.ok(await save.isDisabled());
   t.assert.equal(await page.getByText("C0GONE").count(), 0);
-  await shot(t, page, "channel-gone", "A channel Waka can no longer use has to be chosen again.");
+  await shot(t, page, "channel-gone", "A channel Setall can no longer use has to be chosen again.");
   await channel.click();
   await page.getByRole("option", { name: "#deals" }).click();
   t.assert.ok(await save.isEnabled());

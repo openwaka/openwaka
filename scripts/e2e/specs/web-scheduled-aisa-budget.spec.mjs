@@ -41,7 +41,7 @@ function toolResultText(prompt, toolCallId) {
   return "";
 }
 
-const INTRO = "Hi, I'm Waka.";
+const INTRO = "Hi, I'm Setall.";
 const BUDGETED_INSTRUCTION = "Run competitor-site-intel on example.com and check extra report.";
 const UNBUDGETED_INSTRUCTION = "Check the extra report for example.com without a budget.";
 const SCHEDULE_REQUEST = "Schedule a monthly competitor check for example.com with a $0.50 AIsa budget.";
@@ -183,7 +183,7 @@ test("web: scheduled tasks honor pre-approved AIsa per-run budget, block over-bu
     await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Competitor Monthly");
-    await dialog.getByLabel("What should Waka do?").fill(BUDGETED_INSTRUCTION);
+    await dialog.getByLabel("What should Setall do?").fill(BUDGETED_INSTRUCTION);
     t.assert.equal(await dialog.getByLabel("AIsa data budget per run (USD, optional)").getAttribute("placeholder"), "Default (US$0.30/run)");
     await dialog.getByLabel("AIsa data budget per run (USD, optional)").fill("0.50");
     await t.screenshot(page, "form-aisa-budget", { caption: "新建定时任务表单：设置单次 AIsa 数据预算 US$0.50。" });
@@ -218,7 +218,7 @@ test("web: scheduled tasks honor pre-approved AIsa per-run budget, block over-bu
     await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const controlDialog = page.getByRole("dialog");
     await controlDialog.getByLabel("Title").fill("Unbudgeted Control");
-    await controlDialog.getByLabel("What should Waka do?").fill(UNBUDGETED_INSTRUCTION);
+    await controlDialog.getByLabel("What should Setall do?").fill(UNBUDGETED_INSTRUCTION);
     await controlDialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open Unbudgeted Control", exact: true }).waitFor({ timeout: 30_000 });
 
@@ -246,7 +246,7 @@ test("web: scheduled tasks honor pre-approved AIsa per-run budget, block over-bu
     await replies.filter({ hasText: UNBUDGETED_DONE }).waitFor({ timeout: 30_000 });
     await t.screenshot(page, "chat-scheduled-results", { caption: "聊天页：带 $0.50 预算任务自动执行 Similarweb 成功并拦截超限调用；无预算对照组自动拒绝 $0.45 调用。" });
 
-    const chatInput = page.getByRole("textbox", { name: "Message Waka" });
+    const chatInput = page.getByRole("textbox", { name: "Message Setall" });
     await chatInput.fill(SCHEDULE_REQUEST);
     await chatInput.press("Enter");
     await page.getByText("AIsa data budget: up to US$0.50 per run").waitFor({ timeout: 60_000 });

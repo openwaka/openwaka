@@ -162,7 +162,7 @@ function stubPayment(t: TestContext, org: Awaited<ReturnType<typeof team>>, sour
   });
   t.mock.method(stripe.invoiceItems, "create", async (params: Stripe.InvoiceItemCreateParams) => {
     calls.push("line");
-    assert.deepEqual(params, { customer: org.customerId, invoice: invoice.id, pricing: { price: pack.priceId }, description: "Waka credits" });
+    assert.deepEqual(params, { customer: org.customerId, invoice: invoice.id, pricing: { price: pack.priceId }, description: "Setall credits" });
     return {};
   });
   t.mock.method(stripe.invoices, "finalizeInvoice", async (id: string, params: Stripe.InvoiceFinalizeInvoiceParams) => {
@@ -501,7 +501,7 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
     const mail = JSON.parse(String(init.body));
     assert.deepEqual(mail.to, [admin + "@example.test"]);
     assert.match(mail.text, /Top-up team/);
-    if (mail.subject === "Payment received: Waka credits added") receipts++;
+    if (mail.subject === "Payment received: Setall credits added") receipts++;
     else subjects.push(mail.subject);
     return new Response();
   });
@@ -545,7 +545,7 @@ it("holds a chat warning with a 70% alert only when no auto top-up pack is confi
     autoTopUpMode: null, autoTopUpAmountMicros: null, autoTopUpThresholdMicros: null, autoTopUpMonthlyLimitMicros: null,
   }).where(eq(tables.organization.id, org.organizationId));
   assert.equal((await alert(70)).status, 200);
-  assert.deepEqual(subjects, ["Waka credits: 30% left"]);
+  assert.deepEqual(subjects, ["Setall credits: 30% left"]);
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "low", balanceMicros: "1000000" });
 });
 
@@ -574,7 +574,7 @@ it("drops a 70% or 90% alert when the same charge bought the last pack, and send
   });
   assert.equal((await notify(org.organizationId, { alert: usageAlert(90) })).status, 200);
   assert.equal(calls.filter(call => call === "pay").length, 1);
-  assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
+  assert.deepEqual(subjects, ["Payment received: Setall credits added", "Automatic top-up has reached its billing-period limit"]);
   assert.equal(await readCreditBalance(org.organizationId), BigInt(10_000_000));
   lookup.resolve(Response.json({ ok: false, error: "missing_scope" }));
   for (let i = 0; i < 100 && !await heldLowCredit(org.organizationId); i++) await new Promise(resolve => setTimeout(resolve, 10));
@@ -693,8 +693,8 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
     })).status, 200);
   }
   assert.equal(sends.length, 2);
-  assert.match(sends.find(({ to }) => to[0]!.startsWith("zh"))!.subject, /用完 Waka 积分/);
-  assert.match(sends.find(({ to }) => to[0]!.startsWith("pt-BR"))!.subject, /sem créditos Waka/);
+  assert.match(sends.find(({ to }) => to[0]!.startsWith("zh"))!.subject, /用完 Setall 积分/);
+  assert.match(sends.find(({ to }) => to[0]!.startsWith("pt-BR"))!.subject, /sem créditos Setall/);
   sends.length = 0;
 
   assert.equal((await notify(org.organizationId)).status, 200);
@@ -756,7 +756,7 @@ it("clears automatic top-ups on a signed subscription deletion event", async (t)
     id: org.subscriptionId, customer: org.customerId, status: "canceled", items: { data: [] },
   });
   assert.equal(again.status, 200, await again.text());
-  assert.deepEqual(subjects, ["Your Waka plan has ended"]);
+  assert.deepEqual(subjects, ["Your Setall plan has ended"]);
 });
 
 it("rejects automatic card settings for Pix and sends one reminder while its invoice is open", async (t) => {
@@ -816,7 +816,7 @@ it("rejects automatic card settings for Pix and sends one reminder while its inv
   });
   const sends = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
     const message = JSON.parse(String(init.body));
-    assert.equal(message.subject, "Waka top-up reminder");
+    assert.equal(message.subject, "Setall top-up reminder");
     assert.match(message.text, /pix-test/);
     return new Response();
   });

@@ -19,11 +19,11 @@ const SAMPLE_DRAFT = `# Product Launch Announcement — A Comprehensive Overview
 
 **Introduction & Strategic Background**
 
-In today's rapidly evolving AI landscape, it is worth noting that teams are increasingly looking for solutions that can empower their daily workflows. With that being said, we are thrilled and excited to announce the launch of **Waka Workspace 2.0**, which is designed to bring unprecedented productivity to your organization.
+In today's rapidly evolving AI landscape, it is worth noting that teams are increasingly looking for solutions that can empower their daily workflows. With that being said, we are thrilled and excited to announce the launch of **Setall Workspace 2.0**, which is designed to bring unprecedented productivity to your organization.
 
 **Key Highlights and Core Features**
 
-- **Seamless Integration Capabilities**: Waka now connects to your tools in a seamless manner so that your team can leverage data effortlessly.
+- **Seamless Integration Capabilities**: Setall now connects to your tools in a seamless manner so that your team can leverage data effortlessly.
 - **Enhanced Document Publishing**: Users are able to create and share documents with their team members in a much more efficient way.
 - **Automated Recurring Workflows**: Scheduled tasks allow organizations to automate routine check-ins without manual intervention.
 

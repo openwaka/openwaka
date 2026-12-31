@@ -242,7 +242,7 @@ Meldet der erste Build fehlende `WAKA_S3_*`-Variablen, hat die Einrichtung per K
 
 ### Warum öffnet sich die Konsole, aber ich bekomme keine Antwort?
 
-**Bei Docker Compose** prüfen Sie `AI_GATEWAY_API_KEY` in `docker/.env` und führen `docker compose up -d` erneut aus. **Aus dem Quellcode** prüfen Sie ihn in der `.env` im Repository-Stammverzeichnis und starten `pnpm dev:all` neu. **Auf Vercel** bitten Sie bei der Meldung „Waka’s AI needs a payment method before it can reply“ Ihren Admin, unter **AI Gateway** eine Karte zu hinterlegen und das Guthaben des Teams zu prüfen.
+**Bei Docker Compose** prüfen Sie `AI_GATEWAY_API_KEY` in `docker/.env` und führen `docker compose up -d` erneut aus. **Aus dem Quellcode** prüfen Sie ihn in der `.env` im Repository-Stammverzeichnis und starten `pnpm dev:all` neu. **Auf Vercel** bitten Sie bei der Meldung „Setall’s AI needs a payment method before it can reply“ Ihren Admin, unter **AI Gateway** eine Karte zu hinterlegen und das Guthaben des Teams zu prüfen.
 
 ## Community und Mitarbeit
 

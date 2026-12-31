@@ -227,7 +227,7 @@ test("a request is dropped without a word when its person or room is no longer a
     ["Slack account linked elsewhere", () => f.chat(f.auth.slack()), () => email(randomUUID() + "@example.test"), () => email(f.userId + "@example.test")],
     ["external", () => f.chat(f.auth.slack("CPRIVATE")), () => { f.room.external = true; }, () => { f.room.external = false; }],
     ["archived", () => f.chat(f.auth.slack("CPRIVATE")), () => { f.room.archived = true; }, () => { f.room.archived = false; }],
-    ["Waka left the public channel", () => f.chat(f.auth.slack()), () => { f.room.joined = false; }, () => { f.room.joined = true; }],
+    ["Setall left the public channel", () => f.chat(f.auth.slack()), () => { f.room.joined = false; }, () => { f.room.joined = true; }],
     ["muted", () => f.chat(f.auth.slack()), () => muteSlackThread(connection!.id, "CPUBLIC", "123.456", String(Date.now() / 1000)),
       () => db.delete(cache).where(sql`${cache.cacheKey} LIKE ${connection!.id + "%"}`)],
     ["a guest joined the Teams chat", () => f.chat(f.auth.teams("groupChat")), () => { f.state.mode = "guest"; }, () => { f.state.mode = "ok"; }],
@@ -295,7 +295,7 @@ test("the work names its person, and a shared goal also says who reads along", a
     await f.sweep();
     await chat.line();
     const [work] = chat.continued;
-    assert.ok(work!.prompt.startsWith(`Credits are back. This message comes from Waka, not from "${name}",`), work!.prompt);
+    assert.ok(work!.prompt.startsWith(`Credits are back. This message comes from Setall, not from "${name}",`), work!.prompt);
     assert.deepEqual(work!.context, context);
     await chat.settle(await chat.work());
   }

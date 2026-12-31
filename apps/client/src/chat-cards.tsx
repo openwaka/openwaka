@@ -38,10 +38,10 @@ const Heading = (props: { text?: string; about?: string | null; quiet?: boolean;
 );
 
 /**
- * One line that names something and then says it. A web address has a colon too, and a line of several terms (`Create · Branch: main`)
- * stays whole, or its first part would seem to name the rest.
+ * One line that names something and then says it. A web address and a time of day (`Every day 08:30`) have a colon too, and a line of
+ * several terms (`Create · Branch: main`) stays whole, or its first part would seem to name the rest.
  */
-const NAMED = /^([^:：·\n]{1,40})[:：]\s*(?!\/\/)([^·\n]+)$/;
+const NAMED = /^((?:[^:：·\n]|(?<=\d)[:：](?=\d)){1,40})(?:(?<!\d)[:：]|[:：](?!\d))\s*(?!\/\/)([^·\n]+)$/;
 
 /** What a card says about the request, line by line as the server wrote it. */
 const Details = (props: { of: string[] }) => (
@@ -236,7 +236,7 @@ export function questionOf(body: string) {
 const SHORT = { most: 4, chars: 28 };
 
 /**
- * A question with its answers, and later with the one that the person chose. Waka's proposal comes first: of two answers that is
+ * A question with its answers, and later with the one that the person chose. Setall's proposal comes first: of two answers that is
  * the first one, and of more only one that the server recommends.
  */
 export function Question(props: { asked: { heading: string; details: string[] } | null; options: ChatPromptOption[]; chosen: string | null; onAnswer: (option: ChatPromptOption) => void }) {

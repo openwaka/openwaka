@@ -1,7 +1,7 @@
 ---
 id: slack-forms
 title: Collect answers in Slack
-summary: Ask Waka for a pop-up form for yourself or your team. Everyone in the thread can see who submitted each answer.
+summary: Ask Setall for a pop-up form for yourself or your team. Everyone in the thread can see who submitted each answer.
 category: chat-apps
 visibility: public
 status: shipped
@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka can ask for several details at once or collect the same answers from several people. It posts a button in the current [Slack thread](channel-slack.md).
+Setall can ask for several details at once or collect the same answers from several people. It posts a button in the current [Slack thread](channel-slack.md).
 
 ## Availability and prerequisites
 
@@ -21,8 +21,8 @@ Use a DM or a verified internal channel or group DM. Only full workspace members
 
 ## How to use it
 
-- “Ask me for the city, dates and budget for my trip.” Only you can open this form. Submit once and Waka continues with your answers.
-- “Collect everyone's lunch orders here.” Each teammate can open the form and submit. The button stays available. When ready, ask Waka in the thread to total the orders.
+- “Ask me for the city, dates and budget for my trip.” Only you can open this form. Submit once and Setall continues with your answers.
+- “Collect everyone's lunch orders here.” Each teammate can open the form and submit. The button stays available. When ready, ask Setall in the thread to total the orders.
 
 ## Limits and boundaries
 
@@ -32,4 +32,4 @@ Everyone in the thread can see the answers and who submitted them. Never enter p
 
 ## Common misconceptions
 
-A group form does not start a new Waka reply for each submission. Submitting a form does not approve an action.
+A group form does not start a new Setall reply for each submission. Submitting a form does not approve an action.

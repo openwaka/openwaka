@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, fontScale, Image, inputModality, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX, type ViewRef } from "nsh";
+import { cleanup, effect, fontScale, Image, inputModality, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX, type ViewRef } from "nsh";
 import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -15,11 +15,6 @@ import chevronDown from "../assets/chevron-down.svg";
 import chevronLeft from "../assets/chevron-left.svg";
 import chevronRight from "../assets/chevron-right.svg";
 import clock from "../assets/clock.svg";
-import eyesDone from "../assets/eyes-done.svg";
-import eyesNeeds from "../assets/eyes-needs.svg";
-import eyesPaused from "../assets/eyes-paused.svg";
-import eyesProblem from "../assets/eyes-problem.svg";
-import eyesWorking from "../assets/eyes-working.svg";
 import fileText from "../assets/file-text.svg";
 import folder from "../assets/folder.svg";
 import globe from "../assets/globe.svg";
@@ -45,10 +40,8 @@ const ICONS = {
   arrowLeft, arrowUp, arrowUpLeft, camera, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, image, loader, lock, mail, messageCircle, mic, paperclip, plug, plus, retry, search, send, squarePen, stop,
   userPlus, x,
 };
-const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: eyesPaused, problem: eyesProblem };
 
 export type IconName = keyof typeof ICONS;
-export type Mood = keyof typeof EYES;
 
 /** The sidebar beside a page. A computer always has it, however narrow its window, and a tablet once there is room for both. */
 export const wide = () => platform.desktop || windowSize().width >= 960;
@@ -66,7 +59,7 @@ export const pageWidth = () => measured() || windowSize().width;
 /** An Android phone, where pages have a flat bar with an arrow, sheets reach the edges, and what starts something new stands over the list. */
 export const android = () => platform.os === "android" && !wide();
 
-/** Android's own answer to a touch, for light and dark surfaces alike and for Waka's blue. */
+/** Android's own answer to a touch, for light and dark surfaces alike and for Setall's blue. */
 export const RIPPLE = { ripple: { color: "rgba(127,127,127,0.24)" } };
 const RIPPLE_ON_BLUE = { ripple: { color: "rgba(255,255,255,0.24)" } };
 const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
@@ -76,53 +69,6 @@ export const FOCUS_IN = `${FOCUS} focus-visible:ring-inset focus-visible:rounded
 /** Every icon takes its color from a `tint-*` class. */
 export function Icon(props: { name: IconName; size?: number; class: string }) {
   return <Image src={ICONS[props.name]} class={props.class} style={{ width: props.size ?? 20, height: props.size ?? 20 }} />;
-}
-
-/** Waka's eyes, drawn at 176 × 94 and scaled, so they stay sharp. They blink from one state to the next and look around at work. */
-function Eyes(props: { mood: Mood; scale: number; tint?: string; blinkAt?: number }) {
-  const shown = signal(props.mood);
-  const lids = createMotion();
-  const gaze = createMotion();
-  const blink = () => void lids.play({ keyframes: { scaleY: [1, 0.08, 1] }, duration: 240, easing: "easeInOut" });
-  effect(() => {
-    const next = props.mood;
-    if (next === untracked(shown)) return;
-    blink();
-    const swap = setTimeout(() => shown.set(next), 120);
-    cleanup(() => clearTimeout(swap));
-  });
-  effect(() => {
-    if (props.blinkAt === undefined) return;
-    const timer = setTimeout(blink, props.blinkAt);
-    cleanup(() => clearTimeout(timer));
-  });
-  effect(() => {
-    if (shown() !== "working") return gaze.reset();
-    void gaze.play({
-      keyframes: { translateX: [{ value: 7, offset: 0 }, { value: 7, offset: 0.42 }, { value: -7, offset: 0.5 }, { value: -7, offset: 0.92 }, { value: 7, offset: 1 }] },
-      duration: 2800, iterations: "infinite", easing: "easeInOut",
-    });
-  });
-  return (
-    <View accessibilityElementsHidden class="pointer-events-none h-[94px] w-44" style={{ scale: props.scale }}>
-      <View style={{ transform: [...gaze.transform, ...lids.transform] }}>
-        {/* They sit low and a little to the right in their drawing, lowest at work. */}
-        <Image src={EYES[shown()]} class={props.tint} style={{ width: 176, height: 94, translate: shown() === "working" ? [0, -22] : [-4, -8] }} />
-      </View>
-    </View>
-  );
-}
-
-/** Waka's mark: its eyes on a tile of its blue, or of the color that stands for a teammate. On blue, `paper` turns it around. It blinks once, `blinkAt` milliseconds after it appeared. */
-export function Mark(props: { size: number; mood?: Mood; color?: string; paper?: boolean; round?: boolean; blinkAt?: number }) {
-  return (
-    <View
-      class={`items-center justify-center ${props.color ? "dark:border dark:border-border" : props.paper ? "bg-white" : "bg-primary"}`}
-      style={{ width: props.size, height: props.size, borderRadius: props.round ? props.size / 2 : props.size * 0.27, backgroundColor: props.color }}
-    >
-      <Eyes mood={props.mood ?? "done"} blinkAt={props.blinkAt} scale={props.size / 215} tint={props.paper ? "tint-[#1029d6]" : undefined} />
-    </View>
-  );
 }
 
 /** A tile for a logo or an icon, as on a phone's home screen: white, a little less so in the dark, and on a computer grey there. */
@@ -246,7 +192,7 @@ export function TextButton(props: { label: string; about?: string; onPress: () =
   );
 }
 
-/** Something to ask Waka for, which a press begins. */
+/** Something to ask Setall for, which a press begins. */
 export const Idea = (props: { text: string; onPress: () => void }) => (
   <Press onPress={props.onPress} android={RIPPLE} class={`justify-center border bg-card active:bg-muted hover:bg-row-hover ${dense() ? "min-h-8 rounded-md border-border px-3" : "min-h-11 rounded-[18px] border-pale px-4"} ${FOCUS}`}>
     <Text class={dense() ? "text-[13px] font-medium text-foreground" : "text-[15px] font-semibold text-link"}>{props.text}</Text>
@@ -364,11 +310,11 @@ export function Field(props: { label: string; value: string; onChange: (value: s
 }
 
 /** Says that the device has no network, where nothing else can be shown. `children` is the way to try again. */
-export function NoInternet(props: { onBlue?: boolean; children: JSX.Element }) {
+export function NoInternet(props: { onDeep?: boolean; children: JSX.Element }) {
   return (
     <View testID="no-internet" class="items-center gap-1.5">
-      <Text role="header" class={`text-center text-[22px] font-bold leading-7 ${props.onBlue ? "text-white" : "text-foreground"}`}>{t("offline.title")}</Text>
-      <Text class={`text-pretty pb-4 text-center text-base leading-6 ${props.onBlue ? "text-white/80" : "text-muted-foreground"}`}>{t("offline.about")}</Text>
+      <Text role="header" class={`text-center text-[22px] font-bold leading-7 ${props.onDeep ? "text-white" : "text-foreground"}`}>{t("offline.title")}</Text>
+      <Text class={`text-pretty pb-4 text-center text-base leading-6 ${props.onDeep ? "text-white/80" : "text-muted-foreground"}`}>{t("offline.about")}</Text>
       {props.children}
     </View>
   );
@@ -434,15 +380,16 @@ export function BackLink(props: { back: Back; ref?: (link: ViewRef) => void }) {
   );
 }
 
-/** The name of a page with what can be done there at its right, and under it one line about it. */
-export function PageHeader(props: { title: string; note?: string; children?: JSX.Element }) {
+/** The name of a page with what can be done there at its right, and under it one line about it, or in its place the `news`. */
+export function PageHeader(props: { title: string; note?: string; news?: JSX.Element; children?: JSX.Element }) {
   return (
     <View class="gap-1.5">
       <View class={`flex-row flex-wrap items-center gap-2 ${dense() ? "min-h-9 content-center" : ""}`}>
-        <Text role="header" class={`shrink flex-1 text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{props.title}</Text>
+        {/* The narrow phones, many of them on Android, have no room for the longest German name in the size of the others. */}
+        <Text role="header" class={`shrink flex-1 text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : `font-bold leading-9 ${windowSize().width < 375 ? "text-[27px]" : "text-[30px]"}`}`}>{props.title}</Text>
         {props.children}
       </View>
-      <If when={props.note}><Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{props.note}</Text></If>
+      <If when={props.news} else={<If when={props.note}><Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{props.note}</Text></If>}><View class="min-h-5 justify-center">{props.news}</View></If>
     </View>
   );
 }

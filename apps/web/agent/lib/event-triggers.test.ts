@@ -1175,7 +1175,7 @@ test("a channel with people from outside hears neither who can fix the source ac
   }
 });
 
-test("a same-channel listener ignores Waka and redelivery, and a changed or deleted destination cannot redirect a run", async t => {
+test("a same-channel listener ignores Setall and redelivery, and a changed or deleted destination cannot redirect a run", async t => {
   const w = await workspace(t);
   w.room.members.push("USENDER");
   const connection = (await db.query.slackConnection.findFirst({ where: { organizationId: w.orgId } }))!;
@@ -1204,6 +1204,48 @@ test("a same-channel listener ignores Waka and redelivery, and a changed or dele
   assert.match((await eventTriggers(w.actor)).items[0].lastError!, /unavailable/);
   const web = await db.select().from(tables.chatStateLists).where(like(tables.chatStateLists.listKey, `%${w.memberId}%`));
   assert.equal(web.length, 1);
+});
+
+for (const personal of [true, false]) test("event source scope follows the destination for " + (personal ? "personal" : "team") + " accounts", async t => {
+  const w = await appWorkspace(t, personal);
+  Object.assign(process.env, { FLAGS: "", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: w.orgId });
+  w.room.members.push("USENDER");
+  w.room.external = true;
+  const toChannel = { ...w.input, ...chatDelivery };
+  const install = await w.review(toChannel);
+  await assert.rejects(install, /internal Slack channel/);
+  assert.deepEqual(w.calls, []);
+  assert.equal((await eventTriggers(w.actor)).items.length, 0);
+
+  w.room.external = false;
+  const { handlerId } = await (await w.review(toChannel))();
+  const { saveSlackChannelPolicies } = await import("../../lib/slack-channel-policy");
+  await saveSlackChannelPolicies(w.orgId, w.userId, { updates: [{ channelId: "CPUBLIC", newPostsMode: "auto" }] });
+  w.room.external = true;
+  const destination = await eventDestination(w.actor, chatDelivery);
+  const move = () => changeEventHandler(w.actor, handlerId, { deliveryChannel: "chat", destination });
+  await assert.rejects(move, /internal Slack channel/);
+  assert.equal(await w.fire(randomUUID()), 202);
+  assert.equal(w.deliveries.length, 0);
+  if (personal) return;
+  const share = (allowExternalChannels: boolean) => db.update(tables.connection).set({ allowExternalChannels })
+    .where(eq(tables.connection.id, w.connection.id));
+  await share(true);
+  w.room.unavailable = true;
+  await assert.rejects(eventDestination(w.actor, chatDelivery));
+  assert.equal(await w.fire(randomUUID()), 202);
+  assert.equal(w.deliveries.length, 0);
+  w.room.unavailable = false;
+  assert.ok(await move());
+  assert.equal(await w.fire(randomUUID()), 202);
+  assert.equal(w.deliveries.length, 1);
+  const { requireScheduledSlackAudience } = await import("./chat-audience");
+  const auth = { current: w.principals[0] };
+  assert.equal(await requireScheduledSlackAudience(auth), undefined);
+  await share(false);
+  await assert.rejects(requireScheduledSlackAudience(auth), /slack_task_audience_unavailable/);
+  assert.equal(await w.fire(randomUUID()), 202);
+  assert.equal(w.deliveries.length, 1);
 });
 
 test("an external agent reply needs the creator’s private preview unless automatic posting is enabled", async t => {
@@ -1632,7 +1674,7 @@ test("a webhook's setup link goes to the person's Slack DM, and to web chat only
     assert.doesNotMatch(JSON.stringify(created), /webhook-setup/, "the model and the room never get the link");
     return created;
   };
-  for (const [channel, said, openUrl] of [["DCREATOR", /in this chat/, false], ["CPUBLIC", /own Slack chat with Waka/, true]] as const) {
+  for (const [channel, said, openUrl] of [["DCREATOR", /in this chat/, false], ["CPUBLIC", /own Slack chat with Setall/, true]] as const) {
     dms.length = 0;
     const created = await create(channel);
     assert.match(String(created.setupLink), said);
@@ -1682,7 +1724,7 @@ test("a channel listener is refused in a room before any card, with the link to 
   const ctx = w.makeContext("CPUBLIC");
   const { create_event_trigger: tool } = await evaluate(ctx);
   assert.match(await approvalCard(tool, { ...instruction, kind: "slack_channel", slackChannel: "CPUBLIC" }, ctx).denial(),
-    /own chat with Waka\. Nothing changed\. Give the person this link .*https:\/\/slack\.com\/app_redirect\?app=AAPP&team=/);
+    /own chat with Setall\. Nothing changed\. Give the person this link .*https:\/\/slack\.com\/app_redirect\?app=AAPP&team=/);
 });
 
 test("an unlinked private destination is rejected and changing the link invalidates approval", async t => {

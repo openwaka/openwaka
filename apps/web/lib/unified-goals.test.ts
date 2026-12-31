@@ -505,7 +505,7 @@ describe("unifiedGoalsSince", () => {
 });
 
 describe("extractGoalDocLinks", () => {
-  it("extracts deduplicated Waka Doc links from goal result and logs", () => {
+  it("extracts deduplicated Setall Doc links from goal result and logs", () => {
     const links = extractGoalDocLinks({
       result: "Summary ready: [Interview Schedule](/p/doc_1) and https://example.com/p/doc_2",
       log: [

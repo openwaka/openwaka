@@ -5,7 +5,7 @@ import { Haptics } from "nsh/mobile";
 import { openLink, serverUrl, whenBack } from "./session";
 import { Card, Cta, dense, Icon, Option, Options, Page, Panel, TextButton, type Back } from "./ui";
 
-/** Where Waka introduces itself to a Slack admin, and where they add it. */
+/** Where Setall introduces itself to a Slack admin, and where they add it. */
 const PUBLIC_PAGE = "/slack";
 const ASKED = "slack-asked";
 

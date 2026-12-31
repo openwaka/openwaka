@@ -247,6 +247,7 @@ test("Slack installation tasks without an identified creator only create, even a
 test("a Slack task retains only its external creator's Doc access in that channel until edited", async t => {
   const f = await slackWorkspace(t);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  f.room.members.push("USENDER");
   f.room.external = true;
   const visitor = f.makeContext("CROOM");
   const slackTeamId = visitor.channel.metadata.teamId;

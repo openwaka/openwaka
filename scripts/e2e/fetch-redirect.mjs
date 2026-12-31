@@ -1,3 +1,4 @@
+import callbackDns from "node:dns";
 import dns from "node:dns/promises";
 import { syncBuiltinESMExports } from "node:module";
 
@@ -35,6 +36,17 @@ if (vercel) {
     : resolveTxt(name);
   syncBuiltinESMExports();
 }
+
+// Specs save https://example.com as the address of a team's own API, and nothing connects to it. The check that it is a public
+// address must not depend on this machine: some proxies answer every name with an address of 198.18.0.0/15, which it refuses.
+callbackDns.lookup = new Proxy(callbackDns.lookup, {
+  apply(lookup, self, args) {
+    const [name, options] = args, callback = args.at(-1), found = { address: "93.184.215.14", family: 4 };
+    if (name !== "example.com") return Reflect.apply(lookup, self, args);
+    process.nextTick(() => options?.all ? callback(null, [found]) : callback(null, found.address, found.family));
+  },
+});
+syncBuiltinESMExports();
 
 const dub = localOrigin("WAKA_E2E_DUB_ORIGIN");
 const resend = localOrigin("WAKA_E2E_RESEND_ORIGIN");

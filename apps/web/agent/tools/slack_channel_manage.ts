@@ -92,22 +92,22 @@ export const slackChannelManageTools = {
     "Create a public or private Slack channel, only when the current user explicitly asks. The requester and any named people are added in the same call. " + RESULT,
     createInput, ({ name, isPrivate = false, people = [] }) => ({ action: "create", name: channelName(name), isPrivate, people })),
   invite_to_slack_channel: channelTool(
-    "Invite full workspace members to an existing Slack channel, only when the current user explicitly asks. For a public channel Waka joins first if needed. " + RESULT,
+    "Invite full workspace members to an existing Slack channel, only when the current user explicitly asks. For a public channel Setall joins first if needed. " + RESULT,
     peopleInput, ({ channel, people }) => ({ action: "invite", channel, people })),
   join_slack_channel: channelTool(
-    "Have Waka join an existing public Slack channel, only when the current user explicitly asks. For a private channel, someone in it must use /invite @Setall. " + RESULT,
+    "Have Setall join an existing public Slack channel, only when the current user explicitly asks. For a private channel, someone in it must use /invite @Setall. " + RESULT,
     channelInput, ({ channel }) => ({ action: "join", channel })),
   set_slack_channel_topic: channelTool(
-    "Set a Slack channel topic on explicit request. Show the exact new topic. Waka joins a public channel first if needed. Report any join even if the topic change fails.",
+    "Set a Slack channel topic on explicit request. Show the exact new topic. Setall joins a public channel first if needed. Report any join even if the topic change fails.",
     topicInput, ({ channel, topic }) => ({ action: "topic", channel, topic })),
   remove_from_slack_channel: channelTool(
-    "Remove full members from a Slack channel on explicit request by a Slack admin, owner or channel creator. Waka joins a public channel first if needed. Report wakaJoined, removed, alreadyAbsent, notRemoved and unconfirmed separately. To remove Waka use leave_slack_channel.",
+    "Remove full members from a Slack channel on explicit request by a Slack admin, owner or channel creator. Setall joins a public channel first if needed. Report wakaJoined, removed, alreadyAbsent, notRemoved and unconfirmed separately. To remove Setall use leave_slack_channel.",
     peopleInput, ({ channel, people }) => ({ action: "remove", channel, people })),
   archive_slack_channel: channelTool(
-    "Archive a Slack channel on explicit request by a Slack admin, owner or channel creator. Nobody can post until restored. Waka joins a public channel first if needed. Excludes the general channel.",
+    "Archive a Slack channel on explicit request by a Slack admin, owner or channel creator. Nobody can post until restored. Setall joins a public channel first if needed. Excludes the general channel.",
     channelInput, ({ channel }) => ({ action: "archive", channel })),
   leave_slack_channel: channelTool(
-    "Have Waka leave a Slack channel on explicit request. Waka will stop answering there.",
+    "Have Setall leave a Slack channel on explicit request. Setall will stop answering there.",
     channelInput, ({ channel }) => ({ action: "leave", channel })),
   check_teammate_availability: defineTool({
     availableInSubagents: false,

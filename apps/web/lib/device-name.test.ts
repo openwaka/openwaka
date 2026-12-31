@@ -34,19 +34,21 @@ const AGENTS: [name: string, userAgent: string | null][] = [
   ["Instagram on iPhone", `${IPHONE} ${WEBKIT} Mobile/15E148 Instagram 410.0.0.29.70 (iPhone16,2; iOS 18_5; en_US; en; scale=3.00; 1290x2796; 780000000)`],
   ["iPhone", `${IPHONE} ${WEBKIT} Mobile/15E148`],
   ["Android", `Mozilla/5.0 (Linux; Android 16; Pixel 9 Build/BP2A.250605.031; wv) ${BLINK} Version/4.0 Chrome/143.0.7499.34 Mobile Safari/537.36`],
-  // The Waka app, which names its device, and versions from before that.
-  ["Waka app on iPhone", "Waka (iPhone)"],
-  ["Waka app on iPad", "Waka (iPad)"],
-  ["Waka app on Mac", "Waka (Mac)"],
-  ["Waka app on Windows", "Waka (Windows)"],
-  ["Waka app on Android", "Waka (Android)"],
-  ["Waka app", "Waka/1 CFNetwork/3860.300.31 Darwin/25.2.0"],
-  ["Waka app on Android", "Dalvik/2.1.0 (Linux; U; Android 16; Pixel 9 Build/BP2A.250605.031)"],
-  ["Waka app on Windows", "ureq/3.5.2"],
+  // The Setall app, which names its device, and versions from before that.
+  ["Setall app on iPhone", "Waka (iPhone)"],
+  ["Setall app", "Waka/1 CFNetwork/3860.300.31 Darwin/25.2.0"],
+  ["Setall app on iPhone", "Setall (iPhone)"],
+  ["Setall app on iPad", "Setall (iPad)"],
+  ["Setall app on Mac", "Setall (Mac)"],
+  ["Setall app on Windows", "Setall (Windows)"],
+  ["Setall app on Android", "Setall (Android)"],
+  ["Setall app", "Setall/1 CFNetwork/3860.300.31 Darwin/25.2.0"],
+  ["Setall app on Android", "Dalvik/2.1.0 (Linux; U; Android 16; Pixel 9 Build/BP2A.250605.031)"],
+  ["Setall app on Windows", "ureq/3.5.2"],
   ["Unknown device", null],
   ["Unknown device", ""],
   ["Unknown device", "curl/8.7.1"],
-  ["Unknown device", "Waka (<b>your bank</b>)"],
+  ["Unknown device", "Setall (<b>your bank</b>)"],
 ];
 
 test("names a device by what its user agent really says", () => {

@@ -50,6 +50,7 @@ import { failedReply, type FailedReply } from "@/lib/failed-reply";
 import { noteStopped, readStopped, stoppedLines } from "@/lib/stopped-replies";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { jobTitle } from "@/lib/job-title";
+import { keysElsewhere } from "@/lib/keys-elsewhere";
 import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
 import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/model-command";
 import { orgResources, useOrgResource } from "@/lib/org-data";
@@ -147,9 +148,9 @@ export type ChatPane = {
   title?: string;
   /** It may keep a connection open for the reply that is being written. */
   streams: boolean;
-  /** Changes whenever the cursor may be wanted here. `takeFocus` tells whether it is. */
+  /** Changes whenever the cursor may be wanted here. `takeFocus` tells whether it is, and `busy` that the member types elsewhere. */
   focus: number;
-  takeFocus: () => boolean;
+  takeFocus: (busy: boolean) => boolean;
   /** Waka works here, or something unsent is held here. */
   onActivity: (activity: { running: boolean; held: boolean }) => void;
   /** A message goes out. The first one comes with the title it gives the conversation. */
@@ -656,7 +657,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
     url.searchParams.delete("prompt");
     url.searchParams.delete("run");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    input.current?.focus();
+    if (!keysElsewhere(input.current)) input.current?.focus();
   }, [orgId, main]);
 
   // A conversation with nothing but cards that Waka posted by itself asks Waka to introduce itself; the server answers this at most once per conversation.
@@ -890,10 +891,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
 
   // Escape stops the reply, unless it means something else where the member is: a menu, a dialog, another field or a draft.
   const onEscape = React.useEffectEvent((event: KeyboardEvent) => {
-    const at = document.activeElement;
     if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !stoppable || stopping || !emptyDraft) return;
-    if (at !== input.current && at?.matches("input, textarea, select, [contenteditable=true]")) return;
-    if (document.querySelector("[role=dialog][data-open], [role=alertdialog][data-open], [role=menu][data-open]")) return;
+    if (keysElsewhere(input.current)) return;
     event.preventDefault();
     void stopTurn();
   });
@@ -1020,8 +1019,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
   React.useEffect(() => reportActivity({ running, held }), [running, held]);
   React.useEffect(() => () => reportActivity({ running: false, held: false }), []);
   const takeFocus = React.useEffectEvent(() => {
-    // A menu that was opened while the conversation loaded would close.
-    if (pane?.takeFocus() && !document.querySelector("[data-slot=dropdown-menu-content][data-open]")) input.current?.focus();
+    // The member may have opened something or begun to type while the conversation loaded. The rest of their words would be sent to Waka.
+    if (pane?.takeFocus(keysElsewhere(input.current))) input.current?.focus();
   });
   React.useEffect(() => { if (active) takeFocus(); }, [active, pane?.focus]);
   const detach = React.useEffectEvent(() => {
@@ -1753,6 +1752,8 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
   const wasStreaming = React.useRef(false);
   const previousInterval = React.useRef(interval);
   const wasActive = React.useRef(active);
+  /** A reply ended and its end is not read yet. Leaving the conversation stops a read, and the next one makes up for it. */
+  const unread = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
   const gone = React.useEffectEvent(onGone);
@@ -1762,6 +1763,7 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
     const finished = wasStreaming.current && !streaming;
     const finishedFollowUp = finished && approvalFollowUp.current && approvalFollowUp.current === replied.current;
     wasStreaming.current = streaming;
+    if (finished && (listed || elsewhere)) unread.current = true;
     const returned = active && !wasActive.current;
     wasActive.current = active;
     if (!begun || (streaming && !interrupted.length)) return;
@@ -1787,13 +1789,16 @@ function useHistoryRefresh(conversation: string | undefined, interval = HISTORY_
       if (controller.signal.aborted) return;
       // Read before the reply on this page was saved: it would take that reply away.
       if (saving && history?.pending?.includes(saving) && rereads-- > 0) retry = window.setTimeout(() => void refresh(), 1_000);
-      else if (latest.current === shown) apply(history);
+      else if (latest.current === shown) {
+        if (history) unread.current = false;
+        apply(history);
+      }
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     // A background reply can arrive with the final status, after the last history read.
     const ended = previousInterval.current > 0 && !interval;
     previousInterval.current = interval;
-    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || (finished && (listed || elsewhere))) void refresh();
+    if (ended || interrupted.length || deferred.current || finishedFollowUp || returned || unread.current) void refresh();
     deferred.current = streaming;
     const stop = () => {
       controller.abort();

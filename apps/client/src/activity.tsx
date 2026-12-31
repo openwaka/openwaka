@@ -12,6 +12,7 @@ import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-pr
 import { momentText } from "./clock";
 import type { ConnectorsState } from "./connectors";
 import type { Jobs } from "./jobs";
+import { Mark } from "./mark";
 import { noteOn } from "./notes";
 import { PartIcon, type PartIconName } from "./page-parts";
 import { Nothing, WaitingRows } from "./places-ui";
@@ -19,7 +20,7 @@ import { createPull } from "./pull";
 import { Logo } from "./services";
 import { api, get, language, me, openLink, teamPath, webPage, whileOpen } from "./session";
 import type { Tasks } from "./tasks";
-import { Blank, Card, Chip, dense, divided, FOCUS_IN, Mark, Page, pageWidth, RIPPLE, ROW, SectionTitle, Trouble, wide, type Back } from "./ui";
+import { Blank, Card, Chip, dense, divided, FOCUS_IN, Page, pageWidth, RIPPLE, ROW, SectionTitle, Trouble, wide, type Back } from "./ui";
 
 const REFRESH_MS = 30_000;
 /** How long the member can take back what they put away. */
@@ -112,7 +113,7 @@ const taskOf = (item: WaitingItem) => /^\/reminders\/([^/?]+)/.exec(item.href ??
 /** The reasons that a new connection of the chat app puts right (packages/protocol/src/run-problem.ts). */
 const APP_LOST = ["channel_not_connected", "whatsapp_not_linked", "telegram_not_linked", "imessage_not_linked"];
 
-/** Everything that needs the member: what Waka may not do alone, what it asks, and the tasks that did not finish. */
+/** Everything that needs the member: what Setall may not do alone, what it asks, and the tasks that did not finish. */
 export function ActivityPage(props: {
   back: Back | null; activity: Activity; jobs: Jobs; tasks: Tasks; connectors: ConnectorsState;
   /** Opens the member's own chat, or the conversation of the job with this ID. */
@@ -196,7 +197,7 @@ export function ActivityPage(props: {
   const sourceIcon = ({ source }: WaitingItem): JSX.Element => {
     const icon: PartIconName | null = source === "goal" ? "target" : source === "task" ? "calendarDays" : source === "email" ? "mail" : null;
     return (
-      <If when={icon} else={<If when={source === "web"} else={<Logo bare service={source} size={22} />}><Mark round size={24} /></If>}>
+      <If when={icon} else={<If when={source === "web"} else={<Logo bare service={source} size={22} />}><Mark size={24} /></If>}>
         {(name) => <PartIcon name={name()} size={20} class="tint-foreground" />}
       </If>
     );

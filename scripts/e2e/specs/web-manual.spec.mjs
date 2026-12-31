@@ -100,7 +100,7 @@ test("manual: validate the catalog, room and account boundaries, and unavailable
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: "Manual welcome" }).waitFor({ timeout: 90000 });
     async function chat(tag) {
-      const box = page.getByRole("textbox", { name: "Message Waka" });
+      const box = page.getByRole("textbox", { name: "Message Setall" });
       await box.fill("#e2e-manual-" + tag);
       await box.press("Enter");
       await replies.filter({ hasText: "Manual received " + tag }).waitFor({ timeout: 90000 });

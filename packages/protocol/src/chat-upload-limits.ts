@@ -1,6 +1,6 @@
 /** One file attached in web chat. */
 export const CHAT_UPLOAD_MAX_BYTES = 100 * 1024 * 1024;
-/** All files of one Teams message together, and one file Waka offers on a Teams file card. */
+/** All files of one Teams message together, and one file Setall offers on a Teams file card. */
 export const TEAMS_FILES_MAX_BYTES = 25 * 1024 * 1024;
 /** One request stays under Vercel's 4.5 MB request body limit; larger files arrive in several parts. */
 export const CHAT_UPLOAD_PART_BYTES = 3.5 * 1024 * 1024;

@@ -33,10 +33,10 @@ const AT_ONCE = 3;
 
 type Names = { name: string; admin: string; installed: boolean; ask: string };
 const invitation: Record<Locale, (names: Names) => string> = {
-  en: ({ name, admin, installed, ask }) => `Hi ${name}, I'm Waka, your team's AI assistant. ${admin} ${installed ? "added me to your Slack" : "asked me to write to you"}. ${ask}`,
-  zh: ({ name, admin, installed, ask }) => `${name} 你好，我是 Waka，你们团队的 AI 助手。${admin} ${installed ? "把我加进了你们的 Slack" : "让我来联系你"}。${ask}`,
-  "pt-BR": ({ name, admin, installed, ask }) => `Olá, ${name}. Sou a Waka, a assistente de IA da sua equipe. ${admin} ${installed ? "me adicionou ao Slack de vocês" : "me pediu para falar com você"}. ${ask}`,
-  de: ({ name, admin, installed, ask }) => `Hallo ${name}, ich bin Waka, der KI-Assistent Ihres Teams. ${admin} hat mich ${installed ? "zu Ihrem Slack hinzugefügt" : "gebeten, Ihnen zu schreiben"}. ${ask}`,
+  en: ({ name, admin, installed, ask }) => `Hi ${name}, I'm Setall, your team's AI assistant. ${admin} ${installed ? "added me to your Slack" : "asked me to write to you"}. ${ask}`,
+  zh: ({ name, admin, installed, ask }) => `${name} 你好，我是 Setall，你们团队的 AI 助手。${admin} ${installed ? "把我加进了你们的 Slack" : "让我来联系你"}。${ask}`,
+  "pt-BR": ({ name, admin, installed, ask }) => `Olá, ${name}. Sou a Setall, a assistente de IA da sua equipe. ${admin} ${installed ? "me adicionou ao Slack de vocês" : "me pediu para falar com você"}. ${ask}`,
+  de: ({ name, admin, installed, ask }) => `Hallo ${name}, ich bin Setall, der KI-Assistent Ihres Teams. ${admin} hat mich ${installed ? "zu Ihrem Slack hinzugefügt" : "gebeten, Ihnen zu schreiben"}. ${ask}`,
 };
 
 const reminder: Record<Locale, (names: Names) => string> = {

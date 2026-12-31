@@ -7,7 +7,7 @@ import { chatFileLink, chatMediaType, isChatDocLink } from "../../../packages/pr
 import { api, serverUrl } from "./session";
 import { dense, Icon, Panel, panelHeight, Row } from "./ui";
 
-/** Something a message brings: a picture, a Waka doc, or another file. */
+/** Something a message brings: a picture, a Setall doc, or another file. */
 export type Attachment = { kind: "picture" | "doc" | "file"; name: string; url: string };
 type Picture = { src: string; width: number; height: number };
 
@@ -19,7 +19,7 @@ export const asFile = (url: string, name: string): Attachment => ({ kind: isPict
 
 /**
  * The docs and files a reply links, each once, in the order they appear, and the reply without the paragraphs that only name
- * one. The server ends a reply with such a paragraph for every file Waka sends. A link inside code is not one.
+ * one. The server ends a reply with such a paragraph for every file Setall sends. A link inside code is not one.
  */
 export function readReply(markdown: string): { files: Attachment[]; document: TextViewDocument | null } {
   if (!/\/(?:p|files)\//.test(markdown)) return { files: [], document: null };
@@ -42,7 +42,7 @@ export function readReply(markdown: string): { files: Attachment[]; document: Te
 }
 
 /**
- * Pictures from the Waka server. Their addresses ask for this app's session, which `Image` cannot send, so the app reads them
+ * Pictures from the Setall server. Their addresses ask for this app's session, which `Image` cannot send, so the app reads them
  * itself. They stay for as long as the conversation or the page does, because rows are reused while it scrolls.
  */
 export function createPictures() {
@@ -50,7 +50,7 @@ export function createPictures() {
   let closed = false;
 
   async function read(url: string) {
-    // Only the Waka server may see the session.
+    // Only the Setall server may see the session.
     const { pathname, search } = new URL(serverUrl(url));
     const response = await api(pathname + search);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);

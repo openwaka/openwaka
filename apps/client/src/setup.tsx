@@ -6,15 +6,16 @@ import { Badge, Button, Progress } from "nsh-ui";
 import type { SetupState } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
+import { Mark } from "./mark";
 import { peopleText, type People } from "./people";
 import { get, isAdmin, language, me, myTeam, serverUrl, teamPath, webPage } from "./session";
 import { createCopy } from "./slack";
-import { Card, dense, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
+import { Card, dense, Icon, IconButton, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
 
 /** Where a teammate connects a tool. */
 const TOOLS_PAGE = "/connector";
 
-/** What keeps Waka from helping the whole team: no tool and nobody else, no tool, people without Waka, or nothing any more. */
+/** What keeps Setall from helping the whole team: no tool and nobody else, no tool, people without Setall, or nothing any more. */
 type Need = "both" | "tool" | "people" | "done";
 /** What this device has shown a team: something to do, that all is done, or nothing more since the member closed it. */
 type Shown = "open" | "done" | "closed";
@@ -22,7 +23,7 @@ const shownKey = (orgId: string) => `setup:${orgId}`;
 /** Whether the member has closed the meter in the sidebar. */
 const meterKey = (orgId: string) => `setup-meter:${orgId}`;
 
-/** What the team still has to do before Waka can help all of it, and the free credits that brings. */
+/** What the team still has to do before Setall can help all of it, and the free credits that brings. */
 export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, people: People) {
   const state = signal<SetupState | null>(null);
   /** Undefined until it is read. */
@@ -44,7 +45,7 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
     if (!slack || slack.connected && !people.members()) return null;
     const asked = invited() + joined();
     if (!tools) return known.teammates || asked ? "tool" : "both";
-    // Waka forgets an invitation after a week. The card does not ask again for what it has called done.
+    // Setall forgets an invitation after a week. The card does not ask again for what it has called done.
     if (people.at("new").length) return shown() === "done" ? null : "people";
     return asked && shown() ? "done" : null;
   });
@@ -129,7 +130,7 @@ export function createSetup(apps: ChatAppsState, connectors: ConnectorsState, pe
 
 export type Setup = ReturnType<typeof createSetup>;
 
-/** How many of the team Waka has written to, or could. */
+/** How many of the team Setall has written to, or could. */
 const invitedText = (setup: Setup) => setup.joined() ? t("people.came", { count: setup.joined(), all: setup.joined() + setup.invited() }) : setup.invited() ? t("setup.invited", { count: setup.invited() }) : setup.fresh() ? t("setup.in_slack", { people: peopleText(setup.fresh()) }) : undefined;
 
 /** One step: what to do and what it brings the team, or that it is done. */
@@ -238,7 +239,7 @@ const Part = (props: { icon: IconName; title: string; detail?: string | null; do
   </View>
 );
 
-/** What Waka says at the end of the member's chat about what the team still has to do, until it is done or they close it. */
+/** What Setall says at the end of the member's chat about what the team still has to do, until it is done or they close it. */
 export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: () => void }) {
   const { setup } = props;
   const message = createCopy(() => `${t("setup.ask_message")}\n${serverUrl(webPage(TOOLS_PAGE))}`);
@@ -277,7 +278,7 @@ export function SetupNote(props: { setup: Setup; onTools: () => void; onInvite: 
   );
 }
 
-/** The steps that get Waka working for the whole team, done or not, and the free credits they bring. */
+/** The steps that get Setall working for the whole team, done or not, and the free credits they bring. */
 export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () => void; onTools: () => void; onInvite: () => void; onDone: () => void }) {
   const { setup } = props;
   const slack = () => setup.apps.slack()?.configured !== false;
@@ -318,7 +319,7 @@ export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () =
 /** Over the tools, for a member who left the choice of their first update to connect some. It leads back to that choice. */
 export const FirstUpdateRow = (props: { tools: number; onPress: () => void }) => (
   <View testID="first-update-row" class="min-h-16 flex-row items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-    <Mark size={28} round />
+    <Mark size={28} />
     <View class="shrink flex-1">
       <Text class="text-sm font-medium leading-5 text-foreground">{t("setup.running")}</Text>
       <If when={props.tools}><Text class="text-[13px] leading-5 text-muted-foreground">{props.tools === 1 ? t("setup.tools_one") : t("setup.tools", { count: props.tools })}</Text></If>

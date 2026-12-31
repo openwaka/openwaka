@@ -256,7 +256,7 @@ test("interactive channels steer but each reminder queues behind running and pau
     assert.equal(await card.request({ session, toolInput: input } as never), "not-applicable");
     const prompt = card.prompt({ input } as never);
     assert.match(prompt, /First run: .*09:00.*UTC/);
-    assert.ok(prompt.includes(`Destination: Private ${app} chat with Waka`));
+    assert.ok(prompt.includes(`Destination: Private ${app} chat with Setall`));
   });
   const { reminderSender } = await import("../schedules/reminders");
   const { default: web, retireWebTurn, replyText } = await import("../channels/web");
@@ -431,7 +431,7 @@ test("scheduled Slack memory follows the current recipient's workspace role and 
     if (String(url).endsWith("/conversations.info")) {
       const dm = body.channel.startsWith("D");
       return Response.json({ ok: true, channel: { id: body.channel, is_im: dm, user: dm ? peer : undefined,
-        is_channel: !dm, is_shared: false, is_private: false } });
+        is_channel: !dm, is_member: !dm, is_shared: false, is_private: false } });
     }
     const byEmail = String(url).endsWith("/users.lookupByEmail");
     assert.ok(byEmail || String(url).endsWith("/users.info"));
@@ -979,7 +979,7 @@ test("a Slack room's recent run outcomes follow the audience recorded by each ru
     const body = Object.fromEntries(new URLSearchParams(String(init.body)));
     if (String(url).endsWith("/conversations.info")) {
       audienceLookups++;
-      return Response.json({ ok: true, channel: { id: body.channel, is_channel: true, is_shared: shared, is_ext_shared: shared, is_private: false } });
+      return Response.json({ ok: true, channel: { id: body.channel, is_channel: true, is_member: true, is_shared: shared, is_ext_shared: shared, is_private: false } });
     }
     return Response.json({ ok: true, user: { id: "UMEMBER", team_id: slackTeamId, is_restricted: false, profile: { email } } });
   });
@@ -1157,7 +1157,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     const created = await tools.schedule_task.execute(proposal, toolCtx);
     assert.ok("task" in created);
     assert.equal(created.task.visibility, scope === "personal" ? "personal" : "org");
-    assert.equal(created.task.destination, scope === "personal" ? "Private Microsoft Teams chat with Waka" : "Microsoft Teams · channel (this thread)");
+    assert.equal(created.task.destination, scope === "personal" ? "Private Microsoft Teams chat with Setall" : "Microsoft Teams · channel (this thread)");
     const list = await tools.list_scheduled_tasks.execute({}, toolCtx);
     assert.ok("tasks" in list);
     assert.ok(list.tasks.some(task => task.id === created.task.id));

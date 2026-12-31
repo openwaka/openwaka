@@ -4,10 +4,10 @@ import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { isLocale, type Locale } from "../../lib/locale";
 
 const from = {
-  en: (name: string) => `_From ${name} via Waka_`,
-  zh: (name: string) => `_由 ${name} 通过 Waka 发送_`,
-  "pt-BR": (name: string) => `_De ${name} via Waka_`,
-  de: (name: string) => `_Von ${name} über Waka_`,
+  en: (name: string) => `_From ${name} via Setall_`,
+  zh: (name: string) => `_由 ${name} 通过 Setall 发送_`,
+  "pt-BR": (name: string) => `_De ${name} via Setall_`,
+  de: (name: string) => `_Von ${name} über Setall_`,
 };
 
 const ORIGIN: Record<Locale, { channel: (link: string) => string; hidden: string; thread: string }> = {

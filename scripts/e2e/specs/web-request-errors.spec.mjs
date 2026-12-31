@@ -67,7 +67,7 @@ test("integrations: connecting an account offline ends in an error, and the dial
   // OAuth in a popup. The provider's page is a stub; closing the popup makes the dialog read the accounts to see whether
   // this attempt connected, and that read gets no response.
   await page.context().route("https://oauth.example.test/**", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<title>E2E GitHub</title><p>Authorize Waka?</p>" }),
+    route.fulfill({ contentType: "text/html", body: "<title>E2E GitHub</title><p>Authorize Setall?</p>" }),
   );
   await page.getByRole("button", { name: "Add account" }).click({ timeout: 30_000 });
   await dialog.getByRole("radio", { name: /^Private/ }).check();

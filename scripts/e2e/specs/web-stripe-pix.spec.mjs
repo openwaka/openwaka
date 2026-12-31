@@ -48,13 +48,13 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     ]);
     t.assert.equal(await credits.getByRole("button", { name: /Upgrade to Team/ }).count(), 0);
     await plan.getByRole("button", { name: "Pay R$99.00 with Pix" }).waitFor();
-    await page.getByText("Top-up reminders come with Team. On Free, Waka pauses when the free credits run out.").waitFor();
-    await plan.getByText("Free gives up to 10,000 credits one time, unlocked as your team sets up Waka. They never expire. Team adds credits every month that roll over for one month, and top-ups.").waitFor();
+    await page.getByText("Top-up reminders come with Team. On Free, Setall pauses when the free credits run out.").waitFor();
+    await plan.getByText("Free gives up to 10,000 credits one time, unlocked as your team sets up Setall. They never expire. Team adds credits every month that roll over for one month, and top-ups.").waitFor();
     await sizeGroup.getByRole("radio", { name: /40,000 credits/ }).click();
     await plan.getByRole("textbox", { name: "Promotion code (optional)" }).waitFor();
     t.assert.equal(await dialog.count(), 0);
     // The mandate Waka creates covers the most expensive plan, so a later upgrade needs no new approval.
-    await plan.getByText("Your bank also asks you to approve Pix Automático for up to R$799 a month. Your 5,000 free credits stay. Waka uses them after plan and top-up credits.").waitFor();
+    await plan.getByText("Your bank also asks you to approve Pix Automático for up to R$799 a month. Your 5,000 free credits stay. Setall uses them after plan and top-up credits.").waitFor();
     await plan.getByRole("button", { name: "Pay R$399.00 with Pix" }).waitFor();
     await t.screenshot(page, "Start Team with Pix", { caption: "The plan card shows the code field, amount due and Pix mandate before leaving for Stripe." });
     await sizeGroup.getByRole("radio", { name: /80,000 credits/ }).click();
@@ -67,7 +67,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await mobile.goto(web.url + "/billing");
     await mobile.getByRole("radiogroup", { name: "Team 套餐规格" }).waitFor();
     await mobile.getByRole("button", { name: "用 Pix 支付 R$99.00" }).waitFor();
-    await mobile.getByText("充值提醒随 Team 提供。免费版的积分用完后，Waka 会暂停。").waitFor();
+    await mobile.getByText("充值提醒随 Team 提供。免费版的积分用完后，Setall 会暂停。").waitFor();
     t.assert.ok(await noSideScroll(mobile));
     // The Slack credit reminder links straight to these sections, which appear only after the balance loads.
     const linked = await t.page(admin, { headers, locale: "zh", viewport: { width: 390, height: 844 } });
@@ -102,7 +102,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await plan.getByText("10,000 credits each month", { exact: true }).waitFor();
     await plan.getByRole("button", { name: "Change plan", exact: true }).waitFor();
     await plan.getByText(/^Renews .+ · Pix Automático$/).waitFor();
-    await plan.getByText(/^Your bank notifies you on .+ and charges R\$99 on .+\. Waka adds the new credits on .+\.$/).waitFor();
+    await plan.getByText(/^Your bank notifies you on .+ and charges R\$99 on .+\. Setall adds the new credits on .+\.$/).waitFor();
     await page.getByRole("switch", { name: "Top-up reminder" }).waitFor();
     await page.getByText("Pix allows one automatic charge a month, and the plan uses it.", { exact: false }).waitFor();
     await t.screenshot(page, "Team paying by Pix", { caption: "Pix 付费的 Team：套餐卡展示月价、每月积分与 Change plan 按钮，并写明 Pix Automático 与续费日；自动充值换成充值提醒。" });
@@ -203,7 +203,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     t.assert.equal(BigInt(failed.balanceMicros) - BigInt(upgraded.balanceMicros), 3_700_000n);
     await page.goto(web.url + "/billing");
     const unpaid = page.getByRole("alert").filter({ hasText: "This month's plan is not paid" });
-    await unpaid.getByText(/^Pix Automático could not charge R\$199 on .+\. Pay by .+ to keep this month's plan credits\. After that, Waka removes the plan credits you have not used\.$/).waitFor();
+    await unpaid.getByText(/^Pix Automático could not charge R\$199 on .+\. Pay by .+ to keep this month's plan credits\. After that, Setall removes the plan credits you have not used\.$/).waitFor();
     t.assert.equal(await unpaid.getByRole("link", { name: "Pay R$199 with Pix" }).getAttribute("href"), renewal.hosted_invoice_url);
     await page.getByRole("listitem").filter({ hasText: "Team plan · 2,000 credits" }).getByText("Unpaid").waitFor();
     await t.screenshot(page, "Unpaid renewal by Pix", { caption: "Pix Automático 续费扣款失败：红色横幅说明哪天没扣到、7 天内付款保留本月套餐积分，按钮直接打开 Stripe 发票上的 Pix 码。" });
@@ -272,7 +272,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     const since = t.mail.cursor();
     await page.getByRole("switch", { name: "Top-up reminder" }).click();
     await page.getByText("Admins get the code by email. Credits arrive a few seconds after one of them pays it.").waitFor();
-    const reminderEmail = await t.mail.waitFor((mail) => mail.to === admin.email && mail.subject === "Waka top-up reminder", { since });
+    const reminderEmail = await t.mail.waitFor((mail) => mail.to === admin.email && mail.subject === "Setall top-up reminder", { since });
     const reminders = () => [...stripe.invoices.values()].filter(({ customer, metadata }) =>
       customer === checkout.subscription.customer && metadata?.waka_kind === "auto_top_up");
     t.assert.equal(reminders().length, 1);
@@ -295,14 +295,14 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     t.assert.deepEqual((await billing()).stripe.autoTopUp.settings, reminder.settings);
     await t.screenshot(page, "Threshold equal to the pack", { caption: "The form explains why the threshold must be below 20,000 credits. The saved reminder still uses 4,000." });
     await page.reload();
-    const paused = page.getByRole("alert").filter({ hasText: "Waka is paused: your team is out of credits" });
-    await paused.getByText(/^The Pix code that Waka sent admins on .+ at .+ is not paid\. Until credits come back, Waka answers new requests with a link to this page and skips scheduled automations\./).waitFor();
-    await credits.getByText("Top up or move to a larger plan to start Waka again.").waitFor();
+    const paused = page.getByRole("alert").filter({ hasText: "Setall is paused: your team is out of credits" });
+    await paused.getByText(/^The Pix code that Setall sent admins on .+ at .+ is not paid\. Until credits come back, Setall answers new requests with a link to this page and skips scheduled automations\./).waitFor();
+    await credits.getByText("Top up or move to a larger plan to start Setall again.").waitFor();
     await page.getByRole("listitem").filter({ hasText: "Auto top-up" }).getByRole("link", { name: /^Pay invoice from / }).waitFor();
-    await t.screenshot(page, "Paused with an unpaid Pix code", { caption: "Pix 团队积分用完：横幅说明 Waka 何时把 Pix 码发给管理员、还没人付款；充值提醒已开启，发票里这张 Pix 码可以直接去付。" });
+    await t.screenshot(page, "Paused with an unpaid Pix code", { caption: "Pix 团队积分用完：横幅说明 Setall 何时把 Pix 码发给管理员、还没人付款；充值提醒已开启，发票里这张 Pix 码可以直接去付。" });
     await setLocale(admin, "zh");
     await mobile.reload();
-    await mobile.getByRole("alert").getByText(/^Waka 在 .+发给管理员的 Pix 码还没有支付。/).waitFor();
+    await mobile.getByRole("alert").getByText(/^Setall 在 .+发给管理员的 Pix 码还没有支付。/).waitFor();
     t.assert.ok(await noSideScroll(mobile));
     await t.screenshot(mobile, "Phone-width paused Pix team in Chinese", { caption: "手机宽度的中文 Pix 暂停状态。" });
     await setLocale(admin, "en");
@@ -312,7 +312,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
-    await page.getByRole("textbox", { name: "Message Waka" }).fill("Compare our suppliers");
+    await page.getByRole("textbox", { name: "Message Setall" }).fill("Compare our suppliers");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await replies.filter({ hasText: "I will start on my own if credits arrive within 24 hours." }).waitFor({ timeout: 60_000 });
     await page.goto(web.url + "/billing");
@@ -345,15 +345,15 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await page.getByRole("heading", { name: "Fake Stripe cancellation" }).waitFor();
     await t.screenshot(page, "Pix cancellation portal", { caption: "取消 Pix 套餐时打开 Stripe 的专用取消流程，使用关闭了套餐切换的 Pix 门户配置。" });
     await page.goto(await stripe.confirmCancel(page.url()));
-    await plan.getByText(/^Team ends on .+\. Plan and rolled-over credits stop then\. Top-up credits stay\. Waka also ends the Pix Automático authorization\.$/).waitFor();
+    await plan.getByText(/^Team ends on .+\. Plan and rolled-over credits stop then\. Top-up credits stay\. Setall also ends the Pix Automático authorization\.$/).waitFor();
     await plan.getByText(/^Ends .+ · Pix Automático$/).waitFor();
     t.assert.ok(await plan.getByRole("button", { name: "Change plan", exact: true }).isDisabled());
     t.assert.equal(await plan.getByText(/^Your bank notifies you on/).count(), 0);
     t.assert.equal(await plan.getByRole("button", { name: "Cancel plan" }).count(), 0);
-    await t.screenshot(page, "Pix team pending cancellation", { caption: "Pix 团队取消已提交：套餐卡写明 Team 的结束日期、哪些积分保留，以及 Waka 会同时结束 Pix Automático 授权；可以「Keep Team」恢复。" });
+    await t.screenshot(page, "Pix team pending cancellation", { caption: "Pix 团队取消已提交：套餐卡写明 Team 的结束日期、哪些积分保留，以及 Setall 会同时结束 Pix Automático 授权；可以「Keep Team」恢复。" });
     await setLocale(admin, "zh");
     await mobile.reload();
-    await mobile.getByRole("region", { name: "套餐", exact: true }).getByText(/Waka 也会同时结束 Pix Automático 授权。$/).waitFor();
+    await mobile.getByRole("region", { name: "套餐", exact: true }).getByText(/Setall 也会同时结束 Pix Automático 授权。$/).waitFor();
     t.assert.ok(await noSideScroll(mobile));
     await t.screenshot(mobile, "Phone-width Pix pending cancellation in Chinese", { caption: "手机宽度的中文 Pix 团队取消待生效状态。" });
     await setLocale(admin, "en");

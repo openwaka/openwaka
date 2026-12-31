@@ -43,12 +43,12 @@ export async function POST(request: Request, params: PluginParams) {
 async function change(request: Request, params: PluginParams, remove: boolean) {
   const actor = await pluginAdmin(request, params);
   if (actor instanceof Response) return actor;
-  const schema = remove ? z.strictObject({ id: z.uuid() }) : z.strictObject({ id: z.uuid(), enabled: z.boolean() });
+  const schema = remove ? z.strictObject({ id: z.uuid(), revision: z.string().min(1).optional() }) : z.strictObject({ id: z.uuid(), enabled: z.boolean() });
   const body = schema.safeParse(await request.json().catch(() => null)).data;
   if (!body) return json({ error: "invalid_input" }, 400);
   const enabled = "enabled" in body && typeof body.enabled === "boolean" ? body.enabled : null;
   const result = enabled === null
-    ? await changePlugin(workspaceBlobStore().objects(), actor.organizationId, body.id, null)
+    ? await changePlugin(workspaceBlobStore().objects(), actor.organizationId, body.id, null, "revision" in body ? body.revision : undefined)
     : await setPluginEnabled(actor, body.id, enabled);
   if (!result.ok) return json({ error: result.error }, result.status);
   if (remove) await forgetPluginChecks(actor.organizationId, body.id);

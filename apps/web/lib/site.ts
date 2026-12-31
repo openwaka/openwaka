@@ -2,7 +2,7 @@ import { appBaseURL } from "./auth/origin";
 import type { Locale } from "./locale";
 
 export function siteOrigin(env: Parameters<typeof appBaseURL>[0] = process.env): string {
-  return new URL(appBaseURL(env) ?? "https://openwaka.com").origin;
+  return new URL(appBaseURL(env) ?? "https://setall.com").origin;
 }
 
 export const SITE_ORIGIN = siteOrigin();

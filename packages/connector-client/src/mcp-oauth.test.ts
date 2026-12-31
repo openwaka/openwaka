@@ -94,7 +94,7 @@ test("authorizes with dynamic registration, PKCE and a resource indicator, then 
       logoUri: "https://waka.example/apple-icon.png",
       options: open,
     });
-    assert.equal(fake.oauth!.registrations[1]!.client_name, "Waka");
+    assert.equal(fake.oauth!.registrations[1]!.client_name, "Setall");
     assert.equal(fake.oauth!.registrations[1]!.client_uri, "https://waka.example");
     assert.equal(fake.oauth!.registrations[1]!.logo_uri, "https://waka.example/apple-icon.png");
   } finally {
@@ -142,7 +142,7 @@ test("drops the grant when the authorization server refuses the refresh token", 
   }
 });
 
-test("uses Waka's client ID metadata document when supported, and refuses servers that support no way of registering", async () => {
+test("uses Setall's client ID metadata document when supported, and refuses servers that support no way of registering", async () => {
   const closed = await startFakeMcpServer({ tools: [], oauth: { dynamicRegistration: false } });
   const cimd = await startFakeMcpServer({ tools: [], oauth: { clientIdMetadataDocuments: true } });
   try {

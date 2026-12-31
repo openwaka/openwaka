@@ -10,15 +10,16 @@ import { createChat, type Kept } from "./chat";
 import { Working } from "./chat-parts";
 import type { ConnectorsState } from "./connectors";
 import { newJob, refusalText, scheduleText, type Jobs, type OpenJob } from "./jobs";
+import { Mark } from "./mark";
 import { noteOn } from "./notes";
 import { asSchedule, asWhen, EVERY_DAY, WhenPanel, type When } from "./schedule";
 import { Logo, ServiceTile } from "./services";
 import { api, me, openLink, teamPath } from "./session";
-import { Blank, Card, Chip, Cta, dense, DialogScroll, divided, Icon, Mark, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, DialogScroll, divided, Icon, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
 import { Headline, Parts, partsOf } from "./update";
 
 /**
- * An update that Waka works on for the first time. `begun` says that its report is on the way to Slack, or there. A window that
+ * An update that Setall works on for the first time. `begun` says that its report is on the way to Slack, or there. A window that
  * gets wider or narrower makes the page again, and the member should not get the report twice.
  */
 export type FirstUpdate = { kind: MorningUpdate; job: OpenJob; service: string | null; begun?: boolean };
@@ -27,7 +28,7 @@ export type FirstUpdate = { kind: MorningUpdate; job: OpenJob; service: string |
 const ARRIVES_MS = 30_000;
 
 const locale = () => t("common.language") as Locale;
-/** What Waka does for one update. This app draws a `report` (`update.tsx`), and a chat app gets a `message`. */
+/** What Setall does for one update. This app draws a `report` (`update.tsx`), and a chat app gets a `message`. */
 const request = ({ id }: MorningUpdate, service: string | null, form: "report" | "message") => updateRequest(id, service ?? "", form, locale());
 
 /** When an update comes, until the member chooses. */
@@ -37,7 +38,7 @@ const usual = ({ weekday }: MorningUpdate): When => ({ time: MORNING, weekdays: 
 const choices = (kind: MorningUpdate, state: ConnectorsState) => kind.services.flatMap((id) => state.find(id) ?? []);
 const working = (service: ConnectorService) => service.accounts.active > 0;
 
-/** Follows the member from an update they pick, over the service it needs, to `onReady`, once Waka can do it. */
+/** Follows the member from an update they pick, over the service it needs, to `onReady`, once Setall can do it. */
 function createPicker(state: ConnectorsState, onReady: (kind: MorningUpdate, service: ConnectorService | null) => void) {
   /** The update whose service is being connected. */
   const wanted = signal<{ kind: MorningUpdate; service: ConnectorService } | null>(null);
@@ -77,7 +78,7 @@ function createPicker(state: ConnectorsState, onReady: (kind: MorningUpdate, ser
   });
 
   const names = (kind: MorningUpdate) => choices(kind, state).map(({ displayName }) => displayName).join(t("apps.or")) || t("update.no_tool");
-  /** Whether Waka can begin at once. */
+  /** Whether Setall can begin at once. */
   const ready = (kind: MorningUpdate) => { const offered = choices(kind, state); return !offered.length || offered.some(working); };
   return { kinds, names, ready, asking, pick, use, drop: () => { wanted.set(null); asking.set(null); } };
 }
@@ -133,7 +134,7 @@ function WhichPanel(props: { kind: MorningUpdate | null; state: ConnectorsState;
 const ORDER: MorningUpdate["id"][] = ["sales", "ads", "signups", "visitors", "shipped", "prices", "emails", "meetings"];
 
 /**
- * The same choice over the page with the scheduled tasks. One that Waka can do begins with its next morning, and the dialog stays for
+ * The same choice over the page with the scheduled tasks. One that Setall can do begins with its next morning, and the dialog stays for
  * more. `added` says which the member has, and `onAdd` creates the task and gives what went wrong.
  */
 export function PickDialog(props: { open: boolean; state: ConnectorsState; inSlack: boolean; added: (id: MorningUpdate["id"]) => boolean; onAdd: (task: Record<string, unknown>) => Promise<string | null>; onClose: () => void }) {
@@ -193,8 +194,8 @@ export function PickDialog(props: { open: boolean; state: ConnectorsState; inSla
 }
 
 /**
- * The first report. With Slack it goes to the member's own chat with Waka there by itself, and so do the next ones. Without
- * Slack, or when that did not work, the member says whether they want them in this app. When Waka has a question or no number,
+ * The first report. With Slack it goes to the member's own chat with Setall there by itself, and so do the next ones. Without
+ * Slack, or when that did not work, the member says whether they want them in this app. When Setall has a question or no number,
  * `onTalk` goes on in the job's conversation.
  */
 export function UpdatePage(props: {
@@ -224,7 +225,7 @@ export function UpdatePage(props: {
   /** Whether the member has to decide where the next ones go. */
   const asks = () => !props.inSlack || refused() !== null;
 
-  /** Has Waka do this again at its time, and write to the member in Slack or in the job's conversation in this app. */
+  /** Has Setall do this again at its time, and write to the member in Slack or in the job's conversation in this app. */
   async function repeat(platform: "slack" | "web") {
     if (busy()) return;
     const inSlack = platform === "slack";

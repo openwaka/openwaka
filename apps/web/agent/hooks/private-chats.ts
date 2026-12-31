@@ -6,7 +6,7 @@ import { forgetPrivateChat, rememberPrivateChat } from "../lib/private-chats";
 export default defineHook({
   events: {
     async "turn.started"(_event, ctx) {
-      await rememberPrivateChat(ctx.session).catch(() => console.warn("Could not remember a private chat for the Waka app"));
+      await rememberPrivateChat(ctx.session).catch(() => console.warn("Could not remember a private chat for the Setall app"));
     },
     async "session.ended"(_event, ctx) {
       await forgetPrivateChat(ctx.session).catch(() => console.warn("Could not forget an ended private chat"));

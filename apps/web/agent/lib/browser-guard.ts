@@ -48,7 +48,7 @@ let control = null;     // the viewer that has control, or true while the one th
 let allowed = null;     // once a person had control: the only hosts the browser may reach
 const approved = new Set(); // the sites the person let the agent act on since then
 const open = new Map(); // open connection -> host
-const kept = new Map(); // site -> the sign-in Waka keeps: its page, when the person chose it, and its state while that is not stored yet
+const kept = new Map(); // site -> the sign-in Setall keeps: its page, when the person chose it, and its state while that is not stored yet
 
 // The same rule as isBlockedAddress in @waka/connector-client/mcp, from the same lists.
 function addressList(subnets) {
@@ -212,7 +212,7 @@ async function collect(now) {
   writeFileSync(SIGN_IN, JSON.stringify(found), { mode: 0o600 });
 }
 
-/** Signs the browser in with a state Waka stored. From here on it is as after a person had control. */
+/** Signs the browser in with a state Setall stored. From here on it is as after a person had control. */
 async function load() {
   try {
     if (control) return;

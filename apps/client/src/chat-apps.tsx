@@ -1,5 +1,5 @@
-import { batch, cleanup, Clipboard, effect, Image, lifecycle, openUrl, platform, Scroll, signal, Text, View, type JSX } from "nsh";
-import { AlertDialog, Checkbox } from "nsh/base";
+import { batch, cleanup, Clipboard, effect, Image, lifecycle, openUrl, platform, Scroll, signal, Text, View, windowSize, type JSX } from "nsh";
+import { Checkbox } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
@@ -11,9 +11,11 @@ import slackLogo from "../assets/slack.svg";
 import teamsLogo from "../assets/teams.svg";
 import telegramLogo from "../assets/telegram.svg";
 import whatsappLogo from "../assets/whatsapp.svg";
-import { api, get, openLink, serverUrl, teamPath as path } from "./session";
+import { confirm } from "./confirm";
+import { dayText, edge, FormPanel, inset, named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
+import { api, get, myTeam, openLink, serverUrl, teamPath as path, webPage } from "./session";
 import { createSlackVisit, setAskedAdmin } from "./slack";
-import { Blank, Card, Chip, Cta, divided, Icon, Page, Panel, panelHeight, tickBox, Trouble, Waiting as Loading, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, Page, Panel, panelHeight, tickBox, Tile, Trouble, type Back } from "./ui";
 
 type Body = Record<string, unknown>;
 type LinkStatus = { available: boolean; linked: boolean; openUrl: string | null; pendingUntil: string | null; handle?: string | null; regions?: boolean; blocked?: boolean };
@@ -22,8 +24,8 @@ type Invite = { expiresAt: string; link?: string; qrImage?: string; code?: strin
 
 /** The apps a member links to their own account. Slack and Teams belong to the whole team. */
 const PERSONAL = {
-  telegram: { name: "Telegram", logo: telegramLogo, status: parseTelegramStatus as (body: Body) => LinkStatus, invite: parseTelegramLink as (body: Body) => Invite | null },
   whatsapp: { name: "WhatsApp", logo: whatsappLogo, status: whatsappStatus, invite: whatsappInvite },
+  telegram: { name: "Telegram", logo: telegramLogo, status: parseTelegramStatus as (body: Body) => LinkStatus, invite: parseTelegramLink as (body: Body) => Invite | null },
   imessage: { name: "iMessage", logo: imessageLogo, status: parseImessageStatus as (body: Body) => LinkStatus, invite: imessageInvite },
 };
 type PersonalId = keyof typeof PERSONAL;
@@ -128,11 +130,7 @@ export function createChatApps() {
   });
 
   const unlink = (id: PersonalId) => run(id, "failed", async () => {
-    const { action } = await AlertDialog.show({
-      title: t("apps.unlink_title", { app: PERSONAL[id].name }), description: t(id === "telegram" ? "apps.unlink_body" : "apps.unlink_history"),
-      actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "unlink", label: t("apps.unlink"), role: "destructive" }],
-    });
-    if (action !== "unlink") return null;
+    if (!await confirm({ title: t("apps.unlink_title", { app: PERSONAL[id].name }), about: t(id === "telegram" ? "apps.unlink_body" : "apps.unlink_history"), yes: t("apps.unlink") })) return null;
     const response = await api(await path(`channels/${id}`), { method: "DELETE" });
     if (!response.ok) return "failed";
     setLink(id, { ...links()[id]!, linked: false, openUrl: null, handle: null, blocked: false });
@@ -145,7 +143,7 @@ export function createChatApps() {
   function connectTeam(app: "slack" | "teams") {
     batch(() => { waiting.set({ app }); problem.set(null); });
     if (app === "slack") visit.go();
-    else void openUrl(serverUrl("/setup?app=teams"));
+    else void openUrl(serverUrl(webPage("/setup?app=teams")));
   }
 
   const pickChannels = () => run("slack", "join", async () => {
@@ -218,11 +216,7 @@ export function createChatApps() {
 
   /** Ends the team's Slack connection, for everyone. */
   const disconnectSlack = () => run("slack", "failed", async () => {
-    const { action } = await AlertDialog.show({
-      title: t("apps.unlink_title", { app: "Slack" }), description: t("apps.unlink_slack"),
-      actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "unlink", label: t("apps.unlink"), role: "destructive" }],
-    });
-    if (action !== "unlink") return null;
+    if (!await confirm({ title: t("apps.unlink_title", { app: "Slack" }), about: t("apps.unlink_slack"), yes: t("apps.unlink") })) return null;
     const response = await api(await path("channels/slack"), { method: "DELETE" });
     if (!response.ok) return "failed";
     await load();
@@ -234,30 +228,46 @@ export function createChatApps() {
 
 export type ChatAppsState = ReturnType<typeof createChatApps>;
 
-function AppRow(props: { logo: typeof slackLogo; name: string; status: string; problem?: string | null; testID: string; first?: boolean; children?: JSX.Element }) {
+type Status = { text: string; on?: boolean };
+
+/** One app: what it is and how it stands, and at its right what the member can do. A phone and a narrow window have that below. */
+function AppRow(props: { lead: JSX.Element; name: string; status: Status; note?: string | null; problem?: string | null; testID: string; first?: boolean; actions?: JSX.Element; children?: JSX.Element }) {
+  const beside = () => windowSize().width >= 640;
   return (
-    <View testID={props.testID} class={`flex-row gap-3.5 p-4 ${props.first ? "" : "border-t border-border"}`}>
-      <Image src={props.logo} style={{ width: 32, height: 32 }} />
-      <View class="shrink flex-1">
-        <Text class="text-base font-semibold leading-[22px] text-foreground">{props.name}</Text>
-        <Text accessibilityLiveRegion="polite" class="text-sm leading-5 text-muted-foreground">{props.status}</Text>
-        <If when={props.problem}><Text role="alert" class="pt-1 text-sm leading-5 text-destructive">{props.problem}</Text></If>
+    <View testID={props.testID} class={`${roomy() ? "px-5 py-3.5" : "p-4"} ${divided(props.first ? 0 : 1)}`}>
+      <View class="flex-row items-center gap-3.5">
+        <Tile size={40}>{props.lead}</Tile>
+        <View class="min-w-0 shrink flex-1">
+          <Text class={`text-foreground ${named()}`}>{props.name}</Text>
+          <View class="flex-row flex-wrap items-center gap-x-1.5">
+            <If when={props.status.on}><View class="h-2 w-2 rounded-full bg-success-dot" /><Text class={`text-success ${small()}`}>{t("apps.connected")}</Text></If>
+            <If when={props.status.text}><Text accessibilityLiveRegion="polite" class={`shrink text-muted-foreground ${small()}`}>{props.status.text}</Text></If>
+          </View>
+        </View>
+        <If when={beside()}><View class="flex-row items-center gap-2">{props.actions}</View></If>
+      </View>
+      <View class="pl-[54px]">
+        <If when={props.note}><Text class={`pt-1 text-muted-foreground ${small()}`}>{props.note}</Text></If>
+        <Trouble class="pt-1" text={props.problem} />
         {props.children}
+        <If when={!beside() && props.actions}><View class="flex-row flex-wrap gap-2 pt-3">{props.actions}</View></If>
       </View>
     </View>
   );
 }
 
+const AppLogo = (props: { src: typeof slackLogo }) => <Image src={props.src} style={{ width: 24, height: 24 }} />;
+
 function Personal(props: { apps: ChatAppsState; id: PersonalId; status: LinkStatus; first: boolean }) {
   const { waiting, problem, busy, link, unlink } = props.apps;
   const app = () => PERSONAL[props.id];
   const invite = () => { const now = waiting(); return !props.status.linked && now?.app === props.id && "invite" in now ? now.invite : null; };
-  const status = () => {
-    if (props.status.blocked) return t("apps.whatsapp_blocked");
-    if (props.status.linked) return props.status.handle ? t("apps.connected_to", { workspace: props.status.handle }) : t("apps.connected");
+  const status = (): Status => {
+    if (props.status.blocked) return { text: t("apps.whatsapp_blocked") };
+    if (props.status.linked) return { text: props.status.handle ?? "", on: true };
     const open = invite();
-    if (!open) return t("apps.personal_about", { app: app().name });
-    return t(!open.link ? "apps.imessage_code" : `apps.${props.id}_${platform.desktop ? "scan" : "send"}`);
+    if (!open) return { text: t("apps.not_connected") };
+    return { text: t(!open.link ? "apps.imessage_code" : `apps.${props.id}_${platform.desktop ? "scan" : "send"}`) };
   };
   const said = () => {
     const now = problem();
@@ -265,33 +275,37 @@ function Personal(props: { apps: ChatAppsState; id: PersonalId; status: LinkStat
     return now.fault === "email" ? t("apps.verify_email") : now.fault === "expired" ? t("apps.expired") : t("apps.failed", { app: app().name });
   };
   return (
-    <AppRow first={props.first} testID={props.id} logo={app().logo} name={app().name} status={status()} problem={said()}>
-      <If when={props.status.regions && !props.status.linked}>
-        <Text class="pt-1 text-sm leading-5 text-muted-foreground">{t("apps.whatsapp_regions")}</Text>
-      </If>
-      <If when={platform.desktop ? invite()?.qrImage : null}>
-        {(image) => (
-          <View class="mt-4 self-start rounded-[20px] border border-border bg-white p-3">
-            <Image src={image()} accessibilityLabel={status()} style={{ width: 184, height: 184 }} />
-          </View>
-        )}
-      </If>
-      <If when={invite()?.code}>{(code) => <Text class="select-text pt-3 text-base font-semibold text-foreground">{code()}</Text>}</If>
-      <View class="mt-3 flex-row flex-wrap gap-2">
-        <If when={props.status.linked}>
-          <If when={props.status.openUrl}>{(url) => <Chip label={t("apps.open")} about={app().name} onPress={() => void openUrl(url())} />}</If>
-          <Chip label={t("apps.unlink")} about={app().name} disabled={busy()} onPress={() => void unlink(props.id)} />
-        </If>
-        <If when={!props.status.linked}>
-          <If when={invite()} else={<Chip solid label={t("apps.connect")} about={app().name} disabled={busy()} onPress={() => void link(props.id)} />}>
+    <AppRow
+      first={props.first}
+      testID={props.id}
+      lead={<AppLogo src={app().logo} />}
+      name={app().name}
+      status={status()}
+      note={props.status.regions && !props.status.linked ? t("apps.whatsapp_regions") : null}
+      problem={said()}
+      actions={
+        <If when={props.status.linked} else={
+          <If when={invite()} else={<Chip label={t("apps.connect")} about={app().name} disabled={busy()} onPress={() => void link(props.id)} />}>
             {(open) => (
               <If when={open().link} else={<Chip label={t("apps.copy_code")} onPress={() => void Clipboard.writeText(open().code ?? "")} />}>
                 {(url) => <Chip label={t("apps.open_app", { app: app().name })} onPress={() => void openUrl(url())} />}
               </If>
             )}
           </If>
+        }>
+          <If when={props.status.openUrl}>{(url) => <Chip solid label={t("apps.open_chat")} about={app().name} onPress={() => void openUrl(url())} />}</If>
+          <Chip label={t("apps.unlink")} about={app().name} disabled={busy()} onPress={() => void unlink(props.id)} />
         </If>
-      </View>
+      }
+    >
+      <If when={platform.desktop ? invite()?.qrImage : null}>
+        {(image) => (
+          <View class="mt-3 self-start rounded-xl border border-border bg-white p-3">
+            <Image src={image()} accessibilityLabel={status().text} style={{ width: 184, height: 184 }} />
+          </View>
+        )}
+      </If>
+      <If when={invite()?.code}>{(code) => <Text class="select-text pt-2 text-sm font-semibold text-foreground">{code()}</Text>}</If>
     </AppRow>
   );
 }
@@ -299,28 +313,52 @@ function Personal(props: { apps: ChatAppsState; id: PersonalId; status: LinkStat
 /** For a member who cannot connect a team app: who can. */
 const askAdmin = (admins: string[]) => admins.length ? t("apps.ask_admin", { names: admins.slice(0, 2).join(t("apps.or")) }) : t("apps.ask_any");
 
-function Slack(props: { apps: ChatAppsState; status: SlackStatus }) {
-  const { waiting, problem, busy, admins, connectTeam, pickChannels, disconnectSlack } = props.apps;
-  const status = () => {
-    const { connected, workspaceName, canManage } = props.status;
-    if (connected) return t("apps.connected_to", { workspace: workspaceName ?? "Slack" });
-    if (waiting()?.app === "slack") return t("apps.in_browser");
-    return canManage ? t("apps.slack_about") : askAdmin(admins());
+function Slack(props: { apps: ChatAppsState; status: SlackStatus; onManage: () => void }) {
+  const { waiting, problem, admins, connectTeam } = props.apps;
+  const status = (): Status => {
+    const { connected, connectedAt, workspaceName, canManage } = props.status;
+    if (connected) return { on: true, text: connectedAt ? t("apps.since", { workspace: workspaceName ?? "Slack", day: dayText(connectedAt) }) : workspaceName ?? "" };
+    if (waiting()?.app === "slack") return { text: t("apps.in_browser") };
+    return { text: canManage ? t("apps.not_connected") : askAdmin(admins()) };
   };
   return (
-    <AppRow first testID="slack" logo={slackLogo} name="Slack" status={status()} problem={problem()?.app === "slack" ? t(problem()?.fault === "join" ? "apps.channels_failed" : "common.save_failed") : null}>
-      <If when={props.status.connected || props.status.installUrl}>
-        <View class="mt-3 flex-row flex-wrap gap-2">
-          <If when={props.status.connected} else={<Chip solid={waiting()?.app !== "slack"} label={t("apps.connect")} about="Slack" onPress={() => connectTeam("slack")} />}>
-            <If when={props.status.openUrl}>{(url) => <Chip label={t("apps.open")} about="Slack" onPress={() => openLink(url())} />}</If>
-            <If when={props.status.canManage}>
-              <Chip label={t("apps.channels")} disabled={busy()} onPress={() => void pickChannels()} />
-              <Chip label={t("apps.unlink")} about="Slack" disabled={busy()} onPress={() => void disconnectSlack()} />
-            </If>
-          </If>
-        </View>
-      </If>
-    </AppRow>
+    <AppRow
+      first
+      testID="slack"
+      lead={<AppLogo src={slackLogo} />}
+      name="Slack"
+      status={status()}
+      problem={problem()?.app === "slack" ? t(problem()?.fault === "join" ? "apps.channels_failed" : "common.save_failed") : null}
+      actions={
+        <If when={props.status.connected} else={<If when={props.status.installUrl}><Chip label={t("apps.connect")} about="Slack" onPress={() => connectTeam("slack")} /></If>}>
+          <If when={props.status.openUrl}>{(url) => <Chip solid label={t("apps.open_chat")} about="Slack" onPress={() => openLink(url())} />}</If>
+          <If when={props.status.canManage}><Chip label={t("apps.manage")} about="Slack" onPress={props.onManage} /></If>
+        </If>
+      }
+    />
+  );
+}
+
+/** What an admin can change about the team's Slack: the channels Waka is in, and the connection itself. */
+function ManageSlack(props: { apps: ChatAppsState; open: boolean; onClose: () => void }) {
+  const { busy, pickChannels, disconnectSlack, slack } = props.apps;
+  const leave = (next: () => void) => { props.onClose(); next(); };
+  const line = (title: string, about: string, act: JSX.Element, index: number) => (
+    <View class={`min-h-[66px] flex-row items-center gap-3 px-4 py-3 ${divided(index)}`}>
+      <View class="min-w-0 shrink flex-1">
+        <Text class={`text-foreground ${named()}`}>{title}</Text>
+        <Text class={`text-pretty text-muted-foreground ${small()}`}>{about}</Text>
+      </View>
+      {act}
+    </View>
+  );
+  return (
+    <FormPanel open={props.open} testID="manage-slack" title="Slack" note={slack()?.workspaceName ?? undefined} onClose={props.onClose}>
+      <Card>
+        {line(t("apps.channels"), t("apps.channels_about"), <Chip label={t("apps.join_none")} disabled={busy()} onPress={() => leave(() => void pickChannels())} />, 0)}
+        {line(t("apps.connection"), t("apps.unlink_slack"), <Chip label={t("apps.unlink")} about="Slack" disabled={busy()} onPress={() => leave(() => void disconnectSlack())} />, 1)}
+      </Card>
+    </FormPanel>
   );
 }
 
@@ -328,24 +366,28 @@ function Teams(props: { apps: ChatAppsState; status: TeamsStatus; first: boolean
   const { waiting, admins, connectTeam } = props.apps;
   /** An admin still has a step to do in the browser. */
   const unfinished = () => props.status.canManage && !props.status.installed;
-  const status = () => {
+  const status = (): Status => {
     const { connected, canManage } = props.status;
-    if (connected && !unfinished()) return t("apps.connected");
-    if (connected) return t("apps.teams_install");
-    if (waiting()?.app === "teams") return t("apps.in_browser");
-    return canManage ? t("apps.teams_about") : askAdmin(admins());
+    if (connected && !unfinished()) return { text: "", on: true };
+    if (connected) return { text: t("apps.teams_install") };
+    if (waiting()?.app === "teams") return { text: t("apps.in_browser") };
+    return { text: canManage ? t("apps.not_connected") : askAdmin(admins()) };
   };
   return (
-    <AppRow first={props.first} testID="teams" logo={teamsLogo} name="Microsoft Teams" status={status()}>
-      <View class="mt-3 flex-row flex-wrap gap-2">
-        <If when={unfinished()}>
-          <Chip solid={waiting()?.app !== "teams"} label={t(props.status.connected ? "apps.teams_continue" : "apps.connect")} about="Microsoft Teams" onPress={() => connectTeam("teams")} />
-        </If>
-        <If when={props.status.connected && !unfinished() ? props.status.chatUrl : null}>
-          {(url) => <Chip label={t("apps.open")} about="Microsoft Teams" onPress={() => openLink(url())} />}
-        </If>
-      </View>
-    </AppRow>
+    <AppRow
+      first={props.first}
+      testID="teams"
+      lead={<AppLogo src={teamsLogo} />}
+      name="Microsoft Teams"
+      status={status()}
+      note={props.status.canManage && !props.status.connected ? t("apps.teams_admin") : null}
+      actions={
+        <>
+          <If when={unfinished()}><Chip label={t(props.status.connected ? "apps.teams_continue" : "apps.connect")} about="Microsoft Teams" onPress={() => connectTeam("teams")} /></If>
+          <If when={props.status.connected && !unfinished() ? props.status.chatUrl : null}>{(url) => <Chip solid label={t("apps.open_chat")} about="Microsoft Teams" onPress={() => openLink(url())} />}</If>
+        </>
+      }
+    />
   );
 }
 
@@ -356,7 +398,7 @@ function Channels(props: { apps: ChatAppsState }) {
   return (
     <Panel open={channels() !== null} title={t("apps.channels")} onClose={() => channels.set(null)}>
       <View testID="channels">
-        <Scroll style={{ maxHeight: panelHeight() }} contentClass="px-6 pt-2">
+        <Scroll style={{ maxHeight: panelHeight() }} contentClass={`pt-2 ${inset()}`}>
           <If when={!list().length}><Blank text={t("apps.channels_empty")} /></If>
           <Each of={list()} key={(channel) => channel.id}>
             {(channel, index) => (
@@ -367,20 +409,20 @@ function Channels(props: { apps: ChatAppsState }) {
                   Haptics.selection();
                   chosen.update((ids) => checked ? [...ids, channel().id] : ids.filter((id) => id !== channel().id));
                 }}
-                class={`min-h-[52px] flex-row-reverse items-center gap-3 py-2.5 disabled:opacity-60 ${divided(index())}`}
+                class={`flex-row-reverse items-center gap-3 disabled:opacity-60 ${dense() ? "min-h-11 py-2" : "min-h-[52px] py-2.5"} ${divided(index())}`}
                 indicatorClass={tickBox}
-                indicator={<If when={channel().isMember || chosen().includes(channel().id)}><Icon name="check" size={15} class="tint-white" /></If>}
+                indicator={<If when={channel().isMember || chosen().includes(channel().id)}><Icon name="check" size={dense() ? 12 : 15} class="tint-white" /></If>}
               >
-                <Text class="shrink flex-1 text-base text-foreground">{`#${channel().name}`}</Text>
-                <If when={channel().isMember}><Text class="text-sm text-muted-foreground">{t("apps.joined")}</Text></If>
+                <Text class={`shrink flex-1 text-foreground ${dense() ? "text-sm" : "text-base"}`}>{`#${channel().name}`}</Text>
+                <If when={channel().isMember}><Text class={`text-muted-foreground ${small()}`}>{t("apps.joined")}</Text></If>
               </Checkbox>
             )}
           </Each>
-          <Text class="select-text py-4 text-sm leading-5 text-muted-foreground">{t("apps.channels_private")}</Text>
+          <Text class={`select-text py-4 text-muted-foreground ${small()}`}>{t("apps.channels_private")}</Text>
         </Scroll>
         <If when={list().some((channel) => !channel.isMember)}>
-          <View class="gap-2 px-4 pt-3">
-            <Trouble class="px-2" text={problem()?.fault === "join" && t("apps.channels_failed")} />
+          <View class={`gap-2 pt-3 ${edge()}`}>
+            <Trouble class={dense() ? "" : "px-2"} text={problem()?.fault === "join" && t("apps.channels_failed")} />
             <Cta label={joining().length ? t("apps.join", { count: joining().length }) : t("apps.join_none")} disabled={busy() || !joining().length} onPress={() => void joinChannels()} />
           </View>
         </If>
@@ -404,33 +446,43 @@ export function ChatAppsPage(props: { back: Back | null; apps: ChatAppsState }) 
   apps.watch();
   // Leaving the page puts the channel list away.
   cleanup(() => apps.channels.set(null));
+  const managing = signal(false);
   return (
-    <Page back={props.back} title={t("apps.title")} note={t("apps.about")}>
-      <If when={apps.loaded()} else={<Loading class="py-6" />}>
-        <If when={slack() || teams() || personal().length}>
-          <Card class="mt-5">
-            <If when={slack()}>{(status) => <Slack apps={apps} status={status()} />}</If>
-            <If when={teams()}>{(status) => <Teams apps={apps} status={status()} first={!slack()} />}</If>
-            <Each of={personal()} key={(id) => id}>
-              {(id, index) => <Personal apps={apps} id={id()} status={apps.links()[id()]!} first={!index() && !slack() && !teams()} />}
-            </Each>
-          </Card>
+    <Page narrow="table" testID="chat-apps" back={props.back} title={t("apps.title")}>
+      <If when={apps.loaded()} else={<WaitingRows rows={3} class="mt-7" />}>
+        <If when={slack() || teams()}>
+          <Section title={t("apps.team")} note={t("apps.team_about", { team: myTeam()?.name ?? "" })}>
+            <Card>
+              <If when={slack()}>{(status) => <Slack apps={apps} status={status()} onManage={() => managing.set(true)} />}</If>
+              <If when={teams()}>{(status) => <Teams apps={apps} status={status()} first={!slack()} />}</If>
+            </Card>
+          </Section>
         </If>
-        <If when={apps.failed()}><Blank text={t("common.load_failed")} onRetry={() => void apps.load()} /></If>
+        <If when={personal().length}>
+          <Section title={t("apps.personal")} note={t("apps.personal_see")}>
+            <Card><Each of={personal()} key={(id) => id}>{(id, index) => <Personal apps={apps} id={id()} status={apps.links()[id()]!} first={!index()} />}</Each></Card>
+          </Section>
+        </If>
+        <If when={apps.failed()}><View class="pt-8"><Nothing text={t("common.load_failed")} onRetry={() => void apps.load()} /></View></If>
+        <Section title={t("apps.waka")} note={t("apps.waka_about")}>
+          <Card><AppRow first testID="waka-app" lead={<Mark size={26} round />} name={t(platform.desktop ? "apps.this_computer" : "apps.this_phone")} status={{ text: t("apps.waka_now"), on: true }} /></Card>
+        </Section>
         <If when={unset().length}>
-          <View testID="not-set-up" class="gap-4 px-1 pt-7">
-            <Text class="text-[15px] font-medium leading-5 text-muted-foreground">{t("apps.not_set_up")}</Text>
-            <Each of={unset()} key={(app) => app.id}>
-              {(app) => (
-                <View class="flex-row items-center gap-3.5 px-3">
-                  <Image src={app().logo} style={{ width: 32, height: 32, opacity: 0.5 }} />
-                  <Text class="text-base leading-[22px] text-muted-foreground">{app().name}</Text>
-                </View>
-              )}
-            </Each>
-          </View>
+          <Section testID="not-set-up" title={t("apps.not_set_up")}>
+            <Card>
+              <Each of={unset()} key={(app) => app.id}>
+                {(app, index) => (
+                  <View class={`min-h-[56px] flex-row items-center gap-3.5 ${roomy() ? "px-5" : "px-4"} ${divided(index())}`}>
+                    <View class="w-10 items-center"><Image src={app().logo} style={{ width: 24, height: 24, opacity: 0.5 }} /></View>
+                    <Text class={dense() ? "text-sm text-muted-foreground" : "text-base text-muted-foreground"}>{app().name}</Text>
+                  </View>
+                )}
+              </Each>
+            </Card>
+          </Section>
         </If>
       </If>
+      <ManageSlack apps={apps} open={managing()} onClose={() => managing.set(false)} />
       <Channels apps={apps} />
     </Page>
   );

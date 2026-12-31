@@ -18,6 +18,8 @@ Qualquer membro pode conectar uma conta privada ou uma para toda a equipe, e com
 
 ## Como usar
 
+Se a [habilidade](skills.md) listar o serviço, você também pode selecionar **Conectar** nos detalhes dela. Se o acesso a uma conta de rede social expirar, o administrador pode selecionar **Reconectar**. Se houver várias contas com acesso expirado, escolha uma delas primeiro.
+
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 
 1. Em Integrações no console, busque por nome ou filtre por categoria. Populares mostra primeiro os serviços mais usados; também dá para ordenar por nome. Role a página para ver mais. Serviços em uso ficam em Conectados.
@@ -52,4 +54,4 @@ No [Teams](channel-teams.md), você pode conectar e usar contas da equipe em can
 
 - "Conectar pelo chat significa mandar minha senha ou chave para a Waka." O chat só dá um link: você entra no próprio serviço ou informa a chave ou as credenciais na página que ele abre, nunca no chat.
 - "Todo serviço do catálogo já está pronto para uso." Um serviço só funciona depois que alguém conecta uma conta nele.
-- "Serviços conectados e servidores MCP personalizados são a mesma coisa." Servidores MCP personalizados são adicionados à parte pelos admins, em "Adicionar integração". A Waka pode usar os dois.
+- "Serviços conectados e servidores MCP personalizados são a mesma coisa." Servidores MCP personalizados são adicionados à parte em "Adicionar integração" (servidores da equipe por admins, ou servidores pessoais por qualquer membro quando permitido). A Waka pode usar os dois.

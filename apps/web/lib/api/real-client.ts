@@ -93,6 +93,11 @@ export function fetchEventDestinations(orgId: string, view: "destinations" | "te
   return getJson(`/api/orgs/${orgId}/event-triggers?view=${view}`);
 }
 
+/** What the member gave Waka to do, with their separate conversations. */
+export function fetchOrgJobs(orgId: string, archived: boolean) {
+  return getJson(`/api/orgs/${orgId}/jobs${archived ? "?archived=1" : ""}`);
+}
+
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
   return getJson(`/api/orgs/${orgId}/goals${scope ? "?scope=" + scope : ""}`);
 }

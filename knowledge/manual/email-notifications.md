@@ -26,7 +26,7 @@ Emails to you:
 - When an admin removes you from a team, when your role changes between Admin and Member, or when a team you belong to is deleted.
 - When someone accepts an invitation you sent.
 - For an automation of yours that runs on a schedule and sends to web chat: the start of each new result, a notice with a link to the run when one fails, and a question whether you still need it when nobody seems to read the results.
-- When one of your own connected accounts expires and needs to be reconnected.
+- When one of your own connected accounts expires, or one of your personal MCP servers needs a new sign-in.
 - When a teammate asks to see a Doc you created and Waka cannot reach you in Slack, Teams, Telegram or iMessage. If the creator left the team, up to five admins get this email instead.
 - When someone connects an [ad](ad-campaigns.md) or [social media](social-media.md) account for a team you are an admin of and Waka cannot tell you by Slack DM.
 - When you get access to a Doc you asked for and Waka cannot reach you in those apps.
@@ -34,7 +34,7 @@ Emails to you:
 Emails to team admins:
 
 - When someone joins the team with the invite link.
-- When a team connected account expires, or a custom MCP server needs a new sign-in.
+- When a team connected account expires, or a team custom MCP server needs a new sign-in.
 - Billing: payment received (plan credits or a top-up), a failed renewal, a reminder about a day before an unpaid renewal's grace period ends, a subscription that ended, top-up invoices and reminders, budget and usage alerts, and members' requests for more credits.
 
 ## Availability and prerequisites

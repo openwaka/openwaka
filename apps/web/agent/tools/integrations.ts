@@ -17,7 +17,7 @@ import { socialForTurn, socialTools } from "../integrations/social";
 // Only handlers capture a session. Descriptions and schemas never include an account or the current speaker.
 const definitions = {
   search: {
-    description: "Find actions and connected accounts for apps (oomol), social accounts (social), ad accounts (ads), the team's own MCP servers (mcp) and its custom REST APIs (custom_api). " +
+    description: "Find actions and connected accounts for apps (oomol), social accounts (social), ad accounts (ads), MCP servers (mcp) and custom REST APIs (custom_api), including the speaker's personal ones in direct chats. " +
       "Omit query to list accounts. For an MCP server or REST API pass its name as service; source mcp without query lists tools up to limit (default 50, max 50) and reports remaining when more exist. An API returns one action per permitted method, not its endpoints. Use short English keywords for actions. Filter by source, platform or service slug. " +
       "Prefer the person's own connected accounts (scope personal for my mail or files, team for shared work). A sharedBy account belongs to that teammate. " +
       "For public data use aisa_search. For Slack or Teams chat, Waka Docs, local files or a direct URL (web_fetch) use their dedicated tools. " +
@@ -47,13 +47,13 @@ const definitions = {
       "For ads specify source ads (meta, instagram, google, tiktok, linkedin, microsoft, pinterest, reddit), force for a new sign-in. " +
       "Use twitter for X and googlebusiness for Google Business Profile. Any member can add an app account, personal or team. Any full member of the company can also connect a social or ad account for the team, not guests or people from other organizations. Reconnecting or disconnecting a social or ad account requires a team admin (when the speaker is not an admin, tell them to ask an admin instead of calling this tool). Pass source and targetId for disconnect, or reconnectAccountId for social reconnect. " +
       "For apps use exact account label and scope for existing accounts, another for an additional account. Leave unspecified scope open for sign-in. " +
-      "To add a REST API for an admin (formerly create_custom_api), use source custom_api with draft: name, public HTTPS baseUrl, allowedMethods, authType, and authMeta headerName for api_key_header, queryParam for api_key_query or hmacHeader and hmacAlgorithm for hmac. Give them the returned 24-hour setup link, where the key is entered. MCP servers are added and signed in to on the Integrations page only. " +
+      "To add a REST API (formerly create_custom_api), use source custom_api with optional scope (team for admins, or personal in direct chat when allowed) and draft: name, public HTTPS baseUrl, allowedMethods, authType, and authMeta headerName for api_key_header, queryParam for api_key_query or hmacHeader and hmacAlgorithm for hmac. Give them the returned 24-hour setup link, where the key is entered. MCP servers are added and signed in to on the Integrations page only (team servers by admins; personal servers by any member when allowed). " +
       "Pass language. Never request secrets or paste sign-in URLs. A private sign-in card is pending until the tool confirms success.",
     inputSchema: connectInput,
   },
   manage: {
-    description: "List or update tool permissions for one account. For apps pass service, account and scope. For team social or ad accounts, MCP servers and REST APIs pass source and targetId. " +
-      "Only on explicit request, submit changes with actionId and mode (default removes the override), or resetAll. Changes need a manager's approval, social, ads, mcp and custom_api need an admin. " +
+    description: "List or update tool permissions for one account. For apps pass service, account and scope. For team social or ad accounts, and team or personal MCP servers and REST APIs pass source and targetId. " +
+      "Only on explicit request, submit changes with actionId and mode (default removes the override), or resetAll. Changes need a manager's approval: social, ads, and team mcp/custom_api need an admin; personal mcp/custom_api need their owner in a direct chat. " +
       "For apps use rename_account with renames, or share_account with sharing, account and teammates as needed. Sharing with the whole team or external channels requires explicit permission. " +
       "For a team social or ad account the provider controls the name and the whole team already has access. Use a direct chat for personal accounts. Never make a private account available to teammates without a request. Do not infer the email address of an account from its label. Pass language for the card.",
     inputSchema: manageInput,

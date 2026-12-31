@@ -1,4 +1,4 @@
-import { Image, signal, Text, View, type ImageAsset } from "nsh";
+import { colorScheme, Image, signal, Text, View, type ImageAsset } from "nsh";
 
 import clickup from "../assets/logos/clickup.svg";
 import figma from "../assets/logos/figma.svg";
@@ -26,8 +26,9 @@ const LOGOS: Record<string, ImageAsset> = {
   googleads: googleAds, google_analytics: googleAnalytics, googlecalendar: googleCalendar, outlook_calendar: outlook,
 };
 
-/** A service's logo: its own, the catalog's, or its first letter until that has loaded. `bare` ones stand on the page and not on a white tile. */
-export function Logo(props: { service: string; size: number; url?: string | null; name?: string; bare?: boolean }) {
+type LogoProps = { service: string; size: number; url?: string | null; name?: string; bare?: boolean };
+
+function Picture(props: LogoProps) {
   const loaded = signal<string | null>(null);
   const box = () => ({ width: props.size, height: props.size });
   return (
@@ -46,6 +47,21 @@ export function Logo(props: { service: string; size: number; url?: string | null
         // GitHub's is black, which a dark page would swallow.
         <Image src={logo()} class={`object-contain ${props.bare && props.service === "github" ? "dark:tint-white" : ""}`} style={box()} />
       )}
+    </If>
+  );
+}
+
+/** Black is part of PostHog's logo, and may be of any that only the catalog has. */
+const needsLight = (service: string) => service === "posthog" || !LOGOS[service];
+
+/**
+ * A service's logo: its own, the catalog's, or its first letter until that has loaded. `bare` ones stand on the page itself, but in the
+ * dark theme those that need a light background get a white tile of the same size.
+ */
+export function Logo(props: LogoProps) {
+  return (
+    <If when={props.bare && colorScheme() === "dark" && needsLight(props.service)} else={<Picture {...props} />}>
+      <Tile size={props.size}><Picture {...props} size={props.size * 0.72} /></Tile>
     </If>
   );
 }

@@ -203,6 +203,7 @@ test("only verified new internal posts enter quiet channel turns, with priority 
   assert.equal(sends.length, 1);
   assert.equal(await members(), 2, "the first eligible post joins the sender");
   assert.deepEqual([sends[0].state.threadTs, sends[0].state.quiet, sends[0].auth.attributes.slackFollow], [question.ts, true, "true"]);
+  assert.equal(sends[0].auth.attributes.slackSearchTs, sends[0].state.threadTs, "an unmentioned post starts its own thread");
   assert.match(JSON.stringify(sends[0].message), /admin asked you to read every new message/);
   assert.equal(sends[0].idempotencyKey, "Ev" + question.ts);
   await deliver({ ...post(), channel: privateRoom, channel_type: "group", subtype: "file_share" });

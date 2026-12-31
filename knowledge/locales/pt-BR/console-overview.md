@@ -6,16 +6,16 @@ summary: Um tour pelo console web da Waka: cada página da barra lateral e de "C
 
 ## O que faz
 
-Converse pelo navegador. Use a barra lateral para trabalhar e Ajustes, no fim dela, para abrir as configurações. No celular, toque na engrenagem ao lado do seu nome.
+Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao lado do seu nome para as configurações (na barra estreita, Ajustes, no fim dela).
 
-- Chat: conversa privada na web na equipe atual.
+- [Chat](web-chat.md): seus chats privados com a Waka na equipe atual, listados em "Recentes".
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
 - [Metas](slack-goals.md): resultados em que a Waka trabalha por vários dias.
 - Apps de mensagens: conecte WhatsApp, Telegram ou iMessage, [escreva à Waka por e-mail](channel-email.md) e abra a conversa da equipe no Slack ou no Teams.
 - [Automações](scheduled-tasks.md): as suas e as da equipe em uma só lista. As de horário também têm calendário. Filtre por horário ou evento. Em Nova automação, escolha [modelo](automation-templates.md) ou crie a sua. Ali, escolha Webhook para começar com um [webhook](event-triggers.md). Edite, duplique, pause, retome ou cancele as de horário. Pause, retome ou exclua as iniciadas por evento. Para acompanhar um app, um canal do Slack ou uma [página](watch-pages.md), peça no chat. O filtro [Rotinas do sistema](proactive-updates.md) mostra o que a Waka verifica por conta própria.
 - Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados. Contas de anúncios e de redes sociais também se conectam ali ou no chat, e admins as desconectam; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).
 - Documentos: pesquise, filtre, abra, baixe ou compartilhe Docs, [sites](sites.md) e [sites com login](sites-with-sign-in.md) publicados da equipe.
-- Habilidades: veja e baixe as incluídas e as da equipe. Admins veem também o uso recente. Em Minhas preferências, veja suas memórias pessoais e notas do perfil.
+- Habilidades: veja e baixe as incluídas e as da equipe e conecte as contas necessárias. Admins veem também o uso recente. Em Minhas preferências, veja suas memórias pessoais e notas do perfil.
 
 Configurações:
 
@@ -40,7 +40,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 - Apps de mensagens: conecte ou desconecte as próprias contas. Só admins conectam o Slack da equipe. As configurações de cada app e Desconectar ficam em **Gerenciar**.
 - Admins da Waka que são Administradores do Teams ou Administradores Globais da Microsoft conectam uma organização e baixam o [pacote do Teams](channel-teams.md). Em instalações próprias, configure o bot. A instalação ou atualização pede consentimento para o acesso a mensagens. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
 - Gerencie automações próprias e pause as da equipe que rodam por horário. Outras mudanças nas da equipe exigem criador ou admin.
-- Integrações: adicione e gerencie contas próprias, compartilhe com colegas ou equipe. Só admins gerenciam APIs personalizadas, servidores MCP e todas as contas da equipe.
+- Integrações: adicione e gerencie contas próprias, compartilhe com colegas ou equipe — e adicione e gerencie suas APIs personalizadas e servidores MCP pessoais quando permitido em Membros → Configurações. Só admins gerenciam APIs personalizadas da equipe, servidores MCP da equipe e todas as contas da equipe.
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.
 - Só admins criam, importam, editam, ativam, desativam ou excluem habilidades da equipe, publicam [as enviadas por membros](skill-submissions.md) e ativam ou desativam as incluídas.
 - Equipe: escolha seu [modelo pessoal](model-selection.md) (quando disponível). Só admins alteram configurações comuns, transferem administração ou excluem a equipe.

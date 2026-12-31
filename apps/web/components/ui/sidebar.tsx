@@ -154,8 +154,11 @@ function Sidebar({
   className,
   children,
   dir,
+  finalFocus,
   ...props
 }: React.ComponentProps<"div"> & {
+  /** What gets the focus once the drawer of a narrow screen closes. */
+  finalFocus?: React.ComponentProps<typeof SheetContent>["finalFocus"]
   side?: "left" | "right"
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
@@ -187,6 +190,7 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
+          finalFocus={finalFocus}
           className="bg-sidebar p-0 text-sidebar-foreground data-[side=left]:w-(--sidebar-width) [&>button]:hidden"
           style={
             {

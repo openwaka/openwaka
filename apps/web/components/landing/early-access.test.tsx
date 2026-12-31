@@ -145,6 +145,21 @@ for (const route of Object.keys(routes) as Route[]) {
   });
 }
 
+test("the homepage shows Setall and the Slack review pages explain its current app name", async () => {
+  for (const locale of LOCALES) {
+    const messages = JSON.parse(readFileSync(path.join(web, `messages/${locale}.json`), "utf8")) as typeof en;
+    for (const enabled of [false, true]) {
+      const home = await current.render("home", locale, enabled);
+      assert.ok(home.includes("Setall"), locale);
+      assert.doesNotMatch(home, /\b(?:Open)?Waka\b/, locale);
+      for (const route of ["slack", "privacy", "support"] as const) {
+        const html = await current.render(route, locale, enabled);
+        assert.ok(html.includes(messages.Slack.nameNote), `${locale} ${route}: missing Slack name note`);
+      }
+    }
+  }
+});
+
 test("application sources agree for prerendered and public language paths", () => {
   for (const locale of LOCALES) for (const page of ["/", "/solutions/agencies", "/docs/getting-started"]) {
     const prefix = locale === "en" ? "" : `/${locale.toLowerCase()}`;
@@ -176,7 +191,7 @@ test("all translations explain eligibility, and credit counts use the configured
 });
 
 test("positional early-access replacements still address the intended English questions and feature", () => {
-  assert.equal(en.Landing.faq.items[0].q, "How do we get started with Waka?");
+  assert.equal(en.Landing.faq.items[0].q, "How do we get started with Setall?");
   assert.equal(en.Product.overview.faq[5].q, "What does it cost?");
   assert.equal(en.Pricing.faq.items[2].q, "Do I pay per team member?");
   assert.equal(en.Pricing.plans.free.features[0], "For the first team you create: {freeSteps}. They never expire.");

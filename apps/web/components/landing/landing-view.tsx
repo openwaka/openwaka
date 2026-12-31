@@ -285,7 +285,7 @@ const BUBBLE = "rounded-[16px] rounded-tl-[6px] px-[13px] py-[9px]";
 
 /** A message with "@Waka" in it, the mention in the brand blue as chat apps show it. */
 function WithMention({ text }: { text: string }) {
-  return text.split(/(@Waka)/).map((part, index) => (part === "@Waka" ? <span key={index} className="text-[#1029D6]">@Waka</span> : part));
+  return text.split(/(@Setall)/).map((part, index) => (part === "@Setall" ? <span key={index} className="text-[#1029D6]">@Setall</span> : part));
 }
 
 /** People and Waka in one group chat: a still sample where Waka finds the cause and asks the right person on a card. */
@@ -311,7 +311,7 @@ function Collab({ copy }: { copy: LandingCopy }) {
           <div className="flex items-start gap-3">
             <WakaMark aria-hidden className="size-[34px] shrink-0" />
             <span className="flex min-w-0 flex-col gap-1.5">
-              <span className={`text-xs ${SUBTLE}`}>Waka</span>
+              <span className={`text-xs ${SUBTLE}`}>Setall</span>
               <span className={`${BUBBLE} bg-[#EEF1FD] leading-[1.6]`}>{c.answer}</span>
               <StillCard card={c.card} ask={copy.demo.ask} />
             </span>
@@ -392,7 +392,7 @@ function Steps({ copy, locale }: { copy: LandingCopy; locale: Locale }) {
     </span>,
     <span key="ask" className="flex items-center justify-center px-6">
       <span className="rounded-[16px] rounded-tl-[6px] bg-[#F2F2F2] px-3.5 py-2.5 text-sm">
-        <span className="text-[#1029D6]">@Waka</span> {s.ask}
+        <span className="text-[#1029D6]">@Setall</span> {s.ask}
       </span>
     </span>,
   ];
@@ -447,7 +447,7 @@ function Trust({ copy }: { copy: LandingCopy }) {
           <div className="flex items-start gap-3">
             <SampleAvatar name={t.card.approver} className="size-[34px] text-xs" />
             <span className={`${BUBBLE} bg-[#F2F2F2] leading-[1.55]`}>
-              <span className="text-[#1029D6]">@Waka</span> {t.ask}
+              <span className="text-[#1029D6]">@Setall</span> {t.ask}
             </span>
           </div>
           <div className="flex items-start gap-3">

@@ -1,9 +1,9 @@
-import { Clipboard, platform, signal, Storage, Text, View } from "nsh";
+import { cleanup, Clipboard, platform, signal, Storage, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import { openLink, serverUrl, whenBack } from "./session";
-import { Card, Cta, Icon, Option, Options, Page, Panel, TextButton, type Back } from "./ui";
+import { Card, Cta, dense, Icon, Option, Options, Page, Panel, TextButton, type Back } from "./ui";
 
 /** Where Waka introduces itself to a Slack admin, and where they add it. */
 const PUBLIC_PAGE = "/slack";
@@ -40,10 +40,19 @@ export function createSlackVisit(path: () => string | null, isConnected: () => b
 
 export type SlackVisit = ReturnType<typeof createSlackVisit>;
 
-/** Copies `text`, and says so where it was pressed. */
+const COPIED_MS = 1600;
+
+/** Copies `text`, and says so for a moment where it was pressed. */
 export function createCopy(text: () => string) {
   const copied = signal(false);
-  const copy = () => void Clipboard.writeText(text()).then(() => { copied.set(true); Haptics.notification("success"); });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const copy = () => void Clipboard.writeText(text()).then(() => {
+    clearTimeout(timer);
+    copied.set(true);
+    timer = setTimeout(() => copied.set(false), COPIED_MS);
+    Haptics.notification("success");
+  });
+  cleanup(() => clearTimeout(timer));
   return { copied, copy };
 }
 
@@ -68,20 +77,26 @@ export function AskAdmin(props: { back: Back; visit: SlackVisit; onSetUp: () => 
   const link = () => serverUrl(PUBLIC_PAGE);
   const message = createCopy(() => `${t("slack.ask_message")}\n${link()}`);
   const send = () => { message.copy(); setAskedAdmin(true); };
+  const before = untracked(askedAdmin);
+  /** The page of a computer keeps its words while the member is on it: only the button says that the message is copied. */
+  const waits = () => dense() ? before : askedAdmin();
   return (
     <Page
       narrow
       back={props.back}
-      title={t(askedAdmin() ? "slack.waiting" : "slack.ask")}
-      note={t(askedAdmin() ? "slack.waiting_about" : "slack.ask_about")}
+      title={t(waits() ? "slack.waiting" : "slack.ask")}
+      note={t(waits() ? "slack.waiting_about" : "slack.ask_about")}
       foot={
-        <If when={askedAdmin()} else={<Cta label={t("slack.copy_message")} onPress={send} />}>
-          <Cta label={t("slack.meanwhile")} onPress={props.onSetUp} />
-          <Cta look="plain" label={t("slack.connect")} onPress={props.visit.go} />
-        </If>
+        <>
+          <If when={!waits()}><Cta label={t("slack.copy_message")} copied={message.copied()} onPress={send} /></If>
+          <If when={askedAdmin()}>
+            <Cta look={waits() ? "solid" : "pale"} label={t("slack.meanwhile")} onPress={props.onSetUp} />
+            <Cta look="plain" label={t("slack.connect")} onPress={props.visit.go} />
+          </If>
+        </>
       }
     >
-      <View class="gap-4 pt-6">
+      <View class={`gap-4 ${dense() ? "" : "pt-6"}`}>
         <Each of={["slack.does_work", "slack.does_ask"] as const}>
           {(line) => (
             <View class="flex-row items-start gap-3">
@@ -94,7 +109,7 @@ export function AskAdmin(props: { back: Back; visit: SlackVisit; onSetUp: () => 
       <Card class="mt-6 gap-1 px-4 py-3.5">
         <View class="flex-row items-center justify-between gap-3">
           <Text class="shrink text-sm leading-5 text-muted-foreground">{t("slack.message_label")}</Text>
-          <If when={askedAdmin()}><TextButton label={t(message.copied() ? "common.copied" : "slack.copy_message")} onPress={send} /></If>
+          <If when={waits()}><TextButton label={t(message.copied() ? "common.copied" : "slack.copy_message")} onPress={send} /></If>
         </View>
         <Text class="select-text text-[15px] leading-[22px] text-foreground">{t("slack.ask_message")}</Text>
         <Text class="select-text text-[15px] leading-[22px] text-link">{link().replace(/^https?:\/\//, "")}</Text>

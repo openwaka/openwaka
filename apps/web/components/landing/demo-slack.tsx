@@ -138,7 +138,7 @@ export function SlackSheetSample({ sample, sampleTag }: { sample: ChatSample; sa
             </span>
             <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1">
               <span className="flex flex-wrap items-baseline gap-x-1.5">
-                <b className="text-[15px] font-extrabold">Waka</b>
+                <b className="text-[15px] font-extrabold">Setall</b>
                 <span className="rounded-[3px] bg-[#EBEBEB] px-1 text-[10px] font-bold text-[#616061]">APP</span>
                 <span className="text-xs text-[#616061]">{sample.replyTime}</span>
               </span>
@@ -203,7 +203,7 @@ function SlackMessage({ message, replies = 0, repliesText, approval }: {
       )}
       <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
         <span className="flex flex-wrap items-baseline gap-x-1.5">
-          <b className="text-[15px] font-extrabold">{waka ? "Waka" : message.who}</b>
+          <b className="text-[15px] font-extrabold">{waka ? "Setall" : message.who}</b>
           {waka ? <span className="rounded-[3px] bg-[#EBEBEB] px-1 text-[10px] font-bold text-[#616061]">APP</span> : null}
           <span className="text-xs text-[#616061]">{message.time}</span>
         </span>
@@ -211,7 +211,7 @@ function SlackMessage({ message, replies = 0, repliesText, approval }: {
           <ApprovalCard prompt={message.text} buttons={message.buttons} {...approval} />
         ) : (
           <p className="m-0 text-[15px] leading-[1.47]">
-            {message.kind === "person" && message.mention ? <span className="rounded-[3px] bg-[#E8F5FA] px-0.5 text-[#1264A3]">@Waka</span> : null}
+            {message.kind === "person" && message.mention ? <span className="rounded-[3px] bg-[#E8F5FA] px-0.5 text-[#1264A3]">@Setall</span> : null}
             {message.kind === "person" && message.mention ? " " : null}
             {message.text}
           </p>

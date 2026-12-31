@@ -65,7 +65,7 @@ describe("public page messages", () => {
     for (const locale of LOCALES) {
       const { Teams: copy, Meta, Pricing, Product } = MESSAGES[locale];
       assert.doesNotMatch(JSON.stringify([copy, Meta.teams]), /pilot|试点/i, locale);
-      assert.match(copy.steps[0]!.body, /openwaka\.com/, locale);
+      assert.match(copy.steps[0]!.body, /setall\.com/, locale);
       assert.ok(Pricing.plans.free.features.some(line => line.includes("Microsoft Teams")), locale);
       assert.ok(Product.solutions.agencies.faq.some(item => item.a.includes("Microsoft Teams")), locale);
       assert.deepEqual(shape(copy), shape(MESSAGES.en.Teams));
@@ -86,7 +86,7 @@ describe("public page messages", () => {
       assert.match(copy.plan, /paid Slack plan|Slack 付费套餐|plano pago do Slack|kostenpflichtiger Slack-Tarif/);
       assert.match(copy.plan, /free Slack plans|Slack 免费套餐|planos gratuitos do Slack|kostenlosen Slack-Tarifen/);
     }
-    assert.equal(MESSAGES.en.Slack.plan, "A paid Slack plan is required to use Waka in Slack's AI agent container. " +
+    assert.equal(MESSAGES.en.Slack.plan, "A paid Slack plan is required to use Setall in Slack's AI agent container. " +
       "Direct messages, channel mentions, and threads work on free Slack plans.");
   });
 
@@ -113,7 +113,7 @@ const scenesOf = (locale: Locale, app: DemoApp): readonly DemoScene[] => LANDING
 const ACTED = /Gmail|已发出|Sent\.|Enviado\.|Gesendet\./;
 
 describe("homepage demo copy", () => {
-  it("names every chat app Waka works in on the landing page, each with its own card", () => {
+  it("names every chat app Setall works in on the landing page, each with its own card", () => {
     for (const locale of LOCALES) {
       const copy = LANDING_COPY[locale];
       for (const text of [copy.hero.body, MESSAGES[locale].Meta.home.description]) {
@@ -206,7 +206,7 @@ describe("homepage demo copy", () => {
     }
   });
 
-  it("says on the Slack card who can use Waka there, without the old verified-email requirement", () => {
+  it("says on the Slack card who can use Setall there, without the old verified-email requirement", () => {
     for (const locale of LOCALES) {
       const copy = LANDING_COPY[locale];
       assert.match(copy.channels.cards.slack.body, /Full members|正式成员|Membros do workspace|Vollmitglieder/, `${locale} Slack card names full members`);
@@ -253,7 +253,7 @@ describe("Product and Solutions page copy", () => {
         // No email channel, no catalog or customer counts, no per-seat pricing claim.
         assert.doesNotMatch(text, /\bby email\b|per seat|por assento|按人头|\d[\d,.]*\+/i, `${locale}.${path}: "${text}"`);
       }
-      // "AI employee" catches the search term in the FAQ only; the page calls Waka an AI coworker.
+      // "AI employee" catches the search term in the FAQ only; the page calls Setall an AI coworker.
       const employee = /AI employee|AI 员工|funcionária de IA|KI-Mitarbeiter/;
       assert.match(overview.faq[0].q, employee, `${locale} first FAQ question`);
       for (const [path, text] of strings({ ...overview, faq: [] })) assert.doesNotMatch(text, employee, `${locale}.overview.${path}`);
@@ -280,13 +280,13 @@ describe("Product and Solutions page copy", () => {
     }
   });
 
-  it("states approvals on the audience pages as defaults, and does not say Waka cannot change code", () => {
+  it("states approvals on the audience pages as defaults, and does not say Setall cannot change code", () => {
     for (const locale of LOCALES) {
       const { agencies, tech } = PRODUCT_COPY[locale].solutions;
-      // A team can set a tool to run automatically, so "Will Waka email a client without asking?" has no flat "No".
+      // A team can set a tool to run automatically, so "Will Setall email a client without asking?" has no flat "No".
       const email = agencies.faq.find(({ q }) => /email|邮件|e-mail/i.test(q))?.a ?? "";
       assert.match(email, /^(Not by default|默认不会|Por padrão, não|Standardmäßig nicht)/, `${locale}: the email answer gives the default`);
-      // With GitHub connected Waka can commit, merge and run workflows; file commits and deletions ask by default.
+      // With GitHub connected Setall can commit, merge and run workflows; file commits and deletions ask by default.
       const code = tech.faq.find(({ q }) => /code|代码|código/i.test(q))?.a ?? "";
       assert.match(code, /GitHub/, `${locale}: the code answer names what a connected GitHub allows`);
       assert.match(code, /By default|默认|Por padrão|Standardmäßig/, `${locale}: the code answer gives the default approval`);
@@ -311,7 +311,7 @@ describe("Product and Solutions page copy", () => {
 
   it("lists no chat app as coming soon on the homepage", () => {
     for (const locale of LOCALES) {
-      // Discord hosts the community. It is not a supported Waka chat channel.
+      // Discord hosts the community. It is not a supported Setall chat channel.
       const copy = LANDING_COPY[locale];
       assert.match(copy.nav.joinDiscord, /Discord/);
       assert.doesNotMatch(JSON.stringify({ ...copy, nav: { ...copy.nav, joinDiscord: undefined } }), /coming soon|即将支持|em breve|Microsoft Teams|"Teams"|iMessage|Discord/i, locale);
@@ -376,7 +376,7 @@ describe("Pricing page copy", () => {
     assert.equal(en.plans.free.cadence, "Up to 20,000 free credits worth $25");
     assert.equal(
       en.plans.free.features[0],
-      "For the first team you create: 2,000 credits to start, 8,000 more when you add Waka to Slack, 2,000 more when you link a chat app, and 8,000 more when two members verify their emails or you start Team. They never expire.",
+      "For the first team you create: 2,000 credits to start, 8,000 more when you add Setall to Slack, 2,000 more when you link a chat app, and 8,000 more when two members verify their emails or you start Team. They never expire.",
     );
     assert.match(en.hero.body, /up to 20,000 free credits/);
     assert.match(en.cta.body, /up to 20,000 credits/);
@@ -388,13 +388,13 @@ describe("Pricing page copy", () => {
     assert.equal(changed.plans.free.cadence, "Up to 26,000 free credits worth $32.50");
     assert.equal(
       changed.plans.free.features[0],
-      "For the first team you create: 2,000 credits to start, 16,000 more when you add Waka to Slack, and 8,000 more when two members verify their emails or you start Team. They never expire.",
+      "For the first team you create: 2,000 credits to start, 16,000 more when you add Setall to Slack, and 8,000 more when two members verify their emails or you start Team. They never expire.",
     );
 
     const filled = {
       zh: ["最多 20,000 积分，价值 25 美元", "注册即得 2,000 积分、接入 Slack 再得 8,000 积分"],
-      "pt-BR": ["Até 20.000 créditos grátis, equivalentes a US$ 25", "2.000 créditos para começar, mais 8.000 ao adicionar o Waka ao Slack"],
-      de: ["Bis zu 20.000 kostenlose Credits im Wert von 25 $", "2.000 Credits zum Start, 8.000 weitere, wenn Sie Waka zu Slack hinzufügen"],
+      "pt-BR": ["Até 20.000 créditos grátis, equivalentes a US$ 25", "2.000 créditos para começar, mais 8.000 ao adicionar o Setall ao Slack"],
+      de: ["Bis zu 20.000 kostenlose Credits im Wert von 25 $", "2.000 Credits zum Start, 8.000 weitere, wenn Sie Setall zu Slack hinzufügen"],
     } as const;
     for (const [locale, [cadence, steps]] of Object.entries(filled) as [Locale, readonly [string, string]][]) {
       const copy = fillStarterOffer(PRICING_COPY[locale], locale, hosted);

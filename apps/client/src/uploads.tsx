@@ -1,7 +1,8 @@
-import { batch, cleanup, Image, Picker, platform, Scroll, signal, Text, View } from "nsh";
+import { batch, cleanup, effect, Image, Picker, platform, Scroll, signal, Text, View } from "nsh";
 import { Button, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
-import { Haptics } from "nsh/mobile";
+import { AppSettings, Haptics } from "nsh/mobile";
+import type { CameraModule } from "nsh-extra";
 import { Progress, Spinner } from "nsh-ui";
 import { readFile } from "fs/promises";
 import { basename } from "path";
@@ -13,7 +14,7 @@ import {
 import { Round, round } from "./chat-parts";
 import { asFile, isPicture, kindText } from "./files";
 import { api, me, serverUrl, teamPath } from "./session";
-import { dense, Icon, IconButton, menuBox, menuRow, TextButton } from "./ui";
+import { dense, Icon, IconButton, menuBox, menuRow, TextButton, type IconName } from "./ui";
 
 /** Why a file cannot go with the message. `unread`: this device did not give its bytes. */
 type Problem = ChatUploadFailed["reason"] | "unread";
@@ -27,8 +28,18 @@ export type Upload = { id: string; name: string; file: File | null; phase: "uplo
 /** The model sees pictures up to 3 MiB, and a phone's photos are larger. At this size they fit, and small print stays readable. */
 const PHOTO = { maxDimension: 3072, quality: 0.8 };
 
-export function createUploads() {
+/** What the person can add: a photo they take now, those they have, or files. */
+export type Source = "camera" | "photos" | "files";
+const SOURCES: Record<Source, IconName> = { camera: "camera", photos: "image", files: "fileText" };
+
+/** The system's camera. Only the apps for phones are built with it (nsh.json), and a simulator has none. */
+const linked = signal<CameraModule | null>(null);
+void import("nsh-extra").then(async ({ Camera }) => { if (await Camera.available()) linked.set(Camera); }, () => null);
+
+export function createUploads(camera: () => Pick<CameraModule, "takePhoto"> | null = linked) {
   const items = signal<Upload[]>([]);
+  /** Why no photo came from the camera. `denied`: only the system's settings can allow it again. */
+  const blind = signal<"denied" | "failed" | null>(null);
   /** Files that no longer fitted into the message. It waits until the person agrees to go without them. */
   const skipped = signal(0);
   const running = new Map<string, AbortController>();
@@ -84,8 +95,19 @@ export function createUploads() {
     }
   }
 
+  async function shoot() {
+    try {
+      const photo = await camera()?.takePhoto(PHOTO);
+      if (photo) add([{ name: photo.file.name, file: photo.file }]);
+    } catch (error) {
+      if (!closed) blind.set((error as { code?: string }).code === "EACCES" ? "denied" : "failed");
+    }
+  }
+
   /** The picker of photos stops at the limit by itself. That of files would leave out the rest without a word. */
-  async function pick(kind: "photos" | "files") {
+  async function pick(kind: Source) {
+    blind.set(null);
+    if (kind === "camera") return shoot();
     add(await (kind === "files"
       ? Picker.pickFiles({ multiple: true, maxSize: CHAT_UPLOAD_MAX_BYTES })
       : Picker.pickImages({ multiple: true, limit: CHAT_UPLOAD_MAX_FILES - items().length, ...PHOTO }).then((photos) => photos.map(({ file }) => ({ name: file.name, file })))
@@ -107,17 +129,17 @@ export function createUploads() {
   });
 
   return {
-    items, skipped, put, add, open, pick, remove, retry: upload,
+    items, skipped, blind, camera, put, add, open, pick, remove, retry: upload,
     /** Something would be left behind if the message went now. */
     blocked: () => skipped() > 0 || items().some(({ phase }) => phase !== "ready"),
-    clear: () => items.set([]),
+    clear: () => batch(() => { items.set([]); blind.set(null); }),
   };
 }
 
 export type Uploads = ReturnType<typeof createUploads>;
 
-/** The way to add files. A phone keeps its photos apart from its files, so there it asks which. */
-export function AttachButton(props: { uploads: Uploads; onPick: (kind: "photos" | "files") => void }) {
+/** The way to add files. A phone keeps its photos apart from its files and can take a new one, so there it asks which. */
+export function AttachButton(props: { uploads: Uploads; onPick: (kind: Source) => void }) {
   const full = () => props.uploads.items().length >= CHAT_UPLOAD_MAX_FILES;
   if (platform.desktop) return <Round icon="paperclip" label={t("chat.attach")} disabled={full()} onPress={() => props.onPick("files")} />;
   // Not the system's menu (`MenuButton`): while nothing has the focus, an iPhone's keyboard comes up over it, and nobody can reach the items (longbridge/nsh#7850).
@@ -133,8 +155,8 @@ export function AttachButton(props: { uploads: Uploads; onPick: (kind: "photos" 
         </Button>
       }
     >
-      <Each of={["photos", "files"] as const}>
-        {(kind) => <MenuItem onSelect={() => props.onPick(kind())} class={menuRow()}><Text class="text-[17px] text-foreground">{t(`chat.${kind()}`)}</Text></MenuItem>}
+      <Each of={(Object.keys(SOURCES) as Source[]).filter((kind) => kind !== "camera" || props.uploads.camera())}>
+        {(kind) => <MenuItem onSelect={() => props.onPick(kind())} class={menuRow()}><Icon name={SOURCES[kind()]} size={20} class="tint-foreground" /><Text class="text-[17px] text-foreground">{t(`chat.${kind()}`)}</Text></MenuItem>}
       </Each>
     </Menu>
   );
@@ -175,7 +197,9 @@ const isWrong = ({ phase }: Upload) => phase !== "uploading" && phase !== "ready
 
 /** The files of the message, above its words. What went wrong comes first, because the message waits for it. */
 export function Tray(props: { uploads: Uploads }) {
-  const { items, skipped } = props.uploads;
+  const { items, skipped, blind, pick } = props.uploads;
+  const settings = signal(false);
+  effect(() => { if (blind() === "denied") void AppSettings.available().then((can) => settings.set(can)); });
   return (
     <>
       <If when={items().length}>
@@ -188,6 +212,16 @@ export function Tray(props: { uploads: Uploads }) {
           <Text role="alert" class={`shrink flex-1 leading-5 text-destructive ${dense() ? "text-[13px]" : "text-sm"}`}>{t("upload.skipped", { most: CHAT_UPLOAD_MAX_FILES, count: skipped() })}</Text>
           <TextButton label={t("upload.go_on")} onPress={() => skipped.set(0)} />
         </View>
+      </If>
+      <If when={blind()}>
+        {(why) => (
+          <View class="flex-row items-center gap-4 px-4 pt-3">
+            <Text role="alert" class="shrink flex-1 text-sm leading-5 text-destructive">{t(why() === "denied" ? "upload.camera_denied" : "upload.camera_failed")}</Text>
+            <If when={why() === "failed"} else={<If when={settings()}><TextButton label={t("voice.settings")} onPress={() => { blind.set(null); void AppSettings.open(); }} /></If>}>
+              <TextButton label={t("common.retry")} onPress={() => void pick("camera")} />
+            </If>
+          </View>
+        )}
       </If>
     </>
   );

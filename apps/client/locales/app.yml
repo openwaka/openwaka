@@ -144,6 +144,12 @@ offline.about:
   pt-BR: "A Waka se reconecta sozinha quando a internet voltar."
   de: "Waka verbindet sich von selbst, sobald Sie wieder online sind."
 
+offline.still:
+  en: "Still offline"
+  zh: "仍未联网"
+  pt-BR: "Ainda sem internet"
+  de: "Noch immer offline"
+
 sample.sales_kind:
   en: "A web shop"
   zh: "一家网店"
@@ -363,7 +369,7 @@ nav.goals:
 nav.apps:
   en: "Chat apps"
   zh: "聊天应用"
-  pt-BR: "Apps de conversa"
+  pt-BR: "Apps de mensagens"
   de: "Chat-Apps"
 
 nav.tasks:
@@ -382,7 +388,7 @@ nav.docs:
   en: "Docs"
   zh: "文档"
   pt-BR: "Documentos"
-  de: "Dokumente"
+  de: "Docs"
 
 nav.skills:
   en: "Skills"
@@ -864,11 +870,23 @@ setup.step_team_about:
   pt-BR: "Uma Waka para todos"
   de: "Ein Waka für alle"
 
-setup.finish:
-  en: "Finish setup"
-  zh: "完成设置"
-  pt-BR: "Concluir configuração"
-  de: "Einrichtung abschließen"
+setup.step_more:
+  en: "Write to Waka from your phone"
+  zh: "在手机的聊天应用里也能找 Waka"
+  pt-BR: "Fale com a Waka pelo celular"
+  de: "Waka vom Handy aus schreiben"
+
+setup.step_more_about:
+  en: "In WhatsApp, Telegram or iMessage"
+  zh: "WhatsApp、Telegram 或 iMessage"
+  pt-BR: "No WhatsApp, Telegram ou iMessage"
+  de: "In WhatsApp, Telegram oder iMessage"
+
+setup.later:
+  en: "Do this later"
+  zh: "以后再做"
+  pt-BR: "Fazer isso depois"
+  de: "Später erledigen"
 
 ago.now:
   en: "Now"
@@ -1128,6 +1146,18 @@ job.files:
   pt-BR: "Arquivos"
   de: "Dateien"
 
+run.undelivered:
+  en: "Couldn't deliver the result"
+  zh: "结果没送到"
+  pt-BR: "O resultado não foi entregue"
+  de: "Ergebnis nicht zugestellt"
+
+run.failed:
+  en: "The last run didn't work"
+  zh: "上次没做成"
+  pt-BR: "A última execução não deu certo"
+  de: "Der letzte Lauf hat nicht geklappt"
+
 run.saved:
   en: "The result is saved. Sending it again uses no credits."
   zh: "结果已经存好，重新发送不花积分。"
@@ -1266,11 +1296,23 @@ when.save:
   pt-BR: "Salvar, %{time}"
   de: "Speichern, %{time}"
 
+when.save_resume:
+  en: "Save and resume, %{time}"
+  zh: "保存并恢复，%{time}"
+  pt-BR: "Salvar e reativar, %{time}"
+  de: "Speichern und fortsetzen, %{time}"
+
+when.resume:
+  en: "Save and resume"
+  zh: "保存并恢复"
+  pt-BR: "Salvar e reativar"
+  de: "Speichern und fortsetzen"
+
 when.off:
-  en: "Turn off"
-  zh: "关掉"
-  pt-BR: "Desativar"
-  de: "Ausschalten"
+  en: "Pause"
+  zh: "暂停"
+  pt-BR: "Pausar"
+  de: "Pausieren"
 
 where.title:
   en: "Where should it go?"
@@ -1301,6 +1343,12 @@ where.failed:
   zh: "没读到你们的 Slack 频道"
   pt-BR: "Não foi possível ler os canais do Slack"
   de: "Ihre Slack-Kanäle konnten nicht gelesen werden"
+
+where.one_way:
+  en: "Once results go to Slack, they can't come back to this app. For that, create a new task."
+  zh: "结果改发到 Slack 后，就不能再改回应用里。想发回来，要新建一个任务。"
+  pt-BR: "Depois que os resultados vão para o Slack, não podem voltar para o app. Para isso, crie uma nova tarefa."
+  de: "Gehen die Ergebnisse einmal an Slack, können sie nicht zurück in die App. Dafür brauchen Sie eine neue Aufgabe."
 
 where.refused:
   en: "Waka can't post in that channel. Choose another one."
@@ -1355,6 +1403,24 @@ update.pick:
   zh: "每天早上想看什么？"
   pt-BR: "Escolha um resumo da manhã"
   de: "Wählen Sie ein Morgen-Update"
+
+update.pick_about:
+  en: "Waka looks it up and sends it to you in the morning."
+  zh: "Waka 早上查好发给你。"
+  pt-BR: "A Waka pesquisa e envia para você de manhã."
+  de: "Waka schaut morgens nach und schickt es Ihnen."
+
+update.connect_first:
+  en: "Connect %{names} first"
+  zh: "先连接 %{names}"
+  pt-BR: "Conecte %{names} primeiro"
+  de: "Zuerst %{names} verbinden"
+
+update.templates:
+  en: "Templates"
+  zh: "模板"
+  pt-BR: "Modelos"
+  de: "Vorlagen"
 
 update.skip:
   en: "Skip for now"
@@ -1445,6 +1511,12 @@ update.leave:
   zh: "先不等了"
   pt-BR: "Não esperar"
   de: "Nicht warten"
+
+update.lost:
+  en: "“%{title}” didn't start. Choose it again."
+  zh: "“%{title}”没有开始，请重新选一次。"
+  pt-BR: "“%{title}” não começou. Escolha de novo."
+  de: "„%{title}“ ist nicht gestartet. Wählen Sie es noch einmal."
 
 update.another:
   en: "Choose another"
@@ -1607,6 +1679,12 @@ people.joined:
   zh: "%{all} 人里已加入 %{count} 人"
   pt-BR: "%{count} de %{all} já entraram"
   de: "%{count} von %{all} sind dabei"
+
+people.came:
+  en: "%{count} joined out of %{all} invited"
+  zh: "已邀请 %{all} 人，%{count} 人已加入"
+  pt-BR: "Já entraram %{count} de %{all} convidados"
+  de: "%{count} von %{all} Eingeladenen sind dabei"
 
 people.and_more:
   en: "%{names} and %{count} more"
@@ -1920,6 +1998,18 @@ people.link_off:
   pt-BR: "Desativar link"
   de: "Link deaktivieren"
 
+people.link_off_title:
+  en: "Turn off the invite link?"
+  zh: "关闭邀请链接？"
+  pt-BR: "Desativar o link de convite?"
+  de: "Einladungslink deaktivieren?"
+
+people.link_off_body:
+  en: "People who have it can no longer join. Those who already joined stay."
+  zh: "已收到链接的人将无法加入，已经加入的成员不受影响。"
+  pt-BR: "Quem tem o link não poderá mais entrar. Quem já entrou permanece na equipe."
+  de: "Wer den Link hat, kann nicht mehr beitreten. Wer bereits beigetreten ist, bleibt im Team."
+
 people.link_failed:
   en: "Invite link not changed"
   zh: "邀请链接没有改成"
@@ -1962,6 +2052,18 @@ people.revoke_failed:
   pt-BR: "Não foi possível revogar o convite"
   de: "Die Einladung konnte nicht zurückgezogen werden"
 
+people.again:
+  en: "Send again"
+  zh: "重新发送"
+  pt-BR: "Enviar de novo"
+  de: "Erneut senden"
+
+people.again_failed:
+  en: "Couldn't send it again. Try once more."
+  zh: "没能重新发送，再试一次。"
+  pt-BR: "Não foi possível enviar de novo. Tente outra vez."
+  de: "Konnte nicht erneut gesendet werden. Versuchen Sie es noch einmal."
+
 people.no_invites:
   en: "No pending invites"
   zh: "没有待接受的邀请"
@@ -1991,12 +2093,6 @@ people.remind_all:
   zh: "提醒所有人"
   pt-BR: "Lembrar todas"
   de: "Alle erinnern"
-
-people.now_invited:
-  en: "Invited %{people}"
-  zh: "已邀请%{people}"
-  pt-BR: "Convite enviado para %{people}"
-  de: "%{people} eingeladen"
 
 slack.connect:
   en: "Connect Slack"
@@ -2298,6 +2394,12 @@ chat.attach:
   pt-BR: "Adicionar imagens ou arquivos"
   de: "Bilder oder Dateien hinzufügen"
 
+chat.camera:
+  en: "Take photo"
+  zh: "拍照"
+  pt-BR: "Tirar foto"
+  de: "Foto aufnehmen"
+
 chat.photos:
   en: "Photos"
   zh: "照片"
@@ -2321,6 +2423,12 @@ chat.stop:
   zh: "停下"
   pt-BR: "Parar"
   de: "Stopp"
+
+chat.stopping:
+  en: "Stopping…"
+  zh: "正在停下…"
+  pt-BR: "Parando…"
+  de: "Wird gestoppt …"
 
 chat.failed:
   en: "That didn't go through. Check your connection and try again."
@@ -2376,11 +2484,35 @@ chat.yours:
   pt-BR: "Sua mensagem"
   de: "Ihre Nachricht"
 
+chat.answer_below:
+  en: "Answer it below"
+  zh: "在下方回答"
+  pt-BR: "Responda abaixo"
+  de: "Unten beantworten"
+
 chat.copy:
   en: "Copy"
   zh: "复制"
   pt-BR: "Copiar"
   de: "Kopieren"
+
+chat.copy_all:
+  en: "Copy message"
+  zh: "复制整条消息"
+  pt-BR: "Copiar mensagem"
+  de: "Nachricht kopieren"
+
+chat.copy_selected:
+  en: "Copy selection"
+  zh: "复制所选"
+  pt-BR: "Copiar seleção"
+  de: "Auswahl kopieren"
+
+chat.open_link:
+  en: "Open link"
+  zh: "打开链接"
+  pt-BR: "Abrir link"
+  de: "Link öffnen"
 
 chat.copy_failed:
   en: "Couldn't copy this"
@@ -2393,6 +2525,18 @@ chat.edit:
   zh: "编辑"
   pt-BR: "Editar"
   de: "Bearbeiten"
+
+chat.reuse:
+  en: "Edit as new message"
+  zh: "重新编辑"
+  pt-BR: "Editar como nova mensagem"
+  de: "Als neue Nachricht bearbeiten"
+
+chat.edit_waits:
+  en: "Send or clear what you're writing first"
+  zh: "先发送或清空正在写的内容"
+  pt-BR: "Primeiro envie ou apague o que está escrevendo"
+  de: "Erst senden oder leeren, was Sie gerade schreiben"
 
 chat.latest:
   en: "Go to the latest message"
@@ -2520,6 +2664,18 @@ upload.remove:
   pt-BR: "Remover %{name}"
   de: "%{name} entfernen"
 
+upload.camera_denied:
+  en: "Waka can't use the camera. Allow it in system settings."
+  zh: "用不了相机。请在系统设置里允许 Waka 使用。"
+  pt-BR: "A Waka não pode usar a câmera. Permita nos ajustes do sistema."
+  de: "Waka darf die Kamera nicht nutzen. Erlauben Sie es in den Systemeinstellungen."
+
+upload.camera_failed:
+  en: "Couldn't take the photo"
+  zh: "没拍成"
+  pt-BR: "Não foi possível tirar a foto"
+  de: "Das Foto hat nicht geklappt"
+
 upload.skipped:
   en: "A message takes %{most} files. Left out: %{count}."
   zh: "一条消息最多带 %{most} 个文件，有 %{count} 个没加上。"
@@ -2559,7 +2715,7 @@ decision.revise_placeholder:
 docs.title:
   en: "Docs"
   zh: "文档"
-  pt-BR: "Docs"
+  pt-BR: "Documentos"
   de: "Docs"
 
 docs.empty:
@@ -2567,6 +2723,12 @@ docs.empty:
   zh: "还没有文档"
   pt-BR: "Nenhum doc ainda"
   de: "Noch keine Docs"
+
+docs.empty_about:
+  en: "Ask Waka to write one, and it appears here."
+  zh: "让 Waka 写一篇，就会出现在这里。"
+  pt-BR: "Peça à Waka para escrever um, e ele aparece aqui."
+  de: "Bitten Sie Waka, eines zu schreiben. Es erscheint dann hier."
 
 docs.ask:
   en: "Ask about this doc"
@@ -2641,16 +2803,16 @@ apps.unlink_title:
   de: "%{app} trennen?"
 
 apps.unlink_body:
-  en: "Waka stops answering you there, and results from your automations no longer arrive there."
-  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里。"
-  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá."
-  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an."
+  en: "Waka stops answering you there, and results of your scheduled tasks no longer arrive there."
+  zh: "断开后 Waka 不会再在那里回复你，定时任务的结果也不会再发到那里。"
+  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas tarefas agendadas não chegam mais lá."
+  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer geplanten Aufgaben kommen dort nicht mehr an."
 
 apps.unlink_history:
-  en: "Waka stops answering you there, and results from your automations no longer arrive there. That chat's history with Waka is deleted too."
-  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
-  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá. O histórico dessa conversa também será apagado."
-  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
+  en: "Waka stops answering you there, and results of your scheduled tasks no longer arrive there. That chat's history with Waka is deleted too."
+  zh: "断开后 Waka 不会再在那里回复你，定时任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
+  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas tarefas agendadas não chegam mais lá. O histórico dessa conversa também será apagado."
+  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer geplanten Aufgaben kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
 
 apps.personal_about:
   en: "Talk to Waka in your own %{app}"
@@ -2675,6 +2837,12 @@ apps.failed:
   zh: "%{app} 没连上，再试一次。"
   pt-BR: "Não foi possível conectar o %{app}. Tente de novo."
   de: "%{app} konnte nicht verbunden werden. Versuchen Sie es erneut."
+
+apps.unlink_failed:
+  en: "Couldn't disconnect %{app}. Try again."
+  zh: "没能断开 %{app}，再试一次。"
+  pt-BR: "Não foi possível desconectar o %{app}. Tente de novo."
+  de: "%{app} konnte nicht getrennt werden. Versuchen Sie es erneut."
 
 apps.telegram_send:
   en: "Tap Start in Telegram, then come back"
@@ -2821,10 +2989,22 @@ apps.joined:
   de: "Hinzugefügt"
 
 apps.join:
-  en: "Add Waka (%{count})"
-  zh: "让 Waka 加入（%{count}）"
-  pt-BR: "Adicionar a Waka (%{count})"
-  de: "Waka hinzufügen (%{count})"
+  en: "Add to %{count} channels"
+  zh: "加入 %{count} 个频道"
+  pt-BR: "Adicionar a %{count} canais"
+  de: "Zu %{count} Kanälen hinzufügen"
+
+apps.join_one:
+  en: "Add to 1 channel"
+  zh: "加入 1 个频道"
+  pt-BR: "Adicionar a 1 canal"
+  de: "Zu 1 Kanal hinzufügen"
+
+apps.join_idle:
+  en: "Add to channels"
+  zh: "加入频道"
+  pt-BR: "Adicionar aos canais"
+  de: "Zu Kanälen hinzufügen"
 
 apps.join_none:
   en: "Choose channels"
@@ -3006,6 +3186,12 @@ tools.remove_title:
   pt-BR: "Remover %{name}?"
   de: "%{name} entfernen?"
 
+tools.remove_failed:
+  en: "Couldn't remove %{name}. Try again."
+  zh: "没能移除 %{name}，再试一次。"
+  pt-BR: "Não foi possível remover %{name}. Tente de novo."
+  de: "%{name} konnte nicht entfernt werden. Versuchen Sie es erneut."
+
 tools.site_about:
   en: "Signed in"
   zh: "已登录"
@@ -3156,6 +3342,12 @@ tools.categories:
   pt-BR: "Categorias"
   de: "Kategorien"
 
+tools.all_categories:
+  en: "All categories"
+  zh: "全部分类"
+  pt-BR: "Todas as categorias"
+  de: "Alle Kategorien"
+
 tools.none_connected:
   en: "No integrations connected yet"
   zh: "还没有连接任何集成"
@@ -3295,10 +3487,10 @@ tools.key_reads:
   de: "Mit diesem Key kann Waka lesen. Für alles andere:"
 
 tools.open_chat:
-  en: "Sign in with Waka"
-  zh: "和 Waka 一起登录"
-  pt-BR: "Entrar com a Waka"
-  de: "Mit Waka anmelden"
+  en: "Open the site and sign in"
+  zh: "打开网站并登录"
+  pt-BR: "Abrir o site e entrar"
+  de: "Website öffnen und anmelden"
 
 tools.name_taken:
   en: "This name is taken. Try a different one."
@@ -3492,6 +3684,18 @@ connectors.private_about:
   pt-BR: "Só você, até compartilhar"
   de: "Nur Sie, bis Sie es teilen"
 
+connectors.sees_all:
+  en: "Through Waka, teammates can see everything in this account."
+  zh: "同事能通过 Waka 看到这个账号里的全部内容。"
+  pt-BR: "Pela Waka, colegas podem ver tudo o que há nesta conta."
+  de: "Über Waka können andere im Team alles in diesem Konto sehen."
+
+connectors.sees_all_mail:
+  en: "Through Waka, teammates can see everything in this account, including emails with sign-in codes and password resets."
+  zh: "同事能通过 Waka 看到这个账号里的全部内容，包括验证码和重置密码的邮件。"
+  pt-BR: "Pela Waka, colegas podem ver tudo o que há nesta conta, inclusive e-mails com códigos de acesso e de redefinição de senha."
+  de: "Über Waka können andere im Team alles in diesem Konto sehen, auch E-Mails mit Anmeldecodes und zum Zurücksetzen von Passwörtern."
+
 connectors.count_team:
   en: "%{count} Team"
   zh: "%{count} 团队"
@@ -3509,6 +3713,24 @@ connectors.count_personal:
   zh: "%{count} 私有"
   pt-BR: "%{count} privados"
   de: "%{count} Privat"
+
+connectors.one_team:
+  en: "1 Team"
+  zh: "1 团队"
+  pt-BR: "1 da equipe"
+  de: "1 Team"
+
+connectors.one_shared:
+  en: "1 Shared"
+  zh: "1 共享"
+  pt-BR: "1 compartilhado"
+  de: "1 Geteilt"
+
+connectors.one_personal:
+  en: "1 Private"
+  zh: "1 私有"
+  pt-BR: "1 privado"
+  de: "1 Privat"
 
 connectors.added_by:
   en: "%{name} added it %{day}"
@@ -3583,10 +3805,10 @@ account.member:
   de: "Mitglied von %{team}"
 
 account.tools:
-  en: "Your tools"
-  zh: "你的工具"
-  pt-BR: "Suas ferramentas"
-  de: "Ihre Tools"
+  en: "Tools"
+  zh: "工具"
+  pt-BR: "Ferramentas"
+  de: "Tools"
 
 account.no_tools:
   en: "None connected yet"
@@ -3672,6 +3894,18 @@ account.code:
   pt-BR: "Código do e-mail"
   de: "Code aus Ihrer E-Mail"
 
+account.sent_to:
+  en: "Sent to %{email}"
+  zh: "已发送到 %{email}"
+  pt-BR: "Enviado para %{email}"
+  de: "Gesendet an %{email}"
+
+account.sent:
+  en: "Sent. Look in your email."
+  zh: "已发送，请查看邮箱。"
+  pt-BR: "Enviado. Confira seu e-mail."
+  de: "Gesendet. Sehen Sie in Ihre E-Mails."
+
 account.password:
   en: "Your password"
   zh: "你的密码"
@@ -3744,6 +3978,12 @@ computer.notify_denied:
   pt-BR: "Desativadas nos ajustes do computador. Ative por lá."
   de: "In den Einstellungen Ihres Computers ausgeschaltet. Schalten Sie sie dort ein."
 
+computer.unavailable:
+  en: "Not available on this computer"
+  zh: "这台电脑上不可用"
+  pt-BR: "Não disponível neste computador"
+  de: "Auf diesem Computer nicht verfügbar"
+
 computer.login:
   en: "Open when the computer starts"
   zh: "开机时打开"
@@ -3761,6 +4001,12 @@ computer.login_about:
   zh: "这样什么都不会错过"
   pt-BR: "Para você não perder nada"
   de: "Damit Sie nichts verpassen"
+
+computer.login_failed:
+  en: "Couldn't change this. Allow Waka in your computer's settings."
+  zh: "没改成，请在电脑的系统设置里允许 Waka。"
+  pt-BR: "Não foi possível alterar. Permita a Waka nos ajustes do computador."
+  de: "Das ging nicht. Erlauben Sie Waka in den Einstellungen des Computers."
 
 computer.stays:
   en: "Keep running when the window is closed"
@@ -3863,6 +4109,12 @@ common.load_failed:
   zh: "没加载出来"
   pt-BR: "Não foi possível carregar"
   de: "Konnte nicht geladen werden"
+
+common.pull_failed:
+  en: "Couldn't refresh. Try again in a moment."
+  zh: "没刷新成功，稍后再试。"
+  pt-BR: "Não foi possível atualizar. Tente de novo daqui a pouco."
+  de: "Aktualisieren fehlgeschlagen. Versuchen Sie es gleich noch einmal."
 
 common.retry:
   en: "Try again"
@@ -4164,6 +4416,12 @@ tasks.delete_body:
   pt-BR: "Ela não será mais executada, e isso não pode ser desfeito. As execuções anteriores ficam no console web."
   de: "Sie läuft nicht mehr, und das lässt sich nicht rückgängig machen. Ihre bisherigen Läufe bleiben in der Webkonsole."
 
+tasks.delete_failed:
+  en: "Couldn't delete the task. Try again."
+  zh: "没能删除任务，再试一次。"
+  pt-BR: "Não foi possível excluir a tarefa. Tente de novo."
+  de: "Die Aufgabe wurde nicht gelöscht. Versuchen Sie es erneut."
+
 tasks.empty:
   en: "No scheduled tasks yet"
   zh: "还没有定时任务"
@@ -4212,6 +4470,12 @@ tasks.name_hint:
   pt-BR: "Ex.: Verificar preços da concorrência"
   de: "z. B. Wettbewerberpreise prüfen"
 
+tasks.name_max:
+  en: "%{count} characters at most"
+  zh: "最多 %{count} 个字"
+  pt-BR: "No máximo %{count} caracteres"
+  de: "Höchstens %{count} Zeichen"
+
 tasks.ask:
   en: "What should Waka do?"
   zh: "要 Waka 做什么？"
@@ -4223,6 +4487,12 @@ tasks.ask_hint:
   zh: "例如：告诉我哪些价格变了"
   pt-BR: "Ex.: Me diga quais preços mudaram"
   de: "z. B. Sag mir, welche Preise sich geändert haben"
+
+tasks.schedule:
+  en: "When it runs"
+  zh: "什么时候做"
+  pt-BR: "Quando é feita"
+  de: "Wann sie läuft"
 
 tasks.repeats:
   en: "Repeats"
@@ -4265,6 +4535,12 @@ tasks.create:
   zh: "创建任务"
   pt-BR: "Criar tarefa"
   de: "Aufgabe erstellen"
+
+tasks.create_failed:
+  en: "Couldn't create the task. Try again."
+  zh: "没能创建任务，再试一次。"
+  pt-BR: "Não foi possível criar a tarefa. Tente de novo."
+  de: "Die Aufgabe wurde nicht erstellt. Versuchen Sie es erneut."
 
 tasks.week_before:
   en: "Previous week"
@@ -4454,7 +4730,7 @@ activity.goes_on:
 
 activity.wants:
   en: "%{name} wants to see this document"
-  zh: "%{name}想查看这篇文档"
+  zh: "%{name} 想查看这篇文档"
   pt-BR: "%{name} quer ver este documento"
   de: "%{name} möchte dieses Dokument sehen"
 

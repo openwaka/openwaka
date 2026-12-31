@@ -1,11 +1,11 @@
-import { signal, type JSX } from "nsh";
+import { platform, signal, type JSX } from "nsh";
 import { t } from "nsh/i18n";
-import { Field, FieldLabel, Input } from "nsh-ui";
+import { ContextMenu, Field, FieldLabel, Input, type InputRef } from "nsh-ui";
 
 import type { Job } from "../../../packages/protocol/src/api";
 import { seenText, type Jobs } from "./jobs";
-import { Form, HoldMenu, lasting, type Choice } from "./page-parts";
-import { dense, onOpening, Panel } from "./ui";
+import { Choices, Form, HoldMenu, lasting, type Choice } from "./page-parts";
+import { dense, onOpening, Panel, wide } from "./ui";
 
 /** The server cuts a longer title. */
 const TITLE_MAX = 80;
@@ -28,14 +28,17 @@ export function jobChoices(job: Job, acts: JobActions): Choice[] {
   ];
 }
 
-/** Has them for a conversation in a list. */
-export const JobMenu = (props: { job: Job; acts: JobActions; children: JSX.Element }) => (
-  <HoldMenu title={props.job.title} note={seenText(props.job)} choices={jobChoices(props.job, props.acts)}>{props.children}</HoldMenu>
-);
+/** Has them for a conversation in a list: on a phone for a held finger, and on a computer under a right click, where `onOpen` hears that they show. */
+export function JobMenu(props: { job: Job; acts: JobActions; onOpen?: (open: boolean) => void; children: JSX.Element }) {
+  const choices = () => jobChoices(props.job, props.acts);
+  if (!platform.desktop) return <HoldMenu title={props.job.title} note={seenText(props.job)} choices={choices()}>{props.children}</HoldMenu>;
+  return <ContextMenu disabled={!choices().length} contentClass="min-w-44" trigger={props.children} onOpenChange={({ open }) => props.onOpen?.(open)}><Choices of={choices()} /></ContextMenu>;
+}
 
 /** Asks for another name of a conversation. Only the member sees it. */
 export function RenamePanel(props: { job: Job | null; onSave: (job: Job, title: string) => void; onClose: () => void }) {
   const title = signal("");
+  let name: InputRef | undefined;
   const job = lasting(() => props.job);
   onOpening(() => props.job !== null, () => title.set(props.job!.title));
   const words = () => title().trim();
@@ -46,12 +49,12 @@ export function RenamePanel(props: { job: Job | null; onSave: (job: Job, title: 
     if (words() !== now.title) props.onSave(now, words());
   };
   return (
-    <Panel open={props.job !== null} title={t("job.rename_title")} note={job()?.task ? t("job.rename_about") : undefined} size={440} onClose={props.onClose}>
+    <Panel open={props.job !== null} title={t("job.rename_title")} note={job()?.task ? t("job.rename_about") : undefined} size={440} onClose={props.onClose} onShown={() => name?.focus()}>
       <Form action={t("tasks.save")} ready={Boolean(words())} onAction={save} onClose={props.onClose}>
         <Field>
           <FieldLabel>{t("job.name")}</FieldLabel>
           <Input
-            testID="job-name" accessibilityLabel={t("job.name")} autoFocus selectTextOnFocus maxLength={TITLE_MAX} value={title()} onChange={({ value }) => title.set(value)} onSubmit={save}
+            ref={name} testID="job-name" accessibilityLabel={t("job.name")} autoFocus={wide()} selectTextOnFocus maxLength={TITLE_MAX} value={title()} onChange={({ value }) => title.set(value)} onSubmit={save}
             class={dense() ? "" : "h-[50px] rounded-[14px] px-4"}
           />
         </Field>

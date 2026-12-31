@@ -399,9 +399,10 @@ test("counts a suggestion as sent once the server has it, and not when the perso
   await app.keyboard.press("tab");
   server.refuses = true;
   await app.submit("id:composer");
-  // The words come back, for the person to send again.
-  await app.waitFor("role:alert");
-  expect(app.value("id:composer")).toBe(WORDS);
+  // The person takes the words back into the composer, and they are still the suggestion.
+  await app.waitFor("id:unsent");
+  await app.press(`role:button[Edit ${WORDS}]`);
+  await app.waitUntil(() => app.value("id:composer") === WORDS);
   expect(server.used.map(({ action }) => action)).toEqual(["shown", "accepted"]);
   server.refuses = false;
   server.reply = "None is.";
@@ -416,6 +417,15 @@ test("counts a suggestion as sent once the server has it, and not when the perso
   server.reply = "You're welcome.";
   await write("Thanks");
   expect(server.used.slice(3).map(({ action }) => action)).toEqual(["shown", "accepted"]);
+});
+
+test("offers a phone one thing at a time: buttons under the reply, or words in the field", async () => {
+  const { app, server, write, suggest } = await start(PHONE);
+  await write("List the invoices");
+  const [id] = server.sent.keys();
+  await suggest(WORDS, { token: "tok-buttons-1234", replyId: `reply:${id}:s:t`, status: "open", actions: [{ kind: "prompt", label: "Compare 3 peers" }] });
+  await app.waitFor("text:Compare 3 peers");
+  expect([app.count("id:next-step"), server.heard, server.used]).toEqual([0, [], []]);
 });
 
 test("renders 1–3 follow-up buttons, keeps them when typing drops ghost text, and counts shown once in foreground", async () => {

@@ -25,6 +25,7 @@ Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas espec
 ## Como usar
 
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
+- Se o Gmail puder trocar o remetente solicitado pelo endereço da conta, a Waka informa esse endereço e pede que você escolha antes da aprovação. Você pode confirmar que o endereço solicitado é um alias verificado.
 - Em **Acesso**, selecione colegas por nome ou e-mail e salve, ou peça por DM. Confirme **Toda a equipe** com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso.
 - Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista**, ou um pedido em uma conversa direta, encerra seu acesso.
 - Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.

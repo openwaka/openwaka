@@ -26,7 +26,7 @@ import { autoTopUpAndNotify } from "./billing-balance";
 import type { ActivityChannel } from "../activity";
 import { listStoppedRequests } from "../stopped-requests";
 import { chatUrl } from "./activity-api";
-import { requestCredits } from "./credit-request";
+import { requestCredits } from "./admin-request";
 import { json, requireOrgAdmin, requireOrgMember } from "./org-context";
 import type Stripe from "stripe";
 import { isOrgAdminRole } from "./org-role";

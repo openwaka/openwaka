@@ -4,6 +4,7 @@ import {
 } from "@waka/db";
 
 import { aisaBatchUse, type AisaBatchCall } from "./aisa-router";
+import { deliverStoppedVideos } from "./aisa-video-delivery";
 import { pollSocialPosts } from "./social-billing";
 import { logUnreconciledAisaJob, parseAisaSettlement, reportExpiredAisaJob, settleAisaAsyncJob } from "./aisa-async-charges";
 
@@ -56,7 +57,7 @@ async function pollBatch(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse, now: (
       logUnreconciledAisaJob("poll_charged", { orgId: job.organizationId, jobId: job.jobId, chargedMicros: response.customer_cost_micros_usd });
     }
     if (settlement.status === "settled" && settlement.chargedMicros !== null) {
-      const outcome = await settleAisaAsyncJob({ orgId: job.organizationId, jobId: job.jobId, chargedMicros: settlement.chargedMicros, source: "background" });
+      const outcome = await settleAisaAsyncJob({ orgId: job.organizationId, jobId: job.jobId, chargedMicros: settlement.chargedMicros, source: "background", data: response.data });
       if (outcome === "settled" || outcome === "already_closed") settled += 1;
     } else pending.push(job.jobId);
   }
@@ -93,6 +94,7 @@ export async function pollAisaAsyncJobs(batchUse: BatchUse = aisaBatchUse, now =
   const expired = await expireAisaAsyncJobs([...jobs.pending, ...posts.pending]);
   for (const job of expired) reportExpiredAisaJob(job);
   await pruneAisaAsyncJobs();
+  await deliverStoppedVideos().catch(() => console.warn("Video delivery sweep failed"));
   const overdue = await oldestOverdueAisaAsyncJobSeconds();
   if (overdue !== null && overdue > BACKLOG_ALERT_SECONDS) {
     console.warn(JSON.stringify({ event: "waka.billing.aisa_async_backlog", oldestOverdueSeconds: overdue }));

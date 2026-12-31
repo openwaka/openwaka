@@ -249,7 +249,12 @@ export function GoalCredits({ credits: { used, cap, checksLeft, talk }, onEdit }
         <div className="h-full origin-left bg-foreground transition-transform duration-250 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${cap ? Math.min(1, used / cap) : 1})` }} />
       </div>
       {onEdit ? <GoalLink onClick={onEdit}>{t("goalsCapEdit")}</GoalLink> : null}
-      {checksLeft === undefined ? null : <p className="mt-2 text-2sm text-pretty text-muted-foreground">{checksLeft ? t("goalsChecksLeft", { count: format(checksLeft) }) : t("goalsChecksNone")}</p>}
+      {checksLeft === undefined ? null : (
+        <p className="mt-2 text-2sm text-pretty text-muted-foreground">
+          {checksLeft ? t("goalsChecksLeft", { count: format(checksLeft) }) : t("goalsChecksNone")}
+          <span className="block">{t("goalsChecksApproval")}</span>
+        </p>
+      )}
       {talk ? (
         <p className="mt-2 flex items-baseline justify-between gap-3 text-2sm text-muted-foreground">
           <span className="text-pretty">{t("goalsTalk")}</span><span className="tabular-nums">{format(talk)}</span>

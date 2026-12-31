@@ -330,6 +330,9 @@ function handle(state, method, path, body, language, query) {
     return row ? ok(row) : { status: 404, payload: { success: false, errorCode: "not_found" } };
   }
   if (method === "POST" && path === "/v1/saas/connected-accounts/api-key") {
+    if (body?.apiKey === "bad-scope") {
+      return { status: 403, payload: { success: false, errorCode: "provider_error", errorMessage: "Missing permission: <orders.read_customer_shipping_addresses_and_delivery_instructions>. Enable it in the shop settings." } };
+    }
     if (!body?.apiKey || String(body.apiKey).startsWith("bad")) {
       return { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Invalid API key." } };
     }

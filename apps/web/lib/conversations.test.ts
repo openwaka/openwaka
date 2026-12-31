@@ -93,9 +93,9 @@ test("a row shows at once what this page started, and the server's word replaces
 test("a row is marked only while something goes on or waits", () => {
   const states = ["working", "asks", "ready", "failed", "paused", "idle"] as const;
   const marks = (open?: string) => groups({ mine: states.map((state, index) => job(String(index).repeat(24), { state, at: `2026-12-2${9 - index}T08:00:00.000Z` })), team: [] }, new Map(), { open }).recent.map(({ mark }) => mark);
-  assert.deepEqual(marks(), ["working", "asks", "unread", null, null, null]);
-  assert.deepEqual(marks("2".repeat(24)), ["working", "asks", null, null, null, null], "what is open is being read");
-  assert.deepEqual([waitingMark([null, "working"]), waitingMark(["unread", "asks"]), waitingMark(["working", "unread"])], [null, "asks", "unread"]);
+  assert.deepEqual(marks(), ["working", "asks", "unread", "failed", null, null]);
+  assert.deepEqual([marks("2".repeat(24))[2], marks("3".repeat(24))[3]], [null, null], "what is open is being read");
+  assert.deepEqual([waitingMark([null, "working"]), waitingMark(["unread", "asks"]), waitingMark(["working", "unread"]), waitingMark(["unread", "failed"])], [null, "asks", "unread", "failed"]);
 });
 
 test("conversations stay on the page in place, and idle ones leave it after a while", () => {
@@ -121,6 +121,8 @@ test("the main chat says what happens in it while another conversation is open",
   assert.equal(mainChatMark({ messages: [] }, ""), null);
   assert.equal(mainChatMark({ messages: said }, "2026-12-20T08:00:05Z"), null);
   assert.equal(mainChatMark({ messages: said }, "2026-12-20T07:00:00Z"), "unread");
+  const broke = [...said, message("assistant", "I hit an error while handling your request. Please try again.\n\nError id: evt_1", "2026-12-20T08:30:00Z")];
+  assert.deepEqual([mainChatMark({ messages: broke }, "2026-12-20T08:00:05Z"), mainChatMark({ messages: broke }, "2026-12-20T08:30:00Z")], ["failed", null], "until it was read");
   assert.equal(mainChatMark({ messages: said, running: { messageId: "x" } }, ""), "working");
   const asks = [...said, message("assistant", `Which one?\n\n1. Yes\n2. No\n${promptAnswers("i1", ["yes", "no"])}`, "2026-12-20T09:00:00Z")];
   assert.equal(mainChatMark({ messages: asks }, "2026-12-21T08:00:00Z"), "asks", "also once it was read");

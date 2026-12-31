@@ -34,6 +34,21 @@ export function promptAnswers(interactionId: string, optionIds: readonly string[
   return `<!--waka-${kind}:${encodeURIComponent(JSON.stringify([interactionId, ...optionIds]))}-->`;
 }
 
+/**
+ * Opens a question whose options say more than their name: a text for each, in their order. It is a paragraph of its own above
+ * the question, where a page or client that does not know it shows nothing.
+ */
+export const choiceDetails = (texts: readonly string[]) => `<!--waka-choices:${encodeURIComponent(JSON.stringify(texts))}-->`;
+const CHOICE_DETAILS = /<!--waka-choices:([^>]*)-->\s*/;
+function readChoiceDetails(body: string, count: number): string[] {
+  try {
+    const texts: unknown = JSON.parse(decodeURIComponent(CHOICE_DETAILS.exec(body)?.[1] ?? "[]"));
+    return Array.isArray(texts) && texts.length === count && texts.every(text => typeof text === "string") ? texts : [];
+  } catch {
+    return [];
+  }
+}
+
 const PROMPT_ANSWERS = /\n\s*<!--waka-(answers|comment-card|comment-waiting):([^>]*)-->$/;
 const COMMENT_CARD = /<!--waka-comment-card:([^>]*)-->$/;
 
@@ -281,6 +296,8 @@ export type ChatPromptOption = {
   index: number;
   /** Option label shown on the button. */
   label: string;
+  /** What choosing it means, in one sentence. */
+  description?: string;
   /** What a click answers. Missing on prompts written before cards carried their IDs: a click then sends the label. */
   answer?: { interactionId: string; optionId: string };
   always?: { alwaysApprove: string };
@@ -512,12 +529,14 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const hasRecommended = items.some((item) => RECOMMENDED_MARKER.test(item.label));
   if (!asksQuestion && !hasRecommended) return null;
 
+  const described = readChoiceDetails(body, items.length);
   return {
     kind: "choice",
-    body,
+    body: body.replace(CHOICE_DETAILS, ""),
     options: items.map((item, i) => ({
       index: item.index,
       label: item.label,
+      ...(described[i] && { description: described[i] }),
       ...answer(i),
       tone: RECOMMENDED_MARKER.test(item.label) ? "recommended" : "default",
     })),
@@ -586,7 +605,7 @@ export function withAsides<T extends { id: string; text: string; colleague: bool
 }
 
 /** A result or card that Waka posts in the chat without being asked there. */
-const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isPostedCard(text);
+export const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isPostedCard(text);
 
 /**
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own

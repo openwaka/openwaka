@@ -27,6 +27,30 @@ async function addAccount(page, apiKey, label, scope = "Team") {
   await page.getByRole("link", { name: label, exact: true }).waitFor({ timeout: 30_000 });
 }
 
+for (const width of [1280, 390]) {
+  test(`integrations: credential refusal reason at ${width}px`, async (t) => {
+    const admin = await t.user("Sam");
+    await t.team(admin, "Sample shop");
+    const page = await t.page(admin, { viewport: { width, height: 844 } });
+    await page.goto("/connector/e2e_shop");
+    await page.getByRole("button", { name: "Add account" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+    await dialog.getByLabel("Shop API key").fill("bad-scope");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await page.getByText("The service didn't accept these details.", { exact: false }).waitFor();
+    await t.screenshot(page, `credential-refused-${width}`, { caption: `The shop refuses the key because it lacks a permission (${width}px).` });
+    const reason = page.getByText("Missing permission: <orders.read_customer_shipping_addresses_and_delivery_instructions>. Enable it in the shop settings.", { exact: true });
+    t.assert.ok(await reason.isVisible(), "show the service message as plain text");
+    t.assert.ok(await reason.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth &&
+        rect.height > parseFloat(getComputedStyle(element).lineHeight);
+    }), "the reason wraps within the viewport");
+    t.assert.deepEqual(page.errors, []);
+  });
+}
+
 test("integrations: scope selection requires Save and keeps existing authorization", async (t) => {
   const admin = await t.user("Sam");
   const team = await t.team(admin, "Scope changes");

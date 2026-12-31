@@ -210,3 +210,59 @@ for (const update of [false, true]) {
     } finally { await web.stop(); }
   }, { timeout: 150_000 });
 }
+
+test("skills: returning after the submissions response arrived on another page clears the old team copy", async t => {
+  const admin = await t.user("Dana"), team = await t.team(admin, "Market shop");
+  const member = await t.member(admin, team, "Alex");
+  const web = await t.stack.startWeb("draft-return", {
+    WAKA_FLAG_PLUGIN_PREVIEW: team.id, WAKA_FLAG_SKILL_SUBMISSIONS: team.id,
+  });
+  try {
+    await publish(t, admin, team);
+    const text = "Confirm the delivery date.";
+    const id = await submit(t, team, member, text);
+    const page = await t.page(member);
+    const home = web.url + "/skills";
+    const mine = page.getByRole("button", { name: "View draft" });
+    const published = page.getByRole("link", { name: /Launch checklist/i });
+    await page.goto(home);
+    await mine.waitFor();
+    await published.click();
+    await page.getByText("Check the published product photos.", { exact: true }).waitFor();
+    await page.goBack();
+    await mine.waitFor();
+    const detail = await t.api(admin, "/api/orgs/" + team.id + "/skill-submissions/" + id);
+    const result = await t.api(admin, "/eve/v1/skill-review", {
+      method: "POST", body: { id, action: "publish", revision: detail.content.revision },
+    });
+    t.assert.equal(result.submission.status, "published");
+
+    // Finish the request while the list is unmounted, then come back through the same workbench.
+    const path = "/api/orgs/" + team.id + "/skill-submissions/mine";
+    const release = Promise.withResolvers();
+    let started = false;
+    await page.route(url => url.pathname === path && !url.search, async route => {
+      const response = await route.fetch();
+      started = true;
+      await release.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    const pending = page.waitForResponse(response => new URL(response.url()).pathname === path);
+    try {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await t.waitFor(() => started, { message: "submissions refresh" });
+      await page.getByRole("link", { name: "My preferences" }).click();
+      await page.getByRole("heading", { name: "My preferences", level: 1 }).waitFor();
+    } finally { release.resolve(); }
+    const response = await pending;
+    t.assert.equal(response.status(), 200);
+    await response.finished();
+    await page.getByRole("link", { name: "Back to skills" }).click();
+    await published.waitFor();
+    await mine.waitFor({ state: "detached" });
+    await checkFreshDetail(t, page, team, home, published, text);
+    await t.screenshot(page, "returned", { fullPage: false, caption: "Alex returns from preferences and opens the published checklist. The previous text stays hidden while the new version loads." });
+    t.assert.deepEqual(page.errors, []);
+    await page.close();
+  } finally { await web.stop(); }
+}, { timeout: 150_000 });

@@ -19,7 +19,6 @@ import { calledOff, forgetAnswered, rememberStoppedRequest, supersedeStopped } f
 import { turnDimensions } from "../lib/turn-events";
 import {
   acquireOrRenewLowBalanceLease,
-  aisaCreditHoldId,
   chargeAnchorId,
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
@@ -27,7 +26,6 @@ import {
   markSilentTurn,
   recordAisaCallCharge,
   recordTurnCharge,
-  releaseAisaCredits,
   releaseLowBalanceLease,
 } from "../lib/turn-credits";
 
@@ -202,23 +200,20 @@ export default defineHook({
       if (!billingEnabled()) return;
       const observed = call(ctx.view, data.callId);
       if (observed?.name !== "aisa_run") return;
-      const scope = memberScope(ctx.session.auth);
-      try {
-        if (!observed.turnId || (data.outcome !== "completed" && data.outcome !== "interrupted" && data.outcome !== "abandoned")) return;
-        const output = record(observed.output);
-        const billedMicros = output && "billedMicros" in output ? output.billedMicros : output?.spentMicros;
-        const { exhausted } = await recordAisaCallCharge({
-          auth: ctx.session.auth,
-          sessionId: ctx.session.id,
-          turnId: observed.turnId,
-          callId: data.callId,
-          billedMicros,
-        });
-        if (exhausted && data.outcome === "completed") await cancelForCredits(ctx, observed.turnId);
-      } finally {
-        // The charge is recorded (or the call never billed): free the credits aisa_run held for this batch.
-        if (scope) await releaseAisaCredits({ orgId: scope.orgId, holdId: aisaCreditHoldId(ctx.session.id, data.callId) });
-      }
+      if (!observed.turnId || (data.outcome !== "completed" && data.outcome !== "interrupted" && data.outcome !== "abandoned")) return;
+      const output = record(observed.output);
+      // A stopped turn can settle before its receipt arrives. The request still owns the reservation.
+      if (!output) return;
+      const billedMicros = "billedMicros" in output ? output.billedMicros : output.spentMicros;
+      const { exhausted } = await recordAisaCallCharge({
+        auth: ctx.session.auth,
+        sessionId: ctx.session.id,
+        turnId: observed.turnId,
+        callId: data.callId,
+        billedMicros,
+        pendingMicros: typeof output.pendingMicros === "number" ? output.pendingMicros : 0,
+      });
+      if (exhausted && data.outcome === "completed") await cancelForCredits(ctx, observed.turnId);
     },
     async "turn.paused"(event, ctx) {
       const scope = memberScope(ctx.session.auth);

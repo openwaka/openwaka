@@ -1,5 +1,5 @@
 import type { CreditUsageAlert } from "@waka/db/credits";
-import { db, grantManualCredits, markedUpMicros, readCreditBalance, requireRow, tables } from "@waka/db";
+import { db, grantManualCredits, markedUpMicros, readAvailableCredits, readCreditBalance, requireRow, tables } from "@waka/db";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -193,6 +193,9 @@ test("aisa credit holds stop concurrent batches from spending the same balance",
   const results = await Promise.all(Array.from({ length: 5 }, (_, i) =>
     reserveAisaCredits({ orgId, holdId: "call-" + i, micros: BigInt(400_000) })));
   assert.equal(results.filter((r) => r.ok).length, 2);
+  assert.deepEqual(await readAvailableCredits(orgId, db, "1.5"), {
+    balance: BigInt(1_000_000), held: BigInt(800_000), available: BigInt(200_000),
+  });
   // Re-holding the same call replaces its own hold instead of adding to it.
   const granted = results.flatMap((r, i) => r.ok ? ["call-" + i] : []);
   assert.equal((await reserveAisaCredits({ orgId, holdId: granted[0]!, micros: BigInt(400_000) })).ok, true);
@@ -203,6 +206,7 @@ test("aisa credit holds stop concurrent batches from spending the same balance",
 
   // An expired hold no longer counts.
   await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() - interval '1 second' WHERE key_prefix = ${"aisa-credit-hold:" + orgId}`);
+  assert.equal((await readAvailableCredits(orgId)).available, BigInt(1_000_000));
   assert.equal((await reserveAisaCredits({ orgId, holdId: "after-expiry", micros: BigInt(1_000_000) })).ok, true);
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${"aisa-credit-hold:" + orgId}`);
 });
@@ -614,6 +618,14 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
     await credits.events["call.settled"]!(mixedSettled, { session: { id: sessionId, auth }, view: mixedView, cancel: () => {} } as unknown as HookContext);
     assert.equal(await readCreditBalance(orgId), BigInt(90_000));
+    // Only the missing third receipt still occupies its quote.
+    assert.equal((await readAvailableCredits(orgId)).held, BigInt(15_000));
+    const [reservation] = await db.execute<{ window_ms: string }>(sql`
+      SELECT extract(epoch from (expires_at - updated_at)) * 1000 AS window_ms
+      FROM chat_state_cache WHERE key_prefix = ${"aisa-credit-hold:" + orgId}`, "objects");
+    assert.equal(Number(reservation?.window_ms), 600_000);
+    await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() - interval '1 second' WHERE key_prefix = ${"aisa-credit-hold:" + orgId}`);
+    assert.equal((await readAvailableCredits(orgId)).available, BigInt(90_000));
 
     // 3. Aborted mid-flight, response arrives within grace window with x-request-id -> settles ONCE without call.settled(completed),
     // and duplicate/late call.settled does not double-charge.
@@ -679,6 +691,9 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
     const settleLate = () => credits.events["call.settled"]!(lateSettled, { session: { id: sessionId, auth }, view: lateView, cancel: () => {} } as unknown as HookContext);
     await settleLate();
+    assert.deepEqual(await readAvailableCredits(orgId), {
+      balance: BigInt(81_000), held: BigInt(37_000), available: BigInt(44_000),
+    });
     // Asking for the same lookup before the first request ends must not send or charge it again.
     await until(async () => !!(await readConversation(convKey)).settling?.length);
     fetchCalls = 0;
@@ -696,6 +711,7 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     await until(async () => await readCreditBalance(orgId) === BigInt(74_000) && (await readConversation(convKey)).reserved === 0);
     await settleLate();
     assert.equal(await readCreditBalance(orgId), BigInt(74_000));
+    assert.equal((await readAvailableCredits(orgId)).held, BigInt(0));
     assert.equal(warns.length, 0);
     assert.deepEqual((await readConversation(convKey)).settling, []);
 
@@ -719,6 +735,7 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     assert.equal(lostLog.quotedMicros, 37_000);
     assert.equal(lostLog.reportedMicros, 0);
     assert.equal(lostLog.unknownCount, 3);
+    assert.equal((await readAvailableCredits(orgId)).held, BigInt(37_000));
 
     // 6. Aborted while a generated image is being saved -> the cost is already known and still billed once.
     setAisaAbortSettleGraceMsForTests(5_000);

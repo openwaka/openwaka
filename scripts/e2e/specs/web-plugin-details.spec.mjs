@@ -6,12 +6,14 @@ import { startGateway } from "../fake-gateway.mjs";
 import { zipFiles } from "../fake-github.mjs";
 import { test } from "../harness.mjs";
 
-async function install(t, web, admin, team) {
+async function install(t, web, admin, team, skills = [
+  { path: "skills/inbox-review/SKILL.md", data: "---\nname: inbox-review\ndescription: Summarize open cases.\nmetadata:\n  waka-connectors: gmail\n---\n\nCheck requests." },
+  { path: "skills/gmail/SKILL.md", data: "---\nname: gmail\ndescription: Talk about Gmail.\n---\n\nNo app declared." },
+]) {
   const form = new FormData();
   form.set("zip", new Blob([zipFiles([
     { path: ".claude-plugin/plugin.json", data: JSON.stringify({ name: "helpdesk", version: "1.0.0" }) },
-    { path: "skills/inbox-review/SKILL.md", data: "---\nname: inbox-review\ndescription: Summarize open cases.\nmetadata:\n  waka-connectors: gmail\n---\n\nCheck requests." },
-    { path: "skills/gmail/SKILL.md", data: "---\nname: gmail\ndescription: Talk about Gmail.\n---\n\nNo app declared." },
+    ...skills,
   ])]), "helpdesk.zip");
   const send = path => fetch(web.url + "/api/orgs/" + team.id + "/plugins" + path, { method: "POST", body: form, headers: { cookie: admin.cookie } });
   const { plugins: [item] } = await (await send("/preview")).json();
@@ -139,6 +141,19 @@ test("plugin platforms: open a built-in skill from Google Ads and distinguish Fa
     await row("Google Ads").getByText("Connected").waitFor({ timeout: 60_000 });
     await row("Meta Ads").getByText("Ask an admin").waitFor();
     await t.screenshot(page, "report", { caption: "The report shows Google Ads as connected. The social account does not satisfy Meta Ads." });
+
+    const skill = (name, providers) => ({ path: "skills/" + name + "/SKILL.md",
+      data: `---\nname: ${name}\ndescription: Check campaigns.\nmetadata:\n  waka-connectors: ${providers}\n---\n\nReview this week.` });
+    const id = await install(t, web, admin, team, [skill("planning", "google_ads facebook"), skill("reporting", "googleads meta_ads")]);
+    await page.goto(web.url + "/connector?plugin=" + id);
+    const accounts = page.getByRole("list", { name: "Accounts for these skills" });
+    await accounts.getByText("Ask an admin").waitFor({ timeout: 60_000 });
+    t.assert.equal(await accounts.getByRole("listitem").count(), 3);
+    await row("Google Ads").getByText("Connected").waitFor();
+    await row("Facebook / Meta").getByText("Connected").waitFor();
+    await row("Meta Ads").getByText("Ask an admin").waitFor();
+    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await t.screenshot(page, "plugin-accounts", { caption: "Two skills use Google Ads. It appears once. Facebook and Meta Ads still need separate accounts." });
     t.assert.deepEqual(page.errors, []);
   } finally {
     await web?.stop();

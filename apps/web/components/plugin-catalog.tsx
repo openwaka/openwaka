@@ -12,6 +12,7 @@ import { openCatalogItem } from "@/lib/analytics/catalog-interactions";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { sendJson } from "@/lib/api/real-client";
+import { pluginProviders } from "@/lib/skill-accounts";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Badge } from "./ui/badge";
@@ -247,7 +248,7 @@ export function InstalledPlugins({ catalog }: { catalog: Catalog }) {
 
 function InstalledContents({ item, orgId, manage }: { item: Item; orgId: string; manage?: Manage }) {
   const available = item.enabled && !item.removing;
-  const providers = [...new Set(item.skills.flatMap(skill => skill.connectors ?? []))];
+  const providers = pluginProviders(item.skills.flatMap(skill => skill.connectors ?? []));
   const active = item.connections.filter(connection => connection.status === "enabled");
   return <div className="min-w-0 space-y-5">
     <PluginContents item={item} manage={manage} />

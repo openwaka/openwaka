@@ -54,7 +54,7 @@ Start with a command like "/xlsx clean up this sheet". In Slack, including DMs, 
 
 Admins can create, edit, remove or install team skills in chat or import a ZIP, folder or public GitHub repository on Skills.
 
-Admins can read SKILL.md in a plugin preview. Sign in to services after installing or later from the plugin page. View required apps there. Examples open unsent drafts.
+Admins can preview SKILL.md. Sign in after installing or later on the plugin page. Plugin details list each app once per account type (social or ad). Examples open unsent drafts.
 
 Teach Setall with a screen recording in web chat, a Slack DM or a channel thread mentioning Setall. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Setall to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
 

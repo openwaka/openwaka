@@ -11,6 +11,11 @@ export const goalLinkPath = (organizationId: string, id: string) => withOrg(`/go
 
 export type GoalState = "active" | "waiting" | "paused" | "done" | "stopped";
 
+export type GoalOrigin = {
+  app: "slack" | "teams";
+  channelName?: string | null;
+};
+
 export type GoalSummary = {
   id: string;
   app: "web" | "slack";
@@ -39,6 +44,10 @@ export type GoalSummary = {
   nextCheckAt: string | null;
   /** When a done or stopped goal ended. */
   endedAt: string | null;
+  /** Origin app and verified channel name when unified-goals is enabled. Never includes private channels the viewer cannot open. */
+  source?: GoalOrigin;
+  /** For a Slack goal in unified list views when unified-goals is enabled: direct thread link or Slack fallback. */
+  slackUrl?: string | null;
 };
 
 /** Credits are left out while billing is off. */

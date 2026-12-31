@@ -78,6 +78,59 @@ export function isUnifiedGoalsEnabled(organizationId: string): Promise<boolean> 
   return evaluateBooleanFlag("unified-goals", false, { team: { id: organizationId } });
 }
 
+const ISO_TIMESTAMP_WITH_OFFSET =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+function parseIsoTimestamp(raw: string): Date | null {
+  const match = ISO_TIMESTAMP_WITH_OFFSET.exec(raw.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  const ms = Date.parse(raw.trim());
+  return Number.isNaN(ms) ? null : new Date(ms);
+}
+
+/**
+ * Optional per-team cutover timestamp (`WAKA_UNIFIED_GOALS_SINCE`) for the unified Goals page.
+ * Format: comma-separated `<teamId>=<ISO time>` entries, plus an optional `*=<ISO time>` default.
+ * A team's own entry wins over `*`. Missing or invalid entry hides nothing for that team.
+ */
+export function unifiedGoalsSince(
+  organizationId: string,
+  env: Record<string, string | undefined> = process.env,
+): Date | null {
+  const raw = env.WAKA_UNIFIED_GOALS_SINCE?.trim();
+  if (!raw) return null;
+  let hasFallback = false;
+  let fallback: Date | null = null;
+  let hasTeamEntry = false;
+  let teamValue: Date | null = null;
+  for (const part of raw.split(",")) {
+    const entry = part.trim();
+    if (!entry) continue;
+    const eq = entry.indexOf("=");
+    if (eq <= 0) continue;
+    const key = entry.slice(0, eq).trim();
+    const value = entry.slice(eq + 1).trim();
+    if (key === organizationId) {
+      hasTeamEntry = true;
+      teamValue = parseIsoTimestamp(value);
+    } else if (key === "*") {
+      hasFallback = true;
+      fallback = parseIsoTimestamp(value);
+    }
+  }
+  if (hasTeamEntry) return teamValue;
+  return hasFallback ? fallback : null;
+}
+
 /** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */
 export function isActivityEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("activity", false, { team: { id: organizationId } });

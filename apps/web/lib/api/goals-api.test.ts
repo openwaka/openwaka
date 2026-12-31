@@ -19,7 +19,7 @@ after(() => db.$client.end());
 const credit = 2_500;
 
 /** A channel in Slack, public unless `kind` says otherwise, and who is in it. Of an `unreadable` one Slack only says that. */
-type Room = { kind?: "private" | "group" | "unreadable"; external?: boolean; members?: string[] };
+type Room = { kind?: "private" | "group" | "unreadable"; external?: boolean; members?: string[]; name?: string };
 /** What Slack says about a person's account: a full member unless given here. */
 type Account = "none" | "guest";
 
@@ -52,7 +52,7 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
     asked.push([operation, channel ?? body.get("email")].join(" "));
     if (slackFails) return Response.json({ ok: false, error: "missing_scope" });
     if (operation === "conversations.info") return Response.json(room && room.kind !== "unreadable" ? { ok: true, channel: {
-      id: channel, is_channel: room.kind !== "group", is_mpim: room.kind === "group", is_private: !!room.kind, is_shared: !!room.external, is_ext_shared: !!room.external,
+      id: channel, ...(room.name ? { name: room.name } : {}), is_channel: room.kind !== "group", is_mpim: room.kind === "group", is_private: !!room.kind, is_shared: !!room.external, is_ext_shared: !!room.external,
     } } : { ok: false, error: "channel_not_found" });
     if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", ...room?.members ?? []] });
     if (operation === "users.lookupByEmail") {
@@ -1118,4 +1118,60 @@ test("the goal check estimate counts a continuation on the same check, with no c
   assert.deepEqual(await credits(), { used: 651, cap: 1302, checksLeft: 1 });
   await cap(651);
   assert.deepEqual(await credits(), { used: 651, cap: 651 });
+});
+
+test("unified-goals exposes verified origin sources without leaking private Slack channel names, and keeps flag-off responses unchanged", async t => {
+  const w = await workspace(t);
+  Object.assign(w.rooms, {
+    CSALES: { name: "sales" },
+    CSECRET: { kind: "private", name: "secret-deals", members: ["UADA"] },
+    CKICKED: { kind: "private", name: "former-private", members: [] },
+  } satisfies Record<string, Room>);
+  const publicGoal = (await w.goal(w.ada, "Public channel goal", "CSALES")).row;
+  const secretGoal = (await w.goal(w.ada, "Private channel goal", "CSECRET")).row;
+  const kickedGoal = (await w.goal(w.ada, "Removed from private", "CKICKED")).row;
+  const dmGoal = (await w.goal(w.ada, "Slack DM goal", "DADA")).row;
+
+  // Flag OFF: no `source` field on list or detail, and no `ownSources` on channels scope
+  const prevFlag = process.env.WAKA_FLAG_UNIFIED_GOALS;
+  delete process.env.WAKA_FLAG_UNIFIED_GOALS;
+  try {
+    w.as(w.ada);
+    assert.equal((await w.list()).body.goals.every((g) => !("source" in g)), true);
+    assert.equal("source" in (await w.read(publicGoal.id)).goal, false);
+    assert.equal("ownSources" in (await w.scope("channels")).body, false);
+
+    // Flag ON for this team:
+    process.env.WAKA_FLAG_UNIFIED_GOALS = w.orgId;
+
+    // 1. Ada (member of CSECRET, NOT member of CKICKED):
+    const adaChannels = (await w.scope<{ goals: GoalSummary[]; ownSources?: Record<string, { app: "slack"; channelName?: string; slackUrl: string | null }> }>("channels")).body;
+    assert.equal(adaChannels.ownSources?.[publicGoal.id]?.channelName, "sales");
+    assert.match(adaChannels.ownSources?.[publicGoal.id]?.slackUrl ?? "", /\/archives\/CSALES\//);
+    assert.equal(adaChannels.ownSources?.[secretGoal.id]?.channelName, "secret-deals");
+    // Removed from CKICKED -> channelName MUST NOT be leaked, falls back to app-only Slack
+    assert.equal(adaChannels.ownSources?.[kickedGoal.id]?.app, "slack");
+    assert.equal(adaChannels.ownSources?.[kickedGoal.id]?.channelName, undefined);
+    // Slack DM -> app-only Slack
+    assert.equal(adaChannels.ownSources?.[dmGoal.id]?.app, "slack");
+    assert.equal(adaChannels.ownSources?.[dmGoal.id]?.channelName, undefined);
+
+    // Detail endpoint matches the same verification rules
+    assert.deepEqual((await w.read(publicGoal.id)).goal.source, { app: "slack", channelName: "sales" });
+    assert.deepEqual((await w.read(secretGoal.id)).goal.source, { app: "slack", channelName: "secret-deals" });
+    assert.deepEqual((await w.read(kickedGoal.id)).goal.source, { app: "slack" });
+    assert.deepEqual((await w.read(dmGoal.id)).goal.source, { app: "slack" });
+
+    // 2. Bob (NOT in CSECRET): sees public CSALES with channelName "sales", NEVER sees CSECRET or its name
+    w.as(w.bob);
+    const bobChannels = (await w.scope<{ goals: GoalSummary[]; ownSources?: Record<string, unknown> }>("channels")).body;
+    assert.deepEqual(bobChannels.goals.map((g) => g.id), [publicGoal.id]);
+    assert.deepEqual(bobChannels.goals[0]?.source, { app: "slack", channelName: "sales" });
+    assert.match(bobChannels.goals[0]?.slackUrl ?? "", /\/archives\/CSALES\//);
+    assert.equal(JSON.stringify(bobChannels).includes("secret-deals"), false, "private channel name never leaked to non-member");
+    assert.equal((await w.read(secretGoal.id)).status, 404);
+  } finally {
+    if (prevFlag === undefined) delete process.env.WAKA_FLAG_UNIFIED_GOALS;
+    else process.env.WAKA_FLAG_UNIFIED_GOALS = prevFlag;
+  }
 });

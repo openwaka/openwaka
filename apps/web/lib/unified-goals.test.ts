@@ -1,27 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { unifiedGoalsSince } from "@/lib/feature-flags";
 import type { EventItem } from "@/lib/event-view-model";
 import type { GoalSummary } from "@/lib/goals";
 import type { ReminderItem } from "@/lib/state";
 import {
-  buildAutomationsOverview,
   buildUnifiedGoals,
   evaluateCheckboxClick,
   extractGoalDocLinks,
-  filterOverviewRows,
   filterTeamGoals,
   groupGoalActivityByDay,
   isDeliveryFailureReason,
   isMissingSelectedRun,
-  overviewEventResult,
-  overviewGoalFallbackResultKey,
+  isOnceUnconfirmedRun,
+  onceIsUpcoming,
   resolveCreditsPauseKind,
   resolveModalReturnRowKeys,
   resolveRecurringTaskModalState,
   resolveTaskPauseState,
   resolveTeamBalanceState,
   teamOwners,
+  wasOnceReminded,
 } from "./unified-goals";
 
 function makeGoal(overrides: Partial<GoalSummary> = {}): GoalSummary {
@@ -111,22 +111,210 @@ function makeEvent(overrides: Partial<EventItem> = {}): EventItem {
 }
 
 describe("buildUnifiedGoals", () => {
-  it("combines finite goals, recurring tasks, and event automations while excluding one-time reminders (E1)", () => {
+  it("combines finite goals, recurring tasks, event automations, and one-time reminders (E1)", () => {
+    const now = new Date("2027-01-01T00:00:00.000Z");
     const result = buildUnifiedGoals({
       goals: [makeGoal({ id: "g1" })],
       reminders: [
         makeReminder({ id: "r_weekly" }),
-        makeReminder({ id: "r_once", title: "Call Robin", schedule: { kind: "once", at: "2027-01-11T15:00" } }),
+        makeReminder({
+          id: "r_once",
+          title: "Call Robin",
+          schedule: { kind: "once", at: "2027-01-11T15:00" },
+          nextRunAt: "2027-01-11T07:00:00.000Z",
+        }),
       ],
       events: [makeEvent({ id: "e1" })],
+      now,
     });
 
-    assert.equal(result.mine.active.length, 3);
+    assert.equal(result.mine.active.length, 4);
     assert.deepEqual(
       result.mine.active.map((item) => item.id).sort(),
-      ["e1", "g1", "r_weekly"],
+      ["e1", "g1", "r_once", "r_weekly"],
     );
+    const onceItem = result.mine.active.find((item) => item.id === "r_once");
+    assert.equal(onceItem?.kind, "once");
+    assert.equal(onceItem?.canComplete, true);
     assert.equal(result.mine.completed.length, 0);
+  });
+
+  it("handles one-time reminder lifecycle: executed/reminded, failed/unproven stays active forever and clearable via cancel, pause/undo reversible while upcoming, blocked once past", () => {
+    const now = new Date("2027-02-01T00:00:00.000Z");
+
+    // 1. Executed & delivered with durationMs -> Completed, wasOnceReminded=true, cannot reopen
+    const onceReminded = makeReminder({
+      id: "once_ok",
+      title: "Call Robin",
+      schedule: { kind: "once", at: "2027-01-04T15:00" },
+      status: "completed",
+      nextRunAt: null,
+      simulationHistory: [{
+        id: "run_ok", number: 1, trigger: "schedule", triggeredBy: null, durationMs: 1200,
+        runAt: "2027-01-04T07:00:00.000Z", status: "delivered", summary: "", reason: null,
+        messages: ["Time to call Robin"], files: [], channelUsed: "web",
+      }],
+    });
+    assert.equal(wasOnceReminded(onceReminded), true);
+    const okState = resolveTaskPauseState({ kind: "reminder", reminder: onceReminded }, now);
+    assert.equal(okState.inProgress, false);
+    assert.equal(okState.canReopen, false);
+    assert.equal(okState.reopenBlockedReason, "once_past");
+
+    // 2. Executed & failed (even >7 days old!) -> stays In progress, clearable via cancel (no Undo), never "Reminded"
+    const onceFailedOld = makeReminder({
+      id: "once_fail_old",
+      title: "Send invoice",
+      schedule: { kind: "once", at: "2027-01-02T15:00" },
+      status: "completed",
+      nextRunAt: null,
+      simulationHistory: [{
+        id: "run_fail", number: 1, trigger: "schedule", triggeredBy: null, durationMs: 900,
+        runAt: "2027-01-02T07:00:00.000Z", status: "failed", summary: "whatsapp_window_closed",
+        reason: "whatsapp_window_closed", messages: [], files: [], channelUsed: "whatsapp",
+      }],
+    });
+    assert.equal(wasOnceReminded(onceFailedOld), false);
+    const failState = resolveTaskPauseState({ kind: "reminder", reminder: onceFailedOld }, now);
+    assert.equal(failState.inProgress, true);
+    assert.equal(failState.waiting?.kind, "delivery");
+    assert.equal(failState.canComplete, true);
+    assert.equal(failState.completeViaCancel, true);
+    assert.equal(failState.canResume, false);
+    assert.equal(failState.canReopen, false);
+
+    // 3. Message gone (status: "unknown"), finishedAt null (durationMs: null), awaiting_reply, running -> all stay In progress, never "Reminded"
+    const onceMessageGone = makeReminder({
+      id: "once_gone",
+      schedule: { kind: "once", at: "2027-01-03T15:00" },
+      status: "completed",
+      nextRunAt: null,
+      simulationHistory: [{
+        id: "run_gone", number: 1, trigger: "schedule", triggeredBy: null, durationMs: null,
+        runAt: "2027-01-03T07:00:00.000Z", status: "unknown", summary: "", reason: null,
+        messages: [], files: [], channelUsed: "web",
+      }],
+    });
+    const onceNoFinishTime = makeReminder({
+      id: "once_no_finish",
+      schedule: { kind: "once", at: "2027-01-03T15:00" },
+      status: "completed",
+      nextRunAt: null,
+      simulationHistory: [{
+        id: "run_nf", number: 1, trigger: "schedule", triggeredBy: null, durationMs: null,
+        runAt: "2027-01-03T07:00:00.000Z", status: "delivered", summary: "", reason: null,
+        messages: ["Sent"], files: [], channelUsed: "web",
+      }],
+    });
+    const onceAwaitingReply = makeReminder({
+      id: "once_wa",
+      schedule: { kind: "once", at: "2027-01-03T15:00" },
+      status: "completed",
+      nextRunAt: null,
+      simulationHistory: [{
+        id: "run_wa", number: 1, trigger: "schedule", triggeredBy: null, durationMs: null,
+        runAt: "2027-01-03T07:00:00.000Z", status: "awaiting_reply", summary: "whatsapp_awaiting_reply",
+        reason: "whatsapp_awaiting_reply", messages: [], files: [], channelUsed: "whatsapp",
+      }],
+    });
+    const onceRunning = makeReminder({
+      id: "once_running",
+      schedule: { kind: "once", at: "2027-02-01T07:59" },
+      status: "completed",
+      nextRunAt: null,
+      simulationHistory: [{
+        id: "run_run", number: 1, trigger: "schedule", triggeredBy: null, durationMs: null,
+        runAt: "2027-01-31T23:59:00.000Z", status: "running", summary: "", reason: null,
+        messages: [], files: [], channelUsed: "web",
+      }],
+    });
+    for (const r of [onceMessageGone, onceNoFinishTime, onceAwaitingReply, onceRunning]) {
+      assert.equal(wasOnceReminded(r), false, `${r.id} must never read Reminded`);
+      assert.equal(isOnceUnconfirmedRun(r.simulationHistory[0]), true, `${r.id} must be unconfirmed`);
+      const st = resolveTaskPauseState({ kind: "reminder", reminder: r }, now);
+      assert.equal(st.inProgress, true, `${r.id} stays In progress`);
+      assert.equal(st.canResume, false, `${r.id} never restarts`);
+      assert.equal(st.canReopen, false, `${r.id} never reopens`);
+    }
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceAwaitingReply }, now).waiting?.kind, "delivery");
+    assert.equal(resolveTaskPauseState({ kind: "reminder", reminder: onceRunning }, now).waiting, null);
+
+    // 4. Cleared failed one-off (cancelled after failure) -> Completed, never "Reminded"
+    const onceClearedFailed = makeReminder({ ...onceFailedOld, id: "once_cleared", status: "cancelled" });
+    assert.equal(wasOnceReminded(onceClearedFailed), false);
+    const clearedState = resolveTaskPauseState({ kind: "reminder", reminder: onceClearedFailed }, now);
+    assert.equal(clearedState.inProgress, false);
+    assert.equal(clearedState.canReopen, false);
+    assert.equal(clearedState.reopenBlockedReason, "once_past");
+
+    // 5. User-paused upcoming one-off -> Completed, CAN reopen (time not passed), not "Reminded"
+    const oncePausedFuture = makeReminder({
+      id: "once_paused_future",
+      schedule: { kind: "once", at: "2027-03-01T15:00" },
+      status: "paused",
+      pausedFor: null,
+      nextRunAt: null,
+    });
+    assert.equal(onceIsUpcoming(oncePausedFuture, now), true);
+    assert.equal(wasOnceReminded(oncePausedFuture), false);
+    const pfState = resolveTaskPauseState({ kind: "reminder", reminder: oncePausedFuture }, now);
+    assert.equal(pfState.inProgress, false);
+    assert.equal(pfState.canReopen, true);
+    assert.equal(pfState.reopenBlockedReason, null);
+
+    // 6. User-paused past one-off -> Completed, CANNOT reopen, reopenBlockedReason="once_past"
+    const oncePausedPast = makeReminder({
+      id: "once_paused_past",
+      schedule: { kind: "once", at: "2027-01-15T15:00" },
+      status: "paused",
+      pausedFor: null,
+      nextRunAt: null,
+    });
+    assert.equal(onceIsUpcoming(oncePausedPast, now), false);
+    const ppState = resolveTaskPauseState({ kind: "reminder", reminder: oncePausedPast }, now);
+    assert.equal(ppState.inProgress, false);
+    assert.equal(ppState.canReopen, false);
+    assert.equal(ppState.reopenBlockedReason, "once_past");
+
+    // 7. System-paused one-off: stays In progress; canResume only while upcoming
+    const onceSysPausedPast = makeReminder({
+      id: "once_sys_past",
+      schedule: { kind: "once", at: "2027-01-15T15:00" },
+      status: "paused",
+      pausedFor: "delivery_failed",
+      nextRunAt: null,
+    });
+    const spPast = resolveTaskPauseState({ kind: "reminder", reminder: onceSysPausedPast }, now);
+    assert.equal(spPast.inProgress, true);
+    assert.equal(spPast.canResume, false);
+    assert.equal(spPast.canComplete, true);
+  });
+
+  it("maps goal origin source and Slack URL into UnifiedGoalItem and searchText", () => {
+    const result = buildUnifiedGoals({
+      goals: [
+        makeGoal({
+          id: "g_slack",
+          app: "slack",
+          source: { app: "slack", channelName: "sales" },
+          slackUrl: "https://team.slack.com/archives/C1/p1",
+        }),
+        makeGoal({
+          id: "g_teams",
+          app: "web",
+          source: { app: "teams" },
+        }),
+      ],
+      reminders: [],
+      events: [],
+    });
+    const slackItem = result.mine.active.find((item) => item.id === "g_slack");
+    const teamsItem = result.mine.active.find((item) => item.id === "g_teams");
+    assert.deepEqual(slackItem?.source, { app: "slack", channelName: "sales" });
+    assert.equal(slackItem?.sourceUrl, "https://team.slack.com/archives/C1/p1");
+    assert.ok(slackItem?.searchText.includes("#sales"));
+    assert.deepEqual(teamsItem?.source, { app: "teams" });
+    assert.equal(teamsItem?.sourceUrl, null);
   });
 
   it("places owner-paused/completed goals (pausedFor: owner) and tasks into Completed and allows reopening (E2)", () => {
@@ -283,98 +471,32 @@ describe("teamOwners and filterTeamGoals", () => {
   });
 });
 
-describe("buildAutomationsOverview", () => {
-  it("places failing tasks first, normal tasks next, one-time reminders last, and omits finished one-time reminders (O1, O3, O4)", () => {
-    const overview = buildAutomationsOverview({
-      goals: [
-        makeGoal({ id: "g_done", state: "done", endedAt: "2026-12-29T00:00:00.000Z" }),
-      ],
-      reminders: [
-        makeReminder({ id: "r_ok", title: "Morning brief", createdAt: "2026-12-26T00:00:00.000Z" }),
-        makeReminder({
-          id: "r_fail",
-          title: "Weekly sales report",
-          createdAt: "2026-12-20T00:00:00.000Z",
-          simulationHistory: [{
-            id: "run_1", number: 1, trigger: "schedule", triggeredBy: null, durationMs: 1000,
-            runAt: "2026-12-30T01:00:00.000Z", status: "failed", summary: "slack_channel_archived",
-            reason: "slack_channel_archived", messages: [], files: [], channelUsed: "slack",
-          }],
-        }),
-        makeReminder({ id: "r_once_active", title: "Call Robin", schedule: { kind: "once", at: "2027-01-11T15:00" }, nextRunAt: "2027-01-11T07:00:00.000Z" }),
-        makeReminder({ id: "r_once_done", title: "Old reminder", schedule: { kind: "once", at: "2026-12-01T15:00" }, status: "completed" }),
-        makeReminder({ id: "r_paused", title: "Paused task", status: "paused" }),
-      ],
-      events: [],
-    });
+describe("unifiedGoalsSince", () => {
+  it("resolves per-team timestamps, * fallback, team override over *, and ignores invalid entries", () => {
+    const env = {
+      WAKA_UNIFIED_GOALS_SINCE: "team_a=2027-01-01T00:00:00Z, team_b=2027-01-10T08:30:00+08:00, *=2027-01-15T00:00:00Z",
+    };
+    assert.equal(unifiedGoalsSince("team_a", env)?.toISOString(), "2027-01-01T00:00:00.000Z");
+    assert.equal(unifiedGoalsSince("team_b", env)?.toISOString(), "2027-01-10T00:30:00.000Z");
+    assert.equal(unifiedGoalsSince("team_c", env)?.toISOString(), "2027-01-15T00:00:00.000Z");
 
-    assert.deepEqual(overview.running.map((r) => r.id), ["r_fail", "r_ok", "r_once_active"]);
-    assert.equal(overview.running[0]?.hasProblem, true);
-    assert.equal(overview.running[2]?.kind, "once");
-    assert.deepEqual(overview.stopped.map((r) => r.id).sort(), ["g_done", "r_paused"]);
-    assert.equal(filterOverviewRows(overview.running, "robin").length, 1);
-  });
-
-  it("keeps goals paused for credits, access, owner left, or owner returned at the top of Running even when nextCheckAt is null", () => {
-    const overview = buildAutomationsOverview({
-      goals: [
-        makeGoal({
-          id: "g_credits",
-          title: "Quarterly list",
-          state: "paused",
-          pausedFor: "credits",
-          nextCheckAt: null,
-          createdAt: "2026-12-28T00:00:00.000Z",
-        }),
-        makeGoal({
-          id: "g_access",
-          title: "Gmail follow-up",
-          state: "paused",
-          pausedFor: "access",
-          nextCheckAt: null,
-          createdAt: "2026-12-27T00:00:00.000Z",
-        }),
-        makeGoal({
-          id: "g_left",
-          title: "Former owner goal",
-          mine: false,
-          access: "team",
-          takeOver: "left",
-          state: "paused",
-          pausedFor: "access",
-          nextCheckAt: null,
-          createdAt: "2026-12-26T00:00:00.000Z",
-        }),
-        makeGoal({
-          id: "g_returned",
-          title: "Returned owner goal",
-          mine: true,
-          takeOver: "returned",
-          state: "paused",
-          pausedFor: "access",
-          nextCheckAt: null,
-          createdAt: "2026-12-25T00:00:00.000Z",
-        }),
-        makeGoal({
-          id: "g_normal",
-          title: "Normal active goal",
-          state: "active",
-          pausedFor: null,
-          nextCheckAt: "2027-01-02T01:00:00.000Z",
-          createdAt: "2026-12-30T00:00:00.000Z",
-        }),
-      ],
-      reminders: [
-        makeReminder({ id: "r_ok", title: "Morning brief", createdAt: "2026-12-30T01:00:00.000Z" }),
-      ],
-      events: [],
-    });
-
-    const topFour = overview.running.slice(0, 4);
-    assert.deepEqual(topFour.map((r) => r.id), ["g_credits", "g_access", "g_left", "g_returned"]);
-    assert.ok(topFour.every((r) => r.hasProblem === true && r.nextRunAt === null && r.running === true));
-    assert.deepEqual(overview.running.slice(4).map((r) => r.id), ["r_ok", "g_normal"]);
-    assert.equal(overview.stopped.length, 0);
+    // Team's own invalid entry wins over * and hides nothing for that team.
+    assert.equal(
+      unifiedGoalsSince("team_a", { WAKA_UNIFIED_GOALS_SINCE: "team_a=not-a-date,*=2027-01-15T00:00:00Z" }),
+      null,
+    );
+    // Rolled-over calendar date is rejected.
+    assert.equal(
+      unifiedGoalsSince("team_a", { WAKA_UNIFIED_GOALS_SINCE: "team_a=2027-02-30T00:00:00Z" }),
+      null,
+    );
+    // Missing timezone offset is rejected.
+    assert.equal(
+      unifiedGoalsSince("team_a", { WAKA_UNIFIED_GOALS_SINCE: "team_a=2027-01-01T00:00:00" }),
+      null,
+    );
+    // Unset hides nothing.
+    assert.equal(unifiedGoalsSince("team_a", {}), null);
   });
 });
 
@@ -576,17 +698,6 @@ describe("isMissingSelectedRun", () => {
   });
 });
 
-describe("overviewGoalFallbackResultKey", () => {
-  it("uses ended labels instead of In progress when a finished, owner-completed, or stopped goal has no progress text", () => {
-    assert.equal(overviewGoalFallbackResultKey({ state: "done", pausedFor: null }), "goalsDone");
-    assert.equal(overviewGoalFallbackResultKey({ state: "paused", pausedFor: "owner" }), "goalsDone");
-    assert.equal(overviewGoalFallbackResultKey({ state: "stopped", pausedFor: null }), "goalsStopped");
-    assert.equal(overviewGoalFallbackResultKey({ state: "paused", pausedFor: "credits" }), "goalsPaused");
-    assert.equal(overviewGoalFallbackResultKey({ state: "active", pausedFor: null }), "unifiedGoalsInProgress");
-    assert.equal(overviewGoalFallbackResultKey({ state: "waiting", pausedFor: null }), "unifiedGoalsInProgress");
-  });
-});
-
 describe("resolveRecurringTaskModalState", () => {
   it("shows loading skeleton while events load, retryable error on load failure, and only falls through to schedule once events loaded", () => {
     const evt = makeEvent({ id: "evt_1" });
@@ -644,32 +755,6 @@ describe("evaluateCheckboxClick double-click guard", () => {
     assert.equal(reopenFirst.ignore, false);
     const reopenSecond = evaluateCheckboxClick(reopenFirst.next, { detail: 1, x: 120, y: 520, section: "completed", now: 5_150 });
     assert.equal(reopenSecond.ignore, true);
-  });
-});
-
-describe("owner-completed goals in overview", () => {
-  it("uses goal_completed and goalsDone for owner-completed goals while keeping paused tasks as paused", () => {
-    const ownerCompletedGoal = makeGoal({
-      id: "g_owner_done",
-      state: "paused",
-      pausedFor: "owner",
-      progress: null,
-      nextCheckAt: null,
-      endedAt: null,
-    });
-    const pausedTask = makeReminder({ id: "r_paused", status: "paused" });
-
-    const overview = buildAutomationsOverview({
-      goals: [ownerCompletedGoal],
-      reminders: [pausedTask],
-      events: [],
-    });
-
-    const goalRow = overview.stopped.find((row) => row.id === "g_owner_done");
-    const taskRow = overview.stopped.find((row) => row.id === "r_paused");
-    assert.equal(goalRow?.stoppedReason, "goal_completed");
-    assert.equal(taskRow?.stoppedReason, "paused");
-    assert.equal(overviewGoalFallbackResultKey(ownerCompletedGoal), "goalsDone");
   });
 });
 
@@ -778,10 +863,10 @@ describe("resolveModalReturnRowKeys", () => {
       ["event:e1"],
     );
 
-    // When task is not yet in items (e.g. unloaded or missing), returns both schedule and event candidates cleanly.
+    // When task is not yet in items (e.g. unloaded or missing), returns schedule, once, and event candidates cleanly.
     assert.deepEqual(
       resolveModalReturnRowKeys({ clickedKey: null, openGoalId: null, openTaskId: "unknown_task", items }),
-      ["schedule:unknown_task", "event:unknown_task"],
+      ["schedule:unknown_task", "once:unknown_task", "event:unknown_task"],
     );
 
     // Neither clicked nor URL param -> empty list (caller falls back safely without throwing).
@@ -811,16 +896,7 @@ describe("resolveCreditsPauseKind on active goals when team balance is depleted"
   });
 });
 
-describe("overviewEventResult", () => {
-  it("shows a failed last run as failed after resuming cleared its error", () => {
-    assert.deepEqual(overviewEventResult({ lastRun: { status: "failed", output: null } }), { output: null, key: "remindersRunStatusFailed", isError: true });
-    assert.deepEqual(overviewEventResult({ lastRun: { status: "skipped", output: null } }), { output: null, key: "eventNothingToSend", isError: false });
-    assert.deepEqual(overviewEventResult({ lastRun: { status: "completed", output: "3 orders" } }), { output: "3 orders", key: "remindersRunStatusCompleted", isError: false });
-    assert.equal(overviewEventResult({ lastRun: null }).key, "remindersRunStatusCompleted");
-  });
-});
-
-describe("system-paused automations stay in Active / Running across list, modal, and overview", () => {
+describe("system-paused automations stay in Active across list and modal", () => {
   it("classifies event failure auto-pause, delivery_failed, creator_left, unknown pausedFor, user-paused, disconnected priority, one-time reminders, permissions, and post-action transitions", () => {
     // 1) Event paused with consecutiveFailures >= 3 -> Active / Running, event_failures, manager can Resume & Mark complete
     const eventFailed = makeEvent({
@@ -968,7 +1044,7 @@ describe("system-paused automations stay in Active / Running across list, modal,
     assert.equal(resolveTaskPauseState({ kind: "event", event: eventUserPaused }).inProgress, false);
     assert.equal(resolveTaskPauseState({ kind: "event", event: eventUserPaused }).canReopen, true);
 
-    // 7) One-time reminder with pausedFor stays in Overview Running with hasProblem=true (never excluded from list, stays out of /goals)
+    // 7) One-time reminder with pausedFor stays in Active; user-paused upcoming one-time moves to Completed
     const onceSystemPaused = makeReminder({
       id: "once_deliv",
       schedule: { kind: "once", at: "2027-01-02T15:00" },
@@ -989,37 +1065,21 @@ describe("system-paused automations stay in Active / Running across list, modal,
     // Verify Unified List placement (Mine & Team)
     const lists = buildUnifiedGoals({
       goals: [],
-      reminders: [deliveryFailed, creatorLeftAdmin, unknownPausedFor, nonManagerTask, missingFieldPaused, onceSystemPaused],
+      reminders: [deliveryFailed, creatorLeftAdmin, unknownPausedFor, nonManagerTask, missingFieldPaused, onceSystemPaused, onceUserPaused],
       events: [eventFailed, eventDisconnectedAndFailed, eventUserPaused],
+      now: new Date("2027-01-01T00:00:00.000Z"),
     });
     assert.deepEqual(
       new Set(lists.mine.active.map((item) => item.id)),
-      new Set(["rem_deliv", "rem_unknown", "evt_fail3", "evt_disc3"]),
+      new Set(["rem_deliv", "rem_unknown", "once_deliv", "evt_fail3", "evt_disc3"]),
     );
     assert.deepEqual(
       new Set(lists.mine.completed.map((item) => item.id)),
-      new Set(["rem_user_undef", "evt_user_paused"]),
+      new Set(["rem_user_undef", "once_user", "evt_user_paused"]),
     );
     assert.deepEqual(
       new Set(lists.team.active.map((item) => item.id)),
       new Set(["rem_left_admin", "rem_nomgr"]),
-    );
-
-    // Verify Automations Overview placement (all system-paused tasks including one-time stay in Running with hasProblem=true)
-    const overview = buildAutomationsOverview({
-      goals: [],
-      reminders: [deliveryFailed, creatorLeftAdmin, unknownPausedFor, missingFieldPaused, onceSystemPaused, onceUserPaused],
-      events: [eventFailed, eventDisconnectedAndFailed, eventUserPaused],
-    });
-    const runningById = new Map(overview.running.map((row) => [row.id, row]));
-    for (const id of ["rem_deliv", "rem_left_admin", "rem_unknown", "once_deliv", "evt_fail3", "evt_disc3"]) {
-      assert.equal(runningById.get(id)?.running, true, `${id} should stay in overview Running`);
-      assert.equal(runningById.get(id)?.hasProblem, true, `${id} should be marked hasProblem in overview`);
-    }
-    assert.equal(runningById.has("once_user"), false, "user-paused one-time reminder omitted from overview");
-    assert.deepEqual(
-      new Set(overview.stopped.map((row) => row.id)),
-      new Set(["rem_user_undef", "evt_user_paused"]),
     );
 
     // 8) Post-action destinations:

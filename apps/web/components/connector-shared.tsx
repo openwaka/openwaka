@@ -220,7 +220,7 @@ function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
   return <fieldset className="space-y-3 text-left">
     <legend className="sr-only">{t("connectorScopeLabel")}</legend>
     {scopes.map((scope) => (
-      <label key={scope} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
+      <label key={scope} className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
         <input type="radio" name="connector-scope" value={scope} checked={value === scope} onChange={() => onChange(scope)} className="mt-1 accent-primary" />
         <span className="space-y-1">
           <span className="block text-sm font-medium">{t(scope === "personal" ? "scopePrivate" : "scopeTeam")}{scope === "team" && organizationName ? ` · ${organizationName}` : ""}</span>

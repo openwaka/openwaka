@@ -10,7 +10,10 @@ import { Input } from "@/components/ui/input";
 import { loadReasonKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 
-/** Shared workbench header with a title and description on the left and an optional primary action on the right. */
+/**
+ * Shared workbench header with a title and description on the left and an optional primary action on the right.
+ * Where the bar of a phone has the title (`data-titled` in shell.tsx), a header with nothing else takes no room and tabs move to the left.
+ */
 export function PageHeader({
   title,
   description,
@@ -22,12 +25,12 @@ export function PageHeader({
 }) {
   return (
     // The actions move below a title whose longest word leaves no room for them, instead of covering it.
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <div className={cn("min-w-0 grow basis-[min-content]", description && "max-sm:basis-full")}>
+    <div className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-3", !description && !actions && "max-md:in-data-titled:sr-only")}>
+      <div className={cn("min-w-0 grow basis-[min-content]", description ? "max-sm:basis-full" : "max-md:in-data-titled:sr-only")}>
         <h1 className="text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-foreground">{title}</h1>
         {description ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="ml-auto flex flex-wrap items-center gap-2 max-md:in-data-titled:has-[[role=tablist]]:ml-0">{actions}</div> : null}
     </div>
   );
 }

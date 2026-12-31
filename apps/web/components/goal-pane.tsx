@@ -140,7 +140,7 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
           );
           return (
             <div key={audience}>
-              <label className={cn(SEE, "group/see cursor-pointer")}>
+              <label className={cn(SEE, "group/see")}>
                 <input
                   type="radio"
                   name={name}
@@ -647,7 +647,7 @@ function GoalActions({ paused, busy, onPause, onResume, onHandover, onStop }: {
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={t("goalsMore")} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "-mr-2 text-muted-foreground")}><Ellipsis aria-hidden strokeWidth={2} /></DropdownMenuTrigger>
           <DropdownMenuContent>
-            {actions.map(({ key, name, Icon, size, run }) => <DropdownMenuItem key={key} disabled={busy} onClick={run} className="h-9"><Icon fill="currentColor" strokeWidth={0} className={size} />{name}</DropdownMenuItem>)}
+            {actions.map(({ key, name, Icon, size, run }) => <DropdownMenuItem key={key} disabled={busy} onClick={run}><Icon fill="currentColor" strokeWidth={0} className={size} />{name}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

@@ -805,7 +805,7 @@ function PolicyRadioPair({
           nativeButton
           render={<button type="button" />}
           className={cn(
-            "flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-lg border border-input bg-card px-3 py-2 text-left transition-colors duration-150 ease-out outline-none",
+            "flex min-w-0 flex-col items-start gap-1 rounded-lg border border-input bg-card px-3 py-2 text-left transition-colors duration-150 ease-out outline-none",
             "hover:border-input-hover hover:bg-muted/40",
             "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
             option.warn

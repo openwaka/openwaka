@@ -39,7 +39,7 @@ export function GoalListView() {
       {admin && listed ? (
         // The page below starts with empty space, which would lie over the switch.
         <div className="@container/pane relative z-1">
-          <div className="mx-auto w-full max-w-[1040px] px-8 pt-12 @min-[640px]/pane:-mb-6 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
+          <div className="mx-auto w-full max-w-[1040px] px-8 pt-12 @min-[640px]/pane:-mb-6 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-4">
             <Tabs value={team ? "team" : "mine"} onValueChange={changeTab}>
               <TabsList aria-label={t("navGoals")}>
                 <TabsTrigger value="mine">{t("goalsMine")}</TabsTrigger>
@@ -76,7 +76,7 @@ function GoalsFailed({ error, reload }: { error: Error; reload: () => Promise<un
 }
 
 function GoalPageBody({ children }: { children: React.ReactNode }) {
-  return <div className="@container/pane"><div className="mx-auto w-full max-w-[1040px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">{children}</div></div>;
+  return <div className="@container/pane"><div className="mx-auto w-full max-w-[1040px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-4">{children}</div></div>;
 }
 
 const TITLE = "min-w-0 flex-1 text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-balance";
@@ -169,7 +169,7 @@ function WaitingRow({ goal }: { goal: GoalSummary }) {
       <Link
         href={href}
         {...warm}
-        className="group/row grid min-h-[86px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-6 gap-y-1 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="group/row grid min-h-[86px] cursor-default grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-6 gap-y-1 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <strong className="line-clamp-3 text-lg leading-[26px] font-semibold text-balance break-words transition-colors duration-150 group-hover/row:text-primary group-active/row:text-primary-hover"><Clauses text={lead} /></strong>
         <span className="col-start-1 text-2sm break-words text-muted-foreground">
@@ -200,7 +200,7 @@ function Panel({ title, children }: { title?: string; children: React.ReactNode 
   );
 }
 
-const ROW = "grid items-center gap-x-6 px-5 py-3 text-sm @min-[640px]/pane:min-h-[71px] @max-[640px]/pane:gap-x-4 @max-[640px]/pane:px-4 @max-[640px]/pane:py-4";
+const ROW = "grid cursor-default items-center gap-x-6 px-5 py-3 text-sm @min-[640px]/pane:min-h-[71px] @max-[640px]/pane:gap-x-4 @max-[640px]/pane:px-4 @max-[640px]/pane:py-4";
 /** What has waited longer than a day stands out from the grey around it. */
 const LONG = "font-medium text-foreground";
 

@@ -65,7 +65,7 @@ export function BillingOptionGrid({
           disabled={option.disabled}
           nativeButton
           render={<button type="button" />}
-          className="group flex min-h-14 w-full border-divider-subtle not-first:border-t cursor-pointer items-center gap-3 px-4 text-left text-foreground transition-colors duration-150 ease-out outline-none hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring data-checked:bg-primary/5 data-disabled:pointer-events-none data-disabled:opacity-50"
+          className="group flex min-h-14 w-full border-divider-subtle not-first:border-t items-center gap-3 px-4 text-left text-foreground transition-colors duration-150 ease-out outline-none hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring data-checked:bg-primary/5 data-disabled:pointer-events-none data-disabled:opacity-50"
         >
           <span aria-hidden className="size-4 shrink-0 rounded-full border border-input-hover bg-card group-data-checked:border-[5px] group-data-checked:border-primary" />
           <span className="min-w-0 flex-1 text-md tabular-nums group-data-checked:font-medium">{option.secondary}</span>
@@ -85,7 +85,7 @@ export function BillingOptionGrid({
           nativeButton
           render={<button type="button" />}
           className={cn(
-            "group flex min-w-0 cursor-pointer flex-col justify-center rounded-lg border border-input bg-card text-foreground transition-colors duration-150 ease-out outline-none",
+            "group flex min-w-0 flex-col justify-center rounded-lg border border-input bg-card text-foreground transition-colors duration-150 ease-out outline-none",
             "hover:border-input-hover hover:bg-muted/40",
             "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
             "data-checked:border-primary data-checked:bg-primary/5 data-checked:shadow-[inset_0_0_0_1px_var(--primary)] data-checked:hover:border-primary data-checked:hover:bg-primary/5",

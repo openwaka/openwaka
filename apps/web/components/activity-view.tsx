@@ -133,7 +133,7 @@ function RowTitle({ item, className, onOpen }: { item: ActivityItem; className: 
   const title = titleOf(item);
   if (!item.href && !item.url) return <span className={className}>{title}</span>;
   const props = {
-    className: cn(className, "outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid"),
+    className: cn(className, "cursor-default outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid"),
     title: item.kind === "question" ? t("activityViewGoal") : item.kind === "run" ? t("activityViewRun") : t("activityOpen", { place: placeOf(item, t) }),
     onClick: () => onOpen(item),
     // The middle button opens a new tab without a click event.
@@ -332,7 +332,7 @@ function ReceivedHandledRow({ item, now, timeZone }: { item: ReceivedDocRequest;
   return (
     <li data-slot="activity-request-received" data-state={item.state} className="group/row relative grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] gap-x-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:grid-cols-[1.25rem_minmax(0,auto)_minmax(0,1fr)_auto_0.5rem_auto_auto_1rem] sm:items-center sm:gap-x-3">
       <FileText aria-hidden strokeWidth={1.7} className="mt-px size-5 sm:m-0" />
-      <Link href={docReaderPath(item.docId)} className="col-span-2 min-w-0 text-sm/[22px] break-words outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid sm:col-span-1 sm:truncate">
+      <Link href={docReaderPath(item.docId)} className="col-span-2 min-w-0 cursor-default text-sm/[22px] break-words outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid sm:col-span-1 sm:truncate">
         {item.title}
       </Link>
       <span className="min-w-12 pl-1 text-right text-2sm/[22px] whitespace-nowrap tabular-nums sm:col-start-7 sm:row-start-1 sm:p-0">{at}</span>
@@ -356,7 +356,7 @@ function SentRequestRow({ item, now }: { item: SentDocRequest; now: number }) {
     <li data-slot="activity-request-sent" data-state={item.state} className="group/row relative flex flex-col gap-1 rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted sm:flex-row sm:items-center sm:gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <FileText aria-hidden strokeWidth={1.7} className="size-5 shrink-0" />
-        <Link href={docReaderPath(item.docId)} className={cn("min-w-0 flex-1 truncate text-sm/[22px] outline-hidden after:absolute after:inset-0 after:rounded-md hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid", allowed ? "font-medium text-foreground" : "text-foreground")}>
+        <Link href={docReaderPath(item.docId)} className={cn("min-w-0 flex-1 cursor-default truncate text-sm/[22px] outline-hidden after:absolute after:inset-0 after:rounded-md hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid", allowed ? "font-medium text-foreground" : "text-foreground")}>
           {allowed ? item.title : t("activityRequestDocTitle")}
         </Link>
       </div>

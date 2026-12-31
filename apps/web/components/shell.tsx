@@ -278,7 +278,7 @@ function BackToWakaLink() {
 function BackToSetupLink() {
   const { t } = useLocale();
   return (
-    <div className="mx-auto mb-6 max-w-[896px]">
+    <div className="mb-6">
       <Link href={SETUP_HREF} className={buttonVariants({ variant: "outline", size: "sm" })}>
         <ArrowLeft className="size-4" aria-hidden />
         {t("setupBack")}
@@ -456,6 +456,9 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const chatBar = chatPage && !(setupRequired && full && open);
   /** On a phone the bar names the page. A page that is not in the menus, such as setup, has the name of the app. */
   const named = [...NAV_CONFIG, ...SETTINGS_NAV].find((item) => item.match(pathname));
+  /** Then a page of the menus leaves out the name it begins with. `PageHeader` closes up what is empty without it. */
+  const titled = !chatPage && named?.href === pathname;
+  const page = cn("w-full min-w-0 flex-1", titled && "max-md:[&_h1]:sr-only");
   const userMenu = <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />;
   const help = communityUrl ? rows
     ? <SidebarMenuButton className={cn(ROW, "text-muted-foreground")} render={<a href={communityUrl} target="_blank" rel="noreferrer" />}><MessageCircle /><span>{communityLabels[locale]}</span></SidebarMenuButton>
@@ -522,10 +525,9 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
 
         {/* SidebarInset already supplies the main landmark. A second main would be invalid nesting. */}
         {skillsPage || goalPage || (chatPage && !setupRequired) ? (
-          <div className={cn("w-full min-w-0 flex-1", chatBar && "[--chat-bar:3rem]")}>{children}</div>
+          <div data-titled={titled || undefined} className={cn(page, chatBar && "[--chat-bar:3rem]")}>{children}</div>
         ) : (
-          // The bar of a phone already has the name that such a page begins with.
-          <div className={cn("mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12", named?.href === pathname && "max-md:pt-4 max-md:[&_h1]:sr-only")}>
+          <div data-titled={titled || undefined} className={cn(page, "mx-auto max-w-[1040px] px-4 pt-6 pb-12 sm:px-8 md:pt-12", titled && "max-md:pt-4")}>
             {setupRequired && pathname !== SETUP_HREF && !settings ? <BackToSetupLink /> : null}
             {children}
           </div>

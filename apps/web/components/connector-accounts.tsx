@@ -267,7 +267,7 @@ export function WatchSuggestions({ service, name, onDismiss }: { service: string
         <Link
           key={example}
           href={"/chat?prompt=" + encodeURIComponent(example)}
-          className="flex items-center gap-3.5 px-5 py-3 text-sm text-foreground outline-none hover:bg-accent/50 focus-visible:underline max-sm:gap-2 max-sm:px-4"
+          className="flex cursor-default items-center gap-3.5 px-5 py-3 text-sm text-foreground outline-none hover:bg-accent/50 focus-visible:underline max-sm:gap-2 max-sm:px-4"
         >
           <span className="min-w-0 flex-1">{example}</span>
           <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -351,7 +351,7 @@ export function AccountItem({ href, label, status, onReconnect, statusNote, chil
   return (
     <li className="relative flex flex-wrap items-center gap-3.5 px-5 py-4 hover:bg-accent/50 max-sm:gap-2 max-sm:px-4">
       <div className="min-w-0 flex-1 space-y-2">
-        <Link href={href} className="block truncate text-sm font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:underline">
+        <Link href={href} className="block cursor-default truncate text-sm font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:underline">
           {label}
         </Link>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-muted-foreground">{children}</div>

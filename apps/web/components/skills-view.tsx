@@ -82,7 +82,7 @@ function SkillsHome() {
   useCatalogSearch("skills", orgId, "", activeCategory === "all" ? null : activeCategory, state.status === "ready" ? visibleCards.length : null);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 pt-6 pb-12 sm:px-8 md:pt-12">
+    <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 pt-4 pb-12 sm:px-8 md:pt-12">
       <PageHeader title={t("skillsHomeTitle")} description={t("skillsHomeLead")} />
 
       {isAdmin ? (
@@ -192,7 +192,7 @@ function PlaybookCard({
       )}
     >
       {card.cover ? (
-        <Link onNavigate={onOpen} href={detailUrl} tabIndex={-1} aria-hidden className="block border-b border-border focus:outline-none">
+        <Link onNavigate={onOpen} href={detailUrl} tabIndex={-1} aria-hidden className="block cursor-default border-b border-border focus:outline-none">
           <SkillCover cover={card.cover} />
         </Link>
       ) : null}
@@ -216,7 +216,7 @@ function PlaybookCard({
 
           <div className="flex flex-col gap-1">
             <h2 className="text-lg leading-snug font-semibold tracking-[-0.015em] text-foreground">
-              <Link onNavigate={onOpen} href={detailUrl} className="hover:text-primary">
+              <Link onNavigate={onOpen} href={detailUrl} className="cursor-default hover:text-primary">
                 {card.title}
               </Link>
             </h2>
@@ -288,7 +288,7 @@ function PlaybookCard({
 function TeachCard({ title, body, icon, href, onClick }: {
   title: string; body: string; icon: React.ReactNode; href?: string; onClick?: () => void;
 }) {
-  const className = "flex min-w-0 items-start gap-3 rounded-xl border border-border bg-card p-4 text-left hover:border-foreground/30 focus-visible:outline-ring";
+  const className = "flex min-w-0 cursor-default items-start gap-3 rounded-xl border border-border bg-card p-4 text-left hover:border-foreground/30 focus-visible:outline-ring";
   const content = (
     <>
       <span className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:size-5">{icon}</span>

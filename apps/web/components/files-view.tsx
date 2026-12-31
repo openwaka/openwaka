@@ -132,7 +132,7 @@ function TopFolders({ href }: { href: (folder: string) => string }) {
     <ul className={cn(PANEL, "divide-y divide-divider-subtle")}>
       {Object.entries(FOLDERS).map(([name, { label, about }]) => (
         <li key={name}>
-          <FolderLink href={href(name)} aria-label={t(label)} className="flex min-h-[72px] items-center gap-3 px-4 py-3 transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid">
+          <FolderLink href={href(name)} aria-label={t(label)} className="flex min-h-[72px] cursor-default items-center gap-3 px-4 py-3 transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid">
             <Folder aria-hidden strokeWidth={1.7} className="size-5 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{t(label)} <span className="font-mono text-xs font-normal text-muted-foreground">{name}</span></span>
@@ -169,14 +169,14 @@ function FolderTable({ orgId, space, path, entries, endpoint, href }: { orgId: s
             <tr key={entry.kind + (entry.path ?? entry.name)} className="relative transition-colors hover:bg-row-hover">
               <td className="px-4 py-3">
                 {entry.kind === "directory" ? (
-                  <FolderLink href={href(entry.name)} className="flex items-center gap-2 text-sm after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid">
+                  <FolderLink href={href(entry.name)} className="flex cursor-default items-center gap-2 text-sm after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid">
                     <Folder aria-hidden strokeWidth={1.7} className="size-4 shrink-0 text-muted-foreground" />
                     <span className="break-all">{entry.name}</span>
                   </FolderLink>
                 ) : (
                   <a href={`${endpoint}/download?${new URLSearchParams({ space, path: `${path}/${entry.path ?? entry.name}` })}`} download title={t("filesDescription")}
                     onClick={() => trackProductEvent("waka_result_action", { org_id: orgId, action: "download", object_kind: "file", surface: "files", evidence: "requested" })}
-                    className="flex items-center gap-2 text-sm after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid">
+                    className="flex cursor-default items-center gap-2 text-sm after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid">
                     <Download aria-hidden strokeWidth={1.7} className="size-4 shrink-0 text-muted-foreground" />
                     <span className="break-all">{entry.name}</span>
                   </a>

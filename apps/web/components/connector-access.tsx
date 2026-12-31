@@ -190,10 +190,10 @@ export function TeammatePicker({ organizationId, saved, selected, disabled, onCh
           const name = teammateName(user), email = visibleEmail(user.email);
           return (
             <li key={id}>
-              <label className="group/row relative flex h-14 cursor-pointer items-center gap-3 px-4 transition-colors has-disabled:cursor-default has-enabled:hover:bg-accent/50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+              <label className="group/row relative flex h-14 items-center gap-3 px-4 transition-colors has-enabled:hover:bg-accent/50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
                 <input
                   type="checkbox"
-                  className="absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+                  className="absolute inset-0 m-0 size-full opacity-0"
                   checked={checked}
                   disabled={rowDisabled}
                   onChange={() => onChange(checked ? selected.filter((memberId) => memberId !== id) : [...selected, id])}

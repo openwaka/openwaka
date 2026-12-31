@@ -544,7 +544,7 @@ function ServiceCard({ service, onOpen }: { service: CatalogListItem; onOpen: ()
       onFocus={prefetch}
       onTouchStart={prefetch}
       href={service.custom?.href ?? `/connector/${encodeURIComponent(service.service)}`}
-      className={cn("flex min-h-[76px] min-w-0 items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent", service.builtIn && "col-span-full border-primary/25 bg-primary/5 hover:bg-primary/8 dark:hover:bg-primary/10")}
+      className={cn("flex min-h-[76px] min-w-0 cursor-default items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent", service.builtIn && "col-span-full border-primary/25 bg-primary/5 hover:bg-primary/8 dark:hover:bg-primary/10")}
     >
       {CustomIcon ? <CustomIcon aria-hidden className="size-[38px] shrink-0 rounded-lg bg-muted p-2 text-muted-foreground" /> : <ServiceIcon name={service.displayName} url={service.iconUrl} />}
       <span className="flex min-w-0 flex-1 flex-col gap-1">

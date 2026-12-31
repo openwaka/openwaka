@@ -186,7 +186,7 @@ function AisaView({ body }: { body: Integrations }) {
         <div className={PANEL}>
           {EXAMPLES.map((example) => (
             <Link key={example} href={"/chat?prompt=" + encodeURIComponent(t(example))}
-              className="flex items-center gap-3 px-5 py-3 text-sm text-foreground outline-none hover:bg-accent/50 focus-visible:underline max-sm:px-4">
+              className="flex cursor-default items-center gap-3 px-5 py-3 text-sm text-foreground outline-none hover:bg-accent/50 focus-visible:underline max-sm:px-4">
               <span className="min-w-0 flex-1">{t(example)}</span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             </Link>

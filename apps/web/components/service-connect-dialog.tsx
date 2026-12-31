@@ -111,7 +111,7 @@ export function ServiceConnectDialog({ orgId, platform, reconnect, onClose, onCo
         <fieldset className="space-y-3 text-left">
           <legend className="sr-only">{t("integrationConnectKind")}</legend>
           {sources.map((each) => (
-            <label key={each} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
+            <label key={each} className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 has-checked:border-primary">
               <input type="radio" name="service-source" value={each} checked={source === each} onChange={() => setSource(each)} className="mt-1 accent-primary" />
               <span className="space-y-1">
                 <span className="block text-sm font-medium">{t(each === "social" ? "integrationKindSocial" : "integrationKindAds")}</span>

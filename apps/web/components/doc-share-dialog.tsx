@@ -173,7 +173,7 @@ export function DocShareDialog({
             const active = choice === value;
             return (
               <div key={value} className={cn("transition-colors", active && "bg-primary/[0.025]")}>
-                <label className="relative flex cursor-pointer items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+                <label className="relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
                   <span
                     aria-hidden
                     className={cn(
@@ -190,7 +190,7 @@ export function DocShareDialog({
                   <input
                     type="radio"
                     name="doc-access"
-                    className="absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+                    className="absolute inset-0 m-0 size-full opacity-0"
                     aria-label={label}
                     checked={active}
                     onChange={() => {

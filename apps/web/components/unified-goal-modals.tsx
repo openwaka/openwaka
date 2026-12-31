@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
   CheckCircle2,
   ChevronDown,
@@ -34,6 +35,7 @@ import { useNow } from "@/hooks/use-now";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";
+import { useSideChatSplit } from "@/components/side-chat-shell";
 import {
   RunNowNote,
   TaskChannelLogo,
@@ -89,8 +91,10 @@ import {
   EVENT_RUN_LABELS,
   extractGoalDocLinks,
   groupGoalActivityByDay,
+  hasHigherOverlay,
   isMissingSelectedRun,
   isOnceUnconfirmedRun,
+  isWebOriginatedGoal,
   onceScheduledRun,
   resolveCreditsPauseKind,
   resolveRecurringTaskModalState,
@@ -155,6 +159,8 @@ function goalWaitingHint(goal: GoalDetail, teamBalance: TeamBalanceState): Waiti
 export function GoalDetailModal({
   goalId,
   teamBalance,
+  sideChatGoalId = null,
+  onOpenChat,
   onClose,
   onListChanged,
   onReplaced,
@@ -163,6 +169,9 @@ export function GoalDetailModal({
 }: {
   goalId: string;
   teamBalance?: TeamBalanceState;
+  /** When set, the right-side chat panel is open; non-modal coexistence keeps it interactive (C4, D5). */
+  sideChatGoalId?: string | null;
+  onOpenChat?: (goalId: string, options?: { focusWaiting?: boolean }) => void;
   onClose: () => void;
   onListChanged: () => Promise<unknown>;
   onReplaced: (newGoalId: string) => void;
@@ -179,6 +188,10 @@ export function GoalDetailModal({
   const resolvedTeamBalance = teamBalance ?? fetchedTeamBalance;
   const router = useRouter();
   const isAdmin = isOrgAdminRole(role);
+  const split = useSideChatSplit();
+  const popupRef = React.useRef<HTMLDivElement | null>(null);
+  const backdropPressedRef = React.useRef(false);
+  const coexist = Boolean(sideChatGoalId);
 
   const { data, error, reload } = useOrgResource(
     orgId ? orgResources.goal(orgId, goalId) : null,
@@ -280,17 +293,10 @@ export function GoalDetailModal({
     const hasAutomations = hasCheck || watches.length > 0;
     const logs = goal.log ?? [];
 
-    // Group activity entries by calendar day descending (D4). Waiting item sits first within its own day.
+    // Group past activity entries by calendar day descending (D4: waiting items stay in the banner above, never repeated here).
     const groupedLogs = groupGoalActivityByDay({
       logs,
-      waiting: waiting
-        ? {
-            kind: waiting.kind,
-            at: waiting.since ?? new Date().toISOString(),
-            text: waitingText(waiting),
-            tone: waiting.tone,
-          }
-        : null,
+      waiting: null,
       timeZone,
       locale,
     });
@@ -329,7 +335,18 @@ export function GoalDetailModal({
           <div className="flex items-start justify-between gap-3">
             <DialogTitle className="min-w-0 flex-1 text-lg leading-snug font-semibold break-words text-foreground">{goal.title}</DialogTitle>
             <div className="flex shrink-0 items-center gap-2">
-            {goal.app === "slack" ? (
+            {isWebOriginatedGoal(goal) ? (
+              sideChatGoalId === goal.id ? null : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onOpenChat?.(goal.id)}
+                >
+                  {t("unifiedGoalsActionDiscuss")}
+                </Button>
+              )
+            ) : goal.app === "slack" ? (
               goal.slackUrl ? (
                 <a
                   href={goal.slackUrl}
@@ -469,6 +486,22 @@ export function GoalDetailModal({
                   <ExternalLink aria-hidden className="size-3.5" />
                 </span>
               </a>
+            ) : isWebOriginatedGoal(goal) && !(waiting.kind === "team_credits" && isAdmin) ? (
+              <button
+                type="button"
+                onClick={() => onOpenChat?.(goal.id, { focusWaiting: true })}
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  waiting.tone === "danger"
+                    ? "bg-destructive/10 text-destructive hover:bg-destructive/15"
+                    : waiting.tone === "warning"
+                      ? "bg-warning-bg text-warning hover:opacity-90"
+                      : "bg-muted text-foreground hover:bg-accent",
+                )}
+              >
+                <span className="min-w-0 flex-1 break-words">{waitingText(waiting)}</span>
+                <ChevronRight aria-hidden className="size-4 shrink-0" />
+              </button>
             ) : (
               <Link
                 href={waiting.kind === "team_credits" && isAdmin ? "/billing" : discussHref}
@@ -660,6 +693,55 @@ export function GoalDetailModal({
       </>
     );
   };
+
+  if (coexist) {
+    return (
+      <DialogPrimitive.Root
+        open
+        modal={false}
+        disablePointerDismissal
+        onOpenChange={(next, details) => {
+          if (next) return;
+          if (details.reason === "escape-key" && (!split || hasHigherOverlay(popupRef.current))) {
+            details.cancel();
+            return;
+          }
+          onClose();
+        }}
+      >
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Backdrop
+            data-slot="dialog-overlay"
+            onPointerDown={(event) => {
+              backdropPressedRef.current = event.target === event.currentTarget && event.button === 0;
+            }}
+            onPointerUp={(event) => {
+              const shouldClose = backdropPressedRef.current && event.target === event.currentTarget && event.button === 0;
+              backdropPressedRef.current = false;
+              if (shouldClose && split && !hasHigherOverlay(popupRef.current)) onClose();
+            }}
+            className={cn(
+              "fixed inset-y-0 left-0 isolate z-35 bg-black/20 duration-100 dark:bg-black/50 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+              split ? "right-[clamp(400px,40vw,680px)]" : "right-0",
+            )}
+          />
+          <DialogPrimitive.Popup
+            ref={popupRef}
+            data-slot="dialog-content"
+            finalFocus={finalFocus}
+            className={cn(
+              "fixed top-1/2 z-40 flex max-h-[88dvh] w-full -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-2xl bg-popover p-0 text-sm text-popover-foreground shadow-overlay ring-1 ring-border duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+              split
+                ? "left-[calc((100vw-clamp(400px,40vw,680px))/2)] max-w-[min(600px,calc(100vw-clamp(400px,40vw,680px)-2rem))]"
+                : "left-1/2 max-w-[calc(100%-2rem)] sm:max-w-[600px]",
+            )}
+          >
+            {renderBody()}
+          </DialogPrimitive.Popup>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+    );
+  }
 
   return (
     <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>

@@ -21,26 +21,36 @@ import { endGoalDraft, goalDraft, isGoalConversation, keepDraft, startOver } fro
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
+import { resolveGoalLegacyRedirect } from "@/lib/unified-goals";
 
 const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
 
 /** The page of one goal, with its conversation. A goal from Slack has its conversation there, so others get the overview. */
 export function GoalView({ goalId }: { goalId: string }) {
   const { orgId } = useWorkbenchOrg();
-  return orgId ? <GoalById key={`${orgId}:${goalId}`} orgId={orgId} goalId={goalId} /> : <GoalPaneSkeleton />;
+  return orgId ? (
+    <React.Suspense fallback={<GoalPaneSkeleton />}>
+      <GoalById key={`${orgId}:${goalId}`} orgId={orgId} goalId={goalId} />
+    </React.Suspense>
+  ) : (
+    <GoalPaneSkeleton />
+  );
 }
 
 function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   const { t } = useLocale();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { unifiedGoals } = useWorkbenchOrg();
   const { data, error, reload } = useOrgResource(orgResources.goal(orgId, goalId), { revalidateOnFocus: true });
   const goal = data?.goal as GoalDetail | undefined;
-  const replacedBy = unifiedGoals && goal?.replacedBy && goal.replacedBy !== goalId ? goal.replacedBy : null;
+  const searchKey = searchParams.toString();
+  const hash = typeof window !== "undefined" ? window.location.hash : "";
+  const redirectTarget = unifiedGoals && goal ? resolveGoalLegacyRedirect(goal, searchKey, hash) : null;
   React.useEffect(() => {
-    if (replacedBy) router.replace(`/goals/${encodeURIComponent(replacedBy)}`);
-  }, [replacedBy, router]);
-  if (replacedBy) return <GoalPaneSkeleton />;
+    if (redirectTarget) router.replace(redirectTarget);
+  }, [redirectTarget, router]);
+  if (redirectTarget) return <GoalPaneSkeleton />;
   if (error instanceof LoadError && error.status === 404) {
     return (
       <GoalFrame>

@@ -209,6 +209,7 @@ export {
   type WhatsappSettings,
 } from "./whatsapp-settings";
 
+export { directoryEmail, setTeamsAccountBlock } from "./teams-directory";
 export { consumeTelegramCode, resolveTelegramMove, startTelegramBinding, telegramMemberOf, telegramThreadId } from "./telegram-binding";
 export {
   hashImessageBindCode,

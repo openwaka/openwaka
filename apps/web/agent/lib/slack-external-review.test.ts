@@ -1831,6 +1831,7 @@ for (const role of ["member", "admin"]) {
 for (const mode of ["auto", "preview", "paused"]) {
   test(`scheduled Slack Connect posts respect the new posts setting (${mode})`, async t => {
     const f = await fixture(t, "en", true, "CROOM", false, true);
+    f.room.members.push("USENDER");
     process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
     const { channelId, threadTs, teamId } = f.ctx.slack;
     const threadId = channelId + ":" + threadTs;
@@ -1963,6 +1964,7 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
 
 /** Starts a run of the member's one-time or `recurring` task in the channel. Without `newPostsMode` the channel has no policy of its own. */
 async function startChannelTask(f: Awaited<ReturnType<typeof fixture>>, newPostsMode?: "auto" | "preview", recurring = false) {
+  f.room.members.push("USENDER");
   const { channelId, threadTs, teamId } = f.ctx.slack;
   const chat = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: channelId + ":" + threadTs, threadRootId: f.memberId, chatType: "group" });
   if (newPostsMode) await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: teamId,
@@ -2069,7 +2071,6 @@ test("a channel task that failed in a deleted thread tells its creator in their 
 test("sending a result again whose draft never arrived sends the creator a new draft", async t => {
   const f = await fixture(t, "en", true, "CROOM", false, true);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
-  f.room.members.push("USENDER");
   const { auth, reminder } = await startChannelTask(f, "preview");
   creatorDms(t);
   f.failNext("chat.postMessage");

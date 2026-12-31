@@ -43,6 +43,11 @@ exec)
   vars=()
   while true; do case $1 in -i) shift ;; --env) vars+=("$2"); shift 2 ;; *) break ;; esac; done
   box=$1; shift
+  if [[ -n "$WAKA_TEST_COMMAND_OUTPUT" && "$1" == "/bin/bash" ]]; then
+    cat "$WAKA_TEST_COMMAND_OUTPUT"
+    printf '中' >&2
+    exit 0
+  fi
   args=()
   for arg in "$@"; do args+=("\${arg//\\/tmp\\/event-script/$box/event-script}"); done
   exec env -i "PATH=$PATH" "\${vars[@]//\\/tmp\\/event-script/$box/event-script}" "\${args[@]}" ;;
@@ -169,13 +174,100 @@ test("a sandbox is always closed, and its failure is not blamed on the script", 
   assert.equal(closed.mock.callCount(), 4);
 });
 
+test("Docker counts both output streams in bytes and removes the sandbox on overflow", { skip: realDocker }, async t => {
+  const data = join(docker, "output");
+  t.mock.property(process, "env", { ...process.env, WAKA_TEST_COMMAND_OUTPUT: data });
+  const input = { scriptSource: "pass", payload: "{}" };
+  await writeFile(data, "a".repeat(64 * 1024 - 3));
+  const fits = await runEventScript(input);
+  assert.equal(fits.ok && fits.stderr, "中");
+  await writeFile(data, "a".repeat(64 * 1024 - 2));
+  const exceeds = await runEventScript(input);
+  assert.equal(exceeds.ok, false);
+  assert.equal(exceeds.unavailable, false);
+  assert.equal(exceeds.output, null);
+  assert.match(exceeds.error!, /64 KiB.*truncated/);
+  assert.deepEqual((await readdir(docker)).filter(name => name.startsWith("box.")), []);
+});
+
+// Keep the SDK's request, retry and stream handling. Only its HTTP transport is a fixture.
+for (const scenario of ["502", "disconnect", "interrupted logs", "unavailable logs", "at limit", "overflow"]) {
+  test("hosted command starts once: " + scenario, async t => {
+    const headers = { "content-type": "application/x-ndjson" };
+    const lines = (...items: object[]) => items.map(item => JSON.stringify(item) + "\n").join("");
+    const command = { id: "cmd", name: "bash", args: [], sessionId: "session", cwd: "/", startedAt: 1, exitCode: null };
+    const session = { id: "session", cwd: "/", status: "running", timeout: 60000, memory: 2048, vcpus: 1,
+      region: "iad1", requestedAt: 1, createdAt: 1, updatedAt: 1 };
+    const sandbox = { name: "test", status: "running", currentSessionId: session.id, persistent: false, createdAt: 1, updatedAt: 1 };
+    let starts = 0;
+    let streams = 0;
+    let aborted = false;
+    let canceled = false;
+    const box = await Sandbox.create({
+      teamId: "team_test", projectId: "prj_test", token: "fixture",
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/sandboxes")) return Response.json({ sandbox, session, routes: [] });
+        if (path.endsWith("/cmd") && init?.method === "POST") {
+          starts++;
+          if (scenario === "502") return Response.json({ error: { message: "unavailable" } }, { status: 502 });
+          if (scenario === "disconnect") throw new TypeError("fetch failed");
+          if (!JSON.parse(String(init.body)).wait) return Response.json({ command });
+          streams++;
+          if (scenario.endsWith("logs")) return new Response(lines({ command }, { stream: "stdout", data: "first" }), { headers });
+          const output = lines({ command }, { stream: "stdout", data: "a".repeat(65533) }, { stream: "stderr", data: "中" });
+          if (scenario === "at limit") return new Response(output + lines({ command: { ...command, exitCode: 0 } }), { headers });
+          init.signal?.addEventListener("abort", () => { aborted = true; });
+          // Leave the response open. Crossing the limit must stop the request before the deadline.
+          return new Response(new ReadableStream({
+            start(controller) { controller.enqueue(Buffer.from(output + lines({ stream: "stderr", data: "b" }))); },
+            cancel() { canceled = true; },
+          }), { headers });
+        }
+        if (path.endsWith("/logs")) {
+          // The first log stream ends early. Only a second read sees the whole output.
+          streams++;
+          if (scenario === "unavailable logs") return Response.json({}, { status: 404 });
+          return new Response(lines({ stream: "stdout", data: streams === 1 ? "first" : "first and last" }), { headers });
+        }
+        if (path.endsWith("/cmd/cmd")) return Response.json({ command: { ...command, exitCode: 0 } });
+        throw new Error("Unexpected sandbox request: " + path);
+      },
+    });
+    const deleted = t.mock.fn(async () => {});
+    t.mock.method(Sandbox, "create", async () => ({ runCommand: box.runCommand.bind(box), writeFiles: async () => {}, delete: deleted }));
+    t.mock.property(process, "env", { ...process.env, VERCEL: "1" });
+    const result = await runEventScript({ scriptSource: "pass", payload: "{}", timeoutMs: 5000 });
+    assert.equal(starts, 1);
+    assert.equal(deleted.mock.callCount(), 1);
+    assert.equal(result.timedOut, false);
+    if (scenario === "502" || scenario === "disconnect" || scenario === "unavailable logs") {
+      assert.equal(result.ok, false);
+      assert.equal(result.unavailable, true);
+      assert.equal(result.output, null);
+    } else if (scenario === "interrupted logs") {
+      assert.equal(streams, 2);
+      assert.equal(result.output, "first and last");
+    } else if (scenario === "at limit") {
+      assert.equal(result.ok && result.stderr, "中");
+    } else {
+      assert.ok(aborted, "the SDK request aborted");
+      assert.ok(canceled, "the response body was canceled");
+      assert.equal(result.ok, false);
+      assert.equal(result.unavailable, false);
+      assert.equal(result.output, null);
+      assert.match(result.error!, /64 KiB.*truncated/);
+    }
+  });
+}
+
 test("Vercel runs the same command in a new, disposable sandbox without the server's environment", async t => {
   const calls: Record<string, unknown>[] = [];
   const box = {
     writeFiles: async (files: { path: string }[]) => { calls.push({ files: files.map(file => file.path) }); },
     runCommand: async (command: Record<string, unknown>) => {
       calls.push(command);
-      return { exitCode: 0, stdout: async () => "done", stderr: async () => "" };
+      return { exitCode: 0, stdout: async () => "done", stderr: async () => "note" };
     },
     delete: async () => { calls.push({ deleted: true }); },
   };
@@ -184,6 +276,8 @@ test("Vercel runs the same command in a new, disposable sandbox without the serv
   t.after(() => { delete process.env.VERCEL; });
   const result = await runEventScript({ scriptSource: "pass", payload: "{}", timeoutMs: 5000 }, { openSandbox: openScriptSandbox });
   assert.equal(result.output, "done");
+  assert.equal(result.ok && result.stderr, "note");
+  assert.ok(!calls[1].detached);
   const { signal, ...options } = (create.mock.calls[0].arguments as unknown[])[0] as Record<string, unknown>;
   assert.ok(signal instanceof AbortSignal);
   assert.deepEqual(options, { image: VERCEL_WORKSPACE_IMAGE, timeout: 65_000, persistent: false, resources: { vcpus: 1 } });

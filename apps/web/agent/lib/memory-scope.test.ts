@@ -58,7 +58,7 @@ for (const channel of ["CPUBLIC", "CPRIVATE", "GMPIM"]) {
       switch (operation) {
         case "users.info":
         case "users.lookupByEmail": return Response.json({ ok: true, user: sender });
-        case "conversations.info": return Response.json({ ok: true, channel: { id: channel, is_shared: false,
+        case "conversations.info": return Response.json({ ok: true, channel: { id: channel, is_member: true, is_shared: false,
           is_channel: channel !== "GMPIM", is_private: channel === "CPRIVATE", is_mpim: channel === "GMPIM" } });
         case "conversations.members": return Response.json({ ok: true, members: ["UBOT", "USENDER", "ULISTENER"] });
         case "users.list": return Response.json({ ok: true, members: [sender, { id: "ULISTENER", team_id: team, ...listener }] });

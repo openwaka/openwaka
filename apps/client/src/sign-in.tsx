@@ -19,26 +19,31 @@ import hubspot from "../assets/logos/hubspot.svg";
 import linear from "../assets/logos/linear.svg";
 import salesforce from "../assets/logos/salesforce.svg";
 import shopify from "../assets/logos/shopify.svg";
-import mark from "../assets/eyes-done.svg";
 import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
+import { Mark, Wordmark } from "./mark";
 import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, webPage, whileOpen } from "./session";
 import { AskAdmin, createCopy, createSlackVisit, SlackTrouble } from "./slack";
-import { Card, Cta, dense, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
+import { Card, Cta, dense, divided, Field, Icon, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
 
-/** The drawing on the sign-in page: the tools a team uses rain down on Waka. Places are centers, in points. */
+/** The brand's own dark page. */
+const DEEP = "bg-[#10231e]";
+
+/** The drawing on the sign-in page: the tools a team uses rain down around Setall's name. Places are centers, in points. */
 const SCENE = { width: 340, height: 252 };
 const TOOLS: { logo: ImageAsset; x: number; y: number; size: number; turn: number }[] = [
   { logo: teams, x: 66, y: 58, size: 35, turn: -5 }, { logo: gmail, x: 112, y: 52, size: 38, turn: -6 }, { logo: slack, x: 235, y: 54, size: 37, turn: 8 },
   { logo: salesforce, x: 276, y: 30, size: 38, turn: 8 }, { logo: hubspot, x: 90, y: 101, size: 33, turn: 8 }, { logo: linear, x: 128, y: 114, size: 31, turn: 5 },
   { logo: googleCalendar, x: 170, y: 84, size: 37, turn: 4 }, { logo: googleAds, x: 212, y: 109, size: 33, turn: -10 }, { logo: googleAnalytics, x: 269, y: 100, size: 36, turn: -3 },
-  { logo: figma, x: 96, y: 173, size: 31, turn: -5 }, { logo: clickup, x: 236, y: 187, size: 29, turn: 5 }, { logo: github, x: 279, y: 194, size: 35, turn: 10 },
-  { logo: shopify, x: 63, y: 208, size: 33, turn: 5 },
+  { logo: figma, x: 50, y: 154, size: 31, turn: -5 }, { logo: clickup, x: 294, y: 150, size: 29, turn: 5 }, { logo: github, x: 291, y: 212, size: 35, turn: 10 },
+  { logo: shopify, x: 46, y: 214, size: 33, turn: 5 },
 ];
+/** How wide the name in the middle is. */
+const NAME = 180;
 const DOTS: { x: number; y: number; size: number; color: string }[] = [
   { x: 196, y: 41, size: 6, color: "#7f8ff5" }, { x: 61, y: 104, size: 7, color: "#f5b82e" }, { x: 164, y: 126, size: 6, color: "#f5b82e" },
-  { x: 220, y: 145, size: 7, color: "#ff6a3d" }, { x: 104, y: 227, size: 6, color: "#6aa9e9" }, { x: 141, y: 27, size: 5, color: "#f5b82e" },
-  { x: 236, y: 93, size: 5, color: "#f5b82e" }, { x: 242, y: 219, size: 5, color: "#ffffff" }, { x: 170, y: 49, size: 5, color: "#ffffff" },
+  { x: 247, y: 131, size: 7, color: "#ff6a3d" }, { x: 112, y: 235, size: 6, color: "#6aa9e9" }, { x: 141, y: 27, size: 5, color: "#f5b82e" },
+  { x: 236, y: 93, size: 5, color: "#f5b82e" }, { x: 232, y: 234, size: 5, color: "#ffffff" }, { x: 170, y: 49, size: 5, color: "#ffffff" },
 ];
 
 /** A thing with weight: it speeds up as it falls, squashes where it lands, hops once and settles. */
@@ -64,7 +69,7 @@ function Falling(props: { x: number; y: number; size: number; turn: number; dela
 function Scene(props: { scale: number }) {
   const opens = takeOpening() && !reduceMotion();
   const spark = createMotion(opens ? { enter: "fadeIn", delay: 900, duration: 400 } : {});
-  const done = createMotion(opens ? { enter: "popIn", delay: 1450 } : {});
+  const named = createMotion(opens ? { enter: "fadeIn", delay: 640, duration: 500 } : {});
   return (
     <View testID={opens ? "opening" : "scene"} accessibilityElementsHidden class="pointer-events-none items-center self-center" style={{ width: SCENE.width * props.scale, height: SCENE.height * props.scale }}>
       <View style={{ width: SCENE.width, height: SCENE.height, transform: [{ scale: props.scale }], transformOrigin: "top" }}>
@@ -80,10 +85,8 @@ function Scene(props: { scale: number }) {
             </Falling>
           )}
         </Each>
-        <Falling x={170} y={187} size={75} turn={0} delay={opens ? 640 : undefined}>
-          <Mark size={75} paper round blinkAt={opens ? 1_750 : undefined} />
-          <View class="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full bg-[#1f9d55]" style={done.style}><Icon name="check" size={12} class="tint-white" /></View>
-        </Falling>
+        {/* It signs once everything has landed. */}
+        <View class="absolute" style={{ left: 170 - NAME / 2, top: 158, ...named.style }}><Wordmark light width={NAME} after={opens ? 1_650 : undefined} /></View>
       </View>
     </View>
   );
@@ -200,13 +203,12 @@ function Wide(props: { method?: SignInMethod; label: string; onPress: () => void
   );
 }
 
-/** A page of a computer that has one thing to say: Waka's mark, a title and what to press, on blue. The window can be as narrow as a phone. */
-function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
+/** A page of a computer that has one thing to say: Setall's name, a title and what to press, on its deep green. The window can be as narrow as a phone. `signs` writes the line under the name. */
+function Front(props: { testID: string; title: string; about: string; signs?: boolean; children: JSX.Element }) {
   return (
-    <View testID={props.testID} desktop={{ windowDrag: true }} class="flex-1 items-center justify-center bg-[#1029d6] px-6">
-      {/* The picture of the mark has a wide margin, which would push the title away. */}
-      <View accessibilityElementsHidden class="h-8 w-20"><Image src={mark} class="absolute" style={{ left: -31, top: -28, width: 136, height: 73 }} /></View>
-      <Text role="header" class="text-pretty pt-6 text-center text-[26px] font-semibold leading-8 text-white">{props.title}</Text>
+    <View testID={props.testID} desktop={{ windowDrag: true }} class={`flex-1 items-center justify-center px-6 ${DEEP}`}>
+      <Wordmark light width={150} after={props.signs ? 350 : undefined} />
+      <Text role="header" class="text-pretty pt-7 text-center text-[26px] font-semibold leading-8 text-white">{props.title}</Text>
       <Text class="text-pretty pb-6 pt-1.5 text-center text-sm leading-5 text-white/80">{props.about}</Text>
       {props.children}
     </View>
@@ -215,7 +217,7 @@ function Front(props: { testID: string; title: string; about: string; children: 
 
 const FRONT_FOCUS = "focus-visible:ring-2 focus-visible:ring-white";
 /** Around something white, whose edge a white ring would only make wider. */
-const WHITE_FOCUS = `${FRONT_FOCUS} focus-visible:ring-offset-2 focus-visible:ring-offset-[#1029d6]`;
+const WHITE_FOCUS = `${FRONT_FOCUS} focus-visible:ring-offset-2 focus-visible:ring-offset-[#10231e]`;
 
 /** It keeps its width while a spinner says that it works, or a tick that it has copied. */
 const FrontButton = (props: { label: string; outline?: boolean; busy?: boolean; copied?: boolean; onPress: () => void }) => {
@@ -304,7 +306,7 @@ function InBrowser(props: { onBack: () => void }) {
         class={`h-10 w-[176px] flex-row items-center justify-center rounded-lg bg-white disabled:opacity-60 ${WHITE_FOCUS}`}
         groupClass="flex-row"
         cellClass="h-8 w-6 items-center justify-center text-lg font-medium text-[#111111]"
-        caretClass="h-5 w-px bg-[#1029d6]"
+        caretClass={`h-5 w-px ${DEEP}`}
       />
       <FrontTrouble text={signInError() ? t("signin.wrong_digits") : null} />
       <FrontLink label={t("common.back")} onPress={props.onBack} />
@@ -328,7 +330,7 @@ function OnComputer() {
       <If
         when={inBrowser()}
         else={
-          <Front testID="sign-in" title={t(signedOut() ? "signin.signed_out" : "signin.welcome")} about={t(signedOut() ? "signin.signed_out_about" : "signin.welcome_about")}>
+          <Front signs testID="sign-in" title={t(signedOut() ? "signin.signed_out" : "signin.welcome")} about={t(signedOut() ? "signin.signed_out_about" : "signin.welcome_about")}>
             <If when={signInError()}><Text role="alert" class="pb-4 text-center text-[13px] font-medium leading-5 text-white">{t("signin.failed")}</Text></If>
             <FrontButton label={t("signin.browser")} onPress={() => go(false)} />
             <FrontLink label={t("signin.new_team")} onPress={() => go(true)} />
@@ -379,7 +381,7 @@ function OnPhone() {
   const room = () => (windowSize().height - topSpace() - bottom() - 358 - 185 * fontScale()) / SCENE.height;
   const scale = () => Math.min(width() / SCENE.width, room(), 1.15);
   return (
-    <Scroll class="flex-1 bg-[#1029d6]" contentClass="items-center" contentStyle={{ minHeight: windowSize().height, paddingTop: topSpace(), paddingBottom: bottom() }}>
+    <Scroll class={`flex-1 ${DEEP}`} contentClass="items-center" contentStyle={{ minHeight: windowSize().height, paddingTop: topSpace(), paddingBottom: bottom() }}>
       <View class="w-full max-w-[440px] flex-1 justify-between gap-3 px-6">
         <View class="flex-1 justify-center gap-3">
           <If when={scale() > 0.3}><Scene scale={scale()} /></If>
@@ -398,7 +400,7 @@ function OnPhone() {
           <If when={signInError()}><Text role="alert" class="pb-3 text-center text-[15px] font-medium text-white">{t("signin.failed")}</Text></If>
           <View style={{ minHeight: asked() ? 0 : 268 }}>
             <If when={asked()}>
-              <If when={offer() || online()} else={<NoInternet onBlue><Wide label={t("common.retry")} onPress={load} /></NoInternet>}>
+              <If when={offer() || online()} else={<NoInternet onDeep><Wide label={t("common.retry")} onPress={load} /></NoInternet>}>
                 <Ways methods={offer()?.methods ?? null} />
               </If>
             </If>

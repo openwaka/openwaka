@@ -5,13 +5,14 @@ import { Haptics } from "nsh/mobile";
 
 import type { InviteLink, MemberList, SlackInvitations, SlackPeople, SlackPerson } from "../../../packages/protocol/src/api";
 import slackLogo from "../assets/slack.svg";
+import { Mark } from "./mark";
 import { MembersPage } from "./members";
 import { edge, inset, roomy } from "./places-ui";
 import { createPull } from "./pull";
 import { Logo } from "./services";
 import { api, get, isAdmin, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
 
 /** One request writes to at most this many people. */
 const AT_ONCE = 100;

@@ -12,11 +12,12 @@ import teamsLogo from "../assets/teams.svg";
 import telegramLogo from "../assets/telegram.svg";
 import whatsappLogo from "../assets/whatsapp.svg";
 import { confirm } from "./confirm";
+import { Mark } from "./mark";
 import { dayText, FormPanel, named, Nothing, roomy, Section, small, WaitingRows } from "./places-ui";
 import { createPull } from "./pull";
 import { api, get, myTeam, openLink, serverUrl, teamPath as path, webPage } from "./session";
 import { createCopy, createSlackVisit, setAskedAdmin } from "./slack";
-import { Blank, Card, Chip, Cta, dense, divided, Icon, Mark, Page, pageWidth, ROW, tickBox, Tile, Trouble, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Icon, Page, pageWidth, ROW, tickBox, Tile, Trouble, type Back } from "./ui";
 
 type Body = Record<string, unknown>;
 type LinkStatus = { available: boolean; linked: boolean; openUrl: string | null; pendingUntil: string | null; handle?: string | null; regions?: boolean; blocked?: boolean };
@@ -497,7 +498,7 @@ export function ChatAppsPage(props: { back: Back | null; apps: ChatAppsState }) 
         </If>
         <If when={apps.failed()}><View class="pt-8"><Nothing text={t("common.load_failed")} onRetry={() => void apps.load()} /></View></If>
         <Section first={!slack() && !teams() && !personal().length} title={t("apps.waka")} note={t("apps.waka_about")}>
-          <Card><AppRow first testID="waka-app" lead={<Mark size={26} round />} name={t(platform.desktop ? "apps.this_computer" : "apps.this_phone")} status={{ text: t("apps.waka_now"), on: true }} /></Card>
+          <Card><AppRow first testID="waka-app" lead={<Mark size={26} />} name={t(platform.desktop ? "apps.this_computer" : "apps.this_phone")} status={{ text: t("apps.waka_now"), on: true }} /></Card>
         </Section>
         <If when={unset().length}>
           <Section testID="not-set-up" title={t("apps.not_set_up")}>

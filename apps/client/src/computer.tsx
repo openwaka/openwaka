@@ -5,8 +5,9 @@ import { checkForUpdate, downloadUpdate, installAndRestart } from "nsh/updater";
 import { Button, Dialog, DialogContent, Field, FieldContent, FieldDescription, FieldLabel, Switch } from "nsh-ui";
 
 import trayIcon from "../assets/tray.svg";
+import { Mark } from "./mark";
 import { asksToNotify, loadNotifications, notifies, permission, setNotifies } from "./notify";
-import { Card, divided, IconButton, Mark, Page, ROW, Trouble, updateReady, type Back } from "./ui";
+import { Card, divided, IconButton, Page, ROW, Trouble, updateReady, type Back } from "./ui";
 
 const STAYS = "stays";
 const UPDATE_MS = 6 * 60 * 60_000;
@@ -30,7 +31,7 @@ export function startOnComputer() {
   Application.setQuitMode("lastWindowClosed");
   Application.on("reopen", showWindow);
   effect(() => Tray.set(stays() ? {
-    // Windows shows the app's own icon there, and a Mac the eyes alone.
+    // Windows shows the app's own icon there, and a Mac the mark alone.
     icon: platform.os === "macos" ? trayIcon : undefined, onClick: showWindow, menu: [{ label: t("computer.open"), onSelect: showWindow }, { role: "quit" }],
   } : null));
   void loadUpdate();
@@ -75,7 +76,7 @@ export function NotifyPanel(props: { ready: boolean }) {
   return (
     <Dialog open={props.ready && asksToNotify()} onOpenChange={({ open }) => { if (!open) void setNotifies(false); }} accessibilityLabel={t("computer.ask")}>
       <DialogContent closeButton={false} class="max-w-[400px] items-center gap-0 p-7">
-        <Mark size={48} round />
+        <Mark size={48} />
         <Text role="header" class="pt-5 text-pretty text-center text-lg font-semibold leading-[26px] text-foreground">{t("computer.ask")}</Text>
         <Text class="pb-5 pt-1 text-pretty text-center text-sm leading-5 text-muted-foreground">{t("computer.ask_about")}</Text>
         <View class="w-full gap-2">

@@ -12,10 +12,11 @@ import arrowUpRight from "../assets/arrow-up-right.svg";
 import type { ChatMessage } from "./chat";
 import type { Copied } from "./copying";
 import { timeText } from "./jobs";
+import { Mark, Wordmark } from "./mark";
 import { note } from "./notes";
 import { HoldMenu } from "./page-parts";
 import { language } from "./session";
-import { android, dense, divided, Icon, Mark, menuBox, menuRow, type IconName } from "./ui";
+import { android, dense, divided, Icon, menuBox, menuRow, type IconName } from "./ui";
 
 const GLYPHS: Record<"arrowDown" | "arrowUpRight", ImageAsset> = { arrowDown, arrowUpRight };
 
@@ -326,7 +327,7 @@ export function Loading(props: { marked: boolean }) {
 /** What stands in the middle of a conversation that has nothing to show. */
 export const Middle = (props: { testID: string; text: string; problem?: boolean; children?: JSX.Element }) => (
   <View testID={props.testID} class="flex-1 items-center justify-center gap-4 px-6">
-    <Mark round size={dense() ? 40 : 48} mood={props.problem ? "problem" : "done"} />
+    <If when={props.problem} else={<Wordmark width={dense() ? 120 : 144} />}><Mark size={dense() ? 40 : 48} mood="problem" /></If>
     <Text role="header" class={`text-pretty text-center text-foreground ${props.problem ? dense() ? "text-sm" : "text-base" : `text-lg font-semibold leading-7`}`}>{props.text}</Text>
     {props.children}
   </View>

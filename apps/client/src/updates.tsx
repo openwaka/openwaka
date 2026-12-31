@@ -10,11 +10,12 @@ import { createChat, type Kept } from "./chat";
 import { Working } from "./chat-parts";
 import type { ConnectorsState } from "./connectors";
 import { newJob, refusalText, scheduleText, type Jobs, type OpenJob } from "./jobs";
+import { Mark } from "./mark";
 import { noteOn } from "./notes";
 import { asSchedule, asWhen, EVERY_DAY, WhenPanel, type When } from "./schedule";
 import { Logo, ServiceTile } from "./services";
 import { api, me, openLink, teamPath } from "./session";
-import { Blank, Card, Chip, Cta, dense, DialogScroll, divided, Icon, Mark, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, DialogScroll, divided, Icon, onOpening, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
 import { Headline, Parts, partsOf } from "./update";
 
 /**

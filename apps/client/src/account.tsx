@@ -8,6 +8,7 @@ import type { AccountDeletion, SignInMethods } from "../../../packages/protocol/
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
 import { createPictures } from "./files";
+import { Wordmark } from "./mark";
 import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signInMethods, signOut } from "./session";
 import { has, placeName, PLACES, type Place } from "./sidebar";
 import { PAGES } from "./sign-in";
@@ -100,6 +101,7 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
             <WayOut index={1} danger title={t("account.delete")} about={t("account.delete_about")} onPress={end} />
           </Group>
           <LegalLinks legal={legal} class="justify-center" />
+          <View class="items-center pb-2 pt-3"><Wordmark width={84} /></View>
         </Scroll>
       </Panel>
       <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
@@ -134,6 +136,7 @@ export function AccountPage(props: { back: Back | null }) {
         {row(2, t("account.delete"), t("account.delete_about"), <Button variant="outline" size="sm" labelClass="text-destructive" onPress={() => deleting.set(true)}>{t("account.delete")}</Button>)}
       </Card>
       <LegalLinks legal={legal} class="pt-1" />
+      <View class="pt-6"><Wordmark width={84} /></View>
       <DeletePanel open={deleting()} onClose={() => deleting.set(false)} />
     </Page>
   );

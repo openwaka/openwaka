@@ -30,12 +30,13 @@ import { report } from "./confirm";
 import { createPictures } from "./files";
 import { jobChoices, JobMenu, type JobActions } from "./job-menu";
 import { stateText, type Jobs, type OpenJob } from "./jobs";
+import { Mark } from "./mark";
 import { noted } from "./notes";
 import { Choices } from "./page-parts";
 import type { Room } from "./room";
 import { isAdmin, me, myTeam, openLink, signOut, switchTeam, webPage } from "./session";
 import { SetupMeter, type Setup } from "./setup";
-import { Face, Icon, Mark, TextButton, updateReady } from "./ui";
+import { Face, Icon, TextButton, updateReady } from "./ui";
 
 /** A window lower than this has no room for a list of its own, so the navigation scrolls with it. */
 const LOW = 720;
@@ -114,7 +115,7 @@ function TeamMenu(props: { onMembers: () => void }) {
       contentStyle={MENU}
       trigger={
         <Button variant="ghost" testID="team-pill" accessibilityLabel={`${t("nav.switch_team")}, ${myTeam()?.name ?? "Setall"}`} class={`mb-1.5 h-11 gap-2 pl-1.5 pr-1 ${OPENS}`}>
-          <Mark size={26} round />
+          <Mark size={26} />
           <View class="shrink flex-1">
             <Text maxFontSizeMultiplier={1.2} class="text-sm font-semibold leading-[18px] text-foreground">Setall</Text>
             <Text maxFontSizeMultiplier={1.2} class="truncate text-xs leading-4 text-muted-foreground">{myTeam()?.name ?? ""}</Text>

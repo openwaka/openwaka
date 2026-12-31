@@ -394,6 +394,7 @@ test("goes on waiting for what Setall began before the app was opened, past the 
   });
   await chat(app);
   await app.waitFor("text:On it · 3 min");
+  expect(app.count("id:line-working")).toBe(1);
   await app.wait(2000);
   await app.press("role:button[Stop]");
   await app.waitFor("text:Couldn't stop. Try again.");
@@ -401,7 +402,7 @@ test("goes on waiting for what Setall began before the app was opened, past the 
   running = undefined;
   messages.push({ id: "reply:price:s:end", role: "assistant", parts: [{ type: "text", text: "It is lower now." }] });
   await app.waitFor("text:It is lower now.", { timeout: 6000 });
-  expect(app.count("role:button[Stop]")).toBe(0);
+  expect([app.count("role:button[Stop]"), app.count("id:line-working")]).toEqual([0, 0]);
 });
 
 test("keeps a reply on the screen when the person writes again before the server has saved it", async () => {

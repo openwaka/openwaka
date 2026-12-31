@@ -6,10 +6,11 @@ import { Badge, Button, Progress } from "nsh-ui";
 import type { SetupState } from "../../../packages/protocol/src/api";
 import type { ChatAppsState } from "./chat-apps";
 import type { ConnectorsState } from "./connectors";
+import { Mark } from "./mark";
 import { peopleText, type People } from "./people";
 import { get, isAdmin, language, me, myTeam, serverUrl, teamPath, webPage } from "./session";
 import { createCopy } from "./slack";
-import { Card, dense, Icon, IconButton, Mark, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
+import { Card, dense, Icon, IconButton, Page, RIPPLE, Tile, wide, type Back, type IconName } from "./ui";
 
 /** Where a teammate connects a tool. */
 const TOOLS_PAGE = "/connector";
@@ -318,7 +319,7 @@ export function SetupPage(props: { back: Back | null; setup: Setup; onApps: () =
 /** Over the tools, for a member who left the choice of their first update to connect some. It leads back to that choice. */
 export const FirstUpdateRow = (props: { tools: number; onPress: () => void }) => (
   <View testID="first-update-row" class="min-h-16 flex-row items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-    <Mark size={28} round />
+    <Mark size={28} />
     <View class="shrink flex-1">
       <Text class="text-sm font-medium leading-5 text-foreground">{t("setup.running")}</Text>
       <If when={props.tools}><Text class="text-[13px] leading-5 text-muted-foreground">{props.tools === 1 ? t("setup.tools_one") : t("setup.tools", { count: props.tools })}</Text></If>

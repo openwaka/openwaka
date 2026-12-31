@@ -26,6 +26,7 @@ import { Home, NewJobPanel } from "./src/home";
 import { AskPage, JobPage } from "./src/job";
 import { RenamePanel, type JobActions } from "./src/job-menu";
 import { createJobs, newsText, type OpenJob } from "./src/jobs";
+import { Mark } from "./src/mark";
 import { MembersPage } from "./src/members";
 import { Notes } from "./src/notes";
 import { tell } from "./src/notify";
@@ -44,7 +45,7 @@ import { SkillsPage } from "./src/skills";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { createTasks, TasksPage } from "./src/tasks";
 import { ToolsPage } from "./src/tools";
-import { Cta, Mark, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
+import { Cta, NoInternet, barred, buttonsOverPage, TOP, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
 import { createVisit, FilesPage, folderName, PicturePage, type OpenPicture, type Visit } from "./src/workspace-files";
 import { keepWritten, wrote } from "./src/written";
@@ -373,7 +374,7 @@ function Shell() {
           when={platform.desktop}
           else={
             <View class="flex-1 items-center justify-center gap-5 bg-background px-6">
-              <Mark size={72} mood="paused" round />
+              <Mark size={72} mood="paused" />
               <NoInternet><Cta class="px-8" label={t("common.retry")} onPress={() => void again()} /></NoInternet>
             </View>
           }
@@ -418,7 +419,7 @@ function App() {
       <If when={token() !== undefined && !inside()}>
         <NavStack state={createNavStack([0])} class="flex-1">
           {() => (
-            // The first page is blue.
+            // The first page is dark in either look.
             <NavPage headerVisible={false} statusBar={{ foreground: colorScheme() === "light" && token() ? "dark" : "light" }}>
               <If when={token()} else={<SignIn />}><NoTeam /></If>
             </NavPage>

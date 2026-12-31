@@ -22,12 +22,13 @@ import { Ideas } from "./chat-ideas";
 import { Act, aside, Box, clockText, CopyButton, DayLine, GUTTER, Loading, MARK, MessageMenu, Middle, named, OwnMenu, rowsOf, sidebarWidth, tap, ToLatest, Words, wordsOf, Working, type ChatRow } from "./chat-parts";
 import { copiedOf, type Copied } from "./copying";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
+import { Mark, type Mood } from "./mark";
 import type { NextStepController } from "./next-step";
 import { Choices, type Choice } from "./page-parts";
 import type { AwayRequest, Requests } from "./requests";
 import { Logo } from "./services";
 import { openLink, serverUrl } from "./session";
-import { android, barItem, barred, dense, Icon, IconButton, Idea, Mark, RIPPLE, RoundBack, TextButton, TOP, topSpace, updateReady, wide, type Mood } from "./ui";
+import { android, barItem, barred, dense, Icon, IconButton, Idea, RIPPLE, RoundBack, TextButton, TOP, topSpace, updateReady, wide } from "./ui";
 import { CodeBlock, Parts, partsOf, prose, proseParts, ReportCard, ReportFoot, roomyCell } from "./update";
 import { createUploads, type Source } from "./uploads";
 import { createVoice } from "./voice";
@@ -493,7 +494,7 @@ function Said(props: { row: ChatRow; room: Room; last: boolean; service?: string
   return (
     <If when={!bare()}>
       <View class="w-full flex-row">
-        <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={props.row.begins}><Mark round size={MARK} mood={live() ? "working" : "done"} /></If></View>}</If>
+        <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={props.row.begins}><Mark size={MARK} mood={live() ? "working" : "done"} /></If></View>}</If>
         <View class={`shrink flex-1 ${gutter() ? "pt-0.5" : ""}`}>
           <If when={platform.desktop} else={body()}><MessageMenu text={copied} none={!copies()} at={message().at}>{body()}</MessageMenu></If>
         </View>
@@ -691,7 +692,7 @@ export function Stream(props: {
               <If when={asked()} else={<If when={!chat.sending() && !report()}><View class={APART} style={{ paddingLeft: gutter() }}>{props.foot}</View></If>}>
                 {(open) => (
                   <View class={`flex-row pb-2 ${standsUnder(room, open().id) ? "" : APART}`}>
-                    <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={!follows()}><Mark round size={MARK} mood="needs" /></If></View>}</If>
+                    <If when={gutter()}>{(width) => <View style={{ width: width() }}><If when={!follows()}><Mark size={MARK} mood="needs" /></If></View>}</If>
                     <View class="shrink flex-1"><Decision room={room} open={open()} /></View>
                   </View>
                 )}

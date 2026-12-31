@@ -12,6 +12,7 @@ import { keepDraft, type Drafts } from "./drafts";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { jobChoices, type JobActions } from "./job-menu";
 import { isPrivate, placeText, runText, scheduleText, seenText, taskText, type Jobs, type OpenJob, type Unsent } from "./jobs";
+import { Mark } from "./mark";
 import { createNextStep } from "./next-step";
 import { note } from "./notes";
 import { OfferedChoices, type Choice } from "./page-parts";
@@ -20,7 +21,7 @@ import type { Requests } from "./requests";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { SetupNote, type Setup } from "./setup";
-import { barItem, Card, Cta, dense, DialogScroll, Icon, IconButton, Mark, Option, OptionGroup, Options, optionsHeight, Panel, TextButton, Trouble, wide } from "./ui";
+import { barItem, Card, Cta, dense, DialogScroll, Icon, IconButton, Option, OptionGroup, Options, optionsHeight, Panel, TextButton, Trouble, wide } from "./ui";
 import { wrote } from "./written";
 
 /** The member's own conversation with Setall. `tools` are the logos of what it can work in, and `greets` lets Setall speak first. */

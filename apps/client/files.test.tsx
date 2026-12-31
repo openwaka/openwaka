@@ -68,10 +68,10 @@ const rows = (app: App) => app.texts("id:files >> role:button");
 
 /** The files on a device that a test can use (files.fixture.tsx). The app starts signed out and with the server of a developer there. */
 const LOCAL = "http://localhost:3000";
-async function device(of: typeof PHONE | typeof COMPUTER, entries: () => WorkspaceEntry[], answer: Network[keyof Network]) {
+async function device(of: typeof PHONE | typeof COMPUTER, folder: () => Answer, answer: Network[keyof Network]) {
   const app = await open("./files.fixture.tsx", { ...of, localeSettings: { languages: ["en"] }, network: {
     [`GET ${LOCAL}/api/me/context*`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
-    [`GET ${LOCAL}/api/orgs/org/workspace-files?*`]: () => listing(entries()),
+    [`GET ${LOCAL}/api/orgs/org/workspace-files?*`]: () => folder(),
     [`GET ${LOCAL}/api/orgs/org/workspace-files/download?*`]: answer,
   } });
   await app.waitFor("id:file-row");
@@ -221,8 +221,10 @@ test("says why there is nothing to see, and what to do about it", async () => {
 });
 
 test("saves a file where the person says, and says beside it why that did not work", async () => {
-  let [status, entries, release] = [503, [file("sales.csv"), file("other.csv")], () => {}];
-  const app = await device(COMPUTER, () => entries, async () => { await new Promise<void>((resolve) => { release = resolve; }); return status === 200 ? { body: "a;b" } : { status, body: {} }; });
+  let [status, release] = [503, () => {}];
+  // There is more of the folder than one read brings.
+  let folder: Answer = listing([file("sales.csv"), file("other.csv"), ...Array.from({ length: 98 }, (_, index) => file(`report ${index}.csv`))], "b");
+  const app = await device(COMPUTER, () => folder, async () => { await new Promise<void>((resolve) => { release = resolve; }); return status === 200 ? { body: "a;b" } : { status, body: {} }; });
   const row = "id:file-row >> nth=0";
   // They close the dialog.
   await app.press(`${row} >> role:button`);
@@ -254,15 +256,19 @@ test("saves a file where the person says, and says beside it why that did not wo
   await app.waitFor("text:Downloading…");
   release();
   await app.waitFor("text:This file was deleted or moved.");
-  entries = [file("sales.csv")];
+  folder = { status: 503 };
   await app.press("role:button[Refresh the list other.csv]");
+  await app.waitFor("text:Couldn't load this");
+  // Another try reads the list again, and not what follows it.
+  folder = listing([file("sales.csv")]);
+  await app.press("role:button[Try again]");
   await app.waitFor("text:other.csv", { state: "gone" });
-  expect([app.count("id:lost"), app.count("text:sales.csv")]).toEqual([0, 1]);
+  expect([app.count("id:lost"), app.count("text:Couldn't load this"), app.texts("id:file-row")]).toEqual([0, 0, ["sales.csv2 KBDec 20, 2026"]]);
 });
 
 test("hands a file to the apps of a phone", async () => {
   const urls: string[] = [];
-  const app = await device(PHONE, () => [file("Q3 plan.pdf", 3, "ab/Q3 plan.pdf")], ({ url }) => { urls.push(url); return { body: "pdf" }; });
+  const app = await device(PHONE, () => listing([file("Q3 plan.pdf", 3, "ab/Q3 plan.pdf")]), ({ url }) => { urls.push(url); return { body: "pdf" }; });
   await app.press("id:file-row >> role:button");
   await app.waitFor("text:shared ${cacheDir}/shared/Q3 plan.pdf: pdf");
   const { searchParams } = new URL(urls[0]!);

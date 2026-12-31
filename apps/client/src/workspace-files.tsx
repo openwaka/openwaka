@@ -157,6 +157,8 @@ export function FilesPage(props: { visit: Visit; folder: string; back: Back | nu
   /** Reads what follows the entries that are shown. */
   const more = signal(false);
   let [reading, closed] = [0, false];
+  /** The part that was asked for last, which another try asks for again. */
+  let asked: string | undefined;
   cleanup(() => { closed = true; });
   /** Where the keyboard goes as the page opens: to the way back, or to what the member comes back from. */
   let from: string | null = visit.opened;
@@ -174,6 +176,7 @@ export function FilesPage(props: { visit: Visit; folder: string; back: Back | nu
   /** Reads the folder, or what comes after `next` in it. Gives whether it came. With `quiet` the page does not say that it did not. */
   async function read(next?: string, quiet = false): Promise<boolean> {
     const [mine, into, params] = [++reading, key(), query(under())];
+    asked = next;
     if (next) params.set("cursor", next);
     batch(() => { lost.set(null); more.set(Boolean(next)); });
     const response = await teamPath(`workspace-files?${params}`).then((path) => api(path)).catch(() => null);
@@ -218,7 +221,7 @@ export function FilesPage(props: { visit: Visit; folder: string; back: Back | nu
     if (opens) return props.onPicture({ folder, name: entry.name, path: address(entry), size: entry.size, updatedAt: entry.updatedAt });
     void saving.save(address(entry), entry.name, entry.size);
   }
-  const refresh = (entry: WorkspaceEntry) => { saving.forget(address(entry)); void read(undefined, true); };
+  const refresh = (entry: WorkspaceEntry) => { saving.forget(address(entry)); void read(); };
 
   const spaces = () => <Segments label={t("nav.files")} items={(["team", "personal"] as const).map((value) => ({ value, text: spaceName(value) }))} value={space()} onChange={turn} />;
   const failure = () => t(lost() === "offline" ? "files.offline" : lost() === "gone" ? "files.closed" : "common.load_failed");
@@ -249,7 +252,7 @@ export function FilesPage(props: { visit: Visit; folder: string; back: Back | nu
           )}
         </If>
         <If when={more()}><View testID="more" class="items-center pt-5"><Spinner class="text-muted-foreground" /></View></If>
-        <If when={lost()}><View class={list() ? "pt-3" : ""}><Nothing text={failure()} onRetry={() => void read(list()?.next ?? undefined)} /></View></If>
+        <If when={lost()}><View class={list() ? "pt-3" : ""}><Nothing text={failure()} onRetry={() => void read(asked)} /></View></If>
       </View>
     </Page>
   );

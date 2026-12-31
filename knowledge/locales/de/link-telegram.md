@@ -12,7 +12,7 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Setall einen 
 
 - Wenn Sie eine E-Mail-Adresse verwenden, bestätigen Sie sie, bevor Sie im Chat oder in der Konsole einen neuen Telegram-Link erhalten. Melden Sie sich mit einem E-Mail-Code an. Ist nur die Passwortanmeldung möglich, bitten Sie den Betreiber, E-Mail-Codes zu aktivieren.
 
-- Telegram ist verfügbar, sobald es für Ihre Installation eingerichtet ist (auf openwaka.com ist es das). Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
+- Telegram ist verfügbar, sobald es für Ihre Installation eingerichtet ist (auf setall.com ist es das). Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
 - In manchen Installationen können Admins eines neuen Teams die App erst verknüpfen, nachdem sie Setall zu Slack oder Microsoft Teams hinzugefügt und ein Tool verbunden haben. Siehe [Erste Schritte](getting-started.md).
 
 ## Verwendung

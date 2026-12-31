@@ -10,7 +10,7 @@ A equipe divide um saldo pré-pago em todos os apps. Respostas do modelo, ferram
 
 Cada conta recebe créditos iniciais uma vez (aliases de ponto e `+` no Gmail contam como a mesma conta). Domínios conhecidos de e-mail temporário, alias ou redirecionamento ficam de fora, e também e-mails ocultados pela Apple. Até duas equipes novas por IP podem receber a oferta em 24 horas. Em domínios de empresa ou escola, só a primeira pessoa a resgatar recebe. Colegas ainda podem entrar nessa equipe. E-mails públicos, como Gmail ou Outlook, não têm esse limite de domínio. O operador também pode definir um teto global por hora que pausa novas concessões em picos. Você ainda pode criar uma equipe. Se ela ficar de fora por esses motivos, não receberá a oferta depois, mas a conta mantém a chance de usá-la em outra equipe.
 
-Os créditos iniciais não expiram. Instalações próprias liberam até US$ 25 por padrão em qualquer ordem (no openwaka.com hospedado, confira Preços ou Cobrança da equipe para a oferta atual):
+Os créditos iniciais não expiram. Instalações próprias liberam até US$ 25 por padrão em qualquer ordem (no setall.com hospedado, confira Preços ou Cobrança da equipe para a oferta atual):
 
 - US$ 2,50 no início.
 - US$ 10 ao conectar Slack ou Microsoft Teams, onde disponível. Conectar os dois só conta uma vez.
@@ -23,7 +23,7 @@ Os créditos ficam mesmo se alguém sair ou desconectar um app. Cada workspace, 
 
 Onde oferecido, o [acesso antecipado](early-access.md) dá US$ 200 em créditos após a aprovação, a ativação da conta e a criação da primeira equipe elegível. Eles substituem todas as etapas iniciais dessa equipe e futuras ofertas iniciais de quem a criou, mas não as dos colegas. Contas mais antigas mantêm o acesso, sem essa oferta.
 
-A cobrança está ativa em openwaka.com. Sem cobrança, o uso não é medido e a página Cobrança fica oculta. Serviços externos podem cobrar. Planos, recargas e faturas exigem Stripe. Sem ele, o operador adiciona créditos.
+A cobrança está ativa em setall.com. Sem cobrança, o uso não é medido e a página Cobrança fica oculta. Serviços externos podem cobrar. Planos, recargas e faturas exigem Stripe. Sem ele, o operador adiciona créditos.
 
 Equipes no plano grátis usam Claude Sonnet 5.6. Fazer upgrade para o plano Team libera a [escolha de modelos](model-selection.md), inclusive `!fast` e `!deep`.
 

@@ -18,7 +18,7 @@ Em conversas internas verificadas, a Setall reage com 👀 assim que recebe uma 
 
 Um convite solicitado por um admin chega em uma DM fixa que o identifica. Só inclui membros plenos do Slack, nunca convidados, bots ou pessoas removidas da equipe. Cabe um lembrete após um dia; o limite reinicia sete dias após a última tentativa de envio. Envios incertos não são repetidos automaticamente. O console ainda não oferece esse convite.
 
-Veja o status em Apps de mensagens. Disponível em openwaka.com. Só admins instalam ou removem. Exige permissão no Slack. Um workspace por equipe e vice-versa. Novos recursos podem exigir reconexão.
+Veja o status em Apps de mensagens. Disponível em setall.com. Só admins instalam ou removem. Exige permissão no Slack. Um workspace por equipe e vice-versa. Novos recursos podem exigir reconexão.
 
 O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência, membros plenos recebem acesso só pelo Slack na primeira DM, resposta a um formulário, menção ou publicação elegível em um canal com respostas sem menção. Se faltar uma permissão, um admin reconecta o Slack em **Gerenciar**.
 

@@ -31,7 +31,7 @@ Setall versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein A
 - Link öffnen, dort anmelden oder registrieren, danach automatischer Beitritt. E-Mail-Einladung nur für die Zieladresse, ggf. Konto wechseln. Ablehnen möglich. Ist die Einladung abgelaufen, einen Admin um eine neue bitten.
 - Admins ändern Rollen in der Mitgliederzeile oder bestätigen im Menü die Entfernung. Zugriff und WhatsApp-, Telegram- und iMessage-Bindungen enden. Admins können offene Webziele der Person lesen und [übernehmen](slack-goals.md). Neue Einladung möglich.
 - Unter Team Adminrechte übertragen, um Mitglied zu werden. Im Profil Team verlassen hat dieselben Folgen wie eine Entfernung. Rückkehr per Einladung.
-- Teamwechsel im Profil oder Seitenmenü. Wo erlaubt (etwa openwaka.com) Team erstellen und Admin werden, bis zum Adminlimit (meist drei, Mitgliedschaften zählen nicht). Chats, Dateien, Gedächtnis und Einstellungen bleiben getrennt.
+- Teamwechsel im Profil oder Seitenmenü. Wo erlaubt (etwa setall.com) Team erstellen und Admin werden, bis zum Adminlimit (meist drei, Mitgliedschaften zählen nicht). Chats, Dateien, Gedächtnis und Einstellungen bleiben getrennt.
 
 ## Grenzen
 

@@ -31,7 +31,7 @@ You can talk to Setall in these apps:
 - WhatsApp, Telegram and iMessage, once they are set up for your installation. You link your own account or number on the Chat apps page.
 - [Email](channel-email.md), where it is turned on for your team. Write from the address you sign in with.
 - Slack, once a team admin has connected your Slack workspace. Setall recognizes you by your Slack profile.
-- [Microsoft Teams](channel-teams.md) is available to all teams on openwaka.com. Employees with access can send private messages or mention @Setall in internal channels and group chats. Existing members can also follow up after Setall has posted an answer or scheduled result. Setall can also [read and post in other rooms](teams-other-rooms.md) you share. A separate preview lets existing employees review text replies privately before sharing them with an external room.
+- [Microsoft Teams](channel-teams.md) is available to all teams on setall.com. Employees with access can send private messages or mention @Setall in internal channels and group chats. Existing members can also follow up after Setall has posted an answer or scheduled result. Setall can also [read and post in other rooms](teams-other-rooms.md) you share. A separate preview lets existing employees review text replies privately before sharing them with an external room.
 
 Which tools are available (web data, connectors, custom APIs, team MCP servers) depends on what your installation and team have set up.
 

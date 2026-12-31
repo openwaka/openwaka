@@ -22,7 +22,7 @@ Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da eq
 - **Membros da equipe** permite o acesso de qualquer membro conectado.
 - **Link público** permite que qualquer pessoa com o link leia e baixe a versão mais recente, inclusive atualizações futuras, sem entrar na conta. Confirme ao ativar ou desativar o acesso público. Não é possível recuperar cópias baixadas.
 
-Na versão hospedada da Setall, os links da equipe e as prévias no Slack abrem em openwaka.com. Os links públicos abrem em openwaka.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em openwaka.com.
+Na versão hospedada da Setall, os links da equipe e as prévias no Slack abrem em setall.com. Os links públicos abrem em setall.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em setall.com.
 
 ## Como usar
 

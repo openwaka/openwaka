@@ -8,7 +8,7 @@ summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e re
 
 Peça à Setall um portal de clientes, formulário ou lista de pedidos. Ela publica o site e envia o link. Os dados ficam salvos mesmo após mudanças.
 
-O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web, como um subdomínio de openwaka.ai. Links antigos continuam funcionando. Ao criar ou atualizar o site, Setall usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês. Para ver os dados das contas conectadas, abra o próprio site. A página em Documentos não mostra o status da atualização.
+O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web. Links antigos continuam funcionando. Ao criar ou atualizar o site, Setall usa o idioma do conteúdo na tela de login e mantém o idioma que você escolher. Se você preferir o idioma do navegador, se o idioma do site for incerto ou não tiver suporte ou se restaurar uma versão sem idioma definido, a tela usa o idioma do navegador e, em último caso, o inglês. Para ver os dados das contas conectadas, abra o próprio site. A página em Documentos não mostra o status da atualização.
 
 Para apenas consultar uma conta, peça um [site com dados ao vivo](sites.md).
 

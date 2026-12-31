@@ -10,7 +10,7 @@ Alle im Team teilen sich ein Prepaid-Guthaben. Modellantworten, Tools, [Sprachtr
 
 Jedes Konto kann einmal Startguthaben erhalten (Gmail-Punkt- und `+`-Aliase zählen als dasselbe Konto). Bekannte Domains für Wegwerf-, Alias- und Weiterleitungsadressen sind ausgeschlossen, auch bei Apple verborgene E-Mail-Adressen. Pro IP-Adresse können innerhalb von 24 Stunden höchstens zwei neue Teams das Angebot erhalten. Bei Firmen- oder Hochschul-Domains erhält es nur die erste Person, die es einlöst. Kollegen können diesem Team weiterhin beitreten. Für öffentliche Anbieter wie Gmail oder Outlook gilt kein Domain-Limit. Betreiber können zudem ein globales Stundenlimit setzen, das neue Vergaben bei Spitzen pausiert. Sie können trotzdem ein Team erstellen. Es bleibt ohne Startguthaben, aber Ihr Konto kann das Angebot später für ein anderes Team nutzen.
 
-Das Startguthaben verfällt nie. Selbst gehostete Instanzen schalten standardmäßig in beliebiger Reihenfolge bis zu 25 US-Dollar frei (für das gehostete openwaka.com gelten die Angaben auf der Preisseite und in der Team-Abrechnung):
+Das Startguthaben verfällt nie. Selbst gehostete Instanzen schalten standardmäßig in beliebiger Reihenfolge bis zu 25 US-Dollar frei (für das gehostete setall.com gelten die Angaben auf der Preisseite und in der Team-Abrechnung):
 
 - 2,50 US-Dollar zum Start.
 - 10 US-Dollar für Slack oder Microsoft Teams (falls verfügbar), insgesamt einmal.
@@ -23,7 +23,7 @@ Beim Trennen einer App oder Austritt eines Mitglieds bleibt Guthaben erhalten. J
 
 Wo angeboten, gibt es mit [Early Access](early-access.md) 200 US-Dollar Guthaben, sobald Ihr Antrag angenommen ist, Sie Ihr Konto aktiviert und Ihr erstes berechtigtes Team erstellt haben. Es ersetzt alle Startstufen dieses Teams und spätere Startangebote für die Person, die es erstellt hat, nicht aber für Kollegen. Ältere Konten behalten ihren Zugang, erhalten dieses Angebot aber nicht.
 
-Auf openwaka.com ist die Abrechnung aktiv. Ohne sie wird die Nutzung nicht gemessen und die Abrechnung bleibt verborgen. Externe Dienste können Kosten berechnen. Abos, Aufladungen und Rechnungen erfordern Stripe. Sonst fügt der Betreiber Guthaben hinzu.
+Auf setall.com ist die Abrechnung aktiv. Ohne sie wird die Nutzung nicht gemessen und die Abrechnung bleibt verborgen. Externe Dienste können Kosten berechnen. Abos, Aufladungen und Rechnungen erfordern Stripe. Sonst fügt der Betreiber Guthaben hinzu.
 
 Kostenlose Teams nutzen Claude Sonnet 5.6. Ein Upgrade auf Team schaltet die [Modellwahl](model-selection.md) samt `!fast` und `!deep` frei.
 

@@ -19,7 +19,7 @@ Unter **Skills → Meine Präferenzen** sehen Sie Ihre persönlichen Erinnerunge
 
 ## Verfügbarkeit und Voraussetzungen
 
-Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf openwaka.com ist er es). Welches Gedächtnis gilt, hängt davon ab, wo Sie sprechen:
+Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf setall.com ist er es). Welches Gedächtnis gilt, hängt davon ab, wo Sie sprechen:
 
 - Ihr Eins-zu-eins-Chat (Web, verknüpftes WhatsApp, Telegram oder iMessage, E-Mail, Slack-Direktnachricht): Team und persönlich, jeweils lesen und schreiben.
 - Nutzen Sie nur Slack, können Sie das Team-Gedächtnis für Team-Fakten und das Kanal-Gedächtnis für Fakten nutzen, die in einem internen Slack-Kanal geteilt werden. In einer Slack-Direktnachricht steht nur das Team-Gedächtnis zur Verfügung. Für persönliche Vorlieben melden Sie sich mit Slack bei Setall an. Vollwertige Mitglieder des Workspaces treten damit dem verbundenen Team bei. Sie können auch dieselbe verifizierte E-Mail-Adresse wie in Ihrem Slack-Profil nutzen und per Einladung oder Einladungslink beitreten. Setall ordnet das Konto automatisch zu, sobald Sie ihm das nächste Mal schreiben. Ein Verknüpfungscode ist nicht nötig.

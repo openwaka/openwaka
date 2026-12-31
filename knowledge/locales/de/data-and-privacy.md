@@ -28,7 +28,7 @@ Im Team sichtbar:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Gilt in allen Chats. Dateien und Gedächtnis brauchen Speicher. Es gilt der Datenschutzhinweis von openwaka.com bzw. des eigenen Betreibers. Bei eigener Installation sind Analyse und Telemetrieexport standardmäßig aus. Wie lange Early-Access-Anträge gespeichert werden, steht unter [Early Access](early-access.md).
+Gilt in allen Chats. Dateien und Gedächtnis brauchen Speicher. Es gilt der Datenschutzhinweis von setall.com bzw. des eigenen Betreibers. Bei eigener Installation sind Analyse und Telemetrieexport standardmäßig aus. Wie lange Early-Access-Anträge gespeichert werden, steht unter [Early Access](early-access.md).
 
 Produktanalyse erfasst Teamnutzung, Freigaben, Zustellung und Abrechnung getrennt von Ablaufprotokollen. Nur Kategorien, Zahlen und Zeiten, keine Chattexte, Dateinamen oder Zugangsdaten. Entscheidungen zählen auch bei Zustellfehlern. Speicherbestätigungen dürfen den Empfängerkreis ohne vertrauliche Inhalte nennen.
 
@@ -40,7 +40,7 @@ Mit Einwilligung kann Setall Anmeldung, neue Abos und manuelle Aufladungen bis z
 - Automatisierungen abbrechen oder löschen, eigene Docs samt Website-Daten löschen (Admins alle), eigene Konten in Integrationen oder nach Bestätigung im Chat trennen. WhatsApp, Telegram und iMessage unter Chat-Apps oder im Einzelchat trennen.
 - Austritt im Profil oder Entfernung durch Admins unter Mitglieder löst diese drei Verknüpfungen fürs Team.
 - Als Admin unter Team Team löschen wählen, Namen eingeben und bestätigen. Slack wird deinstalliert. Ausschließlich diesem Team zugehörige reine Slack-Konten entfallen.
-- Im Profil Konto löschen wählen, Folgen prüfen und bestätigen. Verbleibende Teams und Teams, die Sie schon verlassen haben, löschen private Chats, Dateien, Erinnerungen, Automatisierungen, Verbindungen, offene Slack-Prüfungen und unveränderte Doc-Entwürfe. Geteilte Docs, Skills und Gruppenchats bleiben anonym. Teams ohne weiteres Konsolenmitglied werden gelöscht. Wenn Sie sich nicht anmelden können, hilft die Seite **Konto löschen** unten auf openwaka.com.
+- Im Profil Konto löschen wählen, Folgen prüfen und bestätigen. Verbleibende Teams und Teams, die Sie schon verlassen haben, löschen private Chats, Dateien, Erinnerungen, Automatisierungen, Verbindungen, offene Slack-Prüfungen und unveränderte Doc-Entwürfe. Geteilte Docs, Skills und Gruppenchats bleiben anonym. Teams ohne weiteres Konsolenmitglied werden gelöscht. Wenn Sie sich nicht anmelden können, hilft die Seite **Konto löschen** unten auf setall.com.
 - Das Konto oder Team wird sofort und endgültig gelöscht. Wenn sich Dateien oder Erinnerungen nicht sofort löschen lassen, versucht Setall es im Hintergrund erneut. Prüfung mit sechsstelligem E-Mail-Code (außer reinen WhatsApp-Konten), ohne Mail per hinterlegtem Passwort oder Anmeldung in den letzten 15 Minuten (bei Konten zusätzlich DELETE eingeben).
 
 ## Grenzen

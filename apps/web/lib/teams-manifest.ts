@@ -32,7 +32,7 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
         "**Before you start**",
         `- One-time setup by an admin: a Microsoft Teams Administrator or Global Administrator needs a Setall account ([sign up or sign in](${origin}/login)) and must [connect your organization](${origin}/setup?app=teams) as a Setall team admin before anyone can use Setall.\n` +
         "- After that, colleagues don't need to sign up. They can message Setall in Teams, unless an admin limits who can use it.\n" +
-        "- On openwaka.com, Setall is a paid service. Requests and scheduled tasks use your team's credits, and paid data lookups and image or video generation use more. A team admin manages credits and plans on the web, outside Teams.",
+        "- On setall.com, Setall is a paid service. Requests and scheduled tasks use your team's credits, and paid data lookups and image or video generation use more. A team admin manages credits and plans on the web, outside Teams.",
         "**Good to know**",
         "- Setall is for people in your organization. Guests can't use it, and shared channels and chats with external participants aren't supported.\n" +
         "- With consent at installation, Setall receives all new messages in that team or group chat, including those without a mention, so it can answer follow-ups. It keeps up to 20 recent messages per conversation for 24 hours, and reads earlier ones only when someone asks, an automation needs them or Setall checks on open work.\n" +

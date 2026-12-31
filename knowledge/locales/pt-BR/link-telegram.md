@@ -11,7 +11,7 @@ Vincular o Telegram dá a você um chat privado e individual com a Setall da sua
 ## Disponibilidade e pré-requisitos
 
 - Se você usa e-mail, confirme o endereço antes de receber um novo link do Telegram no chat ou no console. Entre com um código enviado por e-mail. Se só houver senha, peça a quem administra a instalação da Setall para habilitar os códigos por e-mail.
-- O Telegram fica disponível depois de configurado para a sua instalação (em openwaka.com ele está). Se não estiver, "Apps de mensagens" mostra o Telegram como não configurado.
+- O Telegram fica disponível depois de configurado para a sua instalação (em setall.com ele está). Se não estiver, "Apps de mensagens" mostra o Telegram como não configurado.
 - Em algumas instalações, os admins de uma equipe nova só podem vincular o app depois de adicionar a Setall ao Slack ou ao Microsoft Teams e conectar uma ferramenta. Veja [Primeiros passos](getting-started.md).
 
 ## Como usar

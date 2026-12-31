@@ -31,7 +31,7 @@ Com o e-mail configurado, a Setall envia cada convite. Caso contrário, o admin 
 - Abra o link, entre ou crie conta ali para entrar na equipe ao voltar. Convite por e-mail exige o endereço convidado. Troque de conta ou recuse. Se o convite expirou, peça outro a um admin.
 - Admins mudam função na linha da pessoa ou confirmam remoção pelo menu. Cessam acesso e vínculos de WhatsApp, Telegram e iMessage. Admins podem ler e [assumir](slack-goals.md) as metas da pessoa em aberto na web. Pode convidar de novo.
 - Em Equipe transfira a administração para virar membro. Em Perfil saia da equipe. Vale o mesmo que na remoção, e voltar exige novo convite.
-- Troque de equipe no Perfil ou menu lateral. Onde permitido (inclusive openwaka.com), Criar equipe torna você admin até o limite (três por padrão, outras participações não contam). Chats, arquivos, memória e configurações são separados.
+- Troque de equipe no Perfil ou menu lateral. Onde permitido (inclusive setall.com), Criar equipe torna você admin até o limite (três por padrão, outras participações não contam). Chats, arquivos, memória e configurações são separados.
 
 ## Limites
 

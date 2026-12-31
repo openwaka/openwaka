@@ -27,7 +27,7 @@ New Docs default to **Team members**, even in a private chat. The creator or a t
 - **Team members** lets any signed-in team member open it.
 - **Public link** lets anyone with the link read and download the latest version without signing in, including future updates. Confirm before changing public access. Downloaded copies cannot be recalled.
 
-On hosted Setall, team links and Slack previews open on openwaka.com, public links on openwaka.ai without a session. Manage Docs and older versions from the Docs page on openwaka.com.
+On hosted Setall, team links and Slack previews open on setall.com, public links on setall.ai without a session. Manage Docs and older versions from the Docs page on setall.com.
 
 ## How to use it
 

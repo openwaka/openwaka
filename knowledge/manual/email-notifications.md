@@ -38,7 +38,7 @@ Emails to team admins:
 
 ## Availability and prerequisites
 
-Emails need email to be set up on the installation; on the hosted service at openwaka.com it is. Without it, Setall sends no email and everything else keeps working: invitations become links to copy, and the notices listed here are simply not sent.
+Emails need email to be set up on the installation; on the hosted service at setall.com it is. Without it, Setall sends no email and everything else keeps working: invitations become links to copy, and the notices listed here are simply not sent.
 
 Billing emails go to up to five of the team's earliest admins with a verified email address. Emails go only to real addresses, never to placeholder accounts created for chat apps.
 

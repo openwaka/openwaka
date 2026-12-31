@@ -31,7 +31,7 @@ E-mails para os admins da equipe:
 
 ## Disponibilidade e pré-requisitos
 
-Os e-mails exigem que o e-mail esteja configurado na instalação; no serviço hospedado em openwaka.com ele está. Sem isso, a Setall não envia nenhum e-mail e todo o resto continua funcionando: os convites viram links para copiar, e os avisos listados aqui simplesmente não são enviados.
+Os e-mails exigem que o e-mail esteja configurado na instalação; no serviço hospedado em setall.com ele está. Sem isso, a Setall não envia nenhum e-mail e todo o resto continua funcionando: os convites viram links para copiar, e os avisos listados aqui simplesmente não são enviados.
 
 Os e-mails de cobrança vão para até cinco dos admins mais antigos da equipe com endereço de e-mail verificado. Os e-mails vão apenas para endereços reais, nunca para contas provisórias criadas para apps de mensagens.
 

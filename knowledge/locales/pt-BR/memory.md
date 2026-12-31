@@ -19,7 +19,7 @@ Abra **Habilidades → Minhas preferências** para ver suas memórias pessoais e
 
 ## Disponibilidade e pré-requisitos
 
-A memória exige armazenamento de arquivos configurado na instalação (em openwaka.com está). A memória que vale depende de onde você conversa:
+A memória exige armazenamento de arquivos configurado na instalação (em setall.com está). A memória que vale depende de onde você conversa:
 
 - Seu chat individual (web, WhatsApp, Telegram ou iMessage vinculado, e-mail, DM no Slack): equipe e pessoal, com leitura e escrita.
 - Se você usa só o Slack, pode usar a memória da equipe para fatos da equipe e a memória de canal para fatos compartilhados num canal interno do Slack. Numa DM no Slack, só a memória da equipe está disponível. Para ter preferências pessoais, faça login na Setall com o Slack, o que coloca os membros plenos do workspace na equipe conectada. Você também pode usar o mesmo e-mail verificado do seu perfil do Slack e entrar com um convite ou link de entrada. A Setall associa a conta automaticamente na próxima vez que você mandar mensagem. Não é preciso código de vínculo.

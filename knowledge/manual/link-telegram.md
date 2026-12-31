@@ -19,7 +19,7 @@ Linking Telegram gives you a private one-to-one chat with your team's Setall thr
 
 - If you use an email address, verify it before Setall can offer a new Telegram link in chat or the console. Sign in with an email code. If only passwords are available, ask whoever runs Setall to enable email codes.
 
-- Telegram is available once it is set up for your installation (it is on openwaka.com). If not, Chat apps lists it as not set up.
+- Telegram is available once it is set up for your installation (it is on setall.com). If not, Chat apps lists it as not set up.
 - On some installations, a new team's admins can link it only after adding Setall to Slack or Microsoft Teams and connecting a tool. See [Getting started](getting-started.md).
 
 ## How to use it

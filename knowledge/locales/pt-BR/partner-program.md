@@ -1,7 +1,7 @@
 ---
 id: partner-program
 title: Programa de parceiros
-summary: Como consultores, agências e criadores podem indicar novas equipes para a Setall em openwaka.com e ganhar 20% de comissão, e quem e quais pagamentos são elegíveis.
+summary: Como consultores, agências e criadores podem indicar novas equipes para a Setall em setall.com e ganhar 20% de comissão, e quem e quais pagamentos são elegíveis.
 ---
 
 ## O que faz
@@ -10,7 +10,7 @@ O programa de parceiros paga quem traz novas equipes para a Setall. Um parceiro 
 
 ## Disponibilidade e pré-requisitos
 
-- O programa vale para o serviço hospedado em openwaka.com, como um piloto aberto de agora até 30 de junho de 2027. Leia os detalhes e inscreva-se na página "Programa de parceiros" do site (no menu "Recursos").
+- O programa vale para o serviço hospedado em setall.com, como um piloto aberto de agora até 30 de junho de 2027. Leia os detalhes e inscreva-se na página "Programa de parceiros" do site (no menu "Recursos").
 - A inscrição é feita pela plataforma de parceiros, com o seu site ou perfil nas redes sociais e uma tarefa que você mostraria a um cliente. Depois da aprovação, você ganha um contato na equipe de parcerias, que ajuda a registrar as indicações.
 - Instalações próprias da Setall não fazem parte do programa.
 

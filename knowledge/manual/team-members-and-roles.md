@@ -45,7 +45,7 @@ Setall emails invitations when email is set up. Otherwise, admins share links pr
 - Remove someone (admins): use the row's menu and confirm. They lose access and their WhatsApp, Telegram and iMessage links for this team. Admins can read and [take over](slack-goals.md) their unfinished web goals. You can invite them again.
 - Step down as admin: on the Team page, use Transfer admin to make another member an admin; you become a member.
 - Leave a team: on Profile, choose Leave team. It works like removal; you need a new invitation to return.
-- Switch teams in the sidebar menu or on Profile. Where multiple teams are enabled (including openwaka.com), use Create team in the menu to become its admin. It disappears at your admin limit (three teams by default). Other memberships do not count. Each team has separate chats, files, memory and settings.
+- Switch teams in the sidebar menu or on Profile. Where multiple teams are enabled (including setall.com), use Create team in the menu to become its admin. It disappears at your admin limit (three teams by default). Other memberships do not count. Each team has separate chats, files, memory and settings.
 
 ## Limits and boundaries
 

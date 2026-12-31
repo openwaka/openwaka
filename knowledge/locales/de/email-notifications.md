@@ -31,7 +31,7 @@ E-Mails an die Admins des Teams:
 
 ## Verfügbarkeit und Voraussetzungen
 
-E-Mails setzen voraus, dass E-Mail auf der Installation eingerichtet ist; beim gehosteten Dienst auf openwaka.com ist das der Fall. Ohne E-Mail sendet Setall keine E-Mails, und alles andere funktioniert weiter: Einladungen werden zu Links zum Kopieren, und die hier aufgeführten Hinweise werden einfach nicht gesendet.
+E-Mails setzen voraus, dass E-Mail auf der Installation eingerichtet ist; beim gehosteten Dienst auf setall.com ist das der Fall. Ohne E-Mail sendet Setall keine E-Mails, und alles andere funktioniert weiter: Einladungen werden zu Links zum Kopieren, und die hier aufgeführten Hinweise werden einfach nicht gesendet.
 
 Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen Admins mit bestätigter E-Mail-Adresse. E-Mails gehen nur an echte Adressen, nie an Platzhalterkonten, die für Chat-Apps angelegt wurden.
 

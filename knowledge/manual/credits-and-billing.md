@@ -17,7 +17,7 @@ Chat apps share team credits. Model replies, tool steps, [speech](files-and-code
 
 Each account can claim starter credits once (Gmail dot and `+` aliases count as one account). Known alias, forwarding and disposable email domains are excluded, as are emails Apple hides. Up to two new teams per IP address can qualify in 24 hours. At a company or school email domain, only the first person to claim gets them. Colleagues can still join that team. Public mail such as Gmail or Outlook has no domain limit. Operators may also set an hourly cap that pauses new grants during bursts. You can still create a team. A team excluded by these checks stays ineligible, but your account keeps its chance to claim later.
 
-Starter credits never expire. Self-hosted deployments unlock up to US$25 by default, in any order (on hosted openwaka.com, check Pricing or team Billing for the current offer):
+Starter credits never expire. Self-hosted deployments unlock up to US$25 by default, in any order (on hosted setall.com, check Pricing or team Billing for the current offer):
 
 - US$2.50 at sign-up.
 - US$10 for Slack or Microsoft Teams (where available), once for both.
@@ -30,7 +30,7 @@ Disconnecting an app or losing a member leaves earned credits intact. Each works
 
 Where offered, US$200 from [early access](early-access.md) replaces starter credits.
 
-Billing is on at openwaka.com. With billing off, usage is unmetered and Billing is hidden. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, the operator adds credits.
+Billing is on at setall.com. With billing off, usage is unmetered and Billing is hidden. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, the operator adds credits.
 
 Free teams use Claude Sonnet 5.6. Upgrading to Team unlocks [model choice](model-selection.md), including `!fast` and `!deep`.
 

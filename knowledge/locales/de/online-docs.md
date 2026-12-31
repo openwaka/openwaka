@@ -22,7 +22,7 @@ Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** si
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
 - **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Bestätigen Sie das Ein- oder Ausschalten. Bereits geladene Kopien lassen sich nicht zurückrufen.
 
-Beim gehosteten Setall öffnen sich Team-Links und Slack-Vorschauen auf openwaka.com. Öffentliche Links öffnen sich ohne Sitzung auf openwaka.ai, auch wenn Sie auf der Hauptseite angemeldet sind. Um ein Doc zu verwalten oder ältere Versionen zu durchsuchen, öffnen Sie es auf der Seite Docs auf openwaka.com.
+Beim gehosteten Setall öffnen sich Team-Links und Slack-Vorschauen auf setall.com. Öffentliche Links öffnen sich ohne Sitzung auf setall.ai, auch wenn Sie auf der Hauptseite angemeldet sind. Um ein Doc zu verwalten oder ältere Versionen zu durchsuchen, öffnen Sie es auf der Seite Docs auf setall.com.
 
 ## Verwendung
 

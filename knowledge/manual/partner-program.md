@@ -1,7 +1,7 @@
 ---
 id: partner-program
 title: Partner program
-summary: How consultants, agencies and creators can refer new teams to Setall on openwaka.com and earn a 20% commission, and who and which payments qualify.
+summary: How consultants, agencies and creators can refer new teams to Setall on setall.com and earn a 20% commission, and who and which payments qualify.
 category: billing
 visibility: public
 status: shipped
@@ -17,7 +17,7 @@ The partner program pays people who bring new teams to Setall. A partner earns 2
 
 ## Availability and prerequisites
 
-- The program runs on the hosted service at openwaka.com, as a pilot open now through June 30, 2027. Read the details and apply on the website's Partner program page (in the Resources menu).
+- The program runs on the hosted service at setall.com, as a pilot open now through June 30, 2027. Read the details and apply on the website's Partner program page (in the Resources menu).
 - You apply through the partner platform with your website or social profile and a task you would show a client. Once approved, you get a partner contact who helps you register referrals.
 - Self-hosted installations are not part of the program.
 

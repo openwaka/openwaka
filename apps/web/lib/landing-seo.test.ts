@@ -277,7 +277,7 @@ describe("account deletion page", () => {
       // The same facts everywhere: a point added to one language is missing from the others until it is translated.
       assert.deepEqual(doc.sections.map(({ id, paragraphs, bullets, steps }) => [id, paragraphs?.length, bullets?.length, steps?.length]),
         outline.map(({ id, paragraphs, bullets, steps }) => [id, paragraphs?.length, bullets?.length, steps?.length]), locale);
-      assert.ok(text("web").includes("openwaka.com"), locale);
+      assert.ok(text("web").includes("setall.com"), locale);
       assert.match(doc.title, /Setall/, `${locale} app name`);
       assert.ok(doc.subtitle.includes(LEGAL_ENTITY) && doc.subtitle.includes("AIsa"), `${locale} company name`);
       assert.equal(doc.contactCard?.ctaHref, "/login?next=%2Faccount%23delete", locale);
@@ -345,11 +345,11 @@ describe("legal and support pages", () => {
       const supportDoc = getInfoDocument("support", locale);
       const support = JSON.stringify(supportDoc);
       const signIn = supportDoc.sections.find(section => section.id === "install-slack")?.steps?.[0];
-      assert.ok(signIn?.title.includes("openwaka.com"), `${locale} Slack setup starts on the active sign-in host`);
+      assert.ok(signIn?.title.includes("setall.com"), `${locale} Slack setup starts on the active sign-in host`);
       const removal = supportDoc.sections.flatMap((section) => section.qa ?? [])
-        .find(({ a }) => a.includes("openwaka.com/channels") && a.includes("14"));
-      assert.ok(removal?.a.includes("openwaka.com/team"), locale);
-      assert.doesNotMatch(support, /setall\.com\/(channels|team)/, locale);
+        .find(({ a }) => a.includes("setall.com/channels") && a.includes("14"));
+      assert.ok(removal?.a.includes("setall.com/team"), locale);
+      assert.doesNotMatch(support, /openwaka\.com\/(channels|team)/, locale);
       assert.ok(removal?.a.includes(PRIVACY_EMAIL) && !removal.a.includes(SUPPORT_EMAIL), `${locale} support sends Slack data removal to the privacy email`);
       assert.ok(privacy.includes(SUPPORT_EMAIL), `${locale} privacy policy names support email`);
       assert.ok(terms.includes(SUPPORT_EMAIL), `${locale} terms name support email`);

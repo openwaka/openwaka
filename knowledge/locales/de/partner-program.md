@@ -1,7 +1,7 @@
 ---
 id: partner-program
 title: Partnerprogramm
-summary: Wie Berater, Agenturen und Creator neue Teams an Setall auf openwaka.com vermitteln und 20 % Provision verdienen, und welche Personen und Zahlungen dafür infrage kommen.
+summary: Wie Berater, Agenturen und Creator neue Teams an Setall auf setall.com vermitteln und 20 % Provision verdienen, und welche Personen und Zahlungen dafür infrage kommen.
 ---
 
 ## Überblick
@@ -10,7 +10,7 @@ Das Partnerprogramm bezahlt Personen, die neue Teams zu Setall bringen. Ein Part
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Das Programm läuft beim gehosteten Dienst auf openwaka.com als Pilotphase, ab sofort bis zum 30. Juni 2027. Die Details und die Bewerbung finden Sie auf der Seite Partnerprogramm der Website (im Menü Ressourcen).
+- Das Programm läuft beim gehosteten Dienst auf setall.com als Pilotphase, ab sofort bis zum 30. Juni 2027. Die Details und die Bewerbung finden Sie auf der Seite Partnerprogramm der Website (im Menü Ressourcen).
 - Sie bewerben sich über die Partnerplattform mit Ihrer Website oder Ihrem Social-Media-Profil und einer Aufgabe, die Sie einem Kunden zeigen würden. Nach der Zusage erhalten Sie eine feste Ansprechperson, die Ihnen hilft, Empfehlungen anzumelden.
 - Selbst gehostete Installationen sind nicht Teil des Programms.
 

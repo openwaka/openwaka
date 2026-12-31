@@ -26,7 +26,7 @@ Open **Skills → My preferences** to see your personal memories and your profil
 
 ## Availability and prerequisites
 
-Memory needs file storage to be set up on the installation (it is on openwaka.com). Which memory applies depends on where you talk:
+Memory needs file storage to be set up on the installation (it is on setall.com). Which memory applies depends on where you talk:
 
 - Your one-to-one chat (web, linked WhatsApp, Telegram or iMessage, email, Slack DM): team and personal, both read and write.
 - If you use only Slack, you can use team memory for team facts and channel memory for facts shared in an internal Slack channel. In a Slack DM, only team memory is available. For personal preferences, sign in to Setall with Slack, which adds full workspace members to the connected team. You can also use the same verified email as your Slack profile and join with an invitation or join link. Setall matches the account automatically the next time you message it. No link code is needed.

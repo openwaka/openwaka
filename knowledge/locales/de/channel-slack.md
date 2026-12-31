@@ -18,7 +18,7 @@ In verifizierten internen Chats reagiert Setall sofort mit 👀 auf DMs und @Erw
 
 Eine vom Admin angeforderte Einladung kommt als feste DM mit dessen Namen. Sie gilt nur für Slack-Vollmitglieder, nicht für Gäste, Bots oder aus dem Team entfernte Personen. Nach einem Tag ist eine Erinnerung möglich; sieben Tage nach dem letzten Sendeversuch beginnt die Frist neu. Unbestätigte Sendungen werden nicht automatisch wiederholt. Die Konsole bietet diese Einladung noch nicht an.
 
-Verfügbarkeit unter Chat-Apps, auch auf openwaka.com. Ein Setall-Team pro Slack-Workspace und umgekehrt. Nur Admins verbinden (Slack-Installationsrecht nötig) oder trennen. Mitglieder sehen den Status. Für neue Funktionen ggf. neu verbinden.
+Verfügbarkeit unter Chat-Apps, auch auf setall.com. Ein Setall-Team pro Slack-Workspace und umgekehrt. Nur Admins verbinden (Slack-Installationsrecht nötig) oder trennen. Mitglieder sehen den Status. Für neue Funktionen ggf. neu verbinden.
 
 Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei der ersten DM, Formularantwort, Erwähnung oder einem passenden Beitrag in einem dafür aktivierten Kanal reinen Slack-Zugang. Fehlt eine Berechtigung, verbindet ein Admin Slack unter **Verwalten** erneut.
 

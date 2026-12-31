@@ -65,4 +65,4 @@ Files sent privately are not saved automatically.
 
 ## Common misconceptions
 
-All teams on openwaka.com can connect Teams. Self-hosts can restrict access and must set up the bot.
+All teams on setall.com can connect Teams. Self-hosts can restrict access and must set up the bot.

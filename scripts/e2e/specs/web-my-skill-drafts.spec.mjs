@@ -31,6 +31,25 @@ async function submit(t, team, member, text) {
   return id;
 }
 
+async function checkFreshDetail(t, page, team, home, published, text) {
+  // Keep the fresh detail in flight. The previous version must not flash back on screen.
+  const release = Promise.withResolvers();
+  let requested = false;
+  await page.route(url => url.pathname === "/api/orgs/" + team.id + "/skills/" + name, async route => {
+    requested = true;
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await published.click();
+    await t.waitFor(() => requested, { message: "fresh team skill request" });
+    await page.waitForURL(home + "/" + name);
+    t.assert.doesNotMatch(await page.locator("main").innerText(), /published product photos/);
+  } finally { release.resolve(); }
+  await page.getByText(text, { exact: true }).waitFor();
+  t.assert.doesNotMatch(await page.locator("main").innerText(), /published product photos/);
+}
+
 test("skills: a member reads their pending copy separately from the published skill", async t => {
   const admin = await t.user("Dana");
   const team = await t.team(admin, "North shop");
@@ -122,22 +141,7 @@ test("skills: a member reads their pending copy separately from the published sk
     t.assert.equal(await dialog.locator("pre").count(), 0);
     await page.keyboard.press("Escape");
     await mine.waitFor({ state: "detached" });
-    // Keep the fresh detail in flight. The previous version must not flash back on screen.
-    const release = Promise.withResolvers();
-    let requested = false;
-    await page.route(url => url.pathname === "/api/orgs/" + team.id + "/skills/" + name, async route => {
-      requested = true;
-      await release.promise;
-      await route.continue();
-    });
-    try {
-      await published.click();
-      await t.waitFor(() => requested, { message: "fresh team skill request" });
-      await page.waitForURL(home + "/" + name);
-      t.assert.doesNotMatch(await page.locator("main").innerText(), /published product photos/);
-    } finally { release.resolve(); }
-    await page.getByText("Check the replacement checklist.", { exact: true }).waitFor();
-    t.assert.doesNotMatch(await page.locator("main").innerText(), /published product photos/);
+    await checkFreshDetail(t, page, team, home, published, "Check the replacement checklist.");
     await t.screenshot(page, "latest", { fullPage: false, caption: "Reopening the team skill without reloading the page shows the newly published steps." });
     t.assert.deepEqual(reviewer.errors, []);
     await reviewer.close();
@@ -145,3 +149,64 @@ test("skills: a member reads their pending copy separately from the published sk
     await page.close();
   } finally { await web.stop(); }
 }, { timeout: 240_000 });
+
+for (const update of [false, true]) {
+  const scenario = update ? "after the member closed the draft" : "without ever opening the draft";
+  test("skills: publishing " + scenario + " refreshes the team copy on focus", async t => {
+    const admin = await t.user("Dana");
+    const team = await t.team(admin, "Market shop");
+    const member = await t.member(admin, team, "Alex");
+    const web = await t.stack.startWeb(update ? "after-close" : "unopened", {
+      WAKA_FLAG_PLUGIN_PREVIEW: team.id, WAKA_FLAG_SKILL_SUBMISSIONS: team.id,
+    });
+    try {
+      if (update) await publish(t, admin, team);
+      const text = update ? "Check the new labels." : "Check the first shipment.";
+      const id = await submit(t, team, member, text);
+      const page = await t.page(member);
+      const home = web.url + "/skills";
+      const mine = page.getByRole("button", { name: "View draft" });
+      const published = page.getByRole("link", { name: /Launch checklist/i });
+      await page.goto(home);
+      await mine.waitFor();
+      if (update) {
+        await published.click();
+        await page.getByText("Check the published product photos.", { exact: true }).waitFor();
+        await page.goBack();
+        await mine.click();
+        const dialog = page.getByRole("dialog");
+        await dialog.locator("pre").first().waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached" });
+      } else {
+        t.assert.equal(await published.count(), 0);
+      }
+
+      const detail = await t.api(admin, "/api/orgs/" + team.id + "/skill-submissions/" + id);
+      const result = await t.api(admin, "/eve/v1/skill-review", {
+        method: "POST", body: { id, action: "publish", revision: detail.content.revision },
+      });
+      t.assert.equal(result.submission.status, "published");
+      const resume = Promise.withResolvers();
+      let listRequests = 0;
+      await page.route(url => url.pathname === "/api/orgs/" + team.id + "/skills", async route => {
+        listRequests++;
+        await resume.promise;
+        await route.continue();
+      });
+      try {
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await mine.waitFor({ state: "detached", timeout: 10_000 });
+        await t.waitFor(() => listRequests > 0, { message: "refresh the team list", timeout: 7_000 });
+      } finally { resume.resolve(); }
+      await published.waitFor({ timeout: 7_000 });
+      t.assert.equal(listRequests, 1);
+      await t.screenshot(page, update ? "closed" : "unopened", { fullPage: false, caption: update
+        ? "Alex closed the draft before publication. On return, only the team copy remains."
+        : "Alex never opened the draft. The first published copy still appears when the window regains focus." });
+      await checkFreshDetail(t, page, team, home, published, text);
+      t.assert.deepEqual(page.errors, []);
+      await page.close();
+    } finally { await web.stop(); }
+  }, { timeout: 150_000 });
+}

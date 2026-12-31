@@ -267,19 +267,18 @@ export function useInvalidateReminder() {
   );
 }
 
-/**
- * After a skill was saved or imported: reloads the skills list and, with `name`, that skill's page. Only those two keys are
- * refreshed, not the pages of the other skills. Call it as `invalidateSkills(orgId, name)`.
- */
+/** Refresh the team list once and only the affected details, even after several publications. */
 export function useInvalidateSkills() {
   const refresh = useRefreshOrgKey();
   return React.useCallback(
-    (orgId: string, name?: string, options?: { clearDetail: boolean }) =>
-      Promise.all([
+    (orgId: string, name?: string | string[], options?: { clearDetail: boolean }) => {
+      const names = typeof name === "string" ? [name] : name ?? [];
+      return Promise.all([
         refresh(orgResources.skills(orgId).key),
         // Without a mounted detail view, a normal refetch leaves the previous text in the cache.
-        ...(name ? [refresh(orgResources.skill(orgId, name).key, options?.clearDetail)] : []),
-      ]),
+        ...names.map(n => refresh(orgResources.skill(orgId, n).key, options?.clearDetail)),
+      ]);
+    },
     [refresh],
   );
 }

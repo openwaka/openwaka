@@ -4,7 +4,6 @@ import * as React from "react";
 import { fetchMySkillSubmissions } from "@/lib/api/real-client";
 import type { MyPendingSubmission, SkillSubmissionContent } from "@/lib/api/skill-submission-types";
 import { useLocale } from "@/lib/i18n";
-import { useInvalidateSkills } from "@/lib/org-data";
 import { skillTitle } from "@/lib/skill-showcase";
 import { SKILL_FILE } from "@/lib/skills-model";
 import { PageLoadError } from "./page-header";
@@ -22,13 +21,7 @@ export function MySkillDraftDialog({ orgId, draft, pending, error, reload, close
   const { t, locale } = useLocale();
   const [state, setState] = React.useState<Preview>();
   const [attempt, retry] = React.useReducer(n => n + 1, 0);
-  const invalidateSkills = useInvalidateSkills();
   const gone = !pending || state === "gone";
-
-  React.useEffect(() => {
-    // The admin may have published this name while the author was reading.
-    if (gone && !error) void invalidateSkills(orgId, draft.name, { clearDetail: true });
-  }, [gone, error, orgId, draft.name, invalidateSkills]);
 
   React.useEffect(() => {
     const request = new AbortController();

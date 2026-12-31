@@ -27,13 +27,19 @@ test("web: repeat Run now shows the existing manual run and stops polling after 
   const { code, body: first } = await clickRun("Run Weekly report now");
   t.assert.equal(code, 201);
   t.assert.equal(first.reused, false);
+  // The list stays where it is and says how the run goes, with the way to it.
+  const row = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Open Weekly report", exact: true }) });
+  await row.getByRole("status").filter({ hasText: "Running", visible: true }).waitFor();
+  t.assert.equal(new URL(page.url()).pathname, "/reminders");
+  t.assert.ok(await row.getByRole("button", { name: "Run Weekly report now", exact: true }).isDisabled());
+  await t.screenshot(page, "list-running", { caption: "Run now keeps you on the list. The row shows that the automation runs and links to the run." });
+  await row.getByRole("link", { name: "View run" }).filter({ visible: true }).click();
   const selected = page.getByRole("tabpanel").locator('li[aria-current="true"]');
   await selected.getByText("Pending", { exact: true }).waitFor();
   t.assert.equal(new URL(page.url()).searchParams.get("run"), first.occurrenceId);
 
   const pending = await clickRun("Run now");
   t.assert.deepEqual(pending, { code: 200, body: { ...first, reused: true } });
-  await page.getByText("Existing run · Pending", { exact: true }).waitFor();
   t.assert.equal(await page.getByRole("tabpanel").getByRole("listitem").count(), 1);
   await t.screenshot(page, "existing-pending-run", { caption: "A second click returns the same pending run and displays it once." });
 
@@ -44,7 +50,7 @@ test("web: repeat Run now shows the existing manual run and stops polling after 
   await selected.getByText("Failed", { exact: true }).waitFor({ timeout: 20_000 });
   const failed = await clickRun("Run now");
   t.assert.deepEqual(failed, { code: 200, body: { ...first, reused: true, deferred: false, status: "failed" } });
-  await page.getByText("Existing run · Failed", { exact: true }).waitFor();
+  await page.getByText("Ran less than a minute ago. Wait a moment to run it again.", { exact: true }).waitFor();
   await selected.getByText("Failed", { exact: true }).waitFor();
   const scheduled = page.getByRole("listitem").filter({ hasText: "Scheduled" });
   await scheduled.getByText("Pending", { exact: true }).waitFor();

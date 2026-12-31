@@ -5,8 +5,9 @@ import type { describeDocData } from "@/lib/api/doc-data";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 
-import { formatDocTime, localTimeZone, useDocsText } from "@/components/docs-ui";
+import { localTimeZone, useDocsText } from "@/components/docs-ui";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { momentText } from "@/lib/dates";
 import { docsRequest, DocsRequestError } from "@/lib/docs-client";
 import { localeTag } from "@/lib/locale";
 
@@ -67,7 +68,7 @@ export function DocDataStatus({ state, missing }: { state: ReturnType<typeof use
   if (!state || !times.length) return <span className="text-warning">{tr("Live data unavailable", "实时数据不可用", "Dados ao vivo indisponíveis", "Live-Daten nicht verfügbar")}</span>;
   if (missing || times.length < views.length) return <span className="text-warning">{tr("Some live data unavailable", "部分实时数据不可用", "Parte dos dados ao vivo indisponível", "Live-Daten teilweise nicht verfügbar")}</span>;
   const at = new Date(times[0]!), today = at.toDateString() === new Date().toDateString();
-  const time = today ? new Intl.DateTimeFormat(localeTag(locale), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at) : formatDocTime(at, locale, false);
+  const time = today ? new Intl.DateTimeFormat(localeTag(locale), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at) : momentText(at, locale);
   const stale = state.failed || views.some(view => view.stale);
   return (
     <time dateTime={times[0]} title={localTimeZone()} className={stale ? "text-warning" : undefined}>

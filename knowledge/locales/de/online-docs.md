@@ -20,7 +20,7 @@ Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** si
 
 - **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort. Angemeldete Teammitglieder ohne Zugriff können auf der Seite des Docs **Zugriff anfragen** wählen. Darüber entscheidet die Person, die es erstellt hat (oder die Admins, wenn sie nicht mehr im Team ist), im Chat oder unter **Aktivität**. Beide Seiten sehen dort aktive Anfragen der letzten 14 Tage; nur wer Zugriff bekommt, erhält eine Nachricht oder sieht den Dokumenttitel.
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
-- **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Bestätigen Sie das Ein- oder Ausschalten. Bereits geladene Kopien lassen sich nicht zurückrufen.
+- **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Der Link gilt erst nach **Aktivieren und kopieren**. Bereits geladene Kopien lassen sich nicht zurückrufen.
 
 Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwaka.com. Öffentliche Links öffnen sich ohne Sitzung auf openwaka.ai, auch wenn Sie auf der Hauptseite angemeldet sind. Um ein Doc zu verwalten oder ältere Versionen zu durchsuchen, öffnen Sie es auf der Seite Docs auf openwaka.com.
 

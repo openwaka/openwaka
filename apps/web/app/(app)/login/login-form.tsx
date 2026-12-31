@@ -14,6 +14,7 @@ import { chosenMethod, leadsToNativeSignIn, NATIVE_START_LINK } from "@/lib/auth
 import { CONSOLE_HOME, sanitizeNextPath } from "@/lib/auth/post-auth-destination";
 import type { LegalLinks } from "@/lib/auth/legal-links";
 import type { SocialProviders } from "@/lib/auth/social-providers";
+import { canFocusField } from "@/hooks/use-mobile";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { useSlackNotice, useSlackReturn } from "@/lib/analytics/slack-interactions";
 import { slackLoginNotice, slackResultNotice } from "@/lib/slack-connection-view";
@@ -161,7 +162,7 @@ export function LoginForm({
         passwordSignIn={passwordSignIn}
         title={t("loginTitle")}
         legal={legal}
-        autoFocusEmail={emailOnly || !anySocialProvider(offered)}
+        autoFocusEmail={emailOnly || !anySocialProvider(offered) || canFocusField()}
         above={emailOnly ? null : (
           <SocialSignIn
             providers={offered}

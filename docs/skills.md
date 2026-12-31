@@ -216,7 +216,7 @@ The [service dialog](../apps/web/components/plugin-service-login.tsx) is availab
 
 The [preview and detail views](../apps/web/components/plugin-catalog.tsx) label privacy and service terms as the publisher’s policies, with the destination domain. The [manifest reader](../apps/web/lib/api/plugin-preview.ts) accepts public HTTPS links from version 1.1.0 and the alternate dot-directory manifest and preserves their section anchors. No site is contacted automatically. Older installations without saved links omit them. See the [client checklist](https://agent-plugins.org/client-implementers/conformance).
 
-When the team's `plugin-preview` flag is on, **Integrations → Add Custom** lets an admin preview a ZIP or a public GitHub source. The existing API and MCP setup flows are unchanged. Skills without a plugin manifest still use the Skills importer. Preview shows skills, declared service domains and warnings without listing package files. It never connects an account.
+When the team's `plugin-preview` flag is on, **Integrations → Add custom** lets an admin preview a ZIP or a public GitHub source. The existing API and MCP setup flows are unchanged. Skills without a plugin manifest still use the Skills importer. Preview shows skills, declared service domains and warnings without listing package files. It never connects an account.
 
 A single package needs explicit confirmation. A collection starts with nothing selected. More pages use the same revision. Each selected directory is installed separately, in preview order. If one fails, earlier successes remain installed and the remaining selection can be retried. Uninstall requires confirmation, removes the entire package and leaves scheduled tasks in place.
 

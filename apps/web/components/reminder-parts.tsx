@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { ChevronRight, MessageSquare } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, ChevronRight, LoaderCircle, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
 import { ChannelLogo } from "@/components/brand-icons";
+import { MetaItems } from "@/components/meta-items";
 import { PersonAvatar } from "@/components/person-avatar";
 import {
   AlertDialog,
@@ -17,12 +19,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { formatClockIn } from "@/lib/api/reminder-view-model";
+import { describeSchedule, formatClockIn } from "@/lib/api/reminder-view-model";
 import { plainReasonKey, reasonDetail } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
-import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { useLocale, type Locale, type TranslationKey } from "@/lib/i18n";
 import { failingRun, latestRunProblem } from "@/lib/reminder-view-model";
-import { runInProgress, type RunStatus } from "@waka/db/turn-outcome";
+import { runPath } from "@/lib/run-link";
+import { runInProgress, runNotSent, type RunStatus } from "@waka/db/turn-outcome";
 import { useDemo, type DeliveryChannel, type PersonRef, type ReminderItem } from "@/lib/state";
 
 /**
@@ -65,7 +68,7 @@ export function MetaDot() {
   );
 }
 
-export function statusKey(status: ReminderItem["status"]): TranslationKey {
+function statusKey(status: ReminderItem["status"]): TranslationKey {
   return status === "active"
     ? "remindersStatusActive"
     : status === "paused"
@@ -94,6 +97,15 @@ const RUN_STATUS_KEY: Record<RunStatus, TranslationKey> = {
 
 export function runStatusKey(status: RunStatus): TranslationKey {
   return RUN_STATUS_KEY[status];
+}
+
+/**
+ * When a schedule runs. Every other time on the pages is the viewer's own. This rule keeps the automation's time zone and
+ * names it when that is another one.
+ */
+export function scheduleText(item: Pick<ReminderItem, "schedule" | "timeZone">, viewerZone: string, locale: Locale) {
+  const text = describeSchedule(item.schedule, locale);
+  return item.timeZone === viewerZone || item.schedule?.kind === "interval" ? text : `${text} ${item.timeZone}`;
 }
 
 /** Text and time formatting shared by the list, calendar and detail views. */
@@ -148,22 +160,41 @@ export function useReminderCopy() {
   return { locale, t, formatAt, targetLabel, runReason, lastRunProblem };
 }
 
-export function ReminderStatusPill({ item }: { item: ReminderItem }) {
-  return <StatusPill status={item.status} failing={Boolean(failingRun(item))} />;
+export function ReminderStatusPill({ item, active }: { item: ReminderItem; active?: boolean }) {
+  return <StatusPill status={item.status} failing={Boolean(failingRun(item))} active={active} />;
 }
 
-/** Show failure ahead of the status on an automation's row. */
-export function StatusPill({ status, failing }: { status: ReminderItem["status"]; failing: boolean }) {
+/** The state of an automation, a failure first: a dot and a word, the same in the list and on its page. A list leaves out Active, which most are. */
+export function StatusPill({ status, failing, active = false }: { status: ReminderItem["status"]; failing: boolean; active?: boolean }) {
   const { t } = useLocale();
-  if (status === "active" && !failing) return null;
+  if (status === "active" && !failing && !active) return null;
   return (
-    <span
-      className={cn(
-        "px-1.5 py-px text-[11px] font-semibold tracking-[0.04em] uppercase",
-        failing ? "bg-destructive/8 text-destructive" : "bg-muted text-muted-foreground",
-      )}
-    >
+    <span className={cn("inline-flex items-center gap-1.5", failing && "text-destructive")}>
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", failing ? "bg-destructive" : status === "active" ? "bg-success-dot" : "bg-input-hover")} />
       {failing ? t("remindersPillFailing") : t(statusKey(status))}
+    </span>
+  );
+}
+
+/** What became of a press on Run now: where it runs, how it ended, or why it did not start. */
+export type RunNow = { runId: string; status: RunStatus; reused: boolean } | { error: string };
+
+/** The result of Run now, beside the button that was pressed. `run` is the run as the last read has it. */
+export function RunNowNote({ itemId, result, link = true }: { itemId: string; result: RunNow; link?: boolean }) {
+  const { t } = useLocale();
+  if ("error" in result) return <span role="alert" className="text-destructive">{t("remindersRunRefused", { reason: t(errorCopyKey(result.error)) })}</span>;
+  const running = runInProgress(result.status);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5">
+      <span role="status" className={cn("inline-flex items-center gap-1.5", running ? "text-primary" : result.reused ? "text-muted-foreground" : runNotSent(result.status) ? "text-destructive" : "text-success")}>
+        {running ? <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" /> : null}
+        {result.reused && !running ? t("remindersRunRecent") : t(running ? "remindersRunStatusRunning" : runStatusKey(result.status))}
+      </span>
+      {link ? (
+        <Link href={runPath(itemId, result.runId)} className="pointer-events-auto relative rounded-xs font-medium text-foreground underline underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid">
+          {t("remindersRunOpen")}
+        </Link>
+      ) : null}
     </span>
   );
 }
@@ -180,10 +211,11 @@ function CreatorAvatar({ person, channel }: { person: PersonRef | null; channel:
 
 /**
  * One row of the Automations list, whatever starts it. The whole row is a button that opens the automation, with its
- * actions layered above. `when` is the next or last run; a phone shows it on its own line.
+ * actions layered above. `when` is the next or last run; a phone shows it on its own line. The arrow points down on a
+ * row that opens in place and to the right on one that opens its page.
  */
 export function AutomationRow({
-  item, channel, openProps, trigger, target, status, problem, when, actions, expanded, children,
+  item, channel, openProps, trigger, target, status, problem, note, failed, when, actions, expanded, children,
 }: {
   item: Pick<ReminderItem, "title" | "status" | "createdBy" | "visibility">;
   channel: DeliveryChannel;
@@ -192,6 +224,10 @@ export function AutomationRow({
   target: string;
   status: React.ReactNode;
   problem: React.ReactNode;
+  /** What the last press on Run now led to. It takes the place of `when`, so that the rows below stay where they are. */
+  note?: React.ReactNode;
+  /** The note is a reason to read, on a line of its own. */
+  failed?: boolean;
   when: string | null;
   actions: React.ReactNode;
   /** Set for a row that opens in place. */
@@ -199,6 +235,8 @@ export function AutomationRow({
   children?: React.ReactNode;
 }) {
   const { t } = useLocale();
+  const side = failed || !note ? when : note;
+  const Arrow = expanded === undefined ? ChevronRight : ChevronDown;
   return (
     <li>
       <div className="relative flex min-h-[72px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-row-hover">
@@ -216,37 +254,24 @@ export function AutomationRow({
           <span className={cn("truncate text-sm font-medium", item.status === "active" ? "text-foreground" : "text-muted-foreground")}>
             {item.title}
           </span>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+          <MetaItems className="text-2sm text-muted-foreground">
             {status}
-            <span className="inline-flex min-w-0 items-center gap-[5px]">{trigger}</span>
-            <MetaDot />
-            <span className="inline-flex items-center gap-[5px]">
-              <TaskChannelLogo channel={channel} className="size-3.5" />
-              {target}
-            </span>
-            {item.visibility === "org" ? (
-              <>
-                <MetaDot />
-                <span>{t("scopeTeam")}</span>
-              </>
-            ) : null}
-            {problem ? (
-              <>
-                <MetaDot />
-                {problem}
-              </>
-            ) : null}
-            {when ? <span className="w-full md:hidden">{when}</span> : null}
-          </span>
+            {trigger}
+            <><TaskChannelLogo channel={channel} className="size-3.5" />{target}</>
+            {item.visibility === "org" ? t("scopeTeam") : null}
+            {problem}
+          </MetaItems>
+          {failed ? <span className="text-2sm">{note}</span> : null}
+          {side ? <span className="text-2sm text-muted-foreground md:hidden">{side}</span> : null}
         </div>
-        {when ? (
-          <span className="pointer-events-none relative hidden shrink-0 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums md:inline">
-            {when}
+        {side ? (
+          <span className="pointer-events-none relative hidden shrink-0 text-2sm whitespace-nowrap text-muted-foreground tabular-nums md:inline">
+            {side}
           </span>
         ) : null}
         <div className="relative flex items-center justify-end gap-0.5">{actions}</div>
-        <ChevronRight
-          className={cn("pointer-events-none relative size-4 shrink-0 text-subtle-foreground", expanded && "rotate-90")}
+        <Arrow
+          className={cn("pointer-events-none relative size-4 shrink-0 text-subtle-foreground transition-transform motion-reduce:transition-none", expanded && "rotate-180")}
           strokeWidth={1.7}
           aria-hidden
         />
@@ -262,7 +287,7 @@ export function useChannelReady() {
   return (item: Pick<ReminderItem, "mine" | "channel">) => item.channel !== "whatsapp" || !item.mine || connectedChannels.includes("whatsapp");
 }
 
-/** Pause, resume, cancel and run-now actions with toasts, shared by the list and detail pages. */
+/** Pause, resume, cancel and run now, shared by the list and detail pages. Run now tells its result where it was pressed (`RunNowNote`). */
 export function useReminderActions() {
   const { toggleReminderStatus, cancelReminder, runReminderNow } = useDemo();
   const { t } = useLocale();
@@ -289,27 +314,14 @@ export function useReminderActions() {
       return result.ok;
     });
 
-  const run = async (item: ReminderItem) => {
+  const run = async (item: ReminderItem): Promise<RunNow | null> => {
     if (submittingRunId) return null;
     setSubmittingRunId(item.id);
-    const rejected = (code: string) => {
-      toast.error(t("remindersErrorRun", { title: item.title }), { description: t(errorCopyKey(code)) });
-      return null;
-    };
     try {
       const result = await runReminderNow(item.id);
-      if (!result.ok) return rejected(result.error);
-      if (result.reused) {
-        toast(t("remindersToastReused", { status: t(runStatusKey(result.status)) }), {
-          id: result.occurrenceId,
-          description: runInProgress(result.status) ? undefined : t("remindersRetryAfterMinute"),
-        });
-      } else {
-        toast.success(t("remindersToastQueued", { title: item.title }), { id: result.occurrenceId });
-      }
-      return result;
+      return result.ok ? { runId: result.occurrenceId, status: result.status, reused: result.reused } : { error: result.error };
     } catch {
-      return rejected("rejected");
+      return { error: "rejected" };
     } finally {
       setSubmittingRunId(null);
     }

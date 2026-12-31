@@ -8,10 +8,12 @@ import { BillingSelect } from "@/components/billing-select";
 import { ChannelLogo } from "@/components/brand-icons";
 import { ChannelConnectButton, ChannelConnected, ChannelRow } from "@/components/channel-card";
 import { CopyField } from "@/components/chat-link-parts";
+import { SaveFailure, SaveStatus } from "@/components/settings-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { readEmailChannel, sendJson, updateDefaultEmailOrg, type EmailChannel } from "@/lib/api/real-client";
+import { momentText } from "@/lib/dates";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { useAutoSave } from "@/lib/use-auto-save";
@@ -51,10 +53,12 @@ function EmailDialog({ orgId, channel, address, onChange, onClose }: {
 }) {
   const { t, locale } = useLocale();
   const [busy, setBusy] = React.useState(false);
-  const { save, saving, shown } = useAutoSave();
+  const [failed, setFailed] = React.useState<string>();
+  const { save, saves, saving, shown } = useAutoSave();
   const { emailVerified, senderEmail, defaultOrgId, eligibleOrgs } = channel;
   async function decide(token: string, action: "confirm" | "dismiss") {
     setBusy(true);
+    setFailed(undefined);
     trackProductEvent("waka_email_confirmation_clicked", { action, org_id: orgId });
     const { status } = await sendJson("/eve/v1/email/confirm", "POST", { token, action, orgId });
     setBusy(false);
@@ -62,9 +66,8 @@ function EmailDialog({ orgId, channel, address, onChange, onClose }: {
       onChange({ ...channel, pending: channel.pending.filter(mail => mail.token !== token) });
       if (status === 410) toast.error(t("emailNoLongerPending"));
       else toast.success(t(action === "confirm" ? "emailConfirmed" : "emailDismissed"));
-    } else toast.error(t("emailDecisionFailed"));
+    } else setFailed(token);
   }
-  const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   // A saved team can have lost email since, and then no longer decides anything.
   const team = eligibleOrgs.some((org) => org.orgId === defaultOrgId) ? defaultOrgId! : orgId;
   return (
@@ -91,14 +94,15 @@ function EmailDialog({ orgId, channel, address, onChange, onClose }: {
                   <article key={mail.token} className="space-y-2 rounded-md border p-3">
                     <h4 dir="auto" className="font-medium [overflow-wrap:anywhere]">{mail.subject || t("emailUntitled")}</h4>
                     <p className="text-2sm text-muted-foreground">
-                      {date.format(new Date(mail.receivedAt))} · {t("emailFiles", { count: mail.attachments })}
+                      {momentText(mail.receivedAt, locale)} · {t("emailFiles", { count: mail.attachments })}
                     </p>
                     {mail.preview && <p dir="auto" className="max-h-32 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{mail.preview}</p>}
-                    <p className="text-2sm text-muted-foreground">{t("emailExpires", { time: date.format(new Date(mail.expiresAt)) })}</p>
+                    <p className="text-2sm text-muted-foreground">{t("emailExpires", { time: momentText(mail.expiresAt, locale) })}</p>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" disabled={busy || saving("team")} onClick={() => void decide(mail.token, "confirm")}>{t("emailMine")}</Button>
                       <Button size="sm" variant="outline" disabled={busy || saving("team")} onClick={() => void decide(mail.token, "dismiss")}>{t("emailNotMine")}</Button>
                     </div>
+                    {failed === mail.token ? <p role="alert" className="text-2sm text-destructive">{t("emailDecisionFailed")}</p> : null}
                   </article>
                 ))}
               </section>
@@ -115,6 +119,8 @@ function EmailDialog({ orgId, channel, address, onChange, onClose }: {
                 <BillingSelect label={t("emailTeam")} value={shown("team", team)} disabled={busy || saving("team")}
                   options={eligibleOrgs.map((org) => ({ value: org.orgId, label: org.orgName }))}
                   onCommit={(next) => void save("team", next, () => updateDefaultEmailOrg(orgId, next), (body) => onChange(body as EmailChannel))} />
+                <SaveStatus state={saves.team} />
+                <SaveFailure state={saves.team} />
               </div>
             ) : null}
           </>

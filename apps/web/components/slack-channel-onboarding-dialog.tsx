@@ -155,7 +155,7 @@ export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoin
               {!visible.length && <li className="p-5 text-center text-muted-foreground">{t("slackChannelsNoMatches")}</li>}
               {visible.map(room => (
                 <li key={room.id}>
-                  <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/50 has-disabled:cursor-default">
+                  <label className="flex items-center gap-3 px-3 py-2.5 hover:bg-muted/50">
                     <input type="checkbox" className="size-4 shrink-0 accent-primary" aria-label={"#" + room.name}
                       disabled={room.isMember || saving} checked={room.isMember || selected.includes(room.id)}
                       onChange={e => setSelected(e.target.checked ? [...selected, room.id] : selected.filter(id => id !== room.id))} />

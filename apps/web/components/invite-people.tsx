@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Link2, Loader2, RefreshCw, X } from "lucide-react";
+import { Check, Copy, Link2, Loader2, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageLoadError } from "@/components/page-header";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -34,6 +33,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { INVITE_BATCH_MAX, parseInviteEmails } from "@/lib/invite-emails";
+import { useCopy } from "@/lib/use-copy";
 import { cn } from "@/lib/utils";
 
 export type Role = "admin" | "member";
@@ -61,17 +61,50 @@ function joinLink(origin: string, token: string): string {
   return `${origin}/join/${encodeURIComponent(token)}`;
 }
 
+/** Copies and says so on the button or row called `id`. A link that cannot be copied is shown, to copy by hand. */
 export function useCopyInviteLink(organizationId: string | null) {
   const { t } = useLocale();
-  return async function copyLink(link: string, kind: "link" | "email") {
-    try {
-      await navigator.clipboard.writeText(link);
-      trackProductEvent("waka_invite_link_copied", { org_id: organizationId, link_kind: kind });
-      toast.success(t("membersLinkCopied"));
-    } catch {
-      toast.error(t("membersCopyFailed"), { description: link });
-    }
-  };
+  const { copied, copy } = useCopy();
+  async function copyLink(link: string, kind: "link" | "email", id: string) {
+    const ok = await copy(link, id);
+    if (ok) trackProductEvent("waka_invite_link_copied", { org_id: organizationId, link_kind: kind });
+    else toast.error(t("membersCopyFailed"), { description: link });
+    return ok;
+  }
+  return { copied, copyLink };
+}
+
+/** What is asked before it is done, with the reason under it when it did not work. */
+export function ConfirmDialog({ open, title, body, action, safe = false, busy, error, onConfirm, onClose }: {
+  open: boolean;
+  title: string | undefined;
+  body: string | undefined;
+  action: string | undefined;
+  safe?: boolean;
+  busy: boolean;
+  error: string | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => (next || busy ? undefined : onClose())}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{t("cancel")}</AlertDialogCancel>
+          <Button variant={safe ? "default" : "destructive"} disabled={busy} focusableWhenDisabled onClick={onConfirm}>
+            {busy ? <Loader2 className="animate-spin" /> : null}
+            {action}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 type InvitePeopleProps = Pick<React.ComponentProps<typeof Button>, "size" | "variant" | "children"> & {
@@ -84,7 +117,7 @@ type InvitePeopleProps = Pick<React.ComponentProps<typeof Button>, "size" | "var
 /** Reuse the invitation flow without loading the Members page or its roster. */
 export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInvited, ...button }: InvitePeopleProps) {
   const { t } = useLocale();
-  const copyLink = useCopyInviteLink(organizationId);
+  const { copied, copyLink } = useCopyInviteLink(organizationId);
   const [busy, setBusy] = useState<"link" | "invite" | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteTab, setInviteTab] = useState<InviteTab>("email");
@@ -99,17 +132,23 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
    * Create, which would replace a link people may already have.
    */
   const [joinTokenError, setJoinTokenError] = useState<string | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  /** What was asked last about the link, which stays while its dialog closes, and why the answer to it did not work. */
+  const [asked, setAsked] = useState<"reset" | "off">("reset");
+  const [askOpen, setAskOpen] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
 
-  function openInvite() {
-    setEmailsText("");
+  /** `keep` has the addresses that were not invited, so that nobody types them again. */
+  function openInvite(keep: readonly string[] = []) {
+    setEmailsText(keep.join("\n"));
     setEmailError(null);
-    setInviteRole("member");
+    if (!keep.length) setInviteRole("member");
     setResults(null);
     setInviteTab("email");
     // Removing a teammate can revoke the link while the dialog is closed.
     setJoinToken(undefined);
     setJoinTokenError(null);
+    setLinkError(null);
     setInviteOpen(true);
   }
 
@@ -163,12 +202,15 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
       const fallbackError = errorCopyKey({ code, status: response.status || undefined });
       done = emails.map((target) => ({ email: target, link: null, error: fallbackError }));
     }
-    const sentCount = done.filter((row) => !row.error).length;
-    if (sentCount === done.length) toast.success(t("membersInviteSentCount", { count: sentCount }));
-    else if (sentCount === 0) toast.error(t("membersErrorInvite"));
-    else toast.warning(t("membersInvitePartial", { sent: sentCount, total: done.length }));
-    setResults(done);
-    if (sentCount > 0) onInvited?.();
+    const failures = done.filter((row) => row.error);
+    if (failures.length < done.length) {
+      setResults(done);
+      onInvited?.();
+      return;
+    }
+    // Nobody was invited: stay in the form, with the addresses in it and the reason under them.
+    const reasons = new Set(failures.map((row) => row.error!));
+    setEmailError([t("membersErrorInvite"), ...(reasons.size === 1 ? [t([...reasons][0]!)] : failures.map((row) => `${row.email}: ${t(row.error!)}`))].join("\n"));
   }
 
   async function loadJoinToken() {
@@ -179,33 +221,36 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
     else setJoinTokenError(result ? String(result.body?.error ?? `HTTP ${result.status}`) : "NETWORK_ERROR");
   }
 
-  async function onResetLink() {
-    if (busy) return;
+  /** Creates the link, makes a new one in its place, or turns it off. */
+  async function changeLink(off = false): Promise<string | null> {
+    if (busy) return null;
     setBusy("link");
-    const result = await resetInviteLink(organizationId).catch(() => null);
+    setLinkError(null);
+    const result = await (off ? disableInviteLink(organizationId) : resetInviteLink(organizationId)).catch(() => null);
     setBusy(null);
-    setConfirmReset(false);
-    if (result?.status !== 200 || typeof result.body?.token !== "string") {
-      toast.error(t("membersErrorLink"), { description: t(errorCopyKey(result ? String(result.body?.error ?? `HTTP ${result.status}`) : "NETWORK_ERROR")) });
-      return;
+    const token = off ? null : result?.body?.token;
+    if (result?.status !== 200 || (!off && typeof token !== "string")) {
+      return `${t("membersErrorLink")}. ${t(errorCopyKey(result ? String(result.body?.error ?? `HTTP ${result.status}`) : "NETWORK_ERROR"))}`;
     }
-    const created = joinToken === null;
-    setJoinToken(result.body.token);
-    toast.success(created ? t("membersLinkCreated") : t("membersLinkReset"));
+    setJoinToken(typeof token === "string" ? token : null);
+    return null;
   }
 
-  async function onDisableLink() {
-    if (busy) return;
-    setBusy("link");
-    const result = await disableInviteLink(organizationId).catch(() => null);
-    setBusy(null);
-    if (result?.status !== 200) {
-      toast.error(t("membersErrorLink"), { description: t(errorCopyKey(result ? String(result.body?.error ?? `HTTP ${result.status}`) : "NETWORK_ERROR")) });
-      return;
-    }
-    setJoinToken(null);
-    toast.success(t("membersLinkDisabled"));
+  function ask(question: "reset" | "off") {
+    setAskError(null);
+    setAsked(question);
+    setAskOpen(true);
   }
+
+  async function onConfirm() {
+    if (busy) return;
+    setAskError(null);
+    const failure = await changeLink(asked === "off");
+    if (failure) setAskError(failure);
+    else setAskOpen(false);
+  }
+
+  const failed = (results ?? []).filter((row) => row.error);
 
   return (
     <>
@@ -215,10 +260,10 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
           {results ? (
             <>
               <DialogHeader>
-                <DialogTitle>{t("membersInviteResultTitle")}</DialogTitle>
-                {results.some((row) => !row.error) ? <DialogDescription>{t(emailInvites ? "membersInviteResultDesc" : "membersInviteShareLink")}</DialogDescription> : null}
+                <DialogTitle>{failed.length ? t("membersInvitePartial", { sent: results.length - failed.length, total: results.length }) : t("membersInviteSentCount", { count: results.length })}</DialogTitle>
+                <DialogDescription>{t(emailInvites ? "membersInviteResultDesc" : "membersInviteShareLink")}</DialogDescription>
               </DialogHeader>
-              <ul className="max-h-72 divide-y divide-border overflow-y-auto border border-border" aria-label={t("membersInviteResultTitle")}>
+              <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border" aria-label={t("membersInviteResultTitle")}>
                 {results.map((row) => (
                   <li key={row.email} className="flex min-h-12 items-center gap-3 px-3 py-2">
                     <span className="min-w-0 flex-1">
@@ -226,19 +271,19 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
                       {row.error ? <span className="block text-2sm text-destructive">{t(row.error)}</span> : null}
                     </span>
                     {row.link ? (
-                      <Button type="button" variant="outline" size="sm" onClick={() => void copyLink(row.link ?? "", "email")}>
-                        <Copy />
-                        {t("membersCopyLink")}
+                      <Button type="button" variant="outline" size="sm" onClick={() => void copyLink(row.link ?? "", "email", row.email)}>
+                        {copied === row.email ? <Check /> : <Copy />}
+                        {t(copied === row.email ? "membersCopied" : "membersCopyLink")}
                       </Button>
                     ) : null}
                   </li>
                 ))}
               </ul>
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={openInvite}>
-                  {t("membersInviteAnother")}
+                <Button type="button" variant="outline" onClick={() => openInvite(failed.map((row) => row.email))}>
+                  {t(failed.length ? "membersInviteRetry" : "membersInviteAnother")}
                 </Button>
-                <Button type="button" onClick={() => setInviteOpen(false)}>
+                <Button type="button" autoFocus onClick={() => setInviteOpen(false)}>
                   {t("membersInviteDone")}
                 </Button>
               </DialogFooter>
@@ -298,7 +343,7 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
                       }}
                     />
                     {liveEmailError ? (
-                      <p id="invite-email-error" role="alert" className="text-2sm text-destructive">
+                      <p id="invite-email-error" role="alert" className="text-2sm whitespace-pre-line text-destructive">
                         {liveEmailError}
                       </p>
                     ) : (
@@ -323,6 +368,7 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
                         ))}
                       </SelectContent>
                     </Select>
+                    {inviteRole === "admin" ? <p className="text-2sm text-muted-foreground">{t("membersAdminMeans")}</p> : null}
                   </div>
                   <DialogFooter>
                     <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
@@ -338,10 +384,7 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
               <TabsContent value="link" className="grid gap-4">
                 <p className="text-sm text-muted-foreground">{t("membersLinkDesc")}</p>
                 {joinTokenError ? (
-                  <PageLoadError
-                    message={t("syncError", { error: t(errorCopyKey(joinTokenError)) })}
-                    onRetry={() => void loadJoinToken()}
-                  />
+                  <PageLoadError message={t("membersLinkLoadError", { reason: t(errorCopyKey(joinTokenError)) })} onRetry={() => void loadJoinToken()} />
                 ) : joinToken === undefined ? (
                   <Skeleton className="h-9 w-full" />
                 ) : joinToken ? (
@@ -354,13 +397,13 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
                         className="min-w-0 flex-1 bg-muted/50 text-2sm"
                         onFocus={(event) => event.currentTarget.select()}
                       />
-                      <Button type="button" variant="outline" onClick={() => void copyLink(joinLink(window.location.origin, joinToken), "link")}>
-                        <Copy />
-                        {t("membersCopyLink")}
+                      <Button type="button" variant="outline" onClick={() => void copyLink(joinLink(window.location.origin, joinToken), "link", "join")}>
+                        {copied === "join" ? <Check /> : <Copy />}
+                        {t(copied === "join" ? "membersCopied" : "membersCopyLink")}
                       </Button>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => setConfirmReset(true)}>
+                      <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => ask("reset")}>
                         <RefreshCw />
                         {t("membersLinkResetBtn")}
                       </Button>
@@ -370,7 +413,7 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
                         size="sm"
                         className="text-destructive hover:bg-destructive/5 hover:text-destructive"
                         disabled={busy !== null}
-                        onClick={() => void onDisableLink()}
+                        onClick={() => ask("off")}
                       >
                         <X />
                         {t("membersLinkDisableBtn")}
@@ -378,32 +421,28 @@ export function InvitePeopleButton({ organizationId, emailInvites, onOpen, onInv
                     </div>
                   </>
                 ) : (
-                  <Button type="button" className="self-start" disabled={busy !== null} onClick={() => void onResetLink()}>
+                  <Button type="button" className="self-start" disabled={busy !== null} onClick={() => void changeLink().then(setLinkError)}>
                     {busy === "link" ? <Loader2 className="animate-spin" /> : <Link2 />}
                     {t("membersLinkCreateBtn")}
                   </Button>
                 )}
+                {linkError ? <p role="alert" className="text-2sm text-destructive">{linkError}</p> : null}
               </TabsContent>
             </Tabs>
           )}
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={confirmReset} onOpenChange={(open) => (busy === "link" ? undefined : setConfirmReset(open))}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("membersLinkResetTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("membersLinkResetBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy === "link"}>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={busy === "link"} onClick={() => void onResetLink()}>
-              {busy === "link" ? <Loader2 className="animate-spin" /> : null}
-              {t("membersLinkResetBtn")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={askOpen}
+        title={t(asked === "reset" ? "membersLinkResetTitle" : "membersLinkOffTitle")}
+        body={t(asked === "reset" ? "membersLinkResetBody" : "membersLinkOffBody")}
+        action={t(asked === "reset" ? "membersLinkResetBtn" : "membersLinkDisableBtn")}
+        busy={busy === "link"}
+        error={askError}
+        onConfirm={() => void onConfirm()}
+        onClose={() => setAskOpen(false)}
+      />
     </>
   );
 }

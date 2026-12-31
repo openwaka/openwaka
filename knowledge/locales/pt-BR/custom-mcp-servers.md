@@ -2,6 +2,7 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP compartilhados para toda a equipe, e membros podem adicionar seus próprios servidores MCP pessoais para chats diretos quando permitido.
+checked: 2026-12-31
 ---
 
 ## O que faz

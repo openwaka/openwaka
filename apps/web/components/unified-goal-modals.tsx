@@ -35,13 +35,16 @@ import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";
 import {
+  RunNowNote,
   TaskChannelLogo,
   isCreatorOnly,
   privateChatNoteKey,
   runStatusKey,
+  scheduleText,
   useChannelReady,
   useReminderActions,
   useReminderCopy,
+  type RunNow,
 } from "@/components/reminder-parts";
 import { useCredits } from "@/components/starter-reward";
 import { TaskApprovals } from "@/components/task-approvals";
@@ -72,13 +75,13 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
-import { describeSchedule, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
-import { errorCopyKey } from "@/lib/error-copy";
+import { mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
+import { dayText } from "@/lib/dates";
+import { errorCopyKey, loadReasonKey } from "@/lib/error-copy";
 import { pageWatch, sourceState, type EventItem } from "@/lib/event-view-model";
 import { dateLabel, plain, soon } from "@/lib/goal-days";
 import type { GoalDetail, GoalWatch } from "@/lib/goals";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { shortDay } from "@/lib/locale";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { formatDuration, isChannelProblem } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
@@ -248,7 +251,7 @@ export function GoalDetailModal({
               <DialogTitle>{t("navGoals")}</DialogTitle>
               <CloseIconButton onClick={onClose} label={t("close")} />
             </div>
-            <PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} />
+            <PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} />
           </div>
         );
       }
@@ -743,7 +746,7 @@ export function RecurringTaskModal({
             <CloseIconButton onClick={onClose} label={t("close")} />
           </div>
           <PageLoadError
-            message={t("eventLoadError", { error: t(errorCopyKey(eventsError ? loadErrorText(eventsError) : "error")) })}
+            message={t("eventLoadError", { reason: t(loadReasonKey(eventsError ? loadErrorText(eventsError) : "rejected")) })}
             onRetry={() => void onRetryEvents?.()}
           />
         </DialogContent>
@@ -803,6 +806,8 @@ function ScheduledTaskModal({
   const expandedRunId = expandedRunKey.base === selectedRunId ? expandedRunKey.value : selectedRunId;
   const setExpandedRunId = (value: string | null) => setExpandedRunKey({ base: selectedRunId, value });
   const [runningOptimistic, setRunningOptimistic] = React.useState(false);
+  // The list above shows a run that started. Only one that did not is told beside the button.
+  const [notRun, setNotRun] = React.useState<RunNow | null>(null);
   const [resendingRunId, setResendingRunId] = React.useState<string | null>(null);
   const [statusBusy, setStatusBusy] = React.useState(false);
   const [formMode, setFormMode] = React.useState<ReminderFormMode | null>(null);
@@ -831,13 +836,20 @@ function ScheduledTaskModal({
 
   const handleRunNow = async () => {
     if (!item) return;
+    setNotRun(null);
     setRunningOptimistic(true);
     const result = await actions.run(item);
-    if (!result) {
+    if (!result || "error" in result) {
       setRunningOptimistic(false);
+      setNotRun(result);
       return;
     }
-    setExpandedRunId(result.occurrenceId);
+    // Less than a minute after a run the server gives that one back, which can be over.
+    if (!runInProgress(result.status)) {
+      setRunningOptimistic(false);
+      if (result.reused) setNotRun(result);
+    }
+    setExpandedRunId(result.runId);
     await load();
   };
 
@@ -884,10 +896,7 @@ function ScheduledTaskModal({
               <DialogTitle>{t("remindersTitle")}</DialogTitle>
               <CloseIconButton onClick={onClose} label={t("close")} />
             </div>
-            <PageLoadError
-              message={t("syncError", { error: t(errorCopyKey(loadErrorText(resource.error))) })}
-              onRetry={() => void load()}
-            />
+            <PageLoadError error={loadErrorText(resource.error)} onRetry={() => void load()} />
           </div>
         );
       }
@@ -916,7 +925,7 @@ function ScheduledTaskModal({
     const hasMenu = true;
     const scheduleSubtitle = isOnce
       ? formatOnceDateTime(item, userTimeZone, locale, t)
-      : describeSchedule(item.schedule, locale);
+      : scheduleText(item, userTimeZone, locale);
     const onceRun = isOnce ? onceScheduledRun(item) : null;
     const clearedFailedOnce = isOnce && isCancelled && isOnceUnconfirmedRun(onceRun);
     const clearedFailedReason = clearedFailedOnce && onceRun ? runReason(onceRun) : null;
@@ -938,10 +947,7 @@ function ScheduledTaskModal({
         <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
           <div className="min-w-0 flex-1">
             <DialogTitle className="text-lg leading-snug font-semibold break-words text-foreground">{item.title}</DialogTitle>
-            <p className="mt-1 text-2sm text-muted-foreground">
-              {scheduleSubtitle}
-              {item.timeZone !== userTimeZone ? ` · ${item.timeZone}` : ""}
-            </p>
+            <p className="mt-1 text-2sm text-muted-foreground">{scheduleSubtitle}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {hasMenu ? (
@@ -1054,7 +1060,7 @@ function ScheduledTaskModal({
             {isActive && item.nextRunAt ? (
               <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
                 <span className="text-muted-foreground">{t(isOnce ? "unifiedGoalsOnceScheduled" : "remindersColNextRun")}</span>
-                <span className="font-medium text-foreground tabular-nums">{isOnce ? scheduleSubtitle : formatAt(item.nextRunAt, item.timeZone)}</span>
+                <span className="font-medium text-foreground tabular-nums">{isOnce ? scheduleSubtitle : formatAt(item.nextRunAt, userTimeZone)}</span>
               </div>
             ) : null}
             <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
@@ -1147,7 +1153,7 @@ function ScheduledTaskModal({
                           {running ? t("unifiedGoalsRunningNow") : summaryLine}
                         </span>
                         <span className="shrink-0 text-2sm text-muted-foreground tabular-nums">
-                          {run.runAt ? shortDay(new Date(run.runAt), item.timeZone, locale) : ""}
+                          {run.runAt ? dayText(run.runAt, locale, { timeZone: userTimeZone }) : ""}
                         </span>
                         <ChevronRight
                           aria-hidden
@@ -1160,7 +1166,7 @@ function ScheduledTaskModal({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="tabular-nums">#{run.number}</span>
                             <span>·</span>
-                            <span className="tabular-nums">{formatAt(run.runAt, item.timeZone)}</span>
+                            <span className="tabular-nums">{formatAt(run.runAt, userTimeZone)}</span>
                             {run.durationMs !== null ? (
                               <>
                                 <span>·</span>
@@ -1249,6 +1255,7 @@ function ScheduledTaskModal({
               <Play aria-hidden className="size-4" strokeWidth={1.7} />
               {t("remindersActionSimulate")}
             </Button>
+            {notRun ? <p className="mt-2 text-center text-2sm"><RunNowNote itemId={item.id} result={notRun} link={false} /></p> : null}
           </div>
         ) : null}
 

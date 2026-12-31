@@ -62,7 +62,8 @@ export function OrgSwitcher() {
     setOpen(false);
     trackProductEvent("waka_team_switched", { org_id: organizationId, entry_point: "switcher", team_count: workbench.organizations.length });
     closeMobile();
-    const list = listOfPage(pathname);
+    // A folder on Files is in the address too, and the other team may not have it.
+    const list = pathname === "/files" ? pathname : listOfPage(pathname);
     if (list) router.replace(list);
     // A conversation belongs to one team, so the other one opens with its main chat.
     else if (pathname === "/chat" && window.location.search) window.history.replaceState(null, "", "/chat");

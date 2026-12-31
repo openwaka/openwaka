@@ -183,7 +183,7 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
         </div>
         <div className="divide-y divide-border border-y border-border">
           {options.map((option) => (
-            <label key={option.id} className="flex cursor-pointer items-start gap-3 py-3.5 has-disabled:cursor-default">
+            <label key={option.id} className="flex items-start gap-3 py-3.5">
               <input type="checkbox" value={option.id} className="mt-0.5 size-4 shrink-0 accent-primary" checked={scopes.includes(option.id)} disabled={required.has(option.id)}
                 onChange={(event) => { setScopes((current) => toggleOAuthScope(options, current, option.id, event.target.checked)); setError(null); }} />
               <span className="min-w-0 flex-1 space-y-1">

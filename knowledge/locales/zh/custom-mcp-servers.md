@@ -2,6 +2,7 @@
 id: custom-mcp-servers
 title: 自定义 MCP 服务
 summary: 团队管理员可以添加全团队共享的远程 MCP 服务；在团队设置允许时，普通成员也可以添加仅自己私聊可用的个人 MCP 服务。
+checked: 2026-12-31
 ---
 
 ## 功能说明

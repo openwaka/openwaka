@@ -1904,7 +1904,7 @@
     }
   },
   "Slack": {
-    "nameNote": "Setall（原名 Waka）在 Slack 里目前仍显示为 Waka。",
+    "nameNote": "Setall 原名 Waka。",
     "headline": "Slack 里的",
     "accent": "AI 同事 Setall",
     "intro": "在频道里提问，或私信 Setall。它能查找和阅读团队的文件与文档，连接常用工具，还能定时执行任务，比如每周把销售报告发到频道里。",

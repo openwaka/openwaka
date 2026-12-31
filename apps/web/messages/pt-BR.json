@@ -1904,7 +1904,7 @@
     }
   },
   "Slack": {
-    "nameNote": "A Setall, antes chamada Waka, ainda aparece como Waka no Slack.",
+    "nameNote": "A Setall se chamava Waka.",
     "headline": "Sua colega de IA",
     "accent": "no Slack",
     "intro": "Faça uma pergunta à Setall em um canal ou por mensagem direta. Ela pode buscar e ler arquivos e documentos da equipe, conectar suas ferramentas e agendar tarefas, como publicar um relatório semanal de vendas.",

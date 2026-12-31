@@ -219,6 +219,28 @@ All teams share one OOMOL provider config per deployment app, created on the fir
 
 The setting is checked when the web server starts and during the Vercel build, like the billing settings. Invalid JSON, a key that is not a service ID, an unknown field, a missing, blank or overlong value, a masked secret, or malformed `scopes`, `extra` or `secretExtra` stops the start with an error naming the entry and field but never a value. Rules that come from the catalog are checked when the service is used: if the service has no OAuth sign-in, needs a value per sign-in, or the entry misses a required field, sets an undeclared one or asks for permissions the service does not offer, the entry is ignored and the service behaves as if the deployment provided no app. Without the setting nothing changes.
 
+### Privacy requests about these apps
+
+Some store services require the owner of an app to accept data protection requests: delete a store's data after it removes the app, delete one customer's data, or report which data is held about a customer. [connector-privacy.ts](../apps/web/lib/api/connector-privacy.ts) receives them for the apps in `WAKA_CONNECTOR_OAUTH_APPS`. Register these addresses at the service:
+
+| Request | Address |
+| --- | --- |
+| Store removed the app | `<BETTER_AUTH_URL>/api/connector-privacy/<service>/store-redact` |
+| Delete a customer | `<BETTER_AUTH_URL>/api/connector-privacy/<service>/customer-redact` |
+| Report on a customer | `<BETTER_AUTH_URL>/api/connector-privacy/<service>/customer-data-request` |
+
+Supported service: `nuvemshop`, which signs the raw body with the app's client secret in `x-linkedstore-hmac-sha256`. An address returns 404 unless the deployment provides an app for the service and `WAKA_PRIVACY_CONTACT` is set. A missing or wrong signature returns 401, a body over 64 KB returns 413, and a body without a store ID returns 400.
+
+A valid request goes to `WAKA_PRIVACY_CONTACT` by email with the service, the request type and the store, customer, order and request IDs. The customer's name, email, phone and tax ID are left out, and nothing is stored or logged. The service gets 200 only after the email service accepted the message, otherwise 503, so it sends the request again. A repeated request produces one email for as long as the email service remembers the key (Resend: 24 hours).
+
+**Nothing is deleted automatically.** Setall does not store the service's store ID with a connected account, so it cannot tell which team a request belongs to. The person who receives the email finds the store's team, answers within the legal deadline and uses the deletion that exists today:
+
+- The connected account: an admin disconnects it, which also asks for the authorization to be revoked.
+- Conversations, files, memory and Docs that hold the store's or the customer's data: the team deletes them. Setall has no search across teams for a customer.
+- Everything: the team or the member deletes [the account or the team](auth-and-teams.md).
+
+A team that registered its own app with a service is the contact for that app's requests.
+
 ### SharePoint
 
 The `sharepoint` service comes from the catalog like any other: the [generic tools](#how-the-agent-uses-connectors), [account access](#who-can-use-an-account), [tool permissions](#tool-permissions) and the [Microsoft approval link](#microsoft-administrator-approval) apply without code of its own. It acts as the signed-in work or school account through Microsoft Graph, so it reaches what that person can open, and everyone who can use the account reaches the same.

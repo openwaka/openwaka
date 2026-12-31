@@ -32,7 +32,7 @@ import {
   type ScheduledTaskOutcome,
   webThreadId,
 } from "@waka/db";
-import { runNotSent } from "@waka/db/turn-outcome";
+import { runNotSent, WHATSAPP_AWAITING_REPLY } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { FIRST_UPDATE_MAX } from "@waka/protocol/morning-updates";
 import { and, desc, sql } from "drizzle-orm";
@@ -377,7 +377,8 @@ export const REMINDER_LIST_FINISHED = 100;
  * 1. `kind = 'once'` and `status IN ('completed', 'cancelled')` (`capMicros IS NULL` is already enforced by visibleReminderWhere).
  * 2. `reminder."updatedAt" < since` (every status change to completed/cancelled updates `updatedAt` via Drizzle).
  * 3. No occurrence is still `pending`, and every `executed` occurrence has at least one assistant message and every
- *    assistant message has `finishedAt IS NOT NULL AND finishedAt < since`.
+ *    assistant message has `finishedAt IS NOT NULL AND finishedAt < since`. A result held until
+ *    the person writes on WhatsApp has a finish time but has not ended.
  * 4. `failed` / `missed` / `skipped` occurrences have no separate end time and are covered by (2).
  * Never uses `scheduledAt` or `executedAt` as an end time.
  */
@@ -403,7 +404,10 @@ function provenEndedOnceBeforeSql(since: Date) {
           OR EXISTS (
             SELECT 1 FROM message m
             WHERE m."turnId" = o."messageId" AND m.role = 'assistant'
-              AND (m."finishedAt" IS NULL OR m."finishedAt" >= ${cutoff}::timestamp)
+              AND (
+                m."finishedAt" IS NULL OR m."finishedAt" >= ${cutoff}::timestamp
+                OR m.error = ${WHATSAPP_AWAITING_REPLY}
+              )
           )
         )
     )

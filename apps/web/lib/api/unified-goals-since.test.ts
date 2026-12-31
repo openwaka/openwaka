@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import { eq } from "drizzle-orm";
 
-import { createReminder, db, ensureChat, requireRow, tables } from "@waka/db";
+import { createReminder, db, ensureChat, requireRow, tables, WHATSAPP_AWAITING_REPLY } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
 import { getReminderDetailForOrg, listRemindersForOrg } from "./reminders-api";
@@ -80,7 +80,7 @@ describe("WAKA_UNIFIED_GOALS_SINCE proven-end filtering for one-time reminders",
         status: "pending" | "executed" | "failed" | "missed" | "skipped";
         scheduledAt: Date;
         executedAt?: Date | null;
-        message?: "null" | "user-only" | { status: "done" | "failed" | "running" | "unknown"; finishedAt: Date | null };
+        message?: "null" | "user-only" | { status: "done" | "failed" | "running" | "unknown"; finishedAt: Date | null; error?: string };
         extraAssistant?: { status: "done" | "failed"; finishedAt: Date | null };
       };
     }) {
@@ -127,6 +127,7 @@ describe("WAKA_UNIFIED_GOALS_SINCE proven-end filtering for one-time reminders",
               role: "assistant",
               parts: [{ type: "tool-post_message", toolCallId: randomUUID(), state: "output-available", input: { message: `Done ${input.title}` }, output: { ok: true } }],
               status: input.occurrence.message.status,
+              error: input.occurrence.message.error ?? null,
               turnId,
               createdAt: beforeA,
               finishedAt: input.occurrence.message.finishedAt,
@@ -195,6 +196,11 @@ describe("WAKA_UNIFIED_GOALS_SINCE proven-end filtering for one-time reminders",
       orgId: teamA.orgId, userId: ownerA.userId, chatId: chatA.id, title: "finished-null",
       status: "completed", updatedAt: beforeA,
       occurrence: { status: "executed", scheduledAt: beforeA, executedAt: beforeA, message: { status: "unknown", finishedAt: null } },
+    });
+    const awaitingReply = await seedOnce({
+      orgId: teamA.orgId, userId: ownerA.userId, chatId: chatA.id, title: "awaiting-whatsapp-reply",
+      status: "completed", updatedAt: beforeA,
+      occurrence: { status: "executed", scheduledAt: beforeA, executedAt: beforeA, message: { status: "failed", finishedAt: beforeA, error: WHATSAPP_AWAITING_REPLY } },
     });
     const messageGone = await seedOnce({
       orgId: teamA.orgId, userId: ownerA.userId, chatId: chatA.id, title: "message-gone",
@@ -271,6 +277,7 @@ describe("WAKA_UNIFIED_GOALS_SINCE proven-end filtering for one-time reminders",
       finishedExactlyAt.id,
       startedBeforeFinishedAfter.id,
       finishedAtNull.id,
+      awaitingReply.id,
       messageGone.id,
       assistantGone.id,
       pendingOcc.id,
@@ -317,6 +324,7 @@ describe("WAKA_UNIFIED_GOALS_SINCE proven-end filtering for one-time reminders",
           finishedExactlyAt.id,
           startedBeforeFinishedAfter.id,
           finishedAtNull.id,
+          awaitingReply.id,
           messageGone.id,
           assistantGone.id,
           pendingOcc.id,

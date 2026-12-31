@@ -14,7 +14,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByLabel("Agency", { exact: true }).check();
     await page.getByLabel("Slack", { exact: true }).check();
     await page.getByLabel("Notion", { exact: true }).check();
-    await page.getByLabel("What would you give Waka first?").fill("Prepare our weekly report");
+    await page.getByLabel("What would you give Setall first?").fill("Prepare our weekly report");
     await t.screenshot(page, "Application team answers");
     await page.getByRole("button", { name: "Send application", exact: true }).click();
     await page.getByText("Watch your inbox.", { exact: true }).waitFor();
@@ -44,13 +44,13 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     let after = t.mailCursor();
     await blocked.getByRole("button", { name: "Continue with email" }).click();
     await blocked.getByLabel("Code from your email", { exact: true }).fill(await t.latestSignInCode(blockedEmail, { after }));
-    await blocked.getByRole("heading", { name: "Your team isn’t on Waka yet." }).waitFor();
+    await blocked.getByRole("heading", { name: "Your team isn’t on Setall yet." }).waitFor();
     await t.screenshot(blocked, "Sign-in without access");
     // The applicant has not claimed this approval. Forwarding still gives another account nothing.
     await blocked.goto(link);
     t.assert.ok(!blocked.url().includes(encodeURIComponent(email)));
     await blocked.goto("/onboarding/org");
-    await blocked.getByRole("heading", { name: "Your team isn’t on Waka yet." }).waitFor();
+    await blocked.getByRole("heading", { name: "Your team isn’t on Setall yet." }).waitFor();
     await t.screenshot(blocked, "Forwarded approval stays blocked");
     t.assert.equal((await t.query(`select m.id from member m join "user" u on u.id = m."userId" where u.email = $1`, [blockedEmail])).length, 0);
     t.assert.equal((await t.query('select "claimedAt" from early_access_application where id = $1', [application.id]))[0].claimedAt, null);
@@ -74,7 +74,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     t.assert.ok(grant.claimedAt);
     await page.getByText("Your team received 80,000 credits. Everyone on the team can use them.", { exact: true }).waitFor();
     await page.getByText("Prepare our weekly report", { exact: true }).waitFor();
-    await page.getByText("Hi, I’m Waka, your AI coworker.", { exact: true }).waitFor();
+    await page.getByText("Hi, I’m Setall, your AI coworker.", { exact: true }).waitFor();
     t.assert.equal(new URL(page.url()).pathname, "/chat", "approval teams skip required setup");
     t.assert.equal((await t.query(`select o.name from organization o join early_access_application a on a."organizationId"=o.id where a.id=$1`, [application.id]))[0].name, "Example Company");
     await t.screenshot(page, "Approved team chat with first task");

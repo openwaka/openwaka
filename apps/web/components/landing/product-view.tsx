@@ -106,7 +106,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
               <span className="flex items-start gap-3">
                 <SampleAvatar name="Ana" className="size-[34px] text-xs" />
                 <span className={`${BUBBLE} bg-[#F2F2F2] leading-[1.55]`}>
-                  <span className="text-[#1029D6]">@Waka</span> {overview.memory.ask}
+                  <span className="text-[#1029D6]">@Setall</span> {overview.memory.ask}
                 </span>
               </span>
             </div>
@@ -137,7 +137,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
           <div className="flex items-start gap-3">
             <SampleAvatar name={home.trust.card.approver} className="size-[34px] text-xs" />
             <span className={`${BUBBLE} bg-[#F2F2F2] leading-[1.55]`}>
-              <span className="text-[#1029D6]">@Waka</span> {home.trust.ask}
+              <span className="text-[#1029D6]">@Setall</span> {home.trust.ask}
             </span>
           </div>
           <div className="flex items-start gap-3">
@@ -200,7 +200,7 @@ function JobCard({ card }: { card: ProductMessages["overview"]["card"] }) {
       {/* Wraps the tag under the name on a narrow phone instead of pushing it past the border. */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#E5E5E5] px-5 py-5 sm:px-6">
         <WakaMark aria-hidden className="size-12 shrink-0 sm:size-14" />
-        <span className="text-[26px] font-bold tracking-[-0.03em]">Waka</span>
+        <span className="text-[26px] font-bold tracking-[-0.03em]">Setall</span>
         <span className="ml-auto shrink-0 bg-[#EEF1FD] px-2.5 py-1 text-xs font-medium text-[#1029D6]">{card.badge}</span>
       </div>
       <dl className="m-0 flex flex-col px-5 py-2 sm:px-6">

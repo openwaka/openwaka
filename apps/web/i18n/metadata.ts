@@ -49,13 +49,13 @@ function shareImage(path: PublicPath, locale: Locale) {
   const fallback = path.startsWith("/docs/") ? "/docs" : path.startsWith("/solutions/") ? "/playbooks" : "/";
   const page = Object.hasOwn(headlines, path) ? path as keyof typeof headlines : fallback;
   const lines = headlines[page][locale];
-  const headline = lines.replace(/-\n/g, "").replace(/\n/g, locale === "zh" && !lines.startsWith("Waka") ? "" : " ");
+  const headline = lines.replace(/-\n/g, "").replace(/\n/g, locale === "zh" && !lines.startsWith("Setall") ? "" : " ");
   return {
     url: `/og/${locale.toLowerCase()}${page === "/" ? "/home" : page}.jpg`,
     width: 1200,
     height: 630,
     type: "image/jpeg",
-    alt: headline.startsWith("Waka") ? headline : `Waka · ${headline}`,
+    alt: headline.startsWith("Setall") ? headline : `Setall · ${headline}`,
   };
 }
 
@@ -84,7 +84,7 @@ export function publicPageMetadata({
     twitter: { card: "summary_large_image", title, description, images },
     openGraph: {
       type: "website",
-      siteName: "Waka",
+      siteName: "Setall",
       title,
       description,
       url,

@@ -24,7 +24,7 @@ test("invite: a signed-out invitee signs in inline and joins without another cli
 
   const page = await t.page(null);
   await page.goto(`/invite/${invitation.id}`);
-  await page.getByText("Join Iris Team on Waka").first().waitFor({ timeout: 60_000 });
+  await page.getByText("Join Iris Team on Setall").first().waitFor({ timeout: 60_000 });
   await page.getByText(`Iris Admin invited ${inviteeEmail} as Member`).waitFor();
   t.assert.equal(await page.getByLabel("Work email").inputValue(), inviteeEmail, "invited email is prefilled");
   t.assert.equal(await page.getByLabel("Work email").getAttribute("readonly"), "", "invited email is read-only");
@@ -101,8 +101,8 @@ test("invite: a signed-in invitee joins with one button; a different account is 
   await deePage.goto(`/invite/${declineInvite.id}`);
   await deePage.getByRole("button", { name: "Decline" }).click({ timeout: 60_000 });
   await deePage.getByText("You declined this invitation.").waitFor({ timeout: 30_000 });
-  await t.screenshot(deePage, "邀请页-拒绝后显示已拒绝和「Back to Waka」");
-  t.assert.equal(await deePage.getByRole("button", { name: "Back to Waka" }).getAttribute("href"), "/");
+  await t.screenshot(deePage, "邀请页-拒绝后显示已拒绝和「Back to Setall」");
+  t.assert.equal(await deePage.getByRole("button", { name: "Back to Setall" }).getAttribute("href"), "/");
 
   // For a different account, prompt for the invited email and hide the join action.
   const invitedEmail = `${t.uid("e2e-")}@example.test`;
@@ -138,7 +138,7 @@ test("join link: a signed-out visitor sees the team, signs in on the page and jo
 
   const page = await t.page(null);
   await page.goto(`/join/${token}`);
-  await page.getByText("Join Jo Team on Waka").first().waitFor({ timeout: 60_000 });
+  await page.getByText("Join Jo Team on Setall").first().waitFor({ timeout: 60_000 });
   t.assert.ok(new URL(page.url()).pathname.startsWith("/join/"), "stays on the join page instead of /login");
   t.assert.equal(await page.getByRole("button", { name: /WhatsApp/i }).count(), 0);
   await t.screenshot(page, "加入链接-未登录预览团队，就在页上登录", { caption: "Visitors sign in on the team join page." });

@@ -534,6 +534,17 @@ for (const [source, destination, id, name] of [
   if (external) assert.match(JSON.stringify(await (await schedule(f, "#other")).request()), /only in this channel/);
 });
 
+test("new Slack DM reminders keep the destination but run separately by default", async t => {
+  const f = await setup(t, "DDM");
+  const task = await schedule(f);
+  await task.request();
+  const { task: { id } } = await task.execute();
+  const row = await db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
+  assert.equal(row?.visibility, "personal");
+  assert.equal(row?.contextMode, "task");
+  assert.match(row?.chat?.channelId ?? "", /^DDM:/);
+});
+
 test("only a Slack session can propose changing a Slack task channel", async t => {
   const f = await setup(t, "DDM");
   const task = await schedule(f, "#other");

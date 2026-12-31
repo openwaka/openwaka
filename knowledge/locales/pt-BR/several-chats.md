@@ -26,7 +26,7 @@ Além do chat principal, você pode manter outros chats privados com a Waka da s
 
 - Excluir um chat apaga as mensagens dele e cancela as [automações](scheduled-tasks.md) que você criou ali. Não dá para desfazer. A automação de um colega continua. Os arquivos que você enviou ficam nos seus arquivos privados.
 - O chat principal não pode ser excluído.
-- Cada chat mostra as últimas 100 mensagens, que expiram após sete dias sem uma nova. O chat continua na lista.
+- Cada chat mostra as últimas 500 mensagens, que expiram após 90 dias sem uma nova. O chat continua na lista.
 - A Waka não lê um chat enquanto responde em outro. Seus arquivos, conexões e o que ela lembra sobre você valem em todos.
 - Texto e arquivos não enviados ficam no chat deles quando você troca. Sair da página "Chat" os apaga.
 - [Metas](slack-goals.md) têm páginas próprias e não aparecem na lista. As automações ficam na página "Automações".

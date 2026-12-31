@@ -274,9 +274,15 @@ async function checkFollowUp(f: Case, read: string) {
     const mac = createHmac("sha256", f.setup.connector.env.OOMOL_WEBHOOK_SECRET).update(time + "." + body).digest("hex");
     return f.webhook("app-events", body, { "x-oo-signature": "t=" + time + ",v1=" + mac });
   };
+  // The independent check carries the invoice thread ID, not the marker from the original chat.
+  f.markers.add(threadId);
+  const start = f.setup.slack.telemetry.length;
   f.check(await deliver(), "reply accepted", 202);
   f.check(await deliver(), "duplicate ignored", 204);
-  const checked = await bounded(follow.session.nextTurn(), "early reply check", f.signal);
+  const checkId = await until("invoice cancellation", () => f.setup.slack.telemetry.slice(start)
+    .find(r => r.tool === "cancel_scheduled_task")?.sessionId, f.signal);
+  f.check(checkId !== follow.session.id, "the reply runs in a separate session");
+  const checked = await bounded(f.t.target.attach(checkId).nextTurn(), "early reply check", f.signal);
   f.check(contains(checked.toolCalls, "I will pay next week."), "the check reads the original");
   f.check(await f.sql('SELECT status, "nextRunAt" FROM reminder WHERE id=$1', bound.task),
     "no future slot after the reply", [{ status: "cancelled", nextRunAt: null }]);

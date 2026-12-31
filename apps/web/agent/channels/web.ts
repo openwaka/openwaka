@@ -22,6 +22,7 @@ import {
   retireActiveNextStepActions,
   saveNextStepActionSet,
   tables,
+  WEB_HISTORY_LIMIT,
   webThreadId,
   type GoalRow,
   type StoredNextStepActionSet,
@@ -245,12 +246,13 @@ async function webHistoryTtl(threadId: string) {
 
 // Chat SDK exposes only a bot-wide history.thread setting. Override the list
 // options at the state boundary so inbound messages and durable replies agree.
+// Each message moves the whole list to the new expiry.
 // startGoal pins the existing list and finish/stop restore its idle timeout.
 const appendToList = state.appendToList.bind(state);
 state.appendToList = async (key, value, options) => {
   const threadId = key.startsWith("msg-history:") && key.slice("msg-history:".length);
-  if (!threadId || !parseWebThreadId(threadId)?.conversation) return appendToList(key, value, options);
-  return appendToList(key, value, { maxLength: 500, ttlMs: await webHistoryTtl(threadId) });
+  if (!threadId || !parseWebThreadId(threadId)) return appendToList(key, value, options);
+  return appendToList(key, value, { maxLength: WEB_HISTORY_LIMIT, ttlMs: await webHistoryTtl(threadId) });
 };
 
 // The adapter's threadIdFor is synchronous. Resolve once before it persists the inbound message. `deviceId` is the ID of the

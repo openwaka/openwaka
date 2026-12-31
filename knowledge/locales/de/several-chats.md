@@ -26,7 +26,7 @@ Neben Ihrem Hauptchat können Sie weitere private Chats mit dem Waka Ihres Teams
 
 - Beim Löschen eines Chats werden seine Nachrichten gelöscht und die [Automatisierungen](scheduled-tasks.md) beendet, die Sie darin erstellt haben. Das lässt sich nicht rückgängig machen. Die Automatisierung eines Teammitglieds läuft weiter. Hochgeladene Dateien bleiben in Ihren privaten Dateien.
 - Der Hauptchat lässt sich nicht löschen.
-- Jeder Chat zeigt die letzten 100 Nachrichten. Nach sieben Tagen ohne neue Nachricht verfallen sie. Der Chat selbst bleibt in der Liste.
+- Jeder Chat zeigt die letzten 500 Nachrichten. Nach 90 Tagen ohne neue Nachricht verfallen sie. Der Chat selbst bleibt in der Liste.
 - Waka liest keinen Chat, während er in einem anderen antwortet. Ihre Dateien, Verbindungen und was Waka sich über Sie merkt, gelten in allen.
 - Nicht gesendeter Text und Dateien bleiben beim Wechsel in ihrem Chat. Beim Verlassen der Seite Chat gehen sie verloren.
 - [Ziele](slack-goals.md) haben eigene Seiten und stehen nicht in der Liste. Automatisierungen finden Sie auf der Seite Automatisierungen.

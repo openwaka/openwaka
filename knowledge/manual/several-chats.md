@@ -33,7 +33,7 @@ Besides your main chat you can keep other private chats with your team’s Waka,
 
 - Deleting a chat deletes its messages and cancels the [automations](scheduled-tasks.md) you created in it. This cannot be undone. A teammate’s automation goes on. Files you uploaded stay in your private files.
 - The main chat cannot be deleted.
-- Each chat shows its latest 100 messages, which expire after seven days without a new one. The chat itself stays in the list.
+- Each chat shows its latest 500 messages, which expire after 90 days without a new one. The chat itself stays in the list.
 - Waka does not read one chat while it answers in another. Your files, connections and what it remembers about you apply in all of them.
 - Unsent text and files stay with their chat while you switch. Leaving the Chat page clears them.
 - [Goals](slack-goals.md) have pages of their own and are not in the list. Automations are on the Automations page.

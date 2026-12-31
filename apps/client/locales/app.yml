@@ -4254,17 +4254,29 @@ tasks.new:
   pt-BR: "Nova automação"
   de: "Neue Automatisierung"
 
-tasks.show:
-  en: "Show"
-  zh: "显示"
-  pt-BR: "Mostrar"
-  de: "Anzeigen"
+tasks.trigger:
+  en: "Filter by trigger"
+  zh: "按触发方式筛选"
+  pt-BR: "Filtrar por gatilho"
+  de: "Nach Auslöser filtern"
 
-tasks.scheduled:
-  en: "Scheduled"
-  zh: "按计划"
-  pt-BR: "Agendadas"
-  de: "Geplant"
+tasks.any_trigger:
+  en: "All triggers"
+  zh: "全部触发方式"
+  pt-BR: "Todos os gatilhos"
+  de: "Alle Auslöser"
+
+tasks.on_schedule:
+  en: "On a schedule"
+  zh: "按时间"
+  pt-BR: "Por horário"
+  de: "Nach Zeitplan"
+
+tasks.on_event:
+  en: "On an event"
+  zh: "有事件时"
+  pt-BR: "Por evento"
+  de: "Bei einem Ereignis"
 
 tasks.finished:
   en: "Finished"
@@ -4464,6 +4476,12 @@ tasks.older:
   pt-BR: "Automações encerradas mais antigas não são exibidas."
   de: "Ältere beendete Automatisierungen werden nicht angezeigt."
 
+tasks.missing:
+  en: "Couldn't load automations that run on a schedule."
+  zh: "按时间运行的任务没有加载出来。"
+  pt-BR: "Não foi possível carregar as automações por horário."
+  de: "Automatisierungen nach Zeitplan konnten nicht geladen werden."
+
 tasks.name:
   en: "Title"
   zh: "标题"
@@ -4567,10 +4585,10 @@ tasks.week_now:
   de: "Diese Woche"
 
 tasks.week_empty:
-  en: "Nothing runs this week."
-  zh: "这一周没有要运行的任务。"
-  pt-BR: "Nenhuma execução nesta semana."
-  de: "In dieser Woche läuft nichts."
+  en: "Nothing is scheduled this week."
+  zh: "这一周没有按时间运行的任务。"
+  pt-BR: "Nada programado para esta semana."
+  de: "Für diese Woche ist nichts geplant."
 
 tasks.week_next:
   en: "Only the next run of each automation is shown."
@@ -4595,6 +4613,174 @@ tasks.save:
   zh: "保存"
   pt-BR: "Salvar"
   de: "Speichern"
+
+events.missing:
+  en: "Couldn't load automations that start on an event."
+  zh: "按事件触发的任务没有加载出来。"
+  pt-BR: "Não foi possível carregar as automações iniciadas por eventos."
+  de: "Automatisierungen, die durch ein Ereignis starten, konnten nicht geladen werden."
+
+events.page:
+  en: "When %{page} changes, checked every %{every}"
+  zh: "%{page} 有变化时（每 %{every}检查一次）"
+  pt-BR: "Quando %{page} mudar, com verificação a cada %{every}"
+  de: "Wenn sich %{page} ändert (Prüfintervall: %{every})"
+
+events.webhook:
+  en: "When a webhook arrives"
+  zh: "收到 Webhook 时"
+  pt-BR: "Quando chega um webhook"
+  de: "Wenn ein Webhook eingeht"
+
+events.message:
+  en: "When %{channel} gets a message"
+  zh: "%{channel} 有新消息时"
+  pt-BR: "Quando chega uma mensagem em %{channel}"
+  de: "Wenn in %{channel} eine Nachricht eingeht"
+
+events.any_slack:
+  en: "When any readable Slack channel gets a message"
+  zh: "任一可读的 Slack 频道有新消息时"
+  pt-BR: "Quando chega uma mensagem em qualquer canal acessível do Slack"
+  de: "Wenn in einem lesbaren Slack-Kanal eine Nachricht eingeht"
+
+events.email:
+  en: "When Gmail gets a new email"
+  zh: "Gmail 收到新邮件时"
+  pt-BR: "Quando chega um e-mail no Gmail"
+  de: "Wenn in Gmail eine E-Mail eingeht"
+
+events.app:
+  en: "When something new happens in %{app}"
+  zh: "%{app} 有新动态时"
+  pt-BR: "Quando há novidades em %{app}"
+  de: "Wenn es in %{app} etwas Neues gibt"
+
+events.slack_dm:
+  en: "Slack DM"
+  zh: "Slack 私信"
+  pt-BR: "DM no Slack"
+  de: "Slack-DM"
+
+events.slack_channel:
+  en: "Slack channel"
+  zh: "Slack 频道"
+  pt-BR: "Canal do Slack"
+  de: "Slack-Kanal"
+
+events.checked:
+  en: "Last check: %{when}"
+  zh: "上次检查：%{when}"
+  pt-BR: "Última verificação: %{when}"
+  de: "Zuletzt geprüft: %{when}"
+
+events.ran:
+  en: "Last run: %{when}"
+  zh: "上次运行：%{when}"
+  pt-BR: "Última execução: %{when}"
+  de: "Letzter Lauf: %{when}"
+
+events.received:
+  en: "Last event: %{when}"
+  zh: "最近事件：%{when}"
+  pt-BR: "Último evento: %{when}"
+  de: "Letztes Ereignis: %{when}"
+
+events.source:
+  en: "Event source: %{name}"
+  zh: "事件来源：%{name}"
+  pt-BR: "Origem do evento: %{name}"
+  de: "Ereignisquelle: %{name}"
+
+events.skipped:
+  en: "Nothing to send"
+  zh: "无需发送"
+  pt-BR: "Nada a enviar"
+  de: "Nichts zu senden"
+
+events.failed:
+  en: "Last run failed"
+  zh: "上次运行失败"
+  pt-BR: "A última execução falhou"
+  de: "Letzter Lauf fehlgeschlagen"
+
+events.page_unread:
+  en: "Could not read this page."
+  zh: "无法读取此页面。"
+  pt-BR: "Não foi possível ler esta página."
+  de: "Seite konnte nicht gelesen werden."
+
+events.page_slow:
+  en: "The page timed out."
+  zh: "读取页面超时。"
+  pt-BR: "A página demorou demais para responder."
+  de: "Zeitüberschreitung beim Laden der Seite."
+
+events.page_private:
+  en: "The address or a redirect is not public."
+  zh: "地址或跳转目标不公开。"
+  pt-BR: "O endereço ou redirecionamento não é público."
+  de: "Die Adresse oder Weiterleitung ist nicht öffentlich."
+
+events.page_large:
+  en: "The page exceeds 5 MB."
+  zh: "页面超过 5 MB。"
+  pt-BR: "A página excede 5 MB."
+  de: "Die Seite ist größer als 5 MB."
+
+events.page_locked:
+  en: "Sign-in required or access blocked."
+  zh: "需要登录或访问被拒绝。"
+  pt-BR: "É preciso entrar ou o acesso foi bloqueado."
+  de: "Anmeldung erforderlich oder Zugriff blockiert."
+
+events.page_empty:
+  en: "No readable text. The page may need JavaScript."
+  zh: "没有可读文字，页面可能需要 JavaScript。"
+  pt-BR: "Sem texto legível. A página pode exigir JavaScript."
+  de: "Kein lesbarer Text. Die Seite benötigt eventuell JavaScript."
+
+events.no_access:
+  en: "Check the account connection and sharing. New events will run when access returns."
+  zh: "请检查账号连接和共享范围。权限恢复后会自动处理新事件。"
+  pt-BR: "Verifique a conexão e o compartilhamento da conta. Novos eventos serão processados quando o acesso voltar."
+  de: "Prüfen Sie Verbindung und Freigabe. Sobald der Zugriff wieder möglich ist, werden neue Ereignisse verarbeitet."
+
+events.not_paused:
+  en: "The subscription could not be paused. Check the app connection."
+  zh: "暂停订阅失败，请检查应用连接。"
+  pt-BR: "Não foi possível pausar a assinatura. Verifique a conexão do app."
+  de: "Das Abo konnte nicht pausiert werden. Prüfen Sie die Verbindung."
+
+events.disconnected:
+  en: "The account was disconnected or the creator left the team. Create the automation again in chat."
+  zh: "账号已断开或创建者已离开团队。请在聊天中重新创建任务。"
+  pt-BR: "A conta foi desconectada ou quem criou a automação saiu da equipe. Crie a automação de novo no chat."
+  de: "Das Konto wurde getrennt oder die erstellende Person hat das Team verlassen. Erstellen Sie die Automatisierung im Chat neu."
+
+events.reconnected:
+  en: "The account was reconnected. Check the account, then turn the automation on again."
+  zh: "账号已重新连接。请核对账号后重新打开任务。"
+  pt-BR: "A conta foi reconectada. Confira a conta e reative a automação."
+  de: "Das Konto wurde neu verbunden. Prüfen Sie das Konto und schalten Sie die Automatisierung wieder ein."
+
+events.delete_body:
+  en: "This deletes the automation and its run history. The event source and other automations stay in place."
+  zh: "这会删除该任务和运行记录。事件来源和其他任务会保留。"
+  pt-BR: "A automação e seu histórico serão excluídos. A origem do evento e as outras automações serão mantidas."
+  de: "Die Automatisierung und ihr Verlauf werden gelöscht. Die Ereignisquelle und andere Automatisierungen bleiben erhalten."
+
+events.delete_page:
+  en: "This deletes the watch, its saved version and its run history."
+  zh: "这会删除网页监控、已保存的版本和运行记录。"
+  pt-BR: "Isso exclui o monitoramento, a versão salva e o histórico de execuções."
+  de: "Die Überwachung, die gespeicherte Version und der Verlauf werden gelöscht."
+
+events.delete_app:
+  en: "This deletes the automation and its run history. If no other automation uses this source, Waka also stops watching the app and removes the source."
+  zh: "这会删除该任务和运行记录。如果没有其他任务使用这个来源，Waka 也会停止监听这个应用并移除来源。"
+  pt-BR: "A automação e seu histórico serão excluídos. Se nenhuma outra automação usar esta origem, a Waka também deixa de acompanhar o app e remove a origem."
+  de: "Die Automatisierung und ihr Verlauf werden gelöscht. Nutzt keine andere Automatisierung diese Quelle, beobachtet Waka die App nicht mehr und entfernt die Quelle."
 
 update.to_slack:
   en: "Waka sends it to you in Slack."

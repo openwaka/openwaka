@@ -1,24 +1,25 @@
-import { batch, cleanup, signal, Text, untracked, View } from "nsh";
+import { batch, cleanup, signal, Text, untracked, View, type JSX } from "nsh";
 import { Button as Press } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import { Button, DropdownMenuItem, Field, FieldDescription, FieldLabel, Input, Select, Textarea, Tooltip, type InputRef, type TextareaRef } from "nsh-ui";
 
-import type { NewTask, ScheduledTask, TaskList, TaskRunStarted } from "../../../packages/protocol/src/api";
+import type { EventAutomation, EventList, NewTask, ScheduledTask, TaskList, TaskRunStarted } from "../../../packages/protocol/src/api";
 import type { Locale } from "../../../packages/protocol/src/locale";
 import { MORNING, updateOf } from "../../../packages/protocol/src/morning-updates";
 import { CHAT_APPS, runProblemText } from "../../../packages/protocol/src/run-problem";
 import { dayStart, momentText } from "./clock";
 import { confirm } from "./confirm";
 import type { ConnectorsState } from "./connectors";
+import { EventDetails, eventDeleteText, eventLast, eventNotice, eventPlace, eventProblem, eventRefusal, isEvent, startsText, type Automation } from "./events";
 import { dayName, refusalText, scheduleText, timeText, type Jobs } from "./jobs";
-import { box, ButtonMenu, FieldButton, Form, HoldMenu, IconAct, lasting, MoreMenu, PartIcon, Pick, Segments, State, type Choice, type Tone } from "./page-parts";
+import { box, ButtonMenu, FieldButton, Form, HoldMenu, IconAct, lasting, MoreMenu, PartIcon, Pick, Segments, State, type Choice, type PartIconName, type Tone } from "./page-parts";
 import { Choices, Nothing, WaitingRows } from "./places-ui";
 import { createPull } from "./pull";
 import { asSchedule, asWhen, EVERY_DAY, TimeInput, WhenPanel, WherePanel, type When } from "./schedule";
 import { Logo } from "./services";
-import { api, get, language, myTeam, teamPath, whileOpen } from "./session";
-import { Blank, Card, Chip, dense, divided, Face, Filters, FOCUS_IN, Icon, IconButton, onOpening, Page, pageWidth, Panel, RIPPLE, SearchField, TAGGED_ROW, Trouble, wide, type Back } from "./ui";
+import { api, get, language, myTeam, openLink, teamPath, webPage, whileOpen } from "./session";
+import { Blank, Card, Chip, dense, divided, Face, Filters, FOCUS_IN, Icon, IconButton, onOpening, Page, pageWidth, Panel, RIPPLE, SearchField, TAGGED_ROW, TextButton, Trouble, wide, type Back } from "./ui";
 import { PickDialog } from "./updates";
 
 const REFRESH_MS = 30_000;
@@ -34,13 +35,17 @@ const ASK_MAX = 2_000;
 /** The Monday of the week that `at` is in, on this device. */
 const monday = (at: Date) => dayStart(at, -((at.getDay() + 6) % 7));
 
-/** The scheduled tasks that the member can see. `onChange` follows what the member did to one. */
+/** The automations that the member can see. `onChange` follows what the member did to one with a schedule. */
 export function createTasks(onChange: (taskId?: string) => void) {
+  /** Those with a schedule. */
   const list = signal<TaskList | null>(null);
   const failed = signal(false);
-  /** The task whose change the server did not take, and why. */
+  /** Those that start with an event. They are read on their own, so one list that fails leaves the other. */
+  const events = signal<EventAutomation[] | null>(null);
+  const eventsFailed = signal(false);
+  /** The one whose change the server did not take, and why. */
   const unsaved = signal<{ id: string; text: string } | null>(null);
-  /** The tasks that the member started just now, and those whose change is on its way. */
+  /** Those that the member started just now, and those whose change is on its way. */
   const starting = signal<string[]>([]);
   const changing = signal<string[]>([]);
   /** The Monday of the week that the calendar shows, and null while the list shows. */
@@ -48,6 +53,7 @@ export function createTasks(onChange: (taskId?: string) => void) {
   /** When the active tasks run in the week that begins at `from`. An older server does not say it, and then this has only the next run of each (`next`). */
   const planned = signal<{ from: number; of: NonNullable<TaskList["upcoming"]>; next: boolean } | null>(null);
   let turn = 0;
+  let eventTurn = 0;
   let closed = false;
 
   async function load() {
@@ -68,6 +74,18 @@ export function createTasks(onChange: (taskId?: string) => void) {
     });
   }
 
+  async function loadEvents() {
+    const mine = ++eventTurn;
+    const response = await teamPath("event-triggers").then((path) => api(path)).catch(() => null);
+    // An older server has none, and says that it does not know the address.
+    const next = response?.status === 404 ? [] : response?.ok ? (await response.json().catch(() => null) as EventList | null)?.items ?? null : null;
+    if (closed || mine !== eventTurn) return;
+    batch(() => {
+      eventsFailed.set(!next);
+      if (next) events.set(next);
+    });
+  }
+
   function show(next: Date | null) {
     week.set(next);
     void load();
@@ -78,21 +96,23 @@ export function createTasks(onChange: (taskId?: string) => void) {
     Haptics.notification("error");
   };
 
-  /** Changes a task, or with no `body` ends it for good. Gives what went wrong, or null. */
-  async function change(task: ScheduledTask, body?: Record<string, unknown>) {
-    batch(() => { unsaved.set(null); changing.update((ids) => [...ids, task.id]); });
-    const response = await teamPath(`reminders/${task.id}`).then((path) => api(path, { method: body ? "PATCH" : "DELETE", body })).catch(() => null);
-    const why = response?.ok ? null : await refusalText(response, body ? undefined : "tasks.delete_failed");
-    await load();
-    changing.update((ids) => ids.filter((id) => id !== task.id));
-    onChange(task.id);
+  /** Changes one, or with no `body` ends it for good. Gives what went wrong, or null. */
+  async function change(item: Automation, body?: Record<string, unknown>) {
+    batch(() => { unsaved.set(null); changing.update((ids) => [...ids, item.id]); });
+    const path = `${isEvent(item) ? "event-triggers/handlers" : "reminders"}/${item.id}`;
+    const response = await teamPath(path).then((path) => api(path, { method: body ? "PATCH" : "DELETE", body })).catch(() => null);
+    const otherwise = body ? undefined : "tasks.delete_failed";
+    const why = response?.ok ? null : isEvent(item) ? await eventRefusal(response, item, body?.status === "active", otherwise) : await refusalText(response, otherwise);
+    await (isEvent(item) ? loadEvents() : load());
+    changing.update((ids) => ids.filter((id) => id !== item.id));
+    if (!isEvent(item)) onChange(item.id);
     return why;
   }
 
   /** The same from a row, which says what went wrong. */
-  async function save(task: ScheduledTask, body?: Record<string, unknown>) {
-    const why = await change(task, body);
-    if (why) refuse(task.id, why);
+  async function save(item: Automation, body?: Record<string, unknown>) {
+    const why = await change(item, body);
+    if (why) refuse(item.id, why);
   }
 
   /** Runs a task now, besides its times. */
@@ -123,25 +143,30 @@ export function createTasks(onChange: (taskId?: string) => void) {
   const find = (id: string) => list()?.items.find((task) => task.id === id) ?? null;
   cleanup(() => { closed = true; });
 
-  return { list, failed, unsaved, starting, changing, week, planned, load, show, change, refuse, save, run, add, find };
+  return { list, failed, events, eventsFailed, unsaved, starting, changing, week, planned, load, loadEvents, show, change, refuse, save, run, add, find };
 }
 
 export type Tasks = ReturnType<typeof createTasks>;
 
-const lives = ({ status }: ScheduledTask) => status === "active" || status === "paused";
+const lives = ({ status }: Automation) => status === "active" || status === "paused";
 const latest = ({ runs }: ScheduledTask) => runs[0] ?? null;
 const running = (task: ScheduledTask) => ["pending", "running"].includes(latest(task)?.status ?? "");
 const wentWrong = (status: string) => status === "failed" || status === "missed";
+/** Why the last run of one that is active brought no result. */
+function problemOf(task: ScheduledTask) {
+  const run = task.status === "active" ? latest(task) : null;
+  return run && wentWrong(run.status) ? runProblemText(run.status === "missed" ? "missed" : run.reason ?? "", task.channel, t("common.language") as Locale) : null;
+}
 /** In the creator's own chat in another app. Only they can have it run now (`isPrivateChat` in apps/web/components/reminder-parts.tsx). */
 const inOwnChat = (task: ScheduledTask) => task.chatId !== null && task.channel !== "web" && (task.chatType !== "group" || task.channel === "slack" || task.channel === "teams");
 const canRun = (task: ScheduledTask) => task.canManage && task.status === "active" && (task.mine || !inOwnChat(task));
 /** Anyone may pause a task that runs for the team. Only its creator or an admin may turn it on again. */
 const canSwitch = (task: ScheduledTask) => lives(task) && (task.canManage || task.status === "active" && task.visibility === "org");
 
-function stateOf(task: ScheduledTask): { text: string; tone: Tone } {
-  if (task.status === "paused") return { text: t("tasks.is_paused"), tone: "quiet" };
-  if (task.status !== "active") return { text: t("tasks.is_done"), tone: "quiet" };
-  return wentWrong(latest(task)?.status ?? "") ? { text: t("tasks.is_failing"), tone: "bad" } : { text: t("tasks.is_active"), tone: "good" };
+function stateOf(item: Automation): { text: string; tone: Tone } {
+  if (item.status === "paused") return { text: t("tasks.is_paused"), tone: "quiet" };
+  if (item.status !== "active") return { text: t("tasks.is_done"), tone: "quiet" };
+  return (isEvent(item) ? eventProblem(item) : problemOf(item)) ? { text: t("tasks.is_failing"), tone: "bad" } : { text: t("tasks.is_active"), tone: "good" };
 }
 
 /** When it runs. The place its times belong to stands with them when the person is somewhere else. */
@@ -162,8 +187,11 @@ function whereText(task: ScheduledTask, room: string | null) {
 /** The dialogs of one task. */
 type Asking = { task: ScheduledTask; about: "when" | "where" | "who" };
 
+/** The newest first, whatever starts it. */
+const newest = (a: Automation, b: Automation) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
+
 /**
- * The tasks that Waka does by itself at their times. `onTemplates` opens the page of morning updates, which a wide window shows
+ * What Waka does by itself, at its times or when something happens. `onTemplates` opens the page of morning updates, which a wide window shows
  * over this one. `canPost` lets results go to channels.
  */
 export function TasksPage(props: {
@@ -171,8 +199,8 @@ export function TasksPage(props: {
   onOpenTask: (taskId: string) => void; onTemplates: () => void;
 }) {
   const { tasks, jobs } = props;
-  const show = signal<"scheduled" | "finished">("scheduled");
-  const status = signal<"all" | "active" | "paused">("all");
+  const trigger = signal<"all" | "schedule" | "event">("all");
+  const status = signal<"all" | "active" | "paused" | "finished">("all");
   const query = signal("");
   const dialog = signal<"new" | "updates" | null>(null);
   const asking = signal<Asking | null>(null);
@@ -181,39 +209,45 @@ export function TasksPage(props: {
   /** Why the server did not take what the open dialog asked for. */
   const refused = signal<string | null>(null);
   const about = (what: Asking["about"], task: ScheduledTask) => batch(() => { refused.set(null); asking.set({ task, about: what }); });
-  whileOpen(REFRESH_MS, () => void tasks.load());
-  const pull = createPull(tasks.load, () => tasks.failed() && Boolean(tasks.list()));
+  const read = () => Promise.all([tasks.load(), tasks.loadEvents()]);
+  whileOpen(REFRESH_MS, () => void read());
+  const pull = createPull(read, () => tasks.failed() && Boolean(tasks.list()) || tasks.eventsFailed() && Boolean(tasks.events()));
   // Nobody needs the runs of a week that no calendar shows.
   cleanup(() => tasks.week.set(null));
 
   const room = (task: ScheduledTask) => jobs.ofTask(task.id)?.task?.room ?? null;
-  const all = () => tasks.list()?.items ?? [];
-  const shown = () => all().filter((task) => show() === "scheduled" ? lives(task) : task.status === "completed");
-  /** Nothing is counted before the tasks are here. */
-  const count = (of?: "active" | "paused") => tasks.list() ? shown().filter((task) => !of || task.status === of).length : undefined;
-  /** A phone has the finished ones beside the states of the others. */
-  const kind = () => show() === "finished" ? "finished" : status();
-  const kindCount = (of: "all" | ScheduledTask["status"]) => tasks.list() ? all().filter((task) => of === "all" ? lives(task) : task.status === of).length : undefined;
-  const pick = (next: "all" | "active" | "paused" | "finished") => batch(() => {
-    show.set(next === "finished" ? "finished" : "scheduled");
-    status.set(next === "finished" ? "all" : next);
-  });
+  /** The lists that the server did not give, and of which nothing is known from before. */
+  const noTasks = () => !tasks.list() && tasks.failed();
+  const noEvents = () => !tasks.events() && tasks.eventsFailed();
+  /** Both have answered, or one that shows alone. */
+  const ready = () => Boolean(tasks.list() || noTasks()) && Boolean(tasks.events() || noEvents());
+  const all = () => [...tasks.list()?.items ?? [], ...tasks.events() ?? []].sort(newest);
+  const shown = () => all().filter((item) => trigger() === "all" || isEvent(item) === (trigger() === "event"));
+  const matches = (item: Automation, of: ReturnType<typeof status>) => of === "all" ? lives(item) : item.status === (of === "finished" ? "completed" : of);
+  /** Nothing is counted before all of them are here. */
+  const count = (of: ReturnType<typeof status>) => tasks.list() && tasks.events() ? shown().filter((item) => matches(item, of)).length : undefined;
+  const words = (item: Automation) => isEvent(item) ? [startsText(item), eventPlace(item).text, item.source.name] : [whereText(item, room(item))];
   const found = () => {
-    const words = query().trim().toLowerCase();
-    return shown().filter((task) => (show() === "finished" || status() === "all" || task.status === status())
-      && [task.title, task.instruction, task.createdBy?.name ?? "", whereText(task, room(task))].some((text) => text.toLowerCase().includes(words)));
+    const asked = query().trim().toLowerCase();
+    return shown().filter((item) => matches(item, status()) && [item.title, item.instruction, item.createdBy?.name ?? "", ...words(item)].some((text) => text.toLowerCase().includes(asked)));
+  };
+  /** Why the list has nothing to show. Null while one of the two is missing, which may hold what the member looks for. */
+  const empty = () => {
+    if (noTasks() || noEvents()) return null;
+    if (status() === "finished") return all().some((item) => matches(item, "finished")) ? "filtered" : "finished";
+    return all().some(lives) ? "filtered" : "first";
   };
   /** A member may pause a team's task, but only its creator or an admin may turn it on again. So the app asks first. */
-  async function flip(task: ScheduledTask) {
+  async function flip(task: Automation) {
     if (task.status === "active" && !task.canManage && !await confirm({ title: t("job.pause_title", { title: task.title }), about: t("job.pause_body"), yes: t("job.pause"), mild: true })) return;
     void tasks.save(task, { status: task.status === "active" ? "paused" : "active" });
   }
-  async function remove(task: ScheduledTask) {
-    if (await confirm({ title: t("job.delete_title", { title: task.title }), about: t("tasks.delete_body"), yes: t("tasks.delete") })) void tasks.save(task);
+  async function remove(task: Automation) {
+    if (await confirm({ title: t("job.delete_title", { title: task.title }), about: isEvent(task) ? eventDeleteText(task) : t("tasks.delete_body"), yes: t("tasks.delete") })) void tasks.save(task);
   }
-  const clear = () => batch(() => { query.set(""); status.set("all"); });
+  const clear = () => batch(() => { query.set(""); status.set("all"); trigger.set("all"); });
   const templates = () => wide() ? dialog.set("updates") : props.onTemplates();
-  const added = (id: string) => all().some((task) => task.mine && lives(task) && updateOf(task.instruction)?.id === id);
+  const added = (id: string) => (tasks.list()?.items ?? []).some((task) => task.mine && lives(task) && updateOf(task.instruction)?.id === id);
 
   /** Its results can still move to the member's own Slack chat. Those that a channel reads stay with the team. */
   const canMoveToMe = (task: ScheduledTask) => props.inSlack && task.channel !== "slack" && task.visibility !== "org";
@@ -231,6 +265,13 @@ export function TasksPage(props: {
     ...(canShare(task) ? [{ id: "who", label: t("tasks.who"), onPress: () => about("who", task) }] : []),
     ...(task.canManage && lives(task) ? [{ id: "delete", label: t("tasks.delete"), danger: true, onPress: () => void remove(task) }] : []),
   ];
+
+  /** What starts one, what it does and where its results go changes in the console. */
+  const eventChoices = (item: EventAutomation): Choice[] => item.canManage ? [
+    { id: "switch", label: t(item.status === "active" ? "job.pause" : "job.resume"), onPress: () => void flip(item) },
+    { id: "web", label: t("connectors.console"), onPress: () => openLink(webPage("/reminders")) },
+    { id: "delete", label: t("tasks.delete"), danger: true, onPress: () => void remove(item) },
+  ] : [];
 
   /** Saves what a dialog asked. It stays with what was chosen, and says so, when that did not work. */
   async function save(body: Record<string, unknown>) {
@@ -259,33 +300,25 @@ export function TasksPage(props: {
   );
   const browse = () => <Button variant="ghost" onPress={templates} class={dense() ? "px-3" : "h-auto min-h-12 px-3"} labelClass={dense() ? "" : "text-[15px] font-semibold text-link"}>{t("tasks.templates")}</Button>;
   const create = () => dialog.set("new");
-  const kinds = () => (
-    <Select
-      triggerTestID="show" accessibilityLabel={t("tasks.show")} class="w-[145px]" cover={false}
-      items={[{ value: "scheduled", title: t("tasks.scheduled") }, { value: "finished", title: t("tasks.finished") }]}
-      value={show()} onChange={({ value }) => show.set(value === "finished" ? "finished" : "scheduled")}
-    />
-  );
-  const states = () => (
-    <If when={show() === "scheduled"}>
-      <Segments
-        label={t("tasks.status")}
-        items={[{ value: "all", text: t("tasks.all"), count: count() }, { value: "active", text: t("tasks.active"), count: count("active") }, { value: "paused", text: t("tasks.paused"), count: count("paused") }]}
-        value={status()}
-        onChange={status.set}
+  /** Without events all have the same trigger. */
+  const triggers = () => (
+    <If when={tasks.events()?.length || trigger() !== "all"}>
+      <Select
+        triggerTestID="trigger" accessibilityLabel={t("tasks.trigger")} class="w-[180px]" cover={false}
+        items={[{ value: "all", title: t("tasks.any_trigger") }, { value: "schedule", title: t("tasks.on_schedule") }, { value: "event", title: t("tasks.on_event") }]}
+        value={trigger()} onChange={({ value }) => trigger.set(value === "schedule" || value === "event" ? value : "all")}
       />
     </If>
   );
-  /** The same on a phone, in one row. */
-  const touchStates = () => (
+  const states = () => (
     <Segments
       label={t("tasks.status")}
       items={[
-        { value: "all", text: t("tasks.all"), count: kindCount("all") }, { value: "active", text: t("tasks.active"), count: kindCount("active") },
-        { value: "paused", text: t("tasks.paused"), count: kindCount("paused") }, { value: "finished", text: t("tasks.finished"), count: kindCount("completed") },
+        { value: "all", text: t("tasks.all"), count: count("all") }, { value: "active", text: t("tasks.active"), count: count("active") },
+        { value: "paused", text: t("tasks.paused"), count: count("paused") }, { value: "finished", text: t("tasks.finished"), count: count("finished") },
       ]}
-      value={kind()}
-      onChange={pick}
+      value={status()}
+      onChange={status.set}
     />
   );
   /** Whoever is searching keeps the field while the list gets shorter. */
@@ -294,7 +327,7 @@ export function TasksPage(props: {
   /** Room beside the name for everything, and for the two views. */
   const roomy = () => wide() && pageWidth() >= 900;
   const fits = () => wide() && pageWidth() >= 640;
-  /** A narrow window has room for one action beside the name. */
+  /** A narrow window has no room for the words of an action beside the name, which is a long one in German. */
   const actions = () => (
     <If
       when={wide()}
@@ -302,7 +335,9 @@ export function TasksPage(props: {
     >
       <If when={fits()}>{views()}</If>
       <If when={roomy()}>{browse()}</If>
-      <Button onPress={create}><Icon name="plus" size={16} class="tint-primary-foreground" />{t("tasks.new")}</Button>
+      <Button iconOnly={!fits()} accessibilityLabel={t("tasks.new")} tooltip={fits() ? undefined : <Tooltip>{t("tasks.new")}</Tooltip>} onPress={create}>
+        <Icon name="plus" size={16} class="tint-primary-foreground" /><If when={fits()}>{t("tasks.new")}</If>
+      </Button>
       <If when={!roomy()}>
         <ButtonMenu button={<Button focusable={false} testID="more-tasks" variant="outline" iconOnly icon="ellipsis" accessibilityLabel={t("tasks.more")} />}>
           <DropdownMenuItem onSelect={templates}>{t("tasks.templates")}</DropdownMenuItem>
@@ -314,7 +349,7 @@ export function TasksPage(props: {
   const bar = () => {
     if (!dense()) return undefined;
     if (tasks.week()) return fits() ? undefined : <View class="flex-row flex-wrap items-center gap-2">{views()}<If when={!wide()}>{browse()}</If></View>;
-    return <Filters search={search()}><If when={!fits()}>{views()}</If><If when={!wide()}>{browse()}</If>{kinds()}{states()}</Filters>;
+    return <Filters search={search()}><If when={!fits()}>{views()}</If><If when={!wide()}>{browse()}</If>{triggers()}{states()}</Filters>;
   };
   return (
     <Page testID="tasks" title={t("tasks.title")} back={props.back} actions={actions()} bar={bar()} pull={pull}>
@@ -324,41 +359,44 @@ export function TasksPage(props: {
         else={
           <>
             <If when={!dense()}>
-              <If when={wide()} else={<View class="gap-2.5 pb-4 pt-2.5"><If when={many()}>{search()}</If><View class="items-start">{touchStates()}</View></View>}>
-                <View class="flex-row items-center gap-2.5 pb-4 pt-7">{touchStates()}<View class="flex-1" /><If when={many()}>{search("w-80 shrink")}</If></View>
+              <If when={wide()} else={<View class="gap-2.5 pb-4 pt-2.5"><If when={many()}>{search()}</If><View class="items-start">{states()}</View></View>}>
+                <View class="flex-row items-center gap-2.5 pb-4 pt-7">{states()}<View class="flex-1" /><If when={many()}>{search("w-80 shrink")}</If></View>
               </If>
             </If>
-            <If when={tasks.list()} else={<If when={tasks.failed()} else={<WaitingRows loose round tagged />}><Blank text={t("common.load_failed")} onRetry={() => void tasks.load()} /></If>}>
-              <If
-                when={found().length}
-                else={
-                  <If
-                    when={shown().length}
-                    else={
-                      <If when={show() === "scheduled"} else={<Nothing title={t("tasks.finished_empty")} />}>
+            <If when={ready()} else={<WaitingRows loose round tagged />}>
+              <If when={!noTasks() || !noEvents()} else={<Blank text={t("common.load_failed")} onRetry={() => void read()} />}>
+                <If when={noTasks() && trigger() !== "event"}><Missing text={t("tasks.missing")} onRetry={tasks.load} /></If>
+                <If when={noEvents() && trigger() !== "schedule"}><Missing text={t("events.missing")} onRetry={tasks.loadEvents} /></If>
+                <If
+                  when={found().length}
+                  else={
+                    <>
+                      <If when={empty() === "first"}>
                         <Nothing title={t("tasks.empty")} about={t("tasks.empty_about")}>
                           <Button onPress={create}>{t("tasks.new")}</Button>
                           <Button variant="outline" onPress={templates}>{t("tasks.templates")}</Button>
                         </Nothing>
                       </If>
-                    }
-                  >
-                    <Nothing title={t("tasks.none")}><Chip label={t("tasks.clear")} onPress={clear} /></Nothing>
-                  </If>
-                }
-              >
-                <Card testID="task-list">
-                  <Each of={found()} key={(task) => task.id}>
-                    {(task, index) => (
-                      <TaskRow
-                        task={task()} room={room(task())} class={divided(index())} choices={choices(task())} starting={tasks.starting().includes(task().id)} changing={tasks.changing().includes(task().id)}
-                        trouble={tasks.unsaved()?.id === task().id ? tasks.unsaved()!.text : null}
-                        onRun={() => void tasks.run(task())} onOpen={() => props.onOpenTask(task().id)}
-                      />
-                    )}
-                  </Each>
-                </Card>
-                <If when={show() === "finished" && tasks.list()?.hasMore}><Text class="px-1 pt-3 text-[13px] leading-5 text-muted-foreground">{t("tasks.older")}</Text></If>
+                      <If when={empty() === "finished"}><Nothing title={t("tasks.finished_empty")} /></If>
+                      <If when={empty() === "filtered"}><Nothing title={t("tasks.none")}><Chip label={t("tasks.clear")} onPress={clear} /></Nothing></If>
+                    </>
+                  }
+                >
+                  <Card testID="task-list">
+                    <Each of={found()} key={(item) => item.id}>
+                      {(item, index) => {
+                        const now = () => ({ class: divided(index()), changing: tasks.changing().includes(item().id), trouble: tasks.unsaved()?.id === item().id ? tasks.unsaved()!.text : null });
+                        // No ID goes from one kind to the other.
+                        const event = () => item() as EventAutomation;
+                        const task = () => item() as ScheduledTask;
+                        return isEvent(untracked(item))
+                          ? <EventRow item={event()} choices={eventChoices(event())} {...now()} />
+                          : <TaskRow task={task()} room={room(task())} choices={choices(task())} starting={tasks.starting().includes(task().id)} {...now()} onRun={() => void tasks.run(task())} onOpen={() => props.onOpenTask(task().id)} />;
+                      }}
+                    </Each>
+                  </Card>
+                  <If when={status() === "finished" && tasks.list()?.hasMore}><Text class="px-1 pt-3 text-[13px] leading-5 text-muted-foreground">{t("tasks.older")}</Text></If>
+                </If>
               </If>
             </If>
           </>
@@ -387,47 +425,103 @@ export function TasksPage(props: {
   );
 }
 
-function TaskRow(props: { task: ScheduledTask; room: string | null; class: string; choices: Choice[]; starting: boolean; changing: boolean; trouble: string | null; onRun: () => void; onOpen: () => void }) {
-  const state = () => stateOf(props.task);
-  const next = () => {
-    if (props.starting || running(props.task)) return t("tasks.running");
-    return props.task.status === "active" && props.task.nextRunAt ? t("tasks.next", { when: momentText(props.task.nextRunAt) }) : null;
-  };
+/** Says that one of the two lists is not here. The other one shows under it. */
+function Missing(props: { text: string; onRetry: () => Promise<unknown> }) {
+  const busy = signal(false);
+  const retry = async () => { busy.set(true); await props.onRetry(); busy.set(false); };
+  return (
+    <View testID="missing" class="flex-row items-center justify-between gap-3 px-1 pb-3">
+      <Text role="alert" class={`shrink leading-5 text-muted-foreground ${dense() ? "text-[13px]" : "text-sm"}`}>{props.text}</Text>
+      <TextButton label={t("common.retry")} busy={busy()} onPress={() => void retry()} />
+    </View>
+  );
+}
+
+/** What both kinds of row have from the page. */
+type RowProps = { class: string; choices: Choice[]; changing: boolean; trouble: string | null };
+
+/**
+ * One automation, whatever starts it: who made it, how it is, what starts it, where its results go, and `side`, its next or last run.
+ * `why` says what is wrong with it, and `note` what to do. `open` is for a row that opens in place.
+ */
+function Row(props: RowProps & {
+  item: Automation; icon: PartIconName; starts: string; place: { channel: ScheduledTask["channel"]; text: string }; side: string | null; why: string | null; note?: string | null;
+  open?: boolean; onOpen: () => void; act?: JSX.Element; under?: JSX.Element;
+}) {
+  const state = () => stateOf(props.item);
   const small = () => `shrink leading-5 text-muted-foreground ${dense() ? "text-[13px]" : "text-sm"}`;
+  /** Says whether a row that opens in place is open. A phone has it beside the name, and leaves its width to the words. */
+  const arrow = () => <If when={props.open !== undefined}><Icon name={props.open ? "chevronDown" : "chevronRight"} size={16} class="tint-muted-foreground" /></If>;
   const row = () => (
-    <View testID="task" class={`flex-row items-center hover:bg-row-hover ${props.changing ? "opacity-60" : ""} ${dense() ? `${TAGGED_ROW} pr-5` : "min-h-[84px] pr-2"} ${props.class}`}>
-      <Press accessibilityLabel={props.task.title} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-1 flex-row gap-3.5 self-stretch active:opacity-70 ${FOCUS_IN} ${dense() ? "items-center py-2 pl-5" : "items-start py-3 pl-4"}`}>
-        <If when={props.task.createdBy} else={<View class="h-8 w-8 items-center justify-center rounded-full bg-accent"><PartIcon name="calendarDays" size={16} class="tint-muted-foreground" /></View>}>
+    <View testID="task" class={`flex-row items-center hover:bg-row-hover ${props.changing ? "opacity-60" : ""} ${dense() ? `${TAGGED_ROW} pr-5` : "min-h-[84px] pr-2"}`}>
+      <Press accessibilityLabel={props.item.title} expanded={props.open} onPress={props.onOpen} android={RIPPLE} class={`shrink flex-1 flex-row gap-3.5 self-stretch active:opacity-70 ${FOCUS_IN} ${dense() ? "items-center py-2.5 pl-5" : "items-start py-3 pl-4"}`}>
+        <If when={props.item.createdBy} else={<View class="h-8 w-8 items-center justify-center rounded-full bg-accent"><PartIcon name={isEvent(props.item) ? "zap" : "calendarDays"} size={16} class="tint-muted-foreground" /></View>}>
           {(person) => <Face round name={person().name} image={person().image} size={32} />}
         </If>
         <View class="shrink flex-1 gap-[5px]">
-          <Text class={`text-foreground ${dense() ? "truncate text-sm font-medium leading-[21px]" : "text-base font-semibold leading-[22px]"}`}>{props.task.title}</Text>
+          <View class="flex-row items-center gap-1">
+            <Text class={`shrink text-foreground ${dense() ? "truncate text-sm font-medium leading-[21px]" : "text-base font-semibold leading-[22px]"}`}>{props.item.title}</Text>
+            <If when={!dense()}>{arrow()}</If>
+          </View>
           <View class="flex-row flex-wrap items-center gap-x-2.5 gap-y-1">
             <State text={state().text} tone={state().tone} />
             {/* On a computer what went wrong takes the place of the rest, so the buttons under the pointer stay where they are. */}
             <If when={dense() && props.trouble} else={
               <>
-                <Text class={small()}>{whenText(props.task)}</Text>
-                <View class="shrink flex-row items-center gap-1.5">
-                  <If when={props.task.channel !== "web"} else={<Icon name="messageCircle" size={14} class="tint-muted-foreground" />}><Logo bare service={props.task.channel} size={14} /></If>
-                  <Text class={small()}>{whereText(props.task, props.room)}</Text>
+                <View class="shrink flex-row items-start gap-1.5">
+                  <View class="h-5 justify-center"><PartIcon name={props.icon} size={14} class={props.icon === "zap" ? "tint-link" : "tint-muted-foreground"} /></View>
+                  <Text class={small()}>{props.starts}</Text>
                 </View>
-                <If when={next()}><Text class={small()}>{next()}</Text></If>
+                <View class="shrink flex-row items-center gap-1.5">
+                  <If when={props.place.channel !== "web"} else={<Icon name="messageCircle" size={14} class="tint-muted-foreground" />}><Logo bare service={props.place.channel} size={14} /></If>
+                  <Text class={small()}>{props.place.text}</Text>
+                </View>
+                <If when={props.side}><Text class={small()}>{props.side}</Text></If>
               </>
             }>
               <Trouble class="shrink leading-5" text={props.trouble} />
             </If>
           </View>
+          <If when={props.why} else={<If when={props.note}><Text class={`text-pretty ${small()}`}>{props.note}</Text></If>}><Text class={`text-pretty leading-5 text-destructive ${dense() ? "text-[13px]" : "text-sm"}`}>{props.why}</Text></If>
           <If when={!dense()}><Trouble text={props.trouble} /></If>
         </View>
+        {/* Where a row with a schedule has "Run now". */}
+        <If when={dense() && props.open !== undefined}><View class="h-8 w-8 items-center justify-center">{arrow()}</View></If>
       </Press>
-      <View class={`flex-row items-center pl-3 ${dense() ? "gap-3.5" : "gap-2"}`}>
-        <If when={wide() && canRun(props.task)}><IconAct icon="play" label={t("tasks.run")} about={props.task.title} disabled={props.starting || props.changing || running(props.task)} onPress={props.onRun} /></If>
-        <MoreMenu about={props.task.title} choices={props.choices} disabled={props.changing} />
+      <View class={`flex-row items-center ${dense() ? "gap-3.5 pl-3.5" : "gap-2 pl-3"}`}>
+        {props.act}
+        {/* Whoever may do nothing to it still finds the rest of the row where the others have it. */}
+        <If when={props.choices.length} else={<View class={dense() ? "w-8" : "w-11"} />}><MoreMenu about={props.item.title} choices={props.choices} disabled={props.changing} /></If>
       </View>
     </View>
   );
-  return <HoldMenu title={props.task.title} choices={props.changing ? [] : props.choices}>{row()}</HoldMenu>;
+  return <View class={props.class}><HoldMenu title={props.item.title} choices={props.changing ? [] : props.choices}>{row()}</HoldMenu>{props.under}</View>;
+}
+
+function TaskRow(props: RowProps & { task: ScheduledTask; room: string | null; starting: boolean; onRun: () => void; onOpen: () => void }) {
+  const next = () => {
+    if (props.starting || running(props.task)) return t("tasks.running");
+    return props.task.status === "active" && props.task.nextRunAt ? t("tasks.next", { when: momentText(props.task.nextRunAt) }) : null;
+  };
+  return (
+    <Row
+      item={props.task} class={props.class} choices={props.choices} changing={props.changing} trouble={props.trouble} icon="clock" starts={whenText(props.task)}
+      place={{ channel: props.task.channel, text: whereText(props.task, props.room) }} side={next()} why={problemOf(props.task)} onOpen={props.onOpen}
+      act={<If when={wide() && canRun(props.task)}><IconAct icon="play" label={t("tasks.run")} about={props.task.title} disabled={props.starting || props.changing || running(props.task)} onPress={props.onRun} /></If>}
+    />
+  );
+}
+
+/** It has no conversation to go to, so it opens in place. */
+function EventRow(props: RowProps & { item: EventAutomation }) {
+  const open = signal(false);
+  return (
+    <Row
+      item={props.item} class={props.class} choices={props.choices} changing={props.changing} trouble={props.trouble} icon="zap" starts={startsText(props.item)}
+      place={eventPlace(props.item)} side={eventLast(props.item)} why={eventProblem(props.item)} note={eventNotice(props.item)} open={open()} onOpen={() => open.update((now) => !now)}
+      under={<If when={open()}><EventDetails item={props.item} /></If>}
+    />
+  );
 }
 
 /** What the calendar shows at one time: one run of a task, or `count` of them on that day. */

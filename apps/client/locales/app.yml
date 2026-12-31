@@ -2717,3 +2717,33 @@ common.nothing_changed:
   zh: "什么都没改动。"
   pt-BR: "Nada foi alterado."
   de: "Es wurde nichts geändert."
+
+common.loading:
+  en: "Loading"
+  zh: "正在加载"
+  pt-BR: "Carregando"
+  de: "Wird geladen"
+
+common.clear:
+  en: "Clear"
+  zh: "清除"
+  pt-BR: "Limpar"
+  de: "Löschen"
+
+common.no_results:
+  en: "No results"
+  zh: "没有结果"
+  pt-BR: "Nenhum resultado"
+  de: "Keine Ergebnisse"
+
+common.select_all:
+  en: "Select all"
+  zh: "全选"
+  pt-BR: "Selecionar tudo"
+  de: "Alle auswählen"
+
+common.show_password:
+  en: "Show password"
+  zh: "显示密码"
+  pt-BR: "Mostrar senha"
+  de: "Passwort anzeigen"

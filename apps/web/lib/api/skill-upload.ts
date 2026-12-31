@@ -57,7 +57,7 @@ const JUNK_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 const JUNK_DIRS = new Set(["__MACOSX", ".git", "node_modules", "__pycache__"]);
 
 /** Junk a skill never needs: system files, dependency folders, compiled files and anything starting with a dot. */
-function isJunkPath(path: string): boolean {
+export function isJunkPath(path: string): boolean {
   const parts = path.split("/");
   const name = parts[parts.length - 1]!;
   if (parts.slice(0, -1).some((part) => JUNK_DIRS.has(part) || part.startsWith("."))) return true;

@@ -1,7 +1,7 @@
 import { captureConversion } from "../analytics/server";
 import { captureProductEvent } from "../analytics/product-server";
 import QRCode from "qrcode";
-import { deleteWhatsappBinding, db, startWhatsappBinding, whatsappBindingView } from "@waka/db";
+import { deleteWhatsappBinding, db, startWhatsappBinding, whatsappBindingView, whatsappBlockedCountries, type WhatsappSettings } from "@waka/db";
 
 import { canLinkChat } from "../auth/placeholder-email";
 import type { ConnectEntry, OrgActor } from "./org-context";
@@ -14,6 +14,7 @@ import type { ConnectEntry, OrgActor } from "./org-context";
 export type WhatsappBindingStatus = {
   linked: boolean;
   aiChatAvailable: boolean | null;
+  blockedCountries: string[];
   linkedAt: string | null;
   /** When the code from the last request expires, while it is unused. */
   pendingUntil: string | null;
@@ -30,13 +31,21 @@ export type WhatsappLinkStart = {
   qrImage: string;
 };
 
-export async function readOwnWhatsappBinding(actor: OrgActor, displayNumber: string | null): Promise<WhatsappBindingStatus | null> {
+export async function readOwnWhatsappBinding(actor: OrgActor, settings: WhatsappSettings | null): Promise<WhatsappBindingStatus | null> {
   const memberId = await memberIdOf(actor);
   if (!memberId) return null;
-  const view = await whatsappBindingView(memberId, displayNumber);
+  const displayNumber = settings?.displayNumber ?? null;
+  const [view, blocked] = await Promise.all([
+    whatsappBindingView(memberId, displayNumber),
+    settings ? whatsappBlockedCountries(settings.phoneNumberId).catch(() => {
+      console.warn("Could not read the countries WhatsApp refuses");
+      return [];
+    }) : [],
+  ]);
   return {
     linked: view.linked,
     aiChatAvailable: view.aiChatAvailable,
+    blockedCountries: view.linked ? blocked.filter((country) => country === view.country) : blocked,
     linkedAt: view.linkedAt?.toISOString() ?? null,
     pendingUntil: view.pendingUntil?.toISOString() ?? null,
     openUrl: view.linked && view.aiChatAvailable !== false && displayNumber ? `https://wa.me/${displayNumber}` : null,

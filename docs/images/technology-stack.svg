@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="438" viewBox="0 0 1080 438" role="img" aria-labelledby="title desc">
-  <title id="title">Technologies behind OpenWaka</title>
+  <title id="title">Technologies behind Setall</title>
   <desc id="desc">The Eve agent runs on Vercel Workflow. It connects to a web console, team authentication, storage, models, tools and isolated workspaces. Lines group related technologies rather than tracing individual requests.</desc>
   <defs>
     <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse">

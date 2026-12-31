@@ -19,7 +19,11 @@ const metadata = z.object({
 });
 const portable = metadata.extend({ $schema: z.string(), extensions: extensions.optional() });
 const current = portable.extend({ displayName: text, privacyPolicyUrl: text, termsOfServiceUrl: text });
-const legacy = metadata.extend({ $schema: text, mcpServers: z.unknown().optional(), hooks: z.unknown().optional() });
+// Some alternate packages also publish these fields. Keep accepting older packages with other metadata types.
+const legacy = metadata.extend({
+  $schema: text, mcpServers: z.unknown().optional(), hooks: z.unknown().optional(),
+  displayName: text.catch(undefined), privacyPolicyUrl: text.catch(undefined), termsOfServiceUrl: text.catch(undefined),
+});
 
 type FileMap = Map<string, UploadFile>;
 type Issue = { name: string; reason: string };
@@ -31,6 +35,11 @@ async function document(file: UploadFile) {
   } catch {
     throw new Error("Cannot read " + file.path + " as a JSON object.");
   }
+}
+
+// Never request the policy document. Keep section anchors on valid publisher links.
+function policy(raw: unknown) {
+  return typeof raw === "string" && validateMcpUrl(raw).ok ? new URL(raw).href : undefined;
 }
 
 async function manifest(files: FileMap, useStandard: boolean) {
@@ -45,14 +54,16 @@ async function manifest(files: FileMap, useStandard: boolean) {
   if (!result.success) throw new Error("Invalid plugin field: " + result.error.issues[0].path.join("."));
   const ignored = Object.keys(raw).filter(key => !Object.hasOwn(schema.shape, key));
   const { name, author, version, description, license } = result.data;
-  const displayName = "displayName" in result.data ? result.data.displayName : undefined;
-  return { spec, raw, info: { name, author: author?.name, version, description, displayName, license, ignored } };
+  const displayName = "displayName" in result.data && typeof result.data.displayName === "string" ? result.data.displayName : undefined;
+  const privacyPolicyUrl = policy("privacyPolicyUrl" in result.data && result.data.privacyPolicyUrl);
+  const termsOfServiceUrl = policy("termsOfServiceUrl" in result.data && result.data.termsOfServiceUrl);
+  return { spec, raw, info: { name, author: author?.name, version, description, displayName, license, ignored, privacyPolicyUrl, termsOfServiceUrl } };
 }
 
 // Preview describes endpoints. It never returns server configuration, sends headers or contacts the server.
-async function services(files: FileMap, manifestSpec: string | undefined, raw: Record<string, unknown>, skipped: Issue[]) {
+async function services(files: FileMap, manifestSpec: string | undefined, raw: Record<string, unknown>, skipped: Issue[],
+  declarations = new Map<string, unknown>()) {
   const connections = new Map<string, Connection>();
-  const declarations = new Map<string, unknown>();
   // Dual packages can ship only the alternate server file. A standalone dotfile may be for local development.
   const spec = manifestSpec && !files.has("mcp.json") && files.has(alternate) ? undefined : manifestSpec;
   const config = files.get(spec ? "mcp.json" : ".mcp.json");
@@ -100,6 +111,20 @@ async function services(files: FileMap, manifestSpec: string | undefined, raw: R
     catch { skipped.push({ name: "mcpServers", reason: "unsupported_config" }); }
   }
   return [...connections.values()];
+}
+
+/** Compare declarations in memory. Only the names of changed services may leave this function. */
+export async function changedPluginServices(previous: UploadFile[], next: UploadFile[]) {
+  async function declarations(input: UploadFile[]) {
+    const { standards } = await groupPlugins(input);
+    const files = new Map(input.map(file => [file.path, file]));
+    const { spec, raw } = await manifest(files, standards.has(""));
+    const result = new Map<string, unknown>();
+    await services(files, spec, raw, [], result);
+    return result;
+  }
+  const [a, b] = await Promise.all([declarations(previous), declarations(next)]);
+  return new Set([...b.keys()].filter(name => a.has(name) && !isDeepStrictEqual(a.get(name), b.get(name))));
 }
 
 async function icon(file?: UploadFile) {
@@ -154,7 +179,7 @@ async function preview(directory: string, entries: UploadFile[], standard: boole
 }
 
 /** Group by the nearest package root, so nested and sibling plugins have independent limits and failures. */
-export async function previewPlugins(input: UploadFile[], offset = 0) {
+async function groupPlugins(input: UploadFile[]) {
   const groups = new Map<string, UploadFile[]>();
   const standards = new Set<string>();
   let cachedBytes = 0;
@@ -186,14 +211,19 @@ export async function previewPlugins(input: UploadFile[], offset = 0) {
     }
     groups.set(root, []);
   }
-  if (!groups.size) {
-    const skills = entries.filter(f => !f.symlink && /(^|\/)SKILL\.md$/.test(f.path)).map(f => f.path);
-    return { kind: skills.length ? "skills" as const : "empty" as const, skills, total: 0, plugins: [] };
-  }
   for (const file of entries) {
     let prefix = file.path.slice(0, file.path.lastIndexOf("/") + 1);
     while (prefix && !groups.has(prefix)) prefix = prefix.slice(0, prefix.lastIndexOf("/", prefix.length - 2) + 1);
     groups.get(prefix)?.push({ ...file, path: file.path.slice(prefix.length) });
+  }
+  return { groups, standards, entries };
+}
+
+export async function previewPlugins(input: UploadFile[], offset = 0) {
+  const { groups, standards, entries } = await groupPlugins(input);
+  if (!groups.size) {
+    const skills = entries.filter(f => !f.symlink && /(^|\/)SKILL\.md$/.test(f.path)).map(f => f.path);
+    return { kind: skills.length ? "skills" as const : "empty" as const, skills, total: 0, plugins: [] };
   }
   const roots = [...groups.keys()].sort();
   const plugins = [];
@@ -205,4 +235,29 @@ export async function previewPlugins(input: UploadFile[], offset = 0) {
   }
   const next = offset + plugins.length;
   return { kind: "plugins" as const, total: roots.length, plugins, next: next < roots.length ? next : undefined };
+}
+
+/** Keep a single package, including shared assets outside skill folders. Never copy sibling plugins. */
+export async function selectPlugin(input: UploadFile[], directory: string, allowNewWrapper = false) {
+  const { groups, standards } = await groupPlugins(input);
+  // A re-uploaded ZIP often changes its sole enclosing directory with every version.
+  const root = allowNewWrapper && groups.size === 1 ? [...groups.keys()][0] : directory ? directory + "/" : "";
+  const files = groups.get(root);
+  if (!files) return null;
+  const cached = files.map(file => {
+    let data: Promise<Uint8Array> | undefined;
+    return { ...file, read: () => data ??= file.read() };
+  });
+  const plugin = await preview(root.slice(0, -1), cached, standards.has(root));
+  if (!plugin.ok) return null;
+  const regular = cached.filter(file => !file.symlink);
+  const contents = [];
+  for (let i = 0; i < regular.length; i += 6) {
+    contents.push(...await Promise.all(regular.slice(i, i + 6).map(async ({ path, read, executable, size }) => {
+      const bytes = await read();
+      if (bytes.byteLength !== size) throw new Error("Incomplete plugin file.");
+      return { path, bytes, executable };
+    })));
+  }
+  return { plugin, contents };
 }

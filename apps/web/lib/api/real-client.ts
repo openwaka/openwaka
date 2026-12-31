@@ -360,6 +360,14 @@ export async function disconnectConnectorAccount(orgId: string, service: string,
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "DELETE");
 }
 
+export function comparePluginSource(orgId: string, form: FormData, confirm = false) {
+  return send("/api/orgs/" + orgId + "/plugins/updates", { method: confirm ? "PUT" : "POST", body: form });
+}
+
+export function inspectPluginSource(orgId: string, form: FormData, install = false) {
+  return send("/api/orgs/" + orgId + "/plugins" + (install ? "" : "/preview"), { method: "POST", body: form });
+}
+
 /** Custom team MCP. Credentials are write-only: the list exposes only the auth type and header names. */
 export async function fetchMcpServers(orgId: string) {
   return getJson(`/api/orgs/${orgId}/mcp-servers`);

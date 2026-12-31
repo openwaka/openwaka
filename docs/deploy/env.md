@@ -29,6 +29,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `BETTER_AUTH_URL` | Optional | Public origin of the app. Used for OAuth callbacks, webhook and chat reply links, and [search metadata](../observability.md#search-metadata). When unset, Production uses `VERCEL_PROJECT_PRODUCTION_URL` and Preview uses `VERCEL_BRANCH_URL`, with `VERCEL_URL` as a fallback. Without a configured origin, auth defaults to `http://localhost:$PORT` (port 3000 by default) and search metadata defaults to `https://openwaka.com`. Set the origin at build time for prerendered pages. Set it locally to a public HTTPS origin when a development Meta, Slack or Telegram app must reach the local server. |
+| `WAKA_PREVIOUS_APP_HOSTS` | Optional | Comma-separated hosts the app used before `BETTER_AUTH_URL` changed, such as `old.example.com,www.old.example.com`. Keep them on the same deployment. [Pages opened there redirect](../../apps/web/lib/previous-hosts.ts) to the same path on the current origin. `/api`, `/eve`, `/oauth` and `/.well-known` addresses, and every request other than GET and HEAD, are still answered on the old host, because webhook senders and connected apps may not follow a redirect. Do not add a redirect for the whole domain at the host or proxy. See [changing the app domain](#changing-the-app-domain). |
 | `WAKA_PARTNER_APPLICATION_URL` | Optional | The [partner page](../../apps/web/app/(landing)/[locale]/experts/page.tsx) links to the [Setall channel](https://partners.dub.co/openwaka/channel) by default. To override it, supply an HTTPS program URL on `partners.dub.co` at build time. An explicitly empty or invalid value hides the route, navigation and sitemap entries. |
 | `WAKA_DEMO_BOOKING_URL` | Optional | A host's public booking page for the 30-minute live demo, at any HTTPS address such as `https://cal.com/<name>/demo`. [The homepage](../../apps/web/components/landing/landing-view.tsx) hides live demos when it is missing or not HTTPS. Rebuild after changing it. |
 | `WAKA_DEMO_BOOKING_EAST_URL` | Optional | A second host's booking page. Visitors whose clock is at UTC+1 or later get this page, and everyone else gets `WAKA_DEMO_BOOKING_URL`, which must also be set. The homepage then adds a link to the other host's times. Rebuild after changing it. |
@@ -55,6 +56,15 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `WAKA_TERMS_URL`, `WAKA_PRIVACY_URL` | Optional | Your Terms of Service and Privacy Policy pages. The email sign-in form (code or password) on `/login`, `/invite/{id}` and `/join/{token}` ends with "By continuing, you agree to …", linking only the pages that are set (opened in a new tab). With neither set the sentence is not shown. The native client's sign-in page does the same. Read on each request ([legal-links.ts](../../apps/web/lib/auth/legal-links.ts)). |
 
 The first account creates the deployment's team. Later accounts join it through an invitation or join link; with `WAKA_MULTI_TEAM=1`, each self-registered account starts with its own team instead. [Auth and teams](../auth-and-teams.md#first-account-default-team-and-sign-ups)
+
+### Changing the app domain
+
+1. Add the new callback addresses next to the old ones in every sign-in, chat and connector app you registered. Callbacks are built from `BETTER_AUTH_URL`, so they use the new domain as soon as it changes. Some services accept one callback address and always return to it. Leave those on the old address, which keeps working.
+2. Point both domains at the deployment.
+3. Set `BETTER_AUTH_URL` to the new origin and `WAKA_PREVIOUS_APP_HOSTS` to the old hosts, for the web app and the agent, and redeploy.
+4. Move the webhook addresses in Slack, Teams, WhatsApp, Stripe and your mail provider when convenient. The old ones keep working.
+
+Everyone signs in again, because the session cookie belongs to the old host. Custom MCP servers that use OAuth may need to be authorized again. Keep the old domain for as long as other systems still call it.
 
 ### Sign in with Apple
 

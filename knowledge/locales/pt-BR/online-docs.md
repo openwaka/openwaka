@@ -36,7 +36,7 @@ Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, q
 - "Me mande o Doc de onboarding em PDF." Indique o Doc pelo link ou pelo título. Você também pode pedir uma versão específica. Se vários títulos corresponderem, cole o link do Doc desejado.
 - "Renomeie o Doc de onboarding", "volte para a versão 3" ou "exclua o Doc". Só quem criou o Doc ou um admin da equipe pode pedir. Confira o título antes de confirmar. A Waka avisa se o link público vai parar de funcionar. Só você pode responder.
 - Na página "Documentos", busque Docs, filtre por compartilhamento ou por criador e ordene pela data de criação ou de atualização.
-- Abra um Doc para copiar o link, baixar em HTML ou PDF ou ver o histórico de versões.
+- Abra um Doc para copiar o link ou ver o histórico de versões. Use o link para interagir com o conteúdo. O download salva um arquivo HTML ou PDF. Sites com dados ao vivo só permitem baixar o PDF. Sites que exigem login não permitem baixar a página.
 - Se você criou o Doc ou é admin, também pode compartilhar, renomear, restaurar uma versão anterior ou excluir. Restaurar adiciona o conteúdo antigo como uma nova versão e mantém todo o histórico; num Doc público, o conteúdo restaurado fica público na hora. Excluir apaga todas as versões, e o link para de funcionar imediatamente. Não dá para desfazer.
 
 ## Limites

@@ -209,12 +209,20 @@ function routingLine(actionId: string, field: string, value: unknown, locale: Lo
 }
 
 function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false, multilineBody = card) {
-  const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [], letter: string[] = [];
+  const to: string[] = [], subject: string[] = [], body: string[] = [], letter: string[] = [];
+  const extra: Row[] = [];
   // The same as `to` and `extra` for a review with numbers: one row for a person, and one for each entry of any other list.
   const people: Row[] = [], others: Row[] = [];
+  // Where the current list entry starts in `extra`, so a value never joins the line of an entry before it, and how many
+  // entries the current value is in.
+  let entryStart = 0, entryDepth = 0;
   const lark = larkAction.test(item.actionId);
   const calendar = calendarAction.test(item.actionId);
-  function visit(key: string, value: unknown, parent = "") {
+  /** Event fields such as a start time or the guests, whose parts need no names of their own. */
+  const joined = (role: string) => (card || calendar) && Object.hasOwn(eventFields, role);
+  // `parent` is the top-level name a value belongs to, and `path` the names between the two. `only` marks the ID of an object
+  // without other fields, which goes by the name of the object.
+  function visit(key: string, value: unknown, parent = "", path = "", only = false) {
     const field = words(key);
     // Below the top level a name can be a table's own column. Attachments there carry a file token.
     // At the top level, non-credential tokens (sync_token, pageToken, cursor_token, continuation_token,
@@ -227,20 +235,29 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     if (Array.isArray(value)) {
       const [rows, joint] = recipient.test(parent || field) ? [people, " "] : [others, " | "];
       for (const entry of value) {
-        const known = rows.length;
-        visit(key, entry, parent);
-        if (nested(entry) && rows.length > known) {
-          const parts = rows.splice(known);
-          rows.push({ label: parts[0]!.label, text: parts.map(part => part.text).join(joint) });
+        const known = rows.length, listed = extra.length;
+        if (nested(entry) && !joined(parent || field)) entryStart = listed;
+        if (nested(entry)) entryDepth++;
+        visit(key, entry, parent, path);
+        if (!nested(entry)) continue;
+        entryDepth--;
+        for (const [list, start, between] of [[rows, known, joint], [extra, listed, " | "]] as const) {
+          if (list.length <= start) continue;
+          const parts = list.splice(start);
+          const label = parts[0]!.label;
+          list.push({ label, text: parts.map(part => (part.label === label ? "" : part.label) + part.text).join(between) });
         }
+        entryStart = joined(parent || field) ? entryStart : extra.length;
       }
       return;
     }
     if (value && typeof value === "object") {
       // Keep nested recipients, file names and other routing fields in full, even in a provider request body.
-      for (const [k, v] of Object.entries(value)) {
+      const entries = Object.entries(value);
+      for (const [k, v] of entries) {
         const wrapper = /^(?:event|message|body|request body|resource|params|email address)$/.test(field);
-        visit(k, v, parent || (wrapper ? "" : field));
+        visit(k, v, parent || (wrapper ? "" : field), parent && field !== parent ? path + field + " " : path,
+          entries.length === 1 && /\bid$/.test(words(k)));
       }
       return;
     }
@@ -248,7 +265,7 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     const routing = !parent && routingLine(item.actionId, field, value, locale);
     if (routing) {
       const line = displayText(routing, web);
-      extra.push(line);
+      extra.push({ label: "", text: line });
       others.push({ label: "", text: line });
       return;
     }
@@ -268,16 +285,21 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
       letter.push(cardLines(String(value), Infinity));
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
-      const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale]
+      const title = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale]
         : (card || calendar) && Object.hasOwn(eventFields, label) ? eventFields[label]![locale] : label;
       const timed = calendar && /^(?:start|end)(?: time)?$/.test(label);
-      const value = displayText(card || timed ? cardTime(text) : text, web);
-      const prefix = displayText(name, web) + ": ";
-      // A date and its time zone, or several guests, read as one field.
-      if ((card || timed) && extra.at(-1)?.startsWith(prefix)) extra.push(extra.pop() + ", " + value);
-      else extra.push(prefix + value);
+      const plainValue = displayText(card || timed ? cardTime(text) : text, web);
+      // Fields of one entry are kept apart by "|", so a value with its own must not pass for another field.
+      const value = entryDepth && plainValue.includes("|") ? `“${plainValue}”` : plainValue;
+      const prefix = displayText(title, web) + ": ";
+      const name = (path + (only || field === parent ? "" : field)).trim();
+      const own = parent && name && !recipient.test(role) ? displayText(name, web) + ": " : "";
+      // A date and its time zone, several guests or a plain list on a Teams card read as one field.
+      const plain = !own || joined(role);
+      if ((card || timed) && plain && extra.length > entryStart && extra.at(-1)!.label === prefix) extra.at(-1)!.text += ", " + value;
+      else extra.push({ label: prefix, text: (plain ? "" : own) + value });
       if (label === "cc" || label === "bcc") people.push(...addresses(value).map(text => ({ label: prefix, text })));
-      else others.push({ label: prefix, text: (parent && parent !== field ? displayText(field, web) + ": " : "") + value });
+      else others.push({ label: prefix, text: own + value });
     }
   }
   for (const [key, value] of Object.entries(item.input ?? {})) visit(key, value);
@@ -295,7 +317,7 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
   } else {
     formattedBody = body.map(part => displayText(part, web)).join(" / ");
   }
-  return { to: to.join(", "), subject: subject.join(" / "), body: formattedBody, extra, letter: letter.join("\n\n"),
+  return { to: to.join(", "), subject: subject.join(" / "), body: formattedBody, extra: extra.map(row => row.label + row.text), letter: letter.join("\n\n"),
     people, others: others.map(row => row.label + row.text) };
 }
 

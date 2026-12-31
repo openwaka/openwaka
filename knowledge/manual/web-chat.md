@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Chats are private to you and your team’s Waka. They share skills, files and connections with your chat apps. Besides the main chat you can keep [several](several-chats.md), one per topic. Automations report in the chat where you created them. A temporary line shows the current step until Waka starts writing.
+Chats are private to you and your team’s Waka. They share skills, files and connections with your chat apps. Besides the main chat you can keep [several](several-chats.md), one per topic. Automations report in the chat where you created them. Until Waka writes, a line shows its step, such as “Checking Notion…”.
 
 ## Availability and prerequisites
 

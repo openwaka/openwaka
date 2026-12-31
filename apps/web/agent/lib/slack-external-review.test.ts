@@ -23,6 +23,7 @@ import { resendResult } from "./resend-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { recordSlackReplyPart } from "./final-reply";
 import { memoryGrant } from "./memory-scope";
+import { rememberCatalogAction } from "./tool-progress";
 import { turnModel } from "./model-selection";
 import { memberAuth } from "./whatsapp-auth";
 import { closedChatTurn } from "./slack-channel-manage";
@@ -627,6 +628,53 @@ async function progressFixture(t: TestContext, channel = "CROOM", attrs: Record<
   return { ...f, advance, sent };
 }
 
+const requestApp = (f: Awaited<ReturnType<typeof progressFixture>>) =>
+  f.emit("call.requested", { callId: "app", owner: { runId: "r1" },
+    capability: { kind: "tool", name: "integration_execute", label: "SECRET" },
+    input: { actionId: "notion.update_page", account: "SECRET" } });
+
+const searchApp = (f: Awaited<ReturnType<typeof progressFixture>>) =>
+  f.emit("call.requested", { callId: "search", owner: { runId: "r1" },
+    capability: { kind: "tool", name: "integration_search", label: "SECRET" },
+    input: { service: "notion", query: "SECRET" } });
+
+test("the first Slack card names the app even when execution starts within the same update window", async t => {
+  const f = await progressFixture(t);
+  await searchApp(f);
+  const [post] = f.all("chat.postMessage");
+  assert.equal(post.text, "正在使用 Notion…");
+  assert.equal(JSON.parse(post.blocks)[0].title, post.text);
+  assert.doesNotMatch(JSON.stringify(post), /SECRET/);
+  await f.advance(1_600);
+  await f.emit("call.settled", { callId: "search", outcome: "completed" });
+  await f.advance(400);
+  const actionId = "notion.search";
+  rememberCatalogAction({ service: "notion", actionId, operationType: "read" });
+  await f.emit("call.requested", { callId: "execute", owner: { runId: "r1" },
+    capability: { kind: "tool", name: "integration_execute" }, input: { actionId } });
+  await f.advance(999);
+  assert.equal(f.writes().length, 1);
+  assert.deepEqual(f.all("chat.update"), []);
+  await f.advance(1);
+  assert.equal((await f.sent("chat.update")).text, "正在查 Notion…");
+  await f.settle();
+});
+
+test("Slack names the public app on an internal card and keeps a portable step in channel state", async t => {
+  const f = await progressFixture(t);
+  await requestApp(f);
+  assert.equal(f.all("chat.postMessage")[0].text, "正在使用 Notion…");
+  assert.equal(f.ctx.state.wakaProgress.step, "connector");
+  assert.doesNotMatch(JSON.stringify(f.ctx.state.wakaProgress), /SECRET|update_page/);
+  // Simulate a turn that last wrote a legacy step before deployment.
+  f.ctx.state = structuredClone(f.ctx.state);
+  f.ctx.state.wakaProgress.step = "posthog";
+  await callTool(f, "read_file");
+  await f.advance(3_000);
+  assert.equal((await f.sent("chat.update")).text, "正在读取文件…");
+  await f.settle();
+});
+
 for (const channel of ["CROOM", "DROOM"]) {
   test("Slack marks a direct request at start and posts progress on the first tool in " + channel, async t => {
     const f = await progressFixture(t, channel, { slackMessageTs: "123.789" });
@@ -948,7 +996,12 @@ for (const [reason, attrs] of [
     // Recheck the audience at write time even if it was internal at turn start.
     f.room.guest = reason === "guest";
     f.room.unavailable = reason === "unverified";
-    await callTool(f, reason === "no_reply" ? "no_reply" : "bash");
+    if (reason === "no_reply") await callTool(f, "no_reply");
+    else {
+      await searchApp(f);
+      await f.advance(2_000);
+      await requestApp(f);
+    }
     await f.advance(12_000);
     await f.emit("turn.paused");
     assert.deepEqual(f.writes(), []);

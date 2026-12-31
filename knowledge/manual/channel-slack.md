@@ -21,20 +21,22 @@ Waka greets channels, listing internal team tools, and welcomes installers and m
 
 ## Availability and prerequisites
 
-Admin invitations are fixed DMs (no guests/bots/removed members; 1 reminder after 1d, 7d reset, no retry on uncertain sends, no console toggle).
+Admin invites use fixed DMs (no guests/bots/removed members, 1d reminder, 7d reset, no retry if unsure, no console toggle).
 
-- Admins need Slack install rights.
-- One team per workspace and vice versa. Disconnect to switch.
+- Admins need install rights.
+- One team ↔ one workspace. Disconnect to switch.
 - Verified emails match accounts. Other full members join on first DM, mention, form reply or eligible post.
-- Reconnect older Slack installs in **Manage**.
+- Reconnect old installs in **Manage**.
 
 ## How to use it
 
-Internal channels need no @Waka by default. Admins opt out in **Chat apps → Slack → Manage → Edit** or chat. Use @Waka in guest/external rooms. Posts cost credits.
+Posts cost credits. Use @Waka in guest/external rooms. Admins can require it internally via chat or **Chat apps → Slack → Manage → Edit**.
 
 In verified internal chats, DMs and @mentions get 👀 at once. Others get 👀 on tool use, no opener. The progress card hides on pause. Both clear at completion.
 
-Admins set unlocked [models](model-selection.md): `!fast` or `!deep`.
+Thread cards can show “Using Notion…” as Waka looks for actions.
+
+Admins set unlocked [models](model-selection.md) via `!fast` or `!deep`.
 
 1. **Add to Slack** needs no account; [early access](early-access.md) may require approval. Or use Chat apps; approve in the same browser within 30 min.
 2. Admins add public channels (shared ones singly) at setup or **Chat apps → Slack → Manage → Add to channels**, or [ask Waka to join](slack-channel-management.md). Private rooms need `/invite @Waka`.

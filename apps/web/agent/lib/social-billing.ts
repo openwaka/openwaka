@@ -2,6 +2,7 @@ import { billingEnabled, claimDueSocialPosts, db, markedUpMicros, readAvailableC
 
 import { AisaApiError, aisaApiConfigFromEnv, type AisaApiAnswer, type AisaApiConfig } from "./aisa-api";
 import { logUnreconciledAisaJob, registerAisaAsyncJob, settleAisaAsyncJob } from "./aisa-async-charges";
+import { waitForReceipt } from "./aisa-receipt";
 import { creditBlocked } from "./product-events";
 import { parseStoredPost, pinnedMedia, type PreparedSocialCall, type StoredPost } from "./social-catalog";
 import { socialRequest } from "./social-client";
@@ -51,8 +52,7 @@ function submissionQuote(call: PreparedSocialCall, stored: StoredPost | null, pr
 }
 
 /**
- * Checks and holds the team's credits for one call, before it is sent. Throws when they do not cover it. Call `finish`
- * once with the answer or the error; it never throws, because the call has already run.
+ * Reserve before sending. Only the sender can distinguish cancellation before dispatch from a missing receipt.
  */
 export async function prepareSocialCharge(input: {
   config: AisaApiConfig;
@@ -116,14 +116,17 @@ export async function prepareSocialCharge(input: {
   async function settlePost(answer: AisaApiAnswer | null, unknown: boolean) {
     const answered = answer && parseStoredPost(answer.body);
     if (submits) {
-      if (!heldMicros || (!answer && !unknown)) return;
+      if (!heldMicros) return;
+      if (!answer && !unknown) return releaseAisaCredits({ orgId, holdId });
       // Without its id a new post cannot be found again. A draft can: the background read sees what became of it.
       const postId = stored?.id ?? answered?.id;
       if (!postId || (answered && answered.profileId !== input.profileId)) return log("post_outcome_unknown", postId ?? null, heldMicros);
       const notSubmitted = answered && (answered.status === "draft" || (answered.status === "failed" && !answered.targets.some((target) => target.charge)));
-      if (!notSubmitted) {
-        await registerAisaAsyncJob({ auth, sessionId, turnId, jobId: postId, heldMicros, readCall: null, dueAt: answered ? postDueAt(answered) : new Date() });
-      }
+      if (notSubmitted) return releaseAisaCredits({ orgId, holdId });
+      await registerAisaAsyncJob({
+        auth, sessionId, turnId, jobId: postId, heldMicros, readCall: null, dueAt: answered ? postDueAt(answered) : new Date(),
+        transfer: { holdId, remaining: BigInt(0) },
+      });
       return;
     }
     if (!row || !stored || (!answer && !unknown)) return;
@@ -141,24 +144,37 @@ export async function prepareSocialCharge(input: {
     }
   }
 
-  return {
-    async finish(answer: AisaApiAnswer | null, error?: unknown) {
-      const failure = error instanceof AisaApiError ? error : null;
-      // No answer, or one that does not say whether the call ran.
-      const unknown = !answer && (!failure || failure.outcome === "unknown" || !failure.httpStatus || failure.httpStatus < 400 || failure.httpStatus >= 500);
-      try {
-        const cost = answer ? answer.costMicros : failure?.costMicros ?? null;
-        if (cost && (!post || post.kind === "delete")) await recordAisaCallCharge({ auth, sessionId, turnId, callId, billedMicros: cost });
-        // A delete can fail after it removed the post from X, so a refusal without a cost is not free either.
-        if (cost === null && priced && (answer || unknown || post)) log("cost_missing", null);
-        await settlePost(answer, unknown);
-      } catch {
-        log("record_failed", stored?.id ?? null, heldMicros);
-      } finally {
-        // After the post's own row, so the credits are never free in between. It also expires by itself.
-        if (heldMicros) await releaseAisaCredits({ orgId, holdId }).catch(() => undefined);
-      }
-    },
+  async function finish(answer: AisaApiAnswer | null, error?: unknown) {
+    const failure = error instanceof AisaApiError ? error : null;
+    // No answer, or one that does not say whether the call ran.
+    const unknown = !answer && (!failure || failure.outcome === "unknown" || !failure.httpStatus || failure.httpStatus < 400 || failure.httpStatus >= 500);
+    try {
+      const cost = answer ? answer.costMicros : failure?.costMicros ?? null;
+      if (cost && (!post || post.kind === "delete")) await recordAisaCallCharge({ auth, sessionId, turnId, callId, billedMicros: cost });
+      // A delete can fail after it removed the post from X, so a refusal without a cost is not free either.
+      if (cost === null && priced && (answer || unknown || post)) log("cost_missing", null);
+      await settlePost(answer, unknown);
+    } catch {
+      log("record_failed", stored?.id ?? null, heldMicros);
+    }
+  }
+
+  return async function send(request: (signal: AbortSignal) => Promise<AisaApiAnswer>) {
+    if (signal.aborted) {
+      if (heldMicros) await releaseAisaCredits({ orgId, holdId });
+      signal.throwIfAborted();
+    }
+    const settle = async (requestSignal: AbortSignal) => {
+      const answer = await request(requestSignal).catch(async error => {
+        await finish(null, error);
+        throw error;
+      });
+      await finish(answer);
+      return answer;
+    };
+    return priced || heldMicros || row
+      ? waitForReceipt(settle(new AbortController().signal), signal)
+      : settle(signal);
   };
 }
 

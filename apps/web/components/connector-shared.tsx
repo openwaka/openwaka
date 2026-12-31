@@ -4,7 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth/client";
-import { suggestAccountName, ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
+import { suggestAccountName, ACCOUNT_NAME_MAX } from "@waka/protocol/connector-account-name";
 import { errorCopyKey } from "@/lib/error-copy";
 import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { WakaMark } from "@/components/waka-mark";

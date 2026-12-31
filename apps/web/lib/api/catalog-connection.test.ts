@@ -1480,11 +1480,12 @@ describe("catalog org connection", { concurrency: 1 }, () => {
         new Request("http://localhost/connectors/" + service, { method: "POST", body: JSON.stringify({ scope: "team", ...input }) }),
         { params: Promise.resolve({ orgId: orgA, service }) },
       );
-      assert.equal(response.status, status === 403 ? 422 : status);
+      const credential = status < 500;
+      assert.equal(response.status, credential ? 422 : status);
       const started = await events.next();
       const failed = await events.next();
       assert.deepEqual([started.event, failed.event, failed.properties.reason],
-        ["waka_connection_started", "waka_connection_failed", status === 403 ? "credential" : "provider"]);
+        ["waka_connection_started", "waka_connection_failed", credential ? "credential" : "provider"]);
       assert.doesNotMatch(JSON.stringify([started, failed]), /Invalid API key|Missing permission|sample-(key|extra|id|secret)/);
       return response.json();
     };
@@ -1496,6 +1497,8 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       for (const value of ["sample-key", "sample-extra", "sample-id", "sample-secret"]) {
         assert.deepEqual(await submit(`Rejected ${value}`, value === "sample-id" || value === "sample-secret"), refused);
       }
+      // A mistyped account address, such as a Freshdesk domain, answers 404.
+      for (const message of ["", "Not Found", "HTTP 404: Not Found"]) assert.deepEqual(await submit(message, false, 404), refused);
       assert.deepEqual(await submit("Upstream unavailable", false, 502), { error: "provider_error" });
       assert.deepEqual(await submit("Invalid API key"), { ...refused, detail: "Invalid API key" });
       const reason = "Missing permission: " + "a".repeat(600);

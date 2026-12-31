@@ -17,13 +17,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Badge } from "./ui/badge";
 import { PageLoadError } from "./page-header";
 import { PluginStatus, PluginUpdates, type PluginCheck } from "./plugin-updates";
+import { PluginServiceAction, type ServiceAdmin } from "./plugin-service-login";
 import { PageSkeleton } from "./connector-accounts";
 
 type PackageInfo = {
   name: string; displayName?: string; description?: string; author?: string; version?: string; icon?: string; license?: string;
   privacyPolicyUrl?: string; termsOfServiceUrl?: string;
   skills: { name: string; description: string }[];
-  connections: { name: string; domain: string; status?: PluginServiceStatus; teamName?: string }[];
+  connections: { name: string; domain: string; status?: PluginServiceStatus; teamName?: string; management?: ServiceAdmin }[];
 };
 type Limitations = ReturnType<typeof pluginLimitations>;
 type Item = PackageInfo & {
@@ -140,11 +141,13 @@ function Unsupported({ summary }: { summary: Limitations }) {
 }
 
 const serviceLabels = {
-  off: "pluginServiceOff", enabled: "pluginServiceEnabled", paused: "pluginServicePaused",
+  review: "pluginServiceReview", off: "pluginServiceOff", enabled: "pluginServiceEnabled", paused: "pluginServicePaused",
   pending: "pluginServicePending", missing: "pluginServiceMissing", signIn: "pluginServiceSignIn",
 } satisfies Record<PluginServiceStatus, TranslationKey>;
 
-export function PluginContents({ item }: { item: PackageInfo | Item }) {
+export function PluginContents({ item, manage }: {
+  item: PackageInfo | Item; manage?: { orgId: string; installationId: string; reload: () => void };
+}) {
   const { t } = useLocale();
   return <div className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
     {item.description && <p>{item.description}</p>}
@@ -159,6 +162,8 @@ export function PluginContents({ item }: { item: PackageInfo | Item }) {
           </div>
           <div className="text-muted-foreground">{c.domain}</div>
           {c.teamName && c.teamName !== c.name && <p className="mt-1 text-2sm">{t("pluginServiceTeamName", { name: c.teamName })}</p>}
+          {manage && c.management && c.status && <PluginServiceAction key={c.management.id} {...manage} service={c.management}
+            status={c.status} name={c.name} domain={c.domain} />}
         </div>
       </li>)}</ul>
       {item.connections.some(c => c.status === "missing") && <p className="text-2sm">{t("pluginServiceSetup")}</p>}
@@ -244,7 +249,7 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
       </div>}
     </div>
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_15rem]">
-      <PluginContents item={item} />
+      <PluginContents item={item} manage={admin ? { orgId, installationId: item.id, reload: catalog.reload } : undefined} />
       <Source item={item}>
         {!admin && (item.update || item.newer) && <section className="space-y-2 border-t pt-3">
           <h3 className="font-semibold">{t("pluginUpdates")}</h3>

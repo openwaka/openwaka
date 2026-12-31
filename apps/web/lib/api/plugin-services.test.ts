@@ -1,4 +1,5 @@
-import { db, syncPluginServices, tables, toolPolicyStore, updateMcpServer, deleteMcpServerForActor, readMcpServer, listMcpServers } from "@waka/db";
+import { startFakeMcpServer } from "@waka/connector-client/testing";
+import { db, openMcpOAuth, sealMcpHeaders, syncPluginServices, tables, toolPolicyStore, updateMcpServer, deleteMcpServerForActor, readMcpServer, listMcpServers } from "@waka/db";
 import { makeTestOrg, makeTestUser, dropTestOrgs, dropTestUsers, zipFixture } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -8,6 +9,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
+import { completeMcpOAuth } from "./mcp-oauth";
+import { managePluginService } from "./plugin-service-admin";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
+import { withMcpServer } from "../mcp-session";
 import { docDataAccess } from "./doc-data";
 import { listReadyMcpServers } from "../mcp-oauth-lock";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -22,7 +27,9 @@ let dir: string;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), "plugin-services-"));
-  process.env = { ...original, WAKA_FLAG_PLUGIN_PREVIEW: team, WAKA_LOCAL_BLOB_DIR: dir };
+  process.env = { ...original, WAKA_FLAG_PLUGIN_PREVIEW: team, WAKA_LOCAL_BLOB_DIR: dir,
+    WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: team, WAKA_MCP_ALLOW_PRIVATE: "1", BETTER_AUTH_URL: "http://localhost:3000",
+    CHANNEL_SECRET_KEY: "web-mcp-oauth-test-secret-32-chr" };
   delete process.env.WAKA_S3_BUCKET_NAME;
   delete process.env.S3_BUCKET_NAME;
   await makeTestOrg(team);
@@ -202,4 +209,138 @@ test("reading the package index holds no transaction and a completed removal inv
   assert.deepEqual(await pending(), []);
   await assert.rejects(syncPluginServices(team, id, new Map(), async () => { throw new Error("index offline"); }), /index offline/);
   assert.deepEqual(await pending(), []);
+});
+
+async function serviceFixture(url: string) {
+  const objects = workspaceBlobStore().objects();
+  const selected = await sample();
+  // Pin the local provider in this fixture only. Uploaded packages still require a public HTTPS URL.
+  selected.plugin.connections[0].domain = new URL(url).host;
+  selected.endpoints.set("inventory", url);
+  const installed = await installPlugin(objects, team, selected, {}, "d".repeat(64));
+  assert.ok(installed.ok);
+  const installation = installed.plugin.id;
+  const row = async () => (await services(installation))[0];
+  const { id } = await row();
+  const actor = { organizationId: team, userId: person, role: "admin" };
+  const send = (body: object, who = actor) => managePluginService(who, installation, id, body, AbortSignal.timeout(10_000));
+  const update = async (body: object) => send({ ...body, version: (await row()).updatedAt.getTime() });
+  const toggle = (value: boolean | null) => changePlugin(objects, team, installation, value);
+  const policies = toolPolicyStore({ organizationId: team, source: "mcp", targetId: id });
+  return { id, row, actor, send, update, toggle, policies };
+}
+
+test("a plugin login is bound to this admin, installation and grant, then requires a fresh tool review", async t => {
+  const tools = [{ name: "today" }, { name: "other" }];
+  const fake = await startFakeMcpServer({ tools, oauth: { dynamicRegistration: false } });
+  t.after(fake.close);
+  const f = await serviceFixture(fake.url);
+  const registration = { clientId: "inventory-test-app", clientSecret: "local-synthetic-secret" };
+  const ready = async () => (await listReadyMcpServers(team)).some(s => s.id === f.id);
+  const begin = async () => {
+    const response = await f.update({ action: "oauth", registration });
+    assert.equal(response.status, 200);
+    const { authorizationUrl } = await response.json();
+    assert.ok(!authorizationUrl.includes(registration.clientSecret));
+    const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
+    const approved = await fetch(authorizationUrl, { redirect: "manual" });
+    const callback = new URL(approved.headers.get("location")!);
+    return async (role = "admin", deny = false) => {
+      if (deny) {
+        callback.searchParams.delete("code");
+        callback.searchParams.set("error", "access_denied");
+      }
+      await completeMcpOAuth(new Request(callback, { headers: { cookie } }), process.env,
+        async () => ({ ok: true, actor: { ...f.actor, role } }));
+    };
+  };
+  assert.equal((await f.send({ action: "review" }, { ...f.actor, userId: randomUUID() })).status, 403);
+  assert.equal((await f.update({ action: "oauth" })).status, 502);
+  await db.update(service).set({ headersCiphertext: sealMcpHeaders({ Authorization: "Bearer old" }) }).where(eq(service.id, f.id));
+  await (await begin())("admin", true);
+  assert.equal((await f.row()).headersCiphertext, null);
+  assert.equal((await f.send({ action: "review" })).status, 409);
+  const asMember = await begin();
+  const changeRole = (role: string) => db.update(tables.member).set({ role }).where(eq(tables.member.id, person));
+  await changeRole("member");
+  try {
+    await asMember("member");
+    assert.equal((await f.send({ action: "review" })).status, 403);
+  } finally { await changeRole("admin"); }
+  const expired = await begin();
+  const now = Date.now();
+  const clock = t.mock.method(Date, "now", () => now + 11 * 60_000);
+  try { await expired(); } finally { clock.mock.restore(); }
+  assert.equal(fake.requests.filter(r => r["content-type"]?.includes("x-www-form-urlencoded")).length, 0);
+  assert.equal((await f.send({ action: "review" })).status, 409);
+  await (await begin())();
+  assert.equal(fake.oauth!.registrations.length, 0);
+  const encrypted = (await f.row()).oauthCiphertext!;
+  assert.ok(!encrypted.includes(registration.clientSecret));
+  assert.ok(openMcpOAuth(encrypted).grant);
+  assert.equal(await ready(), false);
+  const review = async () => {
+    const result = await f.send({ action: "review" });
+    assert.equal(result.status, 200);
+    return result.json();
+  };
+  const first = await review();
+  assert.deepEqual(first.tools.map((tool: { mode: string }) => tool.mode), ["off", "off"]);
+  assert.equal(first.external, false);
+  const allow = { action: "allow", review: first.review, external: true, choices: [{ actionId: "today", mode: "auto" }] };
+  assert.equal((await f.send({ ...allow, choices: [{ actionId: "unknown", mode: "ask" }] })).status, 400);
+  tools.push({ name: "tomorrow" });
+  assert.equal((await f.send(allow)).status, 409);
+  assert.equal((await f.send({ ...allow, review: (await review()).review })).status, 200);
+  assert.equal(fake.calls.length, 0);
+  assert.equal(await ready(), true);
+  assert.equal((await f.row()).allowExternalChannels, true);
+  assert.deepEqual((await review()).tools.map((tool: { mode: string }) => tool.mode), ["auto", "off", "off"]);
+  await withMcpServer(team, await f.row(), { source: "agent", timeoutMs: 5_000, signal: AbortSignal.timeout(5_000) },
+    session => session.callTool("today", {}));
+  assert.equal(fake.calls[0].name, "today");
+  await f.toggle(false);
+  assert.equal(await ready(), false);
+  assert.equal((await f.send({ action: "review" })).status, 404);
+  await f.toggle(true);
+  assert.equal(await ready(), true);
+  assert.equal((await f.update({ action: "disable" })).status, 200);
+  assert.equal((await f.row()).allowExternalChannels, false);
+  const pending = await begin();
+  assert.equal((await f.policies.list()).size, 0);
+  await f.toggle(null);
+  const count = fake.requests.length;
+  await pending();
+  assert.equal(fake.requests.length, count);
+  assert.equal(await f.row(), undefined);
+  assert.equal((await f.policies.list()).size, 0);
+});
+
+test("key changes are tested first, leave no old grant and cannot apply an old approval", async t => {
+  const value = "local-sample-inventory-key";
+  const fake = await startFakeMcpServer({ tools: [{ name: "lookup", description: "Key " + value }], requireHeaders: { "x-api-key": value } });
+  t.after(fake.close);
+  const f = await serviceFixture(fake.url);
+  await db.update(service).set({ oauthCiphertext: "previous" }).where(eq(service.id, f.id));
+  const events = captureProductEvents(t);
+  const key = { action: "key", header: "X-API-Key", value };
+  assert.equal((await f.update({ ...key, value: "refused" })).status, 502);
+  assert.equal((await f.row()).oauthCiphertext, "previous");
+  assert.equal((await events.next()).event, "waka_connection_started");
+  assert.equal((await events.next()).event, "waka_connection_failed");
+  assert.equal((await f.update(key)).status, 200);
+  assert.equal((await f.row()).oauthCiphertext, null);
+  assert.ok((await f.row()).headersCiphertext);
+  assert.equal((await events.next()).event, "waka_connection_started");
+  const connected = await events.next();
+  assert.equal(connected.event, "waka_connector_connected");
+  assert.deepEqual(ownProperties(connected), {
+    source: "web", product: "waka", org_id: team, connector: "custom_mcp", auth: "headers", scope: "team", reconnect: false,
+  });
+  const view = await (await f.send({ action: "review" })).json();
+  assert.ok(!JSON.stringify(view).includes(value));
+  assert.equal((await f.update(key)).status, 200);
+  assert.equal((await f.send({ action: "allow", choices: [{ actionId: "lookup", mode: "auto" }], external: false, review: view.review })).status, 409);
+  assert.equal((await f.row()).enabled, false);
+  await f.toggle(null);
 });

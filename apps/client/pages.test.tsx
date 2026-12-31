@@ -29,7 +29,7 @@ const NONE = { active: 0, reconnecting: 0, expired: 0 };
 const service = (id: string, displayName: string, accounts = {}): ConnectorService =>
   ({ service: id, displayName, iconUrl: null, description: displayName, searchAliases: [], categoryIds: [], accounts: { ...NONE, personal: NONE, shared: NONE, team: NONE, ...accounts } });
 const job = (id: string, title: string, own: ScheduledTask, room: string | null = null): Job => ({
-  id, title, service: null, state: "idle", at: at(0), from: null, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
+  id, title, service: null, state: "idle", at: at(0), from: null, cancels: own.canManage && (own.status === "active" || own.status === "paused") ? 1 : 0, reply: null, news: null, problem: null, pinnedAt: null, archivedAt: null,
   task: { id: own.id, status: own.status, visibility: own.visibility, canManage: own.canManage, schedule: own.schedule, channel: own.channel, room },
 });
 

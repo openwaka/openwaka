@@ -7,7 +7,7 @@
   {
     "id": "waka-app",
     "reason": "The app for phones and computers is awaiting release.",
-    "terms": ["the Waka app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
+    "terms": ["the Setall app", "Jobs from me", "a private chat from another app", "Continue the quote from Telegram"]
   },
   {
     "id": "waka-app-tasks",
@@ -27,7 +27,7 @@
   {
     "id": "waka-app-files",
     "reason": "It is part of the app for phones and computers, which is awaiting release.",
-    "terms": ["Files in the Waka app"]
+    "terms": ["Files in the Setall app"]
   },
   {
     "id": "pix-charges",

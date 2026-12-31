@@ -152,6 +152,18 @@ it("shows the bound service, handles older installs and identifies the plugin on
 });
 
 describe("installing from the plugin list", () => {
+  it("reads the listed skill at the reviewed commit and rejects a changed listing", async t => {
+    const newer = "3".repeat(40);
+    const remote = github(t, { [reviewed]: files("Reviewed copy."), [newer]: files("Different copy.") });
+    const { plugins: [plugin] } = await (await preview()).json();
+    const input = { listed: entry.id, directory: plugin.directory, fingerprint: plugin.fingerprint, skill: "plan" };
+    assert.equal((await (await preview(input)).json()).instructions, "Reviewed copy.");
+    assert.deepEqual(await stored(), []);
+    entry.commit = newer;
+    assert.equal((await preview(input)).status, 409);
+    assert.deepEqual(remote.unexpected, []);
+  });
+
   it("installs the reviewed commit for an admin and never asks GitHub for a branch or the newest version", async t => {
     const source = github(t, { [reviewed]: files("Read by us.") });
     const viewed = await (await preview()).json();

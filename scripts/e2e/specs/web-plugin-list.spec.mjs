@@ -74,6 +74,17 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     t.assert.equal(await dialog.getByRole("textbox").count(), 0, "no address to fill in");
     t.assert.deepEqual(await installed(), []);
     await t.screenshot(page, "preview", { fullPage: false, caption: "Install opens the existing preview on exactly the listed commit. Nothing is installed yet." });
+    const skillName = marketing.skills[0];
+    const reader = page.getByRole("dialog", { name: skillName, exact: true });
+    t.github.rest.limited = true;
+    await button(dialog, "Read skill " + skillName).click();
+    await reader.getByRole("alert").filter({ hasText: "GitHub is limiting requests" }).waitFor();
+    t.github.rest.limited = false;
+    await button(reader, "Retry").click();
+    await reader.getByText(skillName + " checked", { exact: true }).first().waitFor();
+    await page.keyboard.press("Escape");
+    await reader.waitFor({ state: "hidden" });
+    t.assert.deepEqual(await installed(), []);
     await button(dialog, "Install").click();
     await dialog.waitFor({ state: "hidden" });
     const [plugin] = await installed();

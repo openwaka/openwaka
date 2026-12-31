@@ -650,6 +650,40 @@ describe("previewing plugin packages", () => {
     return previewPlugins(new Request("http://localhost/api", { method: "POST", body: form }), { params: Promise.resolve({ orgId }) });
   }
 
+  it("reads just one reviewed skill from a ZIP without installing anything", async t => {
+    const text = skillMd("stock", "Inventory", "# Count stock\n\nRead the latest count.");
+    const zip = (version = "1") => zipForm([
+      { path: "store/.claude-plugin/plugin.json", data: JSON.stringify({ name: "store", version }) },
+      { path: "store/skills/inventory/SKILL.md", data: text },
+      { path: "store/skills/inventory/notes.txt", data: "private attachment" },
+      { path: "store/skills/other/SKILL.md", data: skillMd("other", "Another", "Not selected.") },
+      { path: "store/skills/broken/SKILL.md", data: "Not a valid skill" },
+      { path: "neighbor/.claude-plugin/plugin.json", data: JSON.stringify({ name: "neighbor" }) },
+      { path: "neighbor/skills/stock/SKILL.md", data: skillMd("stock", "Neighbor", "Different stock.") },
+    ]);
+    const index = await (await preview(zip())).json();
+    assert.doesNotMatch(JSON.stringify(index), /Read the latest count|private attachment/);
+    const read = (skill = "stock", form = zip()) => {
+      form.set("skill", skill);
+      form.set("directory", "store");
+      form.set("fingerprint", index.plugins.find((item: { directory: string }) => item.directory === "store").fingerprint);
+      return form;
+    };
+    const events = captureProductEvents(t);
+    assert.equal((await preview(read(), alice)).status, 403);
+    process.env.WAKA_FLAG_PLUGIN_PREVIEW = otherOrgId;
+    try { assert.equal((await preview(read())).status, 404); }
+    finally { process.env.WAKA_FLAG_PLUGIN_PREVIEW = orgId; }
+    const result = await preview(read());
+    assert.deepEqual(await result.json(), { text, instructions: "# Count stock\n\nRead the latest count." });
+    const event = await events.next();
+    assert.equal(event.properties.outcome, "skill");
+    assert.doesNotMatch(JSON.stringify(event), /stock|inventory|SKILL.md|store/);
+    assert.equal((await preview(read("stock", zip("2")))).status, 409);
+    for (const name of ["broken", "notes.txt", "missing"]) assert.equal((await preview(read(name))).status, 404);
+    assert.equal(await has("skills/stock"), false);
+  });
+
   it("only admins can inspect a package and the preview never installs the skill", async t => {
     const zip = () => zipForm([
       { path: "plugin.json", data: JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "private-plugin" }) },

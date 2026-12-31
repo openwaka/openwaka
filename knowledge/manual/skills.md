@@ -54,6 +54,8 @@ To choose a skill, start with its command, like "/xlsx clean up this sheet". In 
 
 Admins can create, change, remove or install skills for everyone in chat (“Turn this into a team skill”) or import a ZIP, folder or public GitHub repository on Skills.
 
+If your team has plugin previews, an admin can select a skill in the installation preview to read its instructions. Open **View the complete SKILL.md file** to see the original file. Closing the reader keeps your selection. Reading does not install or run the skill.
+
 Teach Waka with a screen recording in web chat, a Slack DM or a channel thread mentioning Waka. Attach the video and say “Learn this and save it as a skill.” Review the draft in your private files, then ask Waka to [submit it](skill-submissions.md) for the team. Saying only that you do it weekly may suggest an automation instead. Hide passwords and private data before recording.
 
 Admins customize built-ins by editing a renamed team copy. A same-name team skill overrides the built-in.

@@ -240,12 +240,61 @@ export type ScheduledTask = Task & {
   mine: boolean;
   /** Null for a task made in a chat by someone Waka does not know. */
   createdBy: { id: string; name: string; image: string | null } | null;
+  createdAt: string;
   nextRunAt: string | null;
   /** Its latest runs, the last one first. */
   runs: { id: string; status: string; reason: string | null; trigger: "schedule" | "manual"; runAt: string }[];
 };
 /** `POST /api/orgs/{orgId}/reminders/{taskId}/run`. `reused` is a run that was asked for in the last minute. */
 export type TaskRunStarted = { ok: true; occurrenceId: string; reused: boolean; status: string };
+
+/**
+ * `GET /api/orgs/{orgId}/event-triggers`: the automations that start when something happens, as far as the member can see them. `PATCH
+ * …/handlers/{id}` with a `status` pauses one or turns it on again, and `DELETE …/handlers/{id}` ends it for good.
+ */
+export type EventList = { items: EventAutomation[] };
+export type EventAutomation = {
+  id: string;
+  title: string;
+  /** What Waka does each time. */
+  instruction: string;
+  /** Which events it is for, in the words of whoever made it. */
+  filterDescription: string | null;
+  status: "active" | "paused";
+  /** Null once the person has left Waka. */
+  createdBy: ScheduledTask["createdBy"];
+  createdAt: string;
+  /** Its creator and admins. Nobody else may pause it. */
+  canManage: boolean;
+  /** `slack_dm` is the creator's own chat there, and `chat` a conversation in the app `deliveryPlatform`, one of `JobTask["channel"]`. */
+  deliveryChannel: "web" | "slack_dm" | "chat";
+  deliveryPlatform: string | null;
+  lastRunAt: string | null;
+  /** Its last run that has ended: `completed`, `failed` or, without anything to do for Waka, `skipped`. */
+  lastRun: { status: string } | null;
+  /** Why its last run failed. */
+  lastError: string | null;
+  source: EventSource;
+};
+/** What starts it. */
+export type EventSource = {
+  name: string;
+  kind: "webhook" | "slack_channel" | "teams_channel" | "app";
+  /** Without one, a source in Slack is every channel that Waka can read. */
+  slackChannelId: string | null;
+  /** The kind of event in an app. `web.page_changed` is a page that Waka reads every so often, with `{ url, everyMinutes }`. */
+  appTriggerId: string | null;
+  appTriggerConfig: Record<string, unknown> | null;
+  /** The account that an app is read with. Null when it is gone. */
+  connectionId: string | null;
+  /** The app sends no events until the automation is turned on again. */
+  missingSubscription: boolean;
+  lastEventAt: string | null;
+  /** When Waka last read the page. */
+  lastCheckAt: string | null;
+  /** Why no events come. */
+  lastError: string | null;
+};
 
 /** `GET /api/orgs/{orgId}/activity`: what waits for the member. `PATCH` there with `{ id, change }` puts one away for them alone. */
 export type Waiting = { waiting: WaitingItem[]; openRequests?: number };

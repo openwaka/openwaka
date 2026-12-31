@@ -26,16 +26,16 @@ In [the Waka app](waka-app.md) you can give a chat another name, keep it at the 
 2. **Rename.** Write a name of up to 80 characters and choose **Save**.
 3. **Pin.** A pinned chat moves to **Pinned**, over the others. **Unpin** puts it back.
 4. **Archive.** The chat leaves the list at once. **Undo** brings it back while the note about it shows. Later you find it under **Archived**, at the end of the list, where **Unarchive** brings it back.
-5. **See what needs you.** On a computer, a dot at the end of a chat means that it waits for your answer (amber), has something new (blue) or did not work (red). A turning circle means that Waka is working, and two lines that its task is paused. Point at the chat to read it.
+5. **See what needs you.** On a computer, a dot at the end of a chat means that it waits for your answer (amber), has something new (blue) or did not work (red). A turning circle means that Waka is working, and two lines that its automation is paused. Point at the chat to read it.
 6. **Search.** On a computer, press the magnifier over the list, or Command+K, on Windows Ctrl+K. On a phone, use **Search chats** at the top of the home page. Archived chats are found too.
 
 ## Limits and boundaries
 
-- Only you see the name, the pin and the archive. A scheduled task keeps its own name, and your colleagues see no change.
-- Archiving does not stop anything. A scheduled task goes on running, and the chat comes back by itself when Waka writes in it.
+- Only you see the name, the pin and the archive. An automation keeps its own name, and your colleagues see no change.
+- Archiving does not stop anything. An automation goes on running, and the chat comes back by itself when Waka writes in it.
 - A chat that waits for your answer cannot be archived. Answer first.
-- A scheduled task that you have never chatted about can only be deleted here. To pause or change it, see [scheduled tasks](waka-app-tasks.md).
-- Deleting your own job stops it and deletes your conversation about it. Of a colleague’s job, you can delete only your own conversation. An admin who has none can delete the job itself. Waka also clears what tasks remember in that conversation.
+- An automation that you have never chatted about can only be deleted here. To pause or change it, see [Automations](waka-app-tasks.md).
+- Deleting your own job stops it and deletes your conversation about it. Of a colleague’s job, you can delete only your own conversation. An admin who has none can delete the job itself. Waka also clears what automations remember in that conversation.
 - A search shows up to 30 chats, the latest first, and finds only messages that Waka still keeps. A chat keeps its last 100 messages, and all of them for seven days after the last one.
 
 ## Common misconceptions

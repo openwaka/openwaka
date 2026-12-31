@@ -4,6 +4,7 @@ import { db, toolPolicyStore } from "@waka/db";
 import { defineTool, toolOutput, type DynamicContext, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
+import { activeMcpService } from "../../lib/api/plugin-service-access";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { ReviewTooLong } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
@@ -61,7 +62,7 @@ async function liveServer(auth: MemberAuth, target: McpTarget) {
       ...(external && { allowExternalChannels: true }),
     },
   });
-  if (!server || Boolean(server.oauthCiphertext) !== target.usesOAuth) throw new Error(unavailable);
+  if (!server || Boolean(server.oauthCiphertext) !== target.usesOAuth || !await activeMcpService(scope.orgId, server)) throw new Error(unavailable);
   return { scope, external, server };
 }
 
@@ -74,7 +75,7 @@ async function withTools<T>(auth: MemberAuth, target: McpTarget, signal: AbortSi
   return withMcpServer(scope.orgId, server, { signal, timeoutMs, source: "agent", externalOnly: external }, async (session, secrets) => {
     const tools = await session.listTools({ signal });
     const chosen = await toolPolicyStore({ organizationId: scope.orgId, source: "mcp", targetId: server.id }).list();
-    return run({ ...live, session, secrets, tools: tools.map(tool => ({ ...tool, chosen: chosen.get(tool.name) ?? null })) });
+    return run({ ...live, session, secrets, tools: tools.map(tool => ({ ...tool, chosen: chosen.get(tool.name) ?? (server.pluginInstallationId ? "off" : null) })) });
   });
 }
 
@@ -206,11 +207,11 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
       async execute({ actionIds }, ctx: ToolContext) {
         const wanted = Map.groupBy(actionIds.map(actionId => ({ actionId, ...find(actionId) })), ({ target }) => target);
         const actions = await Promise.all([...wanted].map(([target, items]) =>
-          withTools(ctx.session.auth, target, ctx.abortSignal, LIST_TIMEOUT_MS, async ({ tools, secrets }) => items.map(({ actionId, toolName }) => {
+          withTools(ctx.session.auth, target, ctx.abortSignal, LIST_TIMEOUT_MS, async ({ tools, secrets, server }) => items.map(({ actionId, toolName }) => {
             const tool = tools.find(item => item.name === toolName);
-            if (!tool) throw new Error(unavailable);
+            if (!tool || (server.pluginInstallationId && permission(tool) === "off")) throw new Error(unavailable);
             return redactDeep({ actionId, source: "mcp", scope: target.scope, serverName: target.name, ...describedAs(tool), inputSchema: tool.inputSchema, annotations: tool.annotations,
-              effect: isMcpRead(tool.annotations) ? "read" : "change", permission: permission(tool), defaultMode: defaultMcpToolMode(tool.annotations) }, secrets);
+              effect: isMcpRead(tool.annotations) ? "read" : "change", permission: permission(tool), defaultMode: server.pluginInstallationId ? "off" : defaultMcpToolMode(tool.annotations) }, secrets);
           })).catch(error => { throw failure(error, false, target.scope === "personal"); })));
         return { actions: actions.flat() };
       },
@@ -254,6 +255,12 @@ export function mcpTools(targets: McpTarget[], session?: OutputSession) {
             const approval = needsUserApproval(auth);
             if (ask && typeof approval === "object") throw new Error(approval.reason);
             if (ask && !ctx.approval && !(judged && await decide(ctx, call, input, tool, listed.secrets, allowed) === "approved")) throw new Error("This MCP tool needs approval in chat.");
+            if (listed.server.pluginInstallationId) {
+              const { server } = await liveServer(auth, call.target);
+              if (server.headersCiphertext !== listed.server.headersCiphertext) throw new Error(unavailable);
+              const policies = await toolPolicyStore({ organizationId: listed.scope.orgId, source: "mcp", targetId: server.id }).list();
+              if (policies.get(call.toolName) !== tool.chosen) throw new Error(unavailable);
+            }
             sent = { read, destructive: tool.annotations.destructiveHint === true, userId: listed.scope.userId };
             const result = await listed.session.callTool(call.toolName, input, { signal: ctx.abortSignal });
             outcome = result.isError ? "failed" : "success";

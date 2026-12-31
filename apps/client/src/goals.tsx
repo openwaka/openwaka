@@ -12,7 +12,7 @@ import { Blank, Card, dense, divided, FOCUS_IN, Page, RIPPLE, TAGGED_ROW, type B
 
 const REFRESH_MS = 60_000;
 
-/** What Waka works towards for the member, and what teammates share with them. */
+/** What Setall works towards for the member, and what teammates share with them. */
 export function createGoals() {
   const list = signal<Goal[] | null>(null);
   const failed = signal(false);
@@ -31,7 +31,7 @@ export type Goals = ReturnType<typeof createGoals>;
 
 const TONES: Record<Goal["state"], Tone> = { active: "good", waiting: "calls", paused: "quiet", done: "quiet", stopped: "quiet" };
 
-/** The goals, what each waits for, and when Waka looks at it next. The web console has the rest of a goal. */
+/** The goals, what each waits for, and when Setall looks at it next. The web console has the rest of a goal. */
 export function GoalsPage(props: { back: Back | null; goals: Goals }) {
   const { goals } = props;
   whileOpen(REFRESH_MS, () => void goals.load());

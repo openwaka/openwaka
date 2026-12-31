@@ -16,7 +16,7 @@ const most = () => narrow() ? 3 : 4;
 /** The names of the tools that a template can need, as their makers write them. */
 const TOOLS: Record<string, string> = { slack: "Slack", gmail: "Gmail", linear: "Linear", github: "GitHub", google_calendar: "Google Calendar", hubspot: "HubSpot" };
 
-/** What a member can begin with on a computer, over the composer of a conversation that has only just begun. `onSkills` opens everything Waka knows how to do. */
+/** What a member can begin with on a computer, over the composer of a conversation that has only just begun. `onSkills` opens everything Setall knows how to do. */
 export function Ideas(props: { onAsk: (words: string) => void; onSkills?: () => void }) {
   const templates = signal<TemplateList["items"]>([]);
   // Two ideas need no tool and no server.

@@ -41,6 +41,7 @@ import { isCatalogList, isIntegrations, unifyCatalog, type Integrations } from "
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
 import { AddCustom, CustomList, matchCustom, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 import { PluginImport } from "./plugin-import";
+import { RemovedPlugin, type RemovalNotice } from "./plugin-removal";
 import { InstalledPlugins, PluginDetail, usePluginCatalog } from "./plugin-catalog";
 import { PluginList, searchListedPlugins } from "./plugin-list";
 import { listedPlugins } from "@/lib/plugin-list";
@@ -113,6 +114,10 @@ export function ConnectorView() {
   const pluginAdmin = canManageOrg && pluginAccess?.admin === true;
   const pluginQuery = found?.list.runtime === "unconfigured" ? "" : query;
   const plugins = usePluginCatalog(pluginTeam, pluginQuery);
+  // Keep the receipt here: the plugin's detail view and its last catalog row both disappear.
+  const [removed, setRemoved] = React.useState<RemovalNotice>();
+  const receipt = pluginAdmin && removed && removed.orgId === pluginTeam &&
+    <RemovedPlugin notice={removed} dismiss={() => setRemoved(undefined)} />;
   const pluginCount = plugins.visible?.length ?? 0;
   const pluginId = searchParams.get("plugin");
   const canAddPersonal = Boolean(mcp.body?.canAddPersonal ?? rest.canAddPersonal);
@@ -241,7 +246,7 @@ export function ConnectorView() {
   };
 
   if (pluginTeam && pluginId) return <PluginDetail key={pluginTeam + "/" + pluginId} catalog={plugins} id={pluginId} orgId={pluginTeam}
-    admin={pluginAdmin} back={() => window.history.replaceState(null, "", "/connector")} />;
+    admin={pluginAdmin} onRemoved={setRemoved} back={() => window.history.replaceState(null, "", "/connector")} />;
   const installed = pluginTeam && tab !== "connected" && (tab === "mcp" || !category)
     && <InstalledPlugins catalog={plugins} />;
   const recommended = pluginTeam && <PluginList plugins={listed} catalog={plugins} orgId={pluginTeam}
@@ -253,6 +258,7 @@ export function ConnectorView() {
       <div className="space-y-8">
         <PageHeader actions={addCustom} title={t("connectorTitle")} description={t("connectorRuntimeMissing")} />
         {installDialog}
+        {receipt}
         {pluginTeam && <InstalledPlugins catalog={plugins} />}
         {recommended}
         <section aria-labelledby="connector-mcp" className="space-y-4">
@@ -269,6 +275,7 @@ export function ConnectorView() {
       <div className="mb-7">
         <PageHeader actions={addCustom} title={t("connectorTitle")} />
       </div>
+      {receipt}
       <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <SearchInput
           wrapperClassName="sm:w-80"

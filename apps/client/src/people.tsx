@@ -5,13 +5,14 @@ import { Haptics } from "nsh/mobile";
 
 import type { InviteLink, MemberList, SlackInvitations, SlackPeople, SlackPerson } from "../../../packages/protocol/src/api";
 import slackLogo from "../assets/slack.svg";
+import { Mark } from "./mark";
 import { MembersPage } from "./members";
 import { edge, inset, roomy } from "./places-ui";
 import { createPull } from "./pull";
 import { Logo } from "./services";
 import { api, get, isAdmin, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
 
 /** One request writes to at most this many people. */
 const AT_ONCE = 100;
@@ -51,7 +52,7 @@ export function createPeople(hasSlack: () => boolean) {
   /** Everyone on the team, the member included. */
   const here = (): Person[] => members()?.map(({ id, user }) => ({ id, name: user.name, image: user.image })) ?? [];
 
-  /** Has Waka write to people: an invitation, or once a reminder of it. Counts whom that reached. */
+  /** Has Setall write to people: an invitation, or once a reminder of it. Counts whom that reached. */
   async function write(ids: string[]) {
     const result = { sent: 0, failed: 0 };
     for (let start = 0; start < ids.length; start += AT_ONCE) {
@@ -144,7 +145,7 @@ function PeoplePanel(props: { open: boolean; title: string; people: Person[]; gr
   );
 }
 
-/** What Waka writes to each person, as they see it in Slack. */
+/** What Setall writes to each person, as they see it in Slack. */
 function MessagePanel(props: { open: boolean; text: string; onClose: () => void }) {
   return (
     <Panel open={props.open} title={t("people.preview")} onClose={props.onClose}>
@@ -152,7 +153,7 @@ function MessagePanel(props: { open: boolean; text: string; onClose: () => void 
         <Mark size={38} />
         <View class="shrink flex-1">
           <View class="flex-row items-center gap-2">
-            <Text class="text-base font-bold leading-[22px] text-foreground">Waka</Text>
+            <Text class="text-base font-bold leading-[22px] text-foreground">Setall</Text>
             <Text maxFontSizeMultiplier={1.2} class="rounded-[5px] bg-accent px-1.5 text-[11px] font-semibold leading-[17px] text-muted-foreground">AGENT</Text>
             <Image src={slackLogo} style={{ width: 16, height: 16 }} />
           </View>
@@ -164,7 +165,7 @@ function MessagePanel(props: { open: boolean; text: string; onClose: () => void 
   );
 }
 
-/** What Waka does for parts of a team, each with the service it works in. */
+/** What Setall does for parts of a team, each with the service it works in. */
 const WORK = [["ads", "googleads"], ["deals", "hubspot"], ["reviews", "github"], ["meetings", "googlecalendar"]] as const;
 
 /** Invites people. A computer has a dialog for it over the members, and a page only after the member's first report. */
@@ -337,7 +338,7 @@ function PhoneTeam(props: { back?: Back | null; people: People; onInvite: () => 
     return [...part(people.here().length, "bg-primary"), ...part(invited().length, INVITED), ...part(fresh().length, "bg-accent")];
   };
   const failed = signal<string | null>(null);
-  /** Those who have not come within a day can hear from Waka once more. */
+  /** Those who have not come within a day can hear from Setall once more. */
   const late = () => invited().filter(({ remindable }) => remindable);
   const busy = signal(false);
   const reminded = signal(false);

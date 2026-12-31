@@ -19,7 +19,7 @@ type Space = "team" | "personal";
 /** What has been read of a folder, and how far down it the member was. */
 type Read = WorkspaceListing & { at: number };
 
-/** The two folders at the top, by the name that Waka writes in chat. */
+/** The two folders at the top, by the name that Setall writes in chat. */
 const FOLDERS: Record<string, { name: () => string; about: () => string }> = {
   inbox: { name: () => t("files.received"), about: () => t("files.received_about") },
   outputs: { name: () => t("files.made"), about: () => t("files.made_about") },

@@ -300,7 +300,7 @@ test("keeps a dialog open with what was chosen when the server refuses, and says
   await app.press("role:menuitem[Change where it goes]");
   await app.waitFor("role:button[#sales 7 people]");
   // Where it goes now has the check.
-  expect([app.accessibility("role:button[Only me In your Slack chat with Waka]")!.selected, app.accessibility("role:button[#sales 7 people]")!.selected]).toEqual([true, false]);
+  expect([app.accessibility("role:button[Only me In your Slack chat with Setall]")!.selected, app.accessibility("role:button[#sales 7 people]")!.selected]).toEqual([true, false]);
   await app.press("role:button[#sales 7 people]");
   await app.waitFor("role:dialog >> text:Couldn't save the change");
   server.refuses = null;
@@ -309,7 +309,7 @@ test("keeps a dialog open with what was chosen when the server refuses, and says
   expect(server.calls.map(({ call }) => call)).toEqual(["PATCH sales", "PATCH sales", "PATCH sales"]);
 });
 
-test("keeps what was written of a new task until Waka has it", async () => {
+test("keeps what was written of a new task until Setall has it", async () => {
   const server = team(DAYS.slice(0, 1));
   const app = await show("tasks", server.network);
   server.refuses = "unknown";
@@ -1016,11 +1016,11 @@ test("waits for one chat app beside another, stops when the member cancels, and 
 
 test("says which way it failed when a chat app stays connected", async () => {
   const app = await show("apps", over(team([]), {
-    [`GET ${ORG}/channels/telegram`]: { body: { available: true, linked: true, openUrl: "https://t.me/WakaBot", pendingUntil: null } },
+    [`GET ${ORG}/channels/telegram`]: { body: { available: true, linked: true, openUrl: "https://t.me/SetallBot", pendingUntil: null } },
     [`DELETE ${ORG}/channels/telegram`]: { status: 500, body: {} },
   }));
   await app.press("role:button[Disconnect Telegram]");
-  await app.waitFor("text:Waka stops answering you there, and results of your automations no longer arrive there.");
+  await app.waitFor("text:Setall stops answering you there, and results of your automations no longer arrive there.");
   await app.press("role:alertdialog >> role:button[Disconnect]");
   await app.waitFor("id:telegram >> text:Couldn't disconnect Telegram. Try again.");
   expect(app.count("id:telegram >> text:Connected")).toBe(1);

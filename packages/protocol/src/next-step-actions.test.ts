@@ -13,8 +13,8 @@ import {
 
 test("normalizeMemberPrompt requires Setall prefix and rejects bad content", () => {
   assert.equal(normalizeMemberPrompt("Setall, check three more competitors"), "Check three more competitors");
-  assert.equal(normalizeMemberPrompt("Waka, continue"), "Continue");
   assert.equal(normalizeMemberPrompt("Setall，再查三家同行"), "再查三家同行");
+  assert.equal(normalizeMemberPrompt("Waka, continue"), "Continue", "written under the former name");
   assert.equal(normalizeMemberPrompt("Should I schedule this?"), null);
   assert.equal(normalizeMemberPrompt("Setall, https://example.com/a"), null);
   assert.equal(normalizeMemberPrompt("Setall, /skill run"), null);

@@ -221,7 +221,7 @@ describe("parseChatPromptOptions", () => {
       assert.equal(prompt.body, "Which region do you mean?");
       assert.deepEqual(prompt.options.map(({ label, description }) => [label, description]), [["Europe", "European sales -->."], ["Asia", "亚洲的销售额"]]);
     }
-    // Something Waka said first stays, and texts that do not fit the options are left out.
+    // Something Setall said first stays, and texts that do not fit the options are left out.
     assert.equal(parseChatPromptOptions(`Two teams use that name.\n\n${live}`)?.body, "Two teams use that name.\n\nWhich region do you mean?");
     for (const wrong of [choiceDetails(["one"]), "<!--waka-choices:%-->"]) {
       const prompt = parseChatPromptOptions(`${wrong}\n\n${question}`);

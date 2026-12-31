@@ -1,6 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type { ChatHistory, ConnectorCatalog, ConnectorService, CustomApiList, Goal, GoalList, Job, JobDetail, JobList, McpServerList, MemberContext, SignedInSites, SkillList, SlackChannels, SlackPeople, SlackPerson, SlackStatus } from "../../packages/protocol/src/api";
+import { promptAnswers } from "../../packages/protocol/src/web-chat";
 
 // Headless only: what a phone's pages have that a computer's do not.
 const SERVER = "https://waka.test";
@@ -196,7 +197,7 @@ async function pickUpdate(options: Options = {}) {
   return { app, jobs, asked, arrive };
 }
 
-test("says what Waka does for the first update, and lets the member go before the server has it", async () => {
+test("says what Setall does for the first update, and lets the member go before the server has it", async () => {
   const { app, jobs, asked, arrive } = await pickUpdate();
   await app.press("role:button[Don't wait]");
   await app.waitFor("id:ask");
@@ -239,10 +240,10 @@ test("takes a photo for a message where the phone has a camera, and says what to
   const tops = ["Take photo", "Photos", "Files"].map((name) => top(app, `role:menuitem[${name}]`));
   expect(tops).toEqual([...tops].sort((one, other) => one - other));
   await app.press("role:menuitem[Take photo]");
-  await app.waitFor("text:Waka can't use the camera. Allow it in system settings.");
+  await app.waitFor("text:Setall can't use the camera. Allow it in system settings.");
   await take();
   await app.waitFor("text:Couldn't take the photo");
-  expect(app.count("text:Waka can't use the camera. Allow it in system settings.")).toBe(0);
+  expect(app.count("text:Setall can't use the camera. Allow it in system settings.")).toBe(0);
   await app.press("role:button[Try again]");
   await app.waitFor("id:upload >> text:photo.jpg");
   expect(app.count("text:Couldn't take the photo")).toBe(0);
@@ -316,6 +317,20 @@ test("leads to the chat app where a job asks, and says who sees the job in its b
   await app.press("role:button[Open Slack]");
   expect(app.openedUrls()).toEqual(["https://slack.com/app_redirect?app=A&team=T"]);
   expect(app.count("id:bar >> text:Only you")).toBe(1);
+});
+
+test("gives what waits for the person the same color in the bar of the conversation as on the home page", async () => {
+  const card = `Lower the price?  \n\n1. Approve\n2. Deny\n\n${promptAnswers("price", ["approve", "deny"])}`;
+  for (const [colorScheme, amber] of [["light", "#8a5300ff"], ["dark", "#fbbf24ff"]] as const) {
+    const app = await start({
+      [`GET ${SERVER}/eve/v1/web*`]: { body: { messages: [{ id: "ask", role: "assistant", parts: [{ type: "text", text: card }] }], pending: [], handled: ["ask"] } satisfies ChatHistory },
+    }, { colorScheme });
+    await app.waitFor("id:ask >> text:1 thing needs your OK");
+    const home = app.spanStyle("id:ask >> text:1 thing needs your OK").color;
+    await app.press("id:ask");
+    await app.waitFor("id:bar >> text:1 thing needs your OK");
+    expect([home, app.spanStyle("id:bar >> text:1 thing needs your OK").color]).toEqual([amber, amber]);
+  }
 });
 
 test("asks for a new name with the keyboard ready", async () => {

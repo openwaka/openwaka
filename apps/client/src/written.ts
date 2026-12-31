@@ -30,7 +30,7 @@ const unpacked = <T extends { files: Upload[] }>(of: Kind<T>) => ({ ...of, files
 const unsaid = (job: OpenJob): OpenJob => ({ ...job, start: { ...job.start!, text: "" } });
 
 /**
- * Keeps on this device what the member wrote and Waka does not have: the drafts, and what did not go out or was on its way. When
+ * Keeps on this device what the member wrote and Setall does not have: the drafts, and what did not go out or was on its way. When
  * the app knows the team, each conversation gets back what is its own: at once where its page is open, or else for when it opens.
  */
 export function keepWritten(kept: Kept, drafts: Drafts) {

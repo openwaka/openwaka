@@ -52,7 +52,7 @@ const WRAPPED_QUOTES = /^(?:"[^"]*"|'.*'|`[^`]*`|“[^“”]*”|„[^„“”
 const LINK_RE = /[a-z][a-z\d+.-]*:\/\/|\bwww\.|\b[a-z\d-]+\.[a-z]{2,}\/|\]\(/i;
 const COMMAND_RE = /^(?:[/!／！]|\[waka:)/i;
 
-/** Strip a "Setall, " or legacy "Waka, " prefix and validate a single clean message the member could send. */
+/** Strip a "Setall, " prefix, or the "Waka, " of a suggestion written under the former name, and validate a single clean message the member could send. */
 export function normalizeMemberPrompt(raw: string, maxChars = NEXT_STEP_MAX_MESSAGE_CHARS): string | null {
   const message = /^(?:setall|waka)\s*[,，:：]\s*(.+)$/iu.exec(raw.trim())?.[1];
   if (!message) return null;

@@ -49,7 +49,7 @@ export type PendingFollow = { id: string; text: string; at: number };
 
 /**
  * What outlives the page of each conversation: what was last read of it, to show while the server answers, the IDs of what was written here,
- * what Waka suggested to write next, active follow-up buttons, and what is on its way. The page is made again when the window becomes wide or narrow.
+ * what Setall suggested to write next, active follow-up buttons, and what is on its way. The page is made again when the window becomes wide or narrow.
  * `job` is there for a conversation that its first message makes, and `room` while its page is open.
  */
 export type Kept = Map<string, KeptChat>;
@@ -90,7 +90,7 @@ export function takeUp(record: KeptChat, back: { unsent: Unsent[]; unsettled: Un
 }
 
 /**
- * The member's own conversation with Waka, which is the web chat page's too, or the one about a job. `onChange` is called when the server took
+ * The member's own conversation with Setall, which is the web chat page's too, or the one about a job. `onChange` is called when the server took
  * a message or gave the conversation, because either can change how a job stands.
  */
 export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void) {
@@ -104,13 +104,13 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   const caughtUp = signal(false);
   /** What the job's task did somewhere else, which is part of its story. */
   const results = signal<JobResult[]>([]);
-  /** The conversation is on screen, so Waka may introduce itself. */
+  /** The conversation is on screen, so Setall may introduce itself. */
   let greets = false;
   const failed = signal(false);
   /** The message whose reply this app waits for. */
   const sending = signal<string | null>(null);
   const streamed = signal("");
-  /** What Waka does at the moment, in the server's words. Empty when it has not said. */
+  /** What Setall does at the moment, in the server's words. Empty when it has not said. */
   const doing = signal("");
   /** The reply on the screen is whole. The server saves it a moment later. */
   let whole = false;
@@ -153,7 +153,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
         caughtUp.set(true);
         loaded.set(true);
         failed.set(false);
-        // Waka works on something sent from another device, or from here before the app was closed.
+        // Setall works on something sent from another device, or from here before the app was closed.
         if (running) wait(running.messageId, Date.now() - running.elapsedMs);
       });
       if (running) void settle(running.messageId, false);
@@ -177,7 +177,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** Nobody has said anything yet. Skills that wait for an admin and requests to open a doc come by themselves. */
   const untouched = () => messages().every(({ text }) => isPostedCard(text));
 
-  /** Waka speaks first in the member's own conversation, once somebody looks at it. What has come since it was last read speaks for itself. */
+  /** Setall speaks first in the member's own conversation, once somebody looks at it. What has come since it was last read speaks for itself. */
   function greet() {
     greets = true;
     if (untouched()) void refresh();
@@ -234,7 +234,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
       const late = !sent?.posting && (refused || Date.now() - started >= PENDING_REFRESH_MS);
       if (result) {
         const { running, handled, pending: open } = result.history;
-        // Waka can go on after a card it showed. The card is then not its reply.
+        // Setall can go on after a card it showed. The card is then not its reply.
         const works = running?.messageId === id;
         const answered = result.next.some((message) => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)));
         const delivered = !works && (answered || Boolean(handled?.includes(id)));
@@ -252,10 +252,10 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     }
   }
 
-  /** Waka introduces itself first. Nothing can be added to that turn. */
+  /** Setall introduces itself first. Nothing can be added to that turn. */
   const greeting = () => !job && sending() !== null && untouched();
 
-  /** A message sent while Waka works joins that turn, and the turn's one reply then answers the newest message. */
+  /** A message sent while Setall works joins that turn, and the turn's one reply then answers the newest message. */
   async function send(text: string, metadata?: Metadata, files: Upload[] = [], suggested: string | null = null) {
     if (greeting()) return;
     // The first message makes the job, also when the person sends it again.
@@ -307,7 +307,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
           if (sending() === id) streamed.set(withoutNarration(raw));
         }
         if (sending() === id) whole = true;
-        // Waka introduces itself once. When it has done so before, the server answers with nothing.
+        // Setall introduces itself once. When it has done so before, the server answers with nothing.
         if (text === WEB_CHAT_INTRO) { greets = false; refused = !raw; }
       }
     } catch {

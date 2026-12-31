@@ -6,7 +6,7 @@ import { serverUrl } from "./session";
 export type Copied = { text: string; html?: string };
 
 const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-/** Where a link leads outside the app, for Waka names its own docs by their path. Null for what is no address there. */
+/** Where a link leads outside the app, for Setall names its own docs by their path. Null for what is no address there. */
 const address = (url: string) => /^(?:https?:|mailto:|tel:)/i.test(url) ? url : url.startsWith("/") ? serverUrl(url) : null;
 
 const inlineText = (content: TextViewInline[] = []): string => content.map((part) => {
@@ -99,7 +99,7 @@ const blockHtml = (block: TextViewBlock): string => {
 };
 const blocksHtml = (blocks: TextViewBlock[]) => blocks.map(blockHtml).join("");
 
-/** A reply as people paste it, and not in the marks that Waka writes it with. */
+/** A reply as people paste it, and not in the marks that Setall writes it with. */
 export function copiedOf(document: TextViewDocument): Copied {
   const notes = document.footnotes ?? [];
   return {

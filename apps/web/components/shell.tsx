@@ -488,7 +488,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
                 // The conversations scroll by themselves where there is room for a few of them. Otherwise everything scrolls together.
                 <SidebarContent className={cn("px-3 pt-2.5", LIST_END)}>
                   <div className={cn("shrink-0", (settings || setupRequired) && "pb-5")}>{settings ? settingsNav : mainNav}</div>
-                  {settings || setupRequired ? null : <React.Suspense fallback={null}><RecentChats surface="sidebar" className={cn("mt-4 shrink-0", !isMobile && "[@media(min-height:45rem)]:flex-1")} /></React.Suspense>}
+                  {settings || setupRequired ? null : <React.Suspense fallback={null}><NavLine /><RecentChats surface="sidebar" className={cn("mt-1 shrink-0", !isMobile && "[@media(min-height:45rem)]:flex-1")} /></React.Suspense>}
                 </SidebarContent>
               )}
             </RowsLandmark>

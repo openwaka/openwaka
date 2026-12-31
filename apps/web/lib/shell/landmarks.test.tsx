@@ -138,7 +138,7 @@ describe("app shell landmarks", () => {
       for (const form of ["wide", "narrow", "icons"] as const) {
         const { parts } = sidebar("/connector", form, flags);
         assert.deepEqual(parts.slice(0, pages.length), pages, form);
-        assert.equal(parts.filter((part) => part === "—").length, form === "wide" ? 1 : 2, "nowhere else, except above the items that open the conversations");
+        assert.equal(parts.filter((part) => part === "—").length, 2, "and one more above the conversations");
       }
       // Nobody is signed in here, so nothing is archived.
       assert.deepEqual(sidebar("/connector", "narrow", flags).parts.slice(pages.length, pages.length + 2), ["—", "Zuletzt"]);

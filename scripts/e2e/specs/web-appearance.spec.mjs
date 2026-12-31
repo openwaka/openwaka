@@ -96,12 +96,12 @@ test("Appearance: each setting applies at once and survives a reload", async (t)
   t.assert.deepEqual(page.errors, []);
 });
 
-test("Appearance: every form of the sidebar has the same pages and the same line", async (t) => {
+test("Appearance: every form of the sidebar has the same pages and the same lines", async (t) => {
   const ada = await t.user("Ada");
   await t.team(ada, "Ada Team");
   // Activity is off here.
   const pages = ["/chat", "/goals", "—", "/channels", "/reminders", "/connector", "/pages", "/files", "/skills"];
-  for (const [form, viewport, end] of [["narrow", { width: 1440, height: 900 }, ["—", "Recent"]], ["icons", { width: 1440, height: 900 }, ["—", "Recent"]], ["wide", { width: 1440, height: 900 }, []], ["drawer", { width: 375, height: 812 }, []]]) {
+  for (const [form, viewport, end] of [["narrow", { width: 1440, height: 900 }, ["—", "Recent"]], ["icons", { width: 1440, height: 900 }, ["—", "Recent"]], ["wide", { width: 1440, height: 900 }, ["—"]], ["drawer", { width: 375, height: 812 }, ["—"]]]) {
     const page = await t.page(ada, { viewport, touch: form === "drawer", appearance: ["icons", "wide"].includes(form) ? `sidebar=${form}` : undefined });
     await page.goto("/files");
     if (form === "drawer") await page.getByRole("button", { name: "Open navigation" }).tap();
@@ -110,7 +110,7 @@ test("Appearance: every form of the sidebar has the same pages and the same line
     t.assert.deepEqual(await sidebarParts(page), [...pages, ...end], form);
     const [goals, line, next] = await Promise.all(['a[href="/goals"]', '[data-sidebar="separator"]', 'a[href="/channels"]'].map((part) => nav.locator(part).first().boundingBox()));
     t.assert.ok(line.height === 1 && line.width > 20 && line.y > goals.y + goals.height && line.y < next.y, `${form}: the line shows between Goals and Chat apps`);
-    await t.screenshot(page, `parts-${form}`, { fullPage: false, caption: `The sidebar, ${form}: a line sets the daily pages apart.` });
+    await t.screenshot(page, `parts-${form}`, { fullPage: false, caption: `The sidebar, ${form}: one line sets the daily pages apart, another the conversations.` });
     t.assert.deepEqual(page.errors, []);
   }
 });

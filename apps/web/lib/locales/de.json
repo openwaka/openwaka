@@ -2525,5 +2525,15 @@
   "unifiedGoalsNoRunsYet": "Noch nicht gelaufen",
   "unifiedGoalsRunNotFound": "Dieser Lauf wurde nicht gefunden. Hier sind die vorhandenen Läufe.",
   "unifiedGoalsRunningNow": "Läuft…",
-  "unifiedGoalsWaitReconnectShort": "Wartet auf Verbindung"
+  "unifiedGoalsWaitReconnectShort": "Wartet auf Verbindung",
+  "unifiedGoalsSideChatEmpty": "Noch keine Unterhaltung zu diesem Ziel",
+  "unifiedGoalsSideChatOnlyYou": "Nur für dich sichtbar",
+  "unifiedGoalsSideChatTeam": "Für das ganze Team sichtbar",
+  "unifiedGoalsSideChatPeople": "Sichtbar für {names}",
+  "unifiedGoalsSideChatClose": "Chat schließen",
+  "unifiedGoalsSideChatBack": "Zurück",
+  "unifiedGoalsSideChatOpenGoal": "Zieldetails öffnen",
+  "unifiedGoalsSideChatRegion": "Zieldiskussion",
+  "unifiedGoalsSideChatExternalNotice": "Dieses Ziel wurde in {source} gestartet. Führe die Unterhaltung dort fort.",
+  "unifiedGoalsSideChatAnswerPlaceholder": "Direkt antworten, z. B. „Passt“"
 }

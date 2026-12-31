@@ -5,11 +5,13 @@ import { activitySince, changeGoal, db, DOC_REQUEST_SENT_PREFIX, pruneActivityIt
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
+import { teamsDestination } from "../../agent/lib/teams-scheduled";
 import { GET, PATCH } from "../../app/api/orgs/[orgId]/activity/route";
 import { GET as HISTORY } from "../../app/api/orgs/[orgId]/activity/history/route";
 import { GET as REQUESTS } from "../../app/api/orgs/[orgId]/activity/requests/route";
 import type { ActivityChange, ActivityFeed, ActivityItem, ActivityPage, ActivityRequests } from "../activity";
 import { setSessionResolverForTests } from "../auth/session-user";
+import { invalidateSlackConnections } from "../slack-connection";
 import { clearWaitingApprovals, saveWaitingApproval, type WaitingApproval } from "../waiting-approvals";
 import { claimDocRequest, decideDocRequest, recordSentDocRequest } from "./doc-access-requests";
 import { resolveMeContext } from "./me-context";
@@ -483,4 +485,115 @@ test("activity feed reports openRequests and the requests route enforces org mem
   const miaAfter = await readRequests();
   assert.equal(miaAfter.body.sent[0]!.state, "allowed");
   assert.equal(miaAfter.body.sent[0]!.title, "Roadmap");
+});
+
+test("unified-goals routes web goal waiting items to side chat and Slack questions to verified permalinks without leaking private channels or breaking Teams", async t => {
+  const w = await workspace(t);
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, w.ada));
+  const [adaUser] = await db.select({ email: tables.user.email }).from(tables.user).where(eq(tables.user.id, w.ada));
+  const slackTeamId = "T" + randomUUID().replaceAll("-", "").toUpperCase();
+  await db.insert(tables.slackConnection).values({
+    organizationId: w.orgId,
+    slackTeamId,
+    slackTeamName: "Workspace",
+    appId: "AAPP",
+    botUserId: "UBOT",
+    botTokenSealed: sealChannelSecret("xoxb-test"),
+  });
+  invalidateSlackConnections();
+  const origFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "slack.com") return origFetch(input, init);
+    const body = new URLSearchParams(String(init?.body));
+    const op = url.pathname.split("/").at(-1);
+    const channel = body.get("channel") ?? "";
+    if (op === "users.lookupByEmail") {
+      return Response.json({ ok: true, user: { id: "UADA", team_id: slackTeamId, is_restricted: false, profile: { email: adaUser?.email } } });
+    }
+    if (op === "conversations.info") {
+      if (channel === "CPUB") return Response.json({ ok: true, channel: { id: "CPUB", name: "sales", is_channel: true, is_private: false, is_shared: false, is_member: true } });
+      if (channel === "CPRIV") return Response.json({ ok: true, channel: { id: "CPRIV", name: "secret-deals", is_channel: true, is_private: true, is_shared: false, is_member: true } });
+      return Response.json({ ok: false, error: "channel_not_found" });
+    }
+    if (op === "conversations.members") {
+      // Ada is NOT a member of CPRIV, so private channel name and permalink must never leak.
+      return Response.json({ ok: true, members: ["UBOT"] });
+    }
+    if (op === "chat.getPermalink") {
+      return Response.json({ ok: true, permalink: `https://workspace.slack.com/archives/${channel}/p${(body.get("message_ts") ?? "").replace(".", "")}` });
+    }
+    return Response.json({ ok: false });
+  });
+
+  // 1. Web-initiated goal with waiting question
+  const webGoal = await w.goal();
+  await setGoalApproval(webGoal.actor, "Pick Saturday?", "question");
+
+  // 2. Web-initiated goal with waiting approval card
+  const webApprovalGoal = await w.goal();
+  await w.card({ channel: "web", title: "Send 12 invites?", direct: true, room: null, url: "/goals/" + webApprovalGoal.row.id });
+
+  // 3. Teams-initiated goal (has postTo with Teams destination) with waiting question + approval card
+  const teamsGoal = await w.goal();
+  const teamsPostTo = teamsDestination({
+    teamsConnectionId: "conn-1",
+    teamsTenantId: "tenant-1",
+    teamsUserId: "29:user",
+    teamsAadObjectId: "aad-1",
+    teamsConversationType: "channel",
+    teamsConversationId: "19:room@thread.v2;messageid=root",
+    teamsReplyToId: "root",
+  })!.channelId;
+  await db.update(tables.reminder)
+    .set({ board: { ...teamsGoal.row.board!, postTo: teamsPostTo, waitingFor: "Approve in Teams?", waitingSince: new Date().toISOString() } as typeof teamsGoal.row.board })
+    .where(eq(tables.reminder.id, teamsGoal.row.id));
+  await w.card({ channel: "web", title: "Teams approval card?", direct: false, room: null, url: "/goals/" + teamsGoal.row.id });
+
+  // 4. Slack public channel goal (verified accessible)
+  const slackPubActor: GoalActor = { app: "slack", organizationId: w.orgId, userId: w.ada, memberId: `m-${w.orgId}-${w.ada}`, teamId: slackTeamId, threadId: "CPUB:1700000001.000100" };
+  const slackPubGoal = await startGoal(slackPubActor, { title: "Slack public goal", instruction: "Track", capMicros: BigInt(1000), plan: ["Step"] });
+  await db.update(tables.reminder)
+    .set({ board: { ...slackPubGoal.board!, waitingFor: "Confirm Slack public?", waitingSince: new Date().toISOString() } as typeof slackPubGoal.board })
+    .where(eq(tables.reminder.id, slackPubGoal.id));
+
+  // 5. Slack private channel goal where owner is no longer in channel (must not expose channel name or permalink)
+  const slackPrivActor: GoalActor = { app: "slack", organizationId: w.orgId, userId: w.ada, memberId: `m-${w.orgId}-${w.ada}`, teamId: slackTeamId, threadId: "CPRIV:1700000002.000200" };
+  const slackPrivGoal = await startGoal(slackPrivActor, { title: "Slack private goal", instruction: "Track", capMicros: BigInt(1000), plan: ["Step"] });
+  await db.update(tables.reminder)
+    .set({ board: { ...slackPrivGoal.board!, waitingFor: "Confirm Slack private?", waitingSince: new Date().toISOString() } as typeof slackPrivGoal.board })
+    .where(eq(tables.reminder.id, slackPrivGoal.id));
+
+  // With unified-goals OFF: all goal questions and web approvals stay on /goals/{id}
+  const offItems = await w.waiting();
+  assert.equal(offItems.find((i) => i.question === "Pick Saturday?")?.href, "/goals/" + webGoal.row.id);
+  assert.equal(offItems.find((i) => i.title === "Send 12 invites?")?.href, "/goals/" + webApprovalGoal.row.id);
+  assert.equal(offItems.find((i) => i.question === "Confirm Slack public?")?.href, "/goals/" + slackPubGoal.id);
+
+  // With unified-goals ON:
+  process.env.WAKA_FLAG_UNIFIED_GOALS = w.orgId;
+  const onItems = await w.waiting();
+
+  const webQ = onItems.find((i) => i.question === "Pick Saturday?");
+  assert.equal(webQ?.href, `/goals?chat=${webGoal.row.id}&focus=waiting`);
+  assert.equal(webQ?.url, null);
+
+  const webCard = onItems.find((i) => i.title === "Send 12 invites?");
+  assert.equal(webCard?.href, `/goals?chat=${webApprovalGoal.row.id}&focus=waiting`);
+  assert.equal(webCard?.url, null);
+
+  const teamsQ = onItems.find((i) => i.question === "Approve in Teams?");
+  assert.equal(teamsQ?.href, "/goals/" + teamsGoal.row.id, "Teams goal question stays on /goals/{id}");
+  const teamsCard = onItems.find((i) => i.title === "Teams approval card?");
+  assert.equal(teamsCard?.href, "/goals/" + teamsGoal.row.id, "Teams goal approval stays on /goals/{id}");
+
+  const slackPubQ = onItems.find((i) => i.question === "Confirm Slack public?");
+  assert.equal(slackPubQ?.url, "https://workspace.slack.com/archives/CPUB/p1700000001000100");
+  assert.equal(slackPubQ?.href, null);
+  assert.equal(slackPubQ?.room, "sales");
+
+  const slackPrivQ = onItems.find((i) => i.question === "Confirm Slack private?");
+  assert.equal(slackPrivQ?.url, null, "unverified private Slack channel permalink is withheld");
+  assert.equal(slackPrivQ?.room, null, "unverified private Slack channel name is withheld");
+  assert.equal(slackPrivQ?.href, "/goals/" + slackPrivGoal.id, "falls back cleanly without dead end");
 });

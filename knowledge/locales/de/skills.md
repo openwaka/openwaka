@@ -60,6 +60,7 @@ Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein g
 - Mitglieder, die keine Admins sind, können Team-Skills nicht ändern. Sie können [einen Skill einreichen](skill-submissions.md). Ein Admin veröffentlicht ihn oder gibt ihn mit einem Grund zurück.
 - Ein externer Skill gehört erst nach Vorschau und Bestätigung durch einen Admin zum Team. Im Chat kennzeichnet die Freigabekarte Skripte, Ersetzungen, benötigte Verbindungen sowie gefundene persönliche Daten oder entfernte unsichtbare Zeichen. Ändert sich der Entwurf oder der vorhandene Skill, ist eine neue Freigabe nötig. Abbrechen lässt die Team-Skills unverändert.
 - Auf der Seite Skills können Sie jede Datei in der Vorschau öffnen und ihren Originaltext einschließlich des Anweisungskopfs lesen. Alle Dateien werden aufgelistet. Binärdateien und Texte über dem Vorschau-Limit von 2 MB zeigen einen Hinweis. Dies ist Ihre Prüfung, keine Sicherheitszertifizierung.
+- Bei einem eigenständigen Skill können Admins die Dateien direkt in der Plugin-Vorschau prüfen und **Zu Skills hinzufügen** wählen. Ein Ersetzen muss ausdrücklich bestätigt werden.
 - Importe sind begrenzt auf einen Skill pro Upload, ein ZIP von 4 MB, 100 Dateien, 1 MB pro Datei und 5 MB pro Skill.
 - In `SKILL.md` akzeptiert `allowed-tools` durch Leerzeichen getrennte Namen oder eine Liste von Zeichenketten.
 - Änderungen gelten ab der nächsten Antwort von Waka.

@@ -60,6 +60,7 @@ Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da
 - Membros que não são admins não podem alterar habilidades da equipe. Eles podem [enviar uma habilidade](skill-submissions.md), e um admin publica ou devolve com um motivo.
 - Uma habilidade externa só entra na equipe depois da prévia e da confirmação de um admin. No chat, o cartão marca scripts, substituições, conexões necessárias e dados pessoais ou caracteres invisíveis removidos, quando encontrados. Se o rascunho ou a habilidade existente mudar, aprove de novo. Cancelar mantém as habilidades da equipe como estão.
 - Na página Habilidades, abra qualquer arquivo da prévia para ler o texto original, inclusive o cabeçalho das instruções. Todos os arquivos aparecem na lista. Arquivos binários e textos além do limite de 2 MB da prévia mostram um aviso. É a sua revisão, não uma certificação de segurança.
+- Na prévia do plugin, os admins podem revisar uma habilidade avulsa e escolher **Adicionar a Habilidades**. É preciso confirmar a substituição de uma habilidade com o mesmo nome.
 - As importações têm limite de uma habilidade por envio, ZIP de 4 MB, 100 arquivos, 1 MB por arquivo e 5 MB por habilidade.
 - Em `SKILL.md`, `allowed-tools` aceita nomes separados por espaços ou uma lista de textos.
 - As alterações valem a partir da próxima resposta da Waka.

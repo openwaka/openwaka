@@ -43,7 +43,7 @@ test("plugins: opt in, review one ZIP, choose a pinned package and uninstall wit
     await open();
     await t.screenshot(page, "add-plugin", { caption: "Administrators can start from a public GitHub URL or a local ZIP." });
     await upload(dialog, { "SKILL.md": catalog("stock")["skills/stock/SKILL.md"] });
-    await dialog.getByRole("link", { name: "Open Skills" }).waitFor();
+    await button(dialog, "Add to Skills").waitFor();
     await button(dialog, "Back").click();
     const local = catalog("inventory");
     local["skills/stock/SKILL.md"] += "\n\n![sample](https://media.example.test/photo.png) [guide](https://media.example.test/guide)";

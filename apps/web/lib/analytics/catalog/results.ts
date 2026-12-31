@@ -13,7 +13,7 @@ export const events = {
   waka_plugin_request_sent: { outcome: ["sent", "rate_limited", "email_unavailable", "no_admin_email", "email_failed"] },
   waka_plugin_link_clicked: { destination: ["privacy", "terms", "repository"] },
   waka_plugin_preview_finished: { source_kind: ["github", "zip", "unknown"], outcome: ["plugins", "skill", "skills", "empty", "invalid", "source_error", "too_large"] },
-  waka_skill_import_finished: { source_kind: ["folder", "github", "zip", "unknown"], stage: ["preview", "import"], outcome: ["success", "failure"], reason: ["too_large", "invalid", "conflict", "storage", "source"], action: ["create", "replace"], file_count: "count" },
+  waka_skill_import_finished: { entry_point: ["plugin_preview"], source_kind: ["folder", "github", "zip", "unknown"], stage: ["preview", "import"], outcome: ["success", "failure"], reason: ["too_large", "invalid", "conflict", "storage", "source"], action: ["create", "replace"], file_count: "count" },
   waka_skill_state_changed: { action: ["enable", "disable", "delete", "save", "copy", "refine"], source_kind: ["managed", "team", "personal"] },
   waka_skill_submission_changed: { action: ["submitted", "published", "returned"], surface: ["chat", "web", "slack", "teams"] },
   waka_skill_exported: { source_kind: ["managed", "team"], format: ["zip"] },

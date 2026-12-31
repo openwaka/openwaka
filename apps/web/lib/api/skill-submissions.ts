@@ -101,6 +101,16 @@ export function hiddenCharacter({ description, files }: SkillUpload): string | n
   return markHidden(description) !== description ? `the description in ${SKILL_FILE}` : null;
 }
 
+function previewFiles(files: SkillUpload["files"], texts = new Map(files.map(file => [file.path, textOf(file.bytes)]))) {
+  let room = TEXT_MAX_BYTES;
+  return files.map(({ path, bytes }) => {
+    const text = texts.get(path) ?? null;
+    const shown = text !== null && bytes.byteLength <= room;
+    if (shown) room -= bytes.byteLength;
+    return { path, size: bytes.byteLength, text: shown ? text : null };
+  });
+}
+
 /** Everything an admin decides on: the text, the scripts, personal data left in it, and what it would change. */
 export async function describeSkillDraft(actor: OrgActor, upload: SkillUpload, blobs: BlobStore): Promise<SkillSubmissionContent> {
   const current = await readTeamSkill(actor, upload.name, blobs);
@@ -114,16 +124,10 @@ export async function describeSkillDraft(actor: OrgActor, upload: SkillUpload, b
     const [from, to] = [was ? textOf(was) : "", next ? textOf(next) : ""];
     changes.push({ path, change: !was ? "added" : next ? "changed" : "removed", lines: was && next && from !== null && to !== null ? diffLines(from, to) : [] });
   }
-  let room = TEXT_MAX_BYTES;
   return {
     revision: current.revision,
     instructions: texts.get(SKILL_FILE) ?? "",
-    files: upload.files.map(({ path, bytes }) => {
-      const text = texts.get(path) ?? null;
-      const shown = text !== null && bytes.byteLength <= room;
-      if (shown) room -= bytes.byteLength;
-      return { path, size: bytes.byteLength, text: shown ? text : null };
-    }),
+    files: previewFiles(upload.files, texts),
     scripts: skillScripts(upload.files),
     connectors: upload.connectors,
     personalData: [...texts].flatMap(([path, text]) => text === null ? [] : findPersonalData(path, text)),
@@ -175,6 +179,29 @@ export async function submitSkillDraft(actor: OrgActor, channel: SubmissionChann
   await dropFiles(blobs, organizationId, replaced);
   captureProductEvent("waka_skill_submission_changed", { userId, orgId: organizationId, source: "agent" }, { action: "submitted", surface: "chat" });
   return { id, replaced };
+}
+
+const myPending = (actor: OrgActor) => ({
+  organizationId: actor.organizationId, createdByUserId: actor.userId, status: "pending" as const,
+});
+
+export async function myPendingSubmissions(actor: OrgActor) {
+  const rows = await db.query.skillSubmission.findMany({
+    where: myPending(actor), columns: { id: true, name: true, createdAt: true }, orderBy: { createdAt: "desc", id: "desc" },
+  });
+  return rows.map(({ id, name, createdAt }) => ({ id, name, submittedAt: createdAt.toISOString() }));
+}
+
+/** Only the author's frozen copy. Never read the team's current files or the admin's comparison. */
+export async function myPendingFiles(actor: OrgActor, id: string, blobs: BlobStore) {
+  const pending = () => db.query.skillSubmission.findFirst({ where: { ...myPending(actor), id }, columns: { id: true } });
+  if (!await pending()) return null;
+  const upload = await readUpload(actor.organizationId, id, blobs);
+  // An admin may have decided, or the author resubmitted, while the files were loading.
+  if (!await pending()) return null;
+  if (!upload) return { files: null };
+  const files = [...upload.files].sort((a, b) => Number(b.path === SKILL_FILE) - Number(a.path === SKILL_FILE));
+  return { files: previewFiles(files) };
 }
 
 /** The drafts waiting for an admin, oldest first. */

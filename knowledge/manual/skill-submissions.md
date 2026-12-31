@@ -29,6 +29,8 @@ Admins decide on the card Setall sends them, in a direct chat with Setall, or on
 4. An admin reads the skill exactly as Setall will read it, including the settings at the top of the file, and chooses **Publish** or **Return**. A return needs a reason. If the team already has a skill with that name, the admin sees what would change and can replace it.
 5. Setall tells you the result privately, in the app you asked from. If you asked in a Slack channel, the thread also gets a short note that the skill was published or returned, without the reason. After a return, say what to change and submit it again.
 
+If your team uses the plugin preview, open **Skills → Your submissions** and choose **View draft**. You can read the text files you submitted while they await a decision. If the team already has a skill with the same name, opening it under **Team skills** shows the published version. A new submission replaces the previous draft. Published and returned drafts leave the list.
+
 ## Limits and boundaries
 
 - The team cannot use a submitted skill until an admin publishes it.

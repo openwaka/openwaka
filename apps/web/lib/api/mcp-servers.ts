@@ -380,7 +380,7 @@ export function authHeaders(raw: unknown): Record<string, string> | null {
 
 /**
  * OAuth submitted by the page: `{ type: "oauth" }`. Returns the starting state (nothing authorized yet), or null. Waka registers itself
- * with the authorization server when authorizing; servers that need a client registered by hand are not supported.
+ * with the authorization server when authorizing; manual client registration is only available in plugin setup.
  */
 function oauthStart(raw: unknown): McpOAuthState | null {
   return record(raw)?.type === "oauth" ? {} : null;

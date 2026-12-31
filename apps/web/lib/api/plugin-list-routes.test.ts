@@ -119,7 +119,13 @@ it("shows the bound service, handles older installs and identifies the plugin on
   const item = await installed();
   const expected = { name: "Stock", domain: "catalog.example.org", status: "off" };
   const detail = async () => (await listing())[0].connections[0];
-  assert.deepEqual(await detail(), { ...expected, teamName: "Stock 2" });
+  const { management, ...details } = await detail();
+  assert.deepEqual(details, { ...expected, teamName: "Stock 2" });
+  const savedService = await db.query.mcpServer.findFirst({ where: { organizationId: orgId, pluginInstallationId: item.id } });
+  assert.ok(savedService);
+  assert.equal(management.id, savedService.id);
+  assert.equal(management.version, savedService.updatedAt.getTime());
+  assert.equal(management.enabled, false);
   const collision = { ok: false, status: 409, error: "name_taken", pluginName: item.displayName || item.name };
   process.env.WAKA_FLAG_PLUGIN_PREVIEW = "";
   try {

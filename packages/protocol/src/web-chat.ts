@@ -565,7 +565,7 @@ export function withAsides<T extends { id: string; text: string; colleague: bool
 }
 
 /** A result or card that Waka posts in the chat without being asked there. */
-const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isPostedCard(text);
+export const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isPostedCard(text);
 
 /**
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own

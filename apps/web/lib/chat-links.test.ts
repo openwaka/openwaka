@@ -18,6 +18,16 @@ test("a link opens at once when its words are true and its address is short", ()
   ] as const) assert.equal(linkDoubt(href, words), null, `${words} → ${href}`);
 });
 
+test("a link that shows its own address opens at once, whatever stands in the path", () => {
+  for (const href of [
+    "https://example.com/index.php",
+    "https://www.gov.br/pt-br/servicos/lista.aspx",
+    "https://web.archive.org/web/2020/https://example.com/",
+    "https://github.com/socketio/socket.io",
+    "https://example.com?next=other.example#third.example",
+  ]) assert.equal(linkDoubt(href, href), null, href);
+});
+
 test("words that name another site are asked about", () => {
   assert.deepEqual(linkDoubt("https://evil.example/login", "paypal.com"), { reason: "elsewhere", named: "paypal.com", host: "evil.example" });
   for (const [href, words] of [
@@ -28,6 +38,8 @@ test("words that name another site are asked about", () => {
     ["https://p\u0430ypal.com/", "paypal.com"],
     ["https://evil.example/", "https://report.pdf/"],
     ["https://evil.example/", "请到 paypal.com 登录"],
+    ["https://evil.example/", "https://paypal.com/evil.example"],
+    ["https://evil.example/", "evil.example/start or paypal.com"],
   ] as const) assert.equal(linkDoubt(href, words)?.reason, "elsewhere", `${words} → ${href}`);
 });
 

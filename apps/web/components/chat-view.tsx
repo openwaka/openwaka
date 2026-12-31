@@ -46,7 +46,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { momentLabel, pauses, timeLabel } from "@/lib/chat-times";
 import { failedReply, type FailedReply } from "@/lib/failed-reply";
-import { noteStopped, readStopped } from "@/lib/stopped-replies";
+import { noteStopped, readStopped, stoppedLines } from "@/lib/stopped-replies";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { jobTitle } from "@/lib/job-title";
 import { MODEL_USE_DEFAULT, composerTiers, modelDisplayName, type ComposerTier } from "@/lib/model-catalog";
@@ -1382,7 +1382,7 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
   const chat = surface === "chat";
   const times = messages.map((message) => timeOf(message) ?? sentAt?.[message.id]);
   const paused = chat ? pauses(times, now, timeZone) : [];
-  const stoppedBefore = (index: number) => messages[index - 1]?.role === "user" && !!stopped?.has(messages[index - 1]!.id);
+  const stoppedUnder = stopped?.size ? stoppedLines(messages, stopped, textOf) : null;
   return (
     <Conversation className="min-h-0 flex-1 outline-hidden" initial={chat ? "instant" : "smooth"} aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
       <ConversationContent className={cn("gap-7 pb-10", chat ? "pt-8" : "px-0 pt-4 md:px-2", column)}>
@@ -1412,7 +1412,7 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
                     onSelectOption={(option) => choose?.(message.id, option)}
                     unanswered={unanswered === message.id}
                     onAskAgain={failedLast === message.id ? askAgain : undefined}
-                    stopped={stoppedBefore(index)}
+                    stopped={stoppedUnder?.has(message.id) ?? false}
                     surface={surface}
                     at={at}
                   />
@@ -1430,7 +1430,7 @@ export function ChatMessages({ surface, column, sentAt, label, messages, prompts
                 </div>
               )}
               {/* Stopped before Waka wrote anything. */}
-              {stopped?.has(message.id) && messages[index + 1]?.role !== "assistant" && !(waiting && index === messages.length - 1) ? <Stopped className="pl-[42px]" /> : null}
+              {message.role === "user" && stoppedUnder?.has(message.id) && !(waiting && index === messages.length - 1) ? <Stopped className="pl-[42px]" /> : null}
             </React.Fragment>
           );
         })}

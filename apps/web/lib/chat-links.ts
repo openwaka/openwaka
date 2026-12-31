@@ -7,7 +7,8 @@ export const MAX_CARRIED = 200;
 
 /** Names in a sentence that only look like a host: a file, or a library such as Node.js. */
 const NO_HOST = /\.(?:[cm]?[jt]sx?|py|rb|md|txt|json|ya?ml|html?|css|csv|tsv|xlsx?|docx?|pptx?|pdf|zip|png|jpe?g|gif|webp|svg|mp[34]|sh|sql)$/i;
-const HOST = /(https?:\/\/)?((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:xn--[a-z\d-]+|\p{L}{2,}))(?![\p{L}\p{N}-]|\.\p{L})/giu;
+/** A host with the rest of its address, in which a file or another address names no site of its own. */
+const HOST = /(https?:\/\/)?((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:xn--[a-z\d-]+|\p{L}{2,}))(?![\p{L}\p{N}-]|\.\p{L})(?:[/?#]\S*)?/giu;
 
 /** As the browser writes a host, so that letters which only look alike do not match. */
 const hostOf = (name: string) => URL.parse(`https://${name}`)?.hostname.replace(/^www\./, "") ?? null;

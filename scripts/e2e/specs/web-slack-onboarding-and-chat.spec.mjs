@@ -83,7 +83,7 @@ test("Slack setup and settings share the public channel picker, with explicit ex
     await box("#sales").check();
     await dialog.getByRole("button", { name: "Add Waka to 1 channel" }).click();
     await dialog.getByRole("link", { name: /Reconnect Slack/ }).waitFor();
-    await dialog.getByText("/invite @Waka", { exact: true }).waitFor();
+    await dialog.getByText("/invite @Setall", { exact: true }).waitFor();
     await page.locator("[data-sonner-toast]").first().waitFor({ state: "hidden" });
     await shot(t, page, "slack-reconnect", "Reconnect older installations or copy the Slack invite command.");
     await dialog.getByRole("link", { name: /Reconnect Slack/ }).click();

@@ -401,9 +401,11 @@ test("Slack greetings, guest refusals and external access directions agree in ev
   };
   for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
     const greeting = SLACK_GREETING[locale];
+    assert.ok(isSlackRefusal(SLACK_EXTERNAL_NOTICE.enabled[locale].replace("<@USER>", "@Waka")));
+    assert.ok(isSlackRefusal(SLACK_EXTERNAL_NOTICE.askAgain[locale].replace("USER", "UOLD|Waka")));
     const bullets = greeting.split("\n").filter((line) => line.startsWith("• "));
     assert.equal(bullets.length, 6, locale);
-    assert.match(greeting, /@Waka/, locale);
+    assert.match(greeting, /@Setall/, locale);
     assert.match(greeting, /`help`/, locale);
     assert.doesNotMatch(greeting, /\b7\b|7 days|7 天|7 dias|7 Tage/i, locale);
     assert.doesNotMatch(greeting, /guests?|访客|convidados|Gäste/i, locale);
@@ -413,7 +415,7 @@ test("Slack greetings, guest refusals and external access directions agree in ev
     const welcome = SLACK_DM_WELCOME[locale].join("\n\n");
     assert.equal(welcome.split("\n").filter((line) => line.startsWith("• ")).length, 3, locale);
     assert.match(welcome, /`help`/, locale);
-    assert.match(welcome, /`\/invite @Waka`/, locale);
+    assert.match(welcome, /`\/invite @Setall`/, locale);
     if (locale !== "en") assert.doesNotMatch(welcome, /\bcoworker\b/i, locale);
 
     assert.ok(isSlackRefusal(SLACK_REFUSAL.guest[locale]), locale);
@@ -654,7 +656,7 @@ test("Slack asks admins in the channel first, and their decision in the thread a
   await Promise.all(["UADMIN1", "UADMIN2"].map(admin => w.click(notice, admin, "Turn on")));
   assert.equal((await w.policy("CHERE").then(requireRow)).allowExternalPrompt, true);
   assert.equal(w.notices("CHERE").length, 1);
-  assert.deepEqual([...new Set(w.edits.map(m => [m.ts, m.text].join()))], [[notice.ts, SLACK_EXTERNAL_NOTICE.enabled.en].join()]);
+  assert.deepEqual([...new Set(w.edits.map(m => [m.ts, m.text].join()))], [[notice.ts, SLACK_EXTERNAL_NOTICE.enabled.en.replace("USER", "UBOT")].join()]);
   assert.equal(w.answered.length, 1);
 
   await w.mention("CNOTNOW");
@@ -718,7 +720,7 @@ test("Slack falls back to DMs, saves the web policy once, updates the notice and
   // The notice itself changes and Waka answers the first question once, however many admins press.
   const [notice] = w.notices(channel);
   assert.equal(w.notices(channel).length, 1);
-  assert.deepEqual(w.edits.filter(m => m.channel === channel).map(m => [m.ts, m.text]), [[notice.ts, SLACK_EXTERNAL_NOTICE.enabled.en]]);
+  assert.deepEqual(w.edits.filter(m => m.channel === channel).map(m => [m.ts, m.text]), [[notice.ts, SLACK_EXTERNAL_NOTICE.enabled.en.replace("USER", "UBOT")]]);
   assert.equal(w.answered.length, 1);
   assert.match(w.answered[0].text, /private question/);
   assert.match(w.answered[0].text, /without asking them to repeat it/);
@@ -735,7 +737,7 @@ test("Slack asks the person to repeat a question that was deleted before an admi
   await db.execute(sql`DELETE FROM chat_state_cache WHERE cache_key LIKE ${w.connection.id + ":CDELETED:%"}`);
   await w.click(w.dms()[0], "UADMIN1", "Turn on");
   assert.equal(w.answered.length, 0);
-  assert.equal(w.edits.find(m => m.channel === "CDELETED")!.text, SLACK_EXTERNAL_NOTICE.askAgain.en);
+  assert.equal(w.edits.find(m => m.channel === "CDELETED")!.text, SLACK_EXTERNAL_NOTICE.askAgain.en.replace("USER", "UBOT"));
 });
 
 test("Slack uses the shared unlisted history quota and never starts a request outside a joined external channel", async t => {
@@ -1037,7 +1039,7 @@ test("Slack greets a channel Waka joins once, in the team's reply language, and 
   await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, orgId));
   const body = joined("UBOT", "CGREET", "C");
   assert.equal((await post(body, { signedWith: secret })).status, 200);
-  assert.deepEqual(posts.map((fields) => [fields.channel, fields.text]), [["CGREET", SLACK_GREETING.zh]]);
+  assert.deepEqual(posts.map((fields) => [fields.channel, fields.text]), [["CGREET", SLACK_GREETING.zh.replace("@Setall", "<@UBOT>")]]);
   // Slack's redelivery of the same event, another member joining and a forged event post nothing.
   assert.equal((await post(body, { signedWith: secret, retry: 1 })).status, 200);
   assert.equal((await post(joined("UPERSON", "CGREET", "C"), { signedWith: secret })).status, 200);
@@ -1047,7 +1049,7 @@ test("Slack greets a channel Waka joins once, in the team's reply language, and 
 
   await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
   assert.equal((await post(joined("UBOT", "GPRIVATE", "G"), { signedWith: secret })).status, 200);
-  assert.deepEqual(posts.slice(1).map((fields) => [fields.channel, fields.text]), [["GPRIVATE", SLACK_GREETING.en]]);
+  assert.deepEqual(posts.slice(1).map((fields) => [fields.channel, fields.text]), [["GPRIVATE", SLACK_GREETING.en.replace("@Setall", "<@UBOT>")]]);
 });
 
 test("Slack channel greeting lists active team tools only in verified internal channels when team accounts are enabled", async (t) => {
@@ -1152,7 +1154,7 @@ test("Slack channel greeting lists active team tools only in verified internal c
 
   // External Slack Connect channel omits connected team tools.
   assert.equal((await post(joined("CEXT"), { signedWith: secret })).status, 200);
-  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en.replace("@Setall", "<@UBOT>"));
 
   // Legacy allowTeamAccountsInChannels=false in DB is ignored: verified internal channels still list active team tools.
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
@@ -1214,31 +1216,31 @@ test("Slack channel greeting falls back from Auto reply language to inviter, the
 
   // 1. Explicit team replyLanguage wins without hitting Slack users.info.
   assert.equal((await post(joined("CEXP", "UINVITER"), { signedWith: secret })).status, 200);
-  assert.equal(posts.at(-1)?.text, SLACK_GREETING.de);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.de.replace("@Setall", "<@UBOT>"));
   assert.equal(userLookups, 0);
 
   // 2. Auto replyLanguage follows the inviter's account locale.
   await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, fallbackOrg));
   assert.equal((await post(joined("CINV", "UINVITER"), { signedWith: secret })).status, 200);
-  assert.equal(posts.at(-1)?.text, SLACK_GREETING.zh);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.zh.replace("@Setall", "<@UBOT>"));
   assert.equal(userLookups, 1);
 
   // 3. Unknown Slack inviter creates no Slack-only member and falls back to owner over earlier admin.
   assert.equal((await post(joined("COWN", "UNONE"), { signedWith: secret })).status, 200);
-  assert.equal(posts.at(-1)?.text, SLACK_GREETING["pt-BR"]);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING["pt-BR"].replace("@Setall", "<@UBOT>"));
   assert.equal((await db.query.member.findMany({ where: { organizationId: fallbackOrg } })).length, 3);
 
   // 4. Failed users.info lookup still greets using owner/admin fallback.
   failUserInfo = true;
   await db.update(tables.user).set({ locale: null }).where(eq(tables.user.id, ownerId));
   assert.equal((await post(joined("CADM", "UERR"), { signedWith: secret })).status, 200);
-  assert.equal(posts.at(-1)?.text, SLACK_GREETING.de);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.de.replace("@Setall", "<@UBOT>"));
   failUserInfo = false;
 
   // 5. When neither inviter nor owner/admin has a locale, fall back to English.
   await db.update(tables.user).set({ locale: null }).where(eq(tables.user.id, adminId));
   assert.equal((await post(joined("CDEF"), { signedWith: secret })).status, 200);
-  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en.replace("@Setall", "<@UBOT>"));
   assert.ok(connection.id);
 });
 
@@ -2531,10 +2533,11 @@ test("a signed View all press opens the pending input to its requester only, and
 });
 
 test("Slack help is exact, localized and links to this installation", () => {
-  for (const text of [" help ", "HELP", " <@UBOT>   hElP  ", "<@UBOT|Waka> help"]) assert.ok(isSlackHelp(text, "UBOT"));
-  for (const text of ["help me", "help!", "<@UOTHER> help", "<@UBOT> hello"]) assert.equal(isSlackHelp(text, "UBOT"), false);
+  for (const text of ["@Setall help", "@Waka help", " help ", "HELP", " <@UBOT>   hElP  ", "<@UBOT|Waka> help"]) assert.ok(isSlackHelp(text, "UBOT"));
+  for (const text of ["@SetallBot help", "help me", "help!", "<@UOTHER> help", "<@UBOT> hello"]) assert.equal(isSlackHelp(text, "UBOT"), false);
   for (const locale of ["zh", "en", "de", "pt-BR"] as const) {
-    const text = slackHelp(locale, "https://waka.example.test/");
+    const text = slackHelp(locale, "UHELP", "https://waka.example.test/");
+    assert.ok(text.includes("<@UHELP>"));
     for (const path of ["/connector", "/docs/channel-slack", "/privacy", "/support"]) {
       assert.ok(text.includes("https://waka.example.test" + path));
     }

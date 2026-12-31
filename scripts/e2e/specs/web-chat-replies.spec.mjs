@@ -183,3 +183,30 @@ test("web chat replies mark file and Doc links, end with one card each, copy ema
   // The Docs entry in the sidebar uses the outline Doc icon like the other entries.
   await t.screenshot(page, "sidebar-docs-icon", { fullPage: false, caption: "侧栏 Docs 换成线条版文档图标" });
 });
+
+test("a script approval shows literal comments and its options again after reload", async t => {
+  const owner = await t.user("Script Reader");
+  await t.team(owner, "Shop Reports");
+  const page = await t.page(owner);
+  const source = "title = '<!-- report -->'\nprint(title, '&lt;!--')  # monthly total";
+  const block = "```python quoted-comments\ntitle = '&lt;!-- report -->'\nprint(title, '&amp;lt;!--')  # monthly total\n```";
+  const answers = encodeURIComponent(JSON.stringify(["review", "approve", "deny"]));
+  const text = [block, "Create this automation?  \nMonthly report", "1. Approve\n2. Deny", `<!--waka-answers:${answers}-->`].join("\n\n");
+  await page.route("**/eve/v1/web", route => route.request().method() === "GET"
+    ? route.fulfill({ json: { messages: [
+      { id: "q", role: "user", parts: [{ type: "text", text: "Set up the monthly report." }] },
+      { id: "a", role: "assistant", parts: [{ type: "text", text }] },
+    ] } })
+    : route.continue());
+  await page.goto(t.stack.webUrl + "/chat");
+  const answer = page.locator(".is-assistant").last();
+  for (const view of ["open", "reload"]) {
+    if (view === "reload") await page.reload();
+    await answer.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
+    await answer.getByRole("button", { name: "Deny", exact: true }).waitFor();
+    const code = answer.locator("pre code").first();
+    await code.waitFor();
+    t.assert.equal((await code.innerText()).trimEnd(), source);
+    await t.screenshot(page, "script-" + view, { caption: "批准前能看到完整脚本，包括注释符号和原样保留的字符串。" });
+  }
+});

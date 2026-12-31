@@ -34,6 +34,7 @@ export default async function SlackPage({ params }: Props) {
             {copy.headline} <em className="block text-[var(--blue)] [&:lang(zh)]:not-italic">{copy.accent}</em>
           </h1>
           <p className="max-w-[52ch] text-[length:clamp(17px,1.3vw,20px)] leading-[1.65] text-pretty">{copy.intro}</p>
+          <p className={`text-[15px] leading-relaxed ${MUTED}`}>{copy.nameNote}</p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {/* This page is prerendered, so the choice is made at build time. Sign-in also resolves the target team. */}
             {applicationRequired() ? <EntryLink placement="hero" target={readSlackSettings() ? SLACK_DIRECT_INSTALL_PATH : loginHref(SLACK_INSTALL_PATH)} className={`${PRIMARY_BUTTON} min-h-13 px-7`}>

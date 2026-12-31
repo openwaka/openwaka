@@ -59,7 +59,7 @@ export async function setupRequired({ organizationId, userId, role }: OrgActor):
     db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     // Without a label it is a first sign-in that has not finished.
     db.query.connection.findFirst({ where: { organizationId, accountLabel: { isNotNull: true } }, columns: { id: true } }),
-    db.query.mcpServer.findFirst({ where: { organizationId }, columns: { id: true } }),
+    db.query.mcpServer.findFirst({ where: { organizationId, pluginInstallationId: { isNull: true } }, columns: { id: true } }),
     db.query.customApi.findFirst({ where: { organizationId, credentialsSealed: { isNotNull: true } }, columns: { id: true } }),
   ]);
   if (completed.length > 0) return false;

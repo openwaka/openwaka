@@ -50,6 +50,30 @@ function options(): { allowPrivateNetwork: boolean; timeoutMs: number } {
   return { allowPrivateNetwork: mcpAllowPrivateNetwork(), timeoutMs: OAUTH_TIMEOUT_MS };
 }
 
+type Registration = { clientId: string; clientSecret: string };
+
+function beginConsent(serverUrl: string, base: string, current: ReturnType<typeof readMcpOAuthState>, state: string, registeredClient?: Registration) {
+  return beginMcpAuthorization({
+    serverUrl, redirectUrl: base + CALLBACK_PATH, state, current, registeredClient,
+    ...(base.startsWith("https://") ? { clientMetadataUrl: base + CLIENT_METADATA_PATH, clientUri: base, logoUri: base + LOGO_PATH } : {}),
+    options: options(),
+  });
+}
+
+/** Start a fresh grant for a plugin. The caller must save next on the same, still-active installation before returning the URL. */
+export async function preparePluginConsent(actor: OrgActor, server: { id: string; url: string }, registeredClient?: Registration) {
+  const base = appBaseURL()?.replace(/\/+$/, "");
+  if (!base) throw new McpOAuthError("not_started", "Missing application URL.");
+  const state = randomBytes(24).toString("base64url");
+  const started = await beginConsent(server.url, base, {}, state, registeredClient);
+  const pending: Pending = {
+    serverId: server.id, organizationId: actor.organizationId, userId: actor.userId,
+    state, codeVerifier: started.codeVerifier, expiresAt: Date.now() + PENDING_MS,
+  };
+  const cookie = pendingCookie(state, sealChannelSecret(JSON.stringify(pending)), base, PENDING_MS / 1000);
+  return { authorizationUrl: started.authorizationUrl, cookie, next: started.next };
+}
+
 /** A usable access token for a saved OAuth server (connection test on the page). */
 export function mcpOAuthToken(organizationId: string, id: string, rejected?: string, url?: string): Promise<string> {
   return freshMcpAccessToken({ lock: (fn) => lockMcpOAuth(organizationId, id, fn, "web", url ? { url } : undefined), rejected, options: options() });
@@ -71,13 +95,13 @@ export async function startMcpOAuth(
   const isAdmin = isOrgAdminRole(actorMember?.role ?? actor.role);
   const base = appBaseURL(env)?.replace(/\/+$/, "");
   if (!base) return { ok: false, status: 500, error: "app_url_missing" };
-  const redirectUrl = `${base}${CALLBACK_PATH}`;
   const state = randomBytes(24).toString("base64url");
   type LockOutcome =
     | { kind: "ok"; url: string; codeVerifier: string; scope: "team" | "personal" }
     | { kind: "not_oauth" | "not_found" | "forbidden" | "disabled" };
   try {
     const locked = await withMcpOAuthLock<LockOutcome>(actor.organizationId, id, async (raw, server) => {
+      if (server.pluginInstallationId !== null) return { value: { kind: "not_found" } };
       if (server.ownerMemberId !== null) {
         if (!actorMember || server.ownerMemberId !== actorMember.id) return { value: { kind: "not_found" } };
         if (!allowPersonal) return { value: { kind: "disabled" } };
@@ -86,15 +110,7 @@ export async function startMcpOAuth(
       }
       if (!raw) return { value: { kind: "not_oauth" } };
       const current = readMcpOAuthState(raw);
-      const begun = await beginMcpAuthorization({
-        serverUrl: server.url,
-        redirectUrl,
-        state,
-        current,
-        // Over HTTPS only: authorization servers may refuse plain-HTTP metadata and logo URLs, and cannot fetch a local deployment.
-        ...(base.startsWith("https://") ? { clientMetadataUrl: `${base}${CLIENT_METADATA_PATH}`, clientUri: base, logoUri: `${base}${LOGO_PATH}` } : {}),
-        options: options(),
-      });
+      const begun = await beginConsent(server.url, base, current, state);
       return { value: { kind: "ok", url: begun.authorizationUrl, codeVerifier: begun.codeVerifier, scope: server.ownerMemberId ? "personal" : "team" }, next: begun.next };
     });
     if (!locked) return { ok: false, status: 404, error: "not_found" };

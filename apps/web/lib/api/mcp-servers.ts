@@ -26,6 +26,7 @@ import type { ConnectorTool } from "./connector-tools";
 import { mcpOAuthToken } from "./mcp-oauth";
 import { resolveActorMember, type OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
+import { pluginUsingName } from "./plugin-service-status";
 import { isMemberCustomToolsAllowed } from "./team-settings";
 
 /**
@@ -69,7 +70,12 @@ type McpApiError =
   | "not_found"
   | "secret_unavailable";
 
-type Failure = { ok: false; status: number; error: McpApiError };
+type Failure = { ok: false; status: number; error: McpApiError; pluginName?: string };
+
+async function nameConflict(orgId: string, teamName?: string): Promise<Failure> {
+  const pluginName = teamName && await pluginUsingName(orgId, teamName).catch(() => undefined);
+  return { ...fail(409, "name_taken"), ...(pluginName && { pluginName }) };
+}
 
 export async function listMcpServerViews(actor: OrgActor): Promise<{
   canManage: boolean;
@@ -135,7 +141,7 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
     captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
       kind: "connector", provider_class: "custom_mcp", phase: "submit", reason: "conflict",
     });
-    return fail(409, "name_taken");
+    return nameConflict(actor.organizationId, scope === "team" ? name : undefined);
   }
   // Analytics never gets the server's own name or URL. An OAuth server counts once authorized (completeMcpOAuth).
   if (!credentials.oauthCiphertext) {
@@ -194,7 +200,8 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
   }
   const updated = await updateMcpServer(actor.organizationId, id, patch, { memberId: member?.id ?? "", isAdmin });
   if (!updated.ok) {
-    const statuses = { name_taken: 409, not_found: 404, forbidden_role: 403, auth_required: 400, secret_unavailable: 500 };
+    if (updated.error === "name_taken") return nameConflict(actor.organizationId, isAdmin && !existing.ownerMemberId ? patch.name : undefined);
+    const statuses = { not_found: 404, forbidden_role: 403, auth_required: 400, secret_unavailable: 500 };
     return fail(statuses[updated.error], updated.error);
   }
   if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
@@ -373,7 +380,7 @@ export function authHeaders(raw: unknown): Record<string, string> | null {
 
 /**
  * OAuth submitted by the page: `{ type: "oauth" }`. Returns the starting state (nothing authorized yet), or null. Waka registers itself
- * with the authorization server when authorizing; servers that need a client registered by hand are not supported.
+ * with the authorization server when authorizing; manual client registration is only available in plugin setup.
  */
 function oauthStart(raw: unknown): McpOAuthState | null {
   return record(raw)?.type === "oauth" ? {} : null;

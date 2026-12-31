@@ -62,7 +62,7 @@ describe("Chinese headings", () => {
     // inside the word: "供应" on one line and "商发邮件" on the next.
     const cases: [string, string][] = [
       ["给供应商发邮件", "供应商"],
-      ["Waka 和聊天机器人有什么不同？", "机器人"],
+      ["Setall 和聊天机器人有什么不同？", "机器人"],
       ["我需要自己搭建自动化流程吗？", "自动化"],
       ["按次充值", "充值"],
     ];
@@ -82,7 +82,7 @@ describe("Chinese headings", () => {
     // "点开", "用上" and "说清" are listed, but here their characters belong to "开始", "上月" and "说清楚".
     const cases: [string, string][] = [
       ["把周报做出来吧，10 点开始和客户开会。", "开始"],
-      ["Waka 先用上月结转的积分，再用本月套餐积分", "上月"],
+      ["Setall 先用上月结转的积分，再用本月套餐积分", "上月"],
       ["噪音和缺口说清楚", "说清楚"],
       ["别再每周一挨个点开竞品主页", "点开"],
       ["这次 Asana 体检查到了什么", "体检"],
@@ -111,7 +111,7 @@ describe("Chinese headings", () => {
     for (const text of [...strings(en), ...strings(ptBR), ...strings(de)].filter((value) => !/\p{Script=Han}/u.test(value))) {
       assert.equal(keepWords(text), text);
     }
-    assert.equal(renderToStaticMarkup(<>{keepWords("Meet Waka, your team’s AI coworker.")}</>), "Meet Waka, your team’s AI coworker.");
+    assert.equal(renderToStaticMarkup(<>{keepWords("Meet Setall, your team’s AI coworker.")}</>), "Meet Setall, your team’s AI coworker.");
   });
 
   it("go through keepWords on every public page", () => {
@@ -136,8 +136,8 @@ describe("Chinese headings", () => {
 
   it("wrap a Chinese word in a span that does not break, with the text unchanged around it", () => {
     assert.equal(
-      renderToStaticMarkup(<h2>{keepWords("有了 Waka，团队少做哪几步？")}</h2>).replace(/<\/?span[^>]*>/g, ""),
-      "<h2>有了 Waka，团队少做哪几步？</h2>",
+      renderToStaticMarkup(<h2>{keepWords("有了 Setall，团队少做哪几步？")}</h2>).replace(/<\/?span[^>]*>/g, ""),
+      "<h2>有了 Setall，团队少做哪几步？</h2>",
     );
     assert.match(renderToStaticMarkup(<>{keepWords("常见问题")}</>), /<span class="whitespace-nowrap">常见<\/span><span class="whitespace-nowrap">问题<\/span>/);
   });

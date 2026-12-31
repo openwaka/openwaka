@@ -350,7 +350,9 @@ test("a draft from a channel thread keeps that thread for the decision, and one 
     await request.approve();
     const { submission, next } = await request.execute() as { submission: string; next: string };
     const cache = tables.chatStateCache;
-    const [row] = await db.select().from(cache).where(and(eq(cache.keyPrefix, "openwaka:skill-card:" + submission), eq(cache.cacheKey, "origin")));
+    const originKey = and(eq(cache.keyPrefix, "openwaka:skill-card:" + submission), eq(cache.cacheKey, "origin"));
+    t.after(() => db.delete(cache).where(originKey));
+    const [row] = await db.select().from(cache).where(originKey);
     return { next, row, origin: row && JSON.parse(openChannelSecret(row.value)) as Record<string, string> };
   };
   const connection = (await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }))!;

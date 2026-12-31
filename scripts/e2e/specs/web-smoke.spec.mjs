@@ -4,7 +4,7 @@ import { test } from "../harness.mjs";
 test("web: a new visitor signs in with an emailed code and lands in Waka", async (t) => {
   const page = await t.page(null);
   await page.goto("/login");
-  await page.getByText("Continue to Waka").first().waitFor({ timeout: 60_000 });
+  await page.getByText("Continue to Setall").first().waitFor({ timeout: 60_000 });
   const email = await t.signInInBrowser(page);
   t.assert.ok(!new URL(page.url()).pathname.startsWith("/login"), `left /login for ${page.url()}`);
   const [user] = await t.query(`select id from "user" where email = $1`, [email]);

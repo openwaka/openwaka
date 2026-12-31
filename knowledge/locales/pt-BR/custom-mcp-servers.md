@@ -17,6 +17,8 @@ Os servidores MCP personalizados ficam na aba "Personalizadas" da página "Integ
 
 ## Como usar
 
+Se a prévia de plugins estiver ativa na equipe, consulte o status do serviço na página do plugin. Se um plugin já usa o nome, escolha outro. Se aparecer **Requer configuração**, peça a um administrador que atualize ou reinstale o plugin. O administrador confere o domínio e seleciona **Entrar agora**. Entre pelo site do serviço ou informe um token ou uma chave de API. Se for preciso registrar um aplicativo, cadastre o URL de redirecionamento exibido e informe Client ID e Client Secret. Em **Escolher ferramentas**, confirme o que a equipe pode usar. Toda a equipe compartilha essa conta. Novas ferramentas e acesso externo começam desativados.
+
 1. Escolha **Adicionar integração → Servidor MCP**. Admins podem escolher **Equipe** ou **Só eu**; outros membros adicionam servidores **Só eu**. Informe um nome (de 1 a 40 caracteres, único na sua lista pessoal ou na lista da equipe) e o endereço do servidor, que precisa começar com https://.
 2. Escolha como a Waka faz login no servidor: "Nenhuma", um token Bearer, cabeçalhos personalizados (até 10, por exemplo um cabeçalho de chave de API) ou OAuth.
 3. Use "Testar conexão". O teste se conecta ao servidor e lista as ferramentas dele.
@@ -41,7 +43,7 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 - Os [dados ao vivo](sites.md) de uma página usam apenas servidores MCP da equipe e param de atualizar quando um admin coloca a ferramenta em Perguntar ou Desativar.
 - Em servidores da equipe, todos usam as mesmas credenciais informadas ou autorizadas pelo admin. Servidores pessoais usam apenas as credenciais do dono e funcionam só em conversas diretas e automações pessoais agendadas entregues no próprio chat direto (nunca em canais, canais externos, metas ou automações por evento). Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores da equipe ativados e marcados como **External** por um admin.
 - O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.
-- Servidores que exigem um app registrado manualmente no console de desenvolvedor deles não são compatíveis com OAuth.
+- Só os serviços de plugins aceitam aplicativos OAuth registrados manualmente. Trocar de conta remove o acesso e as escolhas anteriores.
 - Não é possível ver as credenciais depois de salvar. Editar o login substitui as credenciais; apontar o servidor para outro host exige informá-las de novo, e mudar o endereço de um servidor OAuth exige autorizar de novo.
 - Um teste lista até 500 ferramentas e desiste depois de 15 segundos.
 - Se um servidor falhar durante um pedido, aquela chamada de ferramenta falha e a Waka avisa você; ela não marca o servidor como quebrado.

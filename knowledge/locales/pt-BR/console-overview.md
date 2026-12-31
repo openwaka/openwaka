@@ -6,7 +6,7 @@ summary: Um tour pelo console web da Waka: cada página da barra lateral e de "C
 
 ## O que faz
 
-Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao lado do seu nome para as configurações (na barra estreita, Ajustes, no fim dela).
+Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem no fim dela, Ajustes, para as configurações.
 
 - [Chat](web-chat.md): seus chats privados com a Waka na equipe atual, listados em "Recentes".
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
@@ -36,7 +36,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. S
 
 - Perfil → Departamento: escolha seu departamento nesta equipe; a escolha é salva imediatamente. Não definido limpa o campo. Só você pode consultar ou mudar, também em conversa individual com a Waka. Não muda acesso nem compartilhamento.
 - Perfil → Avatar: envie ou substitua sua imagem, ou escolha Remover para voltar à inicial. Use PNG, JPEG, WebP ou GIF de até 10 MB e 40 milhões de pixels. A Waka recorta um pequeno quadrado central; animações usam o primeiro quadro. Colegas de todas as suas equipes veem a imagem no app web após entrar. Veja [Dados e privacidade](data-and-privacy.md).
-- Perfil → Aparência: escolha o tema claro, escuro ou igual ao dispositivo; a fonte Inter ou a do sistema; a barra lateral com nomes ou só ícones; e o chat padrão ou amplo. No celular há apenas tema e fonte. Cada escolha vale na hora e só neste navegador. Docs publicados mantêm a própria aparência.
+- Perfil → Aparência: escolha o tema claro, escuro ou igual ao dispositivo; a fonte Inter ou a do sistema; a barra lateral estreita, larga (com a lista de chats) ou só com ícones; e o chat padrão ou amplo. No celular há apenas tema e fonte. Cada escolha vale na hora e só neste navegador. Docs publicados mantêm a própria aparência.
 - Apps de mensagens: conecte ou desconecte as próprias contas. Só admins conectam o Slack da equipe. As configurações de cada app e Desconectar ficam em **Gerenciar**.
 - Admins da Waka que são Administradores do Teams ou Administradores Globais da Microsoft conectam uma organização e baixam o [pacote do Teams](channel-teams.md). Em instalações próprias, configure o bot. A instalação ou atualização pede consentimento para o acesso a mensagens. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
 - Gerencie automações próprias e pause as da equipe que rodam por horário. Outras mudanças nas da equipe exigem criador ou admin.

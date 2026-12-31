@@ -4,8 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, GraduationCap, Package, Plug } from "lucide-react";
 import { toast } from "sonner";
-import { useLocale } from "@/lib/i18n";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { localeTag } from "@/lib/locale";
+import type { PluginServiceStatus } from "@/lib/api/plugin-service-status";
 import type { pluginLimitations } from "@/lib/plugin-limitations";
 import { openCatalogItem } from "@/lib/analytics/catalog-interactions";
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -16,13 +17,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Badge } from "./ui/badge";
 import { PageLoadError } from "./page-header";
 import { PluginStatus, PluginUpdates, type PluginCheck } from "./plugin-updates";
+import { PluginServiceAction, type ServiceAdmin } from "./plugin-service-login";
 import { PageSkeleton } from "./connector-accounts";
 
 type PackageInfo = {
   name: string; displayName?: string; description?: string; author?: string; version?: string; icon?: string; license?: string;
   privacyPolicyUrl?: string; termsOfServiceUrl?: string;
   skills: { name: string; description: string }[];
-  connections: { name: string; domain: string }[];
+  connections: { name: string; domain: string; status?: PluginServiceStatus; teamName?: string; management?: ServiceAdmin }[];
 };
 type Limitations = ReturnType<typeof pluginLimitations>;
 type Item = PackageInfo & {
@@ -138,7 +140,14 @@ function Unsupported({ summary }: { summary: Limitations }) {
   </div>;
 }
 
-export function PluginContents({ item }: { item: PackageInfo | Item }) {
+const serviceLabels = {
+  review: "pluginServiceReview", off: "pluginServiceOff", enabled: "pluginServiceEnabled", paused: "pluginServicePaused",
+  pending: "pluginServicePending", missing: "pluginServiceMissing", signIn: "pluginServiceSignIn",
+} satisfies Record<PluginServiceStatus, TranslationKey>;
+
+export function PluginContents({ item, manage }: {
+  item: PackageInfo | Item; manage?: { orgId: string; installationId: string; reload: () => void };
+}) {
   const { t } = useLocale();
   return <div className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
     {item.description && <p>{item.description}</p>}
@@ -146,9 +155,19 @@ export function PluginContents({ item }: { item: PackageInfo | Item }) {
       <h3 className="font-semibold">{t("pluginDomains")}</h3>
       <ul className="divide-y rounded-xl border">{item.connections.map(c => <li className="flex items-start gap-3 p-3" key={c.name}>
         <Plug className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <div><div className="font-medium">{c.name}</div><div className="text-muted-foreground">{c.domain}</div></div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium">{c.name}</span>
+            {c.status && <Badge variant="secondary">{t(serviceLabels[c.status])}</Badge>}
+          </div>
+          <div className="text-muted-foreground">{c.domain}</div>
+          {c.teamName && c.teamName !== c.name && <p className="mt-1 text-2sm">{t("pluginServiceTeamName", { name: c.teamName })}</p>}
+          {manage && c.management && c.status && <PluginServiceAction key={c.management.id} {...manage} service={c.management}
+            status={c.status} name={c.name} domain={c.domain} />}
+        </div>
       </li>)}</ul>
-      <p className="text-2sm text-muted-foreground">{t("pluginNoLogin")}</p>
+      {item.connections.some(c => c.status === "missing") && <p className="text-2sm">{t("pluginServiceSetup")}</p>}
+      {!item.connections.some(c => c.status) && <p className="text-2sm text-muted-foreground">{t("pluginNoLogin")}</p>}
     </div>}
     {!!item.skills.length && <div className="space-y-2">
       <h3 className="font-semibold">{t("skillsTitle")} · {item.skills.length}</h3>
@@ -217,7 +236,8 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
   return <div className="space-y-6">
     {returnLink}
     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-6">
-      <h1 className="flex flex-wrap items-center gap-3 text-2.5xl"><PluginSummary item={item} />
+      {/* The phone bar says Integrations, so the plugin name still belongs here. */}
+      <h1 className="flex min-w-0 flex-wrap items-center gap-3 text-2.5xl max-md:not-sr-only!"><PluginSummary item={item} />
         <Badge variant="secondary">{t("pluginThirdParty")}</Badge>
         {!item.enabled && <Badge variant="secondary">{t("skillsOff")}</Badge>}
       </h1>
@@ -229,7 +249,7 @@ export function PluginDetail({ catalog, id, orgId, admin, back }: {
       </div>}
     </div>
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_15rem]">
-      <PluginContents item={item} />
+      <PluginContents item={item} manage={admin ? { orgId, installationId: item.id, reload: catalog.reload } : undefined} />
       <Source item={item}>
         {!admin && (item.update || item.newer) && <section className="space-y-2 border-t pt-3">
           <h3 className="font-semibold">{t("pluginUpdates")}</h3>

@@ -43,7 +43,7 @@ You can also ask in a direct chat to disconnect your own account. After approval
 - One Telegram account belongs to one member at a time. To move it to another member, check both team names and the requesting email in Telegram. Reply `/confirm_move` within five minutes, or `/cancel_move` to cancel. The previous conversation history stays behind. Both commands also work with this bot’s @username. If no move is pending, Waka tells you. If the confirmation expired, start linking again.
 - Send a [voice note](files-and-code.md) or audio file with or without a caption. Waka replies in writing. Video is not transcribed.
 - Files Waka sends are limited to 25 MB each, and incoming files over 25 MB are not retrieved. Telegram's own limits also apply.
-- A draft shows what Waka is doing and then the reply as it’s written. The final message replaces the draft. Automations send only their result. You can add details while Waka works. They can change the reply in progress.
+- A draft shows the current step, then the reply as Waka writes it. If Waka describes the next step, that line stays visible as the app starts work. Otherwise, or on the next update, you may see “Checking Notion…” for a catalog app or a generic label for a custom connection. The final message replaces the draft. Automations send only their result. You can add details while Waka works. They can change the reply in progress.
 - Replies avoid tables and use short paragraphs or numbered lines.
 
 ## Common misconceptions

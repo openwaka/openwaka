@@ -1,5 +1,6 @@
 import { Illustration } from "@/components/landing/illustration";
 import Link from "next/link";
+import { getMessages } from "next-intl/server";
 import { HelpSearch } from "@/components/landing/help-search";
 import { docGroups, docUrl, shortSummary } from "@/lib/product-docs";
 import { LandingClosingCta } from "@/components/landing/landing-primitives";
@@ -54,6 +55,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
   const { landing, product } = await getLandingMessages();
   const doc = getInfoDocument(page, locale);
   const path = pagePath(page);
+  const slackNameNote = page === "privacy" || page === "support" ? (await getMessages()).Slack.nameNote : null;
 
   return (
     <div className="editorial min-h-svh overflow-x-clip [color-scheme:light] selection:bg-[#1029D6]/15">
@@ -65,6 +67,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
             <p className={`text-sm font-semibold ${ACCENT.text}`}>{doc.kicker}</p>
             <h1 className="mt-3 text-[36px] leading-[1.08] font-bold tracking-[-0.04em] sm:text-[52px]">{keepWords(doc.title)}</h1>
             <p className={`mt-5 text-pretty text-[17px] leading-[1.7] ${MUTED}`}>{doc.subtitle}</p>
+            {slackNameNote && <p className={`mt-4 ${BODY}`}>{slackNameNote}</p>}
             {doc.updated ? <p className={`mt-4 text-xs ${MUTED}`}>{doc.updated}</p> : null}
           </div>
           <Illustration scene={page === "support" || page === "security" ? page : "legal"} eager className="mx-auto max-md:max-w-52" />

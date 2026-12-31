@@ -93,6 +93,14 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
       await page.waitForURL(`${web.url}/chat`);
     }
 
+    // Older links that requested an inline file should also download the original.
+    for (const query of ["version=1", "version=1&inline=1"]) {
+      const download = await page.request.get(`${web.url}/api/docs/${doc.id}/file?${query}`);
+      t.assert.equal(download.status(), 200);
+      t.assert.match(download.headers()["content-disposition"] ?? "", /^attachment;/);
+      t.assert.match(await download.text(), /Test the release/);
+    }
+
     const pdfPath = `/api/docs/${doc.id}/pdf`;
     const visitor = await t.page(null);
     t.assert.equal((await visitor.request.get(web.url + pdfPath)).status(), 404);

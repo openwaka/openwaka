@@ -6,11 +6,22 @@ import { isOrgAdminRole } from "./org-role";
 export type OrgActor = {
   organizationId: string;
   userId: string;
+  /** From member.id. Populated by requireOrgMember; optional for directly constructed actors. */
+  memberId?: string;
   /** From member.role. Optional for data functions called with a directly constructed actor. */
   role?: string;
   /** Set when the member acts through chat, so product events name the right source. Pages leave it unset. */
   source?: "agent";
 };
+
+/** Resolve the current membership ID and role for an OrgActor. */
+export async function resolveActorMember(actor: OrgActor): Promise<{ id: string; role: string } | null> {
+  if (actor.memberId && actor.role) return { id: actor.memberId, role: actor.role };
+  return db.query.member.findFirst({
+    where: { organizationId: actor.organizationId, userId: actor.userId },
+    columns: { id: true, role: true },
+  }).then((row) => row ?? null);
+}
 
 export type OrgContextResult =
   | { ok: true; actor: OrgActor }
@@ -38,7 +49,7 @@ export async function requireOrgMember(
   const member = await db.query.member
     .findFirst({
       where: { organizationId: orgIdFromPath, userId },
-      columns: { organizationId: true, userId: true, role: true },
+      columns: { id: true, organizationId: true, userId: true, role: true },
     })
     .then((row) => row ?? null);
   if (!member) {
@@ -51,6 +62,7 @@ export async function requireOrgMember(
     actor: {
       organizationId: member.organizationId,
       userId: member.userId,
+      memberId: member.id,
       role: member.role,
     },
   };

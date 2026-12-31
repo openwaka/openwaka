@@ -118,7 +118,7 @@ export { listWorkspaceFiles } from "./files";
 
 export {
   createMcpServer,
-  deleteMcpServer,
+  deleteMcpServerForActor,
   listEnabledMcpServers,
   listMcpServers,
   normalizeMcpServerName,

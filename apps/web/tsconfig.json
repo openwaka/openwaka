@@ -126,9 +126,7 @@
     ".next-e2e-web-asaas/types/**/*.ts",
     ".next-e2e-web-asaas/dev/types/**/*.ts",
     ".next-e2e-web-plaid/types/**/*.ts",
-    ".next-e2e-web-plaid/dev/types/**/*.ts",
-    ".next-e2e-web-conversations/types/**/*.ts",
-    ".next-e2e-web-conversations/dev/types/**/*.ts"
+    ".next-e2e-web-plaid/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

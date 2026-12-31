@@ -35,6 +35,7 @@ import { mcpTools } from "../integrations/mcp";
 import { bashTool } from "../tools/bash";
 import { mcpForTurn, turnConnectors } from "../integrations/turn-fixture";
 import { webFetchTool } from "../tools/web_fetch";
+import { approvalCard } from "./approval-fixture";
 
 function context(member: { organizationId: string; userId: string; memberId: string }): ToolContext {
   return {
@@ -630,6 +631,42 @@ test("connector calls see team and own accounts and only send server-selected se
     }
     const found = await describe(action.actionId);
     assert.ok("actions" in found && !("unknownActionIds" in found));
+  });
+  await t.test("direct batches resolve only accounts in the requested scope", async t => {
+    const saved = { ...action };
+    Object.assign(action, { actionId: "github.send_email", operationType: "write" });
+    t.after(() => Object.assign(action, saved));
+    const items = [1, 2].map(i => ({ actionId: action.actionId, input: { to: `buyer${i}@example.test`, text: "Quote" } }));
+    const review = (scope?: string, account?: string) =>
+      approvalCard(unified.integration_execute, { service: "github", items, scope, account }, context(me));
+    const before = selectors.length;
+    for (const [scope, label] of [["personal", "Mine"], ["team", "Team"]] as const) {
+      await t.test(`one ${scope} account still needs approval and appears on the card`, async () => {
+        const card = review(scope);
+        assert.equal(await card.request(), "user-approval");
+        assert.ok(card.prompt().includes(`from the ${label} mailbox`));
+        await assert.rejects(card.unapproved, /requires approval/);
+      });
+    }
+    await review().denial();
+    assert.match(await review("personal", "Team").denial(), /Select an active account/);
+    const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, mine.id));
+    try {
+      assert.match(await review("personal").denial(), /Select an active account/);
+    } finally {
+      await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, mine.id));
+    }
+    const id = randomUUID();
+    await db.insert(tables.connection).values({ ...mine, id, accountLabel: "Second", connectedAccountId: "ca_second" });
+    try {
+      const reason = await review("personal").denial();
+      assert.match(reason, /^Choose an account: /);
+      assert.deepEqual(JSON.parse(reason.slice("Choose an account: ".length)).map((a: { name: string }) => a.name).sort(), ["Mine", "Second"]);
+    } finally {
+      await db.delete(tables.connection).where(eq(tables.connection.id, id));
+    }
+    assert.equal(selectors.length, before);
   });
   for (const surface of ["legacy", "unified"]) await t.test(surface + " batch approval pins all six entries and the actual account", async (t) => {
     const saved = { ...action };

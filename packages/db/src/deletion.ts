@@ -4,6 +4,7 @@ import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-
 import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureMainChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { deleteConnections } from "./connector-tool-policy";
+import { deleteToolPolicies } from "./service-tool-policy";
 import { conversationFilePrefix } from "./fs/object-fs";
 import {
   deleteNextStepActionsForMember,
@@ -768,6 +769,18 @@ async function deleteMemberOrgDatabaseRecords(tx: Database, input: KeptTeam & { 
     ),
     tx,
   );
+  const removedMcp = memberIds.length ? await tx.delete(tables.mcpServer)
+    .where(and(eq(tables.mcpServer.organizationId, input.organizationId), inArray(tables.mcpServer.ownerMemberId, memberIds)))
+    .returning({ id: tables.mcpServer.id }) : [];
+  if (removedMcp.length) {
+    await deleteToolPolicies({ organizationId: input.organizationId, source: "mcp", targetIds: removedMcp.map((r) => r.id) }, tx);
+  }
+  const removedApis = memberIds.length ? await tx.delete(tables.customApi)
+    .where(and(eq(tables.customApi.organizationId, input.organizationId), inArray(tables.customApi.ownerMemberId, memberIds)))
+    .returning({ id: tables.customApi.id }) : [];
+  if (removedApis.length) {
+    await deleteToolPolicies({ organizationId: input.organizationId, source: "custom_api", targetIds: removedApis.map((r) => r.id) }, tx);
+  }
   await deleteChatStateForMembers(tx, {
     memberIds,
     waUserIds: input.waUserId ? [input.waUserId] : [],

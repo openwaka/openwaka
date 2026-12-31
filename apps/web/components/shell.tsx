@@ -11,6 +11,7 @@ import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { ChatBar, ChatNavItem, LIST_END, RecentChats } from "@/components/chat-list";
+import { ChatSearch } from "@/components/chat-search";
 import { ChatWorkspaceProvider, useChatWorkspace } from "@/components/chat-workspace";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, SetupEntry, useSetupStatus } from "@/components/setup-card";
@@ -200,12 +201,14 @@ function isSettingsPath(pathname: string): boolean {
 /** The rows, each with the place of its page: what is set up once stands before the documents and files. */
 const ROW_ORDER = ["chat", "activity", "goals", "channels", "reminders", "connector", "docs", "files", "skills"];
 
+const inRows = (items: NavItemConfig[]) => ROW_ORDER.flatMap((key) => items.filter((item) => item.key === key));
+
 /** The main navigation as rows. The narrow sidebar has two groups with a line between them. */
 function MainNav({ pathname, items }: { pathname: string; items: NavItemConfig[] }) {
   if (useNavRows()) {
     return (
       <SidebarMenu className="gap-0.5">
-        {ROW_ORDER.flatMap((key) => items.filter((item) => item.key === key)).map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
+        {inRows(items).map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
       </SidebarMenu>
     );
   }
@@ -449,8 +452,10 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
   const { orgId, setupRequired, goals, activity } = useWorkbenchOrg();
-  const mainNav = <MainNav pathname={pathname} items={NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"))} />;
-  const settingsNav = <SettingsNav pathname={pathname} items={billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing")} />;
+  const mainItems = NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"));
+  const settingsItems = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
+  const mainNav = <MainNav pathname={pathname} items={mainItems} />;
+  const settingsNav = <SettingsNav pathname={pathname} items={settingsItems} />;
   // The skills list reads ?file= from the URL and needs a Suspense boundary.
   const skillsList = <React.Suspense fallback={null}><SkillsSidebarContent /></React.Suspense>;
   const setup = useSetupStatus(pathname, billing !== null);
@@ -467,6 +472,9 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
     <>
       {/* While setup holds an admin they go back to it after each step, and it shows what the step brought. */}
       {orgId && setup.rewards && !setupRequired ? <RewardToasts orgId={orgId} rewards={setup.rewards} /> : null}
+      {orgId && !setupRequired ? (
+        <React.Suspense fallback={null}><ChatSearch pages={[...inRows(mainItems), ...settingsItems].map(({ titleKey, href }) => ({ name: t(titleKey), href }))} /></React.Suspense>
+      ) : null}
       <Sidebar collapsible="offcanvas" finalFocus={afterSheet}>
         {rows ? (
           <>

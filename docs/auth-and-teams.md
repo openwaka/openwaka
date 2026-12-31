@@ -62,7 +62,7 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
   - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md));
   - about a [request to open a Doc](architecture.md#requests-to-open-a-doc), to whoever decides and, once it is allowed, to the person who asked. Someone whom Setall reaches in Slack, Teams, Telegram or iMessage gets no email.
-  - to the team's admins when a custom MCP server [needs a new sign-in](integrations.md#oauth).
+  - to the team's admins when a team custom MCP server [needs a new sign-in](integrations.md#oauth), or to the owner alone when a personal custom MCP server needs a new sign-in.
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 
@@ -188,13 +188,13 @@ The encrypted link holds an ID and the session it was made in. It works once, fo
 
 - A code and its digits work once, for 5 minutes, and only with the PKCE verifier of the client that asked. Five wrong codes end the request, because six digits can be guessed. Asking again on the page replaces both. Signing out in the browser before the exchange cancels them.
 - Whoever sends someone else the address of their own client's request can sign in as that person, once the person confirms and also tells them the digits. The page therefore asks people to continue only when they opened the app themselves.
-- On a computer the browser does not cover the client, so the client says to go on there. It can open the page again or copy its address, and has a field for the digits.
+- On a computer the client offers one button, which opens the browser without a method, and one for someone new, which opens `/onboarding/org` with the same request as `next`. The browser does not cover the client, so the client then says to go on there. It can open the page again or copy its address, and has a field for the digits.
 - The client keeps its open request across a restart, because the system can close it while the person is in the browser. It exchanges only a code whose `state` is that of this request. Any other link shows an error.
 - The new session starts with the browser's active team and sign-in time. Later, switching teams or signing out in one leaves the other alone.
 - An unsigned session token, as the database stores it, is refused.
 - Only the exchange answers with a token that scripts can read. The browser's session token stays in its `HttpOnly` cookie.
 
-**Going straight to one method.** `GET /api/auth/native-app/methods` needs no session and lists the methods that `/login` offers on this deployment, in this order: `slack`, `google`, `apple`, `microsoft`, `aisa`, and always `email`. `legal` holds the addresses of the deployment's terms and privacy policy, or null without one. The client shows both beside its sign-in buttons. It shows Slack, Google and Apple as wide buttons of one size and the rest as small ones below. It leaves out Apple on Android, where few people have an Apple Account. On Windows it offers Apple, because the sign-in happens in the browser and people with an iPhone use it there too. `/native-sign-in` accepts one of the methods as `&method=`, so nobody has to choose again in the browser ([`native-sign-in.ts`](../apps/web/lib/auth/native-sign-in.ts)):
+**Going straight to one method.** `GET /api/auth/native-app/methods` needs no session and lists the methods that `/login` offers on this deployment, in this order: `slack`, `google`, `apple`, `microsoft`, `aisa`, and always `email`. `legal` holds the addresses of the deployment's terms and privacy policy, or null without one. A phone shows both beside its sign-in buttons: Slack, Google and Apple as wide ones of one size, and the rest as small ones below. It leaves out Apple on Android, where few people have an Apple Account. A computer leaves the choice to the browser. `/native-sign-in` accepts one of the methods as `&method=`, so nobody has to choose again in the browser ([`native-sign-in.ts`](../apps/web/lib/auth/native-sign-in.ts)):
 
 - `/login` starts a provider by itself, as if the person had pressed its button. For `email` it shows only the email form. An unknown method counts as none.
 - A provider starts once. `/login` first takes `method` out of its address, and ignores it next to an `error`. Back and a reload therefore show the ordinary login page, and a cancelled or failed sign-in shows it with the usual error. A provider that the deployment does not offer shows that error without a start.

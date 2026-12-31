@@ -76,11 +76,11 @@ test("members read routines and team settings; only admins change them", async t
   assert.equal((await events.next()).properties.previous, "manual");
 
   const settings = (user: string | null, body?: unknown) => (body === undefined ? readTeam : writeTeam)(request(user, body), { params: Promise.resolve({ orgId }) });
-  assert.deepEqual(await (await settings(member)).json(), { coverOutOfOffice: false, nextStepSuggestions: true, canManage: false });
+  assert.deepEqual(await (await settings(member)).json(), { coverOutOfOffice: false, allowMemberCustomTools: true, nextStepSuggestions: true, canManage: false });
   assert.deepEqual([(await settings(null)).status, (await settings(outsider)).status, (await settings(member, { coverOutOfOffice: true })).status], [401, 404, 403]);
   for (const body of [{}, { coverOutOfOffice: "yes" }, { coverOutOfOffice: true, name: "Renamed" }]) assert.equal((await settings(admin, body)).status, 400);
   await events.none();
-  assert.deepEqual(await (await settings(admin, { coverOutOfOffice: true })).json(), { coverOutOfOffice: true, nextStepSuggestions: true, canManage: true });
+  assert.deepEqual(await (await settings(admin, { coverOutOfOffice: true })).json(), { coverOutOfOffice: true, allowMemberCustomTools: true, nextStepSuggestions: true, canManage: true });
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", org_id: orgId, source: "web", enabled: true });
   await settings(admin, { coverOutOfOffice: true });
   await events.none();
@@ -88,7 +88,7 @@ test("members read routines and team settings; only admins change them", async t
   const metadata = async () => (await db.query.organization.findFirst({ where: { id: orgId }, columns: { metadata: true } }))!.metadata;
   // A mode that the team stored before is neither read nor removed, and nobody can set one.
   await db.update(tables.organization).set({ metadata: JSON.stringify({ kept: 1, approvalMode: "manual" }) }).where(eq(tables.organization.id, orgId));
-  assert.deepEqual(await (await settings(member)).json(), { coverOutOfOffice: true, nextStepSuggestions: true, canManage: false });
+  assert.deepEqual(await (await settings(member)).json(), { coverOutOfOffice: true, allowMemberCustomTools: true, nextStepSuggestions: true, canManage: false });
   assert.equal((await settings(admin, { approvalMode: "standard" })).status, 400);
   await events.none();
   assert.equal((await settings(member, { nextStepSuggestions: false })).status, 403);

@@ -12,6 +12,7 @@ import { customApiToolsUrl, sendJson } from "@/lib/api/real-client";
 import { CustomApiDialog } from "./custom-api-form";
 import { PageHeader, PageLoadError } from "./page-header";
 import { ToolPolicyTable } from "./tool-policy-table";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Skeleton } from "./ui/skeleton";
@@ -43,6 +44,7 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
   if (data === undefined) return <Skeleton className="h-44 w-full" />;
   if (!data) return <PageLoadError message={t("connectorLoadError")} />;
   const { api, canManage } = data;
+  const isPersonal = api.scope === "personal";
   const close = () => setDialog(null);
   const save = (updated: CustomApiView) => {
     setData({ ...data, api: updated });
@@ -61,7 +63,21 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
     <Link className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground" href="/connector?tab=mcp">
       <ArrowLeft className="size-4" />{t("connectorTitle")}
     </Link>
-    <PageHeader title={<span className="break-words">{api.name}</span>} description={<span className="break-all">{api.baseUrl}</span>} />
+    <PageHeader
+      title={
+        <span className="inline-flex flex-wrap items-center gap-2.5 break-words">
+          <span>{api.name}</span>
+          {isPersonal ? <Badge variant="secondary">{t("customScopePersonal")}</Badge> : null}
+          {api.pausedByAdmin ? <Badge variant="outline">{t("customPausedByAdmin")}</Badge> : null}
+        </span>
+      }
+      description={<span className="break-all">{api.baseUrl}</span>}
+    />
+    {api.pausedByAdmin && (
+      <p role="status" className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-foreground">
+        {t("customPausedByAdminHint")}
+      </p>
+    )}
     {!api.connected && <p className="text-sm text-warning">{t("apiPending")}</p>}
     <Tabs defaultValue="tools" className="gap-5">
       <TabsList>
@@ -72,6 +88,7 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
         <ToolPolicyTable key={api.allowedMethods.join()} url={customApiToolsUrl(orgId, id)} help={t("apiToolHelp")} readOnly={t("apiToolReadOnly")} />
       </TabsContent>
       <TabsContent value="settings" className="space-y-5">
+        {isPersonal && <p className="text-[13px] text-muted-foreground">{t("customPersonalDirectOnlyHint")}</p>}
         <div className="divide-y divide-border rounded-xl border border-border bg-card">
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <span>{api.allowedMethods.join(" · ")}</span>
@@ -80,7 +97,7 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
           <label className="flex items-center justify-between gap-3 p-4">{t("mcpEnable")}
             <Switch checked={api.enabled} disabled={!canManage || saving} onCheckedChange={enabled => void update({ enabled })} />
           </label>
-          {data.externalPermissionsEnabled && <label className="flex items-center justify-between gap-3 p-4">{t("mcpExternalChannelsLabel")}
+          {data.externalPermissionsEnabled && !isPersonal && <label className="flex items-center justify-between gap-3 p-4">{t("mcpExternalChannelsLabel")}
             <Switch checked={api.allowExternalChannels} disabled={!canManage || saving} onCheckedChange={allowExternalChannels => void update({ allowExternalChannels })} />
           </label>}
         </div>

@@ -223,6 +223,13 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await field.fill("zeppelin");
     await dialog.getByText("Nothing found").first().waitFor();
     await t.screenshot(page, "search-nothing", { caption: "Nothing found." });
+    // What someone looks for can be private. Only the request has it: not the address or the history, and nothing this browser keeps.
+    t.assert.equal(asked.at(-1), "zeppelin");
+    const place = page.url();
+    const traces = async () => JSON.stringify([await page.context().cookies(), await page.evaluate(() => [
+      location.href, document.referrer, document.title, history.state, window.navigation?.entries().map(({ url }) => url), { ...localStorage }, { ...sessionStorage },
+    ])]);
+    t.assert.doesNotMatch(await traces(), /zeppelin/i);
     await page.unroute("**/jobs?q=*", late);
     const broken = (route) => route.fulfill({ status: 500, json: { error: "internal_error" } });
     await page.route("**/jobs?q=*", broken);
@@ -241,6 +248,11 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await dialog.waitFor({ state: "detached" });
     await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "Enter to open the first result" });
     await t.waitFor(() => box.evaluate((input) => input === document.activeElement), { message: "the cursor in the message box" });
+    await page.goBack();
+    t.assert.equal(page.url(), place, "Back leads to where the search was opened");
+    t.assert.doesNotMatch(await traces(), /zeppelin|wool/i);
+    await page.goForward();
+    await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "Forward to lead to the result again" });
     await page.keyboard.press("ControlOrMeta+k");
     await field.fill("samples");
     await option.filter({ hasText: "Main chat" }).waitFor();

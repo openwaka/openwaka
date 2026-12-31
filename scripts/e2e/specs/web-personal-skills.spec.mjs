@@ -288,8 +288,9 @@ test("My preferences separates private chat memories from profile notes", async 
     await page.getByText("No personal memories yet.").waitFor();
     await page.getByText(shownPreference, { exact: false }).waitFor();
     await t.screenshot(page, "forgotten", { caption: "Forgetting a personal memory leaves profile notes intact." });
-    // The skills list has the place of the navigation. Its way back leads to the main pages, and Skills there to the skills home.
-    await page.getByRole("button", { name: "Skills", exact: true }).click();
+    // In the wide sidebar the skills list has the place of the navigation, and its way back leads to the main pages. Beside the narrow one both are there.
+    const back = page.getByRole("button", { name: "Skills", exact: true });
+    if (await back.isVisible()) await back.click();
     await page.getByRole("link", { name: "Skills", exact: true }).click();
     await page.getByRole("heading", { name: "Skills & Playbooks" }).waitFor();
     t.assert.equal(await row.getAttribute("aria-current"), null);

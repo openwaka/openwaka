@@ -350,7 +350,8 @@ function UnifiedGoalsContent() {
     wasModalOpenRef.current = isOpen;
   }, [allUnifiedItems, openGoalId, openTaskId, resolveFocusElement]);
 
-  // Restore focus to the originating goal row when closing the side chat (with no modal left open, C2 / E8).
+  // Restore focus when closing the side chat: back into the open detail modal if one sits underneath,
+  // otherwise back to the originating goal row (C2 / E8).
   React.useEffect(() => {
     const isOpen = Boolean(openChatGoalId);
     if (isOpen) {
@@ -361,7 +362,11 @@ function UnifiedGoalsContent() {
       pendingChatFocusRef.current = null;
       lastChatTriggerRef.current = null;
       lastChatRowKeyRef.current = null;
-      if (pending && !openGoalId && !openTaskId) {
+      if (openGoalId || openTaskId) {
+        const dialog = document.querySelector<HTMLElement>('[data-slot="dialog-content"][data-open]:not([data-side-chat-underlay="true"])');
+        const target = dialog?.querySelector<HTMLElement>("[data-goal-discuss-button]") ?? dialog;
+        target?.focus({ preventScroll: true });
+      } else if (pending) {
         resolveFocusElement(pending.trigger, pending.keys)?.focus();
       }
     }
@@ -1005,13 +1010,20 @@ function UnifiedGoalsContent() {
           focusWaiting={focusWaiting}
           focusNonce={chatFocusNonce}
           sameGoalModalOpen={openGoalId === openChatGoalId}
-          onOpenGoalModal={(goalId) =>
+          onOpenGoalModal={(goalId) => {
+            lastRowKeyRef.current = `goal:${goalId}`;
             setUrlParams((params) => {
               params.delete("task");
               params.delete("run");
               params.set("goal", goalId);
-            }, "push")
-          }
+              // On narrow/medium screens where the side chat runs full-screen above the modal,
+              // clicking the chat title switches to the detail modal so it is visible; Back or Discuss returns to chat.
+              if (!splitSideChat) {
+                params.delete("chat");
+                params.delete("focus");
+              }
+            }, "push");
+          }}
           onClose={closeSideChat}
           onGoalUpdated={reloadAll}
           onReplaced={(newId) =>

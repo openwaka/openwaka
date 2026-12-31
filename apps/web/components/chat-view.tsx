@@ -1173,6 +1173,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, pl
                   return;
                 }
                 if (matches.length && event.key === "Escape") {
+                  event.preventDefault();
                   setDismissed(true);
                   return;
                 }

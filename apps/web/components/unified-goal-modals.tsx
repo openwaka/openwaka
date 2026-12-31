@@ -29,7 +29,7 @@ import { cn } from "cn";
 
 import { EventDestination, appNames, canDeliver, deliveryFields, eventRoot, useEventChoices, type Selection } from "@/components/event-form-fields";
 import { GoalCapDialog, GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
-import { GoalChecksLeft, goalEnded } from "@/components/goal-parts";
+import { GoalChecksLeft, goalEnded, visibleGoalLogLines } from "@/components/goal-parts";
 import { WATCH_GOAL } from "@/hooks/use-goals";
 import { useNow } from "@/hooks/use-now";
 import { Markdown } from "@/components/markdown";
@@ -293,9 +293,29 @@ export function GoalDetailModal({
     const hasAutomations = hasCheck || watches.length > 0;
     const logs = goal.log ?? [];
 
+    // Reuse `visibleGoalLogLines` so any finish-result copy already rendered in Deliverables is omitted,
+    // and add the existing completion/stopped summary line on the end day (matching GoalPane's timeline).
+    const activityLogs: { at: string; text: string }[] = [];
+    if (ended && goal.endedAt) {
+      const done = goal.state === "done";
+      const time = dateLabel(Date.parse(goal.endedAt), timeZone, locale);
+      activityLogs.push({
+        at: goal.endedAt,
+        text: goal.credits
+          ? t(done ? "goalsDoneUsed" : "goalsStoppedUsed", { time, used: formatCredits(goal.credits.used) })
+          : t(done ? "goalsDoneOn" : "goalsStoppedOn", { time }),
+      });
+    }
+    for (const line of visibleGoalLogLines(logs, [], goal.result)) {
+      activityLogs.push({
+        at: Number.isFinite(line.at) ? new Date(line.at).toISOString() : (goal.endedAt ?? goal.createdAt ?? new Date().toISOString()),
+        text: line.text,
+      });
+    }
+
     // Group past activity entries by calendar day descending (D4: waiting items stay in the banner above, never repeated here).
     const groupedLogs = groupGoalActivityByDay({
-      logs,
+      logs: activityLogs,
       waiting: null,
       timeZone,
       locale,
@@ -341,6 +361,7 @@ export function GoalDetailModal({
                   type="button"
                   variant="outline"
                   size="sm"
+                  data-goal-discuss-button=""
                   onClick={() => onOpenChat?.(goal.id)}
                 >
                   {t("unifiedGoalsActionDiscuss")}
@@ -731,6 +752,7 @@ export function GoalDetailModal({
         <DialogPrimitive.Popup
           ref={popupRef}
           data-slot="dialog-content"
+          data-side-chat-underlay={coexist && !split ? "true" : undefined}
           finalFocus={finalFocus}
           className={cn(
             "fixed top-1/2 flex max-h-[88dvh] w-full -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-2xl bg-popover p-0 text-sm text-popover-foreground shadow-overlay ring-1 ring-border duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",

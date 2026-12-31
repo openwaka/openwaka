@@ -977,14 +977,20 @@ export function findWaitingMessageId(input: {
 /**
  * Check whether any higher overlay (nested modal, sibling AlertDialog/Dialog in side chat, dropdown menu,
  * select, popover, sheet, or skill autocomplete listbox) is currently open besides `ownPopup`.
+ * Pass `ignoreSideChatUnderlay: true` from the fullscreen side chat so a Goal Detail Modal sitting underneath
+ * it does not block Esc inside the side chat, while true overlays above the side chat still close first.
  */
-export function hasHigherOverlay(ownPopup: HTMLElement | null): boolean {
+export function hasHigherOverlay(
+  ownPopup: HTMLElement | null,
+  options?: { ignoreSideChatUnderlay?: boolean },
+): boolean {
   if (typeof document === "undefined") return false;
   const overlays = document.querySelectorAll(
     '[data-slot="dialog-content"][data-open], [data-slot="alert-dialog-content"][data-open], [data-slot="dropdown-menu-content"][data-open], [data-slot="select-content"][data-open], [data-slot="popover-content"][data-open], [data-slot="sheet-content"][data-open], #skill-suggestions',
   );
   for (const el of overlays) {
     if (ownPopup && (el === ownPopup || ownPopup.contains(el))) continue;
+    if (options?.ignoreSideChatUnderlay && el.getAttribute("data-side-chat-underlay") === "true") continue;
     return true;
   }
   return false;

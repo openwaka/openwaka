@@ -417,7 +417,8 @@ test("unified goals side chat: coexistence, highlight parity, permissions, legac
     t.assert.equal(await sideChat.locator('textarea[name="message"]').inputValue(), "", "Switching side chat to Goal A clears unsent draft from Goal B");
     t.assert.equal(await modal.getByRole("button", { name: "讨论", exact: true }).count(), 0, "D5: Discuss hidden once Goal A chat is open");
     // D4: Waiting prompt appears only in the banner above, never duplicated in the modal's Activity log
-    const modalActivitySection = modal.locator("section").filter({ has: modal.getByRole("heading", { name: "动态" }) });
+    const modalActivitySection = modal.locator("section").filter({ has: page.getByRole("heading", { name: "动态" }) });
+    await modalActivitySection.waitFor({ timeout: 10_000 });
     t.assert.equal(await modalActivitySection.getByText(/等你回答.*Robin 只有周六有空/).count(), 0, "D4: modal Activity log does not duplicate waiting hint");
     await saveProof(t, page, "03-modal-plus-side-chat-1440.png", "弹层加右侧同时开着：左侧含菜单被遮罩，弹层隐藏「讨论」，右侧可交互");
 
@@ -740,3 +741,374 @@ test("unified goals side chat: coexistence, highlight parity, permissions, legac
     await fakeSlack.close();
   }
 }, { timeout: 420_000 });
+
+test("unified goals side chat narrow (<1100px): title-to-detail, Esc stack, Tab/a11y isolation, and 1100px resize", async (t) => {
+  const FIX1_DIR = process.env.WAKA_FIX1_PROOF_DIR || "";
+  const ada = await t.user("陈明");
+  const team = await t.team(ada, "北极星团队");
+  await t.query(
+    `INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")
+     VALUES ($1, $2, 'starter', 10000000, 10000000)`,
+    [randomUUID(), team.id],
+  );
+  await t.query(`UPDATE "user" SET locale = 'zh', "timeZone" = 'Asia/Shanghai', "emailVerified" = true WHERE id = $1`, [ada.userId]);
+  const memberId = (await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, ada.userId]))[0].id;
+
+  async function seedWebGoal(title, waitingFor = null) {
+    const chatId = randomUUID();
+    const id = randomUUID();
+    const conv = `goal-${randomUUID().replaceAll("-", "")}`;
+    await t.query(
+      'INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,$3,$4,$5,$6)',
+      [chatId, team.id, "web", `web:${memberId}:${conv}`, "p2p", memberId],
+    );
+    await t.query(
+      `INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,"nextRunAt",visibility,
+        kind,"localStart","contextMode","timeZone","createdAt","updatedAt")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active',$9,'personal','once',date_trunc('minute',now()),'conversation','Asia/Shanghai',now()-interval '24 hour',now())`,
+      [
+        id,
+        team.id,
+        ada.userId,
+        chatId,
+        title,
+        title,
+        500 * CREDIT,
+        JSON.stringify({
+          doneWhen: title,
+          plan: [{ step: "推进中", done: false }],
+          progress: "进行中 1 / 2",
+          ...(waitingFor ? { waitingFor, waitingSince: hoursFromNow(-2) } : {}),
+          log: [{ at: hoursFromNow(-6), text: "已启动目标跟进" }],
+        }),
+        hoursFromNow(8),
+      ],
+    );
+    return { id, conv };
+  }
+
+  const goalA = await seedWebGoal("跟进 4 封没回的报价");
+  const goalB = await seedWebGoal("约 10 场客户访谈", "Robin 只有周六有空");
+  const tableResult = "已完成华东门店核查，汇总如下：\n\n| 店名 | 城市 | 状态 |\n| --- | --- | --- |\n| 山谷咖啡 | 上海 | 已签约 |\n| 青岚烘焙 | 杭州 | 待回访 |";
+  const doneGoalId = randomUUID();
+  const doneChatId = randomUUID();
+  const doneConv = `goal-${randomUUID().replaceAll("-", "")}`;
+  await t.query(
+    'INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,$3,$4,$5,$6)',
+    [doneChatId, team.id, "web", `web:${memberId}:${doneConv}`, "p2p", memberId],
+  );
+  await t.query(
+    `INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,"nextRunAt",visibility,
+      kind,"localStart","contextMode","timeZone","createdAt","updatedAt")
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'completed',null,'personal','once',date_trunc('minute',now()),'conversation','Asia/Shanghai',now()-interval '24 hour',now()-interval '1 hour')`,
+    [
+      doneGoalId,
+      team.id,
+      ada.userId,
+      doneChatId,
+      "华东门店核查汇总",
+      "核查华东重点门店签约情况",
+      500 * CREDIT,
+      JSON.stringify({
+        doneWhen: "汇总华东重点门店状态",
+        plan: [
+          { step: "拉取门店名单", done: true },
+          { step: "汇总签约状态", done: true },
+        ],
+        progress: "已完成 2 / 2",
+        result: tableResult,
+        log: [
+          { at: hoursFromNow(-10), text: "开始汇总华东门店核查清单" },
+          { at: hoursFromNow(-5), text: "核对了两家重点门店的签约进度" },
+          { at: hoursFromNow(-1), text: tableResult },
+        ],
+      }),
+    ],
+  );
+
+  const conversations = new Map([
+    [
+      goalA.conv,
+      {
+        messages: [
+          { id: "a-u1", role: "user", parts: [{ type: "text", text: "帮我跟进 4 封报价" }], metadata: { at: hoursFromNow(-12) } },
+          { id: "a-r1", role: "assistant", parts: [{ type: "text", text: "已发出首轮报价跟进邮件。" }], metadata: { at: hoursFromNow(-11) } },
+        ],
+      },
+    ],
+    [
+      goalB.conv,
+      {
+        messages: [
+          { id: "b-u1", role: "user", parts: [{ type: "text", text: "帮我约 10 场访谈" }], metadata: { at: hoursFromNow(-12) } },
+          { id: "b-r1", role: "assistant", parts: [{ type: "text", text: "Robin 只有周六有空，要约吗？" }], metadata: { at: hoursFromNow(-2) } },
+        ],
+      },
+    ],
+  ]);
+
+  let releaseHold = null;
+  async function mountControllableConversations(page) {
+    await page.route("**/eve/v1/web**", async (route) => {
+      const req = route.request();
+      const posted = req.method() === "POST" ? req.postDataJSON() : null;
+      const convKey = String(posted?.id ?? new URL(req.url()).searchParams.get("conversation") ?? "chat").split(":").at(-1);
+      const conv = conversations.get(convKey) ?? { messages: [] };
+      if (!posted) {
+        return route.fulfill({ json: { messages: conv.messages } });
+      }
+      const userMsg = posted.messages.at(-1);
+      const said = userMsg.parts.filter((p) => p.type === "text").map((p) => p.text).join("");
+      conv.messages.push({ ...userMsg, metadata: { at: new Date().toISOString() } });
+      if (said.includes("hold-stream")) {
+        await new Promise((resolve) => {
+          releaseHold = resolve;
+        });
+      }
+      const replyId = `reply:${encodeURIComponent(userMsg.id)}:${conv.messages.length}`;
+      const replyText = "收到，已继续处理。";
+      conv.messages.push({
+        id: replyId,
+        role: "assistant",
+        parts: [{ type: "text", text: replyText }],
+        metadata: { at: new Date().toISOString() },
+      });
+      await route.fulfill({
+        headers: { "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" },
+        body: sse(
+          { type: "start", messageId: replyId },
+          { type: "text-start", id: "t" },
+          { type: "text-delta", id: "t", delta: replyText },
+          { type: "text-end", id: "t" },
+          { type: "finish" },
+        ),
+      });
+    });
+  }
+
+  async function saveFix1Proof(page, filename) {
+    if (!FIX1_DIR) return;
+    await page.waitForTimeout(180);
+    await mkdir(FIX1_DIR, { recursive: true });
+    await page.screenshot({ path: join(FIX1_DIR, filename) });
+  }
+
+  async function assertModalTopmostAtCenter(page, label) {
+    const check = await page.evaluate(() => {
+      const dialog = document.querySelector('[data-slot="dialog-content"][data-open]');
+      if (!dialog) return { ok: false, reason: "missing dialog" };
+      const rect = dialog.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + Math.min(rect.height / 2, 120));
+      const hit = document.elementFromPoint(x, y);
+      return {
+        ok: Boolean(hit && dialog.contains(hit)),
+        hitTag: hit?.tagName ?? null,
+        hitSlot: hit?.closest?.("[data-slot]")?.getAttribute("data-slot") ?? null,
+        sideChatPresent: Boolean(document.querySelector('[data-slot="goals-side-chat"]')),
+      };
+    });
+    t.assert.equal(check.ok, true, `${label}: modal must be unobstructed at center (got ${JSON.stringify(check)})`);
+  }
+
+  const web = await t.stack.startWeb("unified-goals-side-chat-narrow", {
+    WAKA_FLAG_UNIFIED_GOALS: "1",
+    WAKA_FLAG_ACTIVITY: "1",
+    WAKA_FLAG_WEB_GOALS: "1",
+    WAKA_BILLING: "1",
+  });
+
+  try {
+    for (const [label, viewport, touch] of [
+      ["1024", MEDIUM_1024, false],
+      ["390", MOBILE, true],
+    ]) {
+      const page = await t.page(ada, { viewport, touch, timezoneId: "Asia/Shanghai", locale: "zh-CN" });
+      await mountControllableConversations(page);
+
+      // ---- ① List -> Chat -> Click Title -> Detail modal visible (unobstructed) -> Back & Discuss return to chat ----
+      await page.goto(`${web.url}/goals`);
+      const rowA = page.locator(`[data-goal-row-key="goal:${goalA.id}"]`);
+      const rowB = page.locator(`[data-goal-row-key="goal:${goalB.id}"]`);
+      await rowA.waitFor({ timeout: 60_000 });
+      const sideChat = page.locator('[data-slot="goals-side-chat"][data-mode="fullscreen"]');
+      const modal = page.locator('[data-slot="dialog-content"][data-open]');
+
+      const liA = rowA.locator("xpath=ancestor::li[1]");
+      if (!touch) await liA.hover();
+      await liA.getByRole("button", { name: "更多操作" }).click();
+      await page.getByRole("menuitem", { name: "讨论", exact: true }).click();
+
+      await sideChat.waitFor({ timeout: 30_000 });
+      await sideChat.getByText("已发出首轮报价跟进邮件").waitFor({ timeout: 30_000 });
+
+      // Click the header title button -> should switch cleanly to Goal Detail Modal (not buried under fullscreen chat)
+      await sideChat.getByRole("button", { name: "打开目标详情" }).click();
+      await modal.waitFor({ timeout: 15_000 });
+      await modal.getByRole("heading", { name: "跟进 4 封没回的报价" }).waitFor({ timeout: 15_000 });
+      await assertModalTopmostAtCenter(page, `${label} ① title-to-detail`);
+      await saveFix1Proof(page, `${label}-01-title-to-detail.png`);
+
+      // Return to chat via browser Back
+      await page.goBack();
+      await sideChat.waitFor({ timeout: 15_000 });
+      await sideChat.getByText("已发出首轮报价跟进邮件").waitFor({ timeout: 15_000 });
+
+      // Click title again -> return to chat via modal's Discuss button
+      await sideChat.getByRole("button", { name: "打开目标详情" }).click();
+      await modal.waitFor({ timeout: 15_000 });
+      await assertModalTopmostAtCenter(page, `${label} ① title-to-detail-2`);
+      await modal.getByRole("button", { name: "讨论", exact: true }).click();
+      await sideChat.waitFor({ timeout: 15_000 });
+      // Exit back to list
+      await sideChat.getByRole("button", { name: "返回" }).click();
+      await sideChat.waitFor({ state: "detached", timeout: 15_000 });
+      await modal.getByRole("button", { name: "关闭" }).click();
+      await modal.waitFor({ state: "detached", timeout: 15_000 });
+
+      // ---- ② Detail -> Discuss -> Open menu -> Esc closes menu only -> Esc exits chat & focus in detail -> Esc closes detail & focus on row ----
+      await rowB.click();
+      await modal.waitFor({ timeout: 15_000 });
+      await modal.getByRole("heading", { name: "约 10 场客户访谈" }).waitFor();
+      await modal.getByRole("button", { name: "讨论", exact: true }).click();
+      await sideChat.waitFor({ timeout: 15_000 });
+      await sideChat.getByText("Robin 只有周六有空").waitFor({ timeout: 15_000 });
+
+      // Trigger a streaming turn and open the real Base UI DropdownMenu (SendWhen) on top of fullscreen chat
+      const textarea = sideChat.locator('textarea[name="message"]');
+      await textarea.fill("hold-stream");
+      await textarea.press("Enter");
+      await textarea.fill("补充一句");
+      const sendWhenBtn = sideChat.locator('button[aria-haspopup="menu"]');
+      await sendWhenBtn.waitFor({ timeout: 15_000 });
+      await sendWhenBtn.click();
+      const openMenu = page.locator('[data-slot="dropdown-menu-content"][data-open]');
+      await openMenu.waitFor({ timeout: 15_000 });
+      await saveFix1Proof(page, `${label}-02-fullscreen-menu.png`);
+
+      // Esc #1: closes ONLY the menu; fullscreen chat remains open
+      await page.keyboard.press("Escape");
+      await openMenu.waitFor({ state: "detached", timeout: 10_000 });
+      t.assert.equal(await sideChat.isVisible(), true, `${label} ② Esc #1 must close menu only and keep chat open`);
+
+      // Finish the held stream cleanly and clear draft
+      releaseHold?.();
+      releaseHold = null;
+      await sideChat.getByText("收到，已继续处理。").waitFor({ timeout: 15_000 });
+      await textarea.fill("");
+
+      // ---- ③ Tab & screen-reader isolation while fullscreen chat is open ----
+      const isolation = await page.evaluate((id) => {
+        const isHiddenOrInert = (el) => Boolean(el && (el.closest("[inert]") || el.closest('[aria-hidden="true"]')));
+        const row = document.querySelector(`[data-goal-row-key="goal:${id}"]`);
+        const heading = document.querySelector("h1");
+        const nav = document.querySelector("nav");
+        const underlayDialog = document.querySelector('[data-slot="dialog-content"]');
+        return {
+          rowIsolated: isHiddenOrInert(row),
+          headingIsolated: isHiddenOrInert(heading),
+          navIsolated: nav ? isHiddenOrInert(nav) : true,
+          underlayIsolated: isHiddenOrInert(underlayDialog),
+        };
+      }, goalB.id);
+      t.assert.deepEqual(
+        isolation,
+        { rowIsolated: true, headingIsolated: true, navIsolated: true, underlayIsolated: true },
+        `${label} ③ covered list/nav/modal must be inert/aria-hidden`,
+      );
+
+      for (let i = 0; i < 12; i += 1) {
+        await page.keyboard.press("Tab");
+        const insideChat = await page.evaluate(() => {
+          const chat = document.querySelector('[data-slot="goals-side-chat"]');
+          return Boolean(chat && document.activeElement && chat.contains(document.activeElement));
+        });
+        t.assert.equal(insideChat, true, `${label} ③ Tab #${i + 1} must stay inside fullscreen side chat`);
+      }
+
+      // ---- ④ Resize across 1100px back and forth without losing open chat or unsent draft ----
+      if (label === "1024") {
+        await textarea.fill("跨断点保留草稿");
+        await page.setViewportSize(DESKTOP);
+        const splitChat = page.locator('[data-slot="goals-side-chat"][data-mode="split"]');
+        await splitChat.waitFor({ timeout: 10_000 });
+        t.assert.equal(await splitChat.locator('textarea[name="message"]').inputValue(), "跨断点保留草稿", "④ resize 1024->1440 keeps open chat & draft");
+        await assertModalTopmostAtCenter(page, "④ resize 1024->1440 modal visible beside split chat");
+
+        await page.setViewportSize(MEDIUM_1024);
+        await sideChat.waitFor({ timeout: 10_000 });
+        t.assert.equal(await sideChat.locator('textarea[name="message"]').inputValue(), "跨断点保留草稿", "④ resize 1440->1024 keeps open chat & draft");
+        await sideChat.locator('textarea[name="message"]').fill("");
+      }
+
+      // Esc #2: exits fullscreen chat; Goal Detail Modal becomes visible & receives focus
+      await page.keyboard.press("Escape");
+      await sideChat.waitFor({ state: "detached", timeout: 10_000 });
+      await assertModalTopmostAtCenter(page, `${label} ② Esc #2 returns to visible detail modal`);
+      const focusInModal = await page.evaluate(() => {
+        const dialog = document.querySelector('[data-slot="dialog-content"][data-open]');
+        return Boolean(dialog && document.activeElement && dialog.contains(document.activeElement));
+      });
+      t.assert.equal(focusInModal, true, `${label} ② Esc #2 must return focus into detail modal`);
+      await saveFix1Proof(page, `${label}-03-after-esc-modal.png`);
+
+      // Esc #3: closes Goal Detail Modal & restores focus to originating row
+      await page.keyboard.press("Escape");
+      await modal.waitFor({ state: "detached", timeout: 10_000 });
+      const activeRowKey = await page.evaluate(() => document.activeElement?.getAttribute("data-goal-row-key"));
+      t.assert.equal(activeRowKey, `goal:${goalB.id}`, `${label} ② Esc #3 must return focus to originating goal row`);
+
+      // Also verify ④ resize from 390 -> 1440 -> 390 when chat is open directly from list
+      if (label === "390") {
+        const liB = rowB.locator("xpath=ancestor::li[1]");
+        await liB.getByRole("button", { name: "更多操作" }).click();
+        await page.getByRole("menuitem", { name: "讨论", exact: true }).click();
+        await sideChat.waitFor({ timeout: 15_000 });
+        await sideChat.locator('textarea[name="message"]').fill("窄宽切换草稿");
+        await page.setViewportSize(DESKTOP);
+        const splitChat = page.locator('[data-slot="goals-side-chat"][data-mode="split"]');
+        await splitChat.waitFor({ timeout: 10_000 });
+        t.assert.equal(await splitChat.locator('textarea[name="message"]').inputValue(), "窄宽切换草稿", "④ resize 390->1440 keeps open chat & draft");
+        await page.setViewportSize(MOBILE);
+        await sideChat.waitFor({ timeout: 10_000 });
+        t.assert.equal(await sideChat.locator('textarea[name="message"]').inputValue(), "窄宽切换草稿", "④ resize 1440->390 keeps open chat & draft");
+        await sideChat.locator('textarea[name="message"]').fill("");
+        // Esc with NO detail modal underneath -> exits chat and returns focus to originating row
+        await page.keyboard.press("Escape");
+        await sideChat.waitFor({ state: "detached", timeout: 10_000 });
+        t.assert.equal(
+          await page.evaluate(() => document.activeElement?.getAttribute("data-goal-row-key")),
+          `goal:${goalB.id}`,
+          "390 Esc from list-opened chat returns focus to originating goal row",
+        );
+      }
+
+      t.assert.deepEqual(
+        page.errors.filter((e) => !/404/.test(e)),
+        [],
+        `${label}: no unexpected page errors`,
+      );
+    }
+
+    // ---- ⑤ Completed goal with Markdown table result at 1440px: no raw `|---` or result duplicate in Activity, shows completion line ----
+    const desktopPage = await t.page(ada, { viewport: DESKTOP, timezoneId: "Asia/Shanghai", locale: "zh-CN" });
+    await desktopPage.goto(`${web.url}/goals?goal=${doneGoalId}`);
+    const doneModal = desktopPage.locator('[data-slot="dialog-content"][data-open]');
+    await doneModal.waitFor({ timeout: 30_000 });
+    await doneModal.getByRole("heading", { name: "华东门店核查汇总" }).waitFor({ timeout: 15_000 });
+    await doneModal.locator("table").getByText("山谷咖啡").waitFor({ timeout: 15_000 });
+    const activitySection = doneModal.locator("section").filter({ has: desktopPage.getByRole("heading", { name: "动态" }) });
+    await activitySection.waitFor({ timeout: 15_000 });
+    const activityText = (await activitySection.textContent()) ?? "";
+    t.assert.equal(activityText.includes("|---") || activityText.includes("| ---"), false, "⑤ modal Activity must not contain raw markdown table syntax");
+    t.assert.equal(activityText.includes("已完成华东门店核查，汇总如下"), false, "⑤ modal Activity must not duplicate goal.result text");
+    t.assert.match(activityText, /完成，用了/, "⑤ modal Activity must show completion line");
+    t.assert.equal(activityText.includes("核对了两家重点门店的签约进度"), true, "⑤ modal Activity must preserve normal progress entries");
+    t.assert.equal(activityText.includes("开始汇总华东门店核查清单"), true, "⑤ modal Activity must preserve earlier progress entries");
+    await saveFix1Proof(desktopPage, "1440-completed-table-modal.png");
+    t.assert.deepEqual(desktopPage.errors.filter((e) => !/404/.test(e)), [], "1440 completed modal: no unexpected page errors");
+  } finally {
+    releaseHold?.();
+    await web.stop();
+  }
+}, { timeout: 300_000 });

@@ -20,10 +20,13 @@ export async function POST(request: Request, { params }: Params) {
   const ctx = await requireOrgAdmin(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const identity = { userId: ctx.actor.userId, orgId };
-  const dryRun = new URL(request.url).searchParams.get("dryRun") === "1";
+  const { searchParams } = new URL(request.url);
+  const dryRun = searchParams.get("dryRun") === "1";
+  // Attribution only. The regular team skill permissions and validation apply to both paths.
+  const entry = searchParams.get("entry") === "plugin_preview" ? { entry_point: "plugin_preview" as const } : {};
   let sourceKind: SkillImportInput["kind"] | "unknown" = "unknown";
   function failed(reason: "too_large" | "invalid" | "conflict" | "storage" | "source", body: unknown, status: number) {
-    captureProductEvent("waka_skill_import_finished", identity, { source_kind: sourceKind, stage: dryRun ? "preview" : "import", outcome: "failure", reason });
+    captureProductEvent("waka_skill_import_finished", identity, { ...entry, source_kind: sourceKind, stage: dryRun ? "preview" : "import", outcome: "failure", reason });
     return json(body, status);
   }
   const blobs = workspaceBlobStore();
@@ -82,7 +85,7 @@ export async function POST(request: Request, { params }: Params) {
     const reason = imported.status === 409 ? "conflict" : imported.status === 413 ? "too_large" : imported.status >= 500 ? "storage" : "invalid";
     return failed(reason, { error: imported.error, ...(imported.reason ? { reason: imported.reason } : {}), ...(imported.name ? { name: imported.name } : {}) }, imported.status);
   }
-  captureProductEvent("waka_skill_import_finished", identity, { source_kind: input.kind, stage: dryRun ? "preview" : "import", outcome: "success", file_count: imported.result.files.length, ...(!dryRun && { action: imported.result.exists ? "replace" : "create" }) });
+  captureProductEvent("waka_skill_import_finished", identity, { ...entry, source_kind: input.kind, stage: dryRun ? "preview" : "import", outcome: "success", file_count: imported.result.files.length, ...(!dryRun && { action: imported.result.exists ? "replace" : "create" }) });
   return json({ ...imported.result, ...pinned });
 }
 

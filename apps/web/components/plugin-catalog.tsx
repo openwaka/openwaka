@@ -146,36 +146,57 @@ const serviceLabels = {
   pending: "pluginServicePending", missing: "pluginServiceMissing", signIn: "pluginServiceSignIn",
 } satisfies Record<PluginServiceStatus, TranslationKey>;
 
-export function PluginContents({ item, manage }: {
-  item: PackageInfo | Item; manage?: { orgId: string; installationId: string; reload: () => void };
+type Manage = { orgId: string; installationId: string; reload: () => void; onLogin?: () => void };
+
+export function PluginConnections({ item, manage }: { item: PackageInfo; manage?: Manage }) {
+  const { t } = useLocale();
+  if (!item.connections.length) return null;
+  return <div className="space-y-2">
+    <h3 className="font-semibold">{t("pluginDomains")}</h3>
+    <ul className="divide-y rounded-xl border">{item.connections.map(c => <li className="flex items-start gap-3 p-3" key={c.name}>
+      <Plug className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium">{c.name}</span>
+          {c.status && <Badge variant="secondary">{t(serviceLabels[c.status])}</Badge>}
+        </div>
+        <div className="text-muted-foreground">{c.domain}</div>
+        {c.teamName && c.teamName !== c.name && <p className="mt-1 text-2sm">{t("pluginServiceTeamName", { name: c.teamName })}</p>}
+        {manage && c.management && c.status && <PluginServiceAction key={c.management.id} {...manage} service={c.management}
+          status={c.status} name={c.name} domain={c.domain} />}
+      </div>
+    </li>)}</ul>
+    {item.connections.some(c => c.status === "missing") && <p className="text-2sm">{t("pluginServiceSetup")}</p>}
+    {!item.connections.some(c => c.status) && <p className="text-2sm text-muted-foreground">{t("pluginNoLogin")}</p>}
+  </div>;
+}
+
+export function PluginContents({ item, manage, onRead }: {
+  onRead?: (index: number) => void;
+  item: PackageInfo | Item; manage?: Manage;
 }) {
   const { t } = useLocale();
   return <div className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
     {item.description && <p>{item.description}</p>}
-    {!!item.connections.length && <div className="space-y-2">
-      <h3 className="font-semibold">{t("pluginDomains")}</h3>
-      <ul className="divide-y rounded-xl border">{item.connections.map(c => <li className="flex items-start gap-3 p-3" key={c.name}>
-        <Plug className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium">{c.name}</span>
-            {c.status && <Badge variant="secondary">{t(serviceLabels[c.status])}</Badge>}
-          </div>
-          <div className="text-muted-foreground">{c.domain}</div>
-          {c.teamName && c.teamName !== c.name && <p className="mt-1 text-2sm">{t("pluginServiceTeamName", { name: c.teamName })}</p>}
-          {manage && c.management && c.status && <PluginServiceAction key={c.management.id} {...manage} service={c.management}
-            status={c.status} name={c.name} domain={c.domain} />}
-        </div>
-      </li>)}</ul>
-      {item.connections.some(c => c.status === "missing") && <p className="text-2sm">{t("pluginServiceSetup")}</p>}
-      {!item.connections.some(c => c.status) && <p className="text-2sm text-muted-foreground">{t("pluginNoLogin")}</p>}
-    </div>}
+    <PluginConnections item={item} manage={manage} />
     {!!item.skills.length && <div className="space-y-2">
       <h3 className="font-semibold">{t("skillsTitle")} · {item.skills.length}</h3>
-      <ul className="divide-y rounded-xl border">{item.skills.map(s => <li className="flex items-start gap-3 p-3" key={s.name}>
-        <GraduationCap className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <div><div className="font-medium">{s.name}</div><div className="text-muted-foreground">{s.description}</div></div>
-      </li>)}</ul>
+      <ul className="divide-y rounded-xl border">{item.skills.map((skill, index) => {
+        const summary = <>
+          <GraduationCap className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">{skill.name}</span>
+            <span className="block text-muted-foreground">{skill.description}</span>
+          </span>
+        </>;
+        return <li key={skill.name}>{onRead
+          ? <button type="button" aria-haspopup="dialog" aria-label={t("pluginReadSkill", { name: skill.name })}
+            onClick={() => onRead(index)}
+            className="flex w-full cursor-pointer items-start gap-3 rounded-xl p-3 text-left hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+            {summary}<ChevronRight aria-hidden className="size-4 shrink-0 self-center text-muted-foreground" />
+          </button>
+          : <div className="flex items-start gap-3 p-3">{summary}</div>}</li>;
+      })}</ul>
     </div>}
     {"unsupported" in item ? <Unsupported summary={item.unsupported} /> : <>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-2sm text-muted-foreground">

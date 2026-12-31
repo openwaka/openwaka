@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, fontScale, Image, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { cleanup, createMotion, effect, fontScale, Image, inputModality, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX, type ViewRef } from "nsh";
 import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -254,9 +254,10 @@ export const Idea = (props: { text: string; onPress: () => void }) => (
 );
 
 /** A button with only an icon. `label` is its name, which a computer also shows beside the pointer, with the `keys` that do the same. `below` is for one at the top of the window, over which there is no room for that, and says how the hint lines up with it: at the window's right it must `end` where the button does. */
-export function IconButton(props: { testID?: string; icon: IconName; label: string; keys?: string; below?: "center" | "end"; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
+export function IconButton(props: { testID?: string; ref?: (button: ViewRef) => void; icon: IconName; label: string; keys?: string; below?: "center" | "end"; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
   return (
     <Button
+      ref={(button) => props.ref?.(button)}
       testID={props.testID}
       variant="ghost"
       iconOnly
@@ -421,9 +422,12 @@ export const topSpace = () => buttonsOverPage() ? 8 : wide() ? 24 : updateReady(
 /** Where a page came from, and the way there. */
 export type Back = { label: string; onPress: () => void };
 
-export function BackLink(props: { back: Back }) {
+/** Gives the keyboard to a control of a page that was just opened with it. It would begin at the top of the window otherwise. */
+export const takeKeys = (control: ViewRef) => { if (dense() && untracked(inputModality) === "keyboard") setTimeout(() => control.focus()); };
+
+export function BackLink(props: { back: Back; ref?: (link: ViewRef) => void }) {
   return (
-    <Press accessibilityLabel={props.back.label} onPress={() => props.back.onPress()} class={`shrink flex-row items-center self-start rounded-md active:opacity-60 ${dense() ? "min-h-8 gap-1.5 pr-1" : `gap-1 pr-2 ${android() ? "min-h-12 min-w-12 pl-1" : "min-h-11 min-w-11 pl-0.5"}`} ${FOCUS}`}>
+    <Press ref={(link) => props.ref?.(link)} accessibilityLabel={props.back.label} onPress={() => props.back.onPress()} class={`shrink flex-row items-center self-start rounded-md active:opacity-60 ${dense() ? "min-h-8 gap-1.5 pr-1" : `gap-1 pr-2 ${android() ? "min-h-12 min-w-12 pl-1" : "min-h-11 min-w-11 pl-0.5"}`} ${FOCUS}`}>
       <If when={android() || dense()} else={<Icon name="chevronLeft" size={22} class="tint-link" />}><Icon name="arrowLeft" size={dense() ? 16 : 24} class={dense() ? "tint-muted-foreground" : "tint-foreground"} /></If>
       <If when={!android()}><Text class={dense() ? "shrink text-sm text-muted-foreground hover:text-foreground" : "shrink text-base text-link"}>{props.back.label}</Text></If>
     </Press>
@@ -435,7 +439,8 @@ export function PageHeader(props: { title: string; note?: string; children?: JSX
   return (
     <View class="gap-1.5">
       <View class={`flex-row flex-wrap items-center gap-2 ${dense() ? "min-h-9 content-center" : ""}`}>
-        <Text role="header" class={`shrink flex-1 text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{props.title}</Text>
+        {/* The narrow phones, many of them on Android, have no room for the longest German name in the size of the others. */}
+        <Text role="header" class={`shrink flex-1 text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : `font-bold leading-9 ${windowSize().width < 375 ? "text-[27px]" : "text-[30px]"}`}`}>{props.title}</Text>
         {props.children}
       </View>
       <If when={props.note}><Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{props.note}</Text></If>
@@ -466,15 +471,16 @@ export const Filters = (props: { search?: JSX.Element; children: JSX.Element }) 
  * A page: the way back, its name, what it holds, and the way on. `narrow` has the width of a form. `actions` stand at the right of the
  * name, and `bar` under it. On a computer the name and the bar stay while the rest scrolls under them, and a line shows then. The way
  * on, `foot`, follows the content there, and on a phone it stands at the end of the screen. `from` is how far down the page begins,
- * and `pull` reads what it lists again.
+ * `pull` reads what it lists again, and `onEnd` reads on, whenever less than a screen of the page is left.
  */
 export function Page(props: {
   back?: Back | null; title?: string; note?: string; actions?: JSX.Element; bar?: JSX.Element; foot?: JSX.Element; narrow?: boolean; pull?: Pull; testID?: string;
-  from?: number; onScroll?: (y: number) => void; children: JSX.Element;
+  from?: number; onScroll?: (y: number) => void; onEnd?: () => void; children: JSX.Element;
 }) {
   const width = () => props.narrow ? "max-w-[440px]" : dense() ? "max-w-[1016px]" : "max-w-[760px]";
   const [at, height, content] = [signal(untracked(() => props.from ?? 0)), signal(0), signal(0)];
   const under = () => at() > 0 && content() > height();
+  effect(() => { if (props.onEnd && content() && content() - at() < 2 * height()) untracked(props.onEnd); });
   const head = () => <If when={props.title}>{(title) => <PageHeader title={title()} note={props.note}>{props.actions}</PageHeader>}</If>;
   const top = () => dense() && wide() && !props.back ? "pt-6" : "pt-2";
   return (

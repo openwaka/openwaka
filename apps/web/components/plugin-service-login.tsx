@@ -1,31 +1,35 @@
 "use client";
 
 import * as React from "react";
-import { LoaderCircle } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, CircleHelp, Eye, LoaderCircle, Pencil, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import type { ToolPolicyMode } from "@waka/db";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { PluginServiceStatus } from "@/lib/api/plugin-service-status";
 import { sendJson } from "@/lib/api/real-client";
 import { receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
+import type { pluginToolImpact } from "@/lib/mcp-tool-policy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { Button } from "./ui/button";
+import { Button, buttonVariants } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 
 export type ServiceAdmin = { id: string; version: number; enabled: boolean; redirectUrl?: string };
+type Impact = ReturnType<typeof pluginToolImpact>;
 type Review = {
-  tools: { actionId: string; description: string; mode: ToolPolicyMode }[];
+  tools: { actionId: string; description: string; impact?: Impact; mode: ToolPolicyMode }[];
   review: string; externalOffered: boolean; external: boolean;
 };
-type Screen = "login" | "tools" | "disable";
+type Screen = "login" | "tools" | "disable" | "ready";
 const methods = { oauth: "pluginBrowserLogin", registered: "pluginRegistered", bearer: "mcpAuthBearer", header: "pluginKey" } as const;
 const modes = { off: "connectorToolOff", ask: "connectorToolAsk", auto: "connectorToolAuto" } as const;
 const selectStyle = "h-9 min-w-0 rounded-lg border bg-background px-2 text-sm";
 
-export function PluginServiceAction({ orgId, installationId, service, status, name, domain, reload }: {
+export function PluginServiceAction({ orgId, installationId, service, status, name, domain, reload, onLogin }: {
   orgId: string; installationId: string; service: ServiceAdmin; status: PluginServiceStatus;
-  name: string; domain: string; reload: () => void;
+  name: string; domain: string; reload: () => void; onLogin?: () => void;
 }) {
   const { t } = useLocale();
   const [screen, setScreen] = React.useState<Screen>();
@@ -139,7 +143,12 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
     const result = await post(payload);
     if (result.status !== 200) return fail(result.body.error);
     if (screen === "login") return review();
-    toast.success(t(screen === "disable" ? "pluginServiceOff" : "pluginServiceEnabled"));
+    if (screen === "tools") {
+      setBusy(false);
+      setScreen("ready");
+      return;
+    }
+    toast.success(t("pluginDisabled", { name }));
     close();
   }
 
@@ -150,10 +159,11 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
   return <div className="mt-2 flex flex-wrap gap-2">
     {reviewable && <Button size="sm" onClick={() => { setScreen("tools"); void review(); }}>{t("pluginSelectTools")}</Button>}
     {status !== "enabled" && <Button size="sm" variant={reviewable ? "outline" : "default"}
-      onClick={() => setScreen("login")}>{t(reviewable ? "pluginChangeLogin" : "pluginSignInNow")}</Button>}
+      onClick={() => { onLogin?.(); setScreen("login"); }}>{t(reviewable ? "pluginChangeLogin" : "pluginSignInNow")}</Button>}
     {service.enabled && <Button size="sm" variant="outline" onClick={() => setScreen("disable")}>{t("pluginStopService")}</Button>}
     <Dialog open={!!screen} onOpenChange={open => { if (!open) close(); }}>
       <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">
+        {screen === "ready" && view ? <ServiceReady orgId={orgId} name={name} domain={domain} external={view.external} close={close} /> : <>
         <DialogHeader className="pr-8">
           <DialogTitle>{name}</DialogTitle>
           <DialogDescription><bdi className="font-medium text-foreground">{domain}</bdi><br />
@@ -180,16 +190,9 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
         </fieldset>}
         {screen === "tools" && view && <>
           {!view.tools.length && <p>{t("pluginNoTools")}</p>}
-          <ul className="divide-y rounded-xl border">{view.tools.map(tool =>
-            <li className="flex flex-wrap items-center gap-2 p-3" key={tool.actionId}>
-              <span className="min-w-0 flex-[1_1_12rem]"><bdi className="font-medium">{tool.actionId}</bdi>
-                {tool.description && <bdi className="mt-1 block text-2sm text-muted-foreground">{tool.description}</bdi>}</span>
-              <select className={selectStyle} disabled={busy} aria-label={tool.actionId} value={tool.mode}
-                onChange={e => setView({ ...view, tools: view.tools.map(item => item === tool
-                  ? { ...item, mode: e.currentTarget.value as ToolPolicyMode } : item) })}>
-                {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
-              </select>
-            </li>)}</ul>
+          <ToolChoices tools={view.tools} busy={busy} onChange={(tool, mode) => {
+            setView({ ...view, tools: view.tools.map(item => item === tool ? { ...item, mode } : item) });
+          }} />
           {view.externalOffered && <label className="flex items-center gap-2">
             <input type="checkbox" disabled={busy} checked={view.external} onChange={e => setView({ ...view, external: e.target.checked })} />
             {t("mcpExternalChannelsLabel")}</label>}
@@ -201,7 +204,72 @@ export function PluginServiceAction({ orgId, installationId, service, status, na
             {busy && <LoaderCircle className="animate-spin" />}{t(submit)}
           </Button>
         </DialogFooter>
+        </>}
       </DialogContent>
     </Dialog>
   </div>;
+}
+
+// Use our own examples only. A publisher's tool descriptions, URLs and account details never become draft text.
+function ServiceReady({ orgId, name, domain, external, close }: {
+  orgId: string; name: string; domain: string; external: boolean; close: () => void;
+}) {
+  const { t } = useLocale();
+  const examples = domain === "mcp.shippo.com"
+    ? [t("pluginTryRates"), t("pluginTryTracking"), t("pluginTryAddress")]
+    : [t("pluginTryTools"), t("pluginTryTasks"), t("pluginTryApproval")];
+  const clicked = (destination: "chat" | "chat_example") =>
+    trackProductEvent("waka_plugin_link_clicked", { org_id: orgId, destination });
+  return <>
+    <DialogHeader className="pr-8 text-left">
+      <DialogTitle>{t("pluginReadyTitle", { name })}</DialogTitle>
+      <DialogDescription>{t(external ? "pluginReadyExternal" : "pluginReadyTeam")}</DialogDescription>
+    </DialogHeader>
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">{t("pluginDraftNote")}</p>
+      <div className="divide-y overflow-hidden rounded-xl border">
+        {examples.map(example => <Link key={example} href={"/chat?prompt=" + encodeURIComponent(example)} prefetch={false}
+          onClick={() => clicked("chat_example")}
+          className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-accent focus-visible:underline">
+          <span>{example}</span><ArrowUpRight className="size-4 shrink-0" aria-hidden />
+        </Link>)}
+      </div>
+    </div>
+    <DialogFooter>
+      <Button variant="outline" onClick={close}>{t("pluginReturn")}</Button>
+      <Link href="/chat" onClick={() => clicked("chat")} className={buttonVariants()}>{t("pluginTryChat")}</Link>
+    </DialogFooter>
+  </>;
+}
+
+const groups = [
+  ["read", "pluginToolRead", Eye],
+  ["write", "pluginToolWrite", Pencil],
+  ["destructive", "pluginToolDestructive", TriangleAlert],
+  ["unknown", "pluginToolUnknown", CircleHelp],
+] as const;
+
+function ToolChoices({ tools, busy, onChange }: {
+  tools: Review["tools"]; busy: boolean; onChange: (tool: Review["tools"][number], mode: ToolPolicyMode) => void;
+}) {
+  const { t } = useLocale();
+  return groups.map(([impact, title, Icon]) => {
+    const items = tools.filter(tool => (tool.impact ?? "unknown") === impact);
+    if (!items.length) return null;
+    return <section key={impact} className="min-w-0 space-y-2" aria-label={t(title)}>
+      <h3 className="flex items-center gap-2 font-semibold">
+        <Icon aria-hidden className="size-4 shrink-0" />{t(title)}
+        <span className="ml-auto font-normal text-muted-foreground">{items.length}</span>
+      </h3>
+      <ul className="divide-y rounded-xl border">{items.map(tool =>
+        <li className="flex flex-wrap items-center gap-2 p-3" key={tool.actionId}>
+          <span className="min-w-0 flex-[1_1_12rem]"><bdi className="font-medium">{tool.actionId}</bdi>
+            {tool.description && <bdi className="mt-1 block text-2sm text-muted-foreground">{tool.description}</bdi>}</span>
+          <select className={selectStyle} disabled={busy} aria-label={tool.actionId} value={tool.mode}
+            onChange={e => onChange(tool, e.currentTarget.value as ToolPolicyMode)}>
+            {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+          </select>
+        </li>)}</ul>
+    </section>;
+  });
 }

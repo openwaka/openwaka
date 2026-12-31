@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { visitorPage } from "../analytics-page.mjs";
+import { startGateway } from "../fake-gateway.mjs";
 import { test } from "../harness.mjs";
 import { zipFiles } from "../fake-github.mjs";
 import { FAKE_MCP_TOKEN } from "../fake-mcp.mjs";
@@ -46,13 +48,18 @@ async function install(t, web, admin, team) {
 }
 
 test("plugin login: consent, tool approval, sharing and a separate token on mobile", async t => {
-  const admin = await t.user("Robin"), team = await t.team(admin, "Warehouse"), member = await t.member(admin, team, "Lee");
+  const admin = await t.user("Ada Reed"), team = await t.team(admin, "Warehouse"), member = await t.member(admin, team, "Lee");
   const initialCalls = t.mcp.calls.length;
-  const web = await t.stack.startWeb("plugin-login", { WAKA_FLAG_PLUGIN_PREVIEW: team.id, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: team.id });
+  const gateway = await startGateway({});
+  let web;
   try {
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+    web = await t.stack.startWeb("plugin-login", {
+      ...stackEnv, ...gateway.env, WAKA_FLAG_PLUGIN_PREVIEW: team.id, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: team.id,
+    }, { cleanEnv: true });
     const id = await install(t, web, admin, team);
     const url = web.url + "/connector?plugin=" + id;
-    const page = await t.page(admin);
+    const page = await visitorPage(t, admin);
     await page.goto(url);
     const row = (root, name) => root.getByRole("listitem").filter({ has: root.getByText(name, { exact: true }) });
     const orders = row(page, "Orders"), dialog = page.getByRole("dialog");
@@ -75,13 +82,29 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     await allow.waitFor({ timeout: 45_000 });
     await dialog.getByLabel("lookup_order").waitFor();
     t.assert.equal(await allow.isDisabled(), true);
+    const reads = dialog.getByRole("region", { name: "Marked read-only" });
+    const changes = dialog.getByRole("region", { name: "May delete or undo changes" });
+    t.assert.equal(await reads.getByRole("combobox").count(), 2);
+    t.assert.equal(await reads.getByLabel("lookup_order").inputValue(), "off");
+    t.assert.equal(await changes.getByLabel("cancel_order").inputValue(), "off");
+    await dialog.getByText(/Even read-only tools may incur charges/).waitFor();
     t.assert.equal((await saved()).enabled, false);
     t.assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
     await dialog.getByLabel("lookup_order").selectOption("auto");
     await dialog.getByLabel("cancel_order").selectOption("ask");
     t.assert.equal(await dialog.getByLabel("order_photo").inputValue(), "off");
+    t.assert.equal((await saved()).enabled, false, "selecting tools without saving leaves the service off");
     await t.screenshot(page, "tool-review", { caption: "Allow automatic lookups, ask before cancellation and leave photos and external access off." });
+    const draft = "What can I do with the tools I just enabled?";
+    const example = dialog.getByRole("link", { name: draft, exact: true });
+    t.assert.equal(await example.count(), 0);
     await allow.click();
+    await dialog.getByText("Orders is ready", { exact: true }).waitFor();
+    await dialog.getByText(/External channels are off/).waitFor();
+    t.assert.equal(await example.getAttribute("href"), "/chat?prompt=" + encodeURIComponent(draft));
+    t.assert.equal(await dialog.getByRole("link", { name: "Try in chat" }).getAttribute("href"), "/chat");
+    await t.screenshot(page, "service-ready", { caption: "The team can use the saved tools. External channels stay off. Close to return without starting a chat." });
+    await button(dialog, "Back to plugin").click();
     await dialog.waitFor({ state: "hidden" });
     await button(orders, "Turn off service").waitFor();
     const bound = await saved();
@@ -115,15 +138,50 @@ test("plugin login: consent, tool approval, sharing and a separate token on mobi
     await dialog.getByLabel("lookup_order").waitFor();
     t.assert.equal(await allow.isDisabled(), true);
     t.assert.equal(await dialog.evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+    await changes.getByLabel("cancel_order").waitFor();
+    t.assert.ok(await dialog.getByRole("combobox").evaluateAll(fields => fields.every(field => field.value === "off")));
     await t.screenshot(page, "phone-review", { fullPage: false, caption: "The second service has its own choices. All tools start off." });
     await button(dialog, "Cancel").click();
     await button(row(page, "Shipping"), "Change account").waitFor();
     await button(orders, "Turn off service").click();
     await button(dialog, "Turn off service").click();
+    const stopped = page.getByText("Turned off Orders for the team", { exact: true });
+    await stopped.waitFor();
     await button(orders, "Change account").waitFor();
     t.assert.equal((await saved()).enabled, false);
+    t.assert.equal(await example.count(), 0);
+
+    await button(row(page, "Shipping"), "Choose tools").click();
+    await dialog.getByLabel("lookup_order").selectOption("ask");
+    await dialog.getByRole("checkbox").check();
+    await allow.click();
+    await dialog.getByText("Shipping is ready", { exact: true }).waitFor();
+    await dialog.getByText(/including in permitted external channels/).waitFor();
+    t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await stopped.waitFor({ state: "hidden" });
+    await t.screenshot(page, "service-ready-phone", { fullPage: false, caption: "Only this service includes external channels. Choose a question to edit." });
+    // The first visit starts its own introduction. The sample must stay unsent through that turn.
+    await example.click();
+    await page.waitForURL(url => url.pathname === "/chat", { timeout: 60_000 });
+    const composer = page.locator("textarea").first();
+    await t.waitFor(async () => (await composer.inputValue()) === draft, { message: "question is editable", timeout: 60_000 });
+    t.assert.equal(new URL(page.url()).searchParams.has("prompt"), false);
+    await page.locator(".is-assistant").filter({ hasText: "Hi Ada" }).waitFor({ timeout: 60_000 });
+    t.assert.equal(await page.locator(".is-user").count(), 0);
+    await button(page, "Send").waitFor({ timeout: 60_000 });
+    await button(page, "Stop").waitFor({ state: "hidden" });
+    t.assert.equal(await composer.inputValue(), draft);
+    await t.screenshot(page, "chat-draft", { fullPage: false, caption: "The question stays in the editor until the administrator sends it." });
+    await composer.fill("Another question");
+    t.assert.deepEqual(await t.query('SELECT id FROM message WHERE "organizationId" = $1 AND parts::text LIKE $2', [team.id, "%" + draft + "%"]), []);
+    const clicks = () => t.posthog.events.filter(e => e.event === "waka_plugin_link_clicked" && e.properties.org_id === team.id);
+    await t.waitFor(() => clicks().some(e => e.properties.destination === "chat_example"), { message: "draft link intent" });
+    t.assert.doesNotMatch(JSON.stringify(clicks()), /what can I do|lookup_order|warehouse|shipping/i);
     t.assert.equal(t.mcp.calls.length, initialCalls);
     await page.close();
     await other.close();
-  } finally { await web.stop(); }
+  } finally {
+    await gateway.stop();
+    await web?.stop();
+  }
 });

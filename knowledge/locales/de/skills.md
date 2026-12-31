@@ -47,6 +47,8 @@ Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese 
 
 Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
+Wenn die Plugin-Vorschau für Ihr Team aktiv ist, können Admins vor der Installation einen Skill anklicken und die Anleitung lesen. Unter **Vollständige SKILL.md-Datei anzeigen** sehen Sie das Original. Beim Schließen bleibt die Auswahl erhalten. Der Skill wird weder installiert noch ausgeführt. Melden Sie sich direkt nach der Installation oder später auf der Plugin-Seite bei den Diensten an.
+
 Sie können Waka auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat, in einer Slack-Direktnachricht oder in einem Slack-Kanal-Thread, der Waka erwähnt, ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Waka schreibt einen Entwurf des Skills, den Sie prüfen können. Er bleibt in Ihren privaten Dateien. Soll er für alle auf der Seite „Skills“ erscheinen, bitten Sie Waka, ihn bei den Admins [einzureichen](skill-submissions.md). Sagen Sie nur, dass Sie das jede Woche machen, bietet Waka eventuell eine Automatisierung an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Waka sieht alles auf dem Bildschirm.
 
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
@@ -58,6 +60,7 @@ Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein g
 - Mitglieder, die keine Admins sind, können Team-Skills nicht ändern. Sie können [einen Skill einreichen](skill-submissions.md). Ein Admin veröffentlicht ihn oder gibt ihn mit einem Grund zurück.
 - Ein externer Skill gehört erst nach Vorschau und Bestätigung durch einen Admin zum Team. Im Chat kennzeichnet die Freigabekarte Skripte, Ersetzungen, benötigte Verbindungen sowie gefundene persönliche Daten oder entfernte unsichtbare Zeichen. Ändert sich der Entwurf oder der vorhandene Skill, ist eine neue Freigabe nötig. Abbrechen lässt die Team-Skills unverändert.
 - Auf der Seite Skills können Sie jede Datei in der Vorschau öffnen und ihren Originaltext einschließlich des Anweisungskopfs lesen. Alle Dateien werden aufgelistet. Binärdateien und Texte über dem Vorschau-Limit von 2 MB zeigen einen Hinweis. Dies ist Ihre Prüfung, keine Sicherheitszertifizierung.
+- Bei einem eigenständigen Skill können Admins die Dateien direkt in der Plugin-Vorschau prüfen und **Zu Skills hinzufügen** wählen. Ein Ersetzen muss ausdrücklich bestätigt werden.
 - Importe sind begrenzt auf einen Skill pro Upload, ein ZIP von 4 MB, 100 Dateien, 1 MB pro Datei und 5 MB pro Skill.
 - In `SKILL.md` akzeptiert `allowed-tools` durch Leerzeichen getrennte Namen oder eine Liste von Zeichenketten.
 - Änderungen gelten ab der nächsten Antwort von Waka.

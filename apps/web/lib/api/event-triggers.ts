@@ -4,6 +4,7 @@ import { syncSubscription } from "../app-subscriptions";
 import {
   changeEventHandler, createEventTrigger, db, EventHandlerConfigError, eventTriggers, issueWebhookSetup, webhookSetup,
 } from "@waka/db";
+import type { EventList, Sent } from "@waka/protocol/api";
 import { eventChannels, eventDestination, eventPrivateChats, privateApps } from "../../agent/lib/event-destination";
 import { z } from "zod";
 
@@ -82,7 +83,7 @@ async function handleTrigger(request: Request, context: Context) {
     if (new URL(request.url).searchParams.get("view") !== "destinations") {
       const result = await eventTriggers(actor);
       return response({ ...result, items: result.items.map(item => item.source.kind === "webhook" && item.source.canManage && !item.source.id.startsWith("site_")
-        ? { ...item, inboundUrl: inboundUrl(item.source.id) } : item) });
+        ? { ...item, inboundUrl: inboundUrl(item.source.id) } : item) } satisfies Sent<EventList>);
     }
     const [slack, chats, teams] = await Promise.all([
       db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }), eventPrivateChats(actor),

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { db, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import type { WorkspaceListing as SharedListing } from "@waka/protocol/api";
 import { and, eq } from "drizzle-orm";
 
 import { GET } from "../../app/api/orgs/[orgId]/workspace-files/route";
@@ -12,6 +13,10 @@ import { GET as download } from "../../app/api/orgs/[orgId]/workspace-files/down
 import { setSessionResolverForTests } from "../auth/session-user";
 import { workspaceBlobStore } from "./blob-runtime";
 import type { WorkspaceListing } from "./workspace-files";
+
+/** The native client reads the same answer: this stops compiling when the two are no longer alike. */
+type Same<One, Other> = [One] extends [Other] ? [Other] extends [One] ? true : false : false;
+true satisfies Same<WorkspaceListing, SharedListing>;
 
 test("file browsing enforces membership, session ownership, allowlisted paths and attachment headers", async t => {
   const org = await makeTestOrg(), other = await makeTestOrg();
@@ -62,6 +67,8 @@ test("file browsing enforces membership, session ownership, allowlisted paths an
   }
   assert.equal((await call("workspace/outputs", "team", GET, {}, other)).status, 404);
   assert.equal((await call(`workspace/outputs/${name}`, "team", download, {}, other)).status, 404);
+  assert.equal((await call("workspace/outputs", "personal", GET, {}, other)).status, 404);
+  assert.equal((await call("workspace/outputs/admin.txt", "personal", download, {}, other)).status, 404);
   assert.equal((await call("workspace/outputs/missing", "team", download)).status, 404);
   await db.delete(tables.member).where(and(eq(tables.member.organizationId, org), eq(tables.member.userId, admin)));
   assert.equal((await call()).status, 404);
@@ -71,7 +78,10 @@ test("file browsing enforces membership, session ownership, allowlisted paths an
   assert.deepEqual(await (await call()).json(), { available: false, entries: [], next: null });
   assert.equal((await call(`workspace/outputs/${name}`, "team", download)).status, 404);
   setSessionResolverForTests(async () => null);
-  assert.equal((await call()).status, 401);
+  for (const space of ["team", "personal"]) {
+    assert.equal((await call("workspace", space)).status, 401);
+    assert.equal((await call("workspace/outputs/private.png", space, download)).status, 401);
+  }
 });
 
 test("file pages are bounded, folders precede files across pages, and cursors cannot change scope", async t => {

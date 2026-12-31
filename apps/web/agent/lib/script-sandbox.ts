@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { Writable } from "node:stream";
 import { Sandbox } from "@vercel/sandbox";
 
 import { VERCEL_WORKSPACE_IMAGE } from "../sandbox";
@@ -28,11 +29,10 @@ class CommandOutput {
   private readonly buffers = { stdout: Buffer.alloc(MAX_COMMAND_BYTES), stderr: Buffer.alloc(MAX_COMMAND_BYTES) };
   private readonly sizes = { stdout: 0, stderr: 0 };
 
-  append(stream: "stdout" | "stderr", data: Buffer | string) {
-    const size = Buffer.byteLength(data);
+  append(stream: "stdout" | "stderr", data: Buffer) {
+    const size = data.length;
     if (this.sizes.stdout + this.sizes.stderr + size > MAX_COMMAND_BYTES) return false;
-    if (typeof data === "string") this.buffers[stream].write(data, this.sizes[stream]);
-    else data.copy(this.buffers[stream], this.sizes[stream]);
+    data.copy(this.buffers[stream], this.sizes[stream]);
     this.sizes[stream] += size;
     return true;
   }
@@ -65,28 +65,28 @@ async function openVercel({ timeoutMs, allowNetwork = true, signal }: OpenOption
   });
   return {
     writeFiles: (files, options) => box.writeFiles(files, options),
-    async run({ command, ...options }) {
-      // Stream a detached command. The SDK's stdout() and stderr() collect the entire log first.
-      const cmd = await box.runCommand({ cmd: "/bin/bash", args: [...SHELL, command], ...options, detached: true });
-      const output = new CommandOutput();
-      const logs = cmd.logs({ signal: options.signal });
-      let exceeded = false;
+    async run({ command, env, signal }) {
+      // Keep the command attached: the SDK starts it once and can resume interrupted logs.
+      // It also caches the output, so abort the request itself as soon as the two streams exceed the limit.
+      const overflow = new AbortController();
+      let bytes = 0;
+      const counter = new Writable({
+        write(chunk: Buffer, _encoding, done) {
+          bytes += chunk.length;
+          if (bytes > MAX_COMMAND_BYTES && !overflow.signal.aborted) overflow.abort(new ScriptOutputLimitError());
+          done();
+        },
+      });
       try {
-        for await (const { stream, data } of logs) {
-          if (!output.append(stream, data)) {
-            exceeded = true;
-            break;
-          }
-        }
-      } finally {
-        logs.close();
+        const result = await box.runCommand({
+          cmd: "/bin/bash", args: [...SHELL, command], env, signal: AbortSignal.any([signal, overflow.signal]),
+          stdout: counter, stderr: counter,
+        });
+        overflow.signal.throwIfAborted();
+        return { exitCode: result.exitCode, stdout: await result.stdout(), stderr: await result.stderr() };
+      } catch (error) {
+        throw overflow.signal.reason ?? error;
       }
-      if (exceeded) {
-        await cmd.kill("SIGKILL", { abortSignal: AbortSignal.timeout(1_000) }).catch(() => {});
-        throw new ScriptOutputLimitError();
-      }
-      const result = await cmd.wait({ signal: options.signal });
-      return output.result(result.exitCode);
     },
     delete: () => box.delete({ signal: AbortSignal.timeout(CLOSE_TIMEOUT_MS) }),
   };

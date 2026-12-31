@@ -294,6 +294,7 @@ test("a refused or queued message keeps the model picked for it, and the picker 
     await segment("Smart").click();
     await input.fill("#e2e queued");
     await when.click();
+    await page.getByRole("menuitemradio", { name: /Add now/ }).waitFor();
     t.assert.deepEqual(await page.getByRole("menuitemradio").evaluateAll((items) => items.map((item) => [item.querySelector("span.flex-1").textContent, item.getAttribute("aria-checked")])),
       [["Add now", "true"], ["Send after this reply", "false"]]);
     await t.screenshot(page, "composer-when", { caption: "While Waka answers, the arrow beside Send offers to send the message after the reply." });

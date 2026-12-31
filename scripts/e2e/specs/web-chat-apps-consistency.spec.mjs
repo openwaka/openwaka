@@ -162,7 +162,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
         else t.assert.equal(await reconnect.count(), 0);
       } else {
         await place.getByText("Connected", { exact: true }).waitFor();
-        t.assert.deepEqual(await place.locator("[data-slot=dialog-footer] button").allTextContents(), ["Disconnect", "Close"]);
+        t.assert.deepEqual(await place.locator("[data-slot=dialog-footer] button").allTextContents(), ["Disconnect"], "the only Close is the one in the corner");
       }
       await disconnect.click();
       const confirm = page.getByRole("alertdialog", { name: `Disconnect ${app}?` });
@@ -172,7 +172,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
       await confirm.getByRole("button", { name: "Cancel" }).click();
       await confirm.waitFor({ state: "detached" });
       if (path) await main.getByRole("link", { name: "Chat apps", exact: true }).click();
-      else await place.getByRole("button", { name: "Close", exact: true }).last().click();
+      else await place.getByRole("button", { name: "Close", exact: true }).click();
       await row(app).getByText("Manage", { exact: true }).waitFor();
     }
     t.assert.deepEqual(page.writes.filter((write) => write.startsWith("DELETE")), []);

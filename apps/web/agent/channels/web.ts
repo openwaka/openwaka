@@ -57,6 +57,7 @@ import { sessionIdentity } from "../lib/identity";
 import { copyToConversation } from "../../lib/api/chat-file";
 import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
+import { currentLink } from "../../lib/previous-hosts";
 import { resolveSession } from "../../lib/auth/session-user";
 import { isNativeClientEnabled } from "../../lib/feature-flags";
 import { chatFileLink } from "@waka/protocol/chat-media";
@@ -1541,8 +1542,12 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
     const settled = message.author.isMe && message.id.startsWith("run-") && answered.find(row => row.cache_key === answeredKey(threadId, message.id));
     if (settled && settled.value === '"expired"') continue;
     const files = message.author.isMe ? undefined : uploads.get(message.id)?.map(file => ({ ...file, url: opens(file.url) }));
-    if (room && message.author.isMe) message.formatted = walkAst(message.formatted, node =>
-      node.type === "link" && chatFileLink(node.url, authBaseURL()) ? { ...node, url: opens(node.url) } : node);
+    // The browser shows a file or Doc as one only on its own host, and earlier replies can link a previous one.
+    if (message.author.isMe) message.formatted = walkAst(message.formatted, node => {
+      if (node.type !== "link") return node;
+      const url = currentLink(node.url);
+      return { ...node, url: chatFileLink(url, authBaseURL()) ? opens(url) : url };
+    });
     // A click Eve never accepted is in the history too.
     const click = message.author.isMe ? null : parseClickMessage(message.text);
     if (click && !answered.some(row => row.cache_key === `answered:${click.interactionId}:${threadId}`)) continue;

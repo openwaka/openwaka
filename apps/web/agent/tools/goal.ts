@@ -4,6 +4,7 @@ import {
 } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
+import { syncSubscription } from "../../lib/app-subscriptions";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { creditsToMicros } from "../../lib/billing-model";
@@ -258,7 +259,7 @@ export const goal = defineTool({
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
         return { ...await goalView(row), nextStep: "Do the first step now in this turn. Set the next check for when you need it." };
       }
-      return goalView(await changeGoal(actor, current!.id, { action: "cap", capMicros }));
+      return goalView(await changeGoal(actor, current!.id, { action: "cap", capMicros }, syncSubscription));
     }
     if (!current) throw new Error("No unfinished goal in this thread.");
     if (input.action === "unwatch") return stopWatch(actor, current.id, input.sourceId);
@@ -266,7 +267,7 @@ export const goal = defineTool({
       throw new Error("Cannot post a goal result while this reply requires review.");
     }
     const changed = await changeGoal(actor, current.id,
-      input.action === "check" ? { action: "check", at: new Date(input.at) } : input);
+      input.action === "check" ? { action: "check", at: new Date(input.at) } : input, syncSubscription);
     if (input.action === "finish") {
       // Keep the reply tied to the owner's message, leaving the ordinary reply ID free for files.
       const attrs = ctx.session.auth.current!.attributes;

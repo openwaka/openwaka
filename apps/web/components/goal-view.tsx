@@ -44,8 +44,15 @@ export function GoalView({ goalId }: { goalId: string }) {
 
 function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   const { t } = useLocale();
+  const router = useRouter();
+  const { unifiedGoals } = useWorkbenchOrg();
   const { data, error, reload } = useOrgResource(orgResources.goal(orgId, goalId), { revalidateOnFocus: true });
   const goal = data?.goal as GoalDetail | undefined;
+  const replacedBy = unifiedGoals && goal?.replacedBy && goal.replacedBy !== goalId ? goal.replacedBy : null;
+  React.useEffect(() => {
+    if (replacedBy) router.replace(`/goals/${encodeURIComponent(replacedBy)}`);
+  }, [replacedBy, router]);
+  if (replacedBy) return <GoalPaneSkeleton />;
   if (error instanceof LoadError && error.status === 404) {
     return (
       <GoalFrame>

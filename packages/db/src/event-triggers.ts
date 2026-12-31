@@ -36,6 +36,9 @@ export type SubscriptionAction = {
   create(input: SubscriptionInput): SubscriptionCreation;
   undo(creation: SubscriptionCreation): Promise<void>;
 };
+/** Saved as the failure count when a reconnect pauses a running automation. Resuming or marking it complete resets the count, and
+ * late runs leave it alone, so an automation its owner paused never carries it. */
+export const RECONNECT_PAUSE = -1;
 const pauseFailed = "Could not pause the app subscription.";
 export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
   | { channelId: string; connectionId: string }
@@ -110,6 +113,8 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
+    consecutiveFailures: Math.max(item.consecutiveFailures, 0),
+    pausedFor: item.status === "paused" && item.consecutiveFailures === RECONNECT_PAUSE ? "reconnected" as const : null,
     // Only the creator can inspect script output in the console.
     lastRunReceivedAt,
     lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },
@@ -269,6 +274,27 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
   return client ? write(client) : transaction(write);
 }
 
+/** A successful reopen already has a scheduled check. Restore each watch together with its source.
+ * Lock in the same order as watch creation and recheck the goal in case its owner has since stopped it.
+ * A disconnected or repeatedly failing watch needs fresh setup. */
+export async function restoreGoalWatch(id: string, sourceId: string, sync?: SubscriptionAction) {
+  try {
+    await transaction(async tx => {
+      const [goal] = await tx.select({ id: reminder.id }).from(reminder)
+        .where(and(eq(reminder.id, id), isNotNull(reminder.capMicros), eq(reminder.status, "active"))).for("update");
+      if (!goal) return;
+      const app = await lockApp(tx, sourceId);
+      if (app && !app.subscription) return;
+      const [changed] = await tx.update(handler).set({ status: "active" }).where(and(eq(handler.reminderId, id),
+        eq(handler.sourceId, sourceId), eq(handler.status, "paused"), lt(handler.consecutiveFailures, 3))).returning({ id: handler.id });
+      if (changed && app) await syncApp(tx, app, sync);
+    });
+  } catch {
+    // A failed provider request rolls back the handler too. The scheduled check can set it up again.
+    console.warn("Could not resume a goal watch. The scheduled check remains in place.");
+  }
+}
+
 export async function removeGoalWatch(actor: Actor, reminderId: string, sourceId: string, sync: SubscriptionAction) {
   return transaction(async tx => {
     const app = await lockApp(tx, sourceId);
@@ -316,6 +342,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     const [next] = await tx.update(handler).set({
       ...patch,
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
+      ...("status" in change && change.status === "paused" && current.status === "paused" && { consecutiveFailures: 0 }),
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
     if (next && app && isBuiltInSource(app)) {
@@ -590,16 +617,18 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
   const countFailure = failed && options?.countFailure !== false;
   const app = countFailure && options?.sync && await lockApp(tx, done.sourceId);
   const [before] = countFailure ? await tx.select({ status: handler.status }).from(handler).where(eq(handler.id, done.handlerId)).for("update") : [];
+  // Late runs must not change why a standalone handler paused. Goal watches still count failures for reopening.
+  const paused = and(eq(handler.status, "paused"), isNull(handler.reminderId));
   const [{ handlerType, failures, state }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
     ...(failed
       ? countFailure
         ? {
-          consecutiveFailures: sql`${handler.consecutiveFailures} + 1`,
+          consecutiveFailures: sql`${handler.consecutiveFailures} + case when ${paused} then 0 else 1 end`,
           status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END`,
         }
         : {}
-      : { consecutiveFailures: 0 }),
+      : { consecutiveFailures: sql`case when ${paused} then ${handler.consecutiveFailures} else 0 end` }),
   }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures, state: handler.status });
   if (app && failures >= 3) {
     try {
@@ -670,7 +699,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     const recipient = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
     if (!recipient || !userId || (parent.ownerMemberId && parent.ownerMemberId !== recipient.id)) {
       if (item.reminderId) {
-        const paused = await pauseGoal(organizationId, item.reminderId, undefined, tx);
+        const paused = await pauseGoal(organizationId, item.reminderId, { reason: "access" }, tx);
         await settleRun(tx, id, "skipped");
         return paused ? { pausedGoalId: item.reminderId } : undefined;
       }

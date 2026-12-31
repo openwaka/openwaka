@@ -12,6 +12,7 @@ import { PageLoadError } from "@/components/page-header";
 import { useCredits } from "@/components/starter-reward";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UnifiedGoalsView } from "@/components/unified-goals-view";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalListSkeleton } from "@/components/workbench-loading";
 import { useChannelGoals, useGoals, useTeamGoals } from "@/hooks/use-goals";
@@ -29,9 +30,10 @@ import { useCopy } from "@/lib/use-copy";
 export function GoalListView() {
   const { t } = useLocale();
   const pathname = usePathname();
-  const { role } = useWorkbenchOrg();
+  const { role, unifiedGoals } = useWorkbenchOrg();
   const [requested, changeTab] = useTabParam("mine");
   const admin = isOrgAdminRole(role), listed = pathname === "/goals";
+  if (unifiedGoals && listed) return <UnifiedGoalsView />;
   const team = admin && listed && requested === "team";
   return (
     // The new goal's page is as tall as the screen, less the 60px that the switch takes.

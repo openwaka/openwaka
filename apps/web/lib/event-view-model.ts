@@ -18,6 +18,9 @@ export type EventItem = {
   visibility: "personal" | "org";
   status: "active" | "paused";
   createdAt: string;
+  consecutiveFailures: number;
+  /** The account was reconnected and the automation is still paused. Before this was recorded, a person may have paused it first. */
+  pausedFor?: "reconnected" | null;
   lastRunAt: string | null;
   lastRunReceivedAt?: string | null;
   inboundUrl?: string;

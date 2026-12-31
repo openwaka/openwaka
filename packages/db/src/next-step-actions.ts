@@ -124,7 +124,8 @@ export async function saveNextStepActionSet(
       prevToken = parsed.token;
     } catch { /* ignore malformed pointer */ }
   }
-  if (prevToken && prevToken !== record.token) {
+  const keepOpen = record.channel === "slack" && record.auth.attributes.slackPrompt === "true";
+  if (prevToken && prevToken !== record.token && !keepOpen) {
     await database.execute(sql`
       UPDATE chat_state_cache
       SET value = (value::jsonb || '{"status":"retired"}'::jsonb)::text, updated_at = now()
@@ -265,6 +266,70 @@ export async function readActiveNextStepActionSet(
   }
   if (!token) return null;
   return readNextStepActionSet(orgId, memberId, token, now, database);
+}
+
+type SlackPromptSet = Pick<StoredNextStepActionSet, "orgId" | "memberId" | "token">;
+
+// Store claims in the original seven-day row. Old rows have no claims, and deleting or retiring
+// the set also invalidates every click without a second cache entry or a separate expiry policy.
+export async function claimSlackPrompt(
+  set: SlackPromptSet, actor: string, index: number, database: Database = db,
+): Promise<string | null> {
+  if (!Number.isSafeInteger(index) || index < 0) return null;
+  const claim = randomUUID();
+  const key = actor + ":" + index;
+  const patch = JSON.stringify({ [key]: claim });
+  const rows = await database.execute(sql`
+    UPDATE chat_state_cache
+    SET value = jsonb_set(value::jsonb, '{slackClaims}',
+          COALESCE(value::jsonb -> 'slackClaims', '{}'::jsonb) || ${patch}::jsonb)::text,
+        updated_at = now()
+    WHERE key_prefix = ${NEXT_STEP_ACTION_PREFIX}
+      AND cache_key = ${actionCacheKey(set.orgId, set.memberId, set.token)} AND expires_at > now()
+      AND value::jsonb ->> 'channel' = 'slack' AND value::jsonb ->> 'status' = 'open'
+      AND value::jsonb -> 'actions' -> ${index}::integer ->> 'kind' = 'prompt'
+      AND value::jsonb -> 'slackClaims' ->> ${key}::text IS NULL
+    RETURNING cache_key
+  `, "objects");
+  return rows.length ? claim : null;
+}
+
+export async function releaseSlackPrompt(
+  set: SlackPromptSet, actor: string, index: number, claim: string, database: Database = db,
+): Promise<boolean> {
+  const key = actor + ":" + index;
+  const rows = await database.execute(sql`
+    UPDATE chat_state_cache
+    SET value = jsonb_set(value::jsonb, '{slackClaims}', (value::jsonb -> 'slackClaims') - ${key}::text)::text,
+        updated_at = now()
+    WHERE key_prefix = ${NEXT_STEP_ACTION_PREFIX}
+      AND cache_key = ${actionCacheKey(set.orgId, set.memberId, set.token)}
+      AND value::jsonb -> 'slackClaims' ->> ${key}::text = ${claim}
+    RETURNING cache_key
+  `, "objects");
+  return rows.length > 0;
+}
+
+/** A typed message closes all of its author's open sets in this thread, not a colleague's. */
+export async function retireSlackPromptSets(
+  orgId: string, memberId: string, conversationKey: string, database: Database = db,
+): Promise<StoredNextStepActionSet[]> {
+  const pointer = activeCacheKey(orgId, memberId, "slack", conversationKey);
+  const active = await database.query.chatStateCache.findFirst({
+    where: { keyPrefix: NEXT_STEP_ACTIVE_PREFIX, cacheKey: pointer, expiresAt: { gt: new Date() } },
+    columns: { cacheKey: true },
+  });
+  if (!active) return [];
+  const rows = await database.execute<{ value: string }>(sql`
+    UPDATE chat_state_cache
+    SET value = (value::jsonb || '{"status":"retired"}'::jsonb)::text, updated_at = now()
+    WHERE key_prefix = ${NEXT_STEP_ACTION_PREFIX} AND expires_at > now()
+      AND starts_with(cache_key, ${orgId + ":" + memberId + ":"})
+      AND value::jsonb ->> 'channel' = 'slack' AND value::jsonb ->> 'status' = 'open'
+      AND value::jsonb ->> 'conversationKey' = ${conversationKey}
+    RETURNING value
+  `, "objects");
+  return rows.map(row => JSON.parse(row.value) as StoredNextStepActionSet);
 }
 
 /**

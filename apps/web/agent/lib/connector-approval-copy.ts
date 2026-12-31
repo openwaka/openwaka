@@ -182,11 +182,38 @@ export function reviewableConnectorInput(item: Item) {
   }
 }
 
+const calendarAction = /^(?:google[_-]?)?calendar\./i;
+const mailAction = /^(?:gmail|outlook|mailbox)\./i;
+const notification = {
+  all: { en: "Notify all guests", zh: "通知所有受邀人", "pt-BR": "Notificar todos os convidados", de: "Alle Gäste benachrichtigen" },
+  externalOnly: { en: "Notify only guests who do not use Google Calendar", zh: "只通知不使用 Google 日历的受邀人",
+    "pt-BR": "Notificar apenas quem não usa o Google Agenda", de: "Nur Gäste benachrichtigen, die Google Kalender nicht nutzen" },
+  none: { en: "Do not notify guests", zh: "不通知受邀人", "pt-BR": "Não notificar os convidados", de: "Keine Gäste benachrichtigen" },
+} satisfies Record<string, Words>;
+
+/** Display only. Never rewrite an input used to authorize, compare or execute a call. */
+function routingLine(actionId: string, field: string, value: unknown, locale: Locale) {
+  if (typeof value !== "string" || !value) return;
+  if (field === "thread id" && mailAction.test(actionId) && ["reply", "email"].includes(actionKind(actionId))) {
+    return { en: "Reply in the original email thread", zh: "回复原邮件", "pt-BR": "Responder na conversa original", de: "Im ursprünglichen E-Mail-Verlauf antworten" }[locale];
+  }
+  if (!calendarAction.test(actionId)) return;
+  if (field === "calendar id") {
+    if (value === "primary") return { en: "Default calendar", zh: "默认日历", "pt-BR": "Agenda padrão", de: "Standardkalender" }[locale];
+    return { en: "Calendar", zh: "日历", "pt-BR": "Agenda", de: "Kalender" }[locale] + ": " + value;
+  }
+  if (field === "send updates") {
+    if (Object.hasOwn(notification, value)) return notification[value as keyof typeof notification][locale];
+    return { en: "Notifications", zh: "通知范围", "pt-BR": "Notificações", de: "Benachrichtigungen" }[locale] + ": " + value;
+  }
+}
+
 function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false, multilineBody = card) {
   const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [], letter: string[] = [];
   // The same as `to` and `extra` for a review with numbers: one row for a person, and one for each entry of any other list.
   const people: Row[] = [], others: Row[] = [];
   const lark = larkAction.test(item.actionId);
+  const calendar = calendarAction.test(item.actionId);
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
     // Below the top level a name can be a table's own column. Attachments there carry a file token.
@@ -218,6 +245,13 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
       return;
     }
     if (value == null || value === "") return;
+    const routing = !parent && routingLine(item.actionId, field, value, locale);
+    if (routing) {
+      const line = displayText(routing, web);
+      extra.push(line);
+      others.push({ label: "", text: line });
+      return;
+    }
     const role = parent || field;
     const multiline = (card || multilineBody) && textField.test(field) && !parent && !destination.test(role);
     const text = multiline ? cardLines(String(value)) : String(value).replace(/\s+/g, " ").trim();
@@ -235,11 +269,12 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
       const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale]
-        : card && Object.hasOwn(eventFields, label) ? eventFields[label]![locale] : label;
-      const value = displayText(card ? cardTime(text) : text, web);
+        : (card || calendar) && Object.hasOwn(eventFields, label) ? eventFields[label]![locale] : label;
+      const timed = calendar && /^(?:start|end)(?: time)?$/.test(label);
+      const value = displayText(card || timed ? cardTime(text) : text, web);
       const prefix = displayText(name, web) + ": ";
       // A date and its time zone, or several guests, read as one field.
-      if (card && extra.at(-1)?.startsWith(prefix)) extra.push(extra.pop() + ", " + value);
+      if ((card || timed) && extra.at(-1)?.startsWith(prefix)) extra.push(extra.pop() + ", " + value);
       else extra.push(prefix + value);
       if (label === "cc" || label === "bcc") people.push(...addresses(value).map(text => ({ label: prefix, text })));
       else others.push({ label: prefix, text: (parent && parent !== field ? displayText(field, web) + ": " : "") + value });
@@ -344,9 +379,15 @@ function labelled(label: string, lines: string[]) {
 }
 
 /** Every value in order and unshortened. A list entry without lists or objects inside is one row. */
-function reviewLines(value: unknown): string[] {
+function reviewLines(value: unknown, actionId = "", locale: Locale = "en"): string[] {
   if (!nested(value)) return String(value ?? "").split(/\r\n|[\r\n\u2028\u2029]/);
-  if (!Array.isArray(value)) return Object.entries(value).flatMap(([key, entry]) => labelled(words(key) + ":", reviewLines(entry)));
+  if (!Array.isArray(value)) return Object.entries(value).flatMap(([key, entry]) => {
+    const field = words(key);
+    const line = routingLine(actionId, field, entry, locale);
+    if (line) return [line.replace(/\s+/g, " ")];
+    const wrapper = /^(?:event|message|body|request body|resource|params)$/.test(field);
+    return labelled(field + ":", reviewLines(entry, wrapper ? actionId : "", locale));
+  });
   return value.flatMap((entry, i) => {
     const row = nested(entry) && !Object.values(entry).some(nested) && Object.entries(entry)
       .map(([key, cell]) => (Array.isArray(entry) ? "" : words(key) + ": ") + (cell === null || cell === "" ? "—" : cell)).join(" | ");
@@ -356,9 +397,11 @@ function reviewLines(value: unknown): string[] {
 
 /** Everything a pending single or batch call, or a Slack post, will send, from its own input. */
 export function reviewText(call: unknown) {
-  const { input, items, text } = (nested(call) ? call : {}) as { input?: unknown; items?: unknown; text?: unknown };
-  if (!Array.isArray(items)) return nested(input) ? reviewLines(attachmentReview(input as Record<string, unknown>)).join("\n") : typeof text === "string" ? text : "";
-  return items.flatMap((item, i) => labelled(`${i + 1}.`, reviewLines(attachmentReview((item as Item).input)))).join("\n");
+  const { input, items, text, actionId, language } = (nested(call) ? call : {}) as {
+    input?: unknown; items?: unknown; text?: unknown; actionId?: string; language?: Locale;
+  };
+  if (!Array.isArray(items)) return nested(input) ? reviewLines(attachmentReview(input as Record<string, unknown>), actionId, language).join("\n") : typeof text === "string" ? text : "";
+  return items.flatMap((item, i) => labelled(`${i + 1}.`, reviewLines(attachmentReview((item as Item).input), (item as Item).actionId, language))).join("\n");
 }
 
 /** Never offer "View all" when Slack cannot show all of it. */
@@ -624,18 +667,18 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
     return splitReview(lines, count, false, locale, failure, note => [title, note, ...rows].join("\n"));
   }
   const prompt = fitPreview(channel === "waka-whatsapp" ? 4096 : limits[channel] ?? 1024, excerpt => {
-    function details(data: Record<string, unknown>, own = false) {
+    function details(data: Record<string, unknown>, actionId?: string) {
       if (files) return { parts: Object.values(data).filter(Boolean), message: "" };
-      const { to, subject, body, extra, letter } = fields({ actionId: input.items[0]!.actionId, input: data }, locale, excerpt, web);
+      const { to, subject, body, extra, letter } = fields({ actionId: actionId ?? input.items[0]!.actionId, input: data }, locale, excerpt, web);
       // On web an item keeps the lines of a message written in paragraphs. The message comes after everything that
       // decides who gets it, so none of its lines can pass for a copy recipient or an attachment.
-      const message = web && own && letter.includes("\n\n") ? letter.split("\n").map(line => ROW_BREAK + displayText(line, web)).join("") : "";
+      const message = web && actionId && letter.includes("\n\n") ? letter.split("\n").map(line => ROW_BREAK + displayText(line, web)).join("") : "";
       return { parts: [to, subject, !message && body, ...extra].filter(Boolean), message };
     }
     const shared = [...details(common).parts, files?.hidden].filter(Boolean).join(" · ").replace(/^([-*•] )/, "· $1");
     const header = [title, notice, shared].filter(Boolean).join("\n");
     const rows = input.items.map((item, i) => {
-      const { parts, message } = details(individual[i]!, true);
+      const { parts, message } = details(individual[i]!, item.actionId);
       if (!parts.length && !message && !shared) throw new Error("Each batch item needs a visible destination or content.");
       if (!emails && !files) parts.unshift(input.channelService && kinds[i] === "change"
         ? displayText(connectorToolName(catalog?.get(item.actionId), item.actionId), web)

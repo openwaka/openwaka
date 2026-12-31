@@ -38,6 +38,8 @@ The [policy store](../packages/db/src/service-tool-policy.ts) keeps every tool s
 
 ## Connectors
 
+[Approval copy](../apps/web/agent/lib/connector-approval-copy.ts) labels replies in the original email thread. It shows the recipient and subject when supplied, without a separate mailbox read. A Google Calendar event identifies the default calendar or names a specific one. The [notification setting](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert) distinguishes all guests, guests who do not use Google Calendar, and none. This is independent of the outside-company warning. Only the review text changes. Selection, approval matching and execution still use the full inputs.
+
 A connector is an authorized account at a service such as a shop platform, an ad network or a SaaS app. The service catalog, the sign-in flows and the action execution all run on OOMOL's hosted [OpenConnector](https://github.com/oomol-lab/open-connector) service (`https://connector.oomol.com`). Setall keeps the list of accounts per team, decides who may use each one, and calls OOMOL when the agent runs an action.
 
 ### Setup
@@ -219,6 +221,28 @@ All teams share one OOMOL provider config per deployment app, created on the fir
 
 The setting is checked when the web server starts and during the Vercel build, like the billing settings. Invalid JSON, a key that is not a service ID, an unknown field, a missing, blank or overlong value, a masked secret, or malformed `scopes`, `extra` or `secretExtra` stops the start with an error naming the entry and field but never a value. Rules that come from the catalog are checked when the service is used: if the service has no OAuth sign-in, needs a value per sign-in, or the entry misses a required field, sets an undeclared one or asks for permissions the service does not offer, the entry is ignored and the service behaves as if the deployment provided no app. Without the setting nothing changes.
 
+### Privacy requests about these apps
+
+Some store services require the owner of an app to accept data protection requests: delete a store's data after it removes the app, delete one customer's data, or report which data is held about a customer. [connector-privacy.ts](../apps/web/lib/api/connector-privacy.ts) receives them for the apps in `WAKA_CONNECTOR_OAUTH_APPS`. Register these addresses at the service:
+
+| Request | Address |
+| --- | --- |
+| Store removed the app | `<BETTER_AUTH_URL>/api/connector-privacy/<service>/store-redact` |
+| Delete a customer | `<BETTER_AUTH_URL>/api/connector-privacy/<service>/customer-redact` |
+| Report on a customer | `<BETTER_AUTH_URL>/api/connector-privacy/<service>/customer-data-request` |
+
+Supported service: `nuvemshop`, which signs the raw body with the app's client secret in `x-linkedstore-hmac-sha256`. An address returns 404 unless the deployment provides an app for the service and `WAKA_PRIVACY_CONTACT` is set. A missing or wrong signature returns 401, a body over 64 KB returns 413, and a body without a store ID returns 400.
+
+A valid request goes to `WAKA_PRIVACY_CONTACT` by email with the service, the request type and the store, customer, order and request IDs. The customer's name, email, phone and tax ID are left out, and nothing is stored or logged. The service gets 200 only after the email service accepted the message, otherwise 503, so it sends the request again. A repeated request produces one email for as long as the email service remembers the key (Resend: 24 hours).
+
+**Nothing is deleted automatically.** Setall does not store the service's store ID with a connected account, so it cannot tell which team a request belongs to. The person who receives the email finds the store's team, answers within the legal deadline and uses the deletion that exists today:
+
+- The connected account: an admin disconnects it, which also asks for the authorization to be revoked.
+- Conversations, files, memory and Docs that hold the store's or the customer's data: the team deletes them. Setall has no search across teams for a customer.
+- Everything: the team or the member deletes [the account or the team](auth-and-teams.md).
+
+A team that registered its own app with a service is the contact for that app's requests.
+
 ### SharePoint
 
 The `sharepoint` service comes from the catalog like any other: the [generic tools](#how-the-agent-uses-connectors), [account access](#who-can-use-an-account), [tool permissions](#tool-permissions) and the [Microsoft approval link](#microsoft-administrator-approval) apply without code of its own. It acts as the signed-in work or school account through Microsoft Graph, so it reaches what that person can open, and everyone who can use the account reaches the same.
@@ -320,6 +344,8 @@ There is no team-wide setting. [`needsActionApproval`](../apps/web/agent/integra
 | `integration_connect`, `disconnect` | Requests confirmation before disconnecting an account |
 | `integration_connect`, `connect` or `reconnect` | Connects or reconnects an account when the person asks |
 
+For single actions and batches, the [execution tool](../apps/web/agent/tools/integrations.ts) warns the model that Gmail can silently replace an unverified `fromEmail` with the mailbox address. The connector exposes that address through `gmail.get_profile` but cannot list verified aliases. If the requested sender is uncertain, the model should name the fallback and ask the person to choose before requesting approval. This is guidance for the model. The connector does not validate senders.
+
 Rules enforced in code:
 
 - Accounts are resolved from the database for the current team and member; the model passes only the account name and scope, never an identifier. An account shared by a teammate has scope `personal` and a `sharedBy` name, which approval cards show as well.
@@ -337,6 +363,7 @@ Rules enforced in code:
 - A [repository batch](../apps/web/agent/lib/connector-approval-copy.ts) accepts only `github.create_or_update_file` and `github.delete_file` in one repository. Each selected path runs serially as its own commit. The preview distinguishes creation, replacement (existing file SHA) and deletion. It omits file content, including Base64, but the approval pins the complete input. Non-message batches show common fields once and differences on each row.
 - Before sign-in, review or execution, catalog actions check required top-level input fields, unexpected keys in closed objects, and fields that the action's schema does not allow together, also inside a request body. A batch identifies the first invalid item by position. Open and pattern-defined keys remain available. Local rejections do not emit a provider execution outcome.
 - A missing permission returns the declared action scopes when available and what helps this requester: a sign-in link from the chat (`integration_connect` with `missingPermission`, which signs in again to an account that otherwise works), the person who can reconnect it, or, where no link can be shown, the service’s page. A new sign-in is worth one try, because a permission may have been left unticked. If the action fails the same way after it, the app does not request the permission. With the team’s own OAuth app, an admin then enables it in the service’s connection settings, which signs out every account on that app, and [the account’s managers](#who-can-use-an-account) reconnect. Otherwise a team admin can register such an app, or whoever runs the deployment adds the permission to theirs. The account must then be added again as a new one, because [a reconnect keeps its app](#apps-provided-by-the-deployment). That is also the first advice when the team already has its own app and the account signed in with another. An account connected with a key needs a new key that has the permission, and hears nothing about apps. A room with people from outside hears neither names nor the page’s address.
+- When a catalog write fails with 403 or 404 without an explicit permission error, [the connector](../apps/web/agent/integrations/connectors.ts) keeps the public error code, status and sanitized detail. A wrong or missing target can look the same. For the default app, Waka can compare the requested change with a bounded list of [permissions the app skips by default](../apps/web/lib/connector-oauth-scopes.ts). This list does not show actual grants. Permissions are unknown for custom apps, keys or catalogs without options. If the catalog lookup fails, the original error stands. Waka can offer another account, the content for a manual change or the team's own app. Signing in again cannot add a permission the app never requests.
 - For a provider rejection such as HTTP 400 or 422, the action result includes the public error code and up to 500 characters of sanitized diagnostic text when available. The model can use a named field or validation error to correct its arguments.
 - A write whose outcome is unknown (timeout, network error) is reported as unknown so the model checks the effect before retrying.
 - Results are marked untrusted, and results over 8,000 characters (12,000 for a search) are offloaded to the sandbox for reading.

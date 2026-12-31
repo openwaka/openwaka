@@ -59,7 +59,7 @@ function event(input: Partial<Omit<EventItem, "source">> & { id: string; source?
   return {
     title: input.id, instruction: "", filterDescription: null, handlerType: "agent", scriptSource: null,
     deliveryChannel: "web", deliveryPlatform: null, deliverySlackChannel: null, createdBy: null, mine: true,
-    visibility: "org", status: "active", createdAt: "", lastRunAt: null, lastRun: null, lastError: null, canManage: true,
+    visibility: "org", status: "active", createdAt: "", lastRunAt: null, lastRun: null, lastError: null, consecutiveFailures: 0, canManage: true,
     ...input,
     source: {
       id: "source", name: "Store", kind: "webhook", appTriggerId: null, appTriggerConfig: null, lastCheckAt: null, connectionId: null, missingSubscription: false,

@@ -32,6 +32,7 @@ type ApiReminder = {
   title: string;
   instruction?: string | null;
   status: string;
+  pausedFor?: string | null;
   schedule?: unknown;
   timeZone?: string | null;
   channel?: string | null;
@@ -103,6 +104,7 @@ export function mapApiReminderToDemo(row: ApiReminder): ReminderItem {
     canManage: row.canManage === true,
     runCount: typeof row.runCount === "number" ? row.runCount : (row.runs ?? []).length,
     status: mapReminderStatus(row.status),
+    pausedFor: asText(row.pausedFor),
     nextRunAt: row.nextRunAt ?? null,
     weeklyFrom: row.weeklyFrom ?? null,
     createdAt: row.createdAt ? String(row.createdAt) : "",

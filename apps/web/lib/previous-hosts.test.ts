@@ -58,6 +58,7 @@ test("a file or site link someone clicks moves, and a client that fetches it doe
   for (const path of ["/api/orgs/1/files/hash/a%20b.pdf?x=1", "/api/sites/id/open"]) {
     const clicked = await old(path, { headers: { "sec-fetch-mode": "navigate" } });
     assert.equal(clicked.headers.get("location"), "https://new.example.com" + path);
+    assert.deepEqual([clicked.headers.get("cache-control"), clicked.headers.get("vary")], ["no-store", "Sec-Fetch-Mode"]);
     for (const mode of [undefined, "cors", "no-cors"]) assert.equal((await old(path, { headers: mode ? { "sec-fetch-mode": mode } : {} })).headers.get("x-middleware-next"), "1");
   }
   assert.equal((await old("/api/orgs/1/docs", { headers: { "sec-fetch-mode": "navigate" } })).headers.get("x-middleware-next"), "1");

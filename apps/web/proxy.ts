@@ -31,7 +31,10 @@ export async function proxy(request: NextRequest) {
   const currentAddress = previousHostTarget(request);
   if (currentAddress) {
     const response = NextResponse.redirect(currentAddress, 308);
-    response.headers.set("Cache-Control", search ? "no-store" : "public, max-age=300");
+    // Whether an /api address moves depends on how it was opened, so no cache may reuse the answer.
+    const api = pathname.startsWith("/api/");
+    response.headers.set("Cache-Control", search || api ? "no-store" : "public, max-age=300");
+    if (api) response.headers.set("Vary", "Sec-Fetch-Mode");
     return response;
   }
 

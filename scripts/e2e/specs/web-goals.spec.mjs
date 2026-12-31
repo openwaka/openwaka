@@ -85,7 +85,8 @@ async function addToSlack(page, web) {
   await goalsLink(page).waitFor({ timeout: 60_000 });
 }
 
-const nav = (page) => page.locator('[data-sidebar="menu"]').getByRole("link");
+/** The pages in the navigation. The + beside Chat has only an icon. */
+const nav = (page) => page.locator('[data-sidebar="menu"]').getByRole("link").filter({ hasText: /\S/ });
 const goalsLink = (page) => nav(page).filter({ hasText: "Goals" });
 async function fits(t, page, name) {
   t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits its screen`);
@@ -495,7 +496,8 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.equal(await chat.getByText(DATE).count(), 0, "today needs no date");
     const log = [{ at: days(-6), text: "Interview 3 booked" }, { at: days(-3), text: "Interview 4 booked" }, { at: days(-2), text: "Interview 5 booked" }, { at: hours(0), text: "Interview 6 booked" }];
     await board(goalId, { log });
-    for (const message of talk.messages) message.metadata.at = days(-6);
+    // A second later than the line above, because the two have no order within one millisecond.
+    for (const message of talk.messages) message.metadata.at = hours(-6 * 24 + 1 / 3600);
     talk.messages.unshift({ id: "file", role: "user", metadata: { at: days(-8) }, parts: [{ type: "file", url: "/f", mediaType: "application/pdf", filename: "cafés_2027_final.pdf" }] });
     await page.reload();
     await chat.getByText("Interview 6 booked").waitFor({ timeout: 30_000 });
@@ -1604,7 +1606,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     const facts = page.getByRole("complementary", { name: "Plan and credits" });
     const chat = page.getByRole("log");
     await addToSlack(page, web);
-    t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 3), ["Chat", "Goals", "Docs"]);
+    t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 2), ["Chat", "Goals"]);
 
     const interviews = await seed(ada, {
       title: "Book ten customer interviews", channel: "CRESEARCH", next: hours(20), spent: 142,

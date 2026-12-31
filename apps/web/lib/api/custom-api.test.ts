@@ -102,7 +102,7 @@ test("team scope, write-only credentials, permission resets, metadata-only analy
   delete process.env.POSTHOG_KEY;
   assert.equal((await detail.GET(request(), params({ id, orgId: other }))).status, 404);
   f.login(member);
-  assert.equal((await list.POST(request(body), lookup)).status, 403);
+  assert.equal((await list.POST(request({ ...body, scope: "team" }), lookup)).status, 403);
   assert.equal((await detail.GET(request(), lookup)).status, 200);
   assert.equal((await patch({ enabled: false })).status, 403);
   assert.equal((await policy({ resetAll: true })).status, 403);
@@ -171,7 +171,7 @@ test("internal admin draft, 24-hour token, creator/admin checks and atomic singl
   assert.equal((await submit()).status, 410);
   await setExpiry(draft.setupTokenExpiresAt!);
   await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
-  await assert.rejects(create(f.web, config), /Only admins/);
+  await assert.rejects(create(f.web, { ...config, scope: "team" }), /Only admins/);
   assert.equal((await read()).status, 200);
   const results = await Promise.all([submit(), submit()]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 410]);

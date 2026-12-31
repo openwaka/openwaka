@@ -188,6 +188,8 @@ test("console at 1024px: a long email leaves Remove in view, and a short window 
   t.assert.ok(action.x >= table.left && action.x + action.width <= table.right, `the row's menu (${action.x}) ends inside the table (${table.right})`);
   await t.screenshot(page, "members-1024", { caption: "Members at 1024px with a long email: the email is cut and the row's menu stays in view." });
 
+  // Below 1024px the sidebar is narrow and stays the same on every page.
+  await page.setViewportSize({ width: 1000, height: 640 });
   await page.goto("/skills", { timeout: 60_000 });
   const skills = page.getByRole("navigation", { name: "Navigation" }).getByRole("link", { name: "Skills", exact: true });
   await skills.waitFor({ timeout: 60_000 });

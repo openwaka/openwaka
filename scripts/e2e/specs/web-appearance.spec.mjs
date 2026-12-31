@@ -39,7 +39,7 @@ test("Appearance: each setting applies at once and survives a reload", async (t)
   await t.waitFor(async () => !/inter/i.test((await look(page)).font), { message: "the system font replaces Inter" });
 
   const nav = page.locator('[data-slot="sidebar-container"]');
-  t.assert.equal(await width(nav), 88);
+  t.assert.equal(await width(nav), 248);
   await choose(page, "Sidebar", "Icons only");
   await t.waitFor(async () => (await width(nav)) === 64, { message: "the sidebar narrows" });
   await choose(page, "Chat width", "Wide");
@@ -75,7 +75,7 @@ test("Appearance: each setting applies at once and survives a reload", async (t)
   t.assert.deepEqual(after, before);
   await page.goto("/chat");
   await composer.waitFor({ timeout: 60_000 });
-  t.assert.ok(await width(composer) <= 768);
+  t.assert.ok(await width(composer) <= 720);
   t.assert.deepEqual(page.errors, []);
 });
 

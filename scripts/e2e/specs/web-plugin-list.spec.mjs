@@ -16,8 +16,13 @@ const contents = line => Object.fromEntries(Object.entries({
   ...Object.fromEntries(marketing.skills.map(name => ["skills/" + name + "/SKILL.md", skill(name, name + " " + line)])),
 }).map(([path, data]) => [marketing.directory + "/" + path, data]));
 const button = (scope, name) => scope.getByRole("button", { name, exact: true });
-const card = (page, name) => page.getByRole("region", { name: /^Recommended plugins/ }).getByRole("listitem", { name, exact: true });
-const cards = page => page.getByRole("region", { name: /^Recommended plugins/ }).locator("> ul > li");
+const card = (page, name) => page.getByRole("listitem", { name, exact: true });
+const cards = page => page.getByRole("region", { name: /^More plugins/ }).locator("> ul > li[aria-label]");
+const expand = async (page, name) => {
+  const details = card(page, name).locator("> details");
+  await details.waitFor({ timeout: 60_000 });
+  if (!await details.evaluate(el => el.open)) await details.locator("> summary").click();
+};
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 test("recommended plugins: browse, search, install the checked version, and ask an admin as a member", async t => {
@@ -25,33 +30,38 @@ test("recommended plugins: browse, search, install the checked version, and ask 
   const page = await visitorPage(t, admin);
   await page.goto("/connector");
   await button(page, "Add custom").waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.getByText(/Recommended plugins/).count(), 0, "a team without the switch sees nothing new");
+  t.assert.equal(await page.getByText(/More plugins/).count(), 0, "a team without the switch sees nothing new");
 
   const web = await t.stack.startWeb("web-skills", { WAKA_FLAG_PLUGIN_PREVIEW: team.id });
   try {
     const url = web.url + "/api/orgs/" + team.id + "/plugins", headers = { cookie: admin.cookie };
     const installed = async () => (await (await fetch(url, { headers })).json()).plugins;
-    const dialog = page.getByRole("dialog"), search = page.getByPlaceholder("Search integrations");
+    const dialog = page.getByRole("dialog"), search = page.getByPlaceholder("Search plugins");
     const outside = [];
     page.on("request", request => { if (!["127.0.0.1", "localhost"].includes(new URL(request.url()).hostname)) outside.push(request.url()); });
     const requests = t.github.rest.requests.length;
     await page.goto(web.url + "/connector");
     await card(page, "Marketing").waitFor({ timeout: 60_000 });
     t.assert.equal(await cards(page).count(), listedPlugins.length);
+    await expand(page, "Amazon seller");
     await button(card(page, "Amazon seller"), "Install").waitFor();
     await page.getByRole("link", { name: /E2E Shop/ }).waitFor();
-    await t.screenshot(page, "list", { caption: "An admin sees the recommended plugins above the connectors, each with one sentence, its skills and services." });
+    await t.screenshot(page, "list", { caption: "An admin sees the recommended plugins among the apps, each with one sentence, its skills and services." });
 
     await search.fill("klaviyo");
     await t.waitFor(async () => await cards(page).count() === 1, { message: "search by service" });
     t.assert.match(await page.getByRole("tab", { name: /^All/ }).innerText(), /\b1$/, "the tab counts the plugin that matches");
     t.assert.equal(await page.getByText("No matching integrations").count(), 0, "a plugin was found");
-    await card(page, "Marketing").getByText("See details").click();
+    await expand(page, "Marketing");
     await card(page, "Marketing").getByText("mcp.klaviyo.com", { exact: true }).waitFor();
+    const searchOpen = await t.waitFor(() => t.posthog.events.find(e => e.event === "waka_catalog_item_opened" &&
+      e.properties.catalog === "plugins" && e.properties.entry_point === "search" && e.properties.org_id === team.id),
+    { message: "an expanded recommendation counts as an open" });
+    t.assert.doesNotMatch(JSON.stringify(searchOpen), /klaviyo|Marketing|Shop Admin/i);
     await card(page, "Marketing").getByText("Apache-2.0", { exact: true }).waitFor();
     await t.screenshot(page, "search", { caption: "Search finds a plugin by a service it uses. The details name every skill, every service address and the licence." });
     await search.fill("");
-    const categories = page.getByRole("complementary", { name: "Categories" });
+    const categories = page.getByRole("group", { name: "Categories" });
     t.assert.match(await categories.getByRole("button", { name: /^Finance/ }).innerText(), /\b1$/, "a category that only a plugin has counts it");
     await categories.getByRole("button", { name: /^Finance/ }).click();
     await t.waitFor(async () => (await cards(page).evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).join() === "Finance", { message: "category" });
@@ -61,6 +71,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
 
     // GitHub is limiting requests. The list stays, and only the preview says so.
     t.github.rest.limited = true;
+    await expand(page, "Marketing");
     await button(card(page, "Marketing"), "Install").click();
     await dialog.getByRole("alert").filter({ hasText: "GitHub is limiting requests. Try again later." }).waitFor();
     await t.screenshot(page, "github-limited", { fullPage: false, caption: "When GitHub is limiting requests, only the preview says so. The list stays usable." });
@@ -100,7 +111,10 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     await dialog.waitFor({ state: "hidden" });
     const [plugin] = await installed();
     t.assert.deepEqual([plugin.name, plugin.commit, plugin.branch, plugin.listed], [marketing.packageName, marketing.commit, null, "marketing"]);
-    const link = card(page, "Marketing").getByRole("link", { name: "Installed" });
+    const installedCard = view => view.getByRole("region", { name: /^Added/ }).locator('a[href="/connector?plugin=' + plugin.id + '"]');
+    const link = installedCard(page);
+    await link.waitFor();
+    t.assert.equal(await card(page, "Marketing").count(), 0, "an installation replaces only its matching recommendation");
     t.assert.equal(await link.getAttribute("href"), "/connector?plugin=" + plugin.id);
     t.assert.equal(await button(card(page, "Marketing"), "Install").count(), 0);
 
@@ -113,6 +127,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     form.set("fingerprint", viewed.plugins[0].fingerprint);
     t.assert.equal((await fetch(url, { method: "POST", headers, body: form })).status, 201);
     await page.reload();
+    await expand(page, "Canva");
     await card(page, "Canva").getByText("Your team added a plugin named canva separately.").waitFor({ timeout: 60_000 });
     t.assert.equal(await button(card(page, "Canva"), "Install").count(), 0);
     await t.screenshot(page, "installed", { caption: "An installed plugin links to its page. One of the same name that was added by hand is named as such." });
@@ -140,11 +155,12 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     const phone = await visitorPage(t, member, { viewport: { width: 390, height: 844 } });
     await phone.goto(web.url + "/connector");
     await card(phone, "Finance").waitFor({ timeout: 60_000 });
-    await card(phone, "Marketing").getByRole("link", { name: "Installed" }).waitFor();
-    t.assert.equal(await cards(phone).count(), listedPlugins.length);
+    await installedCard(phone).waitFor();
+    t.assert.equal(await cards(phone).count(), listedPlugins.length - 1);
     t.assert.equal(await button(phone, "Install").count(), 0);
-    t.assert.equal(await card(phone, "Amazon seller").isVisible(), false, "the first three keep the connectors within reach");
-    await button(phone, "Show more plugins").click();
+    await expand(phone, "Amazon seller");
+    t.assert.equal(await button(phone, "Install").count(), 0);
+    await expand(phone, "Finance");
     await button(card(phone, "Amazon seller"), "Ask an admin to install").waitFor();
     t.mail.rejected.add(admin.email);
     await button(card(phone, "Finance"), "Ask an admin to install").click();
@@ -160,6 +176,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     await card(phone, "Finance").scrollIntoViewIfNeeded();
     await t.screenshot(phone, "member-asked", { fullPage: false, caption: "A member cannot install. One press emails the admins and says who got it." });
     await phone.reload();
+    await expand(phone, "Finance");
     await button(card(phone, "Finance"), "Ask an admin to install").click();
     await card(phone, "Finance").getByText(/You just asked for this plugin/).waitFor();
     t.assert.equal(t.mail.messages.slice(since).filter(message => message.to === admin.email).length, 1);
@@ -175,7 +192,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
       for (const theme of ["light", "dark"]) {
         await view.context().addCookies([{ name: "waka_appearance", value: "theme=" + theme, url: web.url }]);
         await view.goto(web.url + "/connector");
-        await card(view, "Marketing").getByRole("link", { name: "Installed" }).waitFor({ timeout: 60_000 });
+        await installedCard(view).waitFor({ timeout: 60_000 });
         t.assert.equal(await view.evaluate(() => document.documentElement.classList.contains("dark")), theme === "dark");
         t.assert.ok(await fits(view));
         await t.screenshot(view, [role, width, theme].join("-"), { caption: "The list for " + (role === "admin" ? "an admin" : "a member") + " on a " + width + " in the " + theme + " theme." });
@@ -190,6 +207,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     ]) {
       const view = await visitorPage(t, await t.member(admin, team, "Reader " + locale), { viewport: { width: 390, height: 844 }, locale });
       await view.goto(web.url + "/connector?q=amazon");
+      await expand(view, "Amazon seller");
       await view.getByRole("listitem", { name: "Amazon seller", exact: true }).getByText(marked).waitFor({ timeout: 60_000 });
       await view.getByRole("button", { name: ask, exact: true }).waitFor();
       t.assert.ok(await fits(view));
@@ -198,6 +216,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
       await view.route(/\/api\/orgs\/[^/]+\/connectors(\?|$)/, route => route.fulfill({ status: 503, json: { error: "connector_failed" } }));
       await view.reload();
       await view.getByRole("alert").first().waitFor();
+      await expand(view, "Amazon seller");
       await view.getByRole("listitem", { name: "Amazon seller", exact: true }).getByText(marked).waitFor();
       await view.close();
     }

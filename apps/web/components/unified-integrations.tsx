@@ -10,7 +10,7 @@ import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import {
   AccountGroup, AccountItem, ConnectorServiceView, PageSkeleton, PANEL, StatusBadge, useOauthReturn,
 } from "@/components/connector-accounts";
-import { ServiceIcon } from "@/components/connector-shared";
+import { useConnectorBreadcrumbs, ServiceIcon } from "@/components/connector-shared";
 import { EmptyState } from "@/components/empty-state";
 import { Breadcrumb, PageLoadError } from "@/components/page-header";
 import { ServiceConnectDialog } from "@/components/service-connect-dialog";
@@ -66,10 +66,10 @@ export function IntegrationView({ service }: { service: string }) {
 
 /** `current` is missing until the page knows its name. */
 function Page({ crumbs = [], current, children }: { crumbs?: { href: string; label: string }[]; current?: string; children: React.ReactNode }) {
-  const { t } = useLocale();
+  const directory = useConnectorBreadcrumbs();
   return (
     <div className="w-full space-y-8">
-      <Breadcrumb items={[{ href: "/connector", label: t("connectorTitle") }, ...crumbs]} current={current} />
+      <Breadcrumb items={[...directory, ...crumbs]} current={current} />
       {children}
     </div>
   );

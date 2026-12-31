@@ -38,6 +38,8 @@ The [policy store](../packages/db/src/service-tool-policy.ts) keeps every tool s
 
 ## Connectors
 
+[Approval copy](../apps/web/agent/lib/connector-approval-copy.ts) labels replies in the original email thread. It shows the recipient and subject when supplied, without a separate mailbox read. A Google Calendar event identifies the default calendar or names a specific one. The [notification setting](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert) distinguishes all guests, guests who do not use Google Calendar, and none. This is independent of the outside-company warning. Only the review text changes. Selection, approval matching and execution still use the full inputs.
+
 A connector is an authorized account at a service such as a shop platform, an ad network or a SaaS app. The service catalog, the sign-in flows and the action execution all run on OOMOL's hosted [OpenConnector](https://github.com/oomol-lab/open-connector) service (`https://connector.oomol.com`). Setall keeps the list of accounts per team, decides who may use each one, and calls OOMOL when the agent runs an action.
 
 ### Setup

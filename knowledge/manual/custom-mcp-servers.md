@@ -28,7 +28,7 @@ If your team previews plugins, check each service in the plugin. For **Setup nee
 
 Before uninstalling, review skills and bundled connections. Their saved logins go too. Separate accounts stay. Tasks and goals continue, but results may change. Check links before or after removal. Name matches miss private and indirect uses.
 
-1. Choose **Add custom → MCP server**. Admins can pick **Team** or **Only me**; other members add **Only me** servers. Enter a name (1 to 40 characters, unique within your personal list or the team list) and the server's address, which must start with https://.
+1. Choose **Add custom → MCP server**. In preview, admins use **Add plugin → MCP server**. Admins can pick **Team** or **Only me**. Other members use **Only me**. Enter a name (1 to 40 characters, unique in that list) and a server address starting with https://.
 2. Choose how Setall signs in to the server: None, a Bearer token, custom headers (up to 10, for example an API key header), or OAuth.
 3. Use Test connection. It connects to the server and lists its tools.
 4. For OAuth, choose **Authorize** and approve in the popup. Finish in the newest window for that server. If the address changes, start again. If access expires, the team admins or personal owner get an email with a link. Setall also shares the link in chat when needed.

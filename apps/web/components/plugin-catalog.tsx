@@ -62,18 +62,22 @@ function publisher(item: PackageInfo) {
   return [item.author, item.version && "v" + item.version].filter(Boolean).join(" · ");
 }
 
-export function PluginSummary({ item, compact }: { item: PackageInfo | Item; compact?: boolean }) {
+export function PluginSummary({ item, compact, directory }: { item: PackageInfo | Item; compact?: boolean; directory?: boolean }) {
   const { t } = useLocale();
   return <span className="flex min-w-0 items-center gap-3 text-left [overflow-wrap:anywhere]">
     <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-muted/50">
       {item.icon ? <span aria-hidden className="size-8 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "url(" + item.icon + ")" }} /> : <Package className="size-5" aria-hidden />}
     </span>
     <span className="min-w-0">
-      <span className="block font-medium">{packageTitle(item)}</span>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+        {packageTitle(item)}{directory && <Badge variant="secondary">{t("pluginThirdParty")}</Badge>}
+      </span>
       {compact && "source" in item && <>
         {item.description && <span className="my-1 line-clamp-2 text-2sm">{item.description}</span>}
         <span className="block truncate text-2sm text-muted-foreground">{[publisher(item), item.source === "github" ? "GitHub" : "ZIP"].filter(Boolean).join(" · ")}</span>
-        {item.update && <PluginStatus check={item.update} compact />}
+      </>}
+      {(directory || compact) && "source" in item && <>
+        {item.update && (compact || item.update.changed || item.update.failedAt) && <PluginStatus check={item.update} compact />}
         {item.newer && <span className="block text-2sm font-medium text-primary">{t("pluginListNewer")}</span>}
       </>}
       <span className="block text-2sm text-muted-foreground">{t(item.skills.length === 1 ? "pluginOneSkill" : "pluginSkills", { n: item.skills.length })} · {t("pluginServices", { n: item.connections.length })}</span>
@@ -209,6 +213,20 @@ export function PluginContents({ item, manage, onRead }: {
   </div>;
 }
 
+export function InstalledPluginCard({ item, catalog, index, directory }: { item: Item; catalog: Catalog; index: number; directory?: boolean }) {
+  const { t } = useLocale();
+  const issue = item.connections.find(c => c.status && ["signIn", "review", "pending", "missing"].includes(c.status))?.status;
+  return <Link href={"/connector?plugin=" + item.id}
+    onNavigate={() => openCatalogItem("plugins", index, catalog.searching ? "search" : "browse", catalog.orgId)}
+    className="flex min-h-[76px] min-w-0 cursor-default items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
+    <span className="min-w-0">
+      <PluginSummary item={item} compact={!directory} directory={directory} />
+      {directory && item.enabled && issue && <span className="ml-12 block text-2sm text-muted-foreground">{t(serviceLabels[issue])}</span>}
+    </span>
+    {item.enabled ? <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <Badge variant="secondary">{t("skillsOff")}</Badge>}
+  </Link>;
+}
+
 export function InstalledPlugins({ catalog }: { catalog: Catalog }) {
   const { t } = useLocale();
   if (catalog.items === null) return <PageLoadError message={t("pluginLoadFailed")} onRetry={catalog.reload} />;
@@ -220,12 +238,7 @@ export function InstalledPlugins({ catalog }: { catalog: Catalog }) {
       <SectionCount count={visible.length} />
     </div>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{visible.map((item, i) =>
-      <Link key={item.id} href={"/connector?plugin=" + item.id}
-        onNavigate={() => openCatalogItem("plugins", i, catalog.searching ? "search" : "browse", catalog.orgId)}
-        className="flex cursor-default items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm transition-colors hover:bg-muted/50">
-        <PluginSummary item={item} compact />
-        {item.enabled ? <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <Badge variant="secondary">{t("skillsOff")}</Badge>}
-      </Link>)}
+      <InstalledPluginCard key={item.id} item={item} index={i} catalog={catalog} />)}
     </div>
   </section>;
 }
@@ -250,7 +263,7 @@ export function PluginDetail({ catalog, id, orgId, admin, back, onRemoved }: {
   }, [action, admin, attempt, id, open, orgId]);
   if (!catalog.items) return catalog.items === null ? <PageLoadError message={t("pluginLoadFailed")} onRetry={catalog.reload} /> : <PageSkeleton />;
   const item = catalog.items.find(p => p.id === id);
-  const returnLink = <Button variant="ghost" size="sm" onClick={back}><ArrowLeft />{t("connectorTitle")}</Button>;
+  const returnLink = <Button variant="ghost" size="sm" onClick={back}><ArrowLeft />{t("pluginDirectory")}</Button>;
   if (!item) return <div className="space-y-6">{returnLink}<p>{t("pluginUnavailable")}</p></div>;
   const title = packageTitle(item);
   const removing = action === "remove", enabling = action === "enable";

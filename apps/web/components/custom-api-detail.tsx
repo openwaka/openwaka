@@ -11,7 +11,7 @@ import type { CustomApiView } from "@/lib/custom-api";
 import { customApiToolsUrl, sendJson } from "@/lib/api/real-client";
 import { CustomApiDialog } from "./custom-api-form";
 import { PageHeader, PageLoadError } from "./page-header";
-import { FormFailure } from "./connector-shared";
+import { useConnectorBreadcrumbs, FormFailure } from "./connector-shared";
 import { PausedNotice } from "./mcp-servers";
 import { SwitchRow } from "./settings-panel";
 import { ToolPolicyTable } from "./tool-policy-table";
@@ -49,7 +49,7 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
     return () => { cancelled = true; };
   }, [url, attempt]);
 
-  const crumbs = [{ href: "/connector", label: t("connectorTitle") }, { href: "/connector?tab=mcp", label: t("customTab") }];
+  const crumbs = useConnectorBreadcrumbs(true);
   if (!data) return <div className="w-full space-y-6">
     <Breadcrumb items={crumbs} />
     {loadError ? <PageLoadError error={loadError} onRetry={() => { setLoadError(undefined); setAttempt(attempt + 1); }} />

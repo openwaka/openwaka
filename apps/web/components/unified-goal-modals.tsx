@@ -694,65 +694,57 @@ export function GoalDetailModal({
     );
   };
 
-  if (coexist) {
-    return (
-      <DialogPrimitive.Root
-        open
-        modal={false}
-        disablePointerDismissal
-        onOpenChange={(next, details) => {
-          if (next) return;
-          if (details.reason === "escape-key" && (!split || hasHigherOverlay(popupRef.current))) {
-            details.cancel();
-            return;
-          }
-          onClose();
-        }}
-      >
-        <DialogPrimitive.Portal>
-          <DialogPrimitive.Backdrop
-            data-slot="dialog-overlay"
-            onPointerDown={(event) => {
-              backdropPressedRef.current = event.target === event.currentTarget && event.button === 0;
-            }}
-            onPointerUp={(event) => {
-              const shouldClose = backdropPressedRef.current && event.target === event.currentTarget && event.button === 0;
-              backdropPressedRef.current = false;
-              if (shouldClose && split && !hasHigherOverlay(popupRef.current)) onClose();
-            }}
-            className={cn(
-              "fixed inset-y-0 left-0 isolate z-35 bg-black/20 duration-100 dark:bg-black/50 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-              split ? "right-[clamp(400px,40vw,680px)]" : "right-0",
-            )}
-          />
-          <DialogPrimitive.Popup
-            ref={popupRef}
-            data-slot="dialog-content"
-            finalFocus={finalFocus}
-            className={cn(
-              "fixed top-1/2 z-40 flex max-h-[88dvh] w-full -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-2xl bg-popover p-0 text-sm text-popover-foreground shadow-overlay ring-1 ring-border duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-              split
-                ? "left-[calc((100vw-clamp(400px,40vw,680px))/2)] max-w-[min(600px,calc(100vw-clamp(400px,40vw,680px)-2rem))]"
-                : "left-1/2 max-w-[calc(100%-2rem)] sm:max-w-[600px]",
-            )}
-          >
-            {renderBody()}
-          </DialogPrimitive.Popup>
-        </DialogPrimitive.Portal>
-      </DialogPrimitive.Root>
-    );
-  }
-
+  // Single Base UI Dialog tree across modal-only and side-chat-coexisting states so opening/closing the right
+  // side chat never remounts the modal, replays its entrance animation, or resets its scroll position.
   return (
-    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent
-        showCloseButton={false}
-        finalFocus={finalFocus}
-        className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[600px]"
-      >
-        {renderBody()}
-      </DialogContent>
-    </Dialog>
+    <DialogPrimitive.Root
+      open
+      modal={!coexist}
+      disablePointerDismissal={coexist}
+      onOpenChange={(next, details) => {
+        if (next) return;
+        if (coexist && details.reason === "escape-key" && (!split || hasHigherOverlay(popupRef.current))) {
+          details.cancel();
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Backdrop
+          data-slot="dialog-overlay"
+          onPointerDown={(event) => {
+            if (!coexist) return;
+            backdropPressedRef.current = event.target === event.currentTarget && event.button === 0;
+          }}
+          onPointerUp={(event) => {
+            if (!coexist) return;
+            const shouldClose = backdropPressedRef.current && event.target === event.currentTarget && event.button === 0;
+            backdropPressedRef.current = false;
+            if (shouldClose && split && !hasHigherOverlay(popupRef.current)) onClose();
+          }}
+          className={cn(
+            "fixed inset-y-0 left-0 isolate bg-black/20 duration-100 dark:bg-black/50 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+            coexist ? (split ? "right-[clamp(400px,40vw,680px)] z-35" : "right-0 z-35") : "right-0 z-50",
+          )}
+        />
+        <DialogPrimitive.Popup
+          ref={popupRef}
+          data-slot="dialog-content"
+          finalFocus={finalFocus}
+          className={cn(
+            "fixed top-1/2 flex max-h-[88dvh] w-full -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-2xl bg-popover p-0 text-sm text-popover-foreground shadow-overlay ring-1 ring-border duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            coexist
+              ? split
+                ? "left-[calc((100vw-clamp(400px,40vw,680px))/2)] z-40 max-w-[min(600px,calc(100vw-clamp(400px,40vw,680px)-2rem))]"
+                : "left-1/2 z-40 max-w-[calc(100%-2rem)] sm:max-w-[600px]"
+              : "left-1/2 z-50 max-w-[calc(100%-2rem)] sm:max-w-[600px]",
+          )}
+        >
+          {renderBody()}
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 

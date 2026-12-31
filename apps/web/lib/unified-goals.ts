@@ -898,6 +898,55 @@ export function resolveGoalLegacyRedirect(
 }
 
 /**
+ * Match a goal's `waitingFor` text against assistant messages within the current wait window.
+ * Shared between the conversation renderer (to decide whether `waitingFor` was unsaid and needs a synthetic
+ * assistant message) and waiting-message highlighting (to scroll to and highlight the exact prompt).
+ */
+export function matchWaitingAssistantMessage(input: {
+  messages: readonly { id: string; role: string; text: string; at: number }[];
+  waitingFor: string;
+  waitingSince: string | null | undefined;
+  locale: Locale;
+}): { askedIn: number; unsaid: boolean; matchedId: string | null } {
+  const asked = input.waitingFor;
+  if (!asked) return { askedIn: -1, unsaid: false, matchedId: null };
+  const waitingSinceMs = Date.parse(input.waitingSince ?? "");
+  // A goal can ask the same again every week, so only what was said in this wait counts. The two are saved seconds apart.
+  const inWait = (msg?: { role: string; at: number }) =>
+    Boolean(msg && msg.role === "assistant" && (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000));
+  const target = headline(asked, input.locale);
+  let askedIn = -1;
+  if (target) {
+    for (let i = input.messages.length - 1; i >= 0; i -= 1) {
+      const msg = input.messages[i]!;
+      if (inWait(msg) && plain(msg.text).includes(target)) {
+        askedIn = i;
+        break;
+      }
+    }
+  }
+  // Waka seldom asks in the words it saved. Any question in its last message stands for them.
+  let lastAssistant: { id: string; role: string; text: string; at: number } | undefined;
+  for (let i = input.messages.length - 1; i >= 0; i -= 1) {
+    if (input.messages[i]!.role === "assistant") {
+      lastAssistant = input.messages[i];
+      break;
+    }
+  }
+  const lastInWaitQuestion = inWait(lastAssistant) && /？|\?(?!\S*[\w=])/.test(plain(lastAssistant!.text));
+  const unsaid = askedIn < 0 && !lastInWaitQuestion;
+  const matchedId =
+    askedIn >= 0
+      ? input.messages[askedIn]!.id
+      : lastInWaitQuestion
+        ? lastAssistant!.id
+        : inWait(lastAssistant)
+          ? lastAssistant!.id
+          : null;
+  return { askedIn, unsaid, matchedId };
+}
+
+/**
  * Identify the exact message ID in a goal's conversation that corresponds to its current waiting prompt/question.
  * Used identically whether entering from the Goal Detail Modal, the list waiting hint, Activity, or a legacy link (E14).
  */
@@ -912,35 +961,17 @@ export function findWaitingMessageId(input: {
   if (input.openPromptIndex >= 0) {
     return input.messages[input.openPromptIndex]?.id ?? null;
   }
-  const waitingSinceMs = Date.parse(input.goal.waitingSince ?? "");
-  const inWait = (msg: { role: string; at: number }) =>
-    msg.role === "assistant" && (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000);
-
-  if (input.goal.waitingFor) {
-    const target = headline(input.goal.waitingFor, input.locale);
-    if (target) {
-      for (let i = input.messages.length - 1; i >= 0; i -= 1) {
-        const msg = input.messages[i]!;
-        if (inWait(msg) && plain(msg.text).includes(target)) return msg.id;
-      }
-    }
-  }
-
+  const matched = matchWaitingAssistantMessage({
+    messages: input.messages,
+    waitingFor: input.goal.waitingFor ?? "",
+    waitingSince: input.goal.waitingSince,
+    locale: input.locale,
+  });
+  if (matched.askedIn >= 0) return input.messages[matched.askedIn]!.id;
   for (let i = input.messages.length - 1; i >= 0; i -= 1) {
     if (input.messages[i]!.id === "goal") return "goal";
   }
-
-  for (let i = input.messages.length - 1; i >= 0; i -= 1) {
-    const msg = input.messages[i]!;
-    if (inWait(msg) && /？|\?(?!\S*[\w=])/.test(plain(msg.text))) return msg.id;
-  }
-
-  for (let i = input.messages.length - 1; i >= 0; i -= 1) {
-    const msg = input.messages[i]!;
-    if (inWait(msg)) return msg.id;
-  }
-
-  return null;
+  return matched.matchedId;
 }
 
 /**

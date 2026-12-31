@@ -399,7 +399,7 @@ test("unified goals side chat: coexistence, highlight parity, permissions, legac
     await assertNoOverflow(t, page, "desktop-side-only");
     await saveProof(t, page, "02-side-chat-only-1440.png", "右侧单独开着：只看当前目标的对话，标题和可见范围在顶部，左侧未移位");
 
-    // ---- 3. Modal A + Side Chat B (Coordinator Point 4): no draft leak, separate state, Discuss visible for A ----
+    // ---- 3. Modal A + Side Chat B: no draft leak, separate state, Discuss visible for A ----
     const sideTextarea = sideChat.locator('textarea[name="message"]');
     await sideTextarea.fill("报价草稿不要串到别的目标");
     t.assert.equal(await sideTextarea.inputValue(), "报价草稿不要串到别的目标");
@@ -458,6 +458,82 @@ test("unified goals side chat: coexistence, highlight parity, permissions, legac
       `goal:${webWaiting.id}`,
       "E8: closing side chat restores focus to originating row",
     );
+
+    // ---- 3b. Modal non-remount & scroll preservation when toggling side chat open/closed ----
+    await page.setViewportSize({ width: 1440, height: 520 });
+    await waitingRowBtn.click();
+    await modal.waitFor({ timeout: 30_000 });
+    await modal.getByRole("heading", { name: "约 10 场客户访谈" }).waitFor();
+    await modal.getByText("约好 2 场：Mina 1 月 8 日").waitFor();
+    // Wait for the initial open entrance animation (100ms) to finish before monitoring for replays.
+    await page.waitForTimeout(250);
+    const modalBaseline = await page.evaluate(async () => {
+      const dialog = document.querySelector('[role="dialog"]');
+      const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+      const body = dialog?.querySelector(".overflow-y-auto");
+      if (!dialog || !body) return null;
+      await Promise.all([
+        ...dialog.getAnimations().map((a) => a.finished.catch(() => undefined)),
+        ...(overlay ? overlay.getAnimations().map((a) => a.finished.catch(() => undefined)) : []),
+      ]);
+      const scrollable = body.scrollHeight - body.clientHeight;
+      const targetScroll = Math.floor(scrollable / 2);
+      body.scrollTop = targetScroll;
+      window.__goalModalNode = dialog;
+      window.__goalModalAnimReplays = [];
+      const onAnim = (event) => {
+        if (event.target === dialog || event.target?.getAttribute?.("data-slot") === "dialog-overlay") {
+          window.__goalModalAnimReplays.push(`${event.target.getAttribute("data-slot")}:${event.animationName}`);
+        }
+      };
+      document.addEventListener("animationstart", onAnim, true);
+      window.__goalModalCleanup = () => document.removeEventListener("animationstart", onAnim, true);
+      return { scrollable, scrollTop: body.scrollTop };
+    });
+    t.assert.ok(modalBaseline && modalBaseline.scrollable > 50, `Modal body must be scrollable (${modalBaseline?.scrollable}px)`);
+    t.assert.ok(modalBaseline.scrollTop > 20, `Modal body scrolled to middle (${modalBaseline.scrollTop}px)`);
+
+    // Click Discuss -> side chat opens while modal stays the exact same DOM node with unchanged scrollTop & no animation replay
+    await modal.getByRole("button", { name: "讨论", exact: true }).click();
+    await sideChat.getByText("Robin（山谷咖啡）").waitFor({ timeout: 30_000 });
+    const afterOpen = await page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      const body = dialog?.querySelector(".overflow-y-auto");
+      return {
+        sameNode: dialog === window.__goalModalNode,
+        scrollTop: body?.scrollTop ?? -1,
+        animReplays: [...(window.__goalModalAnimReplays ?? [])],
+      };
+    });
+    t.assert.equal(afterOpen.sameNode, true, "Opening side chat must NOT remount GoalDetailModal DOM node");
+    t.assert.ok(
+      Math.abs(afterOpen.scrollTop - modalBaseline.scrollTop) <= 1,
+      `Opening side chat must preserve modal scrollTop (${afterOpen.scrollTop} vs ${modalBaseline.scrollTop})`,
+    );
+    t.assert.deepEqual(afterOpen.animReplays, [], "Opening side chat must NOT replay modal entrance animation");
+
+    // Close side chat -> modal stays open, exact same DOM node, unchanged scrollTop, no animation replay
+    await sideChat.getByRole("button", { name: "关闭聊天" }).click();
+    await sideChat.waitFor({ state: "detached", timeout: 15_000 });
+    const afterClose = await page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      const body = dialog?.querySelector(".overflow-y-auto");
+      window.__goalModalCleanup?.();
+      return {
+        sameNode: dialog === window.__goalModalNode,
+        scrollTop: body?.scrollTop ?? -1,
+        animReplays: [...(window.__goalModalAnimReplays ?? [])],
+      };
+    });
+    t.assert.equal(afterClose.sameNode, true, "Closing side chat must NOT remount GoalDetailModal DOM node");
+    t.assert.ok(
+      Math.abs(afterClose.scrollTop - modalBaseline.scrollTop) <= 1,
+      `Closing side chat must preserve modal scrollTop (${afterClose.scrollTop} vs ${modalBaseline.scrollTop})`,
+    );
+    t.assert.deepEqual(afterClose.animReplays, [], "Closing side chat must NOT replay modal entrance animation");
+    await page.keyboard.press("Escape");
+    await modal.waitFor({ state: "detached", timeout: 15_000 });
+    await page.setViewportSize(DESKTOP);
 
     // ---- 4. Empty conversation copy (C8) ----
     const emptyLi = emptyRowBtn.locator("xpath=ancestor::li[1]");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NextRequest } from "next/server";
+import { GET as clientMetadata } from "../app/oauth/mcp-client/route";
 import { proxy } from "../proxy";
 import { docHostname } from "./api/doc-hostname";
 import { previousAppHosts } from "./previous-hosts";
@@ -42,6 +43,32 @@ test("addresses other systems call keep answering on a previous host", async (t)
   const callback = await old("/api/connector-oauth/callback?code=a%2Bb&state=c");
   assert.equal(callback.status, 302);
   assert.match(callback.headers.get("location")!, /\/v1\/oauth\/callback\?code=a%2Bb&state=c$/);
+});
+
+test("Slack's browser steps continue on the current host, where the sign-in cookie is", async (t) => {
+  t.mock.property(process, "env", { ...process.env, ...env });
+  for (const path of ["/api/slack/install", "/api/slack/oauth/callback?code=a%2Bb&state=c", "/api/auth/callback/slack?code=a&state=b"]) {
+    assert.equal((await old(path)).headers.get("location"), "https://new.example.com" + path);
+    assert.equal((await old(path, { method: "POST" })).headers.get("x-middleware-next"), "1");
+  }
+});
+
+test("a file or site link someone clicks moves, and a client that fetches it does not", async (t) => {
+  t.mock.property(process, "env", { ...process.env, ...env });
+  for (const path of ["/api/orgs/1/files/hash/a%20b.pdf?x=1", "/api/sites/id/open"]) {
+    const clicked = await old(path, { headers: { "sec-fetch-mode": "navigate" } });
+    assert.equal(clicked.headers.get("location"), "https://new.example.com" + path);
+    assert.deepEqual([clicked.headers.get("cache-control"), clicked.headers.get("vary")], ["no-store", "Sec-Fetch-Mode"]);
+    for (const mode of [undefined, "cors", "no-cors"]) assert.equal((await old(path, { headers: mode ? { "sec-fetch-mode": mode } : {} })).headers.get("x-middleware-next"), "1");
+  }
+  assert.equal((await old("/api/orgs/1/docs", { headers: { "sec-fetch-mode": "navigate" } })).headers.get("x-middleware-next"), "1");
+});
+
+test("a previous host keeps the client identity that MCP servers know it by", async (t) => {
+  t.mock.property(process, "env", { ...process.env, ...env });
+  const id = async (host: string) => (await clientMetadata(new Request(`https://${host}/oauth/mcp-client`)).json()).client_id;
+  assert.equal(await id("old.example.org"), "https://old.example.org/oauth/mcp-client");
+  for (const host of ["new.example.com", "other.example"]) assert.equal(await id(host), "https://new.example.com/oauth/mcp-client");
 });
 
 test("nothing moves on the current host, or when no previous host is set", async (t) => {

@@ -213,6 +213,10 @@ export const earlyAccessApplication = pgTable("early_access_application", {
   contactApp: text(),
   contactHandle: text(),
   website: text(),
+  // Where the application was sent from, as an ISO 3166-1 alpha-2 code. Null when unknown. Never the IP address behind it.
+  region: text(),
+  // Where the company's customers are: ISO 3166-1 alpha-2 codes, or only "global". Empty when not answered.
+  targetMarkets: text().array().default([]).notNull(),
   locale: text().notNull(),
   sourcePage: text().notNull(),
   createdAt: timestamp({ withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).notNull(),

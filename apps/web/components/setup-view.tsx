@@ -13,6 +13,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { ImessageLinkRow } from "@/components/imessage-link-row";
 import { PageHeader, PageLoadError } from "@/components/page-header";
 import { TaskChannelLogo } from "@/components/reminder-parts";
+import { InvitePeopleButton } from "@/components/invite-people";
 import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import { RewardBurst, RewardSummary, StepGain } from "@/components/starter-reward";
 import { TeamsSetup } from "@/components/teams-setup";
@@ -42,11 +43,11 @@ type StepName = "app" | "tools" | "team" | "more_apps" | "first_task";
 
 /**
  * The setup page a new team lands on: add Waka to Slack or Microsoft Teams, connect a tool, invite teammates, each with what
- * it brings. An admin who still has to do the first two (`setupRequired`) sees the third locked and cannot leave setup until
- * then. A deployment without a team chat app starts with the one chosen at team creation (`/setup?app=<chat app or web>`).
+ * it brings. Admins can invite teammates here while the first two steps still gate the rest of the console.
+ * A deployment without a team chat app starts with the one chosen at team creation (`/setup?app=<chat app or web>`).
  * Each step shows done from the team's real state (GET /api/orgs/{orgId}/setup), read again when the window regains focus.
  */
-export function SetupView() {
+export function SetupView({ emailInvites = false }: { emailInvites?: boolean }) {
   const { organizationId } = useDemo();
   const router = useRouter();
   // Slack's approval page returns with "?slack=<result>". Once connected, first pick channels, then see the step done and
@@ -59,7 +60,7 @@ export function SetupView() {
     if (slackResult !== null) router.replace("/setup", { scroll: false });
   }, [slackResult, router]);
   return (
-    <TeamSetup key={organizationId} organizationId={organizationId} picking={picking} onPicked={donePicking}
+    <TeamSetup key={organizationId} organizationId={organizationId} emailInvites={emailInvites} picking={picking} onPicked={donePicking}
       notice={slackNotice && organizationId ? <SetupSlackNotice orgId={organizationId} notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null} />
   );
 }
@@ -90,11 +91,17 @@ function SlackChannelPicker({ orgId, onDone }: { orgId: string; onDone(): void }
   return workspace ? <SlackChannelOnboardingDialog surface="setup" orgId={orgId} workspace={workspace} onClose={onDone} /> : null;
 }
 
-function TeamSetup({ organizationId, picking, onPicked, notice }: { organizationId: string | null; picking: boolean; onPicked(): void; notice: React.ReactNode }) {
+function TeamSetup({ organizationId, emailInvites, picking, onPicked, notice }: {
+  organizationId: string | null;
+  emailInvites: boolean;
+  picking: boolean;
+  onPicked(): void;
+  notice: React.ReactNode;
+}) {
   const { t, locale } = useLocale();
   const router = useRouter();
   const { reloadWorkbench } = useDemo();
-  const { setupRequired, refresh: refreshOrg } = useWorkbenchOrg();
+  const { role, setupRequired, refresh: refreshOrg } = useWorkbenchOrg();
   // Kept for the visit, so finishing the required steps shows what they opened.
   const [required] = React.useState(setupRequired);
   const locked = setupRequired;
@@ -222,15 +229,20 @@ function TeamSetup({ organizationId, picking, onPicked, notice }: { organization
               gain={<StepGain text={t("setupGainTools")} />}
               action={<StepLink onClick={() => stepClicked("tools")} href="/connector" label={t("setupBrowseTools")} primary={appDone} />}
             />
-            {required ? <Milestone opened={!locked} /> : null}
             <Step
               number={3}
               done={teammatesDone}
-              locked={locked}
               title={t("setupStepTeam")}
               gain={<StepGain reward={reward("team")} fresh={fresh.includes("team")} text={t("setupGainTeam")} />}
-              action={<StepLink onClick={() => stepClicked("team")} href="/members" label={t("setupInvite")} primary={ready} />}
+              action={role !== "admin" || !organizationId ? null : locked ? (
+                <InvitePeopleButton organizationId={organizationId} emailInvites={emailInvites} onOpen={() => stepClicked("team")} variant="outline" size="sm">
+                  {t("setupInvite")}
+                </InvitePeopleButton>
+              ) : (
+                <StepLink onClick={() => stepClicked("team")} href="/members" label={t("setupInvite")} primary={ready} />
+              )}
             />
+            {required ? <Milestone opened={!locked} /> : null}
             {moreApps.length > 0 && !locked ? (
               <Step
                 done={progress.linked.some((item) => !isTeamApp(item))}
@@ -257,10 +269,9 @@ function TeamSetup({ organizationId, picking, onPicked, notice }: { organization
 }
 
 /** One step: what to do and what it brings. Without a number it is an extra, after the steps that count. */
-function Step({ number, done, locked = false, title, gain, action, children }: {
+function Step({ number, done, title, gain, action, children }: {
   number?: number;
   done: boolean;
-  locked?: boolean;
   title: string;
   gain: React.ReactNode;
   action: React.ReactNode;
@@ -280,19 +291,17 @@ function Step({ number, done, locked = false, title, gain, action, children }: {
           {done ? <Check className="size-3.5" /> : number ?? <Plus className="size-3.5" />}
         </span>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
-          <h2 className={cn("text-[15px] font-medium", locked && !done && "text-muted-foreground")}>{title}</h2>
+          <h2 className="text-[15px] font-medium">{title}</h2>
           {gain}
         </div>
-        {done ? <span className="text-[13px] text-muted-foreground">{t("setupDone")}</span>
-          : locked ? <Lock role="img" aria-label={t("setupLocked")} className="size-4 text-muted-foreground" />
-            : action}
+        {done ? <span className="text-[13px] text-muted-foreground">{t("setupDone")}</span> : action}
       </div>
       {children ? <div className="pl-10">{children}</div> : null}
     </li>
   );
 }
 
-/** What the two required steps open, between them and the rest. */
+/** What the first two steps open, independent of invitations. */
 function Milestone({ opened }: { opened: boolean }) {
   const { t } = useLocale();
   const Icon = opened ? LockOpen : Lock;

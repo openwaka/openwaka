@@ -41,7 +41,8 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByRole("button", { name: "Send application", exact: true }).click();
     await page.getByText("Watch your inbox.", { exact: true }).waitFor();
     await t.screenshot(page, "Application sent");
-    const [application] = await t.query("select id from early_access_application where email = $1", [email]);
+    const [application] = await t.query('select id, region, "targetMarkets" from early_access_application where email = $1', [email]);
+    t.assert.deepEqual([application.region, application.targetMarkets], [null, []], "the customer question can be skipped");
     if (viewport.width === 390) {
       const declined = await fetch(`${t.base}/api/platform/early-access/${application.id}`, {
         method: "POST", headers: { authorization: `Bearer ${t.stack.env.WAKA_PLATFORM_API_TOKEN}`, "content-type": "application/json" },
@@ -105,6 +106,80 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByText("Prepare our weekly report", { exact: true }).first().waitFor();
     t.assert.equal(await page.getByText("Prepare our weekly report", { exact: true }).count(), 1);
   }, { earlyAccess: true, billing: true, timeout: 180_000 });
+
+  test(`early access: where the customers are at ${viewport.width}px`, async t => {
+    const email = `${t.uid("markets-")}@example.test`;
+    const page = await t.page(null, { viewport, headers: { "x-vercel-ip-country": "BR" } });
+    await page.goto("/apply");
+    await page.getByLabel("Work email").fill(email);
+    await page.getByLabel("Company or product").fill("Example Company");
+    await page.getByLabel("Operations", { exact: true }).check();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    for (const answer of ["11–50", "Agency", "Slack", "Notion"]) await page.getByLabel(answer, { exact: true }).check();
+    await page.getByLabel("What would you give Setall first?").fill("Prepare our weekly report");
+    const stored = async () => (await t.query('select region, "targetMarkets" from early_access_application where email = $1', [email]))[0];
+    const remove = name => page.getByRole("button", { name, exact: true });
+    const search = page.getByRole("combobox", { name: "Which countries or regions are most of your customers in?" });
+    await search.click();
+    t.assert.equal(await page.getByRole("option").count(), 250);
+    t.assert.equal(await page.getByRole("option").first().innerText(), "Global market");
+    await t.screenshot(page, "Customer question opened", { fullPage: false });
+    // The keyboard alone: type, choose the first match with Enter, and Enter on no match sends nothing.
+    for (const [query, name] of [["germ", "Germany"], ["uk", "United Kingdom"], ["cote", "Côte d’Ivoire"], ["usa", "United States"]]) {
+      await search.fill(query);
+      await page.getByRole("option", { name, exact: true }).waitFor();
+      while (await page.locator("[role=option][data-highlighted]").innerText() !== name) await search.press("ArrowDown");
+      await search.press("Enter");
+      await remove(`Remove ${name}`).waitFor();
+    }
+    await search.fill("zzz");
+    await page.getByText("No matching country or region", { exact: true }).waitFor();
+    await t.screenshot(page, "Customer question without a match", { fullPage: false });
+    await search.press("Enter");
+    await search.press("Escape");
+    await search.press("Escape");
+    t.assert.equal(await page.getByRole("button", { name: /^Remove / }).count(), 4);
+    t.assert.equal(await stored(), undefined);
+    await remove("Remove Côte d’Ivoire").click();
+    await remove("Remove United States").focus();
+    await page.keyboard.press("Enter");
+    await search.press("Backspace");
+    t.assert.equal(await page.getByRole("button", { name: /^Remove / }).count(), 1);
+    await search.fill("france");
+    await page.getByRole("option", { name: "France", exact: true }).click();
+    await t.screenshot(page, "Several countries chosen");
+    // Another language names the same choices in its own words.
+    await page.getByRole("link", { name: "简体中文" }).click();
+    await page.waitForURL(url => url.pathname === "/zh/apply");
+    await remove("移除德国").waitFor();
+    await remove("移除法国").waitFor();
+    await page.getByRole("combobox").fill("香港");
+    t.assert.match(await page.getByRole("option").innerText(), /香港/);
+    await page.getByRole("combobox").press("Escape");
+    await t.screenshot(page, "Several countries chosen in Chinese");
+    await page.getByRole("button", { name: "发送申请", exact: true }).click();
+    await page.getByText("请留意邮箱。", { exact: true }).waitFor();
+    t.assert.deepEqual(await stored(), { region: "BR", targetMarkets: ["DE", "FR"] });
+
+    // Global replaces single countries, and a country replaces it.
+    await page.getByRole("button", { name: "邮箱填错了？修改", exact: true }).click();
+    await page.getByRole("link", { name: "English" }).click();
+    await page.waitForURL(url => url.pathname === "/apply");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const choose = async (query, name) => {
+      await search.fill(query);
+      await page.getByRole("option", { name, exact: true }).click();
+      await remove(`Remove ${name}`).waitFor();
+      t.assert.equal(await page.getByRole("button", { name: /^Remove / }).count(), 1);
+    };
+    await choose("global", "Global market");
+    await choose("japan", "Japan");
+    await choose("global", "Global market");
+    await t.screenshot(page, "Global market chosen");
+    await page.getByRole("button", { name: "Send application", exact: true }).click();
+    await page.getByText("Watch your inbox.", { exact: true }).waitFor();
+    t.assert.deepEqual(await stored(), { region: "BR", targetMarkets: ["global"] });
+  }, { earlyAccess: true, billing: true });
 }
 
 test("an expired approval becomes an unavailable link after reapplication and sign-in shows review", async t => {

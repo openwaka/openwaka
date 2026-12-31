@@ -1,0 +1,171 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0edc6d7b-c4d8-42bc-903b-3a5d7239fc22",
+  "prevIds": [
+    "23263b46-d9b4-445c-b149-aa5ce9c8e8f5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "mcp_server",
+        "pluginInstallationId"
+      ],
+      "writes": [
+        "s|col|public.mcp_server.pluginInstallationId",
+        "n|col|public.mcp_server.pluginInstallationId",
+        "e|col|public.mcp_server.pluginInstallationId"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "mcp_server",
+        "pluginServerName"
+      ],
+      "writes": [
+        "s|col|public.mcp_server.pluginServerName",
+        "n|col|public.mcp_server.pluginServerName",
+        "e|col|public.mcp_server.pluginServerName"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "mcp_server",
+        "mcp_server_plugin_service_key"
+      ],
+      "writes": [
+        "s|idx|public.mcp_server_plugin_service_key",
+        "n|idx|public.mcp_server_plugin_service_key",
+        "e|idx|public.mcp_server_plugin_service_key",
+        "n|rel|public.mcp_server_plugin_service_key"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "n|col|public.mcp_server.organizationId",
+        "n|col|public.mcp_server.pluginInstallationId",
+        "n|col|public.mcp_server.pluginServerName"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "mcp_server"
+      ],
+      "writes": [
+        "s|ck|public.mcp_server.mcp_server_plugin_binding_check",
+        "n|ck|public.mcp_server.mcp_server_plugin_binding_check",
+        "e|ck|public.mcp_server.mcp_server_plugin_binding_check",
+        "n|con|public.mcp_server.mcp_server_plugin_binding_check"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "n|col|public.mcp_server.pluginInstallationId",
+        "n|col|public.mcp_server.pluginServerName",
+        "n|col|public.mcp_server.ownerMemberId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "pluginInstallationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "pluginServerName",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "mcp_server_plugin_service_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "pluginInstallationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "pluginServerName",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"pluginInstallationId\" IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "mcp_server_plugin_binding_check",
+        "value": "(\"pluginInstallationId\" IS NULL AND \"pluginServerName\" IS NULL) OR\n    (\"ownerMemberId\" IS NULL AND \"pluginInstallationId\" IS NOT NULL AND \"pluginServerName\" IS NOT NULL\n     AND btrim(\"pluginInstallationId\") <> '' AND btrim(\"pluginServerName\") <> '')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

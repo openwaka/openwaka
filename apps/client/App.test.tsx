@@ -16,7 +16,7 @@ const approval = (id: string, title = "Schedule Morning stock check?", detail = 
 const EMAILS = ["To: ann@shop.test — Invoice 7", "To: ben@shop.test — Invoice 8", "To: cem@shop.test — Invoice 9<br>Hi Cem,<br><br>Your \\<paid\\> copy — thank you."];
 const BATCH = `<!--waka-batch:ask.1-->\nSend 3 emails?\n\n${EMAILS.map((email) => `- ${email}`).join("\n")}\n\n1. Approve\n2. Deny`;
 
-type Entry = { id: string; role: "user" | "assistant"; text: string; files?: { url: string; filename: string }[] };
+type Entry = { issuedSignIn?: boolean; id: string; role: "user" | "assistant"; text: string; files?: { url: string; filename: string }[] };
 type Request = { url: string; body?: string | null };
 const bodyOf = (request: Request) => JSON.parse(request.body!) as Record<string, unknown>;
 type Network = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
@@ -37,7 +37,7 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
     network: {
       [`GET ${SERVER}/eve/v1/web/requests`]: { body: { items: [] } },
       [`GET ${SERVER}/eve/v1/web*`]: ({ url }: Request) => ({ body: {
-        messages: place(new URL(url).searchParams.get("conversation")).map(({ id, role, text, files = [] }) => ({ id, role, parts: [...files.map((file) => ({ type: "file", ...file })), { type: "text", text }] })),
+        messages: place(new URL(url).searchParams.get("conversation")).map(({ id, role, text, files = [], issuedSignIn }) => ({ id, role, metadata: { issuedSignIn }, parts: [...files.map((file) => ({ type: "file", ...file })), { type: "text", text }] })),
         pending: [], handled,
       } }),
       [`POST ${SERVER}/eve/v1/web`]: (request: Request) => {
@@ -103,16 +103,21 @@ async function openChat(network: object) {
   return app;
 }
 
-const hello = () => waka([assistant("hello", "Hi, I'm Waka.")]);
+const hello = () => waka([assistant("hello", "Hi, I'm Setall.")]);
 
 /** A wide window, as a computer's, has the sidebar in place of a phone's home page. */
 const wide = (app: App) => app.count("id:sidebar") > 0;
+/** Opens the options of the open job again after a choice, which closes them. They cover its bar until they are gone: a menu on a computer, a sheet on a phone. */
+async function optionsAgain(app: App) {
+  for (const part of ["role:menuitem", "role:button[Close]", "role:button[Delete]"]) await app.waitFor(part, { state: "gone" });
+  await app.press("id:bar");
+}
 
 /** Waits until the list says this about a conversation. A row of the sidebar says it to a screen reader, and shows a dot at most. */
 const rowSays = (app: App, id: string, text: string, options?: { timeout: number }) =>
   app.waitUntil(() => wide(app) ? Boolean(app.accessibility(`id:job-${id}`)?.name?.includes(text)) : app.count(`id:job-${id} >> text:${text}`) > 0, options);
 
-/** Gives Waka a job of its own: in a wide window with the first message of a new chat, and on a phone in the panel behind New job. */
+/** Gives Setall a job of its own: in a wide window with the first message of a new chat, and on a phone in the panel behind New job. */
 async function giveJob(app: App, words: string) {
   if (wide(app)) {
     await app.press("id:new-chat");
@@ -122,7 +127,7 @@ async function giveJob(app: App, words: string) {
   }
   await app.press("role:button[New job]");
   await app.type("id:new-job", words);
-  await app.press("role:button[Give Waka a job]");
+  await app.press("role:button[Give Setall a job]");
   // The panel covers the conversation until it has slid away.
   await app.waitFor("text:Morning update", { state: "gone" });
 }
@@ -139,7 +144,7 @@ async function openInvitations(app: App) {
 
 
 /** Opens a page of the sidebar, or what the account panel of a phone leads to. */
-async function openPlace(place: "apps" | "tools" | "skills", name: string, network: object, device?: object) {
+async function openPlace(place: "apps" | "tools" | "docs" | "skills", name: string, network: object, device?: object) {
   const app = await openHome({ ...hello().network, ...network }, undefined, device);
   if (wide(app)) {
     await app.press(`id:nav-${place}`);
@@ -152,7 +157,7 @@ async function openPlace(place: "apps" | "tools" | "skills", name: string, netwo
   return app;
 }
 const openChatApps = (network: object) => openPlace("apps", "Chat apps", network);
-const openTools = (network: object, device?: object) => openPlace("tools", "Your tools", network, device);
+const openTools = (network: object, device?: object) => openPlace("tools", "Tools", network, device);
 
 /**
  * Presses Send. nsh measures a button and then taps that place. A phone's keyboard can rise in between, above all the first time, and take
@@ -166,7 +171,7 @@ async function send(app: App) {
 }
 
 /** Saves the days and the time, which on Android are in a dialog with a clock. */
-const saveTime = (app: App, time: string) => app.press(app.count("role:button[OK]") ? "role:button[OK]" : `role:button[Save, ${time}]`);
+const saveTime = (app: App, time: string) => app.press(["role:button[OK]", "role:button[Save]"].find((button) => app.count(button)) ?? `role:button[Save, ${time}]`);
 /** They cover the page until they are gone. */
 const timeClosed = (app: App) => app.waitFor("role:checkbox[Saturday]", { state: "gone" });
 
@@ -206,9 +211,9 @@ const dayBox = (app: App, day: string) => `role:${wide(app) ? "button" : "checkb
 
 test("streams a reply and keeps the stored one", async () => {
   // A slow phone still has to see the first part alone.
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { 你好: ["第一段，", "第二段。"] }, { delay: 4000 });
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], { 你好: ["第一段，", "第二段。"] }, { delay: 4000 });
   const app = await openChat(server.network);
-  await app.waitFor("text:Hi, I'm Waka.");
+  await app.waitFor("text:Hi, I'm Setall.");
   await app.type("id:composer", "你好");
   await send(app);
   await app.waitFor("text:第一段，");
@@ -218,7 +223,7 @@ test("streams a reply and keeps the stored one", async () => {
 });
 
 test("does not send again when the connection drops", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["The report is ready."] }, { drop: true });
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], { Report: ["The report is ready."] }, { drop: true });
   const app = await openChat(server.network);
   await app.type("id:composer", "Report");
   await send(app);
@@ -226,16 +231,19 @@ test("does not send again when the connection drops", async () => {
   expect(server.sent).toEqual(["Report"]);
 });
 
-test("gives the words and the files back when the server did not take them", async () => {
+test("keeps the words and the files where they were written when the server did not take them, and gives them back to change them", async () => {
   const app = await openChat({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
   app.onPick(() => [{ name: "order.csv", data: Buffer.from("1,2") }]);
   await attach(app);
   await app.waitFor("text:CSV");
   await app.type("id:composer", "Report");
   await send(app);
-  await app.waitFor("role:alert");
-  expect(app.value("id:composer")).toBe("Report");
-  expect(app.count("id:upload")).toBe(1);
+  await app.waitFor("id:unsent");
+  // They stand in one place at a time.
+  expect([app.value("id:composer"), app.count("id:upload"), app.count("id:own")]).toEqual(["", 0, 1]);
+  await app.press("role:button[Edit Report]");
+  await app.waitUntil(() => app.value("id:composer") === "Report");
+  expect([app.count("id:upload"), app.count("id:own")]).toEqual([1, 0]);
 });
 
 test("sends files once the server has all of them, with words or alone", async () => {
@@ -266,9 +274,9 @@ test("sends files once the server has all of them, with words or alone", async (
   expect(said()).toEqual([["Report", "shelf.png", "order.csv"], ["", "order.csv"]]);
 });
 
-test("says when Stop did not work, for as long as Waka goes on", async () => {
-  // Waka goes on long enough for a slow phone to press Stop.
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["Working ", "on ", "the ", "report."] });
+test("says when Stop did not work, for as long as Setall goes on", async () => {
+  // Setall goes on long enough for a slow phone to press Stop.
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], { Report: ["Working ", "on ", "the ", "report."] });
   const app = await openChat({ ...server.network, [`DELETE ${SERVER}/eve/v1/web*`]: { status: 503 } });
   await app.type("id:composer", "Report");
   await send(app);
@@ -328,10 +336,15 @@ test("opens a linked doc in the app, and a site in the browser", async () => {
 
 test("opens the sign-in of a card that still waits, and says how to get another once one ran out", async () => {
   const card = (service: string) => chatSignInMarkdown(`I need your ${service} account.`, service, `${SERVER}/connect/${service}`);
-  const server = waka([assistant("old", chatSignInSettledMarkdown(card("Notion"), { ending: "expired", service: "notion" })), assistant("now", card("Linear"))]);
+  const server = waka([
+    assistant("note", card("Calendar")),
+    { ...assistant("old", chatSignInSettledMarkdown(card("Notion"), { ending: "expired", service: "notion" })), issuedSignIn: true },
+    { ...assistant("now", card("Linear")), issuedSignIn: true },
+  ]);
   const app = await openChat(server.network);
   await app.waitFor("text:Not connected. Say “try again” and I'll send a new button.");
   expect(app.count("role:button[Connect Notion]")).toBe(0);
+  expect(app.count("role:button[Connect Calendar]")).toBe(0);
   await app.press("role:button[Connect Linear]");
   expect(app.openedUrls()).toEqual([`${SERVER}/connect/Linear`]);
 });
@@ -366,8 +379,8 @@ test("lets whoever may share a doc answer a teammate's request, which does not c
   expect(asked).toEqual([{ ...request, decision: "allow" }, { ...request, decision: "allow" }]);
 });
 
-test("sends another message while Waka still works", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["Working on ", "the report."], Shorter: ["The short report."] });
+test("sends another message while Setall still works", async () => {
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], { Report: ["Working on ", "the report."], Shorter: ["The short report."] });
   const app = await openChat(server.network);
   await app.type("id:composer", "Report");
   await send(app);
@@ -380,7 +393,7 @@ test("sends another message while Waka still works", async () => {
 });
 
 test("suggests the next message in full, and puts it into the composer with Tab or an arrow", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Invoices: ["A, B and C are open."] });
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], { Invoices: ["A, B and C are open."] });
   const suggestion = "Which of them are overdue, and who should I write to first about the money?";
   const used: unknown[] = [];
   const app = await openChat({
@@ -461,8 +474,13 @@ test("answers each file comment's request with its own card, however the convers
   await app.waitFor("text:2 things need your OK");
   // The latest comes first. The other one is a press away.
   await app.waitFor("id:approval >> text:Comment in “Budget”");
+  // The message whose card stands below says so, and no longer looks like one that waits for a press.
+  const below = () => [0, 1].map((at) => app.accessibility(`id:request >> nth=${at}`)?.selected === true).join();
+  await app.waitUntil(() => below() === "false,true");
   await app.press("text:Rename Plan?");
   await app.waitFor("id:approval >> text:Comment in “Plan”");
+  await app.waitUntil(() => below() === "true,false");
+  expect(app.texts().filter((text) => text === "Answer it below").length).toBe(1);
   await app.press("role:button[Approve]");
   await app.waitFor("text:The plan is renamed.");
   expect(server.metadata).toEqual([{ answer: { interactionId: "plan", optionId: "approve" } }]);
@@ -597,7 +615,7 @@ const jobs = (mine: Job[], team: Job[] = []) => ({ body: { mine, team } satisfie
 
 test("goes on with a job in a conversation of its own, which also holds what its task sent to the member's own chat", async () => {
   const stock = job("stock", "Stock check", { state: "ready", task: task() });
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["12 blankets are left."] }, { jobs: { stock: [assistant("first", "I look every evening.")] } });
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], { Report: ["12 blankets are left."] }, { jobs: { stock: [assistant("first", "I look every evening.")] } });
   const read = server.network[`GET ${SERVER}/eve/v1/web*`];
   let opened = false;
   const app = await openHome({
@@ -637,16 +655,13 @@ test("says why a job brought no result, and sends one that was kept once more", 
     },
   });
   await app.press("id:job-stock");
-  await app.waitFor("id:run >> text:Waka can't post in that Slack conversation. Check that it isn't archived and that Waka is still in it.");
-  answer(app, "Close");
+  await app.waitFor("id:run >> text:Setall can't post in that Slack conversation. Check that it isn't archived and that Setall is still in it.");
+  await app.waitFor("id:run >> text:Couldn't deliver the result");
   await app.press("role:button[Send again]");
   await app.waitFor("id:run >> text:The result didn't get to Slack.");
-  // A computer says it in passing.
-  if (wide(app)) await app.waitFor("text:Not sent");
-  else {
-    await app.waitUntil(() => app.dialogs().length > 0);
-    expect(app.dialogs().map(({ title }) => title)).toEqual(["Not sent"]);
-  }
+  // A computer says it in passing, and a phone where the button is.
+  await app.waitFor(wide(app) ? "text:Not sent" : "id:run >> text:Not sent");
+  expect(app.dialogs()).toEqual([]);
   await app.wait(4000);
   await app.press("role:button[Send again]");
   await app.waitFor("id:run", { state: "gone" });
@@ -655,7 +670,7 @@ test("says why a job brought no result, and sends one that was kept once more", 
 });
 
 test("makes a job of what the member asks for", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."] });
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], { "Compare Prices": ["Fernhill is cheaper."] });
   const app = await openHome({
     ...server.network,
     [`GET ${ORG}/jobs`]: () => jobs([...Object.keys(server.jobs).map((id) => job(id, "Compare Prices", { reply: "Fernhill is cheaper." })), job("stock", "Stock check")]),
@@ -667,7 +682,7 @@ test("makes a job of what the member asks for", async () => {
     await app.type("id:new-job", "Compare Prices");
     await app.waitFor("text:Channel digest");
     // The suggestions that came meanwhile leave the words alone.
-    await app.press("role:button[Give Waka a job]");
+    await app.press("role:button[Give Setall a job]");
   }
   await app.waitFor("id:bar >> text:Compare Prices");
   await app.waitFor("text:Fernhill is cheaper.");
@@ -676,7 +691,7 @@ test("makes a job of what the member asks for", async () => {
   expect(server.metadata).toEqual([{ job: {} }]);
   expect(server.history.length).toBe(1);
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
-  // The row says how Waka's last answer began, and that a job without one is done.
+  // The row says how Setall's last answer began, and that a job without one is done.
   await rowSays(app, Object.keys(server.jobs)[0]!, "Fernhill is cheaper.", { timeout: 2000 });
   await rowSays(app, "stock", "Done");
 });
@@ -688,7 +703,7 @@ const goHome = async (app: App) => {
 };
 
 test("makes no job before its first message, and keeps two of them apart", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."], "Write to Mia": ["Mia has the email."] });
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], { "Compare Prices": ["Fernhill is cheaper."], "Write to Mia": ["Mia has the email."] });
   const titles = ["Compare Prices", "Write to Mia"];
   const app = await openHome({ ...server.network, [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id, index) => job(id, titles[index]!)).reverse()) });
   if (wide(app)) {
@@ -697,7 +712,7 @@ test("makes no job before its first message, and keeps two of them apart", async
   } else {
     await app.press("role:button[New job]");
     await app.waitFor("id:new-job");
-    expect(app.enabled("role:button[Give Waka a job]")).toBe(false);
+    expect(app.enabled("role:button[Give Setall a job]")).toBe(false);
     await app.press("role:button[Close]");
     await app.waitFor("id:new-job", { state: "gone" });
   }
@@ -722,7 +737,7 @@ test("makes no job before its first message, and keeps two of them apart", async
 
 test("shows which job waits for the member's yes when they come back, and does nothing before that", async () => {
   const approve = clickMessage("mail", "Approve");
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], {
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], {
     "Remind Mia": ["I'll write to Mia.\n\n", approval("mail", "Send an email?", "To: mia@example.test")], [approve]: ["Mia has the email."],
   }, { delay: 4000 });
   let state: Job["state"] = "working";
@@ -733,7 +748,7 @@ test("shows which job waits for the member's yes when they come back, and does n
   });
   await giveJob(app, "Remind Mia");
   await app.waitFor("text:I'll write to Mia.");
-  // The member leaves while Waka works.
+  // The member leaves while Setall works.
   const [id] = Object.keys(server.jobs);
   await goHome(app);
   if (app.count("id:job")) await app.press("id:ask");
@@ -780,15 +795,23 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
   await app.waitFor("id:schedule >> text:Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
   await app.press("id:bar");
   await app.press("text:Pause");
+  await app.waitUntil(() => asked.length === 2);
+  await app.waitFor("id:schedule >> text:Paused: Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
+  await optionsAgain(app);
+  answer(app, "Close");
   await app.press("text:Turn on again");
-  await app.waitFor("text:Couldn't save the change");
+  if (wide(app)) await app.waitFor("text:Couldn't save the change");
+  else await app.waitUntil(() => app.dialogs().some(({ title }) => title === "Couldn't save the change"));
+  await app.wait(4000);
   // What the page shows is what the server has.
+  await optionsAgain(app);
   await app.waitFor("text:Turn on again");
   expect(asked).toEqual([{ schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5, 6] } }, { status: "paused" }, { status: "active" }]);
 });
 
 test("a member pauses a teammate's job after a question, because only others can turn it on again", async () => {
-  let stock = job("stock", "Stock check", { from: { name: "Ben Ode", image: null }, task: task({ visibility: "org", canManage: false }) });
+  // This member has no conversation of their own about the teammate's task.
+  let stock = job("stock", "Stock check", { conversation: undefined, from: { name: "Ben Ode", image: null }, task: task({ visibility: "org", canManage: false }) });
   const asked: unknown[] = [];
   const app = await openHome({
     ...hello().network,
@@ -803,12 +826,20 @@ test("a member pauses a teammate's job after a question, because only others can
   await app.press("id:job-stock");
   await app.press("id:bar");
   await app.waitFor("text:Everyone in Green Foods");
-  expect(app.count("text:Delete job")).toBe(0);
+  expect(app.count("text:Delete")).toBe(0);
   await pressAndAnswer(app, "text:Pause", "Cancel");
   await app.wait(4000);
   expect(asked).toEqual([]);
+  await optionsAgain(app);
   await pressAndAnswer(app, "text:Pause", "Pause");
-  await app.waitFor("text:Pause", { state: "gone", timeout: 10_000 });
+  await app.waitUntil(() => asked.length === 1, { timeout: 10_000 });
+  // Nothing is left that they could choose, so a computer has no menu any more.
+  if (wide(app)) await app.waitFor("id:bar", { state: "gone" });
+  else {
+    await app.waitFor("id:schedule >> text:Paused: Every weekday at 18:00");
+    await optionsAgain(app);
+    await app.waitFor("text:Paused");
+  }
   expect(asked).toEqual([{ status: "paused" }]);
   expect(app.count("text:Turn on again")).toBe(0);
 }, 60_000);
@@ -824,7 +855,7 @@ test("deletes a job with its task after asking, and offers one that needs no too
   });
   await app.press("id:job-stock");
   await app.press("id:bar");
-  await pressAndAnswer(app, "text:Delete job", "Delete job");
+  await pressAndAnswer(app, "text:Delete", "Delete");
   await app.waitFor("id:job", { state: "gone", timeout: 10_000 });
   await app.waitFor("id:job-stock", { state: "gone" });
   // What is left is the member's own chat, or on a phone the home page.
@@ -841,7 +872,7 @@ test("deletes a job with its task after asking, and offers one that needs no too
 
 test("deletes what an admin said about a teammate's job before the job itself", async () => {
   let team = [job("stock", "Stock check", { from: { name: "Ben Ode", image: null }, task: task({ visibility: "org" }) })];
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], {}, { jobs: { stock: [assistant("first", "12 blankets are left.")] } });
+  const server = waka([assistant("hello", "Hi, I'm Setall.")], {}, { jobs: { stock: [assistant("first", "12 blankets are left.")] } });
   const app = await openHome({
     ...server.network,
     [`GET ${ORG}/jobs`]: () => jobs([], team),
@@ -852,7 +883,7 @@ test("deletes what an admin said about a teammate's job before the job itself", 
       return { body: {} };
     },
   });
-  for (const [said, option, about] of [[1, "Delete conversation", "The job itself stays."], [0, "Delete job", "It stops running"]] as const) {
+  for (const [said, option, about] of [[1, "Delete conversation", "The job itself stays."], [0, "Delete", "It stops running"]] as const) {
     await app.press("id:job-stock");
     await app.waitFor("id:schedule");
     expect(app.count("text:12 blankets are left.")).toBe(said);
@@ -875,6 +906,11 @@ const channels = { body: { missingScope: false, channels: [
   { id: "C2", name: "sales", isMember: false, isExternal: false, people: 3 },
   { id: "C3", name: "partner", isMember: false, isExternal: true, people: 4 },
 ] } };
+/** The page with the invitations takes no press on the button that sends them before this many milliseconds. */
+const SETTLED = 650;
+/** How long that page ignores presses (`SETTLE_MS` in src/people.tsx). */
+const IGNORED = 600;
+
 const person = (index: number, state: SlackPerson["state"]) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state }) satisfies SlackPerson;
 
 const REPORT = "Next to 2 shops like yours\n\n# You're the cheapest\n\nOnce shipping is added\n\n- **Our blanket, $129** Free shipping\n- **Fernhill, $145** Free shipping";
@@ -912,7 +948,7 @@ test("sends a new member's first report to their own Slack chat, and the next on
   const app = await openHome({
     ...server.network,
     [`GET ${SLACK}`]: connected,
-    [`GET ${SLACK}/people`]: { body: { people: [person(1, "new")], message: "Hi Person, I'm Waka." } satisfies SlackPeople },
+    [`GET ${SLACK}/people`]: { body: { people: [person(1, "new")], message: "Hi Person, I'm Setall." } satisfies SlackPeople },
   }, {});
   await app.press("text:Competitor prices");
   await app.waitFor("text:You're the cheapest");
@@ -932,7 +968,7 @@ test("sends a new member's first report to their own Slack chat, and the next on
   await app.waitFor("text:Every Mon, Tue at 08:30");
   await timeClosed(app);
   await app.press("role:button[Change time]");
-  await app.press("role:button[Turn off]");
+  await app.press("role:button[Pause]");
   await app.waitFor("text:Paused");
   expect(server.asked.slice(1)).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2] }, status: "active" }, { status: "paused" }]);
 
@@ -942,7 +978,7 @@ test("sends a new member's first report to their own Slack chat, and the next on
   await app.waitFor("text:This is just the start");
   await app.press("role:button[Skip, invite later]");
   await app.waitFor("id:ask");
-  // Waka introduces itself only after that, and never asks a second time.
+  // Setall introduces itself only after that, and never asks a second time.
   expect(app.storage()["welcomed:org"]).toBe("1");
 });
 
@@ -950,7 +986,7 @@ test("keeps the reports in the app when Slack takes none", async () => {
   const server = updates(REPORT, ({ platform }) => platform === "slack" ? "slack_member_unavailable" : null);
   const app = await openHome({ ...server.network, [`GET ${SLACK}`]: connected }, {});
   await app.press("text:Competitor prices");
-  await app.waitFor("text:Waka didn't find you in this Slack. Use the same email address in both.");
+  await app.waitFor("text:Setall didn't find you in this Slack. Use the same email address in both.");
   await app.press("role:button[Get it in this app]");
   await app.waitFor("id:ask");
   await rowSays(app, Object.keys(server.jobs)[0]!, "Every Monday at 08:30");
@@ -960,7 +996,7 @@ test("keeps the reports in the app when Slack takes none", async () => {
   expect(server.asked.length).toBe(2);
 });
 
-test("goes on in the job's conversation when Waka has a question instead of a report", async () => {
+test("goes on in the job's conversation when Setall has a question instead of a report", async () => {
   const server = updates("What do you sell?");
   const app = await openHome({ ...server.network, [`GET ${SLACK}`]: connected }, {});
   await app.press("text:Competitor prices");
@@ -1011,7 +1047,7 @@ test("offers a new member without tools or colleagues something to try, and what
     ...server.network,
     [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Compare 2 competitors", { state: "ready" }))),
     [`GET ${SLACK}`]: connected,
-    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Waka." } satisfies SlackPeople }),
+    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Setall." } satisfies SlackPeople }),
     [`POST ${SLACK}/people`]: (request: Request) => { people = people.map((one) => ({ ...one, state: "invited" })); return { body: { sent: bodyOf(request).ids as string[], failed: [] } }; },
     [`GET ${ORG}/setup`]: { body: { tools: false, teammates: false, rewards: [] } satisfies SetupState },
   }, {});
@@ -1035,6 +1071,8 @@ test("offers a new member without tools or colleagues something to try, and what
   await app.press("id:setup >> role:button[Close]");
   await app.waitFor("id:setup", { state: "gone" });
   await openInvitations(app);
+  await app.waitFor("role:button[Invite all 2 people]");
+  await app.wait(SETTLED);
   await app.press("role:button[Invite all 2 people]");
   // A wide window stays with the members, and a phone goes back to its home page.
   await app.waitUntil(() => app.texts().some((text) => text === (wide(app) ? "Invited in Slack" : "Sent to 2 people")));
@@ -1045,7 +1083,7 @@ test("keeps the way to the invitations on the home page for whoever skipped them
   const app = await openHome({
     ...server.network,
     [`GET ${SLACK}`]: connected,
-    [`GET ${SLACK}/people`]: { body: { people: [person(1, "new")], message: "Hi Person, I'm Waka." } satisfies SlackPeople },
+    [`GET ${SLACK}/people`]: { body: { people: [person(1, "new")], message: "Hi Person, I'm Setall." } satisfies SlackPeople },
   }, {});
   await app.press("text:Competitor prices");
   await app.waitFor("text:Sent to you in Slack");
@@ -1057,11 +1095,39 @@ test("keeps the way to the invitations on the home page for whoever skipped them
   await app.waitFor(wide(app) ? "id:invite-dialog >> role:button[Invite 1 person]" : "role:button[Invite 1 person]");
 }, 60_000);
 
+test("does not send the invitations with a second press meant for the page before them", async () => {
+  const server = updates(REPORT);
+  const asked: string[][] = [];
+  const app = await openHome({
+    ...server.network,
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/people`]: { body: { people: [person(0, "new"), person(1, "new")], message: "Hi Person, I'm Setall." } satisfies SlackPeople },
+    [`POST ${SLACK}/people`]: (request: Request) => { const ids = bodyOf(request).ids as string[]; asked.push(ids); return { body: { sent: ids, failed: [] } }; },
+  }, {});
+  await app.press("text:Competitor prices");
+  await app.waitFor("text:Sent to you in Slack");
+  const before = app.layout("role:button[Continue]")!;
+  const began = Date.now();
+  await app.press("role:button[Continue]");
+  await app.press("role:button[Invite all 2 people]");
+  // In a simulator one press can take longer than the page takes none.
+  if (Date.now() - began >= IGNORED) return;
+  await app.wait(100);
+  expect([asked.length, app.count("text:This is just the start")]).toEqual([0, 1]);
+  // On a computer the pointer that pressed Continue is not over the button that writes to everyone.
+  const after = app.layout("role:button[Invite all 2 people]")!;
+  if (wide(app)) expect(after.y >= before.y + before.height || after.y + after.height <= before.y).toBe(true);
+  await app.wait(SETTLED);
+  await app.press("role:button[Invite all 2 people]");
+  await app.waitUntil(() => asked.length > 0);
+  expect(asked).toEqual([["U0", "U1"]]);
+}, 60_000);
+
 test("invites whom the admin chooses, and reminds once those who have not come", async () => {
   let people: SlackPerson[] = Array.from({ length: 7 }, (_, index) => person(index, "new"));
   const asked: string[][] = [];
   const groups = [{ id: "C1", name: "general", people: people.map(({ id }) => id) }, { id: "C2", name: "sales", people: ["U4", "U5", "UGUEST"] }];
-  const read = (more = {}) => () => ({ body: { people, message: "Hi Person, I'm Waka.", ...more } satisfies SlackPeople });
+  const read = (more = {}) => () => ({ body: { people, message: "Hi Person, I'm Setall.", ...more } satisfies SlackPeople });
   const app = await openHome({
     ...hello().network,
     [`GET ${SLACK}`]: connected,
@@ -1079,9 +1145,9 @@ test("invites whom the admin chooses, and reminds once those who have not come",
   if (wide(app)) return;
   await openInvitations(app);
   await app.press("role:button[See it]");
-  await app.waitFor("text:Hi Person, I'm Waka.");
+  await app.waitFor("text:Hi Person, I'm Setall.");
   await app.press("role:button[Close]");
-  await app.waitFor("text:Hi Person, I'm Waka.", { state: "gone" });
+  await app.waitFor("text:Hi Person, I'm Setall.", { state: "gone" });
   // Everyone is chosen at first, and nothing is sent yet.
   await app.waitFor("role:button[Invite all 7 people]");
   expect(asked).toEqual([]);
@@ -1107,7 +1173,7 @@ test("invites whom the admin chooses, and reminds once those who have not come",
 
 /** Leaves the settings of a wide window for the member's own chat. */
 const backToChat = async (app: App) => {
-  await app.press("role:button[Back to Waka]");
+  await app.press("role:button[Back to Setall]");
   await app.waitFor("id:ask");
 };
 
@@ -1117,7 +1183,7 @@ test("says what the team still has to do and what a teammate brings it, until al
   const app = await openHome({
     ...hello().network,
     [`GET ${SLACK}`]: connected,
-    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Waka." } satisfies SlackPeople }),
+    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Setall." } satisfies SlackPeople }),
     [`POST ${SLACK}/people`]: (request: Request) => {
       const ids = bodyOf(request).ids as string[];
       people = people.map((one) => ({ ...one, state: "invited" }));
@@ -1129,10 +1195,10 @@ test("says what the team still has to do and what a teammate brings it, until al
       { stage: "team", credits: 2500, unlockedAt: joined ? "2026-12-20T08:00:00Z" : null },
     ] } satisfies SetupState }),
   });
-  // In a wide window Waka itself says it at the end of the chat, and the credits stand beside the step that brings them.
+  // In a wide window Setall itself says it at the end of the chat, and the credits stand beside the step that brings them.
   const [first, bonus, added] = wide(app)
     ? ["I can't help your team yet. I need tools to work with and people to help.", "+2,500 credits", "2,500 credits added"]
-    : ["Waka can't help your team yet", "When the first teammate joins, your team gets 2,500 free credits.", "2,500 free credits added."];
+    : ["Setall can't help your team yet", "When the first teammate joins, your team gets 2,500 free credits.", "2,500 free credits added."];
   await app.waitFor(`id:setup >> text:${first}`);
   await app.waitFor(`id:setup >> text:${bonus}`);
   // The invitations are in one place.
@@ -1143,15 +1209,17 @@ test("says what the team still has to do and what a teammate brings it, until al
   await app.waitFor("id:tools");
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
   else await app.press("id:ask");
-  await app.waitFor("id:setup >> text:2 people don't have Waka yet");
+  await app.waitFor("id:setup >> text:2 people don't have Setall yet");
   await app.press(wide(app) ? "id:setup >> role:button[Invite your team]" : "text:Invite your team");
+  await app.waitFor("role:button[Invite all 2 people]");
+  await app.wait(SETTLED);
   await app.press("role:button[Invite all 2 people]");
   // A wide window stays with the members.
   if (wide(app)) {
     await app.waitFor("text:Invited in Slack");
     await backToChat(app);
   }
-  await app.waitFor("id:setup >> text:Waka is ready for your whole team");
+  await app.waitFor("id:setup >> text:Setall is ready for your whole team");
   if (!wide(app)) await app.waitFor(`id:setup >> text:${bonus}`);
 
   joined = true;
@@ -1189,10 +1257,10 @@ test("connects Telegram once the server says so, and disconnects it after asking
   let linked = false;
   let pendingUntil: string | null = null;
   const app = await openChatApps({
-    [`GET ${TELEGRAM}`]: () => ({ body: { available: true, linked, openUrl: linked ? "https://t.me/WakaBot" : null, pendingUntil } }),
+    [`GET ${TELEGRAM}`]: () => ({ body: { available: true, linked, openUrl: linked ? "https://t.me/SetallBot" : null, pendingUntil } }),
     [`POST ${TELEGRAM}?from=app`]: () => {
       pendingUntil = new Date(Date.now() + 600_000).toISOString();
-      return { body: { link: `https://t.me/WakaBot?start=${CODE}`, qrImage: QR, expiresAt: pendingUntil } };
+      return { body: { link: `https://t.me/SetallBot?start=${CODE}`, qrImage: QR, expiresAt: pendingUntil } };
     },
     [`DELETE ${TELEGRAM}`]: () => { linked = false; return { body: { linked: false, openUrl: null } }; },
   });
@@ -1219,7 +1287,7 @@ test("asks for a new Telegram link when another screen replaced this one", async
     [`POST ${TELEGRAM}?from=app`]: () => {
       const expiresAt = new Date(Date.now() + 600_000).toISOString();
       pendingUntil = new Date(Date.now() + 700_000).toISOString();
-      return { body: { link: `https://t.me/WakaBot?start=${CODE}`, qrImage: QR, expiresAt } };
+      return { body: { link: `https://t.me/SetallBot?start=${CODE}`, qrImage: QR, expiresAt } };
     },
   });
   await app.press("role:button[Connect Telegram]");
@@ -1244,7 +1312,7 @@ test("an admin installs Slack in the browser and then adds channels", async () =
   await app.waitFor("text:#sales", { timeout: 6000 });
   expect(app.texts()).not.toContain("#partner");
   await app.press("role:checkbox[#sales]");
-  await app.press("role:button[Add Waka (1)]");
+  await app.press("role:button[Add to 1 channel]");
   await app.waitFor("id:slack >> text:Green Foods HQ");
   expect(app.count("id:slack >> text:Connected")).toBe(1);
   expect(joined).toEqual([{ channelIds: ["C2"] }]);
@@ -1433,11 +1501,11 @@ async function openIntegrations(network: object) {
   await app.waitFor("id:tools");
   return app;
 }
-/** Shows the tools of one category: from the list beside them, or from the menu that stands for it on a small screen, such as that of a Windows runner. */
-async function narrow(app: App, category: string) {
-  if (app.count("id:categories")) return app.press(`id:categories >> text:${category}`);
+/** Shows the tools of one category, or of all: from the list beside them, or from the menu that stands for it on a small screen, such as that of a Windows runner. */
+async function narrow(app: App, category?: string) {
+  if (app.count("id:categories")) return app.press(`id:categories >> text:${category ?? "All"}`);
   await app.press("label:Categories");
-  await app.press(`role:option[${category}]`);
+  await app.press(`role:option[${category ?? "All categories"}]`);
 }
 const TOOLS = [
   service("shopify", "Shopify", {}, [], ["cross_border_ecommerce"]), service("hubspot", "HubSpot", {}, [], ["marketing"]),
@@ -1458,6 +1526,8 @@ test("shows what the member has first among all tools in a wide window, and narr
   await app.waitFor("id:service-gmail >> text:1 Private");
   const order = tops(app, ["apis-erp", "service-gmail", "service-shopify", "service-hubspot"]);
   expect(order).toEqual([...order].sort((one, other) => one - other));
+  // Beside the cards, the keyboard reaches the categories first, because the cards can be many.
+  if (app.count("id:categories")) expect(app.texts().indexOf("New kind")).toBeLessThan(app.texts().indexOf("Stock system"));
   // A category without a name in the app keeps the server's.
   await narrow(app, "New kind");
   await app.waitFor("id:service-gmail", { state: "gone" });
@@ -1467,7 +1537,7 @@ test("shows what the member has first among all tools in a wide window, and narr
   expect(app.count("id:service-hubspot")).toBe(1);
   expect(app.count("id:apis-erp")).toBe(0);
   await app.press("role:radio[Connected 1]");
-  await narrow(app, "All");
+  await narrow(app);
   await app.waitFor("id:service-gmail");
   expect(app.count("id:service-hubspot")).toBe(0);
   await app.press("role:radio[Custom 1]");
@@ -1503,11 +1573,22 @@ test("connects an account from a service's own page, with a name and a choice of
   await app.press("id:service-gmail");
   await app.waitFor("id:service >> text:Ann Lee added it today");
   await app.press("role:button[Add account]");
-  // It is the member's own until they share it. The team's first account has the name of a second one already.
   expect(app.value("label:Account name")).toBe("Ann Lee's Gmail");
-  await app.press("text:Everyone in Green Foods can ask about it");
+  // It is only the member's own unless they say otherwise, and whoever shares a mailbox reads first what the team then sees.
+  const scopes = () => (["Private", "Team"] as const).map((name) => app.accessibility(`role:radio[${name}]`)?.checked);
+  expect(scopes()).toEqual(["true", "false"]);
+  expect(app.layout("role:radio[Private]")!.y).toBeLessThan(app.layout("role:radio[Team]")!.y);
+  const seen = "text:Through Setall, teammates can see everything in this account, including emails with sign-in codes and password resets.";
+  expect(app.count(seen)).toBe(0);
+  await app.press("role:radio[Team]");
+  await app.waitFor(seen);
+  // The team's first account has the name of a second one already.
   await app.waitUntil(() => app.value("label:Account name") === "Team Gmail 2");
-  await app.press("text:Only you, until you share it");
+  await app.press("role:button[Cancel]");
+  await app.waitFor("id:connect", { state: "gone" });
+  await app.press("role:button[Add account]");
+  await app.waitFor("id:connect");
+  expect(scopes()).toEqual(["true", "false"]);
   await app.clear("label:Account name");
   await app.type("label:Account name", "Shop inbox");
   await app.press("role:button[Continue]");
@@ -1537,6 +1618,7 @@ test("has a message for the colleague who runs a tool, and remembers that the me
   if (!app) return;
   await app.press("id:service-hubspot");
   await app.waitFor("text:No accounts yet.");
+  expect(app.count("role:button[Connect HubSpot]")).toBe(1);
   await app.press("role:button[Someone else runs it? Ask them]");
   await app.waitFor("id:ask-colleague >> text:Ben");
   // Nobody asks themselves.
@@ -1544,7 +1626,7 @@ test("has a message for the colleague who runs a tool, and remembers that the me
   await app.type("id:colleague-search", "ce");
   await app.waitFor("id:ask-colleague >> text:Ben", { state: "gone" });
   await app.press("id:ask-colleague >> text:Cem");
-  const words = "Hi Cem, could you connect HubSpot to Waka and share it with the team? Then Waka can work with it for all of us.";
+  const words = "Hi Cem, could you connect HubSpot to Setall and share it with the team? Then Setall can work with it for all of us.";
   await app.waitFor(`text:${words}`);
   await app.press("role:button[Copy message]");
   await app.waitFor("role:button[Copied]");
@@ -1555,7 +1637,7 @@ test("has a message for the colleague who runs a tool, and remembers that the me
   await app.waitFor("id:service-hubspot >> text:Asked");
 });
 
-test("adds a tool that is not in the list with its key, or asks Waka to sign in to its website", async () => {
+test("adds a tool that is not in the list with its key, or asks Setall to sign in to its website", async () => {
   const saved: unknown[] = [];
   let apis: CustomApiList["apis"] = [];
   const app = await openIntegrations({
@@ -1568,12 +1650,12 @@ test("adds a tool that is not in the list with its key, or asks Waka to sign in 
       apis = [{ id: "erp", name: "Stock", baseUrl: "https://stock.green.test/v1" }];
       return { status: 201, body: {} };
     },
-    // An admin has not let Waka use websites.
+    // An admin has not let Setall use websites.
     [`GET ${ORG}/browser-sign-ins`]: { body: { offered: true, available: false, signIns: [] } satisfies SignedInSites },
   });
   if (!app) return;
   await app.press("role:button[Add custom]");
-  await app.waitFor("text:A team admin can let Waka use websites in the web console");
+  await app.waitFor("text:A team admin can let Setall use websites in the web console");
   await app.press("text:Use an API key");
   await app.type("label:Tool name", "Stock");
   await app.type("label:API address", "stock.green.test/v1");
@@ -1683,6 +1765,39 @@ test("lists the members with their roles, and those who were invited with a remi
   expect(written).toEqual([["U1"], { invitationId: "mail" }]);
 });
 
+test("sends an invitation that ran out again in place of the old one, and says at its row when that fails", async () => {
+  const until = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  let emails = [{ id: "late", email: "dan@green.test", role: "member", status: "pending", expiresAt: until(-1) }, { id: "mail", email: "eve@green.test", role: "member", status: "pending", expiresAt: until(3) }];
+  const written: unknown[] = [];
+  const app = await openMembers({
+    [`GET ${SLACK}/people`]: { body: { people: [], message: "Hi" } satisfies SlackPeople },
+    [INVITES]: () => ({ body: emails }),
+    [`POST ${SERVER}/api/auth/organization/invite-member`]: (request: Request) => {
+      written.push(bodyOf(request));
+      if (written.length === 1) return { status: 500, body: {} };
+      emails = [{ ...emails[0]!, id: "again", expiresAt: until(7) }, ...emails];
+      return { body: { id: "again" } };
+    },
+    [`POST ${SERVER}/api/auth/organization/cancel-invitation`]: (request: Request) => {
+      const { invitationId } = bodyOf(request) as { invitationId: string };
+      written.push(invitationId);
+      emails = emails.filter(({ id }) => id !== invitationId);
+      return { body: {} };
+    },
+  });
+  if (!app) return;
+  await app.press("role:radio[Invites 2]");
+  await app.waitFor("id:invite-row >> text:Expired");
+  expect([app.count("role:button[Send again eve@green.test]"), app.count("role:button[Revoke dan@green.test]")]).toEqual([0, 1]);
+  await app.press("role:button[Send again dan@green.test]");
+  await app.waitFor("id:invite-row >> text:Couldn't send it again. Try once more.");
+  await app.press("role:button[Send again dan@green.test]");
+  await app.waitFor("id:invite-row >> text:Expired", { state: "gone" });
+  const invite = { email: "dan@green.test", role: "member", organizationId: "org", resend: true };
+  expect(written).toEqual([invite, invite, "late"]);
+  expect(app.count("role:radio[Invites 2]")).toBe(1);
+});
+
 test("shows a member who is no admin the team, without the invitations", async () => {
   const app = await openMembers({}, "member");
   if (!app) return;
@@ -1712,6 +1827,7 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
     },
     [`GET ${ORG}/invite-link`]: () => down ? { status: 500, body: {} } : { body: { token } },
     [`POST ${ORG}/invite-link`]: () => { token = "green-1"; return { body: { token } }; },
+    [`DELETE ${ORG}/invite-link`]: () => { token = null; return { body: { token } }; },
   });
   if (!app) return;
   await app.press("role:button[Invite people]");
@@ -1727,8 +1843,10 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.press("role:button[Select all]");
   await app.press("id:invite-dialog >> text:Person 2");
   await app.press("role:button[Invite 2 people]");
-  await app.waitFor("text:Invited 2 people");
+  // Whoever is invited now stands in the list behind the dialog.
+  await app.waitFor("id:invite-dialog", { state: "gone" });
   await app.waitFor("role:radio[Invites 2]");
+  await app.waitFor("id:team >> text:Person 1");
 
   await app.press("role:button[Invite people]");
   await app.press("role:radio[Email]");
@@ -1738,7 +1856,12 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.type("label:Emails", "@green.test");
   await app.press("role:button[Send invitations]");
   await app.waitFor("text:Not invited: eve@green.test. They may be on the team already.");
-  // Only who got no invitation is left to try again.
+  // Only who got no invitation is left to try again, also for whoever closes this to look an address up.
+  expect(app.value("label:Emails")).toBe("eve@green.test");
+  await app.press("role:button[Cancel]");
+  await app.waitFor("id:invite-dialog", { state: "gone" });
+  await app.press("role:button[Invite people]");
+  await app.waitFor("id:invite-dialog");
   expect(app.value("label:Emails")).toBe("eve@green.test");
 
   await app.press("role:radio[Invite link]");
@@ -1749,6 +1872,16 @@ test("invites from Slack with everyone chosen, by email, and with a link", async
   await app.press("role:button[Copy link]");
   await app.waitFor("role:button[Copied]");
   expect(app.clipboard()).toBe(`${SERVER}/join/green-1`);
+  // Both ways to end a link that is out already ask first, in the dialog.
+  await app.press("role:button[Turn off link]");
+  await app.waitFor("id:link-ending >> text:Turn off the invite link?");
+  await app.press("id:link-ending >> role:button[Cancel]");
+  await app.waitFor("id:link-ending", { state: "gone" });
+  expect([token, app.count("role:alertdialog")]).toEqual(["green-1", 0]);
+  await app.press("role:button[Turn off link]");
+  await app.press("id:link-ending >> role:button[Turn off link]");
+  await app.waitFor("role:button[Create link]");
+  expect(token).toBe(null);
   const invite = (email: string) => ({ email, role: "member", organizationId: "org" });
   expect(written).toEqual([["U1", "U3"], invite("dan@green.test"), invite("eve@green.test")]);
 });
@@ -1757,8 +1890,7 @@ test("searches the docs on the server and reads on where the list ends", async (
   const doc = (id: string, title: string) => ({ id, title, kind: "doc" as const, creatorName: "Ann Lee", version: { createdAt: "2026-12-20T08:00:00Z" } });
   const asked: string[] = [];
   let down = true;
-  const app = await openHome({
-    ...hello().network,
+  const app = await openPlace("docs", "Docs", {
     [`GET ${ORG}/docs*`]: (request: Request) => {
       const params = new URL(request.url).searchParams;
       asked.push(`${params.get("query") ?? ""}:${params.get("offset") ?? 0}`);
@@ -1767,8 +1899,6 @@ test("searches the docs on the server and reads on where the list ends", async (
       return { body: { items: params.get("offset") ? [doc("last", "The oldest")] : [doc("plan", "Q3 plan"), doc("week", "Week 51 sales")], nextOffset: params.get("offset") ? null : 50, total: 3 } satisfies DocList };
     },
   });
-  await app.press("role:button[Your account]");
-  await app.press("text:Docs");
   await app.waitFor("text:Couldn't load this");
   down = false;
   await app.press("role:button[Try again]");
@@ -1785,21 +1915,24 @@ test("searches the docs on the server and reads on where the list ends", async (
   expect(asked.at(-1)).toBe("planzz:0");
 });
 
-test("starts a message with a skill, and opens one that is off on the web", async () => {
+test("starts a message with a skill, and only shows the details of one that is off", async () => {
   let down = true;
   const app = await openPlace("skills", "Skills", {
     [`GET ${ORG}/skills`]: () => down ? { status: 500, body: {} } : { body: {
       skills: [{ name: "weekly-sales-report", description: "Sums up the week", enabled: true }, { name: "price-check", description: "Compares prices", enabled: false }],
-      managed: [{ name: "pdf", description: "Reads and writes PDF files", enabled: true, shadowed: false }, { name: "price-check", description: "Waka's own", enabled: true, shadowed: true }],
+      managed: [{ name: "pdf", description: "Reads and writes PDF files", enabled: true, shadowed: false }, { name: "price-check", description: "Setall's own", enabled: true, shadowed: true }],
     } satisfies SkillList },
   });
   await app.waitFor("text:Couldn't load this");
   down = false;
   await app.press("role:button[Try again]");
-  await app.press("id:team-skills >> text:Price check");
-  await app.press("role:button[Details Pdf]");
+  // One that is off cannot start a message, so its row is no button.
+  expect(app.count("role:button[Weekly sales report Sums up the week]")).toBe(1);
+  expect(app.count("role:button[Price check Off Compares prices]")).toBe(0);
+  await app.press("role:button[Details Price check]");
+  await app.press("role:button[Details PDF]");
   expect(app.openedUrls()).toEqual([`${SERVER}/skills/price-check?org=org`, `${SERVER}/skills/pdf?source=managed&org=org`]);
-  // Waka uses the team's skill of that name, so its own is not another one.
+  // Setall uses the team's skill of that name, so its own is not another one.
   expect(app.count("id:provided-skills >> text:Price check")).toBe(0);
   await app.type("id:skill-search", "week");
   await app.waitFor("id:provided-skills", { state: "gone" });
@@ -1810,7 +1943,7 @@ test("starts a message with a skill, and opens one that is off on the web", asyn
   await app.waitUntil(() => app.value("id:composer")?.startsWith("/weekly-sales-report") === true);
 });
 
-test("shows what Waka sends the member from a service, and asks in its own window before it disconnects an account", async () => {
+test("shows what Setall sends the member from a service, and asks in its own window before it disconnects an account", async () => {
   let accounts = [account({ id: "mine", label: "Ann's inbox" })];
   const opening = openTools({
     ...ADDED,
@@ -1846,6 +1979,7 @@ test("deletes the account with the code from the email, and not with a wrong one
       canDelete: true, blockedOrgs: [], billingBlockedOrgs: [], orgsToDelete: [{ id: "org", name: "Green Foods" }], verificationMode: "email_otp", sessionFresh: false,
     } satisfies AccountDeletion },
     [`POST ${SERVER}/api/me/deletion-code`]: { body: {} },
+    [`GET ${SERVER}/api/auth/get-session`]: { body: { user: { id: "ann", email: "ann@green.test", timeZone: "UTC", locale: "en" } } },
     [`DELETE ${SERVER}/api/me`]: (request: Request) => {
       const body = bodyOf(request);
       asked.push(body);
@@ -1857,6 +1991,8 @@ test("deletes the account with the code from the email, and not with a wrong one
   await app.press(wide(app) ? "role:button[Delete account]" : "text:Delete account");
   await app.waitFor("text:These teams go with it: Green Foods");
   await app.press("role:button[Email me a code]");
+  await app.waitFor("text:Sent to ann@green.test");
+  if (wide(app)) expect(app.count("role:button[Cancel]")).toBe(1);
   await app.type("label:Code from your email", "000000");
   await app.press("role:button[Delete for good]");
   await app.waitFor("text:That code isn't right. Check your email, or send a new one.");

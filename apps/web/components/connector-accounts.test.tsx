@@ -38,7 +38,7 @@ describe("service accounts", () => {
     assert.match(team, /href="\/connector\/gmail\/support"/);
     assert.match(team, />Added by Alex</);
     assert.match(team, />External</);
-    assert.match(team, /aria-label="Active"/);
+    assert.match(team, /<\/span>Active<\/span>/);
     assert.doesNotMatch(team, /Inbox|Orders/);
     assert.match(privatePanel, />Private<\/h2><span[^>]*>2</);
     assert.match(privatePanel, />Inbox<.*>Sign-in expired<.*>Reconnect<.*>Orders<.*>Reconnecting</);
@@ -76,10 +76,8 @@ describe("service accounts", () => {
     assert.match(privatePanel, />Private<\/h2><span[^>]*>1</);
   });
 
-  it("retains the zero count and dashed empty state without a scope panel", () => {
+  it("says that there is no account yet, without a scope panel", () => {
     const html = render([]);
-    assert.match(html, />0 connections</);
-    assert.match(html, /border-dashed/);
     assert.match(html, />No accounts connected yet</);
     assert.doesNotMatch(html, /<ul|>Team<|>Private</);
   });
@@ -165,10 +163,10 @@ describe("requests to watch a new account", () => {
 describe("account access", () => {
   const form = (account: AccountRow) => renderToStaticMarkup(
     <LocaleProvider initialLocale="en">
-      <ConnectorAccessForm organizationId="org" service="gmail" account={account} onSaved={() => {}} />
+      <ConnectorAccessForm organizationId="org" service="gmail" account={account} onSave={() => {}} />
     </LocaleProvider>,
   );
-  const options = (html: string) => [...html.matchAll(/<input type="radio"[^>]*value="(\w+)"[^>]*>([^<]+)</g)].map(([tag, , label]) => `${label}${tag.includes(' checked=""') ? "*" : ""}${tag.includes(' disabled=""') ? "-" : ""}`);
+  const options = (html: string) => [...html.matchAll(/<input type="radio"[^>]*value="(\w+)"[^>]*><span[^>]*><span[^>]*>([^<]+)</g)].map(([tag, , label]) => `${label}${tag.includes(' checked=""') ? "*" : ""}${tag.includes(' disabled=""') ? "-" : ""}`);
 
   it("gives the owner three choices and saves nothing until one changes", () => {
     const html = form(mine);
@@ -203,7 +201,7 @@ describe("account access", () => {
   it("says before sharing that teammates can see everything, and names codes and password resets only for a mailbox", () => {
     const { connectorAccessSeesAll: all, connectorAccessSeesAllMail: mail } = DICTIONARY.en;
     const render = (service: string, account: AccountRow) => renderToStaticMarkup(
-      <LocaleProvider initialLocale="en"><ConnectorAccessForm organizationId="org" service={service} account={account} onSaved={() => {}} /></LocaleProvider>,
+      <LocaleProvider initialLocale="en"><ConnectorAccessForm organizationId="org" service={service} account={account} onSave={() => {}} /></LocaleProvider>,
     );
     const chosen: AccountRow = { ...mine, accessScope: "shared", sharedWith: [maya] };
     assert.ok(render("linear", chosen).includes(all));

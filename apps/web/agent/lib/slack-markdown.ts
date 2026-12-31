@@ -20,6 +20,14 @@ const SLACK_MAX_BLOCKS = 50;
 export type SlackMentionLookup = ReadonlyArray<readonly [name: string, userId: string | null]>;
 type SlackMarkdownOptions = { mentions?: SlackMentionLookup };
 
+// An internal thread can gain outside listeners. Drop other rooms' source labels along with their links.
+export function localSlackSources(text: string, channelId: string) {
+  return text.replace(
+    / ?(?:\[[^\[\]\n]*\]\(\s*<?|<)?https:\/\/(?:[a-z0-9-]+\.)*slack\.com\/archives\/([CDG][A-Z0-9]+)\/p\d+\/?(?:\?[a-z0-9_=.%-]+(?:&[a-z0-9_=.%;-]+)*)?(?:\|[^<>\n]*>)?>?\)?/gi,
+    (source, channel) => channel === channelId ? source : "",
+  );
+}
+
 export function buildSlackMentionLookup(contacts: readonly Omit<SlackContact, "email">[]): SlackMentionLookup {
   const names = new Map<string, string | null>();
   for (const { slackUserId, slackDisplayName, slackRealName, slackHandle } of contacts) {

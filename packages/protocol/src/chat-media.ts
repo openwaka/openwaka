@@ -1,7 +1,7 @@
 import { isSameOriginUrl, pageOrigin } from "./web-chat";
 
 /**
- * Files Waka sends to web chat that the browser may show in the page. Only raster images and common video
+ * Files Setall sends to web chat that the browser may show in the page. Only raster images and common video
  * containers: SVG and HTML can carry scripts, so they, like every other type, stay `attachment` downloads.
  */
 const MEDIA_TYPES: Record<string, { kind: "image" | "video"; contentType: string }> = {
@@ -28,7 +28,7 @@ export function chatMediaType(filename: string): ChatMedia | null {
 /** `/api/orgs/<org>/files/<sha256>/<filename>`, the link shareChatFile gives web chat. */
 const CHAT_FILE_PATH = /^\/api\/orgs\/[^/]+\/files\/[a-f0-9]{64}\/([^/]+)$/;
 
-/** A same-origin link to a file Waka sent (`/api/orgs/<org>/files/<sha256>/<filename>`), with its decoded filename. */
+/** A same-origin link to a file Setall sent (`/api/orgs/<org>/files/<sha256>/<filename>`), with its decoded filename. */
 export function chatFileLink(href: string, currentOrigin?: string): { filename: string; ext: string } | null {
   if (!isSameOriginUrl(href, currentOrigin)) return null;
   let url: URL;
@@ -60,7 +60,7 @@ export function chatMediaLink(href: string, currentOrigin?: string): (ChatMedia 
 const DOC_READER_PATH = /^\/p\/[A-Za-z0-9_-]+\/?$/;
 
 /**
- * A link to a Waka Doc: the reader path on this origin, or on the public Docs origin that publish_doc uses for public
+ * A link to a Setall Doc: the reader path on this origin, or on the public Docs origin that publish_doc uses for public
  * Docs. Other paths and hosts are not Docs.
  */
 export function isChatDocLink(href: string, currentOrigin?: string, publicOrigin?: string | null): boolean {

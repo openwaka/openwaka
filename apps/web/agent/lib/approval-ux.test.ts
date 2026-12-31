@@ -370,7 +370,7 @@ describe("usage-limit continuation", () => {
   const interactionId = "session:1:limit:usage:0";
 
   for (const [locale, start, approve, stop, approved, stopped, resume] of [
-    ["en", "Waka paused", "Approve", "Stop", "Approved", "Stopped", "continue"],
+    ["en", "Setall paused", "Approve", "Stop", "Approved", "Stopped", "continue"],
     ["zh", "当前会话", "批准", "停止", "已批准", "已停止", "继续"],
     ["pt-BR", "Esta conversa", "Aprovar", "Parar", "Aprovado", "Parado", "continuar"],
     ["de", "Diese Unterhaltung", "Freigeben", "Stoppen", "Freigegeben", "Gestoppt", "fortfahren"],
@@ -1325,9 +1325,9 @@ describe("approval-ux channel card rendering", () => {
   it("formats readable schedule recurrence summaries in zh, en, and pt-BR for approval cards", () => {
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 60, start: "2026-12-10T16:00" }, "zh"), "每 1 小时");
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 45, start: "2026-12-10T16:00" }, "zh"), "每 45 分钟");
-    assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 60, start: "2026-12-10T16:00" }, "en"), "Every 1h");
+    assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 60, start: "2026-12-10T16:00" }, "en"), "Every 1 h");
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 45, start: "2026-12-10T16:00" }, "en"), "Every 45 min");
-    assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 60, start: "2026-12-10T16:00" }, "pt-BR"), "A cada 1h");
+    assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 60, start: "2026-12-10T16:00" }, "pt-BR"), "A cada 1 h");
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 45, start: "2026-12-10T16:00" }, "pt-BR"), "A cada 45 min");
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 60, start: "2026-12-10T16:00" }, "de"), "Stündlich");
     assert.equal(formatScheduleSummary({ kind: "interval", everyMinutes: 120, start: "2026-12-10T16:00" }, "de"), "Alle 2 Std.");

@@ -5,7 +5,7 @@ summary: Automations are work Waka starts on its own. Schedule a reminder or rec
 category: automations
 visibility: public
 status: shipped
-coversTools: [schedule_task, list_scheduled_tasks, update_scheduled_task, cancel_scheduled_task, run_scheduled_task, no_reply, report_problem]
+coversTools: [tasks, schedule_task, list_scheduled_tasks, update_scheduled_task, cancel_scheduled_task, run_scheduled_task, no_reply, report_problem]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/scheduled-tasks.md
@@ -36,9 +36,9 @@ Use web chat, linked apps, [Teams](channel-teams.md) or Automations. Each run co
 - Check the next run, zone and destination when creating, copying, resuming, moving or rescheduling. Late approval of a repeat shows the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.”
 - Edit, pause or resume in chat. Moving a Slack task keeps its history but starts fresh memory. You must belong to private or shared channels.
-- Cancel for good after approval, or pause to skip runs.
+- Cancel with approval, or pause to skip runs. With automations in **Goals**, completing a repeat pauses it. Completing a one-off cancels it.
 - With [email](email-notifications.md) set up, web chat results and failures are emailed.
-- If nobody reacts to a repeating one for a week, Waka may privately ask its creator whether to keep it. With no answer in 7 days it runs weekly and says so. A reply, Slack emoji, opening its Doc, Run now, an edit or Keep restores the schedule. Waka never pauses it. Not on WhatsApp or in Teams rooms.
+- If deliveries repeatedly fail, you can get a private [weekly summary](task-summaries.md) with suggested fixes. Turn it off in Account.
 - Run now or ask in chat for active tasks you manage. Repeats within a minute reuse the run. Runs refreshes for up to 2 minutes.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
 - Fix failed delivery ([Slack sends a DM](slack-notices.md)). Choose Send again or ask in chat to repost the saved result here for free. For uncertain delivery, check the chat. Waka won’t resend.

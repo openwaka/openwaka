@@ -67,9 +67,13 @@ test("schedules and events share one list, its filters, search and sort", async 
   }
   await shot(t, page, "list-en-1280", "Schedules and events in one list: what starts it, where it sends, and its next or last run.");
 
+  const filter = page.getByRole("button", { name: /^Filter/ });
   const pick = async (box, option) => {
+    await filter.click();
     await page.getByRole("combobox", { name: box }).click();
     await page.getByRole("option", { name: option, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("combobox", { name: box }).waitFor({ state: "hidden" });
   };
   const tab = name => page.getByRole("tab", { name });
   for (const [name, count] of [["All", 5], ["Active", 4], ["Failing", 1], ["Paused", 1], ["Cancelled", 0]]) await tab(`${name} ${count}`).waitFor();
@@ -77,24 +81,30 @@ test("schedules and events share one list, its filters, search and sort", async 
   t.assert.deepEqual(await titles(page), ["Ticket triage"]);
   await tab("All 5").click();
 
+  await filter.click();
   await page.getByRole("combobox", { name: "Filter by trigger" }).click();
   await page.getByRole("option", { name: "System routines" }).waitFor();
-  await shot(t, page, "filter-en-1280", "One filter for what starts an automation.");
+  await shot(t, page, "filter-en-1280", "One menu for what starts an automation, who made it and the order.");
   await page.getByRole("option", { name: "On an event", exact: true }).click();
+  // The rest of the page can be used at once: the menu is not in the way.
   t.assert.deepEqual(await titles(page), ["Customer email alert", "Refund mentions", "Ticket triage"]);
   await tab("All 3").waitFor();
   await tab("Cancelled 0").click();
   await page.getByText("No matching automations").waitFor();
   await page.getByRole("button", { name: "Clear filters" }).click();
   t.assert.deepEqual(await titles(page), all);
-  await page.getByRole("combobox", { name: "Filter by trigger" }).filter({ hasText: "All triggers" }).waitFor();
+  await page.getByRole("button", { name: "Filter", exact: true }).waitFor();
   await pick("Filter by trigger", "On a schedule");
   t.assert.deepEqual(await titles(page), ["Daily revenue report", "Weekly competitor digest"]);
-  await pick("Filter by trigger", "All triggers");
+  await page.getByRole("button", { name: "Filter, 1 set" }).waitFor();
+  await shot(t, page, "filter-set-en-1280", "What is set stays in view, and one press takes it away.");
+  await page.getByRole("button", { name: "Remove filter: On a schedule" }).click();
+  t.assert.deepEqual(await titles(page), all);
 
   await page.getByRole("searchbox", { name: "Search automations" }).fill("gmail");
   t.assert.deepEqual(await titles(page), ["Customer email alert"]);
-  await page.getByRole("searchbox", { name: "Search automations" }).fill("");
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  t.assert.deepEqual(await titles(page), all);
   await pick("Filter by creator", "Kim");
   t.assert.deepEqual(await titles(page), ["Weekly competitor digest"]);
   await pick("Filter by creator", "Anyone's automations");
@@ -120,7 +130,7 @@ test("one failing list does not hide the other", async t => {
   const page = await open();
   await page.route(`**/api/orgs/${team.id}/event-triggers`, route => route.fulfill({ status: 500, json: { error: "internal_error" } }));
   await page.reload();
-  await page.getByText(/Couldn’t load automations that start on an event/).waitFor({ timeout: 60_000 });
+  await page.getByText("Couldn't load automations that start on an event.", { exact: false }).waitFor({ timeout: 60_000 });
   await page.getByText("Daily revenue report").waitFor();
   t.assert.deepEqual(await titles(page), ["Daily revenue report", "Weekly competitor digest"]);
   await shot(t, page, "one-list-failed", "Schedules stay usable when the events cannot be loaded.");
@@ -223,6 +233,7 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   t.assert.equal(await saved(), undefined);
 
   // From the event filter the form starts on the event side, and a schedule saved there still shows up in the list.
+  await page.getByRole("button", { name: "Filter" }).click();
   await page.getByRole("combobox", { name: "Filter by trigger" }).click();
   await page.getByRole("option", { name: "On an event", exact: true }).click();
   await start();
@@ -244,8 +255,8 @@ test("one form creates a schedule and an event, and an event can be paused, resu
 test("the list, its filter, an event's details and both sides of the form fit a phone and Chinese", async t => {
   const { open, owner } = await seed(t);
   const copy = {
-    en: { trigger: "Filter by trigger", row: "Open Ticket triage", create: "New automation", event: "Webhook", close: "Close" },
-    zh: { trigger: "按触发方式筛选", row: "打开「Ticket triage」", create: "新建任务", event: "Webhook", close: "关闭" },
+    en: { filter: "Filter", trigger: "Filter by trigger", row: "Open Ticket triage", create: "New automation", event: "Webhook", close: "Close" },
+    zh: { filter: "筛选", trigger: "按触发方式筛选", row: "打开「Ticket triage」", create: "新建任务", event: "Webhook", close: "关闭" },
   };
   for (const locale of ["en", "zh"]) {
     const c = copy[locale];
@@ -254,10 +265,13 @@ test("the list, its filter, an event's details and both sides of the form fit a 
       const page = await open({ locale, viewport });
       const name = part => `${part}-${locale}-${size}`;
       await shot(t, page, name("list"), "One list.");
+      await page.getByRole("button", { name: c.filter, exact: true }).click();
       await page.getByRole("combobox", { name: c.trigger }).click();
       await page.getByRole("option").first().waitFor();
-      await shot(t, page, name("filter"), "The trigger filter.");
+      await shot(t, page, name("filter"), "The filter menu with what can start an automation.");
       await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await page.getByRole("combobox", { name: c.trigger }).waitFor({ state: "hidden" });
       await page.getByRole("button", { name: c.row, exact: true }).click();
       await page.getByText("Linear · Customer care").waitFor();
       await page.getByRole("button", { name: c.row, exact: true }).scrollIntoViewIfNeeded();
@@ -341,6 +355,13 @@ test("the page title and the buttons beside it never overlap", async t => {
     const page = await open({ locale, viewport: { width: 1280, height: 720 } });
     for (const width of [1280, 1024, 820, 768, 640, 360]) {
       await page.setViewportSize({ width, height: 720 });
+      if (width < 768) {
+        // On a phone the bar has the name of the page, so the title leaves its place to the buttons.
+        await page.locator("header").getByText(locale === "de" ? "Automatisierungen" : "Automations", { exact: true }).waitFor();
+        t.assert.ok((await page.getByRole("heading", { level: 1 }).boundingBox()).width <= 1, `${locale} ${width}: the title shows once`);
+        await shot(t, page, `header-${locale}-${width}`, "The bar has the title, and the buttons stand alone.");
+        continue;
+      }
       const gap = await page.getByRole("heading", { level: 1 }).evaluate(title => {
         const text = document.createRange();
         text.selectNodeContents(title);

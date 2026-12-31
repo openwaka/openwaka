@@ -244,14 +244,36 @@ test("update comparison keeps only source type and outcome", () => {
 test("a plugin update event never includes the review, package or its changes", () => {
   assert.deepEqual(productProperties("waka_plugin_changed", {
     action: "update", commit: "private", domain: "example.org", review: "not-for-analytics",
-    plugin: "inventory", skills: "count", lines: "+ Check all orders.",
-  }), { action: "update" });
+    plugin: "inventory", skills: "count", lines: "+ Check all orders.", from_list: true, listed: "inventory",
+  }), { action: "update", from_list: true });
+  assert.deepEqual(productProperties("waka_plugin_request_sent", { outcome: "sent", plugin: "inventory", admins: "Bob" }), { outcome: "sent" });
+});
+
+test("reading a plugin skill records only the location, position band and response category", () => {
+  const fields = { text: "content", filename: "SKILL.md", name: "stock", directory: "store", fingerprint: "sample" };
+  const click = { catalog: "skills", entry_point: "plugin_preview", rank_band: "first" };
+  assert.deepEqual(productProperties("waka_catalog_item_opened", { ...click, ...fields }), click);
+  const response = { source_kind: "zip", outcome: "skill" };
+  assert.deepEqual(productProperties("waka_plugin_preview_finished", { ...response, ...fields }), response);
+});
+
+test("the first choice after installation contains only a category", () => {
+  assert.deepEqual(productProperties("waka_plugin_setup_choice", { action: "login", name: "secret", domain: "example.org" }), { action: "login" });
+  assert.deepEqual(productProperties("waka_plugin_setup_choice", { action: "later", installation: "private" }), { action: "later" });
+  assert.deepEqual(productProperties("waka_plugin_setup_choice", { action: "secret" }), {});
 });
 
 test("plugin link intent keeps the destination kind, never the destination or package", () => {
-  const fields = { url: "https://example.org/terms", plugin: "example", filename: "setup.md" };
-  for (const destination of ["privacy", "terms", "repository"]) {
+  const fields = { url: "https://example.org/terms", plugin: "example", filename: "setup.md", prompt: "my draft", domain: "private.test" };
+  for (const destination of ["privacy", "terms", "repository", "chat_example", "chat"]) {
     assert.deepEqual(productProperties("waka_plugin_link_clicked", { ...fields, destination }), { destination });
   }
   assert.deepEqual(productProperties("waka_plugin_link_clicked", { ...fields, destination: fields.url }), {});
+});
+
+test("standalone skill imports only identify the plugin preview entry point", () => {
+  const result = { source_kind: "zip", stage: "preview", outcome: "success" };
+  assert.deepEqual(productProperties("waka_skill_import_finished", { ...result, entry_point: "plugin_preview", path: "a/SKILL.md" }),
+    { ...result, entry_point: "plugin_preview" });
+  assert.deepEqual(productProperties("waka_skill_import_finished", { ...result, entry_point: "private.zip" }), result);
 });

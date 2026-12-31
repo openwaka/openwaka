@@ -15,16 +15,16 @@ Além do chat principal, você pode manter outros chats privados com a Waka da s
 
 ## Como usar
 
-- **Abrir.** Clique em **+** ao lado de "Chat" na barra lateral. No celular ou numa janela estreita, você também pode usar a caneta no canto superior direito. A primeira linha que você enviar vira o título. Um chat sem mensagens não é salvo.
-- **Ver todos.** "Recentes", na barra lateral, lista os seus outros chats, do mais recente ao mais antigo. No celular, abra o menu. Numa janela estreita, use o botão no canto superior esquerdo.
+- **Abrir.** Clique na caneta no canto superior direito de "Chat". A primeira linha que você enviar vira o título. Um chat sem mensagens não é salvo.
+- **Ver todos.** Clique em "Recentes" na barra lateral, em qualquer página do console. A lista abre com os chats fixados no topo e depois os mais novos. "Arquivados", logo abaixo, abre a mesma lista nos chats que você arquivou e só aparece quando há algum. No celular, abra o menu. Para deixar a lista sempre à vista no computador, escolha a barra lateral larga em Perfil → Aparência. Com a barra lateral oculta (Cmd+B ou Ctrl+B), um botão no canto superior esquerdo de "Chat" abre a lista.
 - **Buscar.** Clique na lupa acima da lista ou pressione Cmd+K no Mac e Ctrl+K em outros computadores, em qualquer página do console. Digite uma palavra do título ou de uma mensagem. A busca inclui os chats arquivados e o chat principal. As setas e a tecla Enter abrem um resultado. Ela também encontra as páginas do console.
 - **Trocar.** Abra outro chat quando quiser, mesmo enquanto a Waka trabalha. Ela continua, e a resposta só aparece no chat em que você perguntou.
-- **Ver o que há de novo.** Um círculo girando indica que a Waka está trabalhando naquele chat, um ponto amarelo que ela espera a sua resposta e um ponto azul que há uma resposta nova. "Chat" mostra o mesmo para o chat principal enquanto outro está aberto.
+- **Ver o que há de novo.** Um círculo girando indica que a Waka está trabalhando naquele chat, um ponto amarelo que ela espera a sua resposta um ponto azul que há uma resposta nova e um ponto vermelho que uma resposta falhou. Na barra lateral larga, "Chat" mostra o mesmo para o chat principal enquanto outro está aberto. Na estreita, "Recentes" tem um ponto enquanto algum chat da lista tiver um, sem contar o que está aberto.
 - **Voltar.** O botão Voltar do navegador, um favorito ou recarregar a página abre o mesmo chat. E-mails de resultado, cards em [Atividade](activity.md) e os detalhes de uma execução levam ao chat em que o trabalho aconteceu.
-- **Renomear, fixar, arquivar ou excluir.** Passe o mouse sobre o chat e abra o menu **⋯**. No celular ou numa janela estreita, o chat aberto também tem esse menu no topo.
+- **Renomear, fixar, arquivar ou excluir.** Passe o mouse sobre o chat e abra o menu **⋯**. O chat aberto também tem esse menu no topo.
   - "Renomear" dá outro título ao chat. Ele não muda mais sozinho, e uma automação do chat mantém o próprio nome.
   - "Fixar" mantém o chat no topo, em "Fixados", com o último fixado primeiro.
-  - "Arquivar" guarda o chat em "Arquivados", no fim da lista. Você pode desfazer por alguns segundos, e "Desarquivar", no menu, traz o chat de volta quando quiser.
+  - "Arquivar" guarda o chat em "Arquivados", no fim da lista. "Desfazer" fica no lugar dele por alguns segundos, e "Desarquivar", no menu, traz o chat de volta quando quiser.
   - "Excluir" remove o chat de vez. A Waka avisa antes se isso também cancela automações.
 
 ## Limites

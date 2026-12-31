@@ -4,7 +4,6 @@ import { emailLocale } from "../../lib/locale";
 import { consoleUrl } from "../../lib/org-link";
 import { runPath } from "../../lib/run-link";
 import { pushFailure } from "../../lib/push";
-import { ranWeekly } from "../../lib/quiet-tasks";
 import { adminsForCredits, teamsCreditsContact } from "./credit-notice";
 import { keepStoppedRun } from "./stopped-run";
 
@@ -30,8 +29,6 @@ export const failureCopy = {
     replyHereShared: "The person who created the automation can continue it by replying here.",
     replyMention: "The person who created the automation can continue it by replying to this message and mentioning @Waka.",
     viewRun: "View this run",
-    weekly: "I didn’t hear back, so this now runs once a week.",
-    changeBack: "Change it back",
   },
   zh: {
     page: (title: string) => `「${title}」已连续三次无法读取网页。我会继续检查。如果网页改版了，先暂停监控再继续，我会从新版本开始。`,
@@ -54,8 +51,6 @@ export const failureCopy = {
     replyHereShared: "创建这个任务的人直接回复即可继续。",
     replyMention: "创建这个任务的人回复这条消息并 @Waka 即可继续。",
     viewRun: "查看这次运行",
-    weekly: "我没有收到答复，所以现在每周运行一次。",
-    changeBack: "改回原来的时间",
   },
   "pt-BR": {
     page: (title: string) => `Não consegui ler a página de “${title}” em três verificações seguidas. Vou continuar verificando. Se a página foi reformulada, pause e retome o monitoramento para começar pela nova versão.`,
@@ -78,8 +73,6 @@ export const failureCopy = {
     replyHereShared: "Quem criou a automação pode continuá-la respondendo aqui.",
     replyMention: "Quem criou a automação pode continuá-la respondendo a esta mensagem e mencionando @Waka.",
     viewRun: "Ver esta execução",
-    weekly: "Não tive resposta, então agora executo isto uma vez por semana.",
-    changeBack: "Voltar à programação de antes",
   },
   de: {
     page: (title: string) => `Ich konnte die Seite für „${title}“ dreimal in Folge nicht lesen. Ich prüfe sie weiter. Wenn die Seite neu gestaltet wurde, pausieren Sie die Überwachung und setzen Sie sie fort, damit ich mit der neuen Version beginne.`,
@@ -102,8 +95,6 @@ export const failureCopy = {
     replyHereShared: "Wer die Automatisierung erstellt hat, kann sie mit einer Antwort hier fortsetzen.",
     replyMention: "Wer die Automatisierung erstellt hat, kann sie mit einer Antwort auf diese Nachricht fortsetzen, die @Waka erwähnt.",
     viewRun: "Diesen Durchlauf ansehen",
-    weekly: "Ich habe nichts gehört, deshalb läuft das jetzt einmal pro Woche.",
-    changeBack: "Zurück zum bisherigen Zeitplan",
   },
 };
 
@@ -220,8 +211,7 @@ function linkLine({ label, path, hint, organizationId }: RunLink, markdown: bool
 }
 
 /**
- * The link for the end of the message that delivers a result: to a run that reported unfinished work, or to a task that
- * runs once a week because nobody reacted. Goals have no run page.
+ * Link to a run that reported unfinished work. Goals have no run page.
  * `way`: the channel lets the creator continue by replying to that message.
  */
 export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Promise<RunLink | null> {
@@ -231,7 +221,7 @@ export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Prom
       where: { id: segmentId, role: "assistant" }, columns: { organizationId: true },
       with: { turn: { columns: { parts: true }, with: {
         createdBy: { columns: { locale: true } },
-        occurrence: { columns: { id: true, reminderId: true, scheduledAt: true, trigger: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
+        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
       } } },
     });
     const outcome = run && scheduledTriggerOf(readParts(run.turn.parts))?.taskOutcome;
@@ -239,12 +229,8 @@ export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Prom
     if (!occurrence || occurrence.reminder.capMicros != null) return null;
     const { organizationId } = run;
     const copy = failureCopy[emailLocale(run.turn.createdBy?.locale)];
-    // Somebody who runs it by hand reacted.
-    const weekly = occurrence.trigger === "schedule" && await ranWeekly(occurrence.reminderId, occurrence.scheduledAt) ? copy.weekly : null;
-    if (outcome !== "partial" && outcome !== "blocked") return weekly ? { organizationId, hint: weekly, label: copy.changeBack, path: `/reminders/${occurrence.reminderId}` } : null;
-    const resumable = await keepStoppedRun(segmentId, null) ? resumeHint(copy, occurrence.reminder.visibility === "org", way) : null;
-    // The run's page also has the button that brings the usual schedule back.
-    const hint = [weekly, resumable].filter(Boolean).join(" ");
+    if (outcome !== "partial" && outcome !== "blocked") return null;
+    const hint = await keepStoppedRun(segmentId, null) ? resumeHint(copy, occurrence.reminder.visibility === "org", way) : null;
     return { organizationId, label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), stopped: true, ...(hint && { hint }) };
   } catch {
     // The result matters more than its link.

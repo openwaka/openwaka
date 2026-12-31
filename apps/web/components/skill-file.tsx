@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Download, File as FileIcon, Info, Loader2, Lock, MoreHorizontal, Pencil, Power, PowerOff, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { toast } from "sonner";
 
+import { Breadcrumb } from "@/components/page-header";
 import { SkillAccounts } from "@/components/skill-accounts";
 import { SkillPlaybookBanner } from "@/components/skill-playbook-banner";
 import { CodeViewer, MarkdownArticle } from "@/components/skill-viewers";
@@ -28,6 +28,7 @@ import { deleteSkill, fetchOrgSkillFile, orgSkillExportUrl, orgSkillFileUrl, sav
 import type { SkillDetail } from "@/lib/api/skill-types";
 import { errorCopyKey } from "@/lib/error-copy";
 import { skillErrorText } from "@/lib/skill-error-text";
+import { skillTitle } from "@/lib/skill-showcase";
 import { useLocale } from "@/lib/i18n";
 import { useInvalidateSkills } from "@/lib/org-data";
 import { formatBytes, isMarkdownPath, readsLabel, SKILL_FILE, skillFolderPath } from "@/lib/skills-model";
@@ -190,29 +191,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
   return (
     <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col bg-card md:min-h-svh">
       <div className="sticky top-12 z-10 flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-0 md:pr-5 md:pl-8">
-        <nav aria-label={t("skillsBreadcrumb")} className="min-w-0 text-sm text-muted-foreground">
-          <ol className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <li>
-              <Link href="/skills" className="hover:text-foreground">
-                {t("skillsRoot")}
-              </Link>
-            </li>
-            <li aria-hidden className="text-subtle-foreground">
-              /
-            </li>
-            <li>
-              <Link href={skillHref(skill.name)} className="hover:text-foreground">
-                {skill.name}
-              </Link>
-            </li>
-            <li aria-hidden className="text-subtle-foreground">
-              /
-            </li>
-            <li aria-current="page" className="font-medium break-all text-foreground">
-              {path}
-            </li>
-          </ol>
-        </nav>
+        <Breadcrumb items={[{ href: "/skills", label: t("skillsRoot") }, { href: skillHref(skill.name), label: skillTitle(skill.name, "team", locale) }]} current={path} />
         {edit ? (
           <div className="ml-auto flex flex-none items-center gap-2">
             <Button variant="ghost" disabled={saving} className="text-foreground/80" onClick={() => confirmLeave(closeEditor)}>
@@ -322,7 +301,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
             enabled={skill.enabled}
             files={skill.files.map((entry) => entry.path)}
           />
-          {skill.ignoredFields?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: skill.ignoredFields.join(", ") })}</p> : null}
+          {skill.ignoredFields?.length ? <p className="mx-auto w-full max-w-[844px] px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: skill.ignoredFields.join(", ") })}</p> : null}
           {skill.connectors?.length ? <SkillAccounts providers={skill.connectors} /> : null}
           <MarkdownArticle lead={skill.description} source={skill.instructions} />
         </>
@@ -435,7 +414,7 @@ function Editor({
             onSave();
           }
         }}
-        className="min-h-80 w-full flex-1 resize-none rounded-none border-0 bg-card px-4 pt-6 pb-12 font-mono text-2sm leading-[1.75] text-foreground [tab-size:2] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-8"
+        className="min-h-80 w-full flex-1 resize-none rounded-none border-0 bg-card px-4 pt-6 pb-12 font-mono text-2sm leading-[1.75] text-foreground [tab-size:2] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-8"
       />
     </div>
   );
@@ -480,7 +459,7 @@ function InfoPopover({
           <button
             type="button"
             onClick={copyPath}
-            className="mt-2 inline-flex items-center gap-1.5 text-2sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="mt-2 inline-flex items-center gap-1.5 text-2sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {copiedPath ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
             {copiedPath ? t("skillsCopied") : t("skillsCopyPath")}

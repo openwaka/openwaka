@@ -1,4 +1,6 @@
 // What a member does with their conversations in the web console: rename, pin, archive, search and delete, on a computer, a phone and in a narrow window.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { visitorPage } from "../analytics-page.mjs";
 import { startGateway } from "../fake-gateway.mjs";
 import { test } from "../harness.mjs";
@@ -44,15 +46,15 @@ test("web chat: a member renames, pins, archives and finds their conversations",
       const row = (title) => nav.locator("a[data-chat]").filter({ hasText: title });
       return {
         nav, group, row, menu: page.getByRole("menu"), item: (name) => page.getByRole("menuitem", { name, exact: true }), dialog: page.getByRole("dialog"), aside: nav.getByRole("button", { name: "Archived", exact: true }),
-        note: page.locator("[data-sonner-toast]"), box: page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Waka" }), field: page.getByRole("combobox", { name: "Search chats and pages" }), option: page.getByRole("option"),
+        note: page.locator("[data-sonner-toast]"), undo: nav.getByRole("button", { name: "Undo", exact: true }), box: page.locator("[data-chat-pane]:not([hidden])").getByRole("textbox", { name: "Message Waka" }), field: page.getByRole("combobox", { name: "Search chats and pages" }), option: page.getByRole("option"),
         names: async () => Object.fromEntries(await Promise.all(["Pinned", "Recent", "Archived"].map(async (name) => [name, await group(name).allInnerTexts()]))),
         choices: async () => { await page.getByRole("menuitem").first().waitFor(); return page.getByRole("menuitem").allInnerTexts(); },
-        options: async (title) => { await page.getByRole("menu").waitFor({ state: "detached" }); await row(title).hover(); await page.getByRole("button", { name: `Options for ${title}`, exact: true }).click(); },
+        options: async (title) => { await page.getByRole("menu").waitFor({ state: "detached" }); await row(title).hover(); await nav.getByRole("button", { name: `Options for ${title}`, exact: true }).click(); },
       };
     };
     const query = (page) => new URL(page.url()).search;
-    const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 } });
-    const { nav, group, row, menu, item, dialog, aside, note, box, field, option, names, options, choices } = parts(page);
+    const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, appearance: "sidebar=wide" });
+    const { nav, group, row, menu, item, dialog, aside, note, undo, box, field, option, names, options, choices } = parts(page);
     const listed = (expected, message) => t.waitFor(async () => { const now = await names(); return Object.entries(expected).every(([name, titles]) => now[name].join() === titles.join()); }, { message });
     await page.goto(`${web.url}/chat?job=${ids[BLANKET]}`);
     await page.getByText("Our wool blanket is $129").waitFor({ timeout: 90_000 });
@@ -90,6 +92,17 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await listed({ Pinned: [SALES, LAUNCH], Recent: [EMAIL, BLANKET, ASKS, VISA, DECK] }, "the refused one to come back");
     await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "what was open to be open again" });
     await t.screenshot(page, "refused", { caption: "The server refused a change: the list is as it was, and a note says that it was not saved." });
+    // The other mouse button opens the same menu. A name that was not saved stays in the box, with the reason under it.
+    await row(VISA).click({ button: "right" });
+    t.assert.deepEqual(await choices(), ["Rename", "Pin", "Archive", "Delete"]);
+    await item("Rename").click();
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Visa for Mia");
+    await page.keyboard.press("Enter");
+    await dialog.getByRole("alert").filter({ hasText: "Couldn't save the change. Try again." }).waitFor();
+    t.assert.equal(await dialog.getByRole("textbox", { name: "Name" }).inputValue(), "Visa for Mia");
+    await t.screenshot(page, "rename-refused", { caption: "The server refused a new name: the dialog stays open, with the name in it and the reason under it." });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
     await page.unroute("**/api/orgs/*/jobs/*", refuse);
 
     // Renaming with the keyboard alone. Only the title changes, and the focus is back in the list.
@@ -110,21 +123,24 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     t.assert.ok(await row("Visa for Mia").evaluate((element) => element === document.activeElement), "the focus is on the renamed conversation");
     await t.waitFor(async () => (await api()).mine.find(({ id }) => id === ids[VISA]).title === "Visa for Mia", { message: "the server to have the title" });
 
-    // Archiving puts it away at once, with a way back.
+    // Archiving puts it away at once, with a way back where it stood and nothing over the chat.
     await options(DECK);
     await item("Archive").click();
-    await note.filter({ hasText: `Archived “${DECK}”` }).waitFor();
+    await undo.waitFor();
+    t.assert.equal(await undo.evaluate((button) => button.closest("ul").querySelectorAll("li").length - 1 === [...button.closest("ul").children].indexOf(button.closest("li"))), true, "it offers Undo in the place of the row, here the last");
+    t.assert.equal(await page.getByText(`Archived “${DECK}”`).count(), 1, "said once, for a screen reader");
+    t.assert.equal(await note.filter({ hasText: "Archived" }).count(), 0);
     await listed({ Recent: [EMAIL, BLANKET, ASKS, "Visa for Mia"], Archived: [] }, "the archived one to leave the list");
     await page.mouse.move(720, 500);
-    await t.screenshot(page, "archived", { caption: "Archived: the conversation leaves the list at once, a note offers Undo, and Archived stands closed at the end." });
-    await note.getByRole("button", { name: "Undo" }).click();
+    await t.screenshot(page, "archived", { caption: "Archived: the row turns into Undo where it stood, and Archived stands closed at the end." });
+    await undo.click();
     await listed({ Recent: [EMAIL, BLANKET, ASKS, "Visa for Mia", DECK] }, "the conversation to be back");
     await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "the server to have it back" });
     // Of the open one, the main chat takes the place, and Undo opens it again.
     await options(BLANKET);
     await item("Archive").click();
     await t.waitFor(() => query(page) === "", { message: "the main chat instead of the archived conversation" });
-    await note.filter({ hasText: "Archived “Compare our blanket" }).getByRole("button", { name: "Undo" }).click();
+    await undo.click();
     await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "the conversation to be open again" });
     await listed({ Recent: [EMAIL, BLANKET, ASKS, "Visa for Mia", DECK] }, "the conversation to be back");
 
@@ -149,7 +165,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     // From a link, an archived conversation has its title, and the list shows where it is.
     await page.goto(`${web.url}/chat?job=${ids[DECK]}`);
     await page.getByText("The deck has nine slides.").waitFor({ timeout: 60_000 });
-    await t.waitFor(async () => await page.title() === `${DECK} · Waka`, { message: "the title of an archived conversation" });
+    await t.waitFor(async () => await page.title() === `${DECK} · Setall`, { message: "the title of an archived conversation" });
     await listed({ Archived: [DECK] }, "the archive to be open");
     t.assert.equal(await group("Archived").getAttribute("aria-current"), "page");
     await t.screenshot(page, "archived-link", { caption: "An archived conversation opened from a link: Archived is open and shows it." });
@@ -166,7 +182,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     gateway.release(more);
     await page.getByText(`You said: ${more}`).waitFor({ timeout: 60_000 });
     await listed({ Pinned: ["Board deck for October", SALES, LAUNCH], Archived: [] }, "the new title and place without a reload");
-    t.assert.equal(await page.title(), "Board deck for October · Waka");
+    t.assert.equal(await page.title(), "Board deck for October · Setall");
     t.assert.equal(await aside.count(), 0);
     // Archived elsewhere, it moves when this page reads the list again.
     await api(`/${ids[DECK]}`, "PATCH", { archived: true });
@@ -176,8 +192,8 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     }, { message: "the archive of another device to show here", timeout: 20_000 });
 
     // Search: everything at hand first, titles while typing, then what was said.
-    const asked = [];
-    page.on("request", (request) => { const text = new URL(request.url()).searchParams.get("q"); if (text !== null) asked.push(text); });
+    const asked = [], addresses = [];
+    page.on("request", (request) => { addresses.push(decodeURIComponent(request.url())); if (request.url() === `${jobs}/search`) asked.push(request.postDataJSON().q); });
     await box.focus();
     await page.keyboard.press("ControlOrMeta+k");
     await field.waitFor();
@@ -187,13 +203,16 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await t.screenshot(page, "search-open", { caption: "Search opens with the pinned and recent conversations and the pages." });
     let answer;
     const late = async (route) => { await answer?.promise; await route.continue().catch(() => {}); };
-    await page.route("**/jobs?q=*", late);
+    await page.route("**/jobs/search", late);
     answer = Promise.withResolvers();
     await field.pressSequentially("blanket");
     await option.filter({ hasText: BLANKET }).waitFor();
     t.assert.equal(await option.count(), 1, "titles do not wait for the server");
+    const tall = () => option.first().evaluate((row) => row.offsetHeight), before = await tall();
     answer.resolve();
     await option.filter({ hasText: "send the blanket samples" }).waitFor();
+    await option.first().locator("mark").waitFor();
+    t.assert.equal(await tall(), before, "what the server adds does not move the rows");
     t.assert.deepEqual(asked, ["blanket"], "the server is asked once, after the typing");
     t.assert.equal(await option.first().locator("mark").innerText(), "blanket");
     t.assert.match(await option.nth(1).innerText(), /^Main chat\n/);
@@ -206,16 +225,23 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await field.fill("zeppelin");
     await dialog.getByText("Nothing found").first().waitFor();
     await t.screenshot(page, "search-nothing", { caption: "Nothing found." });
-    await page.unroute("**/jobs?q=*", late);
+    // What someone looks for can be private. Only the body of the request has it: no address, not the history, and nothing this browser keeps.
+    t.assert.equal(asked.at(-1), "zeppelin");
+    const place = page.url();
+    const traces = async () => JSON.stringify([await page.context().cookies(), await page.evaluate(() => [
+      location.href, document.referrer, document.title, history.state, window.navigation?.entries().map(({ url }) => url), { ...localStorage }, { ...sessionStorage },
+    ])]);
+    t.assert.doesNotMatch(await traces(), /zeppelin/i);
+    await page.unroute("**/jobs/search", late);
     const broken = (route) => route.fulfill({ status: 500, json: { error: "internal_error" } });
-    await page.route("**/jobs?q=*", broken);
+    await page.route("**/jobs/search", broken);
     await field.fill("wool blanket");
     await dialog.getByRole("alert").getByText("Couldn't search your messages.").waitFor();
     await field.fill("blanket");
     await option.filter({ hasText: BLANKET }).waitFor();
     await dialog.getByRole("alert").waitFor();
     await t.screenshot(page, "search-failed", { caption: "The search in messages failed. Matching titles still show, and Retry asks again." });
-    await page.unroute("**/jobs?q=*", broken);
+    await page.unroute("**/jobs/search", broken);
     await dialog.getByRole("button", { name: "Retry" }).click();
     await option.filter({ hasText: "send the blanket samples" }).waitFor();
     t.assert.equal(await dialog.getByRole("alert").count(), 0);
@@ -224,11 +250,18 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await dialog.waitFor({ state: "detached" });
     await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "Enter to open the first result" });
     await t.waitFor(() => box.evaluate((input) => input === document.activeElement), { message: "the cursor in the message box" });
+    await page.goBack();
+    t.assert.equal(page.url(), place, "Back leads to where the search was opened");
+    t.assert.doesNotMatch(await traces(), /zeppelin|wool/i);
+    await page.goForward();
+    await t.waitFor(() => query(page) === `?job=${ids[BLANKET]}`, { message: "Forward to lead to the result again" });
     await page.keyboard.press("ControlOrMeta+k");
     await field.fill("samples");
     await option.filter({ hasText: "Main chat" }).waitFor();
     await page.keyboard.press("Enter");
     await t.waitFor(() => query(page) === "", { message: "the main chat to open" });
+    t.assert.deepEqual([asked.includes("blanket"), asked.includes("wool blanket"), asked.at(-1)], [true, true, "samples"]);
+    t.assert.deepEqual(addresses.filter((address) => /blanket|board deck|zeppelin|wool|samples/i.test(address) || new URL(address).searchParams.has("q")), [], "no request has the words in its address");
     // It also leads to a page, from any page, and Escape gives the focus back.
     await nav.getByRole("button", { name: "Search chats and pages" }).click();
     await field.waitFor();
@@ -252,6 +285,25 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await t.waitFor(async () => await aside.count() === 0, { message: "the empty archive to go" });
     t.assert.equal((await api("?archived=1")).mine.length, 0);
 
+    // The bar over the open conversation has its title, its menu and a new chat. The sidebar has the list, so the way back from the archive stands there.
+    const top = page.locator("main header");
+    await row("Visa for Mia").click();
+    await top.getByText("Visa for Mia", { exact: true }).waitFor();
+    t.assert.equal(await top.getByRole("button", { name: "Chats" }).count(), 0, "no button for a list that shows");
+    await top.getByRole("link", { name: "New chat" }).waitFor();
+    await top.getByRole("button", { name: "Options for Visa for Mia" }).click();
+    t.assert.deepEqual(await choices(), ["Rename", "Pin", "Archive", "Delete"]);
+    await t.screenshot(page, "bar", { caption: "The bar over a conversation: its title, its menu and a new chat.", fullPage: false });
+    await item("Archive").press("Enter");
+    await undo.waitFor();
+    t.assert.equal(await note.filter({ hasText: "Archived" }).count(), 0);
+    await top.getByText("Chat", { exact: true }).waitFor();
+    await t.waitFor(() => undo.evaluate((button) => button === document.activeElement), { message: "the keyboard to go on at Undo" });
+    t.assert.equal(await page.locator("[data-chat-list]").evaluate((list) => list.scrollTop), 0, "the list stays where it was");
+    await page.keyboard.press("Enter");
+    await top.getByText("Visa for Mia", { exact: true }).waitFor();
+    await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "it to be back in the list" });
+
     // A phone: the same menu in the drawer and in the bar, and the search from the drawer.
     await api(`/${ids[EMAIL]}`, "PATCH", { archived: true });
     const phone = await visitorPage(t, ada, { viewport: { width: 375, height: 812 }, touch: true }), small = parts(phone);
@@ -270,11 +322,21 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     t.assert.deepEqual(await small.choices(), ["Rename", "Pin", "Archive", "Delete"]);
     await t.screenshot(phone, "phone-menu", { caption: "The menu of a conversation in the drawer.", fullPage: false });
     await small.item("Archive").tap();
-    await small.note.filter({ hasText: "Archived “Visa for Mia”" }).waitFor();
+    await small.undo.waitFor();
     await small.aside.waitFor();
-    await t.screenshot(phone, "phone-archived", { caption: "Archived on a phone, with Undo.", fullPage: false });
-    await small.note.getByRole("button", { name: "Undo" }).tap();
+    t.assert.equal(await small.note.filter({ hasText: "Archived" }).count(), 0);
+    await t.screenshot(phone, "phone-archived", { caption: "Archived in the drawer: the row turns into Undo where it stood.", fullPage: false });
+    await small.undo.tap();
     await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "Undo on a phone" });
+    // From the bar the list is out of sight, so a note above the message box has Undo.
+    await small.row(EMAIL).tap();
+    await small.nav.waitFor({ state: "detached" });
+    await bar.getByRole("button", { name: `Options for ${EMAIL}` }).tap();
+    await small.item("Archive").tap();
+    await small.note.filter({ hasText: `Archived “${EMAIL}”` }).waitFor();
+    await t.screenshot(phone, "phone-archived-bar", { caption: "Archived from the bar: the note with Undo stands above the message box.", fullPage: false });
+    await small.note.getByRole("button", { name: "Undo" }).tap();
+    await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "Undo in the note" });
     if (!await small.nav.isVisible()) await phone.getByRole("button", { name: "Open navigation" }).tap();
     await phone.getByRole("button", { name: "Search chats and pages" }).tap();
     await small.field.waitFor();
@@ -302,13 +364,39 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await page.locator("main header").getByText("Blanket prices").waitFor();
     await dialog.waitFor({ state: "detached" });
     await t.screenshot(page, "narrow", { caption: "In a narrower window the bar has the title and the menu.", fullPage: false });
+    // The note about an archived one never covers what the member has just opened.
+    await page.locator("main header").getByRole("button", { name: "Options for Blanket prices" }).click();
+    await item("Archive").click();
+    const said = note.filter({ hasText: "Archived “Blanket prices”" });
+    await said.waitFor();
+    await said.hover();
+    await box.fill("/");
+    const commands = page.getByRole("listbox", { name: "Skills" });
+    await commands.waitFor();
+    await t.waitFor(async () => {
+      const above = await said.boundingBox(), list = await commands.boundingBox();
+      return above.y + above.height <= list.y;
+    }, { message: "the note to stand above the list of commands" });
+    await box.fill("");
+    await commands.waitFor({ state: "detached" });
+    await nav.getByRole("button", { name: /^Recent/ }).click();
+    await dialog.locator("a[data-chat]").first().hover();
+    await dialog.getByRole("button", { name: /^Options for / }).first().click();
+    await item("Rename").waitFor();
+    t.assert.ok(await page.locator("[data-sonner-toaster]").evaluate((toaster) => Number(getComputedStyle(toaster).zIndex) < 50), "a menu is in front of the note");
+    await page.keyboard.press("Escape");
+    await item("Rename").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await said.getByRole("button", { name: "Undo" }).click();
+    await t.waitFor(async () => (await api("?archived=1")).mine.length === 0, { message: "Undo in a narrow window" });
 
     // In German, with its longer words, and in the dark.
     const jonas = await t.member(ada, team, "Jonas Weber");
     const theirs = ["Angebote für Bürostühle im Frühjahr vergleichen", "Reiseplan für die Messe in Köln", "Rücksendungen im November"];
     for (const [index, text] of theirs.entries()) await say(text, String(index + 1).repeat(32), jonas);
     const german = await t.page(jonas, { locale: "de", viewport: { width: 1440, height: 900 } });
-    await german.context().addCookies([{ name: "waka_appearance", value: "theme=dark", url: web.url }]);
+    await german.context().addCookies([{ name: "waka_appearance", value: "theme=dark&sidebar=wide", url: web.url }]);
     await german.goto(`${web.url}/chat?job=${"2".repeat(32)}`);
     await german.getByText(`You said: ${theirs[1]}`).waitFor({ timeout: 60_000 });
     const pick = async (title, choice) => {
@@ -321,7 +409,7 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     await german.getByRole("menuitem", { name: "Anheften", exact: true }).click();
     await pick(theirs[2], "Archivieren");
     await german.getByRole("menuitem", { name: "Archivieren", exact: true }).click();
-    await german.locator("[data-sonner-toast]").filter({ hasText: `„${theirs[2]}“ archiviert` }).waitFor();
+    await german.getByRole("navigation").getByRole("button", { name: "Rückgängig", exact: true }).waitFor();
     await german.getByRole("button", { name: "Archiviert", exact: true }).click();
     await pick(theirs[2], "Aus dem Archiv holen");
     await t.screenshot(german, "de-dark", { caption: "The same in German and in the dark." });
@@ -341,6 +429,10 @@ test("web chat: a member renames, pins, archives and finds their conversations",
     t.assert.ok(events().every(({ action }) => ["new", "open", "delete", "search"].includes(action)));
     // No event of any kind has them, such as the page's title or address in a page view.
     t.assert.doesNotMatch(JSON.stringify(t.posthog.events), /blanket|zeppelin|deck|visa|welcome email|samples|Bürostühle/i);
+    // Neither does the server write them down: not in its output, where `next dev` prints the address of each request, nor in the traces.
+    t.assert.doesNotMatch(await readFile(join(t.stack.logDir, "web-conversation-management.log"), "utf8"), /zeppelin|wool.blanket/i);
+    await t.waitFor(() => t.otel.spans.some(({ name }) => /POST .*\/jobs\/search/.test(name)), { message: "the traces of the search" });
+    t.assert.doesNotMatch(JSON.stringify(t.otel.spans), /zeppelin|wool.blanket/i);
     // Only the refusals above.
     t.assert.deepEqual([page.errors.filter((error) => !/^HTTP 500 .*\/jobs/.test(error)), phone.errors], [[], []]);
   } finally {

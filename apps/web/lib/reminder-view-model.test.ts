@@ -59,7 +59,7 @@ function event(input: Partial<Omit<EventItem, "source">> & { id: string; source?
   return {
     title: input.id, instruction: "", filterDescription: null, handlerType: "agent", scriptSource: null,
     deliveryChannel: "web", deliveryPlatform: null, deliverySlackChannel: null, createdBy: null, mine: true,
-    visibility: "org", status: "active", createdAt: "", lastRunAt: null, lastRun: null, lastError: null, canManage: true,
+    visibility: "org", status: "active", createdAt: "", lastRunAt: null, lastRun: null, lastError: null, consecutiveFailures: 0, canManage: true,
     ...input,
     source: {
       id: "source", name: "Store", kind: "webhook", appTriggerId: null, appTriggerConfig: null, lastCheckAt: null, connectionId: null, missingSubscription: false,
@@ -230,12 +230,13 @@ describe("calendar week", () => {
     );
   });
 
-  it("shows only the runs a task that nobody reads will really make", () => {
+  it("ignores legacy weekly overrides when showing a daily task", () => {
     const start = weekStartOf(now, SH);
-    // Asked about, and once a week from Friday 10:00 on. Thursday, Friday and the Thursday after that are left.
     const task = item({ id: "daily", weeklyFrom: "2026-11-06T02:00:00Z", nextRunAt: "2026-11-05T01:00:00Z" });
-    assert.deepEqual(weekEntries([task], start, SH, now).map(entry => entry.day), [3, 4]);
-    assert.deepEqual(weekEntries([task], shiftWeek(start, 1, SH), SH, now).map(entry => entry.day), [4]);
+    assert.deepEqual(weekEntries([task], start, SH, now).map(entry => entry.day), [3, 4, 5, 6]);
+    const next = shiftWeek(start, 1, SH);
+    assert.deepEqual(weekEntries([task], next, SH, now).map(entry => entry.day), [0, 1, 2, 3, 4, 5, 6]);
+    assert.equal(plannedSlots(task, next, shiftWeek(next, 1, SH), now).length, 7);
   });
 
   it("plans an active task's slots inside a window, and none that are past", () => {

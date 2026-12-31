@@ -188,7 +188,7 @@ function TelegramLinkDialog({ orgId, known, onStatus, onClose }: {
       ) : error ? (
         <Button type="button" variant="outline" className="w-full" onClick={retry}>{t("retry")}</Button>
       ) : (
-        <LinkPreparing label={t("telegramPreparing")} />
+        <div className="grid min-h-110"><LinkPreparing label={t("telegramPreparing")} /></div>
       )}
     </ChatAppDialog>
   );

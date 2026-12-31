@@ -1,20 +1,22 @@
-import { signal, Text, View } from "nsh";
+import { signal, Text, View, windowSize } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import type { TemplateList } from "../../../packages/protocol/src/api";
-import { aside, Glyph, named } from "./chat-parts";
+import { aside, Glyph, named, sidebarWidth } from "./chat-parts";
 import { get, teamPath } from "./session";
 import { TextButton } from "./ui";
 
 /** Something to begin with: what a press asks for, and what that takes. */
 type Idea = { title: string; about: string; ask: string };
 
-const MOST = 4;
+/** A narrow window has one under the other, and room for fewer. */
+const narrow = () => windowSize().width - sidebarWidth() < 520;
+const most = () => narrow() ? 3 : 4;
 /** The names of the tools that a template can need, as their makers write them. */
 const TOOLS: Record<string, string> = { slack: "Slack", gmail: "Gmail", linear: "Linear", github: "GitHub", google_calendar: "Google Calendar", hubspot: "HubSpot" };
 
-/** What a member can begin with on a computer, over the composer of a conversation that has only just begun. `onSkills` opens everything Waka knows how to do. */
+/** What a member can begin with on a computer, over the composer of a conversation that has only just begun. `onSkills` opens everything Setall knows how to do. */
 export function Ideas(props: { onAsk: (words: string) => void; onSkills?: () => void }) {
   const templates = signal<TemplateList["items"]>([]);
   // Two ideas need no tool and no server.
@@ -26,14 +28,14 @@ export function Ideas(props: { onAsk: (words: string) => void; onSkills?: () => 
       title, ask: setupPrompt,
       about: recommendedTools.length ? t("chat.uses", { tools: recommendedTools.map((tool) => TOOLS[tool] ?? tool).join(t("common.list")) }) : summary,
     })),
-  ].slice(0, MOST);
+  ].slice(0, most());
   return (
     <View testID="ideas" class="gap-3">
       <View class="flex-row items-center justify-between gap-3">
         <Text role="header" class={`shrink text-muted-foreground ${aside()}`}>{t("chat.try")}</Text>
         <If when={props.onSkills}>{(open) => <TextButton label={t("chat.skills")} onPress={() => open()()} />}</If>
       </View>
-      <View class="grid grid-cols-2 gap-2">
+      <View class={`grid gap-2 ${narrow() ? "grid-cols-1" : "grid-cols-2"}`}>
         <Each of={ideas()} key={({ title }) => title}>
           {(idea) => (
             <Button

@@ -1,27 +1,24 @@
-import { cleanup, createMotion, effect, fontScale, Image, keyboardFrame, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { cleanup, effect, fontScale, Image, inputModality, keyboardFrame, keymap, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX, type ViewRef } from "nsh";
 import { Button as Press, Sheet } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
-  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, Skeleton, Tooltip,
+  Avatar, Button, Dialog, DialogContent, Empty, EmptyContent, EmptyDescription, EmptyHeader, Field as FormField, FieldDescription, FieldLabel, Input, InputGroup, InputGroupAddon, InputGroupButton, Kbd, Skeleton, Tooltip,
 } from "nsh-ui";
 
 import arrowLeft from "../assets/arrow-left.svg";
 import arrowUpLeft from "../assets/arrow-up-left.svg";
 import arrowUp from "../assets/arrow-up.svg";
+import camera from "../assets/camera.svg";
 import check from "../assets/check.svg";
 import chevronDown from "../assets/chevron-down.svg";
 import chevronLeft from "../assets/chevron-left.svg";
 import chevronRight from "../assets/chevron-right.svg";
 import clock from "../assets/clock.svg";
-import eyesDone from "../assets/eyes-done.svg";
-import eyesNeeds from "../assets/eyes-needs.svg";
-import eyesPaused from "../assets/eyes-paused.svg";
-import eyesProblem from "../assets/eyes-problem.svg";
-import eyesWorking from "../assets/eyes-working.svg";
 import fileText from "../assets/file-text.svg";
 import folder from "../assets/folder.svg";
 import globe from "../assets/globe.svg";
+import image from "../assets/image.svg";
 import loader from "../assets/loader-circle.svg";
 import lock from "../assets/lock.svg";
 import mail from "../assets/mail.svg";
@@ -33,21 +30,21 @@ import plus from "../assets/plus.svg";
 import retry from "../assets/rotate-cw.svg";
 import search from "../assets/search.svg";
 import send from "../assets/send.svg";
+import squarePen from "../assets/square-pen.svg";
 import stop from "../assets/stop.svg";
 import userPlus from "../assets/user-plus.svg";
 import x from "../assets/x.svg";
+import type { Pull } from "./pull";
 
 const ICONS = {
-  arrowLeft, arrowUp, arrowUpLeft, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, loader, lock, mail, messageCircle, mic, paperclip, plug, plus, retry, search, send, stop,
+  arrowLeft, arrowUp, arrowUpLeft, camera, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, image, loader, lock, mail, messageCircle, mic, paperclip, plug, plus, retry, search, send, squarePen, stop,
   userPlus, x,
 };
-const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: eyesPaused, problem: eyesProblem };
 
 export type IconName = keyof typeof ICONS;
-export type Mood = keyof typeof EYES;
 
-/** The desktop layout: the sidebar beside a page. */
-export const wide = () => windowSize().width >= 960;
+/** The sidebar beside a page. A computer always has it, however narrow its window, and a tablet once there is room for both. */
+export const wide = () => platform.desktop || windowSize().width >= 960;
 
 /**
  * A computer, whose parts are small and close together. A phone has room for a finger. Both follow the interaction design, and
@@ -55,82 +52,41 @@ export const wide = () => windowSize().width >= 960;
  */
 export const dense = () => platform.desktop;
 
+const measured = signal(0);
+/** How much width a page has: the window, less the sidebar beside it. */
+export const pageWidth = () => measured() || windowSize().width;
+
 /** An Android phone, where pages have a flat bar with an arrow, sheets reach the edges, and what starts something new stands over the list. */
 export const android = () => platform.os === "android" && !wide();
 
-/** Android's own answer to a touch, for light and dark surfaces alike and for Waka's blue. */
+/** Android's own answer to a touch, for light and dark surfaces alike and for Setall's blue. */
 export const RIPPLE = { ripple: { color: "rgba(127,127,127,0.24)" } };
 const RIPPLE_ON_BLUE = { ripple: { color: "rgba(255,255,255,0.24)" } };
 const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
+/** The same for a row of a card, whose edge would cut off a ring around the row. */
+export const FOCUS_IN = `${FOCUS} focus-visible:ring-inset focus-visible:rounded-lg`;
 
 /** Every icon takes its color from a `tint-*` class. */
 export function Icon(props: { name: IconName; size?: number; class: string }) {
   return <Image src={ICONS[props.name]} class={props.class} style={{ width: props.size ?? 20, height: props.size ?? 20 }} />;
 }
 
-/** Waka's eyes, drawn at 176 × 94 and scaled, so they stay sharp. They blink from one state to the next and look around at work. */
-function Eyes(props: { mood: Mood; scale: number; tint?: string; blinkAt?: number }) {
-  const shown = signal(props.mood);
-  const lids = createMotion();
-  const gaze = createMotion();
-  const blink = () => void lids.play({ keyframes: { scaleY: [1, 0.08, 1] }, duration: 240, easing: "easeInOut" });
-  effect(() => {
-    const next = props.mood;
-    if (next === untracked(shown)) return;
-    blink();
-    const swap = setTimeout(() => shown.set(next), 120);
-    cleanup(() => clearTimeout(swap));
-  });
-  effect(() => {
-    if (props.blinkAt === undefined) return;
-    const timer = setTimeout(blink, props.blinkAt);
-    cleanup(() => clearTimeout(timer));
-  });
-  effect(() => {
-    if (shown() !== "working") return gaze.reset();
-    void gaze.play({
-      keyframes: { translateX: [{ value: 7, offset: 0 }, { value: 7, offset: 0.42 }, { value: -7, offset: 0.5 }, { value: -7, offset: 0.92 }, { value: 7, offset: 1 }] },
-      duration: 2800, iterations: "infinite", easing: "easeInOut",
-    });
-  });
-  return (
-    <View accessibilityElementsHidden class="pointer-events-none h-[94px] w-44" style={{ scale: props.scale }}>
-      <View style={{ transform: [...gaze.transform, ...lids.transform] }}>
-        {/* They sit low and a little to the right in their drawing, lowest at work. */}
-        <Image src={EYES[shown()]} class={props.tint} style={{ width: 176, height: 94, translate: shown() === "working" ? [0, -22] : [-4, -8] }} />
-      </View>
-    </View>
-  );
-}
-
-/** Waka's mark: its eyes on a tile of its blue, or of the color that stands for a teammate. On blue, `paper` turns it around. It blinks once, `blinkAt` milliseconds after it appeared. */
-export function Mark(props: { size: number; mood?: Mood; color?: string; paper?: boolean; round?: boolean; blinkAt?: number }) {
-  return (
-    <View
-      class={`items-center justify-center ${props.color ? "dark:border dark:border-border" : props.paper ? "bg-white" : "bg-primary"}`}
-      style={{ width: props.size, height: props.size, borderRadius: props.round ? props.size / 2 : props.size * 0.27, backgroundColor: props.color }}
-    >
-      <Eyes mood={props.mood ?? "done"} blinkAt={props.blinkAt} scale={props.size / 215} tint={props.paper ? "tint-[#1029d6]" : undefined} />
-    </View>
-  );
-}
-
-/** A white tile for a logo or an icon, as on a phone's home screen. */
+/** A tile for a logo or an icon, as on a phone's home screen: white, a little less so in the dark, and on a computer grey there. */
 export function Tile(props: { size: number; class?: string; children: JSX.Element }) {
   return (
-    <View accessibilityElementsHidden class={`items-center justify-center overflow-hidden ${props.class ?? "border border-border bg-white"}`} style={{ width: props.size, height: props.size, borderRadius: props.size * 0.27 }}>
+    <View accessibilityElementsHidden class={`items-center justify-center overflow-hidden ${props.class ?? `border border-border bg-white ${dense() ? "dark:bg-muted" : "dark:border-transparent dark:bg-[#e8e8ea]"}`}`} style={{ width: props.size, height: props.size, borderRadius: props.size * 0.27 }}>
       {props.children}
     </View>
   );
 }
 
-/** The colors that tell people without a picture apart on a computer. White is easy to read on each. */
+/** The colors that tell people without a picture apart. White is easy to read on each. */
 const PEOPLE = ["#1e6f41", "#c2410c", "#3d3d3d", "#0f7a53", "#1f6fa8", "#895300"];
 const colorOf = (name: string) => PEOPLE[Array.from(name).reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 9973, 7) % PEOPLE.length];
 
 /**
- * A person's picture or initials. The initials fill it, so they keep their size when the person reads larger text. A computer shows
- * everyone as a circle with one letter, in a color of their own.
+ * A person's picture or initials. The initials fill it, so they keep their size when the person reads larger text. Circles have a color
+ * of their own for everyone. A computer has only these, with one letter.
  */
 export function Face(props: { name: string; image?: string | null; size: number; round?: boolean; class?: string }) {
   const round = () => props.round || dense();
@@ -142,8 +98,8 @@ export function Face(props: { name: string; image?: string | null; size: number;
       class={props.class}
       style={{ width: props.size, height: props.size, borderRadius: round() ? props.size / 2 : props.size * 0.29, overflow: "hidden" }}
       fallback={dense() ? <Text class={`${letters()} text-white`}>{(Array.from(props.name.trim())[0] ?? "?").toLocaleUpperCase()}</Text> : undefined}
-      fallbackStyle={dense() ? { backgroundColor: colorOf(props.name) } : undefined}
-      fallbackClass={`items-center justify-center ${letters()} ${dense() ? "" : props.round ? "bg-[#b9592a] text-white" : "bg-pale text-foreground"}`}
+      fallbackStyle={round() ? { backgroundColor: colorOf(props.name) } : undefined}
+      fallbackClass={`items-center justify-center ${letters()} ${dense() ? "" : round() ? "text-white" : "bg-pale text-foreground"}`}
     />
   );
 }
@@ -157,59 +113,77 @@ const LOOKS = {
   pale: { variant: "secondary", class: "bg-pale hover:bg-pale/80 active:bg-pale/80 disabled:bg-pale", label: "text-link" },
   /** An answer that changes nothing. */
   quiet: { variant: "outline", class: "", label: "" },
+  /** The way to something that takes away, which asks first. */
+  away: { variant: "outline", class: "", label: "text-destructive" },
   /** The way past. */
   plain: { variant: "ghost", class: "", label: "text-link" },
 } as const;
 
-/** A button of a page or a sheet: as wide as a phone's page, and as its words on a computer. `small` ones stand side by side in a conversation. */
-export function Cta(props: { label: string; onPress: () => void; look?: keyof typeof LOOKS; small?: boolean; class?: string; disabled?: boolean; busy?: boolean }) {
+/** What keeps a computer's button as wide as it was while it works, and once it has copied: a spinner or a tick stands over its hidden words. */
+const stamped = (stamp: boolean | undefined, padding: string) => stamp && dense() ? { box: padding, icon: "absolute", words: "opacity-0" } : { box: "", icon: undefined, words: "" };
+/** A phone has the room to say it. */
+const copiedLabel = (label: string, copied: boolean | undefined) => copied && !dense() ? t("common.copied") : label;
+
+/** A button of a page or a sheet: as wide as a phone's page, and as its words on a computer. `small` ones stand side by side in a conversation. `copied` confirms what it has copied. */
+export function Cta(props: { label: string; onPress: () => void; look?: keyof typeof LOOKS; small?: boolean; class?: string; disabled?: boolean; busy?: boolean; copied?: boolean }) {
   const look = () => LOOKS[props.look ?? "solid"];
   const size = () => dense() ? "" : props.small ? "h-auto min-h-12 rounded-[15px] px-5 py-2" : props.look === "plain" ? "h-auto min-h-11 rounded-[18px] px-5 py-2" : "h-auto min-h-14 rounded-[18px] px-5 py-2";
   const words = () => dense() ? "" : `shrink whitespace-normal text-center font-semibold ${props.small || props.look === "plain" ? "text-base" : "text-[17px]"}`;
+  const stamp = () => stamped(props.busy || props.copied, props.small ? "px-3" : "px-4");
   return (
     <Button
       variant={look().variant}
       size={dense() && props.small ? "sm" : "md"}
+      accessibilityLabel={props.copied ? t("common.copied") : undefined}
+      icon={props.copied && dense() ? "check" : undefined}
       disabled={props.disabled}
       loading={props.busy}
       onPress={() => props.onPress()}
-      class={`${size()} ${look().class} ${props.class ?? ""}`}
-      labelClass={`${words()} ${look().label}`}
+      class={`${size()} ${look().class} ${stamp().box} ${props.class ?? ""}`}
+      iconClass={stamp().icon}
+      labelClass={`${words()} ${look().label} ${stamp().words}`}
     >
-      {props.label}
+      {copiedLabel(props.label, props.copied)}
     </Button>
   );
 }
 
-/** A small action of a row. `solid` marks the one a row is waiting for; `about` names that row to a screen reader. */
-export function Chip(props: { label: string; about?: string; onPress: () => void; solid?: boolean; disabled?: boolean; busy?: boolean }) {
+/** The least height of what a finger presses, as each system asks for it. */
+const finger = () => android() ? "min-h-12" : "min-h-11";
+
+/** A small action of a row. `solid` marks the one a row is waiting for; `about` names that row to a screen reader. `copied` confirms what it has copied. */
+export function Chip(props: { label: string; about?: string; onPress: () => void; solid?: boolean; disabled?: boolean; busy?: boolean; copied?: boolean }) {
   const look = () => props.solid ? LOOKS.solid : dense() ? LOOKS.quiet : LOOKS.pale;
+  const stamp = () => stamped(props.busy || props.copied, "px-3");
   return (
     <Button
       variant={look().variant}
       size="sm"
-      accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined}
+      accessibilityLabel={props.copied ? t("common.copied") : props.about ? `${props.label} ${props.about}` : undefined}
+      icon={props.copied && dense() ? "check" : undefined}
       disabled={props.disabled}
       loading={props.busy}
       onPress={() => props.onPress()}
-      class={`${look().class} ${dense() ? "" : "h-auto min-h-11 max-w-full rounded-[14px] py-1.5"}`}
-      labelClass={`${look().label} ${dense() ? "" : "shrink whitespace-normal text-center text-[15px] font-semibold"}`}
+      class={`${look().class} ${stamp().box} ${dense() ? "" : `h-auto ${finger()} max-w-full rounded-[14px] py-1.5`}`}
+      iconClass={stamp().icon}
+      labelClass={`${look().label} ${stamp().words} ${dense() ? "" : "shrink whitespace-normal text-center text-[15px] font-semibold"}`}
     >
-      {props.label}
+      {copiedLabel(props.label, props.copied)}
     </Button>
   );
 }
 
 /** An action in blue words, beside what it changes. */
-export function TextButton(props: { label: string; about?: string; onPress: () => void; disabled?: boolean }) {
+export function TextButton(props: { label: string; about?: string; onPress: () => void; disabled?: boolean; busy?: boolean }) {
   return (
     <Button
       variant="link"
       size="sm"
       accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined}
       disabled={props.disabled}
+      loading={props.busy}
       onPress={() => props.onPress()}
-      hitSlop={dense() ? undefined : 12}
+      hitSlop={dense() ? undefined : android() ? 14 : 12}
       class="h-auto px-0"
       labelClass={dense() ? "text-[13px]" : "text-[15px] font-semibold"}
     >
@@ -218,30 +192,35 @@ export function TextButton(props: { label: string; about?: string; onPress: () =
   );
 }
 
-/** Something to ask Waka for, which a press begins. */
+/** Something to ask Setall for, which a press begins. */
 export const Idea = (props: { text: string; onPress: () => void }) => (
   <Press onPress={props.onPress} android={RIPPLE} class={`justify-center border bg-card active:bg-muted hover:bg-row-hover ${dense() ? "min-h-8 rounded-md border-border px-3" : "min-h-11 rounded-[18px] border-pale px-4"} ${FOCUS}`}>
     <Text class={dense() ? "text-[13px] font-medium text-foreground" : "text-[15px] font-semibold text-link"}>{props.text}</Text>
   </Press>
 );
 
-/** A button with only an icon. `label` is its name, which a computer also shows beside the pointer. */
-export function IconButton(props: { icon: IconName; label: string; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
+/** A button with only an icon. `label` is its name, which a computer also shows beside the pointer, with the `keys` that do the same. `below` is for one at the top of the window, over which there is no room for that, and says how the hint lines up with it: at the window's right it must `end` where the button does. */
+export function IconButton(props: { testID?: string; ref?: (button: ViewRef) => void; icon: IconName; label: string; keys?: string; below?: "center" | "end"; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
   return (
     <Button
+      ref={(button) => props.ref?.(button)}
+      testID={props.testID}
       variant="ghost"
       iconOnly
       size="sm"
       accessibilityLabel={props.label}
-      tooltip={platform.desktop ? <Tooltip>{props.label}</Tooltip> : undefined}
+      tooltip={platform.desktop ? <Tooltip testID="hint" placement={props.below ? "bottom" : "top"} align={props.below ?? "center"}>{props.label}<If when={props.keys}>{(keys) => <Kbd>{keymap.label(keys())}</Kbd>}</If></Tooltip> : undefined}
       disabled={props.disabled}
       onPress={() => props.onPress()}
-      class={`${dense() ? "h-8 w-8" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}
+      class={`${dense() ? "h-8 w-8" : android() ? "h-12 w-12 rounded-full" : "h-11 w-11 rounded-full"} ${props.class ?? ""}`}
     >
       <Icon name={props.icon} size={props.size ? dense() ? Math.min(props.size, 18) : props.size : dense() ? 18 : 22} class={props.tint ?? "tint-foreground"} />
     </Button>
   );
 }
+
+/** A button within a row that lights up as a whole: it has no ground of its own until the pointer is on it. */
+export const WITHIN = "hover:bg-foreground/10 active:bg-foreground/15 aria-expanded:bg-foreground/10";
 
 /** What stands over a conversation or a list: round, white, and outlined. */
 export const FLOATS = "border border-border bg-card hover:bg-row-hover active:bg-muted";
@@ -253,14 +232,14 @@ export function RoundBack(props: { onPress: () => void }) {
   return <IconButton icon={android() ? "arrowLeft" : "chevronLeft"} label={t("common.back")} onPress={props.onPress} size={24} class={android() ? "-ml-1.5" : dense() ? "" : `h-[46px] w-[46px] ${FLOATS}`} />;
 }
 
-/** The box of a menu that opens at its button, and one of its rows. */
-export const menuBox = () => dense() ? "min-w-48 rounded-lg border border-border bg-popover p-1 shadow-lg shadow-black/10" : android() ? "min-w-[230px] rounded-lg bg-card py-2.5 shadow-lg shadow-black/25" : "min-w-60 rounded-[24px] border border-border bg-card p-2 shadow-xl shadow-black/15";
-export const menuRow = () => `flex-row items-center focus:bg-muted active:bg-muted ${dense() ? "min-h-8 gap-2 rounded-sm px-2" : `min-h-12 gap-3 px-3 ${android() ? "" : "rounded-2xl"}`}`;
+/** The box of a menu that opens at its button, and one of its rows. In the dark a phone's is lighter than a page and than a chat, because its shadow does not show there. */
+export const menuBox = () => dense() ? "min-w-48 rounded-lg border border-border bg-popover p-1 shadow-lg shadow-black/10" : android() ? "min-w-[230px] rounded-lg bg-popover py-2.5 shadow-lg shadow-black/25 dark:bg-accent" : "min-w-60 rounded-[24px] border border-border bg-popover p-2 shadow-xl shadow-black/15 dark:border-input dark:bg-accent";
+export const menuRow = () => `flex-row items-center focus:bg-muted active:bg-muted ${dense() ? "min-h-8 gap-2 rounded-sm px-2" : `min-h-12 gap-3 px-3 dark:focus:bg-input dark:active:bg-input ${android() ? "" : "rounded-2xl"}`}`;
 
 /** A row that opens something: a title, what it is about, and the way in. */
 export function Row(props: { title: string; detail?: string; onPress: () => void; lead?: JSX.Element; testID?: string; class?: string }) {
   return (
-    <Press testID={props.testID} onPress={props.onPress} android={RIPPLE} class={`flex-row items-center px-4 active:bg-muted hover:bg-row-hover ${dense() ? "min-h-[60px] gap-3 py-3" : "min-h-[66px] gap-3.5 py-2.5"} ${FOCUS} ${props.class ?? ""}`}>
+    <Press testID={props.testID} onPress={props.onPress} android={RIPPLE} class={`flex-row items-center px-4 active:bg-muted hover:bg-row-hover ${dense() ? "min-h-16 gap-3 py-2.5" : "min-h-[66px] gap-3.5 py-2.5"} ${FOCUS_IN} ${props.class ?? ""}`}>
       {props.lead}
       <View class="shrink flex-1">
         <Text class={dense() ? "text-sm font-medium text-foreground" : "text-base font-semibold leading-[22px] text-foreground"}>{props.title}</Text>
@@ -276,13 +255,17 @@ export function Card(props: { class?: string; testID?: string; children: JSX.Ele
   return <View testID={props.testID} class={`overflow-hidden border border-border bg-card ${dense() ? "rounded-xl" : "rounded-[20px]"} ${props.class ?? ""}`}>{props.children}</View>;
 }
 
+/** How tall the rows of a computer's list are: with two lines of words, and with labels in the second. */
+export const ROW = "min-h-16";
+export const TAGGED_ROW = "min-h-[72px]";
+
 /** The line between two rows. */
 export const divided = (index: number) => index ? "border-t border-divider" : "";
 
 /** The look of a tick box, for `Checkbox`. */
 export const tickBox = `${platform.desktop ? "h-[18px] w-[18px] rounded-xs border" : "h-6 w-6 rounded-[7px] border-2"} items-center justify-center border-muted-foreground/60 checked:border-primary checked:bg-primary indeterminate:border-primary indeterminate:bg-primary`;
 
-/** A field to search what a page or a sheet lists. */
+/** A field to search what a page or a sheet lists. On a phone, where deleting takes many presses, it can be emptied at once. */
 export function SearchField(props: { label: string; value: string; onChange: (value: string) => void; testID?: string; class?: string }) {
   return (
     <InputGroup class={dense() ? props.class : `h-11 rounded-[14px] ${props.class ?? ""}`}>
@@ -296,11 +279,14 @@ export function SearchField(props: { label: string; value: string; onChange: (va
         value={props.value}
         onChange={({ value }) => props.onChange(value)}
       />
+      <If when={!dense() && props.value}>
+        <InputGroupAddon align="inlineEnd"><InputGroupButton iconOnly icon="x" accessibilityLabel={t("common.clear")} onPress={() => props.onChange("")} /></InputGroupAddon>
+      </If>
     </InputGroup>
   );
 }
 
-export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; maxLength?: number; onSubmit?: () => void }) {
+export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; maxLength?: number; first?: boolean; onSubmit?: () => void }) {
   return (
     <FormField disabled={props.disabled}>
       <FieldLabel>{props.label}</FieldLabel>
@@ -308,6 +294,7 @@ export function Field(props: { label: string; value: string; onChange: (value: s
         accessibilityLabel={props.label}
         placeholder={props.placeholder}
         masked={props.secret}
+        autoFocus={props.first && dense()}
         maxLength={props.maxLength}
         autoCapitalize="none"
         autoCorrect={false}
@@ -323,11 +310,11 @@ export function Field(props: { label: string; value: string; onChange: (value: s
 }
 
 /** Says that the device has no network, where nothing else can be shown. `children` is the way to try again. */
-export function NoInternet(props: { onBlue?: boolean; children: JSX.Element }) {
+export function NoInternet(props: { onDeep?: boolean; children: JSX.Element }) {
   return (
     <View testID="no-internet" class="items-center gap-1.5">
-      <Text role="header" class={`text-center text-[22px] font-bold leading-7 ${props.onBlue ? "text-white" : "text-foreground"}`}>{t("offline.title")}</Text>
-      <Text class={`text-pretty pb-4 text-center text-base leading-6 ${props.onBlue ? "text-white/80" : "text-muted-foreground"}`}>{t("offline.about")}</Text>
+      <Text role="header" class={`text-center text-[22px] font-bold leading-7 ${props.onDeep ? "text-white" : "text-foreground"}`}>{t("offline.title")}</Text>
+      <Text class={`text-pretty pb-4 text-center text-base leading-6 ${props.onDeep ? "text-white/80" : "text-muted-foreground"}`}>{t("offline.about")}</Text>
       {props.children}
     </View>
   );
@@ -360,6 +347,14 @@ export function Waiting(props: { class?: string }) {
 /** A newer version waits for a restart. The bar that says so takes the top of the window. */
 export const updateReady = signal(false);
 
+/**
+ * The top of a computer's window: its own buttons, and beside them the bar of an open conversation. Messages scroll under that
+ * bar and not under the edge of the window.
+ */
+export const TOP = 48;
+/** How many conversations have their bar there, two of them while one takes the other's place. The bar moves the window itself. */
+export const barred = signal(0);
+
 /** The window's own buttons stand over the page beside the sidebar, as those of Windows do. macOS has them over the sidebar. */
 export const buttonsOverPage = () => wide() && titleBar().right > 0 && !updateReady();
 
@@ -373,9 +368,12 @@ export const topSpace = () => buttonsOverPage() ? 8 : wide() ? 24 : updateReady(
 /** Where a page came from, and the way there. */
 export type Back = { label: string; onPress: () => void };
 
-export function BackLink(props: { back: Back }) {
+/** Gives the keyboard to a control of a page that was just opened with it. It would begin at the top of the window otherwise. */
+export const takeKeys = (control: ViewRef) => { if (dense() && untracked(inputModality) === "keyboard") setTimeout(() => control.focus()); };
+
+export function BackLink(props: { back: Back; ref?: (link: ViewRef) => void }) {
   return (
-    <Press accessibilityLabel={props.back.label} onPress={() => props.back.onPress()} class={`shrink flex-row items-center self-start rounded-md active:opacity-60 ${dense() ? "min-h-8 gap-1.5 pr-1" : `min-h-11 min-w-11 gap-1 pr-2 ${android() ? "pl-1" : "pl-0.5"}`} ${FOCUS}`}>
+    <Press ref={(link) => props.ref?.(link)} accessibilityLabel={props.back.label} onPress={() => props.back.onPress()} class={`shrink flex-row items-center self-start rounded-md active:opacity-60 ${dense() ? "min-h-8 gap-1.5 pr-1" : `gap-1 pr-2 ${android() ? "min-h-12 min-w-12 pl-1" : "min-h-11 min-w-11 pl-0.5"}`} ${FOCUS}`}>
       <If when={android() || dense()} else={<Icon name="chevronLeft" size={22} class="tint-link" />}><Icon name="arrowLeft" size={dense() ? 16 : 24} class={dense() ? "tint-muted-foreground" : "tint-foreground"} /></If>
       <If when={!android()}><Text class={dense() ? "shrink text-sm text-muted-foreground hover:text-foreground" : "shrink text-base text-link"}>{props.back.label}</Text></If>
     </Press>
@@ -386,8 +384,9 @@ export function BackLink(props: { back: Back }) {
 export function PageHeader(props: { title: string; note?: string; children?: JSX.Element }) {
   return (
     <View class="gap-1.5">
-      <View class="flex-row flex-wrap items-center gap-2">
-        <Text role="header" class={`shrink flex-1 text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{props.title}</Text>
+      <View class={`flex-row flex-wrap items-center gap-2 ${dense() ? "min-h-9 content-center" : ""}`}>
+        {/* The narrow phones, many of them on Android, have no room for the longest German name in the size of the others. */}
+        <Text role="header" class={`shrink flex-1 text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : `font-bold leading-9 ${windowSize().width < 375 ? "text-[27px]" : "text-[30px]"}`}`}>{props.title}</Text>
         {props.children}
       </View>
       <If when={props.note}><Text class={`text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{props.note}</Text></If>
@@ -395,32 +394,66 @@ export function PageHeader(props: { title: string; note?: string; children?: JSX
   );
 }
 
-/** The name of a part of a page, over its panel. */
-export const SectionTitle = (props: { text: string; children?: JSX.Element }) => (
-  <View class="flex-row items-center gap-2 pb-3 pt-8">
+/** The name of a part of a page, over its panel. The `first` one follows the name of the page. */
+export const SectionTitle = (props: { text: string; first?: boolean; children?: JSX.Element }) => (
+  <View class={`flex-row items-center gap-2 pb-3 ${props.first && dense() ? "" : "pt-8"}`}>
     <Text role="header" class={`shrink flex-1 text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[19px] font-bold leading-6"}`}>{props.text}</Text>
     {props.children}
   </View>
 );
 
 /**
- * A page: the way back, its name, what it holds, and at its foot the way on. In a wide window it has the width of the console's
- * pages, and `narrow` that of a form, or of a page about one thing or one table. `actions` stand at the right of the name.
+ * The filters of a list at the left and its search at the right, which in a narrow page fills what is left of a line. A list without
+ * filters has its search among the `actions` of the page.
  */
-export function Page(props: { back?: Back | null; title?: string; note?: string; actions?: JSX.Element; foot?: JSX.Element; narrow?: boolean | "table"; testID?: string; children: JSX.Element }) {
-  const width = () => props.narrow === true ? "max-w-[440px]" : !dense() ? "max-w-[760px]" : props.narrow ? "max-w-[936px]" : "max-w-[1016px]";
+export const Filters = (props: { search?: JSX.Element; children: JSX.Element }) => (
+  <View class="flex-row flex-wrap items-center gap-2.5">
+    {props.children}
+    <If when={props.search}><View class={pageWidth() < 720 ? "min-w-44 flex-1" : "ml-auto w-72"}>{props.search}</View></If>
+  </View>
+);
+
+/**
+ * A page: the way back, its name, what it holds, and the way on. `narrow` has the width of a form. `actions` stand at the right of the
+ * name, and `bar` under it. On a computer the name and the bar stay while the rest scrolls under them, and a line shows then. The way
+ * on, `foot`, follows the content there, and on a phone it stands at the end of the screen. `from` is how far down the page begins,
+ * `pull` reads what it lists again, and `onEnd` reads on, whenever less than a screen of the page is left.
+ */
+export function Page(props: {
+  back?: Back | null; title?: string; note?: string; actions?: JSX.Element; bar?: JSX.Element; foot?: JSX.Element; narrow?: boolean; pull?: Pull; testID?: string;
+  from?: number; onScroll?: (y: number) => void; onEnd?: () => void; children: JSX.Element;
+}) {
+  const width = () => props.narrow ? "max-w-[440px]" : dense() ? "max-w-[1016px]" : "max-w-[760px]";
+  const [at, height, content] = [signal(untracked(() => props.from ?? 0)), signal(0), signal(0)];
+  const under = () => at() > 0 && content() > height();
+  effect(() => { if (props.onEnd && content() && content() - at() < 2 * height()) untracked(props.onEnd); });
+  const head = () => <If when={props.title}>{(title) => <PageHeader title={title()} note={props.note}>{props.actions}</PageHeader>}</If>;
+  const top = () => dense() && wide() && !props.back ? "pt-6" : "pt-2";
   return (
-    <View testID={props.testID} class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }}>
+    <View testID={props.testID} class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }} onLayout={({ bounds }) => measured.set(bounds.size.width)}>
       <If when={props.back}>
         {(back) => <View class={`w-full self-center ${dense() ? "px-5" : "px-4"} ${width()}`}><BackLink back={back()} /></View>}
       </If>
-      <Scroll class="flex-1" contentClass={dense() ? "pb-12" : "pb-6"} keyboardShouldPersistTaps="handled">
-        <View class={`w-full self-center px-5 ${dense() && wide() && !props.back ? "pt-6" : "pt-2"} ${width()}`}>
-          <If when={props.title}>{(title) => <PageHeader title={title()} note={props.note}>{props.actions}</PageHeader>}</If>
+      <If when={dense() && props.title}>
+        <View class={`w-full self-center px-5 pb-4 ${top()} ${width()}`}>
+          {head()}
+          <If when={props.bar}><View class="pt-7">{props.bar}</View></If>
+        </View>
+        <View class="h-px"><If when={under()}><View testID="page-line" class="h-px bg-border" /></If></View>
+      </If>
+      <If when={props.pull}>{(pull) => pull().sign()}</If>
+      <Scroll
+        class="flex-1" contentClass={dense() ? "pb-12" : "pb-6"} keyboardShouldPersistTaps="handled" contentOffset={props.from ? { x: 0, y: props.from } : undefined}
+        onScroll={({ offset }) => { at.set(offset.y); props.onScroll?.(offset.y); }} onLayout={({ bounds }) => height.set(bounds.size.height)}
+        refreshing={props.pull?.busy()} onRefresh={props.pull?.start} pullValue={props.pull?.pulled} refreshIndicator={props.pull?.room}
+      >
+        <View class={`w-full self-center px-5 ${!dense() ? "pt-2" : !props.title ? top() : props.bar ? "" : "pt-3"} ${width()}`} onLayout={({ bounds }) => content.set(bounds.size.height)}>
+          <If when={!dense()}>{head()}<If when={props.bar}><View class="py-4">{props.bar}</View></If></If>
           {props.children}
+          <If when={dense() && props.foot}><View class="gap-2 pt-6">{props.foot}</View></If>
         </View>
       </Scroll>
-      <If when={props.foot}>
+      <If when={!dense() && props.foot}>
         <View class={`w-full gap-2 self-center px-5 pt-3 ${width()}`} style={{ paddingBottom: Math.max(safeArea().bottom, 16) + (wide() || android() ? 16 : 0) }}>{props.foot}</View>
       </If>
     </View>
@@ -441,9 +474,10 @@ export function onOpening(open: () => boolean, act: () => void) {
 
 /**
  * One question over a page: a floating sheet on a phone, and a dialog in a wide window. On Android the sheet reaches the edges and
- * has a handle instead of a cross. nsh lifts a sheet with the keyboard, all but the safe area.
+ * has a handle instead of a cross. nsh lifts a sheet with the keyboard, all but the safe area. A sheet that is still on its way in
+ * gives no field the keyboard, so `onShown` says when it stands.
  */
-export function Panel(props: { open: boolean; title: string; note?: string; size?: "wide" | number; onBack?: () => void; onClose: () => void; children: JSX.Element }) {
+export function Panel(props: { open: boolean; title: string; note?: string; size?: "wide" | number; onBack?: () => void; onClose: () => void; onShown?: () => void; children: JSX.Element }) {
   const insets = safeAreaInsets();
   const typing = () => keyboardFrame().height > 0;
   const foot = () => android() ? insets().bottom + FOOT : wide() || typing() ? FOOT : Math.max(FOOT, insets().bottom - FLOAT);
@@ -455,12 +489,15 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
           <Text role="header" class={`text-pretty text-foreground ${dense() ? "text-lg font-semibold leading-[26px]" : "text-[21px] font-bold leading-7"}`}>{props.title}</Text>
           <If when={props.note}><Text class={`pt-1 text-pretty text-muted-foreground ${dense() ? "text-[13px] leading-[18px]" : "text-[15px] leading-[22px]"}`}>{props.note}</Text></If>
         </View>
-        <If when={!android()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class={dense() ? "" : "bg-muted hover:bg-accent active:bg-accent"} tint={dense() ? "tint-muted-foreground" : undefined} /></If>
+        <If when={!android() && !dense()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class="bg-muted hover:bg-accent active:bg-accent" /></If>
+        <If when={dense()}><View class="w-8" /></If>
       </View>
       <If when={android()}>
-        <Press accessibilityLabel={t("common.close")} onPress={props.onClose} class="absolute top-0 h-[30px] w-16 items-center justify-center self-center"><View class="h-1 w-8 rounded-full bg-muted-foreground/40" /></Press>
+        <Press accessibilityLabel={t("common.close")} onPress={props.onClose} hitSlop={{ bottom: 18 }} class="absolute top-0 h-[30px] w-16 items-center justify-center self-center"><View class="h-1 w-8 rounded-full bg-muted-foreground/40" /></Press>
       </If>
       {props.children}
+      {/* A dialog gives its first control the keyboard. That is what it asks, and not the way out. */}
+      <If when={dense()}><IconButton icon="x" label={t("common.close")} onPress={props.onClose} class="absolute right-4 top-4" tint="tint-muted-foreground" /></If>
     </View>
   );
   return (
@@ -470,6 +507,7 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
         <Sheet
           open={props.open}
           onOpenChange={({ open }) => { if (!open) props.onClose(); }}
+          onOpen={() => props.onShown?.()}
           closeOnSwipe
           accessibilityLabel={props.title}
           popupStyle={android() ? undefined : { paddingHorizontal: FLOAT, paddingBottom: FLOAT + (typing() ? insets().bottom : 0) }}
@@ -489,28 +527,59 @@ export function Panel(props: { open: boolean; title: string; note?: string; size
 /** How tall the list of a sheet may get, so that its head and foot stay on the screen. */
 export const panelHeight = () => Math.max(160, (windowSize().height - keyboardFrame().height) * (wide() ? 0.5 : 0.56));
 
-/** One way on from a sheet. `solid` marks the likely one, and `danger` one that takes something away. `action` says what a press does when the title does not. */
-export function Option(props: { title: string; detail?: string; action?: string; look?: "solid" | "danger"; lead?: JSX.Element; disabled?: boolean; onPress: () => void }) {
-  const solid = () => props.look === "solid";
+/** The same for a sheet of nothing but options. Larger letters need more room for the title over them. */
+export const optionsHeight = () => windowSize().height - 120 - 80 * fontScale();
+
+/** What a dialog holds, up to `tall`. Its end fades while there is more under it. */
+export function DialogScroll(props: { tall: number; class?: string; children: JSX.Element }) {
+  const [at, height, content] = [signal(0), signal(0), signal(0)];
   return (
-    <Press
-      onPress={props.onPress}
-      disabled={props.disabled}
-      android={solid() ? RIPPLE_ON_BLUE : RIPPLE}
-      class={`flex-row items-center px-4 py-2.5 disabled:opacity-50 ${dense() ? "min-h-[52px] gap-3 rounded-lg" : "min-h-16 gap-3.5 rounded-[18px]"} ${FOCUS} ${solid() ? "bg-primary active:bg-primary-deep" : "bg-muted active:bg-accent hover:bg-accent/70"}`}
-    >
+    <View>
+      <Scroll style={{ maxHeight: props.tall }} fadingEdgeLength={dense() ? 0 : 28} keyboardShouldPersistTaps="handled" onScroll={({ offset }) => at.set(offset.y)} onLayout={({ bounds }) => height.set(bounds.size.height)}>
+        <View class={props.class} onLayout={({ bounds }) => content.set(bounds.size.height)}>{props.children}</View>
+      </Scroll>
+      <If when={dense() && content() - height() - at() > 1}><View testID="more-under" class="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-t from-card to-card/0" /></If>
+    </View>
+  );
+}
+
+/**
+ * One way on from a sheet. `solid` marks the likely one, and `danger` one that takes something away. `action` says what a press does
+ * when the title does not, and `at` is its place in an `OptionGroup`. Without `onPress` it only says how something is.
+ */
+export function Option(props: { title: string; detail?: string; action?: string; look?: "solid" | "danger"; lead?: JSX.Element; end?: JSX.Element; selected?: boolean; disabled?: boolean; at?: number; onPress?: () => void }) {
+  const solid = () => props.look === "solid";
+  const size = () => dense() ? "min-h-[52px] gap-3 rounded-lg" : props.at === undefined ? "min-h-16 gap-3.5 rounded-[18px]" : `min-h-[52px] gap-3.5 ${props.at ? "border-t border-input/70" : ""}`;
+  const inside = () => (
+    <>
       {props.lead}
       <View class="shrink flex-1">
         <Text class={`${dense() ? "text-sm font-medium" : "text-base font-semibold leading-[22px]"} ${solid() ? "text-primary-foreground" : props.look === "danger" ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
         <If when={props.detail}><Text class={`${dense() ? "text-[13px] leading-[18px]" : "text-sm leading-5"} ${solid() ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{props.detail}</Text></If>
       </View>
       <If when={props.action}><Text class={dense() ? "text-[13px] font-medium text-link" : "text-[15px] font-semibold text-link"}>{props.action}</Text></If>
-    </Press>
+      {props.end}
+    </>
+  );
+  return (
+    <If when={props.onPress || dense()} else={<View class={`flex-row items-center bg-muted px-4 py-2.5 ${size()}`}>{inside()}</View>}>
+      <Press
+        onPress={() => props.onPress?.()}
+        disabled={props.disabled || !props.onPress}
+        selected={props.selected}
+        android={solid() ? RIPPLE_ON_BLUE : RIPPLE}
+        class={`flex-row items-center px-4 py-2.5 disabled:opacity-50 ${size()} ${props.at === undefined || dense() ? FOCUS : FOCUS_IN} ${solid() ? "bg-primary active:bg-primary-deep" : dense() ? "bg-muted hover:bg-count active:bg-input" : "bg-muted active:bg-accent hover:bg-accent/70"}`}
+      >
+        {inside()}
+      </Press>
+    </If>
   );
 }
 
 /** The options of a sheet, one under another. */
 export const Options = (props: { children: JSX.Element }) => <View class={dense() ? "gap-2 px-5 pt-4" : "gap-2.5 px-4 pt-4"}>{props.children}</View>;
+/** Options of one kind, which a phone has in one box. */
+export const OptionGroup = (props: { children: JSX.Element }) => <View class={dense() ? "gap-2" : "overflow-hidden rounded-[18px]"}>{props.children}</View>;
 
 /** What went wrong, where the person looks for the way on. */
 export const Trouble = (props: { text: string | null | undefined | false; class?: string }) => (

@@ -21,8 +21,8 @@
     "openConsole": "Konsole öffnen",
     "start": "Kostenlos starten",
     "source": {
-      "title": "Waka selbst hosten",
-      "body": "Sehen Sie sich den Quellcode an, passen Sie einen Skill an oder stellen Sie Waka in Ihrem eigenen Vercel-Konto bereit. Modell, Datenbank und Dateispeicher wählen Sie selbst.",
+      "title": "Setall selbst hosten",
+      "body": "Sehen Sie sich den Quellcode an, passen Sie einen Skill an oder stellen Sie Setall in Ihrem eigenen Vercel-Konto bereit. Modell, Datenbank und Dateispeicher wählen Sie selbst.",
       "deploy": "Auf Vercel bereitstellen",
       "releases": "Versionshinweise"
     },
@@ -36,7 +36,7 @@
       "otherTimes": "Weitere Termine ansehen",
       "video": "Video ansehen",
       "title": [
-        "So erledigt Waka",
+        "So erledigt Setall",
         "Ihre Aufgabe."
       ],
       "body": "Wählen Sie eine regelmäßige Aufgabe Ihres Teams, etwa den wöchentlichen Umsatzbericht. In einem 30-minütigen Videogespräch zeigen wir Ihnen den Ablauf mit Beispieldaten und beantworten Ihre Fragen.",
@@ -47,8 +47,8 @@
     "nav": {
       "joinDiscord": "Discord beitreten",
       "community": "Community",
-      "github": "OpenWaka auf GitHub",
-      "what": "Was Waka kann",
+      "github": "Setall auf GitHub",
+      "what": "Was Setall kann",
       "channels": "Chat-Apps",
       "integrations": "Integrationen",
       "pricing": "Preise",
@@ -57,16 +57,16 @@
     },
     "hero": {
       "repository": "Die Open-Source-Alternative zu Viktor",
-      "badge": "In WhatsApp, Telegram und Slack",
+      "badge": "In Slack, Microsoft Teams, WhatsApp und Telegram",
       "title": [
-        "Das ist Waka,",
+        "Das ist Setall,",
         "der KI-Kollege im Team."
       ],
-      "body": "„Ist der Kundenbericht fertig?“ „Was muss nachbestellt werden?“ „Was ist diese Woche live gegangen?“ Fragen Sie Waka im Web oder in <channels>Slack, WhatsApp oder Telegram</channels>. Er holt die Zahlen aus den Tools Ihres Teams und schickt den fertigen Bericht zurück. In Slack fragt das Team im selben Thread nach.",
+      "body": "„Ist der Kundenbericht fertig?“ „Was muss nachbestellt werden?“ „Was ist diese Woche live gegangen?“ Fragen Sie Setall im Web oder in <channels>Slack, Microsoft Teams, WhatsApp oder Telegram</channels>. Er holt die Zahlen aus den Tools Ihres Teams und schickt den fertigen Bericht zurück. In Slack und Teams fragt das Team im selben Thread nach.",
       "note": "Chatten im Browser · Keine Installation nötig · Anzeigen-, Creator- und Marktforschungsdaten inklusive"
     },
     "demo": {
-      "apps": "Wählen Sie eine Chat-App, um Waka in Aktion zu sehen",
+      "apps": "Wählen Sie eine Chat-App, um Setall in Aktion zu sehen",
       "sample": "Beispiel",
       "play": "Demo abspielen",
       "pause": "Demo pausieren",
@@ -79,7 +79,7 @@
         "scenes": [
           {
             "chat": "marketing",
-            "label": "Beispiel für einen Slack-Kanal. Mia fragt Waka nach den Anzeigen eines Wettbewerbers. Waka teilt eine Zusammenfassung und eine Tabelle im Thread, in dem Leo eine Anschlussfrage stellt.",
+            "label": "Beispiel für einen Slack-Kanal. Mia fragt Setall nach den Anzeigen eines Wettbewerbers. Setall teilt eine Zusammenfassung und eine Tabelle im Thread, in dem Leo eine Anschlussfrage stellt.",
             "messages": [
               {
                 "kind": "person",
@@ -119,7 +119,7 @@
           },
           {
             "chat": "shop-ops",
-            "label": "Beispiel für einen Slack-Kanal. Mia fragt Waka, worauf heute Morgen im Shop zu achten ist, und bittet dann darum, das Briefing per E-Mail an Ana zu senden. Waka wartet vor dem Versand auf Mias Freigabe.",
+            "label": "Beispiel für einen Slack-Kanal. Mia fragt Setall, worauf heute Morgen im Shop zu achten ist, und bittet dann darum, das Briefing per E-Mail an Ana zu senden. Setall wartet vor dem Versand auf Mias Freigabe.",
             "messages": [
               {
                 "kind": "person",
@@ -168,7 +168,7 @@
           },
           {
             "chat": "produkt",
-            "label": "Beispiel für einen Slack-Kanal. Leo bittet um ein wöchentliches Produkt-Briefing. Waka postet es jeden Montag um 9:00 Uhr im selben Thread.",
+            "label": "Beispiel für einen Slack-Kanal. Leo bittet um ein wöchentliches Produkt-Briefing. Setall postet es jeden Montag um 9:00 Uhr im selben Thread.",
             "messages": [
               {
                 "kind": "person",
@@ -202,7 +202,7 @@
           },
           {
             "chat": "kundenberichte",
-            "label": "Beispiel für einen Slack-Kanal. Mia bittet Waka um die Anzeigenberichte der letzten Woche für drei Kunden. Waka teilt eine Tabelle und weist auf den Kunden mit gestiegenen Kosten hin, und Leo fragt im Thread nach dem Grund.",
+            "label": "Beispiel für einen Slack-Kanal. Mia bittet Setall um die Anzeigenberichte der letzten Woche für drei Kunden. Setall teilt eine Tabelle und weist auf den Kunden mit gestiegenen Kosten hin, und Leo fragt im Thread nach dem Grund.",
             "messages": [
               {
                 "kind": "person",
@@ -242,7 +242,7 @@
           },
           {
             "chat": "nutzerfeedback",
-            "label": "Beispiel für einen Slack-Kanal. Leo fragt Waka, worüber sich Nutzer am häufigsten beschweren. Waka ordnet und zählt die Bewertungen in einer Tabelle, und Mia lässt für die drei wichtigsten Themen je ein Linear-Issue anlegen.",
+            "label": "Beispiel für einen Slack-Kanal. Leo fragt Setall, worüber sich Nutzer am häufigsten beschweren. Setall ordnet und zählt die Bewertungen in einer Tabelle, und Mia lässt für die drei wichtigsten Themen je ein Linear-Issue anlegen.",
             "messages": [
               {
                 "kind": "person",
@@ -282,7 +282,7 @@
           },
           {
             "chat": "creator",
-            "label": "Beispiel für einen Slack-Kanal. Mia bittet Waka, Creator zu finden, die Laufschuhe testen. Waka teilt eine Shortlist, und Leo lässt dem ersten eine Kooperationsanfrage senden. Waka wartet vor dem Versand auf Leos Freigabe.",
+            "label": "Beispiel für einen Slack-Kanal. Mia bittet Setall, Creator zu finden, die Laufschuhe testen. Setall teilt eine Shortlist, und Leo lässt dem ersten eine Kooperationsanfrage senden. Setall wartet vor dem Versand auf Leos Freigabe.",
             "messages": [
               {
                 "kind": "person",
@@ -331,7 +331,7 @@
           },
           {
             "chat": "release-notes",
-            "label": "Beispiel für einen Slack-Kanal. Leo bittet Waka, aus den in dieser Woche gemergten Änderungen Release Notes für Nutzer zu schreiben. Waka teilt einen Entwurf als Dokument, Mia wünscht eine andere Reihenfolge und einen lockereren Ton, und Waka sendet eine zweite Fassung.",
+            "label": "Beispiel für einen Slack-Kanal. Leo bittet Setall, aus den in dieser Woche gemergten Änderungen Release Notes für Nutzer zu schreiben. Setall teilt einen Entwurf als Dokument, Mia wünscht eine andere Reihenfolge und einen lockereren Ton, und Setall sendet eine zweite Fassung.",
             "messages": [
               {
                 "kind": "person",
@@ -376,13 +376,218 @@
           }
         ]
       },
+      "teams": {
+        "team": "Bloom",
+        "channels": "Kanäle",
+        "replies": "{n} Antworten",
+        "composer": "Nachricht an {chat}",
+        "scenes": [
+          {
+            "chat": "Launch-Planung",
+            "label": "Microsoft-Teams-Kanalbeispiel. Mia bittet Setall um eine Übergabeliste für die Preisumstellung. Setall teilt eine Zusammenfassung samt Tabelle, und Leo fragt im selben Kanal nach.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:40",
+                "mention": true,
+                "text": "Kannst du die Übergabe für die Preisumstellung am Donnerstag vorbereiten? Ich aktualisiere die Website, Leo prüft den Checkout, Ana schreibt die FAQ."
+              },
+              {
+                "kind": "waka",
+                "time": "09:41",
+                "text": "Hier ist die Checkliste für Donnerstag. Ich habe die Aufgaben nach Zuständigkeit sortiert und den Checkout-Test vor dem Go-live markiert.",
+                "file": {
+                  "name": "Checkliste Preisumstellung.xlsx",
+                  "size": "24 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:46",
+                "text": "Welche Checkout-Fälle soll ich zuerst testen?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:47",
+                "text": "Am besten die ersten drei Zeilen: Jahresabo-Upgrade, Verlängerungs-Gutschein und Steuerrechnung. Alle drei nutzen die neuen Preisstufen."
+              }
+            ]
+          },
+          {
+            "chat": "Kunden-Updates",
+            "label": "Microsoft-Teams-Kanalbeispiel. Mia bittet Setall, den Wochenrückblick für Northwind zu erstellen und per E-Mail zu senden. Vor dem Versand fragt Setall per Karte nach Mias Freigabe.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:10",
+                "mention": true,
+                "text": "Hol die Kampagnenzahlen dieser Woche für Northwind, erstelle einen Rückblick und schick ihn an die Ansprechperson."
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "Die Conversions stiegen um 14 %, die Kosten pro Abschluss sanken um 11 %. Ich habe den Rückblick mit den wichtigsten Kanaldaten zusammengestellt.",
+                "file": {
+                  "name": "Northwind Wochenrückblick.docx",
+                  "size": "21 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "waka",
+                "time": "14:12",
+                "text": "Soll ich den Rückblick mit Dokument im Anhang über das Team-Postfach an Northwind senden?",
+                "buttons": [
+                  "Freigeben",
+                  "Ablehnen"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "14:14",
+                "text": "Gesendet. Eine Kopie liegt im Ordner „Gesendet“ des Team-Postfachs.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "Ops-Bericht",
+            "label": "Microsoft-Teams-Kanalbeispiel. Leo richtet einen wöchentlichen Ops-Bericht für Montag 9 Uhr ein. Setall postet Zusammenfassung und Tabelle direkt im Kanal.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "Fr 17:00",
+                "mention": true,
+                "text": "Poste jeden Montag um 9 Uhr hier den Support-Rückstand und die Antwortzeiten der letzten Woche."
+              },
+              {
+                "kind": "waka",
+                "time": "17:00",
+                "text": "Gespeichert. Jeden Montag um 9 Uhr poste ich die Support-Zusammenfassung und offene Blocker in diesem Kanal. Der erste Bericht kommt diesen Montag."
+              },
+              {
+                "kind": "waka",
+                "time": "Mo 09:00",
+                "text": "Letzte Woche lagen 96 % der Tickets im SLA, 12 sind noch offen. Drei Abrechnungsfälle brauchen heute eine Rückmeldung. Details im Anhang.",
+                "file": {
+                  "name": "Wochenbericht Ops.xlsx",
+                  "size": "26 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "Vertrieb",
+            "label": "Microsoft-Teams-Kanalbeispiel. Mia fragt Setall, welche Enterprise-Deals seit über einer Woche in der Prüfung hängen. Setall liefert eine Tabelle aus dem CRM, und Leo fragt nach.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:15",
+                "mention": true,
+                "text": "Welche Enterprise-Deals warten seit über einer Woche auf Sicherheits- oder Rechtsprüfung?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:16",
+                "text": "Vier Deals im Gesamtwert von 148.000 $ warten seit mehr als sieben Tagen. Contoso wartet auf die SOC-2-Zusammenfassung, Fabrikam auf Vertragsanmerkungen.",
+                "file": {
+                  "name": "Offene Enterprise-Deals.xlsx",
+                  "size": "28 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👍",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:20",
+                "text": "Welcher Deal soll diesen Monat zuerst abschließen?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:21",
+                "text": "Contoso (54.000 $), Zieltermin ist der 25. Steht in der ersten Zeile samt Zuständigkeit und letzter E-Mail."
+              }
+            ]
+          },
+          {
+            "chat": "Produktfeedback",
+            "label": "Microsoft-Teams-Kanalbeispiel. Leo bittet Setall, die Kundengespräche dieser Woche zu bündeln. Setall teilt ein Dokument und legt Linear-Issues für die Top-Wünsche an.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "15:20",
+                "mention": true,
+                "text": "Gruppiere die Notizen aus den Kundengesprächen dieser Woche nach Themen und zeig die häufigsten Punkte."
+              },
+              {
+                "kind": "waka",
+                "time": "15:23",
+                "text": "Ich habe 18 Gesprächsprotokolle ausgewertet: SSO-Einrichtung kam 7-mal, CSV-Exporttempo 5-mal und Rollenrechte 4-mal. Details im Anhang.",
+                "file": {
+                  "name": "Kundenthemen Woche.docx",
+                  "size": "32 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙌",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "15:28",
+                "text": "Lege für jedes der drei Themen ein Linear-Issue an."
+              },
+              {
+                "kind": "waka",
+                "time": "15:29",
+                "text": "Erledigt. Alle drei Issues stehen mit direkten Zitaten aus den Gesprächen in Linear."
+              }
+            ]
+          }
+        ]
+      },
       "whatsapp": {
         "chats": "Chats",
         "composer": "Nachricht eingeben",
         "scenes": [
           {
             "chat": "Wettbewerber-Anzeigen",
-            "label": "In WhatsApp teilt Waka eine Tabelle mit den Anzeigen eines Wettbewerbers und beantwortet eine Anschlussfrage.",
+            "label": "In WhatsApp teilt Setall eine Tabelle mit den Anzeigen eines Wettbewerbers und beantwortet eine Anschlussfrage.",
             "messages": [
               {
                 "kind": "person",
@@ -415,7 +620,7 @@
           },
           {
             "chat": "Bericht per E-Mail",
-            "label": "Waka teilt den Wochenbericht in WhatsApp und wartet auf eine Antwort mit 1, bevor er ihn per E-Mail an Ana sendet.",
+            "label": "Setall teilt den Wochenbericht in WhatsApp und wartet auf eine Antwort mit 1, bevor er ihn per E-Mail an Ana sendet.",
             "messages": [
               {
                 "kind": "person",
@@ -470,7 +675,7 @@
         "scenes": [
           {
             "chat": "Leadliste",
-            "label": "In Telegram teilt Waka eine Tabelle mit 50 Zahnarztpraxen in Campinas und zeigt, welche die meisten Bewertungen haben.",
+            "label": "In Telegram teilt Setall eine Tabelle mit 50 Zahnarztpraxen in Campinas und zeigt, welche die meisten Bewertungen haben.",
             "messages": [
               {
                 "kind": "person",
@@ -503,7 +708,7 @@
           },
           {
             "chat": "Montagsbericht",
-            "label": "In Telegram plant Waka einen wöchentlichen Shop-Bericht. Am Montag trifft die Zusammenfassung mit einer Tabelle ein.",
+            "label": "In Telegram plant Setall einen wöchentlichen Shop-Bericht. Am Montag trifft die Zusammenfassung mit einer Tabelle ein.",
             "messages": [
               {
                 "kind": "person",
@@ -538,10 +743,10 @@
     "integrations": {
       "search": "Integrationen suchen",
       "empty": "Keine Treffer. Versuchen Sie einen anderen Dienst oder durchsuchen Sie den gesamten Katalog.",
-      "ask": "Waka um Hilfe bitten",
+      "ask": "Setall um Hilfe bitten",
       "prompt": "Können Sie mir helfen, {service} mit diesem Workspace zu verbinden? Was können wir damit tun, sobald die Verbindung steht?",
       "title": "Verbinden Sie die Tools, die Ihr Team bereits nutzt",
-      "body": "Wählen Sie Ihren Shop, Ihr Werbekonto, Ihre Analytics-App oder Ihr Entwicklungs-Tool und lassen Sie sich von Waka bei der Verbindung helfen. Interne Tools können Sie zudem über einen eigenen MCP-Server anbinden.",
+      "body": "Wählen Sie Ihren Shop, Ihr Werbekonto, Ihre Analytics-App oder Ihr Entwicklungs-Tool und lassen Sie sich von Setall bei der Verbindung helfen. Interne Tools können Sie zudem über einen eigenen MCP-Server anbinden.",
       "all": "Alle Integrationen ansehen",
       "categories": [
         "E-Commerce",
@@ -555,7 +760,7 @@
       "builtin": "Integrierte AIsa-Daten"
     },
     "rotate": {
-      "before": "Waka übernimmt",
+      "before": "Setall übernimmt",
       "words": [
         "die Kundenberichte am Montag",
         "das Morgenbriefing für den Shop",
@@ -563,15 +768,15 @@
         "die Recherche zu Wettbewerber-Anzeigen"
       ],
       "after": ".",
-      "sentence": "Waka übernimmt Kundenberichte, das Morgenbriefing für den Shop, Release Notes und die Recherche zu Wettbewerber-Anzeigen."
+      "sentence": "Setall übernimmt Kundenberichte, das Morgenbriefing für den Shop, Release Notes und die Recherche zu Wettbewerber-Anzeigen."
     },
     "collab": {
       "title": "Antworten direkt im Team-Chat.",
-      "body": "Wenn sich die Werbeausgaben plötzlich verdoppeln, bitten Sie Waka, der Sache nachzugehen. Waka prüft Ihr Werbekonto, erklärt, was sich geändert hat, und fragt nach, bevor er eine Anzeigengruppe pausiert.",
-      "label": "In Slack führt Waka einen Anstieg der Werbeausgaben auf ein höheres Gebot zurück und fragt Ethan, ob die Anzeigengruppe pausiert werden soll.",
+      "body": "Wenn sich die Werbeausgaben plötzlich verdoppeln, bitten Sie Setall, der Sache nachzugehen. Setall prüft Ihr Werbekonto, erklärt, was sich geändert hat, und fragt nach, bevor er eine Anzeigengruppe pausiert.",
+      "label": "In Slack führt Setall einen Anstieg der Werbeausgaben auf ein höheres Gebot zurück und fragt Ethan, ob die Anzeigengruppe pausiert werden soll.",
       "who": "Ethan",
       "where": "Werbung",
-      "ask": "Die Werbeausgaben haben sich gestern verdoppelt. @Waka, können Sie herausfinden, warum?",
+      "ask": "Die Werbeausgaben haben sich gestern verdoppelt. @Setall, können Sie herausfinden, warum?",
       "answer": "Das Gebot für „Herbststart“ wurde gestern Abend erhöht. Diese Anzeigengruppe allein machte mehr als die Hälfte der gestrigen Ausgaben aus. Soll ich sie pausieren?",
       "card": {
         "title": "Anzeigengruppe „Herbststart“ pausieren",
@@ -585,19 +790,19 @@
     },
     "why": {
       "kicker": "Zusammenarbeit",
-      "title": "So arbeitet es sich mit Waka",
+      "title": "So arbeitet es sich mit Setall",
       "items": [
         {
           "title": "Berichte kommen nach Zeitplan",
-          "body": "Legen Sie einmal eine Uhrzeit fest. Jeden Montag um 9:00 Uhr ruft Waka die Zahlen der letzten Woche ab und postet den Bericht in derselben Unterhaltung."
+          "body": "Legen Sie einmal eine Uhrzeit fest. Jeden Montag um 9:00 Uhr ruft Setall die Zahlen der letzten Woche ab und postet den Bericht in derselben Unterhaltung."
         },
         {
           "title": "Arbeitet über Ihre Tools hinweg",
-          "body": "Waka kann Bestellungen, Werbeausgaben und Produktnutzung in den von Ihnen verbundenen Konten nachsehen. Interne Tools binden Sie über MCP an."
+          "body": "Setall kann Bestellungen, Werbeausgaben und Produktnutzung in den von Ihnen verbundenen Konten nachsehen. Interne Tools binden Sie über MCP an."
         },
         {
           "title": "Lernt, wie Ihr Team arbeitet",
-          "body": "Sagen Sie Waka, wohin Retouren gehen oder wie Umsätze in einem Bericht gruppiert werden sollen. Speichern Sie dies im Team-Gedächtnis, damit Waka es auch nutzt, wenn andere im Team fragen."
+          "body": "Sagen Sie Setall, wohin Retouren gehen oder wie Umsätze in einem Bericht gruppiert werden sollen. Speichern Sie dies im Team-Gedächtnis, damit Setall es auch nutzt, wenn andere im Team fragen."
         }
       ],
       "report": {
@@ -619,7 +824,7 @@
     "compare": {
       "kicker": "Workflows im Vergleich",
       "title": "Was können Sie abgeben?",
-      "body": "Selbst mit einem fertigen Entwurf muss noch jemand Details prüfen, die Datei anhängen und die Nachricht senden. Wählen Sie eine Aufgabe, um zu sehen, welche Schritte Waka übernehmen kann.",
+      "body": "Selbst mit einem fertigen Entwurf muss noch jemand Details prüfen, die Datei anhängen und die Nachricht senden. Wählen Sie eine Aufgabe, um zu sehen, welche Schritte Setall übernehmen kann.",
       "pick": "Aufgabe wählen",
       "who": "Persönliche KI-Tools (wie ChatGPT oder Claude)",
       "result": "Ergebnis: ",
@@ -635,8 +840,8 @@
           "leftResult": "Dieselben Schritte für jeden Kunden, jede Woche",
           "right": [
             "Konten des Kunden verbinden und einen Wochenbericht für montags um 9:00 Uhr freigeben",
-            "Waka ruft Ausgaben und Ergebnisse ab und erklärt, was sich geändert hat",
-            "Waka postet den Bericht im Kanal des Kunden"
+            "Setall ruft Ausgaben und Ergebnisse ab und erklärt, was sich geändert hat",
+            "Setall postet den Bericht im Kanal des Kunden"
           ],
           "rightResult": "Das Kundenteam startet den Montag mit dem fertigen Bericht"
         },
@@ -649,9 +854,9 @@
           ],
           "leftResult": "Nach dem ersten Entwurf erledigen Sie alles selbst",
           "right": [
-            "Sagen Sie Waka, an wen die E-Mail geht, was darin stehen soll und welche Datei angehängt wird",
-            "Waka zeigt Ihnen die Details im Chat zur Prüfung",
-            "Nach Ihrer Freigabe sendet Waka sie über das Gmail-Konto Ihres Teams"
+            "Sagen Sie Setall, an wen die E-Mail geht, was darin stehen soll und welche Datei angehängt wird",
+            "Setall zeigt Ihnen die Details im Chat zur Prüfung",
+            "Nach Ihrer Freigabe sendet Setall sie über das Gmail-Konto Ihres Teams"
           ],
           "rightResult": "Sie geben frei und senden, ohne den Chat zu verlassen"
         },
@@ -666,18 +871,18 @@
           "right": [
             "Code-Repository und Issue-Tracker einmal verbinden",
             "Das Format der Release Notes als gemeinsamen Skill speichern",
-            "Waka folgt denselben Schritten, egal wer fragt"
+            "Setall folgt denselben Schritten, egal wer fragt"
           ],
           "rightResult": "Alle erhalten die Release Notes im selben Format"
         }
       ]
     },
     "steps": {
-      "title": "Waka in drei Schritten eine Aufgabe geben",
+      "title": "Setall in drei Schritten eine Aufgabe geben",
       "items": [
         {
           "title": "Wählen Sie, wo Sie chatten",
-          "body": "Starten Sie im Browser. Sobald ein Admin Slack verbindet, können Vollmitglieder des Workspaces Waka sofort nutzen. Für WhatsApp oder Telegram verknüpfen Sie zuerst Ihr eigenes Konto."
+          "body": "Starten Sie im Browser. Sobald ein Admin Slack oder Microsoft Teams verbindet, können Vollmitglieder in Slack und Teams-Nutzer Setall sofort verwenden. Für WhatsApp oder Telegram verknüpfen Sie zuerst Ihr eigenes Konto."
         },
         {
           "title": "Verbinden Sie Ihre Tools",
@@ -685,7 +890,7 @@
         },
         {
           "title": "Beschreiben Sie die Aufgabe",
-          "body": "Schreiben Sie Waka eine Direktnachricht oder erwähnen Sie @Waka in einem Slack-Kanal. Geben Sie die Details mit, die Sie auch einem Kollegen nennen würden."
+          "body": "Schreiben Sie Setall eine Direktnachricht oder erwähnen Sie die App in einem Slack- oder Teams-Kanal. Geben Sie die gleichen Angaben mit, die auch eine Kollegin oder ein Kollege bräuchte."
         }
       ],
       "connect": "Verbinden",
@@ -694,12 +899,12 @@
     "trust": {
       "title": "Sie entscheiden, was ausgeführt wird.",
       "points": [
-        "Waka kann selbstständig Daten nachsehen und einen Bericht zusammenstellen.",
-        "Waka bittet um Freigabe, bevor er etwas nach außerhalb Ihres Unternehmens sendet, eine Zahlung anfordert oder Daten endgültig löscht.",
+        "Setall kann selbstständig Daten nachsehen und einen Bericht zusammenstellen.",
+        "Setall bittet um Freigabe, bevor er etwas nach außerhalb Ihres Unternehmens sendet, eine Zahlung anfordert oder Daten endgültig löscht.",
         "Ihr persönlicher Bereich ist vom Team-Bereich getrennt. Nur Sie können Ihre privaten Verbindungen nutzen.",
-        "Waka speichert Zugangsdaten für Verbindungen verschlüsselt."
+        "Setall speichert Zugangsdaten für Verbindungen verschlüsselt."
       ],
-      "label": "Mia bittet Waka, 30 inaktive Produkte zu löschen. Waka bietet an, sie vorher zu sichern, und wartet auf Freigabe.",
+      "label": "Mia bittet Setall, 30 inaktive Produkte zu löschen. Setall bietet an, sie vorher zu sichern, und wartet auf Freigabe.",
       "ask": "Löschen Sie die 30 ausgelisteten Produkte aus dem Shop",
       "answer": "Das Löschen von Produkten ist dauerhaft. Ich speichere zunächst eine Kopie aller 30 in einer Tabelle. Soll ich fortfahren?",
       "card": {
@@ -713,8 +918,18 @@
     },
     "channels": {
       "title": "In den Chat-Apps, die Sie bereits nutzen",
-      "note": "Ein Admin verbindet jede App für das Team. Für WhatsApp oder Telegram verknüpfen Sie Ihr eigenes Konto. Vollmitglieder in Slack können sofort starten.",
+      "note": "Ein Admin verbindet jede App für das Team. Für WhatsApp oder Telegram verknüpfen Sie Ihr eigenes Konto. Vollmitglieder in Slack und Teams-Nutzer können sofort starten.",
       "cards": {
+        "slack": {
+          "name": "Slack",
+          "body": "Schreiben Sie Setall eine Direktnachricht oder erwähnen Sie die App in einem Kanal, dem sie beigetreten ist. Vollmitglieder des Workspaces benötigen keinen Code.",
+          "demo": "Slack-Demo ansehen"
+        },
+        "teams": {
+          "name": "Microsoft Teams",
+          "body": "Schreiben Sie Setall privat oder erwähnen Sie die App in einem internen Kanal oder Gruppenchat. Nachfragen ohne Erwähnung, Dateien teilen und Aktionen per Karte freigeben.",
+          "demo": "Teams-Demo ansehen"
+        },
         "whatsapp": {
           "name": "WhatsApp",
           "body": "Verknüpfen Sie Ihre Nummer mit einem Einmalcode. Senden Sie eine Datei oder Sprachnachricht in einem privaten Chat und erhalten Sie das fertige Ergebnis dort zurück. KI-Chat ist für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar.",
@@ -724,11 +939,6 @@
           "name": "Telegram",
           "body": "Wählen Sie unter „Chat-Apps“ neben Telegram „Verbinden“ und tippen Sie im Bot-Chat auf „Start“. Senden Sie Anfragen privat und geben Sie Aktionen per Fingertipp frei.",
           "demo": "Telegram-Demo ansehen"
-        },
-        "slack": {
-          "name": "Slack",
-          "body": "Schreiben Sie Waka eine Direktnachricht oder erwähnen Sie @Waka in einem Kanal, dem er beigetreten ist. Vollmitglieder des Workspaces benötigen keinen Code.",
-          "demo": "Slack-Demo ansehen"
         }
       }
     },
@@ -738,37 +948,37 @@
       "less": "Weniger anzeigen",
       "items": [
         {
-          "q": "Wie starten wir mit Waka?",
-          "a": "Erstellen Sie ein Team und chatten Sie sofort im Browser mit Waka. Laden Sie Ihre Kolleginnen und Kollegen ein und verbinden Sie WhatsApp, Telegram oder Slack, sobald Sie bereit sind. Jedes Team hat eigene Chats, Dateien und Verbindungen."
+          "q": "Wie starten wir mit Setall?",
+          "a": "Erstellen Sie ein Team und chatten Sie mit Setall im Browser. Laden Sie Ihre Kolleginnen und Kollegen ein und verbinden Sie Slack, Microsoft Teams, WhatsApp oder Telegram, sobald Sie bereit sind. Jedes Team hat eigene Chats, Dateien und Verbindungen."
         },
         {
-          "q": "In welchen Chat-Apps funktioniert Waka?",
-          "a": "Neben dem Web-Chat funktioniert Waka in WhatsApp, Telegram und Slack. Sobald ein Admin die App verbunden hat, nutzen Sie einen Einmalcode für WhatsApp oder tippen in Telegram auf „Start“. Beide unterstützen nur private Chats. Vollmitglieder in Slack können @Waka auch in einem Kanal erwähnen. Der KI-Chat in WhatsApp ist für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar."
+          "q": "In welchen Chat-Apps funktioniert Setall?",
+          "a": "Neben dem Web-Chat funktioniert Setall in Slack, Microsoft Teams, WhatsApp und Telegram. Sobald ein Admin die App verbindet, starten Vollmitglieder in Slack und Teams-Nutzer direkt privat oder in internen Kanälen. Für WhatsApp nutzen Sie einen Einmalcode, für Telegram tippen Sie auf „Start“ (beide nur im privaten Chat). WhatsApp-KI-Chat ist für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar."
         },
         {
-          "q": "Welche Dateien kann Waka verarbeiten?",
-          "a": "Senden Sie Bilder, PDFs und andere Dateien im Web oder in Slack, Telegram oder WhatsApp. Der Web-Chat akzeptiert bis zu 10 Dateien pro Nachricht mit jeweils bis zu 100 MB. Für eine Transkription senden Sie eine Sprachnachricht über eine der Chat-Apps."
+          "q": "Welche Dateien kann Setall verarbeiten?",
+          "a": "Senden Sie Bilder, PDFs und andere Dateien im Web oder in Slack, Microsoft Teams, Telegram oder WhatsApp. Der Web-Chat akzeptiert bis zu 10 Dateien pro Nachricht mit jeweils bis zu 100 MB. Für eine Transkription senden Sie eine Sprachnachricht über eine der Chat-Apps."
         },
         {
-          "q": "Mit welchen Diensten kann Waka sich verbinden?",
-          "a": "Verbinden Sie Ihren Shop, Ihre Werbekonten, Ihr E-Mail-Postfach, Ihr CRM, Analytics oder Dokumenten-Tools unter „Integrationen“. Melden Sie sich an oder hinterlegen Sie einen API-Schlüssel, und trennen Sie die Verbindung jederzeit wieder. Für interne Tools fügen Sie einen eigenen MCP-Server hinzu. Waka hat zudem über AIsa integrierten Zugriff auf Webrecherche sowie Unternehmens-, E-Commerce-, SEO-, Finanz- und Social-Media-Daten."
+          "q": "Mit welchen Diensten kann Setall sich verbinden?",
+          "a": "Verbinden Sie Ihren Shop, Ihre Werbekonten, Ihr E-Mail-Postfach, Ihr CRM, Analytics oder Dokumenten-Tools unter „Integrationen“. Melden Sie sich an oder hinterlegen Sie einen API-Schlüssel, und trennen Sie die Verbindung jederzeit wieder. Für interne Tools fügen Sie einen eigenen MCP-Server hinzu. Setall hat zudem über AIsa integrierten Zugriff auf Webrecherche sowie Unternehmens-, E-Commerce-, SEO-, Finanz- und Social-Media-Daten."
         },
         {
           "q": "Wie funktionieren Automatisierungen?",
-          "a": "Sagen Sie Waka im Web-Chat, in WhatsApp, Telegram oder Slack, was wann erledigt werden soll. Sie können auch „Automatisierungen“ in der Konsole nutzen. Führen Sie eine Aufgabe einmalig, täglich, werktags, wöchentlich, monatlich oder bis zu alle 10 Minuten aus. Eine Aufgabe kann auch starten, wenn etwas passiert, etwa wenn in Ihrem verbundenen Gmail-Konto eine neue E-Mail eingeht. Die Ergebnisse gehen zurück an die ursprüngliche Unterhaltung. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
+          "a": "Sagen Sie Setall im Web-Chat, in Slack, Microsoft Teams, WhatsApp oder Telegram, was wann erledigt werden soll. Sie können auch „Automatisierungen“ in der Konsole nutzen. Führen Sie eine Aufgabe einmalig, täglich, werktags, wöchentlich, monatlich oder bis zu alle 10 Minuten aus. Eine Aufgabe kann auch starten, wenn etwas passiert, etwa wenn in Ihrem verbundenen Gmail-Konto eine neue E-Mail eingeht. Die Ergebnisse gehen zurück an die ursprüngliche Unterhaltung. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
         },
         {
-          "q": "Kann Waka unseren Team-Prozessen folgen?",
-          "a": "Ja. Ein Admin kann Waka bitten, einen Ablauf als Skill zu speichern, oder einen Skill-Ordner bzw. eine ZIP-Datei in der Konsole hochladen. Ab der nächsten Nachricht steht der Skill allen im Team zur Verfügung."
+          "q": "Kann Setall unseren Team-Prozessen folgen?",
+          "a": "Ja. Ein Admin kann Setall bitten, einen Ablauf als Skill zu speichern, oder einen Skill-Ordner bzw. eine ZIP-Datei in der Konsole hochladen. Ab der nächsten Nachricht steht der Skill allen im Team zur Verfügung."
         },
         {
           "q": "Wer kann meine Chats und privaten Dateien sehen?",
-          "a": "Chats, Dateien und Verbindungen jedes Teams sind getrennt. Nur Sie können Ihre privaten Chats und Dateien öffnen oder Ihre persönlichen Verbindungen nutzen. Waka speichert Zugangsdaten verschlüsselt."
+          "a": "Chats, Dateien und Verbindungen jedes Teams sind getrennt. Nur Sie können Ihre privaten Chats und Dateien öffnen oder Ihre persönlichen Verbindungen nutzen. Setall speichert Zugangsdaten verschlüsselt."
         }
       ]
     },
     "cta": {
-      "title": "Was würden Sie an Waka abgeben?",
+      "title": "Was würden Sie an Setall abgeben?",
       "body": "Erstellen Sie kostenlos ein Team und testen Sie eine Aufgabe im Browser. Die Chat-Apps Ihres Teams können Sie jederzeit verbinden.",
       "other": "Chat-Apps entdecken"
     },
@@ -797,12 +1007,12 @@
         "product": "Produkt",
         "solutions": "Lösungen",
         "overview": {
-          "menu": "Waka kennenlernen",
-          "blurb": "Sehen Sie, wie Waka aus einer Frage im Chat einen nutzbaren Bericht für Ihr Team erstellt."
+          "menu": "Setall kennenlernen",
+          "blurb": "Sehen Sie, wie Setall aus einer Frage im Chat einen nutzbaren Bericht für Ihr Team erstellt."
         },
         "sections": {
           "ask": {
-            "menu": "Waka fragen",
+            "menu": "Setall fragen",
             "blurb": "Direktnachricht senden oder in Slack fragen"
           },
           "tools": {
@@ -830,8 +1040,8 @@
             "menu": "Docs",
             "blurb": "Einrichtungsanleitungen und Funktionsübersichten"
           },
-          "channels": "So funktioniert Waka in jeder App",
-          "integrations": "Die Tools, mit denen sich Waka verbindet",
+          "channels": "So funktioniert Setall in jeder App",
+          "integrations": "Die Tools, mit denen sich Setall verbindet",
           "faq": "Dateien, Zeitpläne und Datenschutz",
           "support": {
             "menu": "Support",
@@ -855,11 +1065,11 @@
           },
           {
             "h": "Beschreiben, was Sie brauchen",
-            "b": "Für eine Leadliste nennen Sie Waka Branche, Stadt und die gewünschte Anzahl an Unternehmen."
+            "b": "Für eine Leadliste nennen Sie Setall Branche, Stadt und die gewünschte Anzahl an Unternehmen."
           },
           {
             "h": "Ergebnis im Chat erhalten",
-            "b": "Waka fasst die Ergebnisse im Chat zusammen und stellt die vollständige Liste oder den Bericht als Tabelle bereit."
+            "b": "Setall fasst die Ergebnisse im Chat zusammen und stellt die vollständige Liste oder den Bericht als Tabelle bereit."
           }
         ]
       },
@@ -870,26 +1080,26 @@
         "title": "Playbooks zum Ausprobieren",
         "read": "Playbook lesen",
         "seeDeliverable": "Ergebnisvorschau",
-        "promptsTitle": "Beispielanfragen für Waka",
+        "promptsTitle": "Beispielanfragen für Setall",
         "all": "Alle Playbooks ansehen",
         "library": {
           "title": "Playbook-Bibliothek",
-          "body": "Wählen Sie eine Aufgabe, sehen Sie sich die Ergebnisvorschau an und passen Sie die Beispielanfrage an Ihr Unternehmen an. Senden Sie sie anschließend im Chat an Waka.",
+          "body": "Wählen Sie eine Aufgabe, sehen Sie sich die Ergebnisvorschau an und passen Sie die Beispielanfrage an Ihr Unternehmen an. Senden Sie sie anschließend im Chat an Setall.",
           "all": "Alle",
           "filter": "Playbooks nach Kategorie filtern"
         }
       },
       "cta": {
         "title": "Was steht als Nächstes auf Ihrer Liste?",
-        "body": "Registrieren Sie sich kostenlos und geben Sie Waka eine Aufgabe im Browser."
+        "body": "Registrieren Sie sich kostenlos und geben Sie Setall eine Aufgabe im Browser."
       }
     },
     "overview": {
       "kicker": "Produkt",
       "title": "Ein KI-Kollege für das ganze Team.",
-      "body": "Geben Sie Waka eine Aufgabe im Chat. Er nutzt Ihre verbundenen Tools, um Daten zu finden, einen Bericht zusammenzustellen und ihn in derselben Unterhaltung zu teilen. Aktionen wie Nachrichten an Externe, Ausgaben oder das endgültige Löschen von Einträgen geben Sie frei.",
+      "body": "Geben Sie Setall eine Aufgabe im Chat. Er nutzt Ihre verbundenen Tools, um Daten zu finden, einen Bericht zusammenzustellen und ihn in derselben Unterhaltung zu teilen. Aktionen wie Nachrichten an Externe, Ausgaben oder das endgültige Löschen von Einträgen geben Sie frei.",
       "card": {
-        "label": "Wakas Team-Profil",
+        "label": "Setalls Team-Profil",
         "badge": "Teammitglied",
         "rows": [
           {
@@ -898,48 +1108,48 @@
           },
           {
             "k": "Arbeitet in",
-            "v": "Web-Chat, Slack und Telegram"
+            "v": "Web-Chat, Slack, Microsoft Teams und Telegram"
           },
           {
             "k": "Arbeitet mit",
             "v": "Allen in Ihrem Team"
           },
           {
-            "k": "Wann Waka arbeitet",
+            "k": "Wann Setall arbeitet",
             "v": "Wenn Sie fragen, nach Ihrem Zeitplan oder wenn etwas passiert"
           }
         ]
       },
       "ask": {
         "title": "Einfach eine Nachricht senden.",
-        "body": "Chatten Sie mit Waka im Browser oder in Telegram. In Slack schreiben Sie eine Direktnachricht oder erwähnen @Waka in einem Kanal. Waka antwortet im Thread, sodass Ihre Kolleginnen und Kollegen dort direkt anschließen können."
+        "body": "Chatten Sie mit Setall im Browser oder in Telegram. In Slack schreiben Sie eine Direktnachricht oder erwähnen die App in einem Kanal. Setall antwortet im Thread, sodass Ihre Kolleginnen und Kollegen dort direkt anschließen können."
       },
       "tools": {
-        "title": "Sie bestimmen, worauf Waka zugreifen darf.",
-        "body": "Verbinden Sie Ihren Shop, Ihre Werbekonten, Ihr Postfach, Ihr CRM oder Ihre Analytics-Tools. Waka arbeitet im Rahmen der Berechtigungen, die Sie erteilen. Zudem kann er im Web recherchieren, Unternehmens- und Social-Daten abrufen oder interne Tools über einen eigenen MCP-Server nutzen.",
+        "title": "Sie bestimmen, worauf Setall zugreifen darf.",
+        "body": "Verbinden Sie Ihren Shop, Ihre Werbekonten, Ihr Postfach, Ihr CRM oder Ihre Analytics-Tools. Setall arbeitet im Rahmen der Berechtigungen, die Sie erteilen. Zudem kann er im Web recherchieren, Unternehmens- und Social-Daten abrufen oder interne Tools über einen eigenen MCP-Server nutzen.",
         "points": [
           "Ein Admin kann Konten hinzufügen, die das ganze Team nutzt.",
           "Nur Sie können Ihre persönlichen Verbindungen nutzen. Selbst Team-Admins haben keinen Zugriff darauf."
         ]
       },
       "memory": {
-        "title": "Zeigen Sie Waka, wie Ihr Team arbeitet.",
-        "body": "Bitten Sie Waka, sich zu merken, dass Ihr Team Umsätze nach Land gruppiert. Sobald Sie mit dem Bericht zufrieden sind, speichern Sie die Schritte als Team-Skill. Alle können ihn lesen und nutzen, und Admins können ihn bearbeiten.",
+        "title": "Zeigen Sie Setall, wie Ihr Team arbeitet.",
+        "body": "Bitten Sie Setall, sich zu merken, dass Ihr Team Umsätze nach Land gruppiert. Sobald Sie mit dem Bericht zufrieden sind, speichern Sie die Schritte als Team-Skill. Alle können ihn lesen und nutzen, und Admins können ihn bearbeiten.",
         "ask": "Speichern Sie die Schritte, die wir gerade genutzt haben, als Team-Skill.",
         "playbooks": "Probieren Sie eines dieser integrierten Playbooks aus."
       },
       "scheduled": {
         "title": "Einmal fragen. Jeden Montag einen Bericht erhalten.",
-        "body": "Sagen Sie Waka, wann Sie den Bericht möchten. Jede Woche erhalten Sie eine Tabelle, ein PDF oder einen Link zu einem Doc in derselben Unterhaltung. Wenn die Daten noch nicht bereitliegen, kann Waka eine erneute Prüfung planen und Ihnen sagen, wann Sie mit dem Bericht rechnen können.",
+        "body": "Sagen Sie Setall, wann Sie den Bericht möchten. Jede Woche erhalten Sie eine Tabelle, ein PDF oder einen Link zu einem Doc in derselben Unterhaltung. Wenn die Daten noch nicht bereitliegen, kann Setall eine erneute Prüfung planen und Ihnen sagen, wann Sie mit dem Bericht rechnen können.",
         "points": [
           "Einmalig, an gewählten Wochentagen oder an einem festen Tag im Monat",
           "Ergebnisse genau dort erhalten, wo Sie gefragt haben",
-          "Den Zeitpunkt in der Antwort von Waka sehen und im selben Chat ändern oder abbrechen"
+          "Den Zeitpunkt in der Antwort von Setall sehen und im selben Chat ändern oder abbrechen"
         ]
       },
       "approvals": {
         "title": "Sie geben sensible Aktionen frei.",
-        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er Nachrichten an Externe sendet, etwas öffentlich postet, Geld ausgibt oder Daten endgültig löscht. Bei internen Nachrichten, Automatisierungen und wiederherstellbaren Änderungen prüft er zuerst, ob Sie darum gebeten haben, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
+        "body": "Setall fragt die Person, die die Anfrage gestellt hat, bevor er Nachrichten an Externe sendet, etwas öffentlich postet, Geld ausgibt oder Daten endgültig löscht. Bei internen Nachrichten, Automatisierungen und wiederherstellbaren Änderungen prüft er zuerst, ob Sie darum gebeten haben, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
       },
       "team": {
         "title": "Was wird geteilt und was bleibt privat?",
@@ -957,7 +1167,7 @@
         "private": {
           "title": "Nur für Sie",
           "items": [
-            "Private Chats mit Waka",
+            "Private Chats mit Setall",
             "Ihre privaten Dateien",
             "Persönliche Verbindungen",
             "Ihr persönliches Gedächtnis"
@@ -965,32 +1175,32 @@
         }
       },
       "solutions": {
-        "title": "Was könnte Waka für Ihr Team tun?",
+        "title": "Was könnte Setall für Ihr Team tun?",
         "body": "Entdecken Sie Beispiele für Wettbewerber-Anzeigenrecherche, Leadgenerierung, Keyword-Analysen und Auswertungen von Kundenbewertungen."
       },
       "faq": [
         {
           "q": "Was ist ein KI-Kollege (oder KI-Mitarbeiter)?",
-          "a": "Das ist Software, die eine Aufgabe übernimmt und Ihre Tools nutzt, um sie zu erledigen. Bitten Sie Waka zum Beispiel um einen Umsatzbericht, dann ruft er Bestellungen aus Ihrem Shop ab, summiert die Umsätze und sendet Ihnen den Bericht im Chat."
+          "a": "Das ist Software, die eine Aufgabe übernimmt und Ihre Tools nutzt, um sie zu erledigen. Bitten Sie Setall zum Beispiel um einen Umsatzbericht, dann ruft er Bestellungen aus Ihrem Shop ab, summiert die Umsätze und sendet Ihnen den Bericht im Chat."
         },
         {
-          "q": "Worin unterscheidet sich Waka von einem Chatbot?",
-          "a": "Waka kann auf Ihre Anfrage hin handeln. Er ruft Daten aus einem verbundenen Konto ab, erstellt eine Tabelle, ein PDF oder ein Doc und wiederholt die Aufgabe nach Zeitplan gemäß den Vorgaben Ihres Teams. Bevor er Nachrichten an Externe sendet, Geld ausgibt oder Daten endgültig löscht, fragt er nach."
+          "q": "Worin unterscheidet sich Setall von einem Chatbot?",
+          "a": "Setall kann auf Ihre Anfrage hin handeln. Er ruft Daten aus einem verbundenen Konto ab, erstellt eine Tabelle, ein PDF oder ein Doc und wiederholt die Aufgabe nach Zeitplan gemäß den Vorgaben Ihres Teams. Bevor er Nachrichten an Externe sendet, Geld ausgibt oder Daten endgültig löscht, fragt er nach."
         },
         {
           "q": "Muss ich zuerst einen Workflow bauen?",
-          "a": "Nein. Beschreiben Sie das gewünschte Ergebnis, und Waka ermittelt die Schritte für jede Anfrage selbst. Sie können einen Ablauf als Team-Skill speichern oder eine Aufgabe regelmäßig planen."
+          "a": "Nein. Beschreiben Sie das gewünschte Ergebnis, und Setall ermittelt die Schritte für jede Anfrage selbst. Sie können einen Ablauf als Team-Skill speichern oder eine Aufgabe regelmäßig planen."
         },
         {
-          "q": "Kann das ganze Team einen gemeinsamen Waka nutzen?",
+          "q": "Kann das ganze Team einen gemeinsamen Setall nutzen?",
           "a": "Ja. Dieselben Team-Skills, Dateien und Verbindungen stehen im Web-Chat, in Slack und in Telegram zur Verfügung. Private Chats bleiben getrennt. Um etwas zu teilen, speichern Sie es in den Team-Dateien, im Team-Gedächtnis oder in einem Team-Doc."
         },
         {
-          "q": "Was kann Waka noch nicht?",
-          "a": "Telegram unterstützt nur private Chats. Für die Zusammenarbeit in der Gruppe erwähnen Sie @Waka in Slack. Der Web-Chat akzeptiert Dateien, kann aber keine Audio-Anhänge transkribieren."
+          "q": "Was kann Setall noch nicht?",
+          "a": "Telegram unterstützt nur private Chats. Für die Zusammenarbeit in der Gruppe erwähnen Sie die App in Slack. Der Web-Chat akzeptiert Dateien, kann aber keine Audio-Anhänge transkribieren."
         },
         {
-          "q": "Was kostet Waka?",
+          "q": "Was kostet Setall?",
           "a": "Berechtigte Teams erhalten dauerhaft gültige Gratis-Credits, etwa durch die Slack-Verbindung und zwei Mitglieder mit bestätigter E-Mail. Das Angebot gilt einmal pro Konto. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
         }
       ]
@@ -1000,9 +1210,9 @@
         "menu": "Agenturen",
         "blurb": "Wöchentliche Kundenberichte, Wettbewerber-Anzeigen und Creator-Listen",
         "title": "Die Kundenberichte für Montag sind schon fertig.",
-        "body": "Richten Sie es einmal pro Kunde ein. Jeden Montag holt Waka die Ausgaben und Ergebnisse der letzten Woche aus den Werbe- und Analytics-Konten dieses Kunden, erklärt, was sich geändert hat, und postet den Bericht im Kanal des Kunden. Die Kundenbetreuung prüft ihn, bittet Waka im Thread, ihn per E-Mail an den Kunden zu senden, und gibt die Nachricht vor dem Versand frei.",
+        "body": "Richten Sie es einmal pro Kunde ein. Jeden Montag holt Setall die Ausgaben und Ergebnisse der letzten Woche aus den Werbe- und Analytics-Konten dieses Kunden, erklärt, was sich geändert hat, und postet den Bericht im Kanal des Kunden. Die Kundenbetreuung prüft ihn, bittet Setall im Thread, ihn per E-Mail an den Kunden zu senden, und gibt die Nachricht vor dem Versand frei.",
         "sample": {
-          "label": "In Slack fasst Waka die Anzeigenergebnisse eines Kunden aus der letzten Woche zusammen und teilt die Aufschlüsselung nach Kampagne als Tabelle.",
+          "label": "In Slack fasst Setall die Anzeigenergebnisse eines Kunden aus der letzten Woche zusammen und teilt die Aufschlüsselung nach Kampagne als Tabelle.",
           "chat": "kunde-aurora",
           "who": "Mia",
           "ask": "Wie lief Auroras Google Ads letzte Woche? Der Termin mit ihnen ist um 10 Uhr.",
@@ -1071,7 +1281,7 @@
             {
               "href": "/solutions/agencies",
               "h": "Wöchentliche Kundenberichte",
-              "b": "Verbinden Sie die Werbe- und Analytics-Konten jedes Kunden einmal. Waka erstellt jede Woche denselben Bericht und postet ihn dort, wo das Kundenteam arbeitet."
+              "b": "Verbinden Sie die Werbe- und Analytics-Konten jedes Kunden einmal. Setall erstellt jede Woche denselben Bericht und postet ihn dort, wo das Kundenteam arbeitet."
             },
             {
               "href": "/solutions/ad-library-spy",
@@ -1091,38 +1301,38 @@
           ]
         },
         "why": {
-          "title": "Warum Agenturteams mit Waka arbeiten",
+          "title": "Warum Agenturteams mit Setall arbeiten",
           "items": [
             {
-              "h": "Ein Waka für das ganze Kundenteam",
-              "b": "Sobald ein Admin Waka zu Slack oder Microsoft Teams hinzufügt, können Kollegen mit Zugriff im internen Kanal des jeweiligen Kunden fragen und im selben Thread nachhaken. Weitere Teammitglieder kosten nichts extra."
+              "h": "Ein Setall für das ganze Kundenteam",
+              "b": "Sobald ein Admin Setall zu Slack oder Microsoft Teams hinzufügt, können Kollegen mit Zugriff im internen Kanal des jeweiligen Kunden fragen und im selben Thread nachhaken. Weitere Teammitglieder kosten nichts extra."
             },
             {
               "h": "Ihr Berichtsformat, jedes Mal",
-              "b": "Speichern Sie den Aufbau eines Kundenberichts als Team-Skill. Waka folgt denselben Schritten, egal wer fragt."
+              "b": "Speichern Sie den Aufbau eines Kundenberichts als Team-Skill. Setall folgt denselben Schritten, egal wer fragt."
             },
             {
               "h": "Nichts erreicht den Kunden ohne Freigabe",
-              "b": "Standardmäßig fragt Waka, bevor er E-Mails an Kunden sendet, etwas öffentlich postet, Geld ausgibt oder Daten endgültig löscht. Jedes andere Tool, etwa Kampagnenänderungen oder interne Nachrichten, können Sie auf Fragen stellen."
+              "b": "Standardmäßig fragt Setall, bevor er E-Mails an Kunden sendet, etwas öffentlich postet, Geld ausgibt oder Daten endgültig löscht. Jedes andere Tool, etwa Kampagnenänderungen oder interne Nachrichten, können Sie auf Fragen stellen."
             }
           ]
         },
         "faq": [
           {
-            "q": "Kann Waka mit den Konten mehrerer Kunden arbeiten?",
-            "a": "Ja. Verbinden Sie das Konto jedes Kunden und geben Sie ihm einen Namen. Sagen Sie Waka, welchen Kunden Sie meinen. Passt mehr als ein Konto, fragt er nach."
+            "q": "Kann Setall mit den Konten mehrerer Kunden arbeiten?",
+            "a": "Ja. Verbinden Sie das Konto jedes Kunden und geben Sie ihm einen Namen. Sagen Sie Setall, welchen Kunden Sie meinen. Passt mehr als ein Konto, fragt er nach."
           },
           {
             "q": "Brauche ich Zugriff auf die Werbekonten meiner Kunden?",
-            "a": "Für die Recherche nicht. Waka kann Wettbewerber-Anzeigen recherchieren, Creator finden und Leadlisten erstellen, ohne dass Sie ein Kunden-Login brauchen. Für einen Bericht zu den eigenen Kampagnen eines Kunden verbinden Sie dessen Werbe- oder Analytics-Konto."
+            "a": "Für die Recherche nicht. Setall kann Wettbewerber-Anzeigen recherchieren, Creator finden und Leadlisten erstellen, ohne dass Sie ein Kunden-Login brauchen. Für einen Bericht zu den eigenen Kampagnen eines Kunden verbinden Sie dessen Werbe- oder Analytics-Konto."
           },
           {
-            "q": "Schickt Waka einem Kunden ungefragt eine E-Mail?",
-            "a": "Standardmäßig nicht. Da Kunden außerhalb Ihres Unternehmens sind, zeigt Waka Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Das ändert sich nur, wenn Ihr Team das Sende-Tool auf Auto stellt."
+            "q": "Schickt Setall einem Kunden ungefragt eine E-Mail?",
+            "a": "Standardmäßig nicht. Da Kunden außerhalb Ihres Unternehmens sind, zeigt Setall Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Das ändert sich nur, wenn Ihr Team das Sende-Tool auf Auto stellt."
           },
           {
-            "q": "Kann das ganze Team Waka nutzen?",
-            "a": "Ja. Erstellen Sie ein Team und laden Sie Ihre Kolleginnen und Kollegen ein. Sobald ein Admin Slack oder Microsoft Teams verbindet und Waka installiert, können berechtigte Mitglieder Waka privat schreiben oder in einem internen Kanal @Waka erwähnen. Private Chats bleiben privat."
+            "q": "Kann das ganze Team Setall nutzen?",
+            "a": "Ja. Erstellen Sie ein Team und laden Sie Ihre Kolleginnen und Kollegen ein. Sobald ein Admin Slack oder Microsoft Teams verbindet und Setall installiert, können berechtigte Mitglieder Setall privat schreiben oder in einem internen Kanal die App erwähnen. Private Chats bleiben privat."
           }
         ]
       },
@@ -1130,9 +1340,9 @@
         "menu": "E-Commerce-Marken",
         "blurb": "Morgenbriefing, Bestandswarnungen und Anzeigen-Checks",
         "title": "Ein Morgenbriefing statt vier Dashboards.",
-        "body": "Jeden Morgen gleicht Waka die Bestellungen, Rückerstattungen und Werbeausgaben von gestern mit Ihrem Bestand ab und postet ein kurzes Briefing im Kanal Ihres Teams: was sich verkauft hat, was bald ausgeht und welche Anzeigen Geld ausgegeben haben, ohne zu verkaufen. Fragen Sie im Thread nach oder sagen Sie Waka, was als Nächstes zu tun ist.",
+        "body": "Jeden Morgen gleicht Setall die Bestellungen, Rückerstattungen und Werbeausgaben von gestern mit Ihrem Bestand ab und postet ein kurzes Briefing im Kanal Ihres Teams: was sich verkauft hat, was bald ausgeht und welche Anzeigen Geld ausgegeben haben, ohne zu verkaufen. Fragen Sie im Thread nach oder sagen Sie Setall, was als Nächstes zu tun ist.",
         "sample": {
-          "label": "In Slack postet Waka das Morgenbriefing für den Shop und teilt eine Tabelle, die Produkte mit knappem Bestand markiert.",
+          "label": "In Slack postet Setall das Morgenbriefing für den Shop und teilt eine Tabelle, die Produkte mit knappem Bestand markiert.",
           "chat": "shop-ops",
           "who": "Mia",
           "ask": "Worauf müssen wir heute Morgen im Shop achten?",
@@ -1202,7 +1412,7 @@
             {
               "href": "/solutions/ecommerce",
               "h": "Morgenbriefing für den Shop",
-              "b": "Verbinden Sie Shop und Werbekonten einmal. Waka postet jeden Morgen Bestellungen, Rückerstattungen, knappen Bestand und Werbeausgaben im Kanal Ihres Teams."
+              "b": "Verbinden Sie Shop und Werbekonten einmal. Setall postet jeden Morgen Bestellungen, Rückerstattungen, knappen Bestand und Werbeausgaben im Kanal Ihres Teams."
             },
             {
               "href": "/solutions/ad-library-spy",
@@ -1222,7 +1432,7 @@
           ]
         },
         "why": {
-          "title": "Warum Shop-Teams mit Waka arbeiten",
+          "title": "Warum Shop-Teams mit Setall arbeiten",
           "items": [
             {
               "h": "Ein Briefing, das das ganze Team liest",
@@ -1230,26 +1440,26 @@
             },
             {
               "h": "Ihre Regeln, einmal gespeichert",
-              "b": "Sagen Sie Waka, wie Sie Retouren zählen oder ab wann der Bestand knapp ist. Speichern Sie es im Team-Gedächtnis, damit das Briefing denselben Regeln folgt, egal wer fragt."
+              "b": "Sagen Sie Setall, wie Sie Retouren zählen oder ab wann der Bestand knapp ist. Speichern Sie es im Team-Gedächtnis, damit das Briefing denselben Regeln folgt, egal wer fragt."
             },
             {
               "h": "Freigabe für heikle Aktionen",
-              "b": "Waka schlägt selbstständig nach. Standardmäßig fragt er, bevor er einem Lieferanten schreibt oder ein Produkt löscht. Jedes andere Tool können Sie auf Fragen stellen."
+              "b": "Setall schlägt selbstständig nach. Standardmäßig fragt er, bevor er einem Lieferanten schreibt oder ein Produkt löscht. Jedes andere Tool können Sie auf Fragen stellen."
             }
           ]
         },
         "faq": [
           {
-            "q": "Mit welchen Shops kann Waka sich verbinden?",
+            "q": "Mit welchen Shops kann Setall sich verbinden?",
             "a": "Shopify, WooCommerce, BigCommerce, Adobe Commerce und BaseLinker sind im Katalog, ebenso Versand- und E-Mail-Marketing-Tools. Verbinden Sie jedes Tool in der Konsole. Bei manchen melden Sie sich an, andere brauchen einen API-Schlüssel."
           },
           {
-            "q": "Kann Waka Änderungen in meinem Shop vornehmen?",
-            "a": "Ja, im Rahmen der von Ihnen erteilten Berechtigungen und der von der Plattform unterstützten Aktionen. Vor dem Löschen von Produkten bittet Waka um Freigabe."
+            "q": "Kann Setall Änderungen in meinem Shop vornehmen?",
+            "a": "Ja, im Rahmen der von Ihnen erteilten Berechtigungen und der von der Plattform unterstützten Aktionen. Vor dem Löschen von Produkten bittet Setall um Freigabe."
           },
           {
             "q": "Kann ich das Briefing jeden Morgen erhalten?",
-            "a": "Ja. Bitten Sie zum Beispiel an jedem Werktag um 8:00 Uhr darum. Waka postet es dann jedes Mal im selben Chat. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
+            "a": "Ja. Bitten Sie zum Beispiel an jedem Werktag um 8:00 Uhr darum. Setall postet es dann jedes Mal im selben Chat. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
           }
         ]
       },
@@ -1257,9 +1467,9 @@
         "menu": "Software- & Tech-Teams",
         "blurb": "Wöchentliches Produkt-Briefing, Release Notes und Nutzerfeedback",
         "title": "Was live ging, was sich bewegt hat, was Kunden sagten. Jeden Montag.",
-        "body": "Waka liest in den verbundenen Tools die gemergten Pull Requests und geschlossenen Issues der letzten Woche, Ihre Produktzahlen und Ihre Support-Tickets und postet ein Briefing im Kanal Ihres Teams. Alle können im Thread nachfragen, und die Release Notes entstehen aus denselben Daten.",
+        "body": "Setall liest in den verbundenen Tools die gemergten Pull Requests und geschlossenen Issues der letzten Woche, Ihre Produktzahlen und Ihre Support-Tickets und postet ein Briefing im Kanal Ihres Teams. Alle können im Thread nachfragen, und die Release Notes entstehen aus denselben Daten.",
         "sample": {
-          "label": "In Slack fasst Waka zusammen, was letzte Woche live gegangen ist und wie sich die Registrierungen entwickelt haben, und teilt die Liste der Änderungen als Tabelle.",
+          "label": "In Slack fasst Setall zusammen, was letzte Woche live gegangen ist und wie sich die Registrierungen entwickelt haben, und teilt die Liste der Änderungen als Tabelle.",
           "chat": "produkt",
           "who": "Leo",
           "ask": "Was ist letzte Woche live gegangen, und haben sich die Registrierungen bewegt?",
@@ -1328,7 +1538,7 @@
             {
               "href": "/solutions/tech",
               "h": "Wöchentliches Produkt-Briefing und Release Notes",
-              "b": "Verbinden Sie Code-Repository, Issue-Tracker und Analytics einmal. Waka postet jeden Montag, was live gegangen ist und was sich bewegt hat, und entwirft die Release Notes aus denselben Änderungen."
+              "b": "Verbinden Sie Code-Repository, Issue-Tracker und Analytics einmal. Setall postet jeden Montag, was live gegangen ist und was sich bewegt hat, und entwirft die Release Notes aus denselben Änderungen."
             },
             {
               "href": "/solutions/voice-of-customer-miner",
@@ -1348,29 +1558,29 @@
           ]
         },
         "why": {
-          "title": "Warum Software-Teams mit Waka arbeiten",
+          "title": "Warum Software-Teams mit Setall arbeiten",
           "items": [
             {
-              "h": "Ein Waka für Produkt, Entwicklung und Support",
+              "h": "Ein Setall für Produkt, Entwicklung und Support",
               "b": "Alle fragen im selben Kanal und sehen dieselbe Antwort. Skills und Team-Gedächtnis sind geteilt, niemand muss alles zweimal erklären."
             },
             {
               "h": "Sie entscheiden, was er ändern darf",
-              "b": "Stellen Sie jedes Tool auf Auto, Fragen oder Aus. Standardmäßig fragt Waka, bevor er etwas nach außerhalb Ihres Unternehmens sendet, Externe einlädt, Geld ausgibt oder Daten endgültig löscht."
+              "b": "Stellen Sie jedes Tool auf Auto, Fragen oder Aus. Standardmäßig fragt Setall, bevor er etwas nach außerhalb Ihres Unternehmens sendet, Externe einlädt, Geld ausgibt oder Daten endgültig löscht."
             },
             {
               "h": "Open Source, mit dem Modell Ihrer Wahl",
-              "b": "OpenWaka ist Open Source. Stellen Sie es in Ihrem eigenen Vercel-Konto bereit und wählen Sie das Modell, mit dem es läuft."
+              "b": "Setall ist Open Source. Stellen Sie es in Ihrem eigenen Vercel-Konto bereit und wählen Sie das Modell, mit dem es läuft."
             }
           ]
         },
         "faq": [
           {
-            "q": "Ändert Waka unseren Code oder deployt er etwas?",
-            "a": "Nur wenn Sie ein entsprechendes Tool verbinden und Waka darum bitten. Mit verbundenem GitHub kann Waka Dateien committen, Pull Requests mergen und Workflows ausführen. Standardmäßig kann er einen Commit, um den Sie bitten, direkt ausführen und fragt nach, wenn er unsicher ist oder sich die Änderung nicht rückgängig machen lässt. Jedes Tool lässt sich auf Auto, Fragen oder Aus stellen."
+            "q": "Ändert Setall unseren Code oder deployt er etwas?",
+            "a": "Nur wenn Sie ein entsprechendes Tool verbinden und Setall darum bitten. Mit verbundenem GitHub kann Setall Dateien committen, Pull Requests mergen und Workflows ausführen. Standardmäßig kann er einen Commit, um den Sie bitten, direkt ausführen und fragt nach, wenn er unsicher ist oder sich die Änderung nicht rückgängig machen lässt. Jedes Tool lässt sich auf Auto, Fragen oder Aus stellen."
           },
           {
-            "q": "Mit welchen Tools arbeitet Waka?",
+            "q": "Mit welchen Tools arbeitet Setall?",
             "a": "GitHub, Linear, PostHog, Notion und Intercom sind im Katalog, ebenso weitere Entwicklungs-, Analytics- und Support-Tools. Interne Systeme binden Sie über einen eigenen MCP-Server oder eine REST-API an."
           },
           {
@@ -1378,8 +1588,8 @@
             "a": "Ja. Das Briefing eignet sich für jedes Team, das Software ausliefert und die Arbeit in einem Code-Repository und einem Issue-Tracker verfolgt, ob SaaS, Apps, Entwickler-Tools oder interne Systeme."
           },
           {
-            "q": "Können wir Waka selbst hosten?",
-            "a": "Ja. OpenWaka ist Open Source. Sie können es in Ihrem eigenen Vercel-Konto bereitstellen, mit Ihrer eigenen Datenbank und dem Modell Ihrer Wahl."
+            "q": "Können wir Setall selbst hosten?",
+            "a": "Ja. Setall ist Open Source. Sie können es in Ihrem eigenen Vercel-Konto bereitstellen, mit Ihrer eigenen Datenbank und dem Modell Ihrer Wahl."
           }
         ]
       }
@@ -1389,13 +1599,13 @@
     "hero": {
       "enterPromotion": "Haben Sie einen Aktionscode?",
       "title": "Ein Credit-Guthaben für das ganze Team.",
-      "body": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen, freigeschaltet beim Einrichten von Waka. Fügen Sie Teammitglieder ohne Zusatzkosten hinzu. Wählen Sie den Team-Tarif für monatliche Credits oder hosten Sie Waka selbst."
+      "body": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen, freigeschaltet beim Einrichten von Setall. Fügen Sie Teammitglieder ohne Zusatzkosten hinzu. Wählen Sie den Team-Tarif für monatliche Credits oder hosten Sie Setall selbst."
     },
     "plans": {
       "sectionLabel": "Tarife",
       "free": {
         "name": "Kostenlos",
-        "subtitle": "Testen Sie Waka mit Ihrem Team.",
+        "subtitle": "Testen Sie Setall mit Ihrem Team.",
         "price": "0 $",
         "cadence": "Bis zu {freeCredits} kostenlose Credits im Wert von {freeUsd}",
         "ctaStart": "Kostenlos starten",
@@ -1409,7 +1619,7 @@
         ],
         "steps": {
           "signup": "{credits} Credits zum Start",
-          "slack": "{credits} weitere, wenn Sie Waka zu Slack hinzufügen",
+          "slack": "{credits} weitere, wenn Sie Setall zu Slack hinzufügen",
           "chat_app": "{credits} weitere beim Verknüpfen einer Chat-App",
           "team": "{credits} weitere, wenn zwei Mitglieder ihre E-Mail bestätigen oder Sie Team buchen"
         }
@@ -1433,12 +1643,12 @@
       },
       "selfHosted": {
         "name": "Selbst gehostet",
-        "subtitle": "Betreiben Sie Waka auf Ihrer eigenen Infrastruktur.",
+        "subtitle": "Betreiben Sie Setall auf Ihrer eigenen Infrastruktur.",
         "price": "0 $",
         "cadence": "Plattformgebühren",
         "cta": "Auf GitHub ansehen",
         "features": [
-          "Quellcode auf GitHub unter der OpenWaka-Lizenz",
+          "Quellcode auf GitHub unter der Setall-Lizenz",
           "Bereitstellung mit eigenem Vercel-Konto, eigener Postgres-Datenbank und eigenem S3-Speicher",
           "Nutzen Sie eigene API-Schlüssel und zahlen Sie Anbieter für Hosting, Modelle und Tools direkt",
           "Ein Team pro Bereitstellung; für mehrere Teams ist eine kommerzielle Lizenz erforderlich",
@@ -1458,7 +1668,7 @@
         {
           "title": "Ein Rechercheprojekt",
           "prompt": "Finden Sie zehn Händler in Lissabon und prüfen Sie deren Kontaktdaten.",
-          "detail": "Kostenpflichtige Datenabfragen verbrauchen zusätzlich zur Arbeit des Modells Credits. Wenn eine Freigabe erforderlich ist, zeigt Waka vorab eine Schätzung."
+          "detail": "Kostenpflichtige Datenabfragen verbrauchen zusätzlich zur Arbeit des Modells Credits. Wenn eine Freigabe erforderlich ist, zeigt Setall vorab eine Schätzung."
         },
         {
           "title": "Einen Wochenbericht senden",
@@ -1505,7 +1715,7 @@
     },
     "howItWorks": {
       "title": "So funktionieren Credits und Abrechnung",
-      "body": "Ihr Team zahlt im Voraus und verbraucht Credits, während Waka arbeitet. Verfolgen Sie Guthaben und Verbrauch in der Abrechnung.",
+      "body": "Ihr Team zahlt im Voraus und verbraucht Credits, während Setall arbeitet. Verfolgen Sie Guthaben und Verbrauch in der Abrechnung.",
       "spendOrderLabel": "Verbrauchsreihenfolge",
       "spendOrder": [
         "Übertrag vom Vormonat",
@@ -1515,7 +1725,7 @@
       "items": [
         {
           "title": "Credits, die zuerst verfallen, werden zuerst genutzt",
-          "body": "Nicht genutzte Team-Credits werden für einen Monat übertragen. Waka nutzt diese zuerst, gefolgt von den Credits des laufenden Monats, dann Aufladungen und schließlich kostenlosen Credits."
+          "body": "Nicht genutzte Team-Credits werden für einen Monat übertragen. Setall nutzt diese zuerst, gefolgt von den Credits des laufenden Monats, dann Aufladungen und schließlich kostenlosen Credits."
         },
         {
           "title": "Ein Guthaben für alle Ihre Chats",
@@ -1523,7 +1733,7 @@
         },
         {
           "title": "Was bei 0 Credits passiert",
-          "body": "Waka pausiert, bis ein Admin Credits hinzufügt. Zeitgesteuerte Automatisierungen, die bei einem Guthaben von 0 Credits verpasst wurden, werden nicht nachträglich ausgeführt."
+          "body": "Setall pausiert, bis ein Admin Credits hinzufügt. Zeitgesteuerte Automatisierungen, die bei einem Guthaben von 0 Credits verpasst wurden, werden nicht nachträglich ausgeführt."
         }
       ]
     },
@@ -1532,7 +1742,7 @@
       "items": [
         {
           "q": "Wofür werden Credits verwendet?",
-          "a": "Credits decken die Modellnutzung für Antworten, Tool-Aufrufe und Automatisierungen mit KI ab. Kostenpflichtige Web- und E-Commerce-Datenabfragen verbrauchen ebenfalls Credits. Wenn eine Freigabe erforderlich ist, zeigt Waka die geschätzten Kosten vorab an. Für das Verbinden von Konten oder eigenen MCP-Servern berechnet Waka keine Zusatzgebühren."
+          "a": "Credits decken die Modellnutzung für Antworten, Tool-Aufrufe und Automatisierungen mit KI ab. Kostenpflichtige Web- und E-Commerce-Datenabfragen verbrauchen ebenfalls Credits. Wenn eine Freigabe erforderlich ist, zeigt Setall die geschätzten Kosten vorab an. Für das Verbinden von Konten oder eigenen MCP-Servern berechnet Setall keine Zusatzgebühren."
         },
         {
           "q": "Verfallen nicht genutzte Credits?",
@@ -1540,7 +1750,7 @@
         },
         {
           "q": "Bezahle ich pro Teammitglied?",
-          "a": "Nein. Sowohl der Tarif „Kostenlos“ als auch „Team“ enthalten bis zu 100 Teammitglieder, ohne Personen, die Waka nur über Slack oder Microsoft Teams nutzen. Alle in Ihrem Team teilen sich ein Credit-Guthaben im Web-Chat sowie in Slack, Microsoft Teams, Telegram und WhatsApp."
+          "a": "Nein. Sowohl der Tarif „Kostenlos“ als auch „Team“ enthalten bis zu 100 Teammitglieder, ohne Personen, die Setall nur über Slack oder Microsoft Teams nutzen. Alle in Ihrem Team teilen sich ein Credit-Guthaben im Web-Chat sowie in Slack, Microsoft Teams, Telegram und WhatsApp."
         },
         {
           "q": "Kann ich meine monatlichen Credits ändern oder kündigen?",
@@ -1551,8 +1761,8 @@
           "a": "Die Preise hier sind in US-Dollar angegeben. Stripe verarbeitet Kartenzahlungen. Teams in Brasilien können die Preise in der Abrechnung in Reais einsehen und per Karte oder Pix Automático abonnieren."
         },
         {
-          "q": "Was ist der Unterschied zwischen gehostetem Waka und Selbsthosting?",
-          "a": "Auf openwaka.com übernehmen wir Hosting und Updates, und Stripe wickelt die Zahlungen ab. Wenn Sie Waka unter der OpenWaka-Lizenz selbst hosten, verwalten Sie Updates selbst und zahlen Ihre Infrastruktur-, Modell- und Tool-Anbieter direkt. Waka erhebt keine Plattformgebühr."
+          "q": "Was ist der Unterschied zwischen gehostetem Setall und Selbsthosting?",
+          "a": "Auf setall.com übernehmen wir Hosting und Updates, und Stripe wickelt die Zahlungen ab. Wenn Sie Setall unter der Setall-Lizenz selbst hosten, verwalten Sie Updates selbst und zahlen Ihre Infrastruktur-, Modell- und Tool-Anbieter direkt. Setall erhebt keine Plattformgebühr."
         }
       ]
     },
@@ -1565,88 +1775,88 @@
   },
   "Meta": {
     "home": {
-      "title": "Waka · Der KI-Kollege Ihres Teams",
-      "description": "Lassen Sie Waka Berichte, Briefings oder Wochenupdates im Browser, in Slack, WhatsApp oder Telegram erstellen. Externe E-Mails geben Sie frei."
+      "title": "Setall · Der KI-Kollege Ihres Teams",
+      "description": "Lassen Sie Setall Berichte und Updates im Browser, in Slack, Microsoft Teams, WhatsApp oder Telegram erstellen. Externe E-Mails geben Sie frei."
     },
     "product": {
       "overview": {
-        "title": "Wie Waka mit Ihrem Team zusammenarbeitet",
-        "description": "Erfahren Sie, wie Waka Ihre Tools nutzt, sich Team-Vorlieben merkt und Berichte im Web-Chat, in Slack und Telegram liefert – mit Freigabe vor Aktionen."
+        "title": "Wie Setall mit Ihrem Team zusammenarbeitet",
+        "description": "Erfahren Sie, wie Setall Ihre Tools nutzt, sich Team-Vorlieben merkt und Berichte im Web-Chat, in Slack und Telegram liefert – mit Freigabe vor Aktionen."
       }
     },
     "solutions": {
       "agencies": {
-        "title": "Waka für Marketing- und Werbeagenturen",
-        "description": "Der Wochenbericht jedes Kunden aus dessen Werbe- und Analytics-Konten, direkt im Kanal des Kunden. Vor dem Pitch vergleicht Waka die Anzeigen der Wettbewerber."
+        "title": "Setall für Marketing- und Werbeagenturen",
+        "description": "Der Wochenbericht jedes Kunden aus dessen Werbe- und Analytics-Konten, direkt im Kanal des Kunden. Vor dem Pitch vergleicht Setall die Anzeigen der Wettbewerber."
       },
       "ecommerce": {
-        "title": "Waka für E-Commerce-Marken",
-        "description": "Jeden Morgen ein Briefing zu Bestellungen, Rückerstattungen, knappem Bestand und Werbeausgaben im Kanal Ihres Teams. Waka prüft auch Anzeigen der Wettbewerber."
+        "title": "Setall für E-Commerce-Marken",
+        "description": "Jeden Morgen ein Briefing zu Bestellungen, Rückerstattungen, knappem Bestand und Werbeausgaben im Kanal Ihres Teams. Setall prüft auch Anzeigen der Wettbewerber."
       },
       "tech": {
-        "title": "Waka für Software- und Tech-Teams",
+        "title": "Setall für Software- und Tech-Teams",
         "description": "Ein wöchentliches Produkt-Briefing für SaaS- und Software-Teams: was live ging, wie sich die Registrierungen entwickelten und was Kunden sagten, im Team-Kanal."
       }
     },
     "playbooks": {
-      "title": "Waka-Playbooks für Vertrieb, Marketing und E-Commerce",
+      "title": "Setall-Playbooks für Vertrieb, Marketing und E-Commerce",
       "description": "Entdecken Sie Beispielanfragen und Ergebnisse für Kundengewinnung, SEO, KI-Suche, Werbung, Social Media und E-Commerce-Recherche."
     },
     "pricing": {
-      "title": "Preise · Waka",
+      "title": "Preise · Setall",
       "description": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen. Vergleichen Sie Team-Tarife ab 25 $/Monat, Aufladungen und Selbsthosting."
     },
     "info": {
       "privacy": {
-        "title": "Datenschutzerklärung · Waka",
-        "description": "Wie Waka Konto-, Workspace- und Slack-App-Daten auf openwaka.com erhebt, verwendet, speichert und löscht, sowie Ihre Datenschutzrechte."
+        "title": "Datenschutzerklärung · Setall",
+        "description": "Wie Setall Konto-, Workspace- und Slack-App-Daten auf setall.com erhebt, verwendet, speichert und löscht, sowie Ihre Datenschutzrechte."
       },
       "terms": {
-        "title": "Nutzungsbedingungen · Waka",
-        "description": "Bedingungen für den gehosteten Waka-Dienst auf openwaka.com von AIPay, Inc. (dba AIsa) zu Team-Konten, Chat-Apps und Daten."
+        "title": "Nutzungsbedingungen · Setall",
+        "description": "Bedingungen für den gehosteten Setall-Dienst auf setall.com von AIPay, Inc. (dba AIsa) zu Team-Konten, Chat-Apps und Daten."
       },
       "support": {
-        "title": "Hilfe & Support · Waka",
-        "description": "Richten Sie Waka in Slack, Telegram oder WhatsApp ein, beheben Sie häufige Probleme oder wenden Sie sich ohne Konto an den Support."
+        "title": "Hilfe & Support · Setall",
+        "description": "Richten Sie Setall in Slack, Telegram oder WhatsApp ein, beheben Sie häufige Probleme oder wenden Sie sich ohne Konto an den Support."
       },
       "security": {
-        "title": "Sicherheit & Vertrauen · Waka",
-        "description": "Sehen Sie, wie Waka private und geteilte Daten trennt, den Zugriff auf verbundene Konten begrenzt und vor sensiblen Aktionen um Freigabe bittet."
+        "title": "Sicherheit & Vertrauen · Setall",
+        "description": "Sehen Sie, wie Setall private und geteilte Daten trennt, den Zugriff auf verbundene Konten begrenzt und vor sensiblen Aktionen um Freigabe bittet."
       },
       "delete-account": {
-        "title": "Konto löschen · Waka",
-        "description": "So löschen Sie Ihr Waka-Konto im Web, in der App oder per E-Mail, was gelöscht wird, was bleibt und wie Sie nur einzelne Daten löschen."
+        "title": "Konto löschen · Setall",
+        "description": "So löschen Sie Ihr Setall-Konto im Web, in der App oder per E-Mail, was gelöscht wird, was bleibt und wie Sie nur einzelne Daten löschen."
       }
     },
     "teams": {
-      "title": "Waka für Microsoft Teams · Anleitung zur Einrichtung",
-      "description": "Erfahren Sie, wie Sie Waka mit Microsoft Teams verbinden und welche Berechtigungen Sie bei der Installation prüfen."
+      "title": "Setall für Microsoft Teams · Anleitung zur Einrichtung",
+      "description": "Erfahren Sie, wie Sie Setall mit Microsoft Teams verbinden und welche Berechtigungen Sie bei der Installation prüfen."
     },
     "slack": {
-      "title": "Waka für Slack · Ihr KI-Kollege",
-      "description": "Fügen Sie Waka zu Slack hinzu. Stellen Sie Fragen in Channels und Direktnachrichten, durchsuchen Sie Teamdateien und planen Sie regelmäßige Berichte."
+      "title": "Setall für Slack · Ihr KI-Kollege",
+      "description": "Fügen Sie Setall zu Slack hinzu. Stellen Sie Fragen in Channels und Direktnachrichten, durchsuchen Sie Teamdateien und planen Sie regelmäßige Berichte."
     },
     "experts": {
-      "title": "Waka-Partnerprogramm · OpenWaka",
-      "description": "Das Waka-Partnerprogramm. Berechnen Sie Provisionen für Team-Tarife und Aufladungen und erfahren Sie, wie Sie Kunden per E-Mail anmelden."
+      "title": "Setall-Partnerprogramm",
+      "description": "Das Setall-Partnerprogramm. Berechnen Sie Provisionen für Team-Tarife und Aufladungen und erfahren Sie, wie Sie Kunden per E-Mail anmelden."
     },
     "ads": {
       "shops": {
-        "title": "Die Besucher von gestern in Slack · Waka",
-        "description": "Waka liest jeden Morgen Ihr Google Analytics, postet in Slack, was sich geändert hat, und hilft Ihrem Team weiter."
+        "title": "Die Besucher von gestern in Slack · Setall",
+        "description": "Setall liest jeden Morgen Ihr Google Analytics, postet in Slack, was sich geändert hat, und hilft Ihrem Team weiter."
       },
       "agencies": {
-        "title": "Jede Kundenwebsite, bis 8:30 geprüft · Waka",
-        "description": "Waka prüft jeden Morgen Google Analytics für die Websites Ihrer Kunden und postet Änderungen in Slack."
+        "title": "Jede Kundenwebsite, bis 8:30 geprüft · Setall",
+        "description": "Setall prüft jeden Morgen Google Analytics für die Websites Ihrer Kunden und postet Änderungen in Slack."
       },
       "software": {
-        "title": "Was Ihr Team geschafft hat, in Slack · Waka",
-        "description": "Waka liest Ihr GitHub und postet in Slack, was Ihr Team fertiggestellt hat und was noch auf ein Review wartet."
+        "title": "Was Ihr Team geschafft hat, in Slack · Setall",
+        "description": "Setall liest Ihr GitHub und postet in Slack, was Ihr Team fertiggestellt hat und was noch auf ein Review wartet."
       }
     }
   },
   "AdConsent": {
-    "text": "Darf Waka diesen Anzeigenklick in einem Cookie speichern und Ihre Anmeldung und Käufe bis zu 90 Tage lang über PostHog {platform} zuordnen?",
+    "text": "Darf Setall diesen Anzeigenklick in einem Cookie speichern und Ihre Anmeldung und Käufe bis zu 90 Tage lang über PostHog {platform} zuordnen?",
     "privacy": "Datenschutz",
     "decline": "Ablehnen",
     "allow": "Erlauben"
@@ -1657,9 +1867,10 @@
     "dismiss": "Schließen"
   },
   "Teams": {
-    "headline": "Mit Waka arbeiten",
+    "headline": "Mit Setall arbeiten",
     "accent": "in Microsoft Teams",
-    "intro": "Sie können Waka privat schreiben oder @Waka in einem internen Kanal oder Gruppenchat erwähnen. Bitten Sie Waka um eine Übergabeliste, eine Datei oder regelmäßige Updates direkt im Gespräch.",
+    "intro": "Sie können Setall privat schreiben oder die App in einem internen Kanal oder Gruppenchat erwähnen. Bitten Sie Setall um eine Übergabeliste, eine Datei oder regelmäßige Updates direkt im Gespräch.",
+    "add": "In Teams einrichten",
     "guide": "Anleitung lesen",
     "support": "Support kontaktieren",
     "sample": {
@@ -1672,33 +1883,34 @@
         "Leo testet vor der Veröffentlichung den Bestellvorgang mit den neuen Preisen."
       ]
     },
-    "how": "Waka in Teams einrichten",
+    "how": "Setall in Teams einrichten",
     "steps": [
       {
         "title": "Chat-Apps öffnen",
-        "body": "Alle Teams auf openwaka.com können Microsoft Teams verbinden. Öffnen Sie als Waka-Admin die Chat-Apps. Bei eigener Installation prüfen Sie, ob Teams für Ihr Team aktiviert ist."
+        "body": "Alle Teams auf setall.com können Microsoft Teams verbinden. Öffnen Sie als Setall-Admin die Chat-Apps. Bei eigener Installation prüfen Sie, ob Teams für Ihr Team aktiviert ist."
       },
       {
         "title": "Organisation verknüpfen",
-        "body": "Ein Waka-Teamadmin mit der Microsoft-Rolle „Teams-Administrator“ oder „Globaler Administrator“ meldet sich unter „Chat-Apps“ bei Microsoft an, verknüpft die Organisation und lädt das App-Paket herunter."
+        "body": "Ein Setall-Teamadmin mit der Microsoft-Rolle „Teams-Administrator“ oder „Globaler Administrator“ meldet sich unter „Chat-Apps“ bei Microsoft an, verknüpft die Organisation und lädt das App-Paket herunter."
       },
       {
         "title": "App installieren und testen",
-        "body": "Ein Teams-Admin lässt das Paket zu und installiert es. Schreiben Sie Waka privat oder wählen Sie in einem internen Kanal @Waka im Erwähnungsmenü aus."
+        "body": "Ein Teams-Admin lässt das Paket zu und installiert es. Schreiben Sie Setall privat oder wählen Sie in einem internen Kanal die App im Erwähnungsmenü aus."
       }
     ],
     "permissions": {
-      "title": "Welche Nachrichten Waka lesen darf",
-      "body": "Wird die App in einem Team oder Gruppenchat installiert oder aktualisiert, fragt Teams nach der Zustimmung zum Zugriff auf alle neuen Nachrichten in den zugehörigen Kanälen bzw. im Gruppenchat, auch auf solche ohne Erwähnung. So kann Waka Rückfragen einordnen. Der direkte Zugriff auf geteilte Dateien ist optional und erfordert eine separate Microsoft-Leseberechtigung für Dateien in der gesamten Organisation."
+      "title": "Welche Nachrichten Setall lesen darf",
+      "body": "Wird die App in einem Team oder Gruppenchat installiert oder aktualisiert, fragt Teams nach der Zustimmung zum Zugriff auf alle neuen Nachrichten in den zugehörigen Kanälen bzw. im Gruppenchat, auch auf solche ohne Erwähnung. So kann Setall Rückfragen einordnen. Der direkte Zugriff auf geteilte Dateien ist optional und erfordert eine separate Microsoft-Leseberechtigung für Dateien in der gesamten Organisation."
     }
   },
   "Slack": {
+    "nameNote": "Setall hieß früher Waka.",
     "headline": "Ihr KI-Kollege",
     "accent": "in Slack",
-    "intro": "Fragen Sie Waka in einem Channel oder per Direktnachricht. Waka findet und liest Teamdateien und Dokumente, verbindet Ihre Tools und erledigt geplante Aufgaben wie den wöchentlichen Verkaufsbericht.",
+    "intro": "Fragen Sie Setall in einem Channel oder per Direktnachricht. Setall findet und liest Teamdateien und Dokumente, verbindet Ihre Tools und erledigt geplante Aufgaben wie den wöchentlichen Verkaufsbericht.",
     "add": "Zu Slack hinzufügen",
     "help": "Slack-Hilfe",
-    "how": "So fügen Sie Waka zu Slack hinzu",
+    "how": "So fügen Sie Setall zu Slack hinzu",
     "steps": [
       {
         "title": "Workspace auswählen",
@@ -1710,29 +1922,29 @@
       },
       {
         "title": "Mit Ihrem Team loslegen",
-        "body": "Waka meldet Sie mit Ihrer Slack-E-Mail-Adresse an und erstellt ein Team für den Workspace. Wenn Sie bereits ein Waka-Team ohne Slack verwalten, verbindet Waka dieses Team."
+        "body": "Setall meldet Sie mit Ihrer Slack-E-Mail-Adresse an und erstellt ein Team für den Workspace. Wenn Sie bereits ein Setall-Team ohne Slack verwalten, verbindet Setall dieses Team."
       }
     ],
     "accuracy": "KI-Antworten können Fehler enthalten. Prüfen Sie wichtige Angaben, bevor Sie danach handeln.",
-    "plan": "Um Waka im Bereich für KI-Agenten in Slack zu nutzen, ist ein kostenpflichtiger Slack-Tarif erforderlich. Direktnachrichten, Erwähnungen in Channels und Threads funktionieren auch mit kostenlosen Slack-Tarifen."
+    "plan": "Um Setall im Bereich für KI-Agenten in Slack zu nutzen, ist ein kostenpflichtiger Slack-Tarif erforderlich. Direktnachrichten, Erwähnungen in Channels und Threads funktionieren auch mit kostenlosen Slack-Tarifen."
   },
   "Experts": {
-    "intro": "Empfehlen Sie Waka einem neuen Team. Ab der ersten Zahlung erhalten Sie zwölf Monate lang 20 % Provision auf anrechenbare Team-Abos und Guthabenaufladungen.",
+    "intro": "Empfehlen Sie Setall einem neuen Team. Ab der ersten Zahlung erhalten Sie zwölf Monate lang 20 % Provision auf anrechenbare Team-Abos und Guthabenaufladungen.",
     "pilot": "Pilotphase · Ab sofort bis zum 30. Juni 2027",
     "headline": "Bringen Sie Kunden",
-    "accent": "zu Waka.",
+    "accent": "zu Setall.",
     "apply": "Jetzt bewerben",
     "estimate": "Provision berechnen",
     "example": "Gibt ein Kunde monatlich {spend} aus, können Sie <amount>{total} im Jahr</amount> verdienen.",
     "show": "Was zeigen Sie Ihren Kunden?",
     "agency": {
       "title": "Berater und Agenturen",
-      "body": "Nehmen Sie das Vertriebsmeeting am Montag. Waka postet vorher den Umsatz, die Neuanmeldungen und die wichtigsten Veränderungen der Vorwoche in Slack.",
-      "link": "Waka in Slack ansehen"
+      "body": "Nehmen Sie das Vertriebsmeeting am Montag. Setall postet vorher den Umsatz, die Neuanmeldungen und die wichtigsten Veränderungen der Vorwoche in Slack.",
+      "link": "Setall in Slack ansehen"
     },
     "creator": {
       "title": "Content Creator und Community-Leiter",
-      "body": "Zeigen Sie Ihrem Publikum, wie Sie Neukunden finden. Wählen Sie eine Branche und eine Stadt. Waka sucht passende Firmen und begründet die Auswahl.",
+      "body": "Zeigen Sie Ihrem Publikum, wie Sie Neukunden finden. Wählen Sie eine Branche und eine Stadt. Setall sucht passende Firmen und begründet die Auswahl.",
       "link": "Leitfaden zur Neukundensuche"
     },
     "calc": {
@@ -1801,11 +2013,11 @@
         },
         {
           "q": "Welche Regeln gelten für den Vertrieb?",
-          "a": "Es gelten die Preise auf der Waka-Website. Rabatte und Cashback sind ausgeschlossen. Versprechen Sie nur Funktionen, die auf der Website stehen. Versenden Sie weder Spam noch unerlaubte Werbe-E-Mails im Namen von Waka. Bei Verstößen fordern wir die betroffenen Provisionen zurück und beenden die Partnerschaft."
+          "a": "Es gelten die Preise auf der Setall-Website. Rabatte und Cashback sind ausgeschlossen. Versprechen Sie nur Funktionen, die auf der Website stehen. Versenden Sie weder Spam noch unerlaubte Werbe-E-Mails im Namen von Setall. Bei Verstößen fordern wir die betroffenen Provisionen zurück und beenden die Partnerschaft."
         },
         {
           "q": "Kann ich Einrichtung und Schulung separat abrechnen?",
-          "a": "Ja. Sie legen die Preise fest und rechnen direkt mit Ihren Kunden ab. Die 20 % Provision gelten nur für anrechenbare Zahlungen an Waka."
+          "a": "Ja. Sie legen die Preise fest und rechnen direkt mit Ihren Kunden ab. Die 20 % Provision gelten nur für anrechenbare Zahlungen an Setall."
         },
         {
           "q": "Kann ich einen Empfehlungslink teilen?",
@@ -1813,19 +2025,19 @@
         }
       ]
     },
-    "closing": "Wem würden Sie Waka vorstellen?",
+    "closing": "Wem würden Sie Setall vorstellen?",
     "closingBody": "Erzählen Sie uns, mit welchen Teams Sie arbeiten und was Sie zuerst zeigen würden. Ein öffentliches Beispiel hilft. Geben Sie keine vertraulichen Kundendaten an.",
     "template": {
       "label": "E-Mail-Vorlage ansehen",
       "download": "Leere Vorlage herunterladen",
       "note": "Tragen Sie die Kundendaten in Ihrem E-Mail-Programm ein. Der Download meldet keinen Kunden an.",
-      "subject": "Kundenempfehlung für Waka · [Firmenname]",
-      "body": "Hallo Waka-Partnerteam,\n\nich möchte einen Neukunden anmelden, der bisher noch nicht bezahlt hat.\n\nFirma  [Firmenname]\nE-Mail-Adresse der Registrierung  [E-Mail-Adresse]\nAnsprechperson  [Name]\n\nBitte prüfen Sie die Voraussetzungen und bestätigen Sie mir den Zeitpunkt der Zuordnung. Vielen Dank."
+      "subject": "Kundenempfehlung für Setall · [Firmenname]",
+      "body": "Hallo Setall-Partnerteam,\n\nich möchte einen Neukunden anmelden, der bisher noch nicht bezahlt hat.\n\nFirma  [Firmenname]\nE-Mail-Adresse der Registrierung  [E-Mail-Adresse]\nAnsprechperson  [Name]\n\nBitte prüfen Sie die Voraussetzungen und bestätigen Sie mir den Zeitpunkt der Zuordnung. Vielen Dank."
     }
   },
   "Ads": {
     "sample": "Beispiel",
-    "body": "Waka postet die Zahlen und hilft Ihrem ganzen Team, etwas daraus zu machen.",
+    "body": "Setall postet die Zahlen und hilft Ihrem ganzen Team, etwas daraus zu machen.",
     "slack": "Mit Slack fortfahren",
     "more": "Weitere Anmeldearten",
     "ways": {

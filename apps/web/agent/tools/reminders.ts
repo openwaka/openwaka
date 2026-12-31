@@ -1,3 +1,6 @@
+import { mapApiReminderToDemo } from "../../lib/api/reminder-view-model";
+import { resolveTaskPauseState } from "../../lib/unified-goals";
+import { unifiedTurn } from "../lib/task-rollout";
 import { gmailReplyRead } from "../integrations/connectors";
 import { watchGmailReply } from "../lib/gmail-follow-up";
 import { sameMemberResponder } from "../lib/approval-ux";
@@ -36,7 +39,7 @@ import {
   assertLockedReminderUpdateAllowed, assertNoRequestedRun, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isCreatorOnlyTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
-import { nextSlotAfter, wallClock, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
+import { nextSlotAfter, wallClock, type Schedule } from "@waka/db/reminder-schedule";
 import { defineState } from "eve/context";
 import { calls, deliveries } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet, type ToolContext } from "eve/tools";
@@ -46,7 +49,6 @@ import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { aisaPrice } from "../../lib/aisa-price";
 import { linkJobTask, threadExists } from "../../lib/jobs";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
-import { quietPaces } from "../../lib/quiet-tasks";
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
@@ -135,14 +137,14 @@ async function pinDestination(auth: MemberAuth, requested: string, turnId: strin
 }
 
 const scheduleQuestion = {
-  en: (title: string) => `Schedule ${title}?`,
+  en: (title: string) => `Schedule “${title}”?`,
   zh: (title: string) => `安排「${title}」吗？`,
   "pt-BR": (title: string) => `Agendar “${title}”?`,
   de: (title: string) => `„${title}“ planen?`,
 };
 
 const updateQuestion = {
-  en: (title: string) => `Update ${title}?`,
+  en: (title: string) => `Update “${title}”?`,
   zh: (title: string) => `更新「${title}」吗？`,
   "pt-BR": (title: string) => `Atualizar “${title}”?`,
   de: (title: string) => `„${title}“ aktualisieren?`,
@@ -235,12 +237,12 @@ const firstRunPrefix = {
   de: "Erste Ausführung: ",
 };
 
-const span = (minutes: number, hour: string, minute: string) => minutes % 60 ? `${minutes} ${minute}` : `${minutes / 60} ${hour}`;
-const afterApproval = {
-  en: (minutes: number) => `${span(minutes, "h", "min")} after approval`,
-  zh: (minutes: number) => `批准后 ${span(minutes, "小时", "分钟")}`,
-  "pt-BR": (minutes: number) => `${span(minutes, "h", "min")} após a aprovação`,
-  de: (minutes: number) => `${span(minutes, "Std.", "Min.")} nach der Freigabe`,
+/** Without a start time the first run comes one interval after the approval. */
+const fromApproval = {
+  en: ", counted from your approval",
+  zh: "，从批准时算起",
+  "pt-BR": ", a partir da aprovação",
+  de: ", ab der Freigabe",
 };
 
 const weekdayLabels = {
@@ -263,7 +265,7 @@ export function formatScheduleSummary(schedule: Schedule, locale: "en" | "zh" | 
       if (every === 60) return "Stündlich";
       return every % 60 === 0 ? `Alle ${every / 60} Std.` : `Alle ${every} Min.`;
     }
-    const span = every % 60 === 0 ? (zh ? `${every / 60} 小时` : `${every / 60}h`) : zh ? `${every} 分钟` : `${every} min`;
+    const span = every % 60 === 0 ? (zh ? `${every / 60} 小时` : `${every / 60} h`) : zh ? `${every} 分钟` : `${every} min`;
     return zh ? `每 ${span}` : locale === "pt-BR" ? `A cada ${span}` : `Every ${span}`;
   }
   const hhmm = `${String(Math.floor(schedule.minuteOfDay / 60)).padStart(2, "0")}:${String(schedule.minuteOfDay % 60).padStart(2, "0")}`;
@@ -298,7 +300,7 @@ function formatScheduleTiming(
   if (!nextRunAt) return formatScheduleSummary(schedule, promptLocale);
   // Without a start time the first run counts from the approval, so a clock time here would be wrong by then.
   if (schedule.kind === "interval" && !startAt) {
-    return `${formatScheduleSummary(schedule, promptLocale)} · ${firstRunPrefix[promptLocale]}${afterApproval[promptLocale](schedule.everyMinutes)} (${timeZone})`;
+    return `${formatScheduleSummary(schedule, promptLocale)}${fromApproval[promptLocale]}`;
   }
   const when = formatRun(nextRunAt, timeZone, promptLocale);
   return schedule.kind === "once"
@@ -573,17 +575,10 @@ function taskDestination(task: Task, locale: Locale, room?: ReminderRoom, creato
   return reminderDestination(channel, locale, room, creator);
 }
 
-/** Tells the model about a task nobody reacted to, and how to answer for the creator. */
-export function stillNeeded(nextRunAt: Date, { from }: WeeklyPace, timeZone: string) {
-  return nextRunAt >= from
-    ? "Runs once a week for now instead of on its schedule: nobody reacted to its results, and the creator did not answer whether it is still needed. Status active brings the schedule back."
-    : `Nobody reacted to its results, so the creator was asked whether it is still needed. Without an answer it runs once a week from ${describeInstant(from, timeZone)}. Status active keeps the schedule.`;
-}
-
 /** A task as the model reads it. */
-export function view(task: Task, destination = taskDestination(task, "en"), pace?: WeeklyPace) {
+export function view(task: Task, destination = taskDestination(task, "en")) {
   const schedule = scheduleFromColumns(task);
-  const nextRunAt = pace && schedule && task.nextRunAt ? weeklySlot(schedule, task.timeZone, task.nextRunAt, pace) : task.nextRunAt;
+  const nextRunAt = task.nextRunAt;
   return {
     id: task.id, title: task.title, instruction: task.instruction, status: task.status,
     visibility: task.visibility, contextMode: effectiveContextMode(task), timeZone: task.timeZone, creator: task.createdBy?.name ?? null,
@@ -591,7 +586,6 @@ export function view(task: Task, destination = taskDestination(task, "en"), pace
     schedule: schedule ? scheduleToInput(schedule) : null,
     nextRunAt: nextRunAt ? describeInstant(nextRunAt, task.timeZone) : null,
     destination,
-    ...(pace && nextRunAt && { stillNeeded: stillNeeded(nextRunAt, pace, task.timeZone) }),
   };
 }
 
@@ -677,10 +671,14 @@ export const runScheduledTask = defineTool({
 });
 
 /** `allTeam` lists the team tasks every member sees on the Automations page, including their instructions and approved actions in verified internal chats. */
-export function listScheduledTasksTool(offerTeam: boolean) {
-  const schema = z.object({
+export function listOptions(offerTeam: boolean) {
+  return z.object({
     ...(offerTeam && { savedResults: z.boolean().optional().describe("List only tasks with refused results and their run IDs for Send again."), allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
   }).strict();
+}
+
+export function listScheduledTasksTool(offerTeam: boolean, unified = false, id?: string) {
+  const schema = listOptions(offerTeam);
   return defineTool({
     description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks. actions: what a task's runs may do without asking, in the shape update_scheduled_task takes.",
     inputSchema: schema,
@@ -695,6 +693,7 @@ export function listScheduledTasksTool(offerTeam: boolean) {
           ...(actor.userId && !allTeam ? [{ OR: [{ chatId: actor.chatId }, { createdByUserId: actor.userId }] }] : []),
         ],
         ...((actor.teamOnly || allTeam) && { visibility: "org" }),
+        ...(id && { id }),
         status: { in: savedResults ? ["active", "paused", "completed"] : ["active", "paused"] },
       };
       if (savedResults) {
@@ -709,10 +708,19 @@ export function listScheduledTasksTool(offerTeam: boolean) {
         })) };
       }
       const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
-      const paces = await quietPaces(rows);
       // What runs may do names people and accounts, so keep it out of external or unverified rooms.
       const approved = !verified ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
-      const tasks = rows.map(row => ({ ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) })), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
+      const history = unified && verified ? await loadReminderRuns(rows, 1, [], verified.userId) : null;
+      const tasks = rows.map(row => {
+        const task = { ...view(row), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) };
+        if (!unified) return task;
+        const reminder = mapApiReminderToDemo({ ...row, nextRunAt: null, schedule: task.schedule,
+          mine: row.createdByUserId === actor.userId, canManage: canManageReminder(actor, row), runs: history?.runs.get(row.id) });
+        const { inProgress, waiting } = resolveTaskPauseState({ kind: "reminder", reminder });
+        return { ...task, key: (row.kind === "once" ? "once:" : "schedule:") + row.id,
+          section: inProgress ? "active" : "completed", waiting };
+      });
+      const now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
       return {
@@ -1586,4 +1594,26 @@ export async function reminderTools(ctx: DynamicContext) {
   };
 }
 
-export default defineDynamic((ctx) => ctx.session.auth.current?.attributes.scheduledOccurrenceId ? scheduledRunTools(ctx) : reminderTools(ctx));
+export default defineDynamic((ctx) => ctx.session.auth.current?.attributes.scheduledOccurrenceId ? scheduledRunTools(ctx) : unifiedTurn(ctx) ? null : reminderTools(ctx));
+
+export async function checkScheduleKind(auth: MemberAuth, id: string, once: boolean) {
+  const row = await lookup(await reminderActor(auth), id);
+  if ((row.kind === "once") !== once) throw new Error("Task type changed. Read tasks again.");
+}
+
+export function scheduleEdits(tools: NonNullable<Awaited<ReturnType<typeof reminderTools>>>, platform?: string) {
+  const { schedule_task, update_scheduled_task, run_scheduled_task } = tools;
+  const schema = updateTaskSchema(minIntervalMinutesForEnv(), platform === "teams" || platform === "slack" ? platform : undefined);
+  return {
+    schedule_task,
+    update_scheduled_task: { ...update_scheduled_task,
+      description: update_scheduled_task.description!.replace("list_scheduled_tasks. Set status to paused or active to pause or resume.", "tasks.")
+        .replace("edits, moves and resumes", "edits and moves").replace("contextMode, aisaBudgetUsd, pause and resume", "contextMode and aisaBudgetUsd"),
+      inputSchema: schema.omit({ status: true }).extend({ actions: schema.shape.actions.describe(schema.shape.actions.description!.replace("list_scheduled_tasks", "tasks")) }),
+    },
+    ...(run_scheduled_task && { run_scheduled_task: { ...run_scheduled_task,
+      description: run_scheduled_task.description!.replace("list_scheduled_tasks", "tasks"),
+      inputSchema: runNowInput.extend({ resendRunId: runNowInput.shape.resendRunId.describe(runNowInput.shape.resendRunId.description!.replace("list_scheduled_tasks", "tasks")) }),
+    } }),
+  };
+}

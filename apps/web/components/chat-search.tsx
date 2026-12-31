@@ -60,7 +60,7 @@ export function ChatSearch({ pages }: { pages: Page[] }) {
   return (
     <Dialog open={searching} onOpenChange={search}>
       <DialogContent showCloseButton={false} initialFocus={field} finalFocus={afterSheet}
-        className="top-4 max-h-[calc(100dvh-2rem)] translate-y-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:top-[max(12dvh,6.75rem)] sm:max-h-[min(70dvh,calc(100dvh-7.75rem))] sm:max-w-140">
+        className="top-4 max-h-[calc(100dvh-2rem)] translate-y-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:top-[12dvh] sm:max-h-[70dvh] sm:max-w-140">
         <DialogTitle className="sr-only">{t("chatSearch")}</DialogTitle>
         <Finder key={orgId} field={field} pages={pages} />
       </DialogContent>
@@ -78,7 +78,9 @@ function useMessages(words: string) {
     if (!words) return;
     const stop = new AbortController();
     const read = async () => {
-      const response = await fetch(`/api/orgs/${orgId}/jobs?${new URLSearchParams({ q: words })}`, { cache: "no-store", signal: stop.signal });
+      const response = await fetch(`/api/orgs/${orgId}/jobs/search`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: words }), cache: "no-store", signal: stop.signal,
+      });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return (await response.json() as JobSearch).items;
     };
@@ -199,10 +201,12 @@ function Option({ id, entry: { name, href, found }, words, picked, onPick, onNav
   const [before, hit, after] = splitMatch(excerpt ?? "", words);
   return (
     <Link id={id} href={href} prefetch={false} role="option" aria-selected={picked} tabIndex={-1} onMouseMove={onPick} onNavigate={onNavigate}
-      className="flex min-h-9 items-center gap-3 rounded-md px-3 py-1.5 text-sm text-foreground outline-none aria-selected:bg-accent max-md:min-h-11">
+      className={cn("flex cursor-default items-center gap-3 rounded-md px-3 text-sm text-foreground outline-none aria-selected:bg-accent",
+        // What a conversation says about the match comes later than its name. Its row has the room for it from the start, so nothing moves.
+        found && words ? "h-13" : "h-9 max-md:h-11")}>
       <span className="min-w-0 flex-1">
         <span className="block truncate">{name}</span>
-        {excerpt ? <span className="line-clamp-2 text-2sm break-words text-muted-foreground sm:line-clamp-1">{before}<mark className="bg-transparent font-medium text-foreground">{hit}</mark>{after}</span> : null}
+        {excerpt ? <span className="block truncate text-2sm text-muted-foreground">{before}<mark className="bg-transparent font-medium text-foreground">{hit}</mark>{after}</span> : null}
       </span>
       {row?.archivedAt ? <span className="shrink-0 text-xs text-muted-foreground">{t("chatSearchArchived")}</span>
         : excerpt ? <time dateTime={found!.at} className="shrink-0 text-xs text-muted-foreground">{shortMoment(found!.at, now, timeZone, locale)}</time> : null}

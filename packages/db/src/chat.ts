@@ -59,6 +59,9 @@ export function parseWebThreadId(threadId: unknown) {
 /** Web channelId of the team chat that holds charge rows whose own conversation no longer exists. */
 export const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
 
+/** Web channelId of the team chat that holds model charges for periodic scheduled-task summary recommendations. */
+export const TASK_SUMMARY_CHARGE_CHANNEL = "billing:task-summary";
+
 /** Id prefix of the content-free anchor and charge rows that record turn charges. */
 export const CHARGE_ROW_ID_PREFIX = "eve-";
 

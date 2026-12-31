@@ -104,6 +104,7 @@ test("a member asks for a site in chat, approves its live data, shares it and wa
     await shows(4);
     await status.filter({ hasText: "Data updated" }).waitFor();
     await frame.getByText("Ana Souza").waitFor();
+    t.assert.deepEqual(await count.evaluate(() => [typeof document.write, typeof document.writeln]), ["undefined", "undefined"]);
     const before = reads();
     t.assert.doesNotMatch(await frame.locator("html").evaluate((node) => node.outerHTML), /customer\.example|"cost"/);
     await shot(t, reader, "site", "The site shows rows from the shop, and the toolbar says when they were read.");

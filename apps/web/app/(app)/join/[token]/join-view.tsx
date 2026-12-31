@@ -19,6 +19,7 @@ import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import type { LegalLinks } from "@/lib/auth/legal-links";
 import type { SocialProviders } from "@/lib/auth/social-providers";
 import { markFirstVisit } from "@/lib/first-visit";
+import { canFocusField } from "@/hooks/use-mobile";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 /** Anonymous previews omit the team ID. POST returns organizationId after joining. */
@@ -159,7 +160,7 @@ export function JoinView({
                 onRedirect={() => rememberAutoJoin(path)}
               />
             }
-            autoFocusEmail={!anySocialProvider(providers)}
+            autoFocusEmail={!anySocialProvider(providers) || canFocusField()}
             submitLabel={t("joinAccept")}
             onSignedIn={onSignedIn}
           />

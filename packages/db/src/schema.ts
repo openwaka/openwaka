@@ -213,6 +213,10 @@ export const earlyAccessApplication = pgTable("early_access_application", {
   contactApp: text(),
   contactHandle: text(),
   website: text(),
+  // Where the application was sent from, as an ISO 3166-1 alpha-2 code. Null when unknown. Never the IP address behind it.
+  region: text(),
+  // Where the company's customers are: ISO 3166-1 alpha-2 codes, or only "global". Empty when not answered.
+  targetMarkets: text().array().default([]).notNull(),
   locale: text().notNull(),
   sourcePage: text().notNull(),
   createdAt: timestamp({ withTimezone: true }).default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -383,6 +387,9 @@ export const mcpServer = pgTable("mcp_server", {
   allowExternalChannels: boolean().default(false).notNull(),
   // Null belongs to the team (managed by admins). Non-null is private to that member and cannot be used in external channels.
   ownerMemberId: text(),
+  // Paired only for team services declared by a particular installation in the workspace plugin index.
+  pluginInstallationId: text(),
+  pluginServerName: text(),
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),
@@ -403,6 +410,11 @@ export const mcpServer = pgTable("mcp_server", {
     foreignColumns: [member.id],
     name: "mcp_server_ownerMemberId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
+  uniqueIndex("mcp_server_plugin_service_key").on(table.organizationId, table.pluginInstallationId, table.pluginServerName)
+    .where(sql`"pluginInstallationId" IS NOT NULL`),
+  check("mcp_server_plugin_binding_check", sql`("pluginInstallationId" IS NULL AND "pluginServerName" IS NULL) OR
+    ("ownerMemberId" IS NULL AND "pluginInstallationId" IS NOT NULL AND "pluginServerName" IS NOT NULL
+     AND btrim("pluginInstallationId") <> '' AND btrim("pluginServerName") <> '')`),
   uniqueIndex("mcp_server_team_name_key").on(table.organizationId, table.name).where(sql`("ownerMemberId" IS NULL)`),
   uniqueIndex("mcp_server_personal_name_key").on(table.organizationId, table.ownerMemberId, table.name).where(sql`("ownerMemberId" IS NOT NULL)`),
   check("mcp_server_one_auth_check", sql`(("headersCiphertext" IS NULL) OR ("oauthCiphertext" IS NULL))`),
@@ -538,6 +550,8 @@ export const reminder = pgTable("reminder", {
   // Model-authored steps and progress. The writer timestamps the latest 50 distinct
   // consecutive updates and the result. Never used for authorization or filtered in SQL.
   board: jsonb().$type<{
+    // Only ordinary scheduled tasks use this key. A goal has its own pause rules.
+    taskPausedFor?: "creator_left" | "delivery_failed";
     plan: { step: string; done: boolean }[];
     progress?: string;
     waitingFor?: string;

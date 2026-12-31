@@ -33,6 +33,7 @@ const definitions = {
   },
   execute: {
     description: "Run one actionId or an app batch. For app actions (e.g. gmail.send_email), pass input and optional scope and account (exact label, not a verified address). " +
+      "Gmail silently falls back to the mailbox address for an unverified fromEmail. If a requested sender isn't known to be the mailbox address (gmail.get_profile) or a verified alias, name the fallback and let the person choose before calling. Gmail aliases can't be listed here. " +
       "Use personal for my account and team for shared work. Never reuse another speaker's account. Set askFirst when the person requests review. " +
       "A missing app account may wait for private sign-in. Finish independent work first. For 2–20 outgoing items on one app account use service, scope, optional account and items instead of actionId. Report skipped items without retrying. " +
       "For ads:<operationId> pass the ad connection's targetId. Use whole currency units and the ad account time zone. For social:<operationId> put accountId(s) from search in the described fields. " +

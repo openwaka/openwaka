@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { writeZip, type ObjectStore } from "@waka/db";
+import { syncPluginServices, writeZip, type ObjectStore } from "@waka/db";
 
-import type { selectPlugin } from "./plugin-preview";
+import { selectPlugin } from "./plugin-preview";
+import { zipUploadFiles } from "./skill-upload";
 
 type Selection = NonNullable<Awaited<ReturnType<typeof selectPlugin>>>;
-type Origin = { github?: string; commit?: string; branch?: string | null };
+/** `listed` is the entry of our list (lib/plugin-list.ts) that named the repository, directory and commit. */
+type Origin = { github?: string; commit?: string; branch?: string | null; listed?: string };
 export type Installed = Selection["plugin"] & Origin & {
   id: string;
   fingerprint: string;
@@ -14,6 +16,7 @@ export type Installed = Selection["plugin"] & Origin & {
   installedAt: string;
   enabled: boolean;
   removing?: true;
+  servicesPending?: true;
 };
 
 export function pluginSkillName(plugin: string, skill: string) {
@@ -50,6 +53,28 @@ export async function installedPlugins(objects: ObjectStore, orgId: string) {
   return (await index(objects, orgId)).items;
 }
 
+/** Publish unavailable first. Only a successful sync for this exact archive can make its service rows usable. */
+async function finishServices(objects: ObjectStore, orgId: string, item: Installed, endpoints?: Map<string, string>) {
+  if (!item.servicesPending) return item;
+  if (!endpoints) {
+    const archive = await objects.get(packageKey(orgId, item));
+    if (!archive) throw new Error("Missing plugin archive");
+    const selected = await selectPlugin(zipUploadFiles(archive.bytes), "");
+    if (!selected || selected.plugin.name !== item.name) throw new Error("Invalid plugin archive");
+    endpoints = selected.endpoints;
+  }
+  const same = (row: Installed) => row.id === item.id && row.fingerprint === item.fingerprint && !row.removing;
+  const synced = await syncPluginServices(orgId, item.id, endpoints, async () =>
+    (await installedPlugins(objects, orgId)).some(row => same(row) && row.servicesPending));
+  const { items, save } = await index(objects, orgId);
+  const current = items.find(same);
+  if (!current || !current.servicesPending) return current;
+  const ready = { ...current };
+  delete ready.servicesPending;
+  if (synced && await save(items.map(row => row === current ? ready : row))) return ready;
+  return undefined;
+}
+
 function exceedsLimits(items: Installed[], plugin: Selection["plugin"]) {
   return items.reduce((n, p) => n + p.fileCount, plugin.fileCount) > 300 ||
     items.reduce((n, p) => n + p.bytes, plugin.bytes) > 10 * 1024 * 1024;
@@ -62,7 +87,8 @@ export async function installPlugin(objects: ObjectStore, orgId: string, selecti
   if (exceedsLimits(items, plugin)) {
     return { ok: false, status: 413, error: "team_limit" } as const;
   }
-  const item: Installed = { ...plugin, ...origin, fingerprint, id: randomUUID(), installedAt: new Date().toISOString(), enabled: true };
+  const item: Installed = { ...plugin, ...origin, fingerprint, id: randomUUID(), installedAt: new Date().toISOString(), enabled: true,
+    ...(selection.endpoints.size && { servicesPending: true as const }) };
   const key = packageKey(orgId, item);
   const stored = await objects.put(key, writeZip(contents), { ifAbsent: true });
   if (stored.status !== "written") return conflict;
@@ -74,7 +100,8 @@ export async function installPlugin(objects: ObjectStore, orgId: string, selecti
     if (published !== false) throw published.error;
     return conflict;
   }
-  return { ok: true, plugin: item } as const;
+  const ready = await finishServices(objects, orgId, item, selection.endpoints);
+  return ready ? { ok: true, plugin: ready } as const : conflict;
 }
 
 /** This version changes even if the admin switches off and back on before confirming. */
@@ -92,6 +119,10 @@ export async function replacePlugin(objects: ObjectStore, orgId: string, expecte
   if (!current || current.removing || current.name !== selection.plugin.name ||
       pluginRevision(current) !== pluginRevision(expected) || current.enabled !== expected.enabled ||
       current.branch !== expected.branch) return conflict;
+  if (current.servicesPending) {
+    await finishServices(objects, orgId, current);
+    return conflict;
+  }
   if (exceedsLimits(items.filter(p => p !== current), selection.plugin)) {
     return { ok: false, status: 413, error: "team_limit" } as const;
   }
@@ -100,7 +131,8 @@ export async function replacePlugin(objects: ObjectStore, orgId: string, expecte
   await cleanRetired(objects, orgId, current);
   const fingerprint = createHash("sha256").update(digest).update(randomUUID()).digest("hex");
   const item: Installed = { ...selection.plugin, ...origin, id: current.id, installedAt: current.installedAt,
-    enabled: current.enabled, fingerprint, previousFingerprint: current.fingerprint, retiredFingerprint: current.previousFingerprint };
+    enabled: current.enabled, fingerprint, previousFingerprint: current.fingerprint, retiredFingerprint: current.previousFingerprint,
+    ...((selection.endpoints.size || current.connections.length) && { servicesPending: true as const }) };
   const key = packageKey(orgId, item);
   const stored = await objects.put(key, writeZip(selection.contents), { ifAbsent: true });
   if (stored.status !== "written") return conflict;
@@ -115,7 +147,8 @@ export async function replacePlugin(objects: ObjectStore, orgId: string, expecte
   }
   // A failed delete cannot undo a successful publication. Keep the retired key for retry on update or uninstall.
   await cleanRetired(objects, orgId, item).catch(() => {});
-  return { ok: true, plugin: item } as const;
+  const ready = await finishServices(objects, orgId, item, selection.endpoints);
+  return ready ? { ok: true, plugin: ready } as const : conflict;
 }
 
 /** Record an explicit admin choice on a legacy install without changing its archive or enabled state. */
@@ -126,9 +159,23 @@ export async function rememberPluginBranch(objects: ObjectStore, orgId: string, 
   return save(items.map(p => p.id === id ? { ...p, branch } : p));
 }
 
-export async function changePlugin(objects: ObjectStore, orgId: string, id: string, enabled: boolean | null, expectedRevision?: string) {
+/** Another reviewed commit holds the same files. Only the recorded source moves, never the archive or the switch. */
+export async function rememberReviewedSource(objects: ObjectStore, orgId: string, expected: Installed, origin: Origin) {
   const { items, save } = await index(objects, orgId);
-  const current = items.find(item => item.id === id);
+  const current = items.find(p => p.id === expected.id);
+  if (!current || current.removing || current.fingerprint !== expected.fingerprint) return false;
+  return save(items.map(p => p === current ? { ...p, ...origin } : p));
+}
+
+export async function changePlugin(objects: ObjectStore, orgId: string, id: string, enabled: boolean | null, expectedRevision?: string) {
+  let { items, save } = await index(objects, orgId);
+  let current = items.find(item => item.id === id);
+  if (enabled !== null && current?.servicesPending && !current.removing) {
+    if (!await finishServices(objects, orgId, current)) return conflict;
+    ({ items, save } = await index(objects, orgId));
+    current = items.find(item => item.id === id);
+    if (current?.servicesPending) return conflict;
+  }
   if (!current) return { ok: false, status: 404, error: "not_found" } as const;
   if (expectedRevision !== undefined && pluginRevision(current) !== expectedRevision) return conflict;
   if (current.removing && enabled !== null) return conflict;
@@ -137,6 +184,11 @@ export async function changePlugin(objects: ObjectStore, orgId: string, id: stri
   if (!current.removing && !await save(items.map(item => item.id === id ? next : item))) return conflict;
   if (enabled !== null) return { ok: true, changed: true, plugin: next } as const;
   // Keep a disabled entry until cleanup succeeds. A retry only deletes this installation's archive.
+  if (current.connections.length || current.servicesPending) {
+    const removed = await syncPluginServices(orgId, id, new Map(), async () =>
+      (await installedPlugins(objects, orgId)).some(row => row.id === id && row.removing));
+    if (!removed) return conflict;
+  }
   await cleanRetired(objects, orgId, current);
   if (current.previousFingerprint) await objects.delete(packageKey(orgId, { ...current, fingerprint: current.previousFingerprint }));
   await objects.delete(packageKey(orgId, current));

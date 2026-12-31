@@ -39,7 +39,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { DocEditInstructionDialog, DocManageDialog } from "@/components/doc-actions";
 import { DocDataStatus, DocLinkDialog, docLinkHref, useDocData } from "@/components/doc-live-data";
 import { DocShareDialog } from "@/components/doc-share-dialog";
-import { formatDocTime, hasSignIn, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
+import { hasSignIn, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
 import { PersonAvatar } from "@/components/person-avatar";
 import { DocStatusIllustration, STATUS_ACTION_CLASS, StatusPage } from "@/components/status-page";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -51,6 +51,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { WakaMark } from "@/components/waka-mark";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { authClient } from "@/lib/auth/client";
+import { momentText } from "@/lib/dates";
 import { docsErrorText, docsRequest, DocsRequestError } from "@/lib/docs-client";
 import { docUrl } from "@/lib/docs-origin";
 import { DOC_ACCESS_COPY } from "@waka/protocol/doc-access-copy";
@@ -412,21 +413,21 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
                   variant="ghost"
                   size="sm"
                   aria-label={backLabel}
-                  className="shrink-0 text-muted-foreground hover:text-foreground max-md:size-8 max-md:px-0"
+                  className="shrink-0 font-normal text-muted-foreground hover:text-foreground max-md:size-8 max-md:px-0 md:-mr-1.5"
                   disabled={busy}
                   onClick={() => void backToDocs()}
                 >
-                  {busy ? <Loader2 className="animate-spin" /> : <ArrowLeft />}
+                  {busy ? <Loader2 className="animate-spin" /> : <ArrowLeft className="md:hidden" />}
                   <span className="hidden md:inline">{docsTitle}</span>
                 </Button>
-                <span aria-hidden className="hidden h-5 w-px shrink-0 bg-border md:block" />
+                <ChevronRight aria-hidden strokeWidth={1.7} className="hidden size-3.5 shrink-0 text-muted-foreground md:block" />
               </>
             ) : (
               <WakaMark className="ml-2 size-7 shrink-0" />
             )}
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-1.5">
-                {teamName ? (
+                {teamName && !doc.member ? (
                   <>
                     <span className="hidden max-w-48 shrink-0 truncate text-sm text-muted-foreground md:inline">{teamName}</span>
                     <ChevronRight aria-hidden className="hidden size-3.5 shrink-0 text-subtle-foreground md:block" />
@@ -443,7 +444,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
                     <span className={shared ? "text-success" : undefined}>{doc.visibility === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : shared ? tr("Public", "公开", "Público", "Öffentlich") : tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team")}</span>
                   </>
                 ) : null}
-                <span className={cn("truncate whitespace-pre", showsData && "max-md:hidden")}>{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
+                <span className={cn("truncate whitespace-pre", showsData && "max-md:hidden")}>{`${doc.member ? " · " : ""}v${doc.version.number} · ${momentText(doc.version.createdAt, locale)}`}</span>
                 {showsData ? (
                   <span role="status" className="truncate whitespace-pre"><span className={doc.member ? undefined : "max-md:hidden"}>{" · "}</span><DocDataStatus state={liveData.state} missing={dataMissing} /></span>
                 ) : null}
@@ -516,7 +517,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
                   <>
                     <DropdownMenuItem onClick={() => setEditing(true)}>
                       <Bot />
-                      {tr("Edit with Agent", "让 Waka 修改", "Editar com a Waka", "Mit Waka bearbeiten")}
+                      {tr("Edit with Waka", "让 Waka 修改", "Editar com a Waka", "Mit Waka bearbeiten")}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => open("rename")}>
                       <Pencil />
@@ -647,7 +648,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
                     >
                       <span className="w-10 shrink-0 font-medium text-foreground tabular-nums">v{item.number}</span>{" "}
                       <span className="min-w-0 flex-1 truncate text-muted-foreground tabular-nums">
-                        {`${formatDocTime(item.createdAt, locale, false)} · ${item.publisherName || tr("Deleted user", "已删除用户", "Usuário excluído", "Gelöschter Nutzer")}`}
+                        {`${momentText(item.createdAt, locale)} · ${item.publisherName || tr("Deleted user", "已删除用户", "Usuário excluído", "Gelöschter Nutzer")}`}
                       </span>{" "}
                       {item.number === doc.currentVersion ? <span className="shrink-0 text-xs text-primary">{tr("Latest", "最新", "Mais recente", "Neueste")}</span> : null}
                     </button>

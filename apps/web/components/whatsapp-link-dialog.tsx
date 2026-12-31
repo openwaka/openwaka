@@ -160,7 +160,8 @@ export function WhatsappLinkDialog({ orgId, linked, onClose, showRegions, config
       {unavailable ? (
         <p className="text-sm">{t("whatsappNotSetUp")}</p>
       ) : preparing ? (
-        <LinkPreparing label={t("whatsappPreparing")} />
+        // As tall as the button and the code that follow, so that the dialog does not grow when they come.
+        <div className="grid min-h-94 sm:min-h-90"><LinkPreparing label={t("whatsappPreparing")} /></div>
       ) : prepared && !expired ? (
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">{t("whatsappLinkHint")}</p>

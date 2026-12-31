@@ -20,7 +20,7 @@ Você pode sair de qualquer outro dispositivo, por exemplo um celular perdido, o
 
 1. Abra Configurações → Perfil e vá até **Dispositivos conectados**.
 2. Escolha **Sair** ao lado de um dispositivo ou **Sair de todos os outros**. Não é preciso entrar de novo antes.
-3. Para sair do dispositivo que você está usando, escolha **Sair** no topo do Perfil.
+3. Para sair do dispositivo que você está usando, escolha **Sair** no fim do Perfil.
 
 No chat, diga “Em quais dispositivos eu entrei?”, “Perdi meu iPhone, saia da minha conta nele” ou “Saia de todos os outros dispositivos”. A Waka faz isso na hora. Se você pedir no Slack ou em outro app de mensagens, “todos os outros” são todos os seus dispositivos, porque ali você não está usando o site da Waka.
 

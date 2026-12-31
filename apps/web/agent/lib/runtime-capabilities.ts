@@ -113,7 +113,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
         ...(ready.some(({ ownerMemberId }) => Boolean(ownerMemberId)) && {
           personalNames: ready.filter(({ ownerMemberId }) => Boolean(ownerMemberId)).map(({ name }) => name),
         }),
-        ...(teamWaiting.length && { needAdminSignIn: teamWaiting.map(({ id, name }) => ({ name, url: chatLink(mcpServerPath(id), orgId, auth.current?.authenticator) })) }),
+        ...(teamWaiting.length && { needAdminSignIn: teamWaiting.map(({ id, name, pluginInstallationId }) => ({ name, url: chatLink(mcpServerPath(id, pluginInstallationId), orgId, auth.current?.authenticator) })) }),
         ...(personalWaiting.length && { needPersonalSignIn: personalWaiting.map(({ id, name }) => ({ name, url: chatLink(mcpServerPath(id), orgId, auth.current?.authenticator) })) }),
       };
     }),

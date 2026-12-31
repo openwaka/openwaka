@@ -20,7 +20,7 @@ Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da eq
 
 - **Pessoas específicas** limita o acesso a quem criou o Doc, admins e colegas selecionados. Deixe a lista vazia para incluir apenas o autor e admins. A remoção bloqueia novos acessos imediatamente. Um colega conectado que não consegue abrir o Doc pode escolher **Solicitar acesso** na página dele. Quem criou o Doc decide (ou os admins, se essa pessoa saiu da equipe), no chat ou na página **Atividade**. Ambos os lados podem ver ali as solicitações dos últimos 14 dias, e só quem recebe acesso é avisado ou vê o título do documento.
 - **Membros da equipe** permite o acesso de qualquer membro conectado.
-- **Link público** permite que qualquer pessoa com o link leia e baixe a versão mais recente, inclusive atualizações futuras, sem entrar na conta. Confirme ao ativar ou desativar o acesso público. Não é possível recuperar cópias baixadas.
+- **Link público** permite que qualquer pessoa com o link leia e baixe a versão mais recente, inclusive atualizações futuras, sem entrar na conta. O link só funciona depois de **Ativar e copiar**. Não é possível recuperar cópias baixadas.
 
 Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abrem em openwaka.com. Os links públicos abrem em openwaka.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em openwaka.com.
 
@@ -36,7 +36,7 @@ Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, q
 - "Me mande o Doc de onboarding em PDF." Indique o Doc pelo link ou pelo título. Você também pode pedir uma versão específica. Se vários títulos corresponderem, cole o link do Doc desejado.
 - "Renomeie o Doc de onboarding", "volte para a versão 3" ou "exclua o Doc". Só quem criou o Doc ou um admin da equipe pode pedir. Confira o título antes de confirmar. A Waka avisa se o link público vai parar de funcionar. Só você pode responder.
 - Na página "Documentos", busque Docs, filtre por compartilhamento ou por criador e ordene pela data de criação ou de atualização.
-- Abra um Doc para copiar o link, baixar em HTML ou PDF ou ver o histórico de versões.
+- Abra um Doc para copiar o link ou ver o histórico de versões. Use o link para interagir com o conteúdo. O download salva um arquivo HTML ou PDF. Sites com dados ao vivo só permitem baixar o PDF. Sites que exigem login não permitem baixar a página.
 - Se você criou o Doc ou é admin, também pode compartilhar, renomear, restaurar uma versão anterior ou excluir. Restaurar adiciona o conteúdo antigo como uma nova versão e mantém todo o histórico; num Doc público, o conteúdo restaurado fica público na hora. Excluir apaga todas as versões, e o link para de funcionar imediatamente. Não dá para desfazer.
 
 ## Limites

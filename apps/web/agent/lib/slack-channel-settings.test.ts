@@ -225,10 +225,10 @@ test("internal channel replies default on and allow per-channel opt-out and re-e
 
   const input = { channel: "general", replyWithoutMention: true };
   for (const [language, cost] of Object.entries({
-    en: /: Off → On\n.*Every new message uses credits, even when Waka decides not to reply.*quick check.*guests/,
-    zh: /: 关闭 → 开启\n.*每条新消息都会消耗积分，即使 Waka 最后决定不回复.*快速判断.*访客/,
-    "pt-BR": /: Desativado → Ativado\n.*Toda nova mensagem consome créditos, mesmo quando a Waka decide não responder.*verificação rápida.*convidados/,
-    de: /: Aus → Ein\n.*Jede neue Nachricht kostet Credits, auch wenn Waka nicht antwortet.*kurze Prüfung.*Gästen/,
+    en: /: Off → On\n.*Every new message uses credits, even when Setall decides not to reply.*quick check.*guests/,
+    zh: /: 关闭 → 开启\n.*每条新消息都会消耗积分，即使 Setall 最后决定不回复.*快速判断.*访客/,
+    "pt-BR": /: Desativado → Ativado\n.*Toda nova mensagem consome créditos, mesmo quando a Setall decide não responder.*verificação rápida.*convidados/,
+    de: /: Aus → Ein\n.*Jede neue Nachricht kostet Credits, auch wenn Setall nicht antwortet.*kurze Prüfung.*Gästen/,
   })) assert.match(await f.card({ ...input, language }).approve(), cost);
   assert.equal((await f.change(input)).replyWithoutMention, true);
   assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: "CGENERAL" } }))?.replyWithoutMention, null);
@@ -242,7 +242,7 @@ test("an admin has Waka join a public channel through the page's service, after 
   const input = { channel: "#random", join: true, language: "en" };
   const review = f.card(input);
   await assert.rejects(review.unapproved, /fresh approval/);
-  assert.match(await review.approve(), /^Let Waka join this Slack channel\?\nChannel: #random\nWaka can read messages there and replies when mentioned\.\nReply without an @mention: On\n.*uses credits/);
+  assert.match(await review.approve(), /^Let Setall join this Slack channel\?\nChannel: #random\nSetall can read messages there and replies when mentioned\.\nReply without an @mention: On\n.*uses credits/);
   assert.deepEqual(f.slack.joins, []);
   assert.deepEqual(await review.execute(), { ok: true, joined: { id: "CNOTJOINED", name: "random", isExternal: false } });
   assert.deepEqual(f.slack.joins, ["CNOTJOINED"]);
@@ -253,9 +253,9 @@ test("an admin has Waka join a public channel through the page's service, after 
   assert.match(await f.card(input).denial(), /already in #random/);
 
   f.random.is_member = false;
-  assert.match(await f.card({ channel: "secret", join: true }).denial(), /No public Slack channel matches "secret".*\/invite @Waka/);
+  assert.match(await f.card({ channel: "secret", join: true }).denial(), /No public Slack channel matches "secret".*\/invite @Setall/);
   Object.assign(f.slack, { many: 500 });
-  assert.match(await f.card({ channel: "later", join: true }).denial(), /too many public channels to check them all.*\/invite @Waka/);
+  assert.match(await f.card({ channel: "later", join: true }).denial(), /too many public channels to check them all.*\/invite @Setall/);
   Object.assign(f.slack, { many: 0 });
   assert.match(await f.card({ ...input, defaultModel: null }).denial(), /pass only channel and join/);
   const declined = f.card(input);

@@ -2,6 +2,7 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können gemeinsame MCP-Server für das ganze Team hinzufügen, und Mitglieder können eigene persönliche MCP-Server für Direktchats hinzufügen, wenn dies erlaubt ist.
+checked: 2026-12-31
 ---
 
 ## Überblick
@@ -16,6 +17,10 @@ Eigene MCP-Server finden Sie auf dem Tab Eigene der Seite Integrationen in der W
 - **Persönliche Server (Nur ich)**: Solange **Mitglieder dürfen persönliche MCP-Server und REST-APIs hinzufügen** eingeschaltet ist, kann jedes Mitglied eigene persönliche Server hinzufügen, bearbeiten, autorisieren, ein- oder ausschalten, testen und löschen. Teammitglieder und Admins können Ihre persönlichen Server, deren Namen, Adressen oder Zugangsdaten nicht sehen. Schaltet ein Admin die Option aus, werden vorhandene persönliche Server sofort pausiert, während ihre Einstellungen erhalten bleiben, sodass Sie sie weiter ansehen oder löschen können.
 
 ## Verwendung
+
+Bei aktiver Plugin-Vorschau sehen Sie den Dienststatus auf der Plugin-Seite. Ist der Name durch ein Plugin belegt, wählen Sie einen anderen. Bei **Einrichtung erforderlich** kann ein Admin das Plugin aktualisieren oder neu installieren. Admins prüfen die Domain und wählen **Jetzt anmelden**. Melden Sie sich beim Dienst an oder geben Sie ein Token oder einen API-Schlüssel ein. Falls eine App nötig ist, registrieren Sie die angezeigte Weiterleitungs-URL und geben Sie Client ID und Client Secret ein. Unter **Werkzeuge auswählen** geben Sie Werkzeuge für das Team frei. Das gesamte Team nutzt dieses Konto. Neue Werkzeuge und externer Zugriff sind zunächst ausgeschaltet. Die Gruppen beruhen auf Angaben des Dienstes. Auch Lesezugriffe können Geld kosten. Mit **Fragen** bestätigen Sie jede Zahlung, Erstattung oder Löschung. Nach dem Speichern sehen Sie, wer Zugriff hat. Eine Beispielfrage öffnet einen Entwurf im Chat. Sie senden ihn selbst.
+
+Prüfen Sie vor der Deinstallation die Fähigkeiten und mitgelieferten Verbindungen. Auch deren gespeicherte Anmeldedaten werden entfernt. Separat verbundene Konten bleiben erhalten. Aufgaben und Ziele laufen weiter, können aber andere Ergebnisse liefern. Sie lassen sich vor und nach der Deinstallation öffnen. Die Suche nach Namen erfasst weder private Aufgaben anderer noch jede indirekte Nutzung.
 
 1. Wählen Sie **Eigene hinzufügen → MCP-Server**. Admins können **Team** oder **Nur ich** wählen; andere Mitglieder fügen Server für **Nur ich** hinzu. Geben Sie einen Namen (1 bis 40 Zeichen, eindeutig in Ihrer persönlichen oder der Team-Liste) und die Adresse des Servers ein, die mit https:// beginnen muss.
 2. Wählen Sie, wie sich Waka beim Server anmeldet: Keine, ein Bearer-Token, benutzerdefinierte Header (bis zu 10, zum Beispiel ein API-Schlüssel-Header) oder OAuth.
@@ -41,7 +46,7 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 - [Live-Daten](sites.md) auf einer Seite nutzen nur Team-MCP-Server und werden nicht mehr aktualisiert, wenn ein Admin das Tool auf Fragen oder Aus setzt.
 - Bei einem Team-Server nutzen alle Mitglieder dieselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Persönliche Server nutzen nur die Zugangsdaten der jeweiligen Person und funktionieren ausschließlich in ihren Einzelchats und persönlichen geplanten Automatisierungen an ihren Direktchat (nicht in Kanälen, externen Kanälen, Zielen oder ereignisgesteuerten Automatisierungen). In autorisierten [Slack-Connect-Kanälen](channel-slack.md) und externen [Teams-Chats](channel-teams.md) stehen nur aktivierte Team-Server zur Verfügung, die ein Admin als **External** markiert hat.
 - Die Adresse muss sicher (https) und öffentlich sein. Private Adressen und Adressen im lokalen Netzwerk werden abgelehnt, und Weiterleitungen werden nicht verfolgt.
-- Server, die eine von Hand in ihrer Entwicklerkonsole registrierte App brauchen, werden für OAuth nicht unterstützt.
+- Nur Plugin-Dienste unterstützen die manuelle Registrierung einer OAuth-App. Ein Kontowechsel löscht die bisherige Anmeldung und Werkzeugauswahl.
 - Zugangsdaten lassen sich nach dem Speichern nicht mehr ansehen. Das Bearbeiten der Anmeldung ersetzt sie. Wenn Sie den Server auf einen anderen Host umstellen, müssen Sie sie erneut eingeben, und wenn Sie die Adresse eines OAuth-Servers ändern, müssen Sie ihn erneut autorisieren.
 - Ein Test listet bis zu 500 Tools auf und gibt nach 15 Sekunden auf.
 - Fällt ein Server während einer Anfrage aus, schlägt dieser Tool-Aufruf fehl, und Waka sagt es Ihnen. Den Server kennzeichnet er nicht als defekt.

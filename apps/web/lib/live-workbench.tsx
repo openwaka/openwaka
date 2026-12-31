@@ -20,6 +20,7 @@ import {
   updateOrgReminder,
 } from "@/lib/api/real-client";
 import { isOrgAdminRole } from "@/lib/api/org-role";
+import { useInvalidateReminder } from "@/lib/org-data";
 import {
   DemoContext,
   type ActionResult,
@@ -56,11 +57,13 @@ export function LiveWorkbenchProvider({
   orgId,
   role,
   loading,
+  unifiedGoals = false,
   children,
 }: {
   orgId: string | null;
   role: string | null;
   loading: boolean;
+  unifiedGoals?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -149,9 +152,9 @@ export function LiveWorkbenchProvider({
   }, [applyChannelPayload, orgId]);
 
   // Only these pages read the tasks and channels: they are first read when one of them opens, and polled while it is open.
-  // Setup reads them for the targets of its first task.
+  // Setup reads them for the targets of its first task. Unified Goals also lists recurring tasks alongside goals.
   const usesWorkbenchData =
-    pathname === "/chat" || pathname === "/setup" || pathname.startsWith("/channels") || pathname.startsWith("/reminders");
+    pathname === "/chat" || pathname === "/setup" || pathname.startsWith("/channels") || pathname.startsWith("/reminders") || (unifiedGoals && pathname === "/goals");
   const loadedRef = useRef(false);
   useEffect(() => {
     loadedRef.current = loaded;
@@ -169,8 +172,8 @@ export function LiveWorkbenchProvider({
     };
   }, [orgId, reload, usesWorkbenchData]);
 
-  // On return to Scheduled tasks, refresh tasks and channels in the background while displaying cached data.
-  const showsReminders = pathname.startsWith("/reminders");
+  // On return to Scheduled tasks (or Unified Goals), refresh tasks and channels in the background while displaying cached data.
+  const showsReminders = pathname.startsWith("/reminders") || (unifiedGoals && pathname === "/goals");
   useEffect(() => {
     if (!orgId || !showsReminders || !loadedRef.current) return;
     void reload();
@@ -191,6 +194,8 @@ export function LiveWorkbenchProvider({
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [orgId, refreshChannels, usesWorkbenchData]);
+
+  const invalidateReminder = useInvalidateReminder();
 
   /**
    * Serialize writes and refetch after each success or failure to reconcile optimistic updates with the server.
@@ -238,27 +243,26 @@ export function LiveWorkbenchProvider({
     syncWrite(async () => {
       const res = await updateOrgReminder(orgId!, id, draft);
       if (res.status !== 200) return { error: errorCode(res.body, res.status) };
+      void invalidateReminder(orgId!, id);
       return writtenReminder(res.body);
     });
 
-  const toggleReminderStatus = (id: string): Promise<ActionResult> => {
+  const toggleReminderStatus = (id: string, targetStatus?: "active" | "paused"): Promise<ActionResult> => {
     const current = stateRef.current.reminders.find((reminder) => reminder.id === id);
     if (!current || current.status === "cancelled") return Promise.resolve({ ok: false, error: "not_found" });
-    const status = current.status === "active" ? "paused" : "active";
+    const status = targetStatus ?? (current.status === "active" ? "paused" : "active");
     setState((prev) => ({
       ...prev,
-      reminders: prev.reminders.map((reminder) => (reminder.id === id ? { ...reminder, status } : reminder)),
+      reminders: prev.reminders.map((reminder) =>
+        reminder.id === id ? { ...reminder, status, pausedFor: null } : reminder,
+      ),
     }));
     return sync(async () => {
       const res = await updateOrgReminder(orgId!, id, { status });
       if (res.status !== 200) throw new Error(errorCode(res.body, res.status));
+      void invalidateReminder(orgId!, id);
     });
   };
-
-  const keepReminder = (id: string) => sync(async () => {
-    const res = await updateOrgReminder(orgId!, id, { status: "active" });
-    if (res.status !== 200) throw new Error(errorCode(res.body, res.status));
-  });
 
   const cancelReminder = (id: string): Promise<ActionResult> => {
     setState((prev) => ({
@@ -270,6 +274,7 @@ export function LiveWorkbenchProvider({
     return sync(async () => {
       const res = await deleteOrgReminder(orgId!, id);
       if (res.status !== 200) throw new Error(errorCode(res.body, res.status));
+      void invalidateReminder(orgId!, id);
     });
   };
 
@@ -321,7 +326,6 @@ export function LiveWorkbenchProvider({
         addReminder,
         updateReminder,
         toggleReminderStatus,
-        keepReminder,
         cancelReminder,
         runReminderNow,
         updateWebBot: () => {},

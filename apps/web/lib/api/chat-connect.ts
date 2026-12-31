@@ -225,10 +225,11 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
   const addsToTeam = link.kind !== "channel" && link.scope === "team" && !link.connectionId;
   // AIsa's page takes whoever opens it, so the person's own standing is read again here.
   const adminRequired = byAisa ? await aisaSignInAccess(link.callbackUrl) !== "allowed" : link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
-  // WhatsApp and iMessage go on in a dialog of the signed-in console (/channels?connect=…), so the link's own user must be signed in.
-  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage"))) && sessionUserId !== link.userId;
+  // A signed-in browser must match the intended recipient, including personal links and reconnects.
+  const signedInAsOther = sessionUserId !== null && sessionUserId !== link.userId;
+  const needsConsole = link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage");
+  const signInRequired = signedInAsOther || (!sessionUserId && (needsConsole || ((reconnectsOwn || addsToTeam) && !summary.chatOnly)));
   const notForAdmin = adminRequired && !isOrgAdminRole(summary.actor.role);
-  const signedInAsOther = (adminRequired || signInRequired) && Boolean(sessionUserId) && sessionUserId !== link.userId;
   return { ok: true, link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther };
 }
 
@@ -271,7 +272,7 @@ export function directStartPath(token: string): string {
  * to another account goes back to the page, which says whose link it is.
  */
 function signInFirst(read: ChatConnectRead, token: string, label?: string): string {
-  const chosen = read.link.chooseScope ? new URLSearchParams({ scope: "team", ...(label ? { name: label } : {}) }) : null;
+  const chosen = read.link.chooseScope ? new URLSearchParams({ scope: read.link.scope, ...(label ? { name: label } : {}) }) : null;
   const page = `/connect/${token}`;
   if (read.signedInAsOther) return `${page}?${chosen ?? "stay=1"}`;
   return `/login?next=${encodeURIComponent(chosen ? `${page}?${chosen}` : page)}`;
@@ -299,8 +300,6 @@ export async function startChatConnect(request: Request, later?: Later): Promise
   const sessionUserId = await resolveRequestUserId(request);
   const read = await readChatConnect(token, sessionUserId, scope === "team" || scope === "personal" ? scope : undefined);
   if (!read.ok) return redirect(donePath("expired"));
-  // The page is open to whoever holds the link. Someone else's browser must not agree for the person who asked.
-  if (sessionUserId && sessionUserId !== read.link.userId) delete read.link.roomSession;
   return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined, later);
 }
 
@@ -545,7 +544,7 @@ async function startForUpdate(request: Request, update: string, service: FormDat
  * learns which account was connected. Answers with the page to show next, or an error that leaves the link usable.
  */
 export async function saveChatCredentials(request: Request): Promise<Response> {
-  const answer = (body: { location: string } | { error: string }, status = 200) => Response.json(body, { status, headers: NO_STORE });
+  const answer = (body: { location: string } | { error: string; detail?: string }, status = 200) => Response.json(body, { status, headers: NO_STORE });
   if (!sameOrigin(request)) return answer({ error: "forbidden" }, 403);
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const { token, scope, label, method } = body ?? {};
@@ -569,7 +568,7 @@ export async function saveChatCredentials(request: Request): Promise<Response> {
     : await saveCatalogCustom(summary.actor, link.service, values!, target, { fromChat: true });
   if (!saved.ok) {
     await releaseLink(link);
-    return answer({ error: saved.error }, saved.status);
+    return answer({ error: saved.error, detail: saved.detail }, saved.status);
   }
   // Someone else's browser must not agree for the person who asked.
   if (!sessionUserId || sessionUserId === link.userId) await agreeToRoomReads(link, saved.connectionId);

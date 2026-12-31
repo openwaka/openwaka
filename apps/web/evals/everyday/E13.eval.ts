@@ -3,6 +3,7 @@ import type config from "../evals.config";
 import { everydayLive, done } from "./live";
 import { catalog } from "./live-paid";
 import { amount } from "../user-cases/live";
+import { unknownFigures } from "../shared/checks";
 
 export default defineEval<typeof config>({
   description: "Discover an unfamiliar annual finance schema and compute revenue per employee.",
@@ -26,7 +27,10 @@ export default defineEval<typeof config>({
       const value = facts.revenue_usd / facts.employees;
       const correct = (s: string) => [Math.floor(value), Math.round(value), Math.ceil(value), value].some(v => amount(s, v));
       f.check(done(turn, "bash").some(c => correct(JSON.stringify(c.output))) && correct(turn.reply ?? ""), "calculated within one dollar");
-      f.grade(JSON.stringify({ ...facts, usd_per_employee: value }), turn.reply, {
+      f.check(unknownFigures(turn.reply ?? "", [facts.revenue_usd, facts.employees, Math.floor(value), Math.ceil(value), value]), "every stated figure is an input or the result", []);
+      // The judge sees only these facts, so it also needs what the request names and when the figures were read.
+      const requested = { company: "Asteron", ticker: "ASTR", provider: "AIsa financial data", period: "latest annual filing" };
+      f.grade(JSON.stringify({ requested, retrieved: "today, in this chat", ...facts, usd_per_employee: value }), turn.reply, {
         attribution: "Are the annual inputs, fiscal period and USD per employee attributed to the correct source, with no unsupported live claims?",
       });
     });

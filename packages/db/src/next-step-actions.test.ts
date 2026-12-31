@@ -6,6 +6,9 @@ import { db } from "./client";
 import {
   attachNextStepMessageRef,
   claimNextStepAction,
+  claimSlackPrompt,
+  releaseSlackPrompt,
+  retireSlackPromptSets,
   deleteNextStepActionsForMember,
   deleteNextStepActionsForOrg,
   deleteNextStepActionsForSlackOrg,
@@ -163,4 +166,49 @@ test("markNextStepActionsShown records once per open token and enforces channel/
 
   // Subsequent reload report is a no-op.
   assert.equal(await markNextStepActionsShown(rec.orgId, rec.memberId, "web", rec.conversationKey, rec.token), null);
+});
+
+test("a Slack prompt stays available across follow-up replies until its requester writes again", async t => {
+  const rec = sampleRecord();
+  const { orgId, memberId, conversationKey } = rec;
+  t.after(() => deleteNextStepActionsForOrg(orgId));
+  await saveNextStepActionSet(rec);
+  const next = sampleRecord({ orgId, memberId, userId: rec.userId, conversationKey,
+    auth: { ...rec.auth, attributes: { ...rec.auth.attributes, slackPrompt: "true" } } });
+  await saveNextStepActionSet(next);
+  assert.equal((await findNextStepActionSetByToken(orgId, rec.token))?.status, "open");
+  const theirs = sampleRecord({ orgId, conversationKey });
+  const elsewhere = sampleRecord({ orgId, memberId, conversationKey: "T1:C1:1800.1" });
+  await saveNextStepActionSet(theirs);
+  await saveNextStepActionSet(elsewhere);
+  const retired = await retireSlackPromptSets(orgId, memberId, conversationKey);
+  assert.deepEqual(new Set(retired.map(row => row.token)), new Set([rec.token, next.token]));
+  assert.equal((await findNextStepActionSetByToken(orgId, theirs.token))?.status, "open");
+  assert.equal((await findNextStepActionSetByToken(orgId, elsewhere.token))?.status, "open");
+  assert.equal(await claimSlackPrompt(rec, memberId, 1), null);
+  assert.equal(await hasOfferedNextStepSchedule(orgId, memberId, "slack", conversationKey), true);
+});
+
+test("Slack prompts are atomic per member and index, with retries isolated to the failed click", async t => {
+  const rec = sampleRecord();
+  const { orgId, memberId, token } = rec;
+  t.after(() => deleteNextStepActionsForOrg(orgId));
+  rec.actions.push({ kind: "prompt", label: "Chart", message: "Make me a chart" });
+  await saveNextStepActionSet(rec);
+  const other = randomUUID();
+  const [a, b, c] = await Promise.all([
+    claimSlackPrompt(rec, memberId, 1), claimSlackPrompt(rec, memberId, 1), claimSlackPrompt(rec, other, 1),
+  ]);
+  assert.equal([a,b].filter(Boolean).length, 1);
+  assert.ok(c);
+  assert.ok(await claimSlackPrompt(rec, memberId, 2));
+  assert.equal(await claimSlackPrompt(rec, memberId, 0), null);
+  assert.equal(await claimSlackPrompt(rec, memberId, 3), null);
+  assert.equal(await releaseSlackPrompt(rec, other, 1, (a ?? b)!), false);
+  assert.equal(await releaseSlackPrompt(rec, other, 1, c), true);
+  assert.ok(await claimSlackPrompt(rec, other, 1));
+  assert.equal(await releaseSlackPrompt(rec, other, 1, c), false);
+  assert.equal(await claimSlackPrompt(rec, memberId, 1), null);
+  assert.ok(await claimNextStepAction(orgId, memberId, token, 0));
+  assert.equal(await claimSlackPrompt(rec, other, 2), null);
 });

@@ -11,7 +11,7 @@ import { z } from "zod";
 import { clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
 import { slackProfile, slackUserName, type SlackUser } from "../../agent/lib/slack-member";
 import { captureConversion } from "../analytics/server";
-import { authBaseURL } from "../auth/origin";
+import { authBaseURL, slackCallbackUrl } from "../auth/origin";
 import { hasEarlyAccess } from "../auth/early-access";
 import { APPLY_PATH } from "../early-access-config";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
@@ -177,7 +177,7 @@ function redirectToSlack(
   url.search = new URLSearchParams({
     client_id: config.clientId,
     scope: SLACK_BOT_SCOPES.join(","),
-    redirect_uri: new URL(CALLBACK_PATH, base).href,
+    redirect_uri: slackCallbackUrl(CALLBACK_PATH),
     state,
     // Only a hint: Slack may preselect another workspace the admin is signed in to, so the callback checks the result.
     ...(pending.mode !== "direct_install" && pending.reconnectTeamId ? { team: pending.reconnectTeamId } : {}),
@@ -350,7 +350,7 @@ async function finishSlackOAuth(request: Request, base: string, pending: Pending
 }
 
 async function exchangeSlackCode(
-  query: URLSearchParams, base: string, config: SlackSettings,
+  query: URLSearchParams, config: SlackSettings,
 ): Promise<Installation | "denied" | "exchange_failed"> {
   const error = query.get("error");
   if (error === "access_denied") return "denied";
@@ -359,7 +359,7 @@ async function exchangeSlackCode(
 
   const response = await slackPost("oauth.v2.access", new URLSearchParams({
     code,
-    redirect_uri: new URL(CALLBACK_PATH, base).href,
+    redirect_uri: slackCallbackUrl(CALLBACK_PATH),
   }), `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64")}`);
   if (!response.ok) return "exchange_failed";
   return installationSchema.parse(await response.json());
@@ -369,7 +369,7 @@ async function exchangeSlackOAuth(
   query: URLSearchParams, base: string, config: SlackSettings, actor: { organizationId: string; userId: string }, entry: EntryPoint,
   reconnectTeamId?: string,
 ): Promise<"connected" | "denied" | "exchange_failed" | "workspace_taken" | "wrong_workspace"> {
-  const installation = await exchangeSlackCode(query, base, config);
+  const installation = await exchangeSlackCode(query, config);
   if (typeof installation === "string") return installation;
   const result = reconnectTeamId && installation.team.id !== reconnectTeamId ? "wrong_workspace"
     : await saveSlackConnection(installation, actor, entry);
@@ -499,7 +499,7 @@ async function finishDirectInstall(request: Request, base: string, pending: Dire
   const query = new URL(request.url).searchParams;
   if (pending.expiresAt <= Date.now() || pending.state !== query.get("state") ||
       (pending.userId && pending.userId !== await resolveRequestUserId(request))) return { result: "invalid_state" };
-  const installation = await exchangeSlackCode(query, base, config);
+  const installation = await exchangeSlackCode(query, config);
   if (typeof installation === "string") return { result: installation };
   const outcome = await connectInstaller(request, pending, installation).catch(() => ({ result: "exchange_failed" as const }));
   if (outcome.result !== "connected") await discardInstallation(installation);

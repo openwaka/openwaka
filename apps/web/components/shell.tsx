@@ -10,7 +10,7 @@ import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, Folder, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
-import { ChatBar, ChatNavItem, LIST_END, RecentChats } from "@/components/chat-list";
+import { ChatBar, ChatNavItem, LIST_END, RailChats, RecentChats } from "@/components/chat-list";
 import { ChatSearch } from "@/components/chat-search";
 import { ChatWorkspaceProvider, useChatWorkspace } from "@/components/chat-workspace";
 import { OrgSwitcher } from "@/components/org-switcher";
@@ -23,7 +23,6 @@ import { UserMenu } from "@/components/user-menu";
 import { useWarmLink, useWorkbenchOrg, WorkbenchOrgProvider } from "@/components/workbench-state";
 import { buttonVariants } from "@/components/ui/button";
 import { useLocale, TranslationKey } from "@/lib/i18n";
-import { WakaMark } from "@/components/waka-mark";
 import { takeFirstVisit } from "@/lib/first-visit";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { openDuringSetup } from "@/lib/setup-progress";
@@ -71,7 +70,7 @@ function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): 
   if (pathname === "/") return `${t("appName")} · ${t("landingTagline")}`;
   if (pathname === "/login") return t("loginTitle");
   if (pathname === "/native-sign-in") return `${t("nativeSignInTitle")} · ${t("appName")}`;
-  if (pathname === "/checkout") return `Waka Team · ${t("navBilling")}`;
+  if (pathname === "/checkout") return `Setall Team · ${t("navBilling")}`;
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
   if (pathname === "/start/invite") return `${t("startInvite")} · ${t("appName")}`;
@@ -91,14 +90,14 @@ interface NavItemConfig {
   titleKey: TranslationKey;
   /** A shorter name where the full one does not fit the narrow sidebar. */
   shortKey?: TranslationKey;
-  /** Daily work, the first group. The others set things up. */
+  /** Where the member looks every day. A line stands below these. */
   daily?: boolean;
   href: string;
   match: (pathname: string) => boolean;
   icon: React.ComponentType<{ className?: string }>;
 }
 
-/** Main navigation. The narrow sidebar has daily work first, then chat apps and what else is set up once. */
+/** The main navigation, in the one order that every form of the sidebar and the search have. */
 const NAV_CONFIG: NavItemConfig[] = [
   {
     key: "chat",
@@ -125,12 +124,6 @@ const NAV_CONFIG: NavItemConfig[] = [
     icon: Target,
   },
   {
-    key: "docs", titleKey: "navDocs", daily: true, href: "/pages", match: (pathname: string) => pathname === "/pages" || pathname.startsWith("/p/"), icon: WakaDocLineIcon,
-  },
-  {
-    key: "files", titleKey: "navFiles", daily: true, href: "/files", match: (pathname: string) => pathname === "/files", icon: Folder,
-  },
-  {
     key: "channels",
     titleKey: "navBots",
     href: "/channels",
@@ -152,6 +145,12 @@ const NAV_CONFIG: NavItemConfig[] = [
     href: "/connector",
     match: (pathname: string) => pathname.startsWith("/connector"),
     icon: Plug,
+  },
+  {
+    key: "docs", titleKey: "navDocs", href: "/pages", match: (pathname: string) => pathname === "/pages" || pathname.startsWith("/p/"), icon: WakaDocLineIcon,
+  },
+  {
+    key: "files", titleKey: "navFiles", href: "/files", match: (pathname: string) => pathname === "/files", icon: Folder,
   },
   {
     key: "skills",
@@ -198,32 +197,22 @@ function isSettingsPath(pathname: string): boolean {
   return SETTINGS_NAV.some((item) => item.match(pathname));
 }
 
-/** The rows, each with the place of its page: what is set up once stands before the documents and files. */
-const ROW_ORDER = ["chat", "activity", "goals", "channels", "reminders", "connector", "docs", "files", "skills"];
+/** The line between two parts of the navigation. */
+function NavLine() {
+  return <div aria-hidden data-sidebar="separator" className={cn("h-px shrink-0 bg-sidebar-border", useNavRows() ? "mx-2 my-2" : "mx-3.5 my-2.5")} />;
+}
 
-const inRows = (items: NavItemConfig[]) => ROW_ORDER.flatMap((key) => items.filter((item) => item.key === key));
-
-/** The main navigation as rows. The narrow sidebar has two groups with a line between them. */
+/** The main navigation, with a line between the daily pages and the others. A part whose pages are all hidden takes its line with it. */
 function MainNav({ pathname, items }: { pathname: string; items: NavItemConfig[] }) {
-  if (useNavRows()) {
-    return (
+  const parts = [items.filter(({ daily }) => daily), items.filter(({ daily }) => !daily)].filter((part) => part.length);
+  return parts.map((part, index) => (
+    <React.Fragment key={part[0]!.key}>
+      {index ? <NavLine /> : null}
       <SidebarMenu className="gap-0.5">
-        {inRows(items).map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
+        {part.map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
       </SidebarMenu>
-    );
-  }
-  const group = (daily: boolean) => (
-    <SidebarMenu className="gap-0.5">
-      {items.filter((item) => Boolean(item.daily) === daily).map((item) => <SidebarNavItem key={item.key} item={item} isActive={item.match(pathname)} />)}
-    </SidebarMenu>
-  );
-  return (
-    <>
-      {group(true)}
-      <div aria-hidden className="mx-3.5 my-2.5 h-px shrink-0 bg-sidebar-border" />
-      {group(false)}
-    </>
-  );
+    </React.Fragment>
+  ));
 }
 
 export function SettingsNav({ pathname, items = SETTINGS_NAV }: { pathname: string; items?: NavItemConfig[] }) {
@@ -277,7 +266,7 @@ function BackToWakaLink() {
   return (
     <Link
       href={CONSOLE_HOME}
-      className="flex h-10 items-center gap-2.5 border-b border-sidebar-border px-2.5 pb-1 text-sm text-sidebar-foreground hover:text-foreground"
+      className="flex h-10 cursor-default items-center gap-2.5 border-b border-sidebar-border px-2.5 pb-1 text-sm text-sidebar-foreground hover:text-foreground"
       {...warm}
     >
       <ArrowLeft className="size-4" aria-hidden />
@@ -290,7 +279,7 @@ function BackToWakaLink() {
 function BackToSetupLink() {
   const { t } = useLocale();
   return (
-    <div className="mx-auto mb-6 max-w-[896px]">
+    <div className="mb-6">
       <Link href={SETUP_HREF} className={buttonVariants({ variant: "outline", size: "sm" })}>
         <ArrowLeft className="size-4" aria-hidden />
         {t("setupBack")}
@@ -299,32 +288,33 @@ function BackToSetupLink() {
   );
 }
 
-/** How many items wait behind a menu item. Hidden at zero. At the corner of a narrow item it needs a color, beside a name it is grey. */
-function NavCount({ count, label, className }: { count: number; label: string; className: string }) {
+/** How many items behind a menu item wait for the member. Hidden at zero. Amber, like everything that waits on them: blue is for news. */
+function NavCount({ count, label }: { count: number; label: string }) {
   const rows = useNavRows();
   if (!count) return null;
-  const place = rows ? "ml-auto h-5 min-w-5 bg-foreground/10 px-1.5 text-xs/5 text-foreground" : cn("absolute top-0 left-[calc(50%+6px)] h-4 min-w-4 px-1 text-xs/4", className);
-  return <span role="img" aria-label={label} className={cn("rounded-full text-center font-medium whitespace-nowrap tabular-nums", place)}>{count > 99 ? "99+" : count}</span>;
+  const place = rows ? "ml-auto h-5 min-w-5 px-1.5 text-xs/5" : "absolute top-0 left-[calc(50%+6px)] h-4 min-w-4 px-1 text-xs/4";
+  return <span role="img" aria-label={label} className={cn("rounded-full bg-warning-bg text-center font-medium whitespace-nowrap text-warning tabular-nums", place)}>{count > 99 ? "99+" : count}</span>;
 }
 
 /** The waiting items the member has not opened yet. */
 function ActivityCount() {
   const { t } = useLocale();
   const count = unreadWaiting(useActivity().data);
-  return <NavCount count={count} label={t("activityCount", { count })} className="bg-primary-hover text-primary-foreground dark:bg-primary" />;
+  return <NavCount count={count} label={t("activityCount", { count })} />;
 }
 
-/** How many goals wait for the member. Amber, like everything that waits on them. */
+/** How many goals wait for the member. */
 function GoalsCount() {
   const { t } = useLocale();
   const count = goalsWaiting(useGoals().data);
-  return <NavCount count={count} label={t(count === 1 ? "goalsHeadWaitingOne" : count > 99 ? "goalsCountOver" : "goalsHeadWaiting", { count })} className="bg-warning-bg text-warning" />;
+  return <NavCount count={count} label={t(count === 1 ? "goalsHeadWaitingOne" : count > 99 ? "goalsCountOver" : "goalsHeadWaiting", { count })} />;
 }
 
 /** The button that opens the menu on a narrow screen, with a mark while a goal waits. */
-function MenuButton({ goals }: { goals: boolean }) {
+function MenuButton({ goals, unifiedGoals }: { goals: boolean; unifiedGoals: boolean }) {
   const { t } = useLocale();
-  const count = goalsWaiting(useGoals(goals).data);
+  const data = useGoals(goals && !unifiedGoals).data;
+  const count = unifiedGoals ? 0 : goalsWaiting(data);
   return (
     <span className="relative -ml-1 flex">
       <SidebarTrigger />
@@ -339,6 +329,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
   const { follow } = useChatWorkspace();
   const { t } = useLocale();
   const { showSkillsNav } = useSkillsWorkspace();
+  const { unifiedGoals } = useWorkbenchOrg();
   const { locked, href } = useNavTarget(item);
   const warm = useWarmLink(href);
   const Icon = item.icon;
@@ -346,7 +337,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
   if (rows && item.key === "chat" && !locked) return <ChatNavItem icon={<Icon />} name={name} row={ROW} />;
   // From another conversation back to the main chat, on the same page.
   const onNavigate = item.key === "chat" ? (event: { preventDefault(): void }) => follow(event, { fresh: false }) : undefined;
-  const count = locked ? null : item.key === "activity" ? <ActivityCount /> : item.key === "goals" ? <GoalsCount /> : null;
+  const count = locked ? null : item.key === "activity" ? <ActivityCount /> : item.key === "goals" && !unifiedGoals ? <GoalsCount /> : null;
   if (!rows) {
     return (
       <SidebarMenuItem>
@@ -385,7 +376,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
  * `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits.
  * `goalsHint` and `activityHint`: whether the menu showed Goals and Activity the last time.
  */
-export function Shell({ children, billing = null, goalsHint, activityHint, communityUrl = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean; communityUrl?: string | null }) {
+export function Shell({ children, billing = null, goalsHint, activityHint, unifiedGoalsHint, communityUrl = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean; unifiedGoalsHint?: boolean; communityUrl?: string | null }) {
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
@@ -423,7 +414,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
   return (
     <>
       <title>{pageTitle}</title>
-      <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
+      <CommunityUrl value={communityUrl}><WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint} unifiedGoalsHint={unifiedGoalsHint} billingEnabled={billing !== null}>
         <ChatWorkspaceProvider><SkillsWorkspaceProvider>
           <SidebarProvider style={{ "--sidebar-width": rail.width } as React.CSSProperties}>
             <ShellFrame pathname={pathname} settings={settings} billing={billing} communityUrl={communityUrl}>
@@ -439,7 +430,7 @@ export function Shell({ children, billing = null, goalsHint, activityHint, commu
 /**
  * The full sidebar and the drawer hold the same rows: the main navigation with the member's conversations under it, or on the
  * settings and skills pages their list in its place, with a way back. The narrow sidebar stays the same on every page. There
- * settings and skills stand in a second column, and a button in the bar over the chat opens the conversations.
+ * settings and skills stand in a second column, and two items below the pages open the conversations.
  */
 function ShellFrame({ pathname, settings, children, billing, communityUrl }: { pathname: string; settings: boolean; children: React.ReactNode; billing: { creditUsd: string } | null; communityUrl: string | null }) {
   const { t, locale } = useLocale();
@@ -451,8 +442,12 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   const skillsPage = isSkillsPath(pathname);
   const chatPage = pathname === "/chat";
   const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
-  const { orgId, setupRequired, goals, activity } = useWorkbenchOrg();
-  const mainItems = NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"));
+  const { orgId, setupRequired, goals, activity, unifiedGoals } = useWorkbenchOrg();
+  const mainItems = NAV_CONFIG
+    .filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity") && (!unifiedGoals || item.key !== "reminders"))
+    .map((item) => unifiedGoals && item.key === "goals"
+      ? { ...item, match: (p: string) => p.startsWith("/goals") || p.startsWith("/reminders") }
+      : item);
   const settingsItems = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
   const mainNav = <MainNav pathname={pathname} items={mainItems} />;
   const settingsNav = <SettingsNav pathname={pathname} items={settingsItems} />;
@@ -462,8 +457,15 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
   // The skills list is a search and a tree beside the page, whose own category links are the "Skills" navigation.
   const SecondColumn = settings ? "nav" : "aside";
   const RowsLandmark = skillsNav ? "aside" : "nav";
-  /** Without the full sidebar a bar over the chat says what is open and leads to the others. */
-  const chatBar = chatPage && !(full && open);
+  /** Every form of the sidebar leads to the conversations. While it is closed, the bar over the chat has a button for them. */
+  const listed = isMobile || open;
+  // While setup holds the member, the bar is only there for its buttons.
+  const chatBar = chatPage && !(setupRequired && full && open);
+  /** On a phone the bar names the page. A page that is not in the menus, such as setup, has the name of the app. */
+  const named = [...NAV_CONFIG, ...SETTINGS_NAV].find((item) => item.match(pathname));
+  /** Then a page of the menus leaves out the name it begins with. `PageHeader` closes up what is empty without it. */
+  const titled = !chatPage && named?.href === pathname;
+  const page = cn("w-full min-w-0 flex-1", titled && "max-md:[&_h1]:sr-only");
   const userMenu = <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />;
   const help = communityUrl ? rows
     ? <SidebarMenuButton className={cn(ROW, "text-muted-foreground")} render={<a href={communityUrl} target="_blank" rel="noreferrer" />}><MessageCircle /><span>{communityLabels[locale]}</span></SidebarMenuButton>
@@ -473,7 +475,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
       {/* While setup holds an admin they go back to it after each step, and it shows what the step brought. */}
       {orgId && setup.rewards && !setupRequired ? <RewardToasts orgId={orgId} rewards={setup.rewards} /> : null}
       {orgId && !setupRequired ? (
-        <React.Suspense fallback={null}><ChatSearch pages={[...inRows(mainItems), ...settingsItems].map(({ titleKey, href }) => ({ name: t(titleKey), href }))} /></React.Suspense>
+        <React.Suspense fallback={null}><ChatSearch pages={[...mainItems, ...settingsItems].map(({ titleKey, href }) => ({ name: t(titleKey), href }))} /></React.Suspense>
       ) : null}
       <Sidebar collapsible="offcanvas" finalFocus={afterSheet}>
         {rows ? (
@@ -486,7 +488,7 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
                 // The conversations scroll by themselves where there is room for a few of them. Otherwise everything scrolls together.
                 <SidebarContent className={cn("px-3 pt-2.5", LIST_END)}>
                   <div className={cn("shrink-0", (settings || setupRequired) && "pb-5")}>{settings ? settingsNav : mainNav}</div>
-                  {settings || setupRequired ? null : <React.Suspense fallback={null}><RecentChats surface="sidebar" className={cn("mt-4 shrink-0", !isMobile && "[@media(min-height:45rem)]:flex-1")} /></React.Suspense>}
+                  {settings || setupRequired ? null : <React.Suspense fallback={null}><NavLine /><RecentChats surface="sidebar" className={cn("mt-1 shrink-0", !isMobile && "[@media(min-height:45rem)]:flex-1")} /></React.Suspense>}
                 </SidebarContent>
               )}
             </RowsLandmark>
@@ -498,7 +500,10 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
             <SidebarHeader className={cn("pt-3 pb-2", RAIL_INSET)}><OrgSwitcher /></SidebarHeader>
             <div aria-hidden className="mx-3 h-px shrink-0 bg-sidebar-border" />
             {/* On a short screen only this part scrolls. A scrollbar that takes room narrows the items instead of covering them. */}
-            <SidebarContent className={cn("scroll-py-2 gap-0.5 overflow-x-hidden py-2 [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]", RAIL_INSET)}>{mainNav}</SidebarContent>
+            <SidebarContent className={cn("scroll-py-2 gap-0.5 overflow-x-hidden py-2 [scrollbar-color:var(--input-hover)_transparent] [scrollbar-width:thin]", RAIL_INSET)}>
+              {mainNav}
+              {setupRequired ? null : <React.Suspense fallback={null}><NavLine /><RailChats /></React.Suspense>}
+            </SidebarContent>
             <SidebarFooter className={cn("gap-0.5 border-t border-sidebar-border pt-2 pb-3", RAIL_INSET)}>
               {setup.card ? <SetupEntry card={setup.card} onDismiss={setup.dismiss} /> : null}
               {help}
@@ -520,20 +525,19 @@ function ShellFrame({ pathname, settings, children, billing, communityUrl }: { p
       <SidebarInset className="bg-background">
         {/* Narrow screens use a navigation button in the header to open the sidebar. A goal's page has a header of its own. */}
         {goalPage && pathname !== "/goals" ? null : chatPage ? chatBar ? (
-          <React.Suspense fallback={<div className="h-12 shrink-0 border-b border-border" />}>
-            <ChatBar menu={isMobile ? <MenuButton goals={goals} /> : null} />
+          <React.Suspense fallback={<div className="h-12 shrink-0" />}>
+            <ChatBar menu={isMobile ? <MenuButton goals={goals} unifiedGoals={unifiedGoals} /> : null} listed={listed} />
           </React.Suspense>
         ) : null : <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
-          <MenuButton goals={goals} />
-          <WakaMark className="size-6" />
-          <span className="text-[15px] font-semibold">{t("appName")}</span>
+          <MenuButton goals={goals} unifiedGoals={unifiedGoals} />
+          <span className="min-w-0 truncate text-md font-semibold">{t(named?.titleKey ?? "appName")}</span>
         </header>}
 
         {/* SidebarInset already supplies the main landmark. A second main would be invalid nesting. */}
         {skillsPage || goalPage || (chatPage && !setupRequired) ? (
-          <div className={cn("w-full min-w-0 flex-1", skillsPage && "bg-card", chatBar && "[--chat-bar:3rem]")}>{children}</div>
+          <div data-titled={titled || undefined} className={cn(page, chatBar && "[--chat-bar:3rem]")}>{children}</div>
         ) : (
-          <div className="mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12">
+          <div data-titled={titled || undefined} className={cn(page, "mx-auto max-w-[1040px] px-4 pt-6 pb-12 sm:px-8 md:pt-12", titled && "max-md:pt-4")}>
             {setupRequired && pathname !== SETUP_HREF && !settings ? <BackToSetupLink /> : null}
             {children}
           </div>

@@ -21,6 +21,7 @@ You do not need to set anything up. In a channel that only your team can read, a
 
 ## How to use it
 
+- **Ask a follow-up.** After a task, Waka may offer up to three buttons. In a verified internal channel, each member can ask each question once. The thread shows who asked and the button text. Waka answers with that person's access. The buttons stay until the original requester writes again, sets the schedule on that card or seven days pass. Only the requester can set a schedule or use buttons in direct messages. Approval cards keep their own rules. Admins can turn suggestions off in Members → Settings.
 - **Open a card that is in your DM.** Follow the link in the note that Waka leaves in the thread where you asked. Other people see neither the note nor the card.
 - **Post in a channel with people from outside.** Ask in an internal channel: “Post this summary in #partner-launch.” The card with the text appears in the same thread, and only you can approve it. **View all** shows the rest of a long text. Waka then replies there with a link to the post.
 - **See what a button did.** One line replaces the draft in your DM: posted, with a link, or discarded. If Waka could not post, it tells you why and the draft stays. Fix the cause, for example invite @Waka to the channel, and press the button again.

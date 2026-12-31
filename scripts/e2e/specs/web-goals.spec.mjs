@@ -511,14 +511,14 @@ test("goals: from the first sentence to the result", async (t) => {
 
     await writesLong("the conversation");
 
-    // Pause and resume keep the focus on the page. Stop asks first, and Escape closes the question.
+    // Pause becomes Resume in its place and keeps the focus, and back. Stop asks first, and Escape closes the question.
     await pause.click();
     await main.getByText("Nothing happens until you resume it.").waitFor();
-    await t.waitFor(focused(chat.locator("[data-chat-end]")), { message: "the focus after Pause" });
+    await t.waitFor(focused(resume), { message: "the focus after Pause" });
     t.assert.deepEqual(await t.query('SELECT status FROM reminder WHERE id=$1', [goalId]), [{ status: "paused" }]);
     await resume.click();
     await pause.waitFor();
-    await t.waitFor(focused(chat), { message: "the focus after Resume" });
+    await t.waitFor(focused(pause), { message: "the focus after Resume" });
     await main.getByRole("button", { name: "Stop goal" }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByText(`Stop “${PLAN.title}”?`).waitFor();
@@ -626,6 +626,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await raise.press("Enter");
     await facts.getByText("2,500 / 4,000").waitFor();
     await facts.getByText("Checks left: about 3").waitFor();
+    await facts.getByText("Work after approval also uses credits.", { exact: true }).waitFor();
     await facts.getByText(/^Your chat with Waka, outside the cap\s*47$/).waitFor();
     await t.screenshot(page, "goal-credits", { caption: "What the cap covers, the checks that still fit, and the talk beside it." });
     await capOut.waitFor({ state: "detached" });
@@ -685,8 +686,9 @@ test("goals: from the first sentence to the result", async (t) => {
     await chat.getByText("Ten interviews are booked.").waitFor({ timeout: 30_000 });
     await main.getByRole("cell", { name: "Robin" }).waitFor();
     await main.getByText(/Finished .*, 2,500 credits used/).waitFor();
+    const afterEnd = main.getByRole("textbox", { name: "Ask about this goal. It won’t start again.", exact: true });
     for (const name of ["Pause", "Stop goal", "Resume", "Change cap"]) t.assert.equal(await main.getByRole("button", { name, exact: true }).count(), 0, name);
-    t.assert.equal(await box.count(), 1, "one can still ask about it");
+    t.assert.equal(await afterEnd.count(), 1, "one can still ask about it");
     t.assert.equal(await chat.getByRole("table").count(), 1, "a missing reply leaves the full result");
     await t.screenshot(page, "done", { caption: "The result ends the conversation of a goal that is done." });
     // A brief acknowledgement or an interrupted reply cannot take the place of the saved result.
@@ -698,8 +700,8 @@ test("goals: from the first sentence to the result", async (t) => {
       talk.messages.pop();
     }
     // What is said after the end stays in sight, also after a reload.
-    await box.fill("Who comes first?");
-    await box.press("Enter");
+    await afterEnd.fill("Who comes first?");
+    await afterEnd.press("Enter");
     const said = main.getByText("Noted: Who comes first?");
     await said.waitFor();
     await page.reload();
@@ -929,7 +931,8 @@ test("goals: people the owner chose", async (t) => {
     await guest.page.goto(web.url + "/goals");
     const row = guest.page.getByRole("region", { name: "Shared with me" }).getByRole("link", { name: new RegExp(title) });
     await row.getByText(/^Ada · /).waitFor({ timeout: 30_000 });
-    await guest.page.getByRole("heading", { name: "1 goal in progress", level: 1 }).waitFor();
+    await guest.page.getByRole("heading", { name: "Goals", level: 1 }).waitFor();
+    await guest.page.getByText("1 goal in progress", { exact: true }).waitFor();
     t.assert.equal(await goalsLink(guest.page).getByLabel(/waiting for you/).count(), 0, "it waits for its owner only");
     await t.screenshot(guest.page, "people-list", { caption: "A goal someone shared with the member." });
     await board(goal, { waitingFor: null, waitingSince: null });
@@ -1336,7 +1339,7 @@ test("goals: a goal handed over to a teammate", async (t) => {
     await handOver.click({ timeout: 90_000 });
     const dialog = owner.page.getByRole("dialog", { name: "Hand over goal" });
     await dialog.getByText("The goal goes on until they accept. Then it ends here, and they continue in a new goal with their own accounts and any shared with them or the whole team.").waitFor();
-    const send = dialog.getByRole("button", { name: "Offer", exact: true });
+    const send = dialog.getByRole("button", { name: "Hand over", exact: true });
     t.assert.deepEqual([await dialog.getByRole("radio").count(), await send.isDisabled()], [0, true]);
     await looks(t, owner.page, "handover-empty", "Nobody is in the goal yet, so the dialog leads to the picker.");
     await dialog.getByRole("button", { name: "Add a teammate" }).click();
@@ -1455,7 +1458,7 @@ test("goals: a goal handed over to a teammate", async (t) => {
     await t.query('INSERT INTO chat_participant ("organizationId","chatId","memberId","addedByUserId") SELECT "organizationId","chatId",$2,$3 FROM reminder WHERE id=$1', [long, members.get(bob), ada.userId]);
     await t.query('UPDATE "user" SET name=$2 WHERE id=$1', [ada.userId, "Annegret Wagenknecht-Oberschmidt"]);
     await t.query('UPDATE "user" SET name=$2 WHERE id=$1', [bob.userId, "Maximilian-Alexander Freiherr von Hohenstein"]);
-    const words = { zh: ["转交", "提出转交", "撤回", "接受"], "pt-BR": ["Transferir", "Oferecer", "Retirar oferta", "Aceitar"], de: ["Übergeben", "Anbieten", "Zurücknehmen", "Annehmen"] };
+    const words = { zh: ["转交", "转交", "撤回", "接受"], "pt-BR": ["Transferir", "Transferir", "Retirar oferta", "Aceitar"], de: ["Übergeben", "Übergeben", "Zurücknehmen", "Annehmen"] };
     for (const [locale, [hand, give, back, take]] of Object.entries(words)) {
       for (const user of [ada, bob]) await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [user.userId, locale]);
       const mine = await open(ada, members.get(ada), { locale }), theirs = await open(bob, members.get(bob), { locale });
@@ -1657,7 +1660,8 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     // The list, in order: what waits, the rest of mine, and what ended. An admin has the team's goals under Team.
     await page.getByRole("button", { name: "Skip for now" }).click();
     await goalsLink(page).click();
-    await page.getByRole("heading", { name: "1 goal is waiting for you", level: 1 }).waitFor({ timeout: 60_000 });
+    await page.getByRole("main").getByText("1 goal is waiting for you", { exact: true }).waitFor({ timeout: 60_000 });
+    await page.getByRole("heading", { name: "Goals", level: 1, exact: true }).waitFor();
     const rows = main.getByRole("listitem");
     const listed = (await rows.allInnerTexts()).map((text) => text.replaceAll(/\s*\n\s*/g, " | "));
     for (const [index, parts] of [
@@ -1723,10 +1727,19 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     t.assert.deepEqual(await column(page), [dateOf(hours(-50)), "Listed 9 overdue invoices", dateOf(hours(-26)), "6 of 9 invoices paid"], "what Waka wrote down, each under its day");
     await shot(page, "slack-in-progress", "What happened by day, where it stands, and the plan beside it.");
     await main.getByRole("button", { name: "Pause" }).click();
-    await main.getByRole("button", { name: "Resume" }).waitFor();
+    // Resume takes the place of Pause and keeps the focus.
+    await main.locator("header").getByRole("button", { name: "Resume" }).waitFor();
+    t.assert.equal(await main.getByRole("button", { name: "Resume" }).count(), 1);
+    t.assert.equal(await main.getByRole("button", { name: "Resume" }).evaluate((element) => element === document.activeElement), true);
     t.assert.deepEqual(await t.query('SELECT status,"nextRunAt" FROM reminder WHERE id=$1', [invoices]), [{ status: "paused", nextRunAt: null }]);
-    await main.getByRole("button", { name: "Resume" }).click();
+    // A charge that arrived during the pause can reach the cap. Resume then asks for a higher one.
+    await t.query('UPDATE reminder SET "capMicros"=$2 WHERE id=$1', [invoices, 60 * CREDIT]);
+    await main.locator("header").getByRole("button", { name: "Resume" }).click();
+    await cap.fill("300");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await dialog.waitFor({ state: "detached" });
     await main.getByRole("button", { name: "Pause" }).waitFor();
+    await facts.getByText("60 / 300").waitFor();
     await main.getByRole("button", { name: "Stop goal" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
     await main.getByRole("button", { name: "Stop goal" }).click();
@@ -1878,7 +1891,7 @@ test("goals: the team's goals for an admin, and a channel's goals for whoever is
     t.assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, "the switch leaves the empty page as tall as the screen");
     await looks(t, page, "team-mine-empty", "An admin without a goal of their own.");
     await tab("Team").click();
-    await heading("No goals in progress").waitFor({ timeout: 30_000 });
+    await main.getByText("No goals in progress", { exact: true }).waitFor({ timeout: 30_000 });
     await looks(t, page, "team-none", "The team has no goals yet.");
 
     const cleo = await t.member(ada, team, "Karoline-Magdalena von Hohenlohe-Schillingsfürst");
@@ -1899,7 +1912,7 @@ test("goals: the team's goals for an admin, and a channel's goals for whoever is
     // What waits the longest comes first. Of a private goal only its place in a number shows.
     const [response] = await Promise.all([page.waitForResponse((each) => each.url().endsWith("/goals?scope=team")), page.reload()]);
     t.assert.doesNotMatch(await response.text(), /PRIVATE/);
-    await heading("2 goals have waited longer than a day").waitFor({ timeout: 30_000 });
+    await main.getByText("2 goals have waited longer than a day", { exact: true }).waitFor({ timeout: 30_000 });
     t.assert.equal(await tab("Team").getAttribute("aria-selected"), "true", "the choice is in the address");
     const rows = await texts(main.getByRole("listitem"));
     for (const [index, parts] of [
@@ -1923,17 +1936,17 @@ test("goals: the team's goals for an admin, and a channel's goals for whoever is
 
     // The switch is a step in the history, and with the keyboard too.
     await tab("Mine").click();
-    await heading("1 goal in progress").waitFor();
+    await main.getByText("1 goal in progress", { exact: true }).waitFor();
     t.assert.deepEqual((await texts(main.getByRole("listitem"))).map((row) => row.split(" | ")[0]), ["Renew the office lease"], "Mine is the admin's own");
     t.assert.equal(new URL(page.url()).search, "");
     await page.goBack();
-    await heading("2 goals have waited longer than a day").waitFor();
+    await main.getByText("2 goals have waited longer than a day", { exact: true }).waitFor();
     await page.goForward();
-    await heading("1 goal in progress").waitFor();
+    await main.getByText("1 goal in progress", { exact: true }).waitFor();
     await tab("Mine").focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
-    await heading("2 goals have waited longer than a day").waitFor();
+    await main.getByText("2 goals have waited longer than a day", { exact: true }).waitFor();
 
     // A channel's goal reads as a report. It can be opened in Slack and not changed here, by an admin either.
     await main.getByRole("link", { name: /Book ten customer interviews/ }).click();
@@ -1944,7 +1957,7 @@ test("goals: the team's goals for an admin, and a channel's goals for whoever is
     t.assert.doesNotMatch(await main.innerText(), /PRIVATE/);
     await looks(t, page, "team-channel-goal", "A goal in a Slack channel, for someone who can open that channel.");
     await main.getByRole("link", { name: "Goals", exact: true }).click();
-    await heading("2 goals have waited longer than a day").waitFor();
+    await main.getByText("2 goals have waited longer than a day", { exact: true }).waitFor();
     await page.goto(`${web.url}/goals/${contract}`);
     await main.getByText("Goal not found").waitFor({ timeout: 30_000 });
 
@@ -1985,11 +1998,11 @@ test("goals: the team's goals with forty people, in every language", async (t) =
       INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,visibility,kind,"localStart","contextMode","timeZone","updatedAt")
       SELECT 'r-' || chats.id, $1, "userId", chats.id, 'PRIVATE', 'PRIVATE', 1000000, jsonb_build_object('plan', '[]'::jsonb, 'log', '[]'::jsonb, 'waitingFor', 'PRIVATE', 'waitingSince', to_char(now() - (row_number() OVER ()) * interval '2 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
         'active', 'personal', 'once', date_trunc('minute', now()), 'conversation', 'UTC', now() FROM chats JOIN joined ON joined.id = chats."threadRootId"`, [team.id]);
-    for (const [locale, title] of [["de", /Ziele warten seit über einem Tag/], ["zh", /个目标等了超过一天/], ["pt-BR", /metas esperam há mais de um dia/]]) {
+    for (const [locale, note] of [["de", /Ziele warten seit über einem Tag/], ["zh", /个目标等了超过一天/], ["pt-BR", /metas esperam há mais de um dia/]]) {
       await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, locale]);
       const local = await t.page(ada, { locale, viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
       await local.goto(web.url + "/goals?tab=team");
-      await local.getByRole("heading", { name: title, level: 1 }).waitFor({ timeout: 30_000 });
+      await local.getByRole("main").getByText(note).first().waitFor({ timeout: 30_000 });
       t.assert.equal(await local.getByRole("main").getByRole("region").first().getByRole("listitem").count(), 40);
       t.assert.deepEqual(local.errors, []);
       await looks(t, local, `team-40-${locale}`, "Forty people with private goals.");
@@ -1998,6 +2011,60 @@ test("goals: the team's goals with forty people, in every language", async (t) =
     await close();
   }
 }, { timeout: 120_000, billing: true });
+
+test("goals: the remaining check estimate includes work after approval", async t => {
+  const { ada, seed, web, close } = await workspace(t, null);
+  try {
+    const conversation = "goal-" + randomUUID();
+    const id = await seed(ada, {
+      title: "Confirm Friday's attendance", conversation, next: hours(1), cap: 1237, spent: 322,
+      board: { doneWhen: "Everyone has replied", plan: [{ step: "Send a reminder to the last three guests", done: false }] },
+    });
+    const [run] = await t.query(`SELECT r."organizationId",r."chatId",o."messageId" FROM reminder r
+      JOIN reminder_occurrence o ON r.id=o."reminderId" WHERE r.id=$1`, [id]);
+    await t.query(`INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","finishedAt")
+      VALUES ($1,$2,$3,'assistant','[]','done',$4,now())`, [randomUUID(), run.organizationId, run.chatId, run.messageId]);
+    for (const [locale, count, note] of [
+      ["de", "Verbleibende Prüfungen: etwa 1", "Auch die Arbeit nach der Freigabe verbraucht Credits."],
+      ["pt-BR", "Verificações restantes: cerca de 1", "O trabalho após a aprovação também consome créditos."],
+      ["zh", "剩下的大约还够检查 1 次", "批准后继续执行也会消耗积分。"],
+      ["en", "Checks left: about 1", "Work after approval also uses credits."],
+    ]) {
+      await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, locale]);
+      const page = await t.page(ada, { locale, viewport: { width: 1280, height: 900 } });
+      const talk = (await talks(page, () => t.assert.fail("no message sent"))).of(conversation);
+      talk.goalId = id;
+      talk.messages.push({ id: "reply::" + randomUUID(), role: "assistant", parts: [{ type: "text", text: "Three guests have yet to reply." }], metadata: { at: new Date().toISOString() } });
+      await page.goto(web.url + "/goals/" + id);
+      const credits = page.getByRole("complementary");
+      await credits.getByText(count).waitFor({ timeout: 45_000 });
+      await credits.getByText(note, { exact: true }).waitFor();
+      await page.locator("[data-sonner-toast]").first().waitFor({ state: "detached", timeout: 15_000 });
+      await fits(t, page, locale);
+      await t.screenshot(page, "estimate-" + locale, { caption: "With 915 credits left, the page estimates one more check and explains what else uses credits." });
+      if (locale === "zh") {
+        await page.setViewportSize(PHONE);
+        await page.getByRole("button", { name: /Send a reminder to the last three guests/ }).click();
+        await page.getByText(note, { exact: true }).filter({ visible: true }).scrollIntoViewIfNeeded();
+        await page.locator("[data-sonner-toast]").first().waitFor({ state: "detached", timeout: 15_000 });
+        await fits(t, page, "estimate-zh-390");
+        await t.screenshot(page, "estimate-zh-390", { caption: "On a phone, tap the plan to see the estimate.", fullPage: false });
+      }
+      if (locale === "en") {
+        await t.query(`INSERT INTO message (id,"organizationId","chatId",role,parts,status,"turnId","costMicrosUsd")
+          VALUES ($1,$2,$3,'assistant','[]','done',$4,$5)`, [randomUUID(), run.organizationId, run.chatId, "eve-" + run.messageId, 329 * CREDIT]);
+        await page.reload();
+        await credits.getByText("What is left may not cover another check").waitFor();
+        await credits.getByText(note, { exact: true }).waitFor();
+        await t.screenshot(page, "estimate-after-approval", { caption: "The same check now costs 651 credits. The 586 left may not cover another." });
+      }
+      t.assert.deepEqual(page.errors, []);
+      await page.close();
+    }
+  } finally {
+    await close();
+  }
+}, { timeout: 180_000, billing: true });
 
 test("goals: a visible goal follows background work through completion", async t => {
   const { ada, seed, spend, board, web, close } = await workspace(t, null);

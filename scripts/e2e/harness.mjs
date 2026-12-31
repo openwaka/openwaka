@@ -256,14 +256,15 @@ export function createContext({ stack, runOptions, artifacts }) {
       return user;
     },
 
-    /** Open a signed-in Playwright page in local Chrome, or a guest page if user is null. Capture a screenshot on failure and close the page after the test. */
-    async page(user, { locale = "en", viewport, touch = false, userAgent, headers, timezoneId, ignoreHTTPSErrors } = {}) {
+    /** Open a signed-in Playwright page in local Chrome, or a guest page if user is null. `appearance` is what the member chose for this browser (apps/web/lib/appearance.ts), such as "sidebar=wide". Capture a screenshot on failure and close the page after the test. */
+    async page(user, { locale = "en", viewport, touch = false, userAgent, headers, timezoneId, ignoreHTTPSErrors, appearance } = {}) {
       browser ??= await openBrowser({ headed: runOptions.headed, video: runOptions.video ? artifacts.videoDir : null });
       const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, userAgent, timezoneId, ignoreHTTPSErrors, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
       // On a busy runner the dev server can take over 20 seconds for one request while it compiles.
       context.setDefaultTimeout(60_000);
       const url = new URL(base);
       const cookies = [{ name: "waka_locale", value: locale, domain: url.hostname, path: "/" }];
+      if (appearance) cookies.push({ name: "waka_appearance", value: appearance, domain: url.hostname, path: "/" });
       for (const pair of user?.cookies ?? []) {
         const index = pair.indexOf("=");
         cookies.push({ name: pair.slice(0, index), value: pair.slice(index + 1), domain: url.hostname, path: "/" });

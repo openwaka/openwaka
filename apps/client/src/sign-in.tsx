@@ -1,5 +1,5 @@
-import { createMotion, effect, fontScale, Image, platform, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, windowSize, type ImageAsset, type JSX, type MotionSpec } from "nsh";
-import { Button as Press, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput } from "nsh/base";
+import { batch, createMotion, effect, fontScale, Image, platform, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, windowSize, type ImageAsset, type JSX, type MotionSpec } from "nsh";
+import { Button as Press, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput, type OtpInputRef } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import { Button } from "nsh-ui";
@@ -19,26 +19,31 @@ import hubspot from "../assets/logos/hubspot.svg";
 import linear from "../assets/logos/linear.svg";
 import salesforce from "../assets/logos/salesforce.svg";
 import shopify from "../assets/logos/shopify.svg";
-import mark from "../assets/eyes-done.svg";
 import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
+import { Mark, Wordmark } from "./mark";
 import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, webPage, whileOpen } from "./session";
 import { AskAdmin, createCopy, createSlackVisit, SlackTrouble } from "./slack";
-import { Card, Cta, divided, Field, Icon, Mark, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
+import { Card, Cta, dense, divided, Field, Icon, NoInternet, Page, RIPPLE, Row, topSpace, Trouble, wide } from "./ui";
 
-/** The drawing on the sign-in page: the tools a team uses rain down on Waka. Places are centers, in points. */
+/** The brand's own dark page. */
+const DEEP = "bg-[#10231e]";
+
+/** The drawing on the sign-in page: the tools a team uses rain down around Setall's name. Places are centers, in points. */
 const SCENE = { width: 340, height: 252 };
 const TOOLS: { logo: ImageAsset; x: number; y: number; size: number; turn: number }[] = [
   { logo: teams, x: 66, y: 58, size: 35, turn: -5 }, { logo: gmail, x: 112, y: 52, size: 38, turn: -6 }, { logo: slack, x: 235, y: 54, size: 37, turn: 8 },
   { logo: salesforce, x: 276, y: 30, size: 38, turn: 8 }, { logo: hubspot, x: 90, y: 101, size: 33, turn: 8 }, { logo: linear, x: 128, y: 114, size: 31, turn: 5 },
   { logo: googleCalendar, x: 170, y: 84, size: 37, turn: 4 }, { logo: googleAds, x: 212, y: 109, size: 33, turn: -10 }, { logo: googleAnalytics, x: 269, y: 100, size: 36, turn: -3 },
-  { logo: figma, x: 96, y: 173, size: 31, turn: -5 }, { logo: clickup, x: 236, y: 187, size: 29, turn: 5 }, { logo: github, x: 279, y: 194, size: 35, turn: 10 },
-  { logo: shopify, x: 63, y: 208, size: 33, turn: 5 },
+  { logo: figma, x: 50, y: 154, size: 31, turn: -5 }, { logo: clickup, x: 294, y: 150, size: 29, turn: 5 }, { logo: github, x: 291, y: 212, size: 35, turn: 10 },
+  { logo: shopify, x: 46, y: 214, size: 33, turn: 5 },
 ];
+/** How wide the name in the middle is. */
+const NAME = 180;
 const DOTS: { x: number; y: number; size: number; color: string }[] = [
   { x: 196, y: 41, size: 6, color: "#7f8ff5" }, { x: 61, y: 104, size: 7, color: "#f5b82e" }, { x: 164, y: 126, size: 6, color: "#f5b82e" },
-  { x: 220, y: 145, size: 7, color: "#ff6a3d" }, { x: 104, y: 227, size: 6, color: "#6aa9e9" }, { x: 141, y: 27, size: 5, color: "#f5b82e" },
-  { x: 236, y: 93, size: 5, color: "#f5b82e" }, { x: 242, y: 219, size: 5, color: "#ffffff" }, { x: 170, y: 49, size: 5, color: "#ffffff" },
+  { x: 247, y: 131, size: 7, color: "#ff6a3d" }, { x: 112, y: 235, size: 6, color: "#6aa9e9" }, { x: 141, y: 27, size: 5, color: "#f5b82e" },
+  { x: 236, y: 93, size: 5, color: "#f5b82e" }, { x: 232, y: 234, size: 5, color: "#ffffff" }, { x: 170, y: 49, size: 5, color: "#ffffff" },
 ];
 
 /** A thing with weight: it speeds up as it falls, squashes where it lands, hops once and settles. */
@@ -64,7 +69,7 @@ function Falling(props: { x: number; y: number; size: number; turn: number; dela
 function Scene(props: { scale: number }) {
   const opens = takeOpening() && !reduceMotion();
   const spark = createMotion(opens ? { enter: "fadeIn", delay: 900, duration: 400 } : {});
-  const done = createMotion(opens ? { enter: "popIn", delay: 1450 } : {});
+  const named = createMotion(opens ? { enter: "fadeIn", delay: 640, duration: 500 } : {});
   return (
     <View testID={opens ? "opening" : "scene"} accessibilityElementsHidden class="pointer-events-none items-center self-center" style={{ width: SCENE.width * props.scale, height: SCENE.height * props.scale }}>
       <View style={{ width: SCENE.width, height: SCENE.height, transform: [{ scale: props.scale }], transformOrigin: "top" }}>
@@ -80,10 +85,8 @@ function Scene(props: { scale: number }) {
             </Falling>
           )}
         </Each>
-        <Falling x={170} y={187} size={75} turn={0} delay={opens ? 640 : undefined}>
-          <Mark size={75} paper round blinkAt={opens ? 1_750 : undefined} />
-          <View class="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full bg-[#1f9d55]" style={done.style}><Icon name="check" size={12} class="tint-white" /></View>
-        </Falling>
+        {/* It signs once everything has landed. */}
+        <View class="absolute" style={{ left: 170 - NAME / 2, top: 158, ...named.style }}><Wordmark light width={NAME} after={opens ? 1_650 : undefined} /></View>
       </View>
     </View>
   );
@@ -92,7 +95,7 @@ function Scene(props: { scale: number }) {
 /** An agency, a software company and a web shop. */
 const SAMPLES = ["ads", "signups", "sales"] as const;
 
-/** What Waka posts in the channels of three teams, and what a colleague answers. The person swipes from one to the next. */
+/** What Setall posts in the channels of three teams, and what a colleague answers. The person swipes from one to the next. */
 const Samples = () => (
   <Carousel accessibilityLabel={t("signin.examples")} class="gap-1">
     <CarouselContent class="gap-3 rounded-[20px]">
@@ -200,13 +203,12 @@ function Wide(props: { method?: SignInMethod; label: string; onPress: () => void
   );
 }
 
-/** A page of a computer that has one thing to say: Waka's mark, a title and what to press, on blue. The window can be as narrow as a phone. */
-export function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
+/** A page of a computer that has one thing to say: Setall's name, a title and what to press, on its deep green. The window can be as narrow as a phone. `signs` writes the line under the name. */
+function Front(props: { testID: string; title: string; about: string; signs?: boolean; children: JSX.Element }) {
   return (
-    <View testID={props.testID} desktop={{ windowDrag: true }} class="flex-1 items-center justify-center bg-[#1029d6] px-6">
-      {/* The picture of the mark has a wide margin, which would push the title away. */}
-      <View accessibilityElementsHidden class="h-8 w-20"><Image src={mark} class="absolute" style={{ left: -31, top: -28, width: 136, height: 73 }} /></View>
-      <Text role="header" class="text-pretty pt-6 text-center text-[26px] font-semibold leading-8 text-white">{props.title}</Text>
+    <View testID={props.testID} desktop={{ windowDrag: true }} class={`flex-1 items-center justify-center px-6 ${DEEP}`}>
+      <Wordmark light width={150} after={props.signs ? 350 : undefined} />
+      <Text role="header" class="text-pretty pt-7 text-center text-[26px] font-semibold leading-8 text-white">{props.title}</Text>
       <Text class="text-pretty pb-6 pt-1.5 text-center text-sm leading-5 text-white/80">{props.about}</Text>
       {props.children}
     </View>
@@ -214,17 +216,53 @@ export function Front(props: { testID: string; title: string; about: string; chi
 }
 
 const FRONT_FOCUS = "focus-visible:ring-2 focus-visible:ring-white";
+/** Around something white, whose edge a white ring would only make wider. */
+const WHITE_FOCUS = `${FRONT_FOCUS} focus-visible:ring-offset-2 focus-visible:ring-offset-[#10231e]`;
 
-export const FrontButton = (props: { label: string; outline?: boolean; onPress: () => void }) => (
-  <Button
-    size="lg"
-    variant={props.outline ? "outline" : "default"}
-    onPress={() => props.onPress()}
-    class={`px-5 ${FRONT_FOCUS} ${props.outline ? "border-white/40 bg-transparent hover:bg-white/10 active:bg-white/10" : "bg-white hover:bg-white/90 active:bg-white/90"}`}
-    labelClass={props.outline ? "text-white" : "text-[#111111]"}
-  >
-    {props.label}
-  </Button>
+/** It keeps its width while a spinner says that it works, or a tick that it has copied. */
+const FrontButton = (props: { label: string; outline?: boolean; busy?: boolean; copied?: boolean; onPress: () => void }) => {
+  const color = () => props.outline ? "text-white" : "text-[#111111]";
+  return (
+    <Button
+      size="lg"
+      variant={props.outline ? "outline" : "default"}
+      accessibilityLabel={props.copied ? t("common.copied") : undefined}
+      icon={props.copied ? "check" : undefined}
+      loading={props.busy}
+      onPress={() => props.onPress()}
+      class={`px-5 ${props.outline ? `border-white/40 bg-transparent hover:bg-white/10 active:bg-white/10 ${FRONT_FOCUS}` : `bg-white hover:bg-white/90 active:bg-white/90 ${WHITE_FOCUS}`}`}
+      iconClass={`absolute ${color()}`}
+      labelClass={`${color()} ${props.busy || props.copied ? "opacity-0" : ""}`}
+    >
+      {props.label}
+    </Button>
+  );
+};
+
+/** How long a try shows at least, so that one which fails at once can be seen. */
+const TRY_MS = 600;
+
+/** What a computer shows without a network. `onRetry` looks whether there is one again, and then this page is gone. */
+export function Offline(props: { onRetry: () => Promise<unknown> }) {
+  const busy = signal(false);
+  const still = signal(false);
+  async function again() {
+    if (busy()) return;
+    batch(() => { busy.set(true); still.set(false); });
+    await Promise.all([props.onRetry().catch(() => null), new Promise<void>((done) => setTimeout(() => done(), TRY_MS))]);
+    batch(() => { busy.set(false); still.set(true); });
+  }
+  return (
+    <Front testID="no-internet" title={t("offline.title")} about={t("offline.about")}>
+      <FrontButton label={t("common.retry")} busy={busy()} onPress={() => void again()} />
+      <FrontTrouble text={still() ? t("offline.still") : null} />
+    </Front>
+  );
+}
+
+/** What went wrong, under what was pressed. It has its place before, so that nothing moves when it comes. */
+const FrontTrouble = (props: { text: string | null }) => (
+  <View class="min-h-8 justify-end"><If when={props.text}>{(text) => <Text role="alert" class="text-pretty pt-3 text-center text-[13px] font-medium leading-5 text-white">{text()}</Text>}</If></View>
 );
 
 const FrontLink = (props: { label: string; onPress: () => void }) => (
@@ -239,20 +277,25 @@ function InBrowser(props: { onBack: () => void }) {
   const digits = signal("");
   const busy = signal(false);
   const link = createCopy(signInPage);
+  let input: OtpInputRef | undefined;
+  // The digits are all that this page asks for. The input takes the keyboard once it is on the screen, and again when they were wrong.
+  const type = () => { setTimeout(() => input?.focus(), 60); };
+  type();
   async function finish(code: string) {
     busy.set(true);
     await finishSignIn(code);
     busy.set(false);
-    if (signInError()) digits.set("");
+    if (signInError()) { digits.set(""); type(); }
   }
   return (
     <Front testID="in-browser" title={t("signin.finish")} about={t("signin.finish_about")}>
       <View class="flex-row flex-wrap justify-center gap-2">
         <FrontButton label={t("signin.open_again")} onPress={() => void openSignIn()} />
-        <FrontButton outline label={t(link.copied() ? "common.copied" : "signin.copy_link")} onPress={link.copy} />
+        <FrontButton outline label={t("signin.copy_link")} copied={link.copied()} onPress={link.copy} />
       </View>
       <Text accessibilityElementsHidden class="pb-2.5 pt-8 text-center text-[13px] leading-5 text-white/80">{t("signin.digits")}</Text>
       <OtpInput
+        ref={(ref) => { input = ref; }}
         testID="digits"
         length={6}
         value={digits()}
@@ -260,11 +303,12 @@ function InBrowser(props: { onBack: () => void }) {
         accessibilityLabel={t("signin.digits")}
         onChange={({ value }) => { digits.set(value); if (value) signInError.set(false); }}
         onComplete={({ value }) => void finish(value)}
-        class={`h-10 w-[176px] flex-row items-center justify-center rounded-lg bg-white disabled:opacity-60 ${FRONT_FOCUS}`}
+        class={`h-10 w-[176px] flex-row items-center justify-center rounded-lg bg-white disabled:opacity-60 ${WHITE_FOCUS}`}
+        groupClass="flex-row"
         cellClass="h-8 w-6 items-center justify-center text-lg font-medium text-[#111111]"
-        caretClass="h-5 w-px bg-[#1029d6]"
+        caretClass={`h-5 w-px ${DEEP}`}
       />
-      <If when={signInError()}><Text role="alert" class="text-pretty pt-3 text-center text-[13px] font-medium leading-5 text-white">{t("signin.wrong_digits")}</Text></If>
+      <FrontTrouble text={signInError() ? t("signin.wrong_digits") : null} />
       <FrontLink label={t("common.back")} onPress={props.onBack} />
     </Front>
   );
@@ -281,16 +325,12 @@ function OnComputer() {
   return (
     <If
       when={online() || reached()}
-      else={
-        <Front testID="no-internet" title={t("offline.title")} about={t("offline.about")}>
-          <FrontButton label={t("common.retry")} onPress={() => void signInMethods().then(() => reached.set(true)).catch(() => null)} />
-        </Front>
-      }
+      else={<Offline onRetry={() => signInMethods().then(() => reached.set(true))} />}
     >
       <If
         when={inBrowser()}
         else={
-          <Front testID="sign-in" title={t(signedOut() ? "signin.signed_out" : "signin.welcome")} about={t(signedOut() ? "signin.signed_out_about" : "signin.welcome_about")}>
+          <Front signs testID="sign-in" title={t(signedOut() ? "signin.signed_out" : "signin.welcome")} about={t(signedOut() ? "signin.signed_out_about" : "signin.welcome_about")}>
             <If when={signInError()}><Text role="alert" class="pb-4 text-center text-[13px] font-medium leading-5 text-white">{t("signin.failed")}</Text></If>
             <FrontButton label={t("signin.browser")} onPress={() => go(false)} />
             <FrontLink label={t("signin.new_team")} onPress={() => go(true)} />
@@ -327,7 +367,7 @@ function Agree(props: { legal: SignInMethods["legal"] }) {
 export const SignIn = () => <If when={platform.desktop} else={<OnPhone />}><OnComputer /></If>;
 
 /**
- * Waka introduces itself with what it does, then asks who is there. Whoever has been signed out reads that instead. The page
+ * Setall introduces itself with what it does, then asks who is there. Whoever has been signed out reads that instead. The page
  * scrolls when the screen is too short for the text, and a tablet has the same column.
  */
 function OnPhone() {
@@ -341,7 +381,7 @@ function OnPhone() {
   const room = () => (windowSize().height - topSpace() - bottom() - 358 - 185 * fontScale()) / SCENE.height;
   const scale = () => Math.min(width() / SCENE.width, room(), 1.15);
   return (
-    <Scroll class="flex-1 bg-[#1029d6]" contentClass="items-center" contentStyle={{ minHeight: windowSize().height, paddingTop: topSpace(), paddingBottom: bottom() }}>
+    <Scroll class={`flex-1 ${DEEP}`} contentClass="items-center" contentStyle={{ minHeight: windowSize().height, paddingTop: topSpace(), paddingBottom: bottom() }}>
       <View class="w-full max-w-[440px] flex-1 justify-between gap-3 px-6">
         <View class="flex-1 justify-center gap-3">
           <If when={scale() > 0.3}><Scene scale={scale()} /></If>
@@ -360,7 +400,7 @@ function OnPhone() {
           <If when={signInError()}><Text role="alert" class="pb-3 text-center text-[15px] font-medium text-white">{t("signin.failed")}</Text></If>
           <View style={{ minHeight: asked() ? 0 : 268 }}>
             <If when={asked()}>
-              <If when={offer() || online()} else={<NoInternet onBlue><Wide label={t("common.retry")} onPress={load} /></NoInternet>}>
+              <If when={offer() || online()} else={<NoInternet onDeep><Wide label={t("common.retry")} onPress={load} /></NoInternet>}>
                 <Ways methods={offer()?.methods ?? null} />
               </If>
             </If>
@@ -372,7 +412,7 @@ function OnPhone() {
   );
 }
 
-/** Everything in Waka belongs to a team. Someone without one says where theirs chats, and the app goes on once the server knows of it. */
+/** Everything in Setall belongs to a team. Someone without one says where theirs chats, and the app goes on once the server knows of it. */
 export function NoTeam() {
   const visit = createSlackVisit(() => "/api/slack/install?from=app", () => false);
   /** Their Slack admin has to say yes first. */
@@ -410,7 +450,7 @@ export function NoTeam() {
               note={t("team.where_about")}
               foot={<Cta look="plain" label={t("team.other_account")} onPress={() => void signOut()} />}
             >
-              <Card class="mt-5">
+              <Card class={dense() ? "" : "mt-5"}>
                 <If when={offered().includes("slack")}><Row title="Slack" lead={<Image src={slack} style={{ width: 32, height: 32 }} />} onPress={visit.go} /></If>
                 <If when={offered().includes("microsoft")}><Row class={divided(1)} title="Microsoft Teams" lead={<Image src={teams} style={{ width: 32, height: 32 }} />} onPress={() => naming.set("teams")} /></If>
                 <Row class={divided(1)} title={t("team.elsewhere")} detail={t("team.elsewhere_about")} lead={<View class="w-8 items-center"><Icon name="messageCircle" size={24} class="tint-muted-foreground" /></View>} onPress={() => naming.set("app")} />
@@ -425,13 +465,13 @@ export function NoTeam() {
             back={{ label: t("common.back"), onPress: () => { naming.set(null); failed.set(null); } }}
             title={t("team.name")}
             foot={
-              <If when={applies()} else={<Cta label={t("team.create")} disabled={busy() || !name().trim()} onPress={() => void create()} />}>
+              <If when={applies()} else={<Cta label={t("team.create")} disabled={!name().trim()} busy={busy()} onPress={() => void create()} />}>
                 <Cta label={t("team.apply")} onPress={() => openLink("/onboarding/org")} />
               </If>
             }
           >
-            <View class="gap-3 pt-5">
-              <Field label={t("team.name_label")} value={name()} onChange={name.set} disabled={busy()} onSubmit={() => void create()} />
+            <View class={`gap-3 ${dense() ? "" : "pt-5"}`}>
+              <Field first label={t("team.name_label")} value={name()} onChange={name.set} disabled={busy()} onSubmit={() => void create()} />
               <Trouble text={failed() && t(applies() ? "team.apply_about" : "team.create_failed")} />
             </View>
           </Page>

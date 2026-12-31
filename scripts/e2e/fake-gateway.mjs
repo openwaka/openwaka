@@ -14,9 +14,10 @@ const reply = (text) => sse({ type: "text-start", id: "r" }) + words(text) + sse
 /**
  * `answers` has the reply to each message that contains its key, in two parts. Anything else is repeated. `tool` may name a
  * call to make first instead. What the test holds gets its first words at once and the rest when the test releases it.
+ * What the test breaks is an error until the test mends it.
  */
 export async function startGateway(answers, tool = () => null) {
-  const holds = new Map();
+  const holds = new Map(), broken = new Set();
   const server = createServer(async (req, res) => {
     if (req.url === "/v1/models/catalog") {
       return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
@@ -29,6 +30,9 @@ export async function startGateway(answers, tool = () => null) {
     const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
     const asked = prompt.findLastIndex((message) => message.role === "user");
     const said = (prompt[asked]?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+    if ([...broken].some((key) => said.includes(key))) {
+      return res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "Broken by the test", type: "invalid_request_error" } }));
+    }
     res.writeHead(200, { "content-type": "text/event-stream" });
     if (said.includes("opened web chat")) return res.end(reply(INTRO));
     const call = JSON.stringify(prompt.slice(asked)).includes("tool-result") ? null : tool(said);
@@ -44,6 +48,8 @@ export async function startGateway(answers, tool = () => null) {
   return {
     env: { WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${server.address().port}`, WAKA_MODEL: modelId, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1" },
     hold: (key) => { holds.set(key, Promise.withResolvers()); },
+    break: (key) => { broken.add(key); },
+    mend: (key) => { broken.delete(key); },
     release: (key) => { holds.get(key).resolve(); holds.delete(key); },
     async stop() {
       for (const { resolve } of holds.values()) resolve();

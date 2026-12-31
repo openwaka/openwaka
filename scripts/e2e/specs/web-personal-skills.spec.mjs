@@ -74,7 +74,7 @@ test("Profile edits private context and only admins see skill usage and the cred
     const capture = async (target, name, caption) =>
       copyFile(await t.screenshot(target, name, { fullPage: false, caption }), directory + "/" + name + ".png");
     const checkSkills = async target => {
-      await target.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "weekly-brief" }).waitFor({ timeout: 90_000 });
+      await target.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "Weekly brief" }).waitFor({ timeout: 90_000 });
       await target.getByRole("tree", { name: "Provided by Waka" }).waitFor();
       t.assert.doesNotMatch(await target.locator("body").innerText(), /\bYours\b|About you|Personal context/);
     };
@@ -141,7 +141,7 @@ test("Profile edits private context and only admins see skill usage and the cred
     await owner.goto(web.url + "/skills");
     await checkSkills(owner);
     await owner.getByRole("button", { name: "Upload a skill" }).waitFor();
-    await owner.getByRole("region", { name: "Skill usage" }).getByRole("link", { name: /weekly-brief.*1/ }).waitFor();
+    await owner.getByRole("region", { name: "Skill usage" }).getByRole("link", { name: /Weekly brief.*1/ }).waitFor();
     await owner.locator('img[src*="influencer-outreach"]').first().evaluate(image => image.decode());
     await capture(owner, "skills-clean", "Admins can see team skill usage alongside the playbooks.");
     await owner.goto(web.url + "/chat");
@@ -288,8 +288,9 @@ test("My preferences separates private chat memories from profile notes", async 
     await page.getByText("No personal memories yet.").waitFor();
     await page.getByText(shownPreference, { exact: false }).waitFor();
     await t.screenshot(page, "forgotten", { caption: "Forgetting a personal memory leaves profile notes intact." });
-    // The skills list has the place of the navigation. Its way back leads to the main pages, and Skills there to the skills home.
-    await page.getByRole("button", { name: "Skills", exact: true }).click();
+    // In the wide sidebar the skills list has the place of the navigation, and its way back leads to the main pages. Beside the narrow one both are there.
+    const back = page.getByRole("button", { name: "Skills", exact: true });
+    if (await back.isVisible()) await back.click();
     await page.getByRole("link", { name: "Skills", exact: true }).click();
     await page.getByRole("heading", { name: "Skills & Playbooks" }).waitFor();
     t.assert.equal(await row.getAttribute("aria-current"), null);

@@ -47,13 +47,13 @@ If access fails, Waka stops delivery and alerts you once in web chat, your linke
 
 ## Limits and boundaries
 
-Some apps check only every few minutes. Events can cost extra, even for scripts. For a daily digest, use a schedule. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new automation. Pausing all automations pauses the subscription. Deleting the last one ends it.
+Some apps check only every few minutes. Events can cost extra, even for scripts. For a daily digest, use a schedule. With automations in **Goals**, completing one in chat pauses it. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new automation. Pausing all automations pauses the subscription. Deleting the last one ends it.
 
 Slack listeners can cover one channel or all eligible channels you can read. A Teams listener covers one standard channel and its replies, not edits, deletions, group chats or meetings. Disconnecting Teams deletes it. Do not let it post to its channel through a connected account, or it starts itself again. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, with up to 10 script runs at once and 30 a minute.
 
-A script runs up to 10 minutes per event (or less on some installations) in an isolated space, without your files, accounts or memory. Live runs can reach the internet; previews cannot. Never put passwords in one. Scripts allow up to 16,000 characters and send up to 8,000 per event.
+Scripts run in isolation up to 10 minutes per event, without files, accounts or memory. Live runs can reach the internet; previews cannot. Never put passwords in one. Scripts allow up to 16,000 characters and send up to 8,000 per event.
 
-Waka pauses an automation after three consecutive failures and tells its creator. Timeouts count, brief outages do not. Fix the error, then resume.
+Waka pauses an automation after three consecutive failures and tells its creator. Timeouts count, brief outages do not. Fix the error, then resume. Pausing it again clears the failure count but keeps the error. Late results cannot change the count while paused.
 
 ## Common misconceptions
 

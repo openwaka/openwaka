@@ -26,26 +26,27 @@ import {
   tables,
   telegramThreadId,
   toolNameOf,
+  whereSql,
   type MessagePart,
   type RunStatus,
   type ScheduledTaskOutcome,
   webThreadId,
 } from "@waka/db";
-import { runNotSent } from "@waka/db/turn-outcome";
-import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
+import { runNotSent, WHATSAPP_AWAITING_REPLY } from "@waka/db/turn-outcome";
+import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { FIRST_UPDATE_MAX } from "@waka/protocol/morning-updates";
-import { sql } from "drizzle-orm";
+import { and, desc, sql } from "drizzle-orm";
 import { deliverFinalReply } from "../../agent/lib/final-reply";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
 import type { DeliveryChannel } from "../channels-data";
 import { captureProductEvent } from "../analytics/product-server";
 import { linkJobTask, ownJobThread } from "../jobs";
-import { quietPaces } from "../quiet-tasks";
 import { plannedSlots } from "../reminder-view-model";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { creditPricing } from "../aisa-price";
+import { isUnifiedGoalsEnabled, unifiedGoalsSince } from "../feature-flags";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
@@ -333,14 +334,15 @@ type ReminderRecord = typeof tables.reminder.$inferSelect & {
 };
 
 /** API representation of a task. The schedule matches the write format so the form can send it back directly. */
-export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length, pace?: WeeklyPace) {
+export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length) {
   const schedule = scheduleFromColumns(row);
-  const nextRunAt = pace && schedule && row.nextRunAt ? weeklySlot(schedule, row.timeZone, row.nextRunAt, pace) : row.nextRunAt;
+  const nextRunAt = row.nextRunAt;
   return {
     id: row.id,
     title: row.title,
     instruction: row.instruction,
     status: row.status,
+    pausedFor: row.status === "paused" && row.capMicros === null ? row.board?.taskPausedFor ?? null : null,
     schedule: schedule ? scheduleToInput(schedule) : null,
     timeZone: row.timeZone,
     channel: reminderChannel(row.chat?.platform),
@@ -359,8 +361,8 @@ export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: Remin
     /** The creator and admins manage visible tasks. Members can also pause an active team task. */
     canManage: canManageReminder(actor, row),
     nextRunAt: nextRunAt ? nextRunAt.toISOString() : null,
-    /** From when the task runs once a week. Set while Waka's question whether it is still needed is open. */
-    weeklyFrom: pace?.from.toISOString() ?? null,
+    /** Retained for older clients. Reader activity no longer affects the schedule. */
+    weeklyFrom: null,
     createdAt: row.createdAt.toISOString(),
     runCount,
     runs: runs.map(run => run.canResend && (!canManageReminder(actor, row) || row.status === "cancelled") ? { ...run, canResend: false } : run),
@@ -371,20 +373,100 @@ export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: Remin
 export const REMINDER_LIST_FINISHED = 100;
 
 /**
+ * SQL predicate for a finished one-time reminder that can be PROVEN to have ended strictly before `since`:
+ * 1. `kind = 'once'` and `status IN ('completed', 'cancelled')` (`capMicros IS NULL` is already enforced by visibleReminderWhere).
+ * 2. `reminder."updatedAt" < since` (every status change to completed/cancelled updates `updatedAt` via Drizzle).
+ * 3. No occurrence is still `pending`, and every `executed` occurrence has at least one assistant message and every
+ *    assistant message has `finishedAt IS NOT NULL AND finishedAt < since`. A result held until
+ *    the person writes on WhatsApp has a finish time but has not ended.
+ * 4. `failed` / `missed` / `skipped` occurrences have no separate end time and are covered by (2).
+ * Never uses `scheduledAt` or `executedAt` as an end time.
+ */
+function provenEndedOnceBeforeSql(since: Date) {
+  const cutoff = since.toISOString();
+  return sql`(
+    ${tables.reminder.kind} = 'once'
+    AND ${tables.reminder.status} IN ('completed', 'cancelled')
+    AND ${tables.reminder.updatedAt} < ${cutoff}::timestamp
+    AND NOT EXISTS (
+      SELECT 1 FROM reminder_occurrence o
+      WHERE o."reminderId" = ${tables.reminder.id} AND o.status = 'pending'
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM reminder_occurrence o
+      WHERE o."reminderId" = ${tables.reminder.id} AND o.status = 'executed'
+        AND (
+          o."messageId" IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM message m
+            WHERE m."turnId" = o."messageId" AND m.role = 'assistant'
+          )
+          OR EXISTS (
+            SELECT 1 FROM message m
+            WHERE m."turnId" = o."messageId" AND m.role = 'assistant'
+              AND (
+                m."finishedAt" IS NULL OR m."finishedAt" >= ${cutoff}::timestamp
+                OR m.error = ${WHATSAPP_AWAITING_REPLY}
+              )
+          )
+        )
+    )
+  )`;
+}
+
+/**
  * Every unfinished (active or paused) task, which the scheduler may still run, plus the newest finished ones.
  * `hasMore`: older finished tasks were left out. With a `window`, `upcoming` says when each active task runs in it.
+ * When `unified-goals` is enabled for the team and `WAKA_UNIFIED_GOALS_SINCE` has a valid entry for it, one-time tasks
+ * proven to have ended strictly before that instant are omitted without consuming the finished-task cap; direct links
+ * still load them by ID.
  */
 export async function listRemindersForOrg(actor: OrgActor, window: { from: Date; to: Date } | null = null) {
   const unfinished = ["active", "paused"];
-  const query = { with: withRelations(actor.organizationId), orderBy: { createdAt: "desc" as const } };
+  const query = { with: withRelations(actor.organizationId), orderBy: { createdAt: "desc" as const, id: "desc" as const } };
+  const unified = await isUnifiedGoalsEnabled(actor.organizationId);
+  const since = unified ? unifiedGoalsSince(actor.organizationId) : null;
+
+  const loadFinished = async (): Promise<ReminderRecord[]> => {
+    if (!since) {
+      return db.query.reminder.findMany({
+        ...query,
+        where: { ...visibleReminderWhere(actor), status: { notIn: unfinished } },
+        limit: REMINDER_LIST_FINISHED + 1,
+      });
+    }
+    const picked = await db
+      .select({ id: tables.reminder.id })
+      .from(tables.reminder)
+      .where(
+        and(
+          whereSql("reminder", { ...visibleReminderWhere(actor), status: { notIn: unfinished } }),
+          sql`NOT ${provenEndedOnceBeforeSql(since)}`,
+        ),
+      )
+      .orderBy(desc(tables.reminder.createdAt), desc(tables.reminder.id))
+      .limit(REMINDER_LIST_FINISHED + 1);
+    if (picked.length === 0) return [];
+    const ids = picked.map((row) => row.id);
+    const loaded = await db.query.reminder.findMany({
+      ...query,
+      where: { organizationId: actor.organizationId, id: { in: ids } },
+    });
+    const byId = new Map(loaded.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+  };
+
   const [open, finished] = await Promise.all([
     db.query.reminder.findMany({ ...query, where: { ...visibleReminderWhere(actor), status: { in: unfinished } } }),
-    db.query.reminder.findMany({ ...query, where: { ...visibleReminderWhere(actor), status: { notIn: unfinished } }, limit: REMINDER_LIST_FINISHED + 1 }),
+    loadFinished(),
   ]);
   const hasMore = finished.length > REMINDER_LIST_FINISHED;
   const rows = [...open, ...finished.slice(0, REMINDER_LIST_FINISHED)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns(rows), quietPaces(open)]);
-  const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0, paces.get(row.id)));
+  const { runs, totals } = await loadReminderRuns(rows);
+  const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0));
   const targets: Array<{ platform: "web" | "whatsapp" | ChatAppTarget }> = [{ platform: "web" }];
   const [whatsappError, chatApps] = await Promise.all([
     reminderChannelError({ organizationId: actor.organizationId, creatorUserId: actor.userId, chatId: null }),
@@ -458,14 +540,14 @@ const REMINDER_DETAIL_RUNS = 50;
 export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const [{ runs, totals, threads }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []), quietPaces([row])]);
+  const { runs, totals, threads } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []);
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
   return toReminderView(actor, row, list.map((run) => {
     const job = mine ? jobOfThread(threads.get(run.id))?.jobId : undefined;
     return { ...run, ...(kept.has(run.id) && { continuable: true as const }), ...(job && { job }) };
-  }), totals.get(row.id) ?? 0, paces.get(row.id));
+  }), totals.get(row.id) ?? 0);
 }
 
 /** For someone who can edit a task: the shared room it posts to, and whether its instruction is locked for them. Null when the task is not visible. */

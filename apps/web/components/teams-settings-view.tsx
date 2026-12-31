@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 
@@ -8,7 +9,7 @@ import { ChannelConnected } from "@/components/channel-card";
 import { ChannelSettingsPage, ConnectionSection, type ChannelSettingsProps } from "@/components/channel-settings";
 import { ModelPicker } from "@/components/model-picker";
 import { PageLoadError, SearchInput } from "@/components/page-header";
-import { SettingRow, SettingsSection, settingsPanel, SwitchRow } from "@/components/settings-panel";
+import { SaveFailure, SaveStatus, SettingRow, settingsPanel, SettingsSection, SwitchRow } from "@/components/settings-panel";
 import { TeamsAppLink, TeamsNotice } from "@/components/teams-card";
 import { TeamsInstallForEveryone, TeamsInstallSteps } from "@/components/teams-install-steps";
 import {
@@ -18,6 +19,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { SettingSave } from "@/hooks/use-setting-saves";
 import {
   disableTeamsFileReading, disconnectTeamsConnection, readTeamsConnection, readTeamsSettings, updateTeamsAccess, updateTeamsSettings,
   type TeamsSettingsChange,
@@ -50,7 +52,7 @@ function TeamsSections({ orgId, connection, update, retry }: ChannelSettingsProp
   const { configured, installed, storeUrl } = connection;
   // Only admins get this page, and every admin gets the ID.
   const connectionId = connection.connectionId ?? "";
-  const { save, saving, shown } = useAutoSave();
+  const { save, saves, saving, shown } = useAutoSave();
   const [settings, setSettings] = React.useState<TeamsSettings>();
   const [error, setError] = React.useState<TranslationKey>();
   const [attempt, setAttempt] = React.useState(0);
@@ -71,8 +73,15 @@ function TeamsSections({ orgId, connection, update, retry }: ChannelSettingsProp
 
   // A 409 means Teams was connected again meanwhile: read everything for the new connection.
   async function change(control: string, value: unknown, request: Parameters<typeof save>[2], apply: () => void) {
-    const status = await save(control, value, request, apply);
-    if (status === 409) retry();
+    const status = await save(control, value, async () => {
+      const response = await request();
+      if (response.status === 409) {
+        // The page is about to change, and a word beside the control would go with it.
+        toast.error(t(errorCopyKey(response.body.error ?? { status: 409 })));
+        retry();
+      }
+      return response;
+    }, apply);
     return status === 200;
   }
 
@@ -86,7 +95,9 @@ function TeamsSections({ orgId, connection, update, retry }: ChannelSettingsProp
   }
 
   function savePeople({ emails, access }: AccessChange) {
-    return changeSettings("people", emails, { emails, access }, current => {
+    // The list it was done in says how it went.
+    const list = access === "block" || (!access && settings?.access.blocked.includes(emails[0])) ? "blocked" : "allowed";
+    return changeSettings(list, emails, { emails, access }, current => {
       const without = (list: string[]) => list.filter(email => !emails.includes(email));
       const { allowed, blocked } = current.access;
       return { ...current, access: {
@@ -143,24 +154,24 @@ function TeamsSections({ orgId, connection, update, retry }: ChannelSettingsProp
           <SettingsSection title={t("chatAppAccess")}>
             <div className={settingsPanel}>
               <SwitchRow label={t("teamsAutoJoin")} hint={t(allowAutoJoin ? "teamsAutoJoinOn" : "teamsAutoJoinOff")}
-                checked={allowAutoJoin} disabled={saving("allowAutoJoin")} onChange={value => changeSwitch({ allowAutoJoin: value })} />
+                checked={allowAutoJoin} disabled={saving("allowAutoJoin")} save={saves.allowAutoJoin} onChange={value => changeSwitch({ allowAutoJoin: value })} />
               {settings ? (
                 <>
                   <People label={t("teamsAccessAllowed")} hint={t("teamsAccessAdmins")} emails={settings.access.allowed} empty={t("teamsAccessEveryone")}
-                    disabled={saving("people")} onAdd={emails => changePeople({ emails, access: "allow" })}
+                    disabled={saving("allowed") || saving("blocked")} save={saves.allowed} onAdd={emails => changePeople({ emails, access: "allow" })}
                     onRemove={email => void changePeople({ emails: [email], access: null })} />
                   <People label={t("teamsAccessBlocked")} emails={settings.access.blocked} empty={t("teamsAccessNobody")}
-                    disabled={saving("people")} onAdd={emails => changePeople({ emails, access: "block" })}
+                    disabled={saving("allowed") || saving("blocked")} save={saves.blocked} onAdd={emails => changePeople({ emails, access: "block" })}
                     onRemove={email => void changePeople({ emails: [email], access: null })} />
                 </>
               ) : error ? null : <div className="px-5 py-4"><Skeleton className="h-9 w-full" /></div>}
               {connection.externalRooms ? (
                 <SwitchRow label={t("teamsExternalConnections")} hint={t("teamsExternalConnectionsHint")}
-                  checked={shown("allowExternalConnections", connection.allowExternalConnections)} disabled={saving("allowExternalConnections")}
+                  checked={shown("allowExternalConnections", connection.allowExternalConnections)} disabled={saving("allowExternalConnections")} save={saves.allowExternalConnections}
                   onChange={value => changeSwitch({ allowExternalConnections: value })} />
               ) : null}
               {connection.fileReadConfigured || connection.fileReadEnabled ? (
-                <SettingRow control="button" label={t(connection.fileReadEnabled ? "teamsFileReadOn" : "teamsFileReadOff")} hint={(
+                <SettingRow control="button" save={{ state: saves.files }} label={t(connection.fileReadEnabled ? "teamsFileReadOn" : "teamsFileReadOff")} hint={(
                   <div className="space-y-1">
                     <p>{t("teamsFileReadScope")}</p>
                     <p>{t("teamsFileReadFallback")}</p>
@@ -186,7 +197,7 @@ function TeamsSections({ orgId, connection, update, retry }: ChannelSettingsProp
           </SettingsSection>
 
           {settings ? (
-            <Channels settings={settings} saving={saving} shown={shown} onRetry={() => setAttempt(value => value + 1)}
+            <Channels settings={settings} saves={saves} saving={saving} shown={shown} onRetry={() => setAttempt(value => value + 1)}
               onChange={(channelId, defaultModel) => void changeSettings(channelId, defaultModel, { channelId, defaultModel }, current => ({ ...current,
                 channels: current.channels?.map(item => item.id === channelId ? { ...item, defaultModel } : item) ?? null }))} />
           ) : null}
@@ -214,8 +225,9 @@ function TeamsSections({ orgId, connection, update, retry }: ChannelSettingsProp
 }
 
 /** The default model of each channel Waka is in. */
-function Channels({ settings: { channels, catalog }, saving, shown, onChange, onRetry }: {
+function Channels({ settings: { channels, catalog }, saves, saving, shown, onChange, onRetry }: {
   settings: TeamsSettings;
+  saves: ReturnType<typeof useAutoSave>["saves"];
   saving: ReturnType<typeof useAutoSave>["saving"];
   shown: ReturnType<typeof useAutoSave>["shown"];
   onChange(channelId: string, model: string | null): void;
@@ -237,7 +249,7 @@ function Channels({ settings: { channels, catalog }, saving, shown, onChange, on
         : !matches.length ? <p className="text-sm text-muted-foreground">{t("slackChannelsNoMatches")}</p> : (
           <div className={settingsPanel}>
             {matches.map(({ id, name, teamName, defaultModel }) => (
-              <SettingRow key={id} label={name} hint={teamName}>
+              <SettingRow key={id} label={name} hint={teamName} save={{ state: saves[id] }}>
                 <ModelPicker label={`${t("modelChannel")}: ${teamName} › ${name}`} catalog={catalog} inherit={t("modelInherit")}
                   value={shown(id, defaultModel)} disabled={saving(id)} onChange={model => onChange(id, model)} />
               </SettingRow>
@@ -248,12 +260,13 @@ function Channels({ settings: { channels, catalog }, saving, shown, onChange, on
   );
 }
 
-function People({ label, hint, emails, empty, disabled, onAdd, onRemove }: {
+function People({ label, hint, emails, empty, disabled, save, onAdd, onRemove }: {
   label: string;
   hint?: string;
   emails: string[];
   empty: string;
   disabled: boolean;
+  save: SettingSave | undefined;
   onAdd: (emails: string[]) => Promise<boolean>;
   onRemove: (email: string) => void;
 }) {
@@ -273,7 +286,10 @@ function People({ label, hint, emails, empty, disabled, onAdd, onRemove }: {
     <div className="space-y-3 px-5 py-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
         <div className="min-w-0 flex-1 space-y-0.5">
-          <label htmlFor={id} className="block text-sm font-medium text-foreground">{label}</label>
+          <div className="flex items-center gap-2">
+            <label htmlFor={id} className="block text-sm font-medium text-foreground">{label}</label>
+            <SaveStatus state={save} />
+          </div>
           {hint ? <p id={id + "-hint"} className="text-2sm text-muted-foreground">{hint}</p> : null}
         </div>
         <form onSubmit={submit} noValidate className="flex w-full gap-2 sm:w-[380px]">
@@ -283,7 +299,9 @@ function People({ label, hint, emails, empty, disabled, onAdd, onRemove }: {
           <Button type="submit" variant="outline" disabled={disabled || !draft.trim()}>{t("teamsAccessAdd")}</Button>
         </form>
       </div>
-      {invalid ? <p id={id + "-error"} role="alert" className="text-2sm text-destructive">{t("teamsAccessInvalid")}</p> : null}
+      {invalid ? <p id={id + "-error"} role="alert" className="text-2sm text-destructive">{t("teamsAccessInvalid")}</p>
+        // What they typed is still there to add again.
+        : save?.status === "failed" ? <SaveFailure state={{ status: "failed", reason: t("settingNotSaved", { reason: save.reason }) }} /> : null}
       {emails.length ? (
         <ul aria-label={label} className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
           {emails.map(email => (

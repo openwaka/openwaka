@@ -25,7 +25,7 @@ import { TeamExamples } from "@/components/landing/team-examples";
 import { WakaMark } from "@/components/waka-mark";
 import { Link } from "@/i18n/navigation";
 import { localePath } from "@/i18n/metadata";
-import { demoBookingUrl, OPENWAKA_REPOSITORY_URL, PRICING_PATH, SLACK_PATH } from "@/lib/landing-path";
+import { demoBookingUrl, OPENWAKA_REPOSITORY_URL, PRICING_PATH, SLACK_PATH, TEAMS_PATH } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import "./landing-hero.css";
 import { applicationRequired } from "@/lib/early-access-config";
@@ -39,10 +39,15 @@ const KICKER = "text-sm font-semibold text-[#1029D6]";
 /** A rotating headline's ending that is only punctuation. */
 const PUNCTUATION = /^\p{P}+$/u;
 const BODY = `text-pretty text-[15px] leading-[1.75] ${MUTED}`;
-const HERO_CHANNELS = ["slack", "whatsapp", "telegram"] as const;
+const HERO_CHANNELS = ["slack", "teams", "whatsapp", "telegram"] as const;
 
 export async function LandingView({ locale }: { locale: Locale }) {
-  const [{ landing: copy, product, pricing }, hero, slack] = await Promise.all([getLandingMessages(), getTranslations("Landing.hero"), getTranslations("Slack")]);
+  const [{ landing: copy, product, pricing }, hero, slack, teams] = await Promise.all([
+    getLandingMessages(),
+    getTranslations("Landing.hero"),
+    getTranslations("Slack"),
+    getTranslations("Teams"),
+  ]);
   const bookingUrl = demoBookingUrl(process.env.WAKA_DEMO_BOOKING_URL);
   const eastBookingUrl = demoBookingUrl(process.env.WAKA_DEMO_BOOKING_EAST_URL);
 
@@ -73,19 +78,22 @@ export async function LandingView({ locale }: { locale: Locale }) {
                     <span>
                       <span className="sr-only">{names}</span>
                       <span aria-hidden="true">
-                        {HERO_CHANNELS.map((id, i) => (
-                          <span key={id}>
-                            {i === 2 && locale !== "zh" ? (locale === "pt-BR" ? " ou " : locale === "de" ? " oder " : " or ") : null}
-                            <span className="whitespace-nowrap">
-                              <span data-hero-channel={id}>
-                                <ChannelLogo id={id} className="size-[1.1em]" />
-                                {copy.channels.cards[id].name}
+                        {HERO_CHANNELS.map((id, i) => {
+                          const last = HERO_CHANNELS.length - 1;
+                          return (
+                            <span key={id}>
+                              {i === last && locale !== "zh" ? (locale === "pt-BR" ? " ou " : locale === "de" ? " oder " : " or ") : null}
+                              <span className="whitespace-nowrap">
+                                <span data-hero-channel={id}>
+                                  <ChannelLogo id={id} className="size-[1.1em]" />
+                                  {copy.channels.cards[id].name}
+                                </span>
+                                {locale === "zh" && i < last ? "、" : locale !== "zh" && i < last - 1 ? "," : null}
                               </span>
-                              {locale === "zh" && i < 2 ? "、" : i === 0 ? "," : null}
+                              {locale !== "zh" && i < last - 1 ? " " : null}
                             </span>
-                            {locale !== "zh" && i === 0 ? " " : null}
-                          </span>
-                        ))}
+                          );
+                        })}
                       </span>
                     </span>
                   ),
@@ -200,21 +208,22 @@ export async function LandingView({ locale }: { locale: Locale }) {
         <section id="channels" aria-labelledby="landing-channels" className="scroll-mt-16 border-t border-[#EFEFEF]">
           <div className={`${FRAME} flex flex-col gap-10 py-16 sm:py-28`}>
             <h2 id="landing-channels" className={H2}>{keepWords(copy.channels.title)}</h2>
-            <ul className="grid gap-4 md:grid-cols-3">
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {SURFACES.map((id) => {
                 const card = copy.channels.cards[id];
                 const link = "flex-none text-[15px] underline underline-offset-4 transition-colors hover:text-[#1029D6]";
                 return (
-                  <li key={id} className="flex flex-col gap-3.5 rounded-xl border border-[#E5E5E5] bg-white p-7">
+                  <li key={id} className="flex flex-col gap-3.5 rounded-xl border border-[#E5E5E5] bg-white p-6">
                     <ChannelLogo id={id} className="size-10" />
                     <h3 className="text-[22px] font-bold">{keepWords(card.name)}</h3>
                     <p className={`text-pretty text-[15.5px] leading-[1.75] ${MUTED}`}>{card.body}</p>
-                    {/* Each card opens the demo above on its app's tab (home-demo.tsx reads the hash). Slack also has an install page. */}
+                    {/* Each card opens the demo above on its app's tab (home-demo.tsx reads the hash). Slack and Teams also have dedicated pages. */}
                     <div className="mt-auto flex flex-wrap gap-x-5 gap-y-2">
                       <a href={`#demo-${id}`} className={link}>{card.demo} →</a>
                       {id === "slack" && (applicationRequired()
                         ? <EntryLink placement="getting_started" target={localePath(SLACK_PATH, locale)} className={link}>{slack("add")} →</EntryLink>
                         : <Link href={SLACK_PATH} className={link}>{slack("add")} →</Link>)}
+                      {id === "teams" && <Link href={TEAMS_PATH} className={link}>{teams("add")} →</Link>}
                     </div>
                   </li>
                 );
@@ -285,7 +294,7 @@ const BUBBLE = "rounded-[16px] rounded-tl-[6px] px-[13px] py-[9px]";
 
 /** A message with "@Waka" in it, the mention in the brand blue as chat apps show it. */
 function WithMention({ text }: { text: string }) {
-  return text.split(/(@Waka)/).map((part, index) => (part === "@Waka" ? <span key={index} className="text-[#1029D6]">@Waka</span> : part));
+  return text.split(/(@Setall)/).map((part, index) => (part === "@Setall" ? <span key={index} className="text-[#1029D6]">@Setall</span> : part));
 }
 
 /** People and Waka in one group chat: a still sample where Waka finds the cause and asks the right person on a card. */
@@ -311,7 +320,7 @@ function Collab({ copy }: { copy: LandingCopy }) {
           <div className="flex items-start gap-3">
             <WakaMark aria-hidden className="size-[34px] shrink-0" />
             <span className="flex min-w-0 flex-col gap-1.5">
-              <span className={`text-xs ${SUBTLE}`}>Waka</span>
+              <span className={`text-xs ${SUBTLE}`}>Setall</span>
               <span className={`${BUBBLE} bg-[#EEF1FD] leading-[1.6]`}>{c.answer}</span>
               <StillCard card={c.card} ask={copy.demo.ask} />
             </span>
@@ -392,7 +401,7 @@ function Steps({ copy, locale }: { copy: LandingCopy; locale: Locale }) {
     </span>,
     <span key="ask" className="flex items-center justify-center px-6">
       <span className="rounded-[16px] rounded-tl-[6px] bg-[#F2F2F2] px-3.5 py-2.5 text-sm">
-        <span className="text-[#1029D6]">@Waka</span> {s.ask}
+        <span className="text-[#1029D6]">@Setall</span> {s.ask}
       </span>
     </span>,
   ];
@@ -447,7 +456,7 @@ function Trust({ copy }: { copy: LandingCopy }) {
           <div className="flex items-start gap-3">
             <SampleAvatar name={t.card.approver} className="size-[34px] text-xs" />
             <span className={`${BUBBLE} bg-[#F2F2F2] leading-[1.55]`}>
-              <span className="text-[#1029D6]">@Waka</span> {t.ask}
+              <span className="text-[#1029D6]">@Setall</span> {t.ask}
             </span>
           </div>
           <div className="flex items-start gap-3">

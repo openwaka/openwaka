@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { pluginPreviewEnabled } from "../feature-flags";
+import { listedPlugins, listedSource } from "../plugin-list";
 import { json, requireOrgAdmin } from "./org-context";
-import { githubFiles, pluginBranch, validBranch } from "./skill-github";
+import { githubFiles, GitHubRateLimit, pluginBranch, validBranch } from "./skill-github";
 import { readImportBytes, SkillImportTooLarge } from "./skill-import-body";
 import { SKILL_UPLOAD_LIMITS, zipFailure, zipUploadFiles } from "./skill-upload";
 
@@ -37,6 +38,17 @@ export async function pluginSource(request: Request) {
   const parsed = await pluginForm(request);
   if ("response" in parsed) return parsed;
   const { form, invalid, large } = parsed;
+  const listed = form.get("listed");
+  if (listed !== null) {
+    const entry = listedPlugins.find(plugin => plugin.id === listed);
+    if (!entry || form.getAll("listed").length > 1 || ["github", "zip", "commit", "branch"].some(key => form.has(key))) {
+      return invalid("Choose a plugin from the list.");
+    }
+    // The server's list names the source. The empty branch pins it, so no check or update follows the repository.
+    form.set("github", listedSource(entry));
+    form.set("commit", entry.commit);
+    form.set("branch", "");
+  }
   const github = form.get("github"), zip = form.get("zip"), commit = form.get("commit");
   const offset = Number(form.get("offset"));
   if (form.getAll("commit").length > 1 || form.getAll("offset").length > 1) return invalid("Send one commit and page.");
@@ -59,10 +71,11 @@ export async function pluginSource(request: Request) {
       const branch = repo.ref !== undefined ? await pluginBranch(repo.github, repo.ref, repo.commit)
         : typeof ref === "string" ? ref || null : undefined;
       return { kind, files: repo.files, form, offset, fingerprint: binding(kind, repo.github, branch),
-        origin: { github: repo.github, commit: repo.commit, branch } };
-    } catch {
-      return { kind, outcome: "source_error" as const,
-        response: json({ error: "source", reason: "Check the public GitHub repository, directory and revision." }, 400) };
+        origin: { github: repo.github, commit: repo.commit, branch, ...(typeof listed === "string" && { listed }) } };
+    } catch (error) {
+      return { kind, outcome: "source_error" as const, response: error instanceof GitHubRateLimit
+        ? json({ error: "rate_limit", reason: "GitHub is limiting requests. Try again later." }, 429)
+        : json({ error: "source", reason: "Check the public GitHub repository, directory and revision." }, 400) };
     }
   }
   if (zip instanceof File && commit === null) {
@@ -77,4 +90,15 @@ export async function pluginSource(request: Request) {
     }
   }
   return invalid("Choose one ZIP or GitHub directory.");
+}
+
+/** Reading a skill and installing must refer to the same revision, directory and upload. */
+export function reviewedPlugin(source: Extract<Awaited<ReturnType<typeof pluginSource>>, { form: FormData }>) {
+  const { form } = source;
+  const directory = form.get("directory"), fingerprint = form.get("fingerprint");
+  if (typeof directory !== "string" || typeof fingerprint !== "string" ||
+      form.getAll("directory").length !== 1 || form.getAll("fingerprint").length !== 1 ||
+      (source.kind === "github" && !form.get("commit"))) return json({ error: "preview_required" }, 400);
+  if (source.fingerprint(directory) !== fingerprint) return json({ error: "preview_changed" }, 409);
+  return { directory, fingerprint };
 }

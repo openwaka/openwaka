@@ -1,19 +1,24 @@
-import { batch, Image, Scroll, signal, Text, View, type JSX } from "nsh";
+import { batch, cleanup, Image, Scroll, signal, Text, View, type JSX } from "nsh";
 import { Button, Checkbox } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { InviteLink, MemberList, SlackInvitations, SlackPeople, SlackPerson } from "../../../packages/protocol/src/api";
 import slackLogo from "../assets/slack.svg";
+import { Mark } from "./mark";
 import { MembersPage } from "./members";
 import { edge, inset, roomy } from "./places-ui";
+import { createPull } from "./pull";
 import { Logo } from "./services";
 import { api, get, isAdmin, me, serverUrl, teamPath } from "./session";
 import { createCopy } from "./slack";
-import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, Mark, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
+import { Blank, Card, Chip, Cta, dense, divided, Face, Icon, onOpening, Page, Panel, panelHeight, SearchField, TextButton, tickBox, Trouble, Waiting, type Back } from "./ui";
 
 /** One request writes to at most this many people. */
 const AT_ONCE = 100;
+
+/** How long the page with the invitations is there before it sends them. */
+const SETTLE_MS = 600;
 
 /** Someone of the team or of its Slack workspace. */
 type Person = Pick<SlackPerson, "id" | "name" | "image">;
@@ -47,7 +52,7 @@ export function createPeople(hasSlack: () => boolean) {
   /** Everyone on the team, the member included. */
   const here = (): Person[] => members()?.map(({ id, user }) => ({ id, name: user.name, image: user.image })) ?? [];
 
-  /** Has Waka write to people: an invitation, or once a reminder of it. Counts whom that reached. */
+  /** Has Setall write to people: an invitation, or once a reminder of it. Counts whom that reached. */
   async function write(ids: string[]) {
     const result = { sent: 0, failed: 0 };
     for (let start = 0; start < ids.length; start += AT_ONCE) {
@@ -140,7 +145,7 @@ function PeoplePanel(props: { open: boolean; title: string; people: Person[]; gr
   );
 }
 
-/** What Waka writes to each person, as they see it in Slack. */
+/** What Setall writes to each person, as they see it in Slack. */
 function MessagePanel(props: { open: boolean; text: string; onClose: () => void }) {
   return (
     <Panel open={props.open} title={t("people.preview")} onClose={props.onClose}>
@@ -148,7 +153,7 @@ function MessagePanel(props: { open: boolean; text: string; onClose: () => void 
         <Mark size={38} />
         <View class="shrink flex-1">
           <View class="flex-row items-center gap-2">
-            <Text class="text-base font-bold leading-[22px] text-foreground">Waka</Text>
+            <Text class="text-base font-bold leading-[22px] text-foreground">Setall</Text>
             <Text maxFontSizeMultiplier={1.2} class="rounded-[5px] bg-accent px-1.5 text-[11px] font-semibold leading-[17px] text-muted-foreground">AGENT</Text>
             <Image src={slackLogo} style={{ width: 16, height: 16 }} />
           </View>
@@ -160,7 +165,7 @@ function MessagePanel(props: { open: boolean; text: string; onClose: () => void 
   );
 }
 
-/** What Waka does for parts of a team, each with the service it works in. */
+/** What Setall does for parts of a team, each with the service it works in. */
 const WORK = [["ads", "googleads"], ["deals", "hubspot"], ["reviews", "github"], ["meetings", "googlecalendar"]] as const;
 
 /** Invites people. A computer has a dialog for it over the members, and a page only after the member's first report. */
@@ -183,13 +188,17 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
   const close = () => panel.set(null);
   const busy = signal(false);
   const failed = signal(0);
+  // A second press meant for the page before this one must not write to a whole team.
+  const settled = signal(false);
+  const timer = setTimeout(() => settled.set(true), SETTLE_MS);
+  cleanup(() => clearTimeout(timer));
   void people.load();
 
   const choose = () => { panel.set("people"); void people.loadGroups(); };
 
   /** Whoever it did not reach is still chosen, for another try. */
   async function send() {
-    if (busy()) return;
+    if (busy() || !settled()) return;
     busy.set(true);
     const result = await people.write(picked().map(({ id }) => id));
     batch(() => { busy.set(false); failed.set(result.failed); });
@@ -211,7 +220,7 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
               <TextButton label={t("people.see_it")} onPress={() => panel.set("message")} />
             </View>
             <If when={picked().length} else={<Cta label={t("people.choose")} onPress={choose} />}>
-              <Cta label={everyone() ? t("people.send_all", { count: picked().length }) : t("people.send", { people: peopleText(picked().length) })} disabled={busy()} onPress={() => void send()} />
+              <Cta label={everyone() ? t("people.send_all", { count: picked().length }) : t("people.send", { people: peopleText(picked().length) })} busy={busy()} onPress={() => void send()} />
             </If>
           </If>
           <Cta look="plain" label={t(people.slack() && !fresh().length ? "common.done" : invited() ? "update.not_now" : "people.skip")} onPress={props.onDone} />
@@ -223,14 +232,14 @@ function SlackInvitePage(props: { back?: Back | null; people: People; begins?: b
           <View class="mb-5 flex-row items-center gap-3 rounded-[20px] bg-pale/60 p-3.5 pr-4">
             <Mark size={40} />
             <View class="shrink flex-1">
-              <Text class="text-base font-semibold leading-[22px] text-foreground">{t("people.joined", { count: joined().length, all: invited() })}</Text>
+              <Text class="text-base font-semibold leading-[22px] text-foreground">{t("people.came", { count: joined().length, all: invited() })}</Text>
               <Text class="text-sm leading-5 text-muted-foreground">{namesText(joined(), 3)}</Text>
             </View>
             <Icon name="check" size={20} class="tint-success" />
           </View>
         </If>
-        <Text role="header" class="text-pretty text-[30px] font-bold leading-9 text-foreground">{t(invited() ? "people.invite_rest" : props.begins ? "people.start" : "people.first")}</Text>
-        <Text class="pt-1.5 text-pretty text-base leading-6 text-muted-foreground">{t(props.begins && !invited() ? "people.start_about" : "people.about")}</Text>
+        <Text role="header" class={`text-pretty text-foreground ${dense() ? "text-[26px] font-semibold leading-8" : "text-[30px] font-bold leading-9"}`}>{t(invited() ? "people.invite_rest" : props.begins ? "people.start" : "people.first")}</Text>
+        <Text class={`pt-1.5 text-pretty text-muted-foreground ${dense() ? "text-sm" : "text-base leading-6"}`}>{t(props.begins && !invited() ? "people.start_about" : "people.about")}</Text>
         <Card class="mt-5 px-4">
           <Each of={WORK} key="index">
             {(work, index) => (
@@ -281,11 +290,12 @@ function Group(props: { color: string; title: string; people: Person[]; first?: 
   const shown = () => props.people.length > FIRST ? props.people.slice(0, FIRST - 1) : props.people;
   return (
     <View class={divided(props.first ? 0 : 1)}>
-      <View class="flex-row items-center pr-4">
-        <Button expanded={open()} onPress={() => open.update((now) => !now)} class="min-h-[60px] flex-1 flex-row items-center gap-3 px-4 py-2 active:bg-muted hover:bg-muted/60">
+      {/* What opens stands at the end of the row, before the button if there is one, and ends where that ends. */}
+      <View class={`flex-row items-center ${props.action ? "pr-4" : ""}`}>
+        <Button expanded={open()} onPress={() => open.update((now) => !now)} class={`min-h-[60px] flex-1 flex-row items-center gap-3 py-2 pl-4 active:bg-muted hover:bg-muted/60 ${props.action ? "pr-3" : "pr-4"}`}>
           <View class={`h-3.5 w-3.5 rounded-[5px] ${props.color}`} />
           <View class="shrink flex-1">
-            <Text class="text-base font-semibold leading-[22px] text-foreground">{props.title}<Text class="font-normal text-muted-foreground">{`  ${props.people.length}`}</Text></Text>
+            <Text class="text-base font-semibold leading-[22px] text-foreground">{props.title}<Text class="font-normal text-muted-foreground">{`\u00a0\u00a0${props.people.length}`}</Text></Text>
             <Text class="text-sm leading-5 text-muted-foreground">{namesText(props.people)}</Text>
           </View>
           <Icon name={open() ? "chevronDown" : "chevronRight"} size={18} class="tint-muted-foreground" />
@@ -328,7 +338,7 @@ function PhoneTeam(props: { back?: Back | null; people: People; onInvite: () => 
     return [...part(people.here().length, "bg-primary"), ...part(invited().length, INVITED), ...part(fresh().length, "bg-accent")];
   };
   const failed = signal<string | null>(null);
-  /** Those who have not come within a day can hear from Waka once more. */
+  /** Those who have not come within a day can hear from Setall once more. */
   const late = () => invited().filter(({ remindable }) => remindable);
   const busy = signal(false);
   const reminded = signal(false);
@@ -351,8 +361,9 @@ function PhoneTeam(props: { back?: Back | null; people: People; onInvite: () => 
     else failed.set(t("common.load_failed"));
   }
   void people.load();
+  const pull = createPull(people.load, () => people.failed() && Boolean(people.members()));
   return (
-    <Page testID="team" narrow back={props.back} title={t("team.yours")}>
+    <Page testID="team" narrow back={props.back} title={t("team.yours")} pull={pull}>
       <If when={people.members()} else={<If when={people.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void people.load()} /></If>}>
         <Card class="mt-5">
           <View class="gap-3 px-4 pb-4 pt-3.5">

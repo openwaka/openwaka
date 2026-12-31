@@ -26,6 +26,13 @@ export function setSessionResolverForTests(resolver?: SessionUserResolver) {
   sessionResolver = resolver ?? betterAuthSessionUserId;
 }
 
+/** Resolve only the signed app session, independently of any cookies in the web view. */
+export function resolveAppSessionUserId(request: Request) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization || !/^Bearer +\S+$/i.test(authorization)) return null;
+  return sessionResolver(new Request(request.url, { headers: { authorization } }));
+}
+
 export type ActiveOrganizationResolver = (request: Request) => Promise<string | null>;
 
 async function betterAuthActiveOrganizationId(request: Request): Promise<string | null> {

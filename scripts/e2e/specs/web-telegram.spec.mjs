@@ -215,7 +215,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await dialog.getByText("Connected", { exact: true }).waitFor();
     await t.screenshot(page, "linked-dialog", { caption: "Once the member taps Start, the dialog shows Telegram as connected." });
     await page.keyboard.press("Escape");
-    await telegramCard.getByText(/^· [A-Z][a-z]{2} \d{1,2}, \d{4}$/).waitFor();
+    await telegramCard.getByText(/^· [A-Z][a-z]{2} \d{1,2}(, \d{4})?$/).waitFor();
     await telegramCard.getByRole("button", { name: "Manage", exact: true }).waitFor();
     const openChat = telegramCard.getByRole("link", { name: "Open chat", exact: true });
     await openChat.waitFor();
@@ -265,7 +265,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       part.text.includes('First load the "aisa" skill with eve__skill') && part.text.endsWith("\n\nHello Waka")));
 
     t.assert.equal((await webhook(text(sender, "Schedule Telegram test"))).status, 200);
-    const approval = await findReply(sender, "Schedule Telegram test?");
+    const approval = await findReply(sender, "Schedule “Telegram test”?");
     const buttons = approval.input.reply_markup.inline_keyboard.flat();
     const approved = buttons.find(({ text }) => text === "Approve");
     t.assert.ok(approved, JSON.stringify(buttons));

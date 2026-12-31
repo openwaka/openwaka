@@ -377,7 +377,7 @@ test("a draft for a private channel that Waka was removed from says to invite it
   const sent = f.all().length;
   f.unreadable.CGUEST = "channel_not_found";
   await f.approve();
-  assert.deepEqual(f.told.splice(0), ["Nothing was posted. Waka isn't in <#CGUEST>. Invite @Waka there, then press the button again."]);
+  assert.deepEqual(f.told.splice(0), ["Nothing was posted. Waka isn't in <#CGUEST>. Invite <@UBOT> there, then press the button again."]);
   assert.equal((await f.send("CGUEST")).error, "not_in_channel");
   for (const error of ["ratelimited", "internal_error", "missing_scope"]) {
     f.unreadable.CGUEST = error;
@@ -388,6 +388,25 @@ test("a draft for a private channel that Waka was removed from says to invite it
   delete f.unreadable.CGUEST;
   await f.approve();
   assert.equal(f.all().length, sent + 1);
+});
+
+for (const mode of ["preview", "auto"] as const) test(`Slack Connect refuses a post with another channel's link before ${mode} delivery`, async t => {
+  const f = await setup(t);
+  await f.policy(mode);
+  const channel = "CSHARED";
+  const text = `Confirmed [details](${link(channel)}) [guide](https://example.test/guide)`;
+  const blocked = await f.proposal({ channel, text: text + ` [#sales](${link("CROOM")})` });
+  assert.equal(await blocked.request(), "not-applicable");
+  const refusal = await blocked.execute(false);
+  assert.equal(refusal.error, "cross_channel_link");
+  assert.match(refusal.message, /other Slack channels/);
+  assert.deepEqual(f.all(), []);
+
+  const allowed = await f.proposal({ channel, text });
+  assert.equal(await allowed.request(), mode === "preview" ? "user-approval" : "not-applicable");
+  assert.equal((await allowed.execute(mode === "preview")).status, "posted");
+  assert.equal(f.all().length, 1);
+  assert.ok(f.all()[0].markdown_text.startsWith(text));
 });
 
 test("a post that needs no review or is refused shows no card", async t => {

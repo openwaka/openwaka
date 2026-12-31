@@ -14,7 +14,7 @@ export const permission = signal<NotificationPermission>("unavailable");
 /** What they were told and have not come back for. Windows shows how much that is on the taskbar button. */
 const unseen = signal<string[]>([]);
 
-/** Waka tells them on this computer when something waits for them. A phone would stop the app soon after they leave it. */
+/** Setall tells them on this computer when something waits for them. A phone would stop the app soon after they leave it. */
 export const notifies = () => answer() !== false && permission() === "granted";
 export const asksToNotify = () => answer() === null && permission() === "default";
 

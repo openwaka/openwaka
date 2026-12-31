@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { evaluateBooleanFlag, isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled, SLACK_EXTERNAL_UX_FLAG, type FlagEntities } from "./feature-flags";
+import { evaluateBooleanFlag, isTaskSummaryEnabled, isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled, isUnifiedGoalsEnabled, SLACK_EXTERNAL_UX_FLAG, type FlagEntities } from "./feature-flags";
 
 const env = { NODE_ENV: "test" } as const;
 const entities: FlagEntities = { team: { id: "org_beta_1" }, user: { id: "user_beta_1", email: "Tester@example.test" } };
@@ -10,9 +10,23 @@ const datafile = {
   metrics: { readMs: 0, source: "in-memory", cacheStatus: "HIT", connectionState: "disconnected", mode: "offline" },
 } as const;
 
+test("weekly summaries default on and can be disabled globally or outside selected teams", async t => {
+  t.mock.property(process, "env", { ...env });
+  assert.equal(await isTaskSummaryEnabled("blue"), true);
+  process.env.WAKA_FLAG_TASK_SUMMARIES = "0";
+  assert.equal(await isTaskSummaryEnabled("blue"), false);
+  process.env.WAKA_FLAG_TASK_SUMMARIES = "red,green";
+  assert.equal(await isTaskSummaryEnabled("blue"), false);
+  assert.equal(await isTaskSummaryEnabled("green"), true);
+});
+
 test("flags use the caller default with no configuration and Slack external permissions defaults to on", async t => {
   t.mock.property(process, "env", { ...env });
   assert.equal(await isSlackExternalUxEnabled(entities), false);
+  assert.equal(await isUnifiedGoalsEnabled(entities.team!.id), false);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = entities.team!.id;
+  assert.equal(await isUnifiedGoalsEnabled(entities.team!.id), true);
+  assert.equal(await isUnifiedGoalsEnabled("another-team"), false);
   assert.equal(await isSlackExternalPermissionsEnabled(entities), true);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "0";
   assert.equal(await isSlackExternalPermissionsEnabled(entities), false);

@@ -23,10 +23,13 @@ const METHODS: ConnectorMethod[] = ["oauth", "api_key", "custom"];
 /** The field of an API key itself, beside the extra fields a service names. */
 const KEY = "";
 
+/** Services whose account is a mailbox. Whoever can use one can also read its sign-in codes and password resets. The web console has the same list in `mailbox-services.ts`. */
+const MAILBOXES = new Set(["gmail", "outlook", "zoho_mail", "generic_imap", "qq_mail", "netease_mail", "netease_enterprise_mail", "agent_mail", "porteden"]);
+
 /** Whether the member has an account of this service. */
 export const inUse = ({ accounts }: ConnectorService) => accounts.active + accounts.reconnecting + accounts.expired > 0;
 
-/** The services Waka can work in, and the accounts this member can use. The server says what is connected. */
+/** The services Setall can work in, and the accounts this member can use. The server says what is connected. */
 export function createConnectors() {
   const catalog = signal<ConnectorCatalog | null>(null);
   const failed = signal(false);
@@ -172,15 +175,16 @@ export function createConnectors() {
     form.set({ account });
   }
 
-  const disconnect = (account: ConnectorAccount) => run(async () => {
+  async function disconnect(account: ConnectorAccount) {
     const service = open();
-    const yes = await confirm({ title: t("apps.unlink_title", { app: account.label }), about: t("connectors.unlink_body"), yes: t("apps.unlink") });
-    if (!yes || !service) return null;
-    const response = await api(await path(`/${service.service}/accounts/${account.id}`), { method: "DELETE" });
-    if (!response.ok) return "failed";
-    await Promise.all([loadDetail(service), load()]);
-    return null;
-  });
+    if (!service || busy() || !await confirm({ title: t("apps.unlink_title", { app: account.label }), about: t("connectors.unlink_body"), yes: t("apps.unlink") })) return;
+    await run(async () => {
+      const response = await api(await path(`/${service.service}/accounts/${account.id}`), { method: "DELETE" });
+      if (!response.ok) return "failed";
+      await Promise.all([loadDetail(service), load()]);
+      return null;
+    });
+  }
 
   let naming: Waiting | null = null;
   /** The server only checks that the name of a sign-in is free, and names the account itself. When it refuses the name now, that one stays. */
@@ -251,9 +255,9 @@ function AccountRow(props: { state: ConnectorsState; account: ConnectorAccount; 
   );
 }
 
-/** What a service asks for before it lets Waka in: what the account is called and who may use it, the way to connect, and its fields. */
+/** What a service asks for before it lets Setall in: what the account is called and who may use it, the way to connect, and its fields. */
 export function ConnectFields(props: { state: ConnectorsState; account: ConnectorAccount | null }) {
-  const { methods, method, picked, fields, values, scope, label, proposed, busy } = props.state;
+  const { open, methods, method, picked, fields, values, scope, label, proposed, busy } = props.state;
   const name = (field: ConnectorField) => field.label ?? (field.key === KEY ? t("connectors.api_key") : field.key);
   return (
     <View testID="connect-form" class="gap-4">
@@ -266,6 +270,12 @@ export function ConnectFields(props: { state: ConnectorsState; account: Connecto
           value={scope()}
           onChange={(next) => scope.set(next)}
         />
+        {/* What teammates can then see, before anyone shares it. */}
+        <If when={scope() === "team"}>
+          <View class="rounded-lg bg-muted px-4 py-3">
+            <Text accessibilityLiveRegion="polite" class={`text-pretty text-foreground ${dense() ? "text-sm" : "text-[15px] leading-[22px]"}`}>{t(MAILBOXES.has(open()?.service ?? "") ? "connectors.sees_all_mail" : "connectors.sees_all")}</Text>
+          </View>
+        </If>
       </If>
       <If when={methods().length > 1}>
         <View class="gap-2">

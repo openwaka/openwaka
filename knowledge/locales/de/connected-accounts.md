@@ -24,7 +24,9 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 
 ## Verwendung
 
+- Prüfen Sie beim Verbinden oder erneuten Verbinden den Teamnamen. Sind Sie in Waka mit einem anderen Konto angemeldet, wechseln Sie zuerst das Konto.
 - Nennen Sie das Konto beim Namen, wenn es darauf ankommt: „Poste das auf dem EU-Shop-Konto“.
+- Wenn Gmail die gewünschte Absenderadresse durch die Adresse des Postfachs ersetzen könnte, nennt Waka Ihnen diese Adresse und lässt Sie vor der Freigabe wählen. Sie können bestätigen, dass die gewünschte Adresse ein verifizierter Alias ist.
 - Unter **Zugriff** Personen per Name oder E-Mail auswählen und speichern oder Waka per DM bitten. **Ganzes Team** mit **Mit ganzem Team teilen** bestätigen. Sie und Admins können die Freigabe ändern.
 - Bei einem mit Ihnen geteilten Konto sehen Sie, wem es gehört, und können die Tool-Berechtigungen lesen. **Aus meiner Liste entfernen** oder eine Bitte im Direktchat beendet Ihren Zugriff.
 - Passt mehr als ein Konto und ist die Wahl wichtig, fragt Waka, welches er nutzen soll.
@@ -33,7 +35,9 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 
 Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten dort oder im Chat erneut. Bei anderen nennt Waka die zuständige Person und den Link zur Seite. Das einzige abgelaufene Konto behält Namen und Zugriff, außer Sie wünschen ein weiteres. Bei mehreren wählen Sie eines. Anmeldung binnen einer Stunde abschließen. Brauchen nur einige Punkte einer Anfrage ein nicht verbundenes Konto, liefert Waka zuerst die übrigen und bietet dann die Verbindung an. Verbinden Sie Chatdienste unter „Chat-Apps“. Für abgelaufene [alte Chat-Verbindungen](old-chat-connections.md) unter „Integrationen“ ist keine erneute Anmeldung möglich. Nach dem Trennen können Sie sie weder erneut hinzufügen noch über „Chat-Apps“ wiederherstellen.
 
-Waka fragt ggf. nach fehlenden Angaben wie der Projekt-ID. Fehlt eine Berechtigung, schickt Waka einen Link, um sich damit erneut anzumelden, oder nennt die zuständige Person. Fehlt sie danach noch, aktiviert ein Admin sie für die Anmelde-App des Teams beim Dienst unter Integrationen. Fügen Sie das Konto danach neu hinzu.
+Waka fragt bei Bedarf nach Angaben wie der Projekt-ID. Fehlt eine Berechtigung, kann Waka einen Anmeldelink senden oder die zuständige Person nennen.
+
+Eine erneute Anmeldung hilft nur bei Berechtigungen, die die App anfordert. Bitten Sie Waka um die Inhalte, um die Änderung selbst vorzunehmen. Oder lassen Sie die Berechtigung von einem Admin in der App Ihres Teams aktivieren und fügen Sie das Konto neu hinzu.
 
 Im Einzelchat können Sie Waka bitten, einer Person den Zugriff auf Ihr Konto zu entziehen, Ihr Konto für alle freizugeben oder ein von Ihnen verwaltetes Teamkonto zu übernehmen. Admins können auch die externe Nutzung im Chat erlauben. Prüfen Sie vorher, wer Zugriff bekommt. Über Waka sehen diese Personen alles in dem Konto: in einem Postfach auch Anmeldecodes und E-Mails zum Zurücksetzen von Passwörtern, in [SharePoint](sharepoint.md) alle Websites, die Sie öffnen können.
 

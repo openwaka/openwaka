@@ -254,7 +254,8 @@ test("web chat still says Waka is working after a reload, on another device and 
       return message.parts[0].text === "Break this #fail" && answer.role === "assistant" && answer.parts[0].text;
     }, { timeout: 60_000, message: "the failure notice" });
     await page.reload();
-    await reply(notice.slice(0, 20)).waitFor({ timeout: 30_000 });
+    t.assert.match(notice, /^I hit an error/, "chat apps and the history keep the words of the server");
+    await page.locator("[data-slot=chat-reply-failed]").filter({ hasText: "Waka hit an error and couldn't finish this reply." }).waitFor({ timeout: 30_000 });
     await quiet("the turn failed");
     await atBottom(page);
     await t.screenshot(page, "return-failed", { caption: "Coming back to a failed turn: its notice, and nothing that says Waka is working." });

@@ -29,11 +29,13 @@ Choosing a service on the website opens an editable chat draft after sign-in. Ac
 
 1. In Integrations, search for the service or pick a category, such as Finance. Sort by popularity or name. Services you already use appear under Connected.
 2. Open the service and choose Add account. Pick who can use it (only you or the whole team) and name it.
-3. Connect it in one of the ways the service offers:
+3. Choose a connection method:
    - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.
    - API key: paste a key from the service.
-   - Enter credentials: fill in the fields the service asks for.
+   - Enter the credentials the service asks for.
 4. Ask Waka in web chat, for example “Check yesterday’s orders in our shop.” After you add an account for an app such as Gmail or Notion, the page suggests events Waka can [watch for](event-triggers.md). Choose one to edit and send in web chat. In chat, Waka may offer this once.
+
+If the service rejects your credentials and explains why, only you see the reason.
 
 Ask in web chat, Slack, Teams, Telegram, WhatsApp or iMessage. In verified internal Slack rooms, the card stays in the thread and its one-hour link opens only for you. Pick there who can use the account. It starts on team for admins and on you for others. Picking yourself also lets Waka read it there, where all see results. Slack Connect allows only **External** team accounts, and no connecting or disconnecting. Guest and unverified rooms have no access.
 
@@ -60,4 +62,4 @@ In [Teams](channel-teams.md), you can connect and use team accounts in verified 
 
 - "To connect from the chat, I send Waka my password or key." The chat only gives you a link: you sign in at the service itself, or enter the key or credentials on the page it opens, never in chat.
 - "Every service in the catalog is ready to use." A service works only after someone connects an account for it.
-- "Connected services and custom MCP servers are the same thing." Custom MCP servers are added separately under Add Custom (team servers by admins, or personal servers by any member when allowed). Waka can use both.
+- "Connected services and custom MCP servers are the same thing." Custom MCP servers are added separately under Add custom (team servers by admins, or personal servers by any member when allowed). Waka can use both.

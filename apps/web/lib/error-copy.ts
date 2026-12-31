@@ -33,6 +33,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   outcome_unknown: "errorOutcomeUnknown",
   not_full_member: "errorNotFullMember",
   membership_unverified: "errorMembershipUnverified",
+  photo_invalid: "memberPhotoInvalid",
   // Connectors
   setup_required: "errorSetupRequired",
   oauth_incomplete: "connectorOauthIncomplete",
@@ -201,4 +202,10 @@ export function errorCopyKey(error: unknown): TranslationKey {
   }
   if (typeof message === "string") return codeKey(message) ?? "errorGeneric";
   return "errorGeneric";
+}
+
+/** What follows "Couldn't load this page." That already says something went wrong, so a server error only adds what to do. */
+export function loadReasonKey(error: unknown): TranslationKey {
+  const key = errorCopyKey(error instanceof Error && !("status" in error) ? error.message : error);
+  return key === "errorServer" ? "errorGeneric" : key;
 }

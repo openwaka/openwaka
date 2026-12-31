@@ -5,7 +5,7 @@ import { Menu } from "@base-ui/react/menu";
 import { cn } from "cn";
 
 const itemClass =
-  "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none select-none data-[highlighted]:bg-muted data-[disabled]:opacity-50";
+  "flex min-h-8 w-full cursor-default items-center gap-2 rounded-sm px-2 py-1 text-left text-sm outline-none select-none data-[highlighted]:bg-muted data-[disabled]:opacity-50 max-md:min-h-11";
 
 type MenuSide = "top" | "bottom" | "left" | "right";
 type MenuAlign = "start" | "center" | "end";

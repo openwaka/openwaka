@@ -9,33 +9,20 @@ import type { UIMessage } from "ai";
 
 import { authorOf, ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
 import { GoalHeader, GoalPageContext, GoalPane, type GoalPageValue } from "@/components/goal-pane";
-import { goalEnded, goalRests } from "@/components/goal-parts";
+import { goalEnded } from "@/components/goal-parts";
 import { PageLoadError } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalPaneSkeleton } from "@/components/workbench-loading";
-import { useGoals } from "@/hooks/use-goals";
+import { goalRefreshInterval, useGoals, WATCH_GOAL } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
-import { errorCopyKey } from "@/lib/error-copy";
 import { endGoalDraft, goalDraft, isGoalConversation, keepDraft, startOver } from "@/lib/goal-draft";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 
 const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
-
-/** The reply stream covers only the current send. Follow background checks while the page is visible. */
-function refreshInterval(goal: GoalDetail | undefined) {
-  if (goal && goalEnded(goal)) return 0;
-  // A Slack read can ask Slack to verify access.
-  return goal?.app === "slack" || goal?.state === "paused" ? 30_000 : 5_000;
-}
-
-const WATCH = {
-  revalidateOnFocus: true,
-  refreshInterval: (data?: Record<string, unknown>) => refreshInterval(data?.goal as GoalDetail | undefined),
-};
 
 /** The page of one goal, with its conversation. A goal from Slack has its conversation there, so others get the overview. */
 export function GoalView({ goalId }: { goalId: string }) {
@@ -45,8 +32,15 @@ export function GoalView({ goalId }: { goalId: string }) {
 
 function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   const { t } = useLocale();
+  const router = useRouter();
+  const { unifiedGoals } = useWorkbenchOrg();
   const { data, error, reload } = useOrgResource(orgResources.goal(orgId, goalId), { revalidateOnFocus: true });
   const goal = data?.goal as GoalDetail | undefined;
+  const replacedBy = unifiedGoals && goal?.replacedBy && goal.replacedBy !== goalId ? goal.replacedBy : null;
+  React.useEffect(() => {
+    if (replacedBy) router.replace(`/goals/${encodeURIComponent(replacedBy)}`);
+  }, [replacedBy, router]);
+  if (replacedBy) return <GoalPaneSkeleton />;
   if (error instanceof LoadError && error.status === 404) {
     return (
       <GoalFrame>
@@ -58,7 +52,7 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
   }
   if (!goal) {
     if (!error) return <GoalPaneSkeleton />;
-    return <GoalFrame><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalFrame>;
+    return <GoalFrame><PageLoadError error={loadErrorText(error)} onRetry={() => void reload()} /></GoalFrame>;
   }
   return <GoalTalk orgId={orgId} conversation={goal.conversation} goalId={goalId} />;
 }
@@ -85,6 +79,9 @@ export function NewGoalView({ inline = false }: { inline?: boolean }) {
 
 function NewGoal({ orgId, inline, linked }: { orgId: string; inline: boolean; linked: string | null }) {
   const { t } = useLocale();
+  const router = useRouter();
+  const { unifiedGoals } = useWorkbenchOrg();
+  const { reload: reloadList } = useGoals();
   const [conversation, setConversation] = React.useState(() => linked ?? goalDraft(orgId));
   const [goalId, setGoalId] = React.useState<string | null>(null);
   const opened = React.useRef(false);
@@ -122,6 +119,12 @@ function NewGoal({ orgId, inline, linked }: { orgId: string; inline: boolean; li
         if (first && !history.goalId) trackProductEvent("waka_goal_draft_opened", { org_id: orgId, resumed: messages > 0 });
         if (!history.goalId || goalId) return;
         endGoalDraft(orgId, conversation);
+        if (unifiedGoals) {
+          setGoalId(history.goalId);
+          void reloadList().catch(() => undefined);
+          router.replace(`/goals?new=${encodeURIComponent(history.goalId)}`);
+          return;
+        }
         window.history.replaceState(null, "", `/goals/${history.goalId}`);
         setGoalId(history.goalId);
       }}
@@ -135,7 +138,7 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
   onStartOver?: () => void; onHistory?: (history: { goalId?: string }, messages: number) => void;
 }) {
   const { t } = useLocale();
-  const { data, reload } = useOrgResource(goalId ? orgResources.goal(orgId, goalId) : null, WATCH);
+  const { data, reload } = useOrgResource(goalId ? orgResources.goal(orgId, goalId) : null, WATCH_GOAL);
   const goal = data?.goal as GoalDetail | undefined ?? null;
   const { reload: reloadList } = useGoals();
   const { busy, change } = useGoalChange(orgId, goalId, reload);
@@ -180,9 +183,9 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
     Layout: GoalConversation,
     loading: <GoalPaneSkeleton draft={!goalId} inline={inline} />,
     failed: (retry) => <GoalFrame title={goal?.title}><PageLoadError message={t("chatLoadError")} onRetry={retry} /></GoalFrame>,
-    placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
+    placeholder: (approval) => t(goal && goalEnded(goal) ? "goalsEndedPlaceholder" : approval && goal?.state !== "paused" ? "goalsChangePlaceholder" : "chatPlaceholder"),
     onHistory: heard,
-    historyInterval: goal ? refreshInterval(goal) : undefined,
+    historyInterval: goal ? goalRefreshInterval(goal) : undefined,
     onRefused: refused,
     guest,
     colleague,

@@ -2,6 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
+checked: 2026-12-31
 ---
 
 ## O que faz
@@ -26,6 +27,8 @@ O diretório público de Integrações também abre um rascunho no chat web apó
 2. Abra o serviço, escolha Adicionar conta, dê um nome e escolha acesso privado ou para a equipe.
 3. Autorize na janela do serviço, que fecha ao concluir. Se bloqueada, use o link exibido. Conforme o serviço, também pode colar a chave de API ou preencher as credenciais.
 4. Peça no chat web os pedidos de ontem da sua loja, por exemplo. Depois de adicionar a conta de um app como Gmail ou Notion, a página sugere eventos que a Waka pode [acompanhar](event-triggers.md). Escolha um para editar e enviar no chat web. No chat, a Waka pode sugerir isso uma vez.
+
+Se o serviço recusar a chave de API ou as credenciais e informar o motivo, só você verá o motivo na página.
 
 Também pode pedir conexão pelo chat web, Slack, Teams, Telegram, WhatsApp ou iMessage. Em salas internas verificadas do Slack, o cartão fica na conversa e só abre para você. Lá você escolhe quem pode usar a conta: para admins começa em equipe, para os demais em só você. Gestão de contas pessoais por DM. Ao escolher só você, a Waka também pode ler essa conta ali, e todos veem os resultados. A primeira alteração ainda pede confirmação. No Slack Connect habilitado, só funcionam contas da equipe marcadas como **Externo** (inicialmente desligado). Não se conecta nem desconecta ali. Outras salas externas, com convidados ou sem verificação ficam sem acesso.
 

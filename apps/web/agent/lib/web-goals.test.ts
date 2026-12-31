@@ -35,7 +35,7 @@ import { browserRoom, chatAudience } from "./chat-audience";
 import { requireMember } from "./tool-support";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import localTime from "../instructions/local-time";
-import { goalMayRun, notifyWebGoal } from "./goals";
+import { goalMayRun, notifyWebGoal, pauseGoalWithNotice } from "./goals";
 import { COLLEAGUE_FIRST } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
@@ -137,12 +137,26 @@ test("Stop cancels only a matching receipt in the signed-in member's goal conver
   assert.equal(cancel.mock.callCount(), 2);
 });
 
+test("chat history keeps the sign-in designation on the issued reply alone", async t => {
+  const { web, history, memberId } = await fixture(t);
+  const thread = webThreadId(memberId);
+  const text = chatSignInMarkdown("Sign in", "Store", "https://waka.example.test/connect/store");
+  await web.appendReply(thread, "note", text);
+  await web.appendReply(thread, "issued", text, { signIn: true });
+  await web.appendReply(thread, "note", text, { signIn: true });
+  const saved = await history(true);
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].metadata.issuedSignIn, undefined);
+  assert.equal(saved[1].metadata.issuedSignIn, true);
+  assert.deepEqual(await history(true), saved);
+});
+
 test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires after 90 days", async t => {
   const { web, memberId, threadId, actor, history, start } = await fixture(t);
   await web.deliverNotice(memberId, "main", "Main reply");
   await web.postWebGoalReply(threadId, "first", "Draft reply");
   const cache = ["answered:card:", "uploads:file:", "sign-in-settled:card:"].map(key => key + threadId);
-  await db.insert(tables.chatStateCache).values(cache.map(cacheKey => ({ keyPrefix: "web", cacheKey, value: "[]", expiresAt: new Date() })));
+  await db.insert(tables.chatStateCache).values(cache.map(cacheKey => ({ keyPrefix: "web", cacheKey, value: "[]", expiresAt: new Date(Date.now() + 3600_000) })));
   const metadata = () => db.query.chatStateCache.findMany({ where: { keyPrefix: "web", cacheKey: { in: cache } } });
   const row = await start();
   assert.deepEqual((await metadata()).map(entry => entry.expiresAt), [null, null, null]);
@@ -172,6 +186,25 @@ test("a goal keeps 500 messages across idle months, then 90 days after closing, 
   assert.deepEqual(await history(), messages);
   await age(2);
   assert.deepEqual(await history(), []);
+});
+
+test("reopening a goal keeps what is left of its conversation and brings nothing back that expired before its cleanup", async t => {
+  const { web, threadId, actor, history, start } = await fixture(t);
+  const row = await start();
+  await web.postWebGoalReply(threadId, "first", "Goal reply");
+  const cacheKey = "answered:card:" + threadId;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey, value: "[]" });
+  const later = async (days: number) => {
+    await db.execute(sql`UPDATE chat_state_lists SET expires_at=expires_at-${days} * interval '1 day' WHERE key_prefix='web' AND list_key=${"msg-history:" + threadId}`);
+    await db.execute(sql`UPDATE chat_state_cache SET expires_at=expires_at-${days} * interval '1 day' WHERE key_prefix='web' AND cache_key=${cacheKey}`);
+  };
+  for (const [days, kept] of [[89, 1], [91, 0]] as const) {
+    await changeGoal(actor, row.id, { action: "finish", result: "Done" });
+    await later(days);
+    await changeGoal(actor, row.id, { action: "reopen" });
+    assert.equal((await history()).length, kept);
+    assert.equal(await db.$count(tables.chatStateCache, and(eq(tables.chatStateCache.cacheKey, cacheKey), sql`${tables.chatStateCache.expiresAt} IS NULL`)), kept);
+  }
 });
 
 test("waiting starts once per question or approval, recent presence suppresses mail, and a result links to its page", async t => {
@@ -282,15 +315,31 @@ function checks({ web, history }: Awaited<ReturnType<typeof fixture>>, goalId: s
 const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
 const finish = (ctx: ToolContext) => goal.execute({ action: "finish", result: "Ten orders" }, ctx);
 
+test("goal results, skill names and setup labels keep literal comments in history", async t => {
+  const { web, memberId, threadId, history, start } = await fixture(t);
+  await start();
+  const id = randomUUID(), label = "Monthly <!-- notes --> report";
+  await web.postWebGoalReply(threadId, "result", label);
+  await web.deliverSkillReview(memberId, id, label);
+  await web.deliverSetupLink(memberId, "setup", label, "https://example.test/setup");
+  const goal = (await history()).find((m: { id: string }) => m.id === "result");
+  const main = await history(true);
+  const skill = main.find((m: { id: string }) => m.id === "skill-review:" + id);
+  const setup = main.find((m: { id: string }) => m.id === "setup");
+  for (const message of [goal, skill, setup]) assert.match(message.parts[0].text, /<!- - notes/);
+  assert.ok(skill.parts[0].text.startsWith(`<!--waka-skill-review:${id}-->`));
+  assert.match(setup.parts[0].text, /example\.test\/setup/);
+});
+
 test("a file from the check that finishes its goal still reaches the conversation, once", async t => {
   const f = await fixture(t), row = await f.start(), saved = () => db.query.reminder.findFirst({ where: { id: row.id } });
   const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${f.orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
   const run = checks(f, row.id), check = (name: string, ...rest: [(ctx: ToolContext) => unknown, object]) => run(file(name), ...rest);
   const link = (name: string) => `[${name}](${file(name).url})`;
   assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
-  const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
+  const failed = await run({ ...file("half.csv"), filename: "half<!-- draft -->.csv" }, again(2), { outcome: "failed", error: { code: "server_error" } });
   assert.match(failed[0][1], /hit an error/);
-  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", link("half.csv")]]);
+  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", `[half\\<!- - draft -->.csv](${file("half.csv").url})`]]);
   // Waka cancels the turn after the goal ends, unless its last step also ended the turn.
   for (const [outcome, id] of [["cancelled", "check:files"], ["completed", "check"]]) {
     assert.deepEqual(await check("final.csv", finish, { outcome }), [["check:result", "Ten orders"], [id, link("final.csv")]]);
@@ -299,6 +348,33 @@ test("a file from the check that finishes its goal still reaches the conversatio
     await db.update(tables.reminder).set({ status: "active", localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, row.id));
   }
 });
+
+for (const reason of ["cap", "credits", "question"] as const) {
+  test("a check finishing after owner completion sends no notice for " + reason, async t => {
+    const { actor, start, orgId, threadId, emails } = await fixture(t);
+    const row = await start();
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
+    const auth = { current: jobs[0].auth };
+    assert.equal(await goalMayRun(auth), true);
+    await changeGoal(actor, row.id, { action: "complete" });
+    if (reason === "question") {
+      await goal.execute({ action: "update", progress: "Counting", plan: [{ step: "Count", done: false }], waitingFor: "Which store?" },
+        { session: { auth } } as unknown as ToolContext);
+      assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.board?.waitingFor, "Which store?");
+    } else {
+      if (reason === "cap") {
+        await grantManualCredits(orgId, BigInt(100000));
+        await recordTurnCharge({ auth, sessionId: "session", turnId: "wake", chargeId: "check", costMicrosUsd: 800 });
+      } else await pauseGoalWithNotice(orgId, row.id, "credits");
+      assert.equal(await goalMayRun(auth, true), false);
+      await assert.rejects(changeGoal({ ...actor, wakeId: row.id }, row.id, { action: "update", progress: "Late", plan: [] }));
+    }
+    const page = await getGoalForMember({ ...actor, role: "member" }, row.id);
+    const replies = await db.query.chatStateLists.findMany({ where: { keyPrefix: "web", listKey: "msg-history:" + threadId } });
+    assert.deepEqual([page?.state, page?.pausedFor, replies.length, emails.length], ["paused", "owner", 0, 0]);
+  });
+}
 
 for (const [reason, text] of [["access", /no longer use/], ["credits", /out of credits/], ["cap", /credit cap/]] as const) {
   test("one pause in the goal conversation for " + reason, async t => {
@@ -1438,6 +1514,17 @@ test("a goal's people open every file its history shows, also from before they j
   assert.equal(await (await get(attached.url + here)).text(), "private edit");
   f.as(guest);
   assert.equal((await get(attached.url + here)).status, 404);
+  // After a domain change the page shows the file on the new host, and Eve can still fetch the earlier reference.
+  const { host, pathname, search } = new URL(video);
+  const { BETTER_AUTH_URL } = process.env;
+  t.after(() => {
+    process.env.BETTER_AUTH_URL = BETTER_AUTH_URL;
+    delete process.env.WAKA_PREVIOUS_APP_HOSTS;
+  });
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://new.example.com", WAKA_PREVIOUS_APP_HOSTS: host });
+  const shown = (await f.get()).messages.flatMap((message: { parts: { url?: string }[] }) => message.parts.map(part => part.url));
+  assert.ok(shown.includes("https://new.example.com" + pathname + search));
+  assert.ok((await fetchAs(guest))?.bytes.equals(big));
 });
 
 for (const reschedule of [false, true]) test("goal page approval works in its own turn, next check " + (reschedule ? "tomorrow" : "by default"), async t => {

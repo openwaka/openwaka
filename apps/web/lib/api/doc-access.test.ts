@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import { db, DOC_OPENED_PREFIX, publishDoc, tables, updateDoc } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
@@ -17,7 +17,7 @@ import { shouldRedirectPublicDoc } from "./doc-access";
 
 after(() => db.$client.end());
 
-test("a valid app session grants no access to a private Doc or member data on the share host", async (t) => {
+async function report(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "waka-public-doc-"));
   t.after(async () => {
     setSessionResolverForTests();
@@ -40,6 +40,33 @@ test("a valid app session grants no access to a private Doc or member data on th
     attachments: [{ path: "attachments/data.csv", bytes: Buffer.from("item,price\nA,1\n") }],
   });
   const params = Promise.resolve({ docId: doc.id, name: "data.csv" });
+  return { primary, share, userId, actor, doc, params };
+}
+
+test("the signed-in app can read a pinned report in place while the browser downloads it", async t => {
+  const { primary, share, userId, actor, doc, params } = await report(t);
+  const app = "Bearer test-app";
+  const browser = "session=member";
+  setSessionResolverForTests(async ({ headers }) =>
+    headers.get("authorization") === app || headers.get("cookie") === browser ? userId : null);
+  const read = async (origin: string, headers: Record<string, string>, query = "inline=1") => {
+    const url = new URL(`/api/docs/${doc.id}/file?${query}`, origin);
+    const response = await file(new Request(url, { headers: { host: url.host, ...headers } }), { params });
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /<body>Report<\/body>/);
+    return response.headers.get("content-disposition")?.split(";")[0];
+  };
+  assert.equal(await read(primary, { authorization: app }, "inline=1&version=1"), "inline");
+  assert.equal(await read(primary, { authorization: app }, ""), "attachment");
+  assert.equal(await read(primary, { cookie: browser }), "attachment");
+  assert.equal(await read(primary, { cookie: browser, authorization: "Bearer expired" }), "attachment");
+  await updateDoc(actor, doc.id, { visibility: "public" });
+  assert.equal(await read(primary, {}), "attachment");
+  assert.equal(await read(share, { authorization: app }), "attachment");
+});
+
+test("a valid app session grants no access to a private Doc or member data on the share host", async (t) => {
+  const { primary, share, userId, actor, doc, params } = await report(t);
   const cookie = "session=member";
   let lookups = 0;
   setSessionResolverForTests(async request => {
@@ -57,7 +84,7 @@ test("a valid app session grants no access to a private Doc or member data on th
   assert.ok(!policy.includes(share + "/doc-reader/frame.js"));
   await frame.arrayBuffer();
   const opened = () => db.query.chatStateCache.findFirst({ where: { keyPrefix: DOC_OPENED_PREFIX, cacheKey: doc.id }, columns: { value: true } });
-  assert.deepEqual(await opened(), { value: "" }, "opened, without saying by whom");
+  assert.equal(await opened(), undefined, "reading a Doc no longer records automation engagement");
   await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, doc.id));
   assert.equal(await shouldRedirectPublicDoc(visitor, doc.id), false);
   await updateDoc(actor, doc.id, { visibility: "specific" });

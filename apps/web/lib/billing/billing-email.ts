@@ -7,7 +7,7 @@ import { balanceLine, leftHeading, workLine } from "./usage-alert-copy";
 import { formatCredits } from "../credits";
 import { emailSenderFromEnv } from "../email";
 import { renderEmailHtml } from "../email-layout";
-import { notifyTeamAdmins, teamAdminRecipients } from "../notification-emails";
+import { emailTeamAdmins, notifyTeamAdmins, teamAdminRecipients } from "../notification-emails";
 import { withOrg } from "../org-link";
 import { emailLocale, type Locale } from "../locale";
 
@@ -142,33 +142,18 @@ export async function emailBillingAdmins(
   }));
 }
 
-/**
- * A member's request for more credits, sent to up to five of the team's earliest verified admins. Returns how many
- * admins it was sent to and the name (or email) of each admin that received it, or null without email.
- */
-export async function emailCreditRequest(organizationId: string, requester: string): Promise<{ recipients: number; admins: string[] } | null> {
-  const send = await emailSenderFromEnv();
-  if (!send) return null;
-  const org = await billingAdminRecipients(organizationId);
-  if (!org) return { recipients: 0, admins: [] };
-  const url = new URL(withOrg("/billing", organizationId), appBaseURL()).href;
-  const sent = await Promise.all(org.recipients.map(async (user) => {
-    const locale = emailLocale(user.locale);
+/** A member's request for more credits. */
+export function emailCreditRequest(organizationId: string, requester: string) {
+  return emailTeamAdmins(organizationId, (to, locale, team) => {
+    const url = new URL(withOrg("/billing", organizationId), appBaseURL()).href;
     const copy = billingMessages[locale];
-    const line = copy.askBody(requester, org.name);
+    const line = copy.askBody(requester, team);
     const subject = copy.askSubject(requester);
-    try {
-      await send({
-        to: user.email, subject, text: `${line}\n\n${copy.billing}: ${url}`,
-        html: billingHtml(locale, subject, [line], { label: copy.billing, url }, copy.reason(org.name)),
-      });
-      return user.name.trim() || user.email;
-    } catch {
-      console.error("[billing] Failed to send a credit request", organizationId);
-      return null;
-    }
-  }));
-  return { recipients: org.recipients.length, admins: sent.filter((name): name is string => name !== null) };
+    return {
+      to, subject, text: `${line}\n\n${copy.billing}: ${url}`,
+      html: billingHtml(locale, subject, [line], { label: copy.billing, url }, copy.reason(team)),
+    };
+  });
 }
 
 /** Tell admins that a paid plan or top-up invoice added credits. */

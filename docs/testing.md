@@ -448,6 +448,8 @@ Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`
 
 `pnpm e2e web-next-step --report` follows the [suggested next message](channels.md#web-chat): Tab in the box and after a click elsewhere, Escape, typing and a file, a late or failed answer, Stop, an approval card, a reload, a tap at 375 px in English and Chinese, the team's charges and the admin's switch.
 
+`pnpm e2e web-plugin --report` follows [plugins in Integrations](skills.md#plugin-management-in-integrations) against fake GitHub responses: a ZIP and a repository from preview to update and uninstall, and the [recommended plugins](skills.md#recommended-plugins) with search, a limited GitHub, the pinned install, a newer checked version and a member's request, on desktop and phone, in both themes and four languages. The [route tests](../apps/web/lib/api/plugin-list-routes.test.ts) cover the pinned commit, roles and other teams.
+
 `pnpm e2e web-ads` drives [AIsa Ads](integrations.md#aisa-ads) in web chat against a fake of the AIsa Ads API inside the spec: another team's ad connection is refused without a card, and a new campaign waits for the requester's approval card, then is created paused with the spend confirmation header.
 
 `pnpm e2e web-plaid` drives [bank accounts](integrations.md#bank-accounts-plaid) against [fake-plaid.mjs](../scripts/e2e/fake-plaid.mjs): a member connects a bank from chat after reading where the data goes, asks for the balance and transactions, signs in again after the bank's sign-in expired, and disconnects it, which removes it at Plaid.
@@ -463,7 +465,7 @@ Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`
 | Email inbox | [`fake-email.mjs`](../scripts/e2e/fake-email.mjs) | Resend | `t.mail.messages`; `t.signIn()` and `t.latestSignInCode()` read sign-in codes from it |
 | Connector | [`fake-connector.mjs`](../scripts/e2e/fake-connector.mjs) | OOMOL catalog and project API | `t.connector`; one `e2e_shop` service with a read and a destructive action, every execution recorded |
 | MCP server | [`fake-mcp.mjs`](../scripts/e2e/fake-mcp.mjs) | A custom team MCP server | `t.mcp`; bearer-token and OAuth endpoints, tools `lookup_order`, `cancel_order`, `order_photo`, every call recorded |
-| GitHub archives | [`fake-github.mjs`](../scripts/e2e/fake-github.mjs) | `codeload.github.com` | `t.github.repo(owner, repo, ref, files)` registers a public repo for skill imports |
+| GitHub archives | [`fake-github.mjs`](../scripts/e2e/fake-github.mjs) | `codeload.github.com` | `t.github.repo(owner, repo, ref, files)` registers a public repo for skill imports, `t.github.revision(repository, ref, commit, files)` a commit for the API. `t.github.rest` records API requests and can answer them with 429 |
 | OTLP collector | [`fake-otlp.mjs`](../scripts/e2e/fake-otlp.mjs) | The OpenTelemetry backend | `t.otel` returns the spans, metrics and logs the web process exported |
 | Dub | [`fake-dub.mjs`](../scripts/e2e/fake-dub.mjs) | Dub lead tracking | `t.dub.leads` contains the real Node SDK payloads. The referral spec intercepts the CDN script in the browser. |
 | PostHog | [`fake-posthog.mjs`](../scripts/e2e/fake-posthog.mjs) | PostHog ingestion | `t.posthog` returns captured events and requests |

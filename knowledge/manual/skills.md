@@ -52,9 +52,9 @@ In web chat /usage shows team credits. Setall may silently shorten long notes an
 
 **Skills → My preferences** is private. Ask Setall privately to forget a [memory](memory.md). **Edit** opens Profile → Personal context.
 
-Start with a command like "/xlsx clean up this sheet". In Slack, including DMs, mention Setall first.
+Try “/xlsx clean up this sheet”. In Slack, even in DMs, mention Setall first.
 
-Admins create, edit, remove or install team skills in chat or import a ZIP, folder or public GitHub repo in Skills.
+Admins manage team skills only in verified internal chats. Automated tasks cannot edit them. Import ZIPs, folders or public GitHub repos in Skills.
 
 Admins can preview SKILL.md. Sign in after installing or later on the plugin page. Plugin details list each app once per account type (social or ad). Examples open unsent drafts.
 

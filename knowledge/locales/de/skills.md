@@ -47,7 +47,7 @@ Unter **Skills → Meine Präferenzen** sehen Sie Ihre [persönlichen Erinnerung
 
 Setall wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese Tabelle“. In Slack erwähnen Sie Setall zuerst, auch in Direktnachrichten.
 
-Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
+Admins können Team-Skills nur in bestätigten internen Chats erstellen, ändern, entfernen oder installieren. Automatische Aufgaben können sie nicht bearbeiten. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
 Wenn die Plugin-Vorschau für Ihr Team aktiv ist, können Admins vor der Installation einen Skill anklicken und die Anleitung lesen. Unter **Vollständige SKILL.md-Datei anzeigen** sehen Sie das Original. Beim Schließen bleibt die Auswahl erhalten. Der Skill wird weder installiert noch ausgeführt. Melden Sie sich direkt nach der Installation oder später auf der Plugin-Seite bei den Diensten an. In den Plugin-Details sehen Sie pro App und Kontotyp nur einen Eintrag, auch wenn mehrere Skills dasselbe Konto benötigen. Social-Media- und Werbekonten bleiben getrennt. Beispiele öffnen Entwürfe in einem neuen Tab und werden nicht automatisch gesendet.
 

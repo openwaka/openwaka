@@ -11,7 +11,7 @@ export const events = {
   waka_plugin_update_checked: { source_kind: ["github", "zip"], outcome: ["changed", "same", "unavailable", "invalid", "conflict"] },
   waka_plugin_changed: { action: ["install", "update", "enable", "disable", "uninstall"], from_list: "boolean" },
   waka_plugin_request_sent: { outcome: ["sent", "rate_limited", "email_unavailable", "no_admin_email", "email_failed"] },
-  waka_plugin_link_clicked: { destination: ["privacy", "terms", "repository"] },
+  waka_plugin_link_clicked: { destination: ["privacy", "terms", "repository", "chat_example", "chat"] },
   waka_plugin_preview_finished: { source_kind: ["github", "zip", "unknown"], outcome: ["plugins", "skill", "skills", "empty", "invalid", "source_error", "too_large"] },
   waka_skill_import_finished: { entry_point: ["plugin_preview"], source_kind: ["folder", "github", "zip", "unknown"], stage: ["preview", "import"], outcome: ["success", "failure"], reason: ["too_large", "invalid", "conflict", "storage", "source"], action: ["create", "replace"], file_count: "count" },
   waka_skill_state_changed: { action: ["enable", "disable", "delete", "save", "copy", "refine"], source_kind: ["managed", "team", "personal"] },

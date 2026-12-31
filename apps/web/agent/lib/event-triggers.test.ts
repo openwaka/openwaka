@@ -1795,11 +1795,12 @@ test("Gmail goal keeps one follow-up and tells the owner if subscription fails",
   assert.equal(deliveries.length, 1);
 }));
 
-async function gmailDeadline(t: TestContext) {
+async function gmailDeadline(t: TestContext, start = Date.now()) {
+  t.mock.timers.enable({ apis: ["Date"], now: start });
   const w = await gmailGoal(t);
   await w.goal.execute(w.watch, w.ctx);
   const due = Date.parse(w.watch.at);
-  t.mock.timers.enable({ apis: ["Date"], now: due });
+  t.mock.timers.setTime(due);
   await w.tick(new Date());
   assert.match(w.deliveries[0], /Gmail follow-up is due/);
   const auth = { current: w.checks[0].auth };
@@ -1843,10 +1844,14 @@ test("Gmail deadline settlement lets a reply two hours later wake the remaining 
 }));
 
 test("Gmail deadline queues a reply behind an approval even if the owner answers two days later", t => contextStorage.run(new ContextContainer(), async () => {
-  const { actor, fire, deliveries, principals, policies, due, settle, current, tick } = await gmailDeadline(t);
+  // The watch sets its deadline one day after setup. Start three days ago so
+  // the shared expiry sweep leaves fresh runs from other test files alone.
+  const now = Date.now(), day = 86_400_000;
+  const { actor, fire, deliveries, principals, policies, due, settle, current, tick } = await gmailDeadline(t, now - 3 * day);
   await setGoalApproval(actor, "Send another invitation?");
   await fire(randomUUID());
-  t.mock.timers.setTime(due + 2 * 86400_000);
+  t.mock.timers.setTime(due + 2 * day);
+  assert.ok(Date.now() <= now, "only expire runs as of the real clock");
   await expireEventRuns();
   assert.equal((await current()).board?.approval, "Send another invitation?");
   await setGoalApproval(actor, null);

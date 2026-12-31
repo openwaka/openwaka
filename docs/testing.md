@@ -286,7 +286,14 @@ pnpm evals:scorecard --live --runs 3 --max-usd 5 --cases apps/web/evals/model-co
 pnpm evals:scorecard --models <scorecard.json of every run and model>
 ```
 
-Run the first command for each model on the same commit, then give all saved scorecards to the second. It joins the runs of each model and prints, in total and per suite, the pass rate, score, agent cost per case, median and 95th percentile time, amount spent and graded results. It then lists the cases that did not pass equally often with every model. `--cases` also limits `--models` to a list, so that full scorecards can be used. The command refuses scorecards of different commits, scoring or cases.
+Run the first command for each model on the same commit, then give all saved scorecards to the second. It joins the runs of each model and prints, in total and per suite, the pass rate, score, agent cost per case, median and 95th percentile time, amount spent and graded results. It then prints the two tables below and lists the cases that did not pass equally often with every model. `--cases` also limits `--models` to a list, so that full scorecards can be used. The command refuses scorecards of different commits, scoring or cases.
+
+A total does not say where a model falls short, so the comparison also shows:
+
+- **By dimension.** The share of finished runs in which every check of one kind passed: accuracy, files, scope, privacy, tools, explanation and format. A run that hit its call limit, its time limit or an error is not in these shares. It counts as "Not finished", because a cut-off reply says nothing about the quality of the answer.
+- **By task.** The share of passed runs per kind of work, such as spreadsheets, research or schedules. Each kind has at most nine cases, so read a difference as a reason to look, not as a ranking.
+
+[`dimensions.json`](../apps/web/evals/dimensions.json) puts every check of these cases into one dimension and every case into one task. When you add or rename a check in a listed case, add it there. The comparison names the checks that it could not sort. Scorecards saved before the file existed need `--from` first.
 
 `--max-usd` is a limit for each run. The command checks it before it starts a suite, so a run can exceed it by the cost of one suite. The suites that did not start count as `missing`, and the remaining runs do not start. A cost that was not reported is not counted. For a hard limit, also set a budget on the Gateway key.
 

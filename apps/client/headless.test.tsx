@@ -327,6 +327,8 @@ test("says what else a person can do when they come back from Slack without it",
   // The server may need a moment to hear from Slack.
   expect(app.count("text:Slack isn't connected yet")).toBe(0);
   await app.waitFor("text:Slack isn't connected yet");
+  // The panel with the ways on is still sliding in.
+  await app.waitFor("text:My admin has to approve it");
   await app.press("text:My admin has to approve it");
   await app.press("role:button[Copy message]");
   await app.waitFor("text:Waiting for your admin");

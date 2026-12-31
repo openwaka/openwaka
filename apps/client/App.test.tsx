@@ -91,6 +91,16 @@ async function openHome(network: object, storage: Record<string, string> = { "we
     // The first route that matches answers, so a test's own come before the team's.
     network: { ...network, ...Object.fromEntries(Object.entries(TEAM).filter(([route]) => !(route in network))) } as Network,
   });
+  // nsh knows what a page has a moment before an iPhone shows it, and until then a press fails. Such a press is made again.
+  const press = app.press.bind(app);
+  app.press = async (target) => {
+    for (const end = Date.now() + 5000; ;) {
+      try { return await press(target); } catch (error) {
+        if (Date.now() > end || !String(error).includes("no native view")) throw error;
+        await app.wait(50);
+      }
+    }
+  };
   await app.waitFor("welcomed:org" in storage ? "id:ask" : "id:updates");
   return app;
 }
@@ -195,8 +205,7 @@ async function attach(app: App) {
  * for 2 s at most, and then taps only once: on a slow machine the question stays on the screen.
  */
 function answer(app: App, label: string) {
-  // nsh waits for a promise here. Its types say so from 0.11 on.
-  app.onDialog((() => new Promise((done) => setTimeout(() => done(label), 3000))) as unknown as () => string);
+  app.onDialog(() => new Promise((done) => setTimeout(() => done(label), 3000)));
 }
 
 /** Presses what asks first, and answers the question: a computer has it in a dialog of the app. */
@@ -1053,6 +1062,8 @@ test("offers a new member without tools or colleagues something to try, and what
   }, {});
   await app.press("role:button[Skip for now]");
   await app.waitFor("id:ask");
+  // An iPhone can lose a press while a page still slides away.
+  if (!wide(app)) await app.wait(SETTLED);
   // On a small phone the card, which loads by itself, moves the list below it out of sight. The member scrolls to it: a press
   // that has to scroll first can land on the card on Android.
   await app.waitFor("id:setup >> text:Invite your team");
@@ -1207,8 +1218,11 @@ test("says what the team still has to do and what a teammate brings it, until al
   tools = true;
   await app.press(wide(app) ? "id:setup >> role:button[Connect a tool]" : "text:Connect a tool");
   await app.waitFor("id:tools");
-  if (app.count("role:button[Back]")) await app.press("role:button[Back]");
-  else await app.press("id:ask");
+  if (app.count("role:button[Back]")) {
+    await app.press("role:button[Back]");
+    // An iPhone can lose a press while a page still slides away.
+    await app.wait(SETTLED);
+  } else await app.press("id:ask");
   await app.waitFor("id:setup >> text:2 people don't have Setall yet");
   await app.press(wide(app) ? "id:setup >> role:button[Invite your team]" : "text:Invite your team");
   await app.waitFor("role:button[Invite all 2 people]");
@@ -1987,7 +2001,10 @@ test("deletes the account with the code from the email, and not with a wrong one
     },
   });
   await app.press(wide(app) ? "role:button[Settings]" : "role:button[Your account]");
-  if (wide(app)) await app.press("id:settings-account");
+  if (wide(app)) {
+    await app.waitFor("id:settings-account");
+    await app.press("id:settings-account");
+  }
   await app.press(wide(app) ? "role:button[Delete account]" : "text:Delete account");
   await app.waitFor("text:These teams go with it: Green Foods");
   await app.press("role:button[Email me a code]");

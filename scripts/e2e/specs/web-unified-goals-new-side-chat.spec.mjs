@@ -321,6 +321,7 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
       }
       if (said.includes("明天下午 3 点提醒我")) {
         // Seed a one-time reminder (kind='once', no capMicros -> NOT a goal)
+        const tomorrowAtThree = `${new Date(Date.now() + 32 * 3_600_000).toISOString().slice(0, 10)} 15:00`; // Shanghai is UTC+8.
         const rChat = randomUUID();
         const rId = randomUUID();
         await t.query(
@@ -330,8 +331,8 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
         await t.query(
           `INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,status,"nextRunAt",visibility,
             kind,"localStart","contextMode","timeZone","createdAt","updatedAt")
-           VALUES ($1,$2,$3,$4,'给客户发合同','明天下午 3 点提醒我给客户发合同','active',now()+interval '1 day','personal','once','2099-01-02 15:00','task','Asia/Shanghai',now(),now())`,
-          [rId, team.id, ada.userId, rChat],
+           VALUES ($1,$2,$3,$4,'给客户发合同','明天下午 3 点提醒我给客户发合同','active',$5::timestamp AT TIME ZONE 'Asia/Shanghai' AT TIME ZONE 'UTC','personal','once',$5,'task','Asia/Shanghai',now(),now())`,
+          [rId, team.id, ada.userId, rChat, tomorrowAtThree],
         );
         return "好的，已经定好明天 15:00 提醒你给客户发合同。";
       }
@@ -554,6 +555,22 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
       goalRowsBeforeReminder,
       "Item 4 / E13: one-time reminder adds no goal row to list",
     );
+    // The reminder itself joins the same list with its time, without a reload, and opens as that reminder.
+    const [{ id: onceId }] = await t.query(`SELECT id FROM reminder WHERE "organizationId" = $1 AND title = '给客户发合同'`, [team.id]);
+    const onceRow = page.locator(`section[aria-labelledby='unified-goals-active-heading'] button[data-goal-row-key="once:${onceId}"]`);
+    await onceRow.waitFor({ timeout: 10_000 });
+    const onceText = await onceRow.innerText();
+    t.assert.match(onceText, /给客户发合同/);
+    t.assert.match(onceText, /15:00/);
+    await saveProof(t, page, "09-once-reminder-1440.png", "一次性提醒：右侧只回复已设好，左侧「进行中」出现这条提醒和时间");
+    await onceRow.click();
+    await page.waitForURL((u) => u.searchParams.get("task") === onceId, { timeout: 15_000 });
+    const onceDialog = page.getByRole("dialog").filter({ hasText: "给客户发合同" });
+    await onceDialog.waitFor({ timeout: 15_000 });
+    t.assert.match(await onceDialog.innerText(), /15:00/);
+    await saveProof(t, page, "10-once-reminder-open-1440.png", "点开就是同一条提醒");
+    await page.keyboard.press("Escape");
+    await onceDialog.waitFor({ state: "detached", timeout: 10_000 });
     await sideChat.getByRole("button", { name: "重新开始" }).click();
     await sideChat.getByText("想要什么结果？").waitFor({ timeout: 15_000 });
 

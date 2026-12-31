@@ -18,6 +18,8 @@ Eigene MCP-Server finden Sie auf dem Tab Eigene der Seite Integrationen in der W
 
 ## Verwendung
 
+Bei aktiver Plugin-Vorschau sehen Sie den Dienststatus auf der Plugin-Seite. Ist der Name durch ein Plugin belegt, wählen Sie einen anderen. Bei **Einrichtung erforderlich** kann ein Admin das Plugin aktualisieren oder neu installieren.
+
 1. Wählen Sie **Eigene hinzufügen → MCP-Server**. Admins können **Team** oder **Nur ich** wählen; andere Mitglieder fügen Server für **Nur ich** hinzu. Geben Sie einen Namen (1 bis 40 Zeichen, eindeutig in Ihrer persönlichen oder der Team-Liste) und die Adresse des Servers ein, die mit https:// beginnen muss.
 2. Wählen Sie, wie sich Waka beim Server anmeldet: Keine, ein Bearer-Token, benutzerdefinierte Header (bis zu 10, zum Beispiel ein API-Schlüssel-Header) oder OAuth.
 3. Nutzen Sie Verbindung testen. Dabei wird eine Verbindung zum Server hergestellt und seine Tools werden aufgelistet.

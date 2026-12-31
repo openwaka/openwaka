@@ -389,7 +389,7 @@ test("keeps the sidebar in the narrowest window of a computer", async () => {
 });
 
 test("finds a conversation, a page and the settings with the keyboard alone", async () => {
-  const app = await start({ [`GET ${ORG}/jobs?q=*`]: { body: { items: [] } satisfies JobSearch } });
+  const app = await start({ [`POST ${ORG}/jobs/search`]: { body: { items: [] } satisfies JobSearch } });
   const search = async (words: string) => {
     await app.keyboard.press("mod+k");
     await app.waitFor("id:search");

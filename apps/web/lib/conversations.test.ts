@@ -27,6 +27,8 @@ test("a new conversation's ID is one the server takes", () => {
   const ids = Array.from({ length: 50 }, newConversationId);
   assert.ok(ids.every(isJobId));
   assert.equal(new Set(ids).size, ids.length);
+  // `/jobs/search` is a route of its own, next to `/jobs/{jobId}`.
+  assert.equal(isJobId("search"), false);
 });
 
 test("an address names one conversation, and anything else is the main chat", () => {

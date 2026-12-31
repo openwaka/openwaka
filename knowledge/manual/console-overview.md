@@ -17,7 +17,7 @@ Use the sidebar for work and the gear at its bottom for Settings.
 
 Main pages:
 
-- [Chat](web-chat.md): your private chats with Waka in this team.
+- [Chat](web-chat.md): your private chats with Waka in this team, under **Recent** and **Archived**.
 - [Activity](activity.md): your approvals, failed scheduled automations and more.
 - [Goals](slack-goals.md): ongoing work toward a result.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, [email Waka](channel-email.md) and open the team's Slack or Teams.

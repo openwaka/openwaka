@@ -10,7 +10,7 @@ summary: 带你看一遍 Waka 网页控制台：侧边栏和「设置」里的�
 
 主页面：
 
-- [对话](web-chat.md)：当前团队里你和 Waka 的私密对话，都列在「最近」里。
+- [对话](web-chat.md)：当前团队里你和 Waka 的私密对话，列在「最近」和「已归档」里。
 - [动态](activity.md)：等你处理的事，例如批准和没有完成的定时自动任务。
 - [目标](slack-goals.md)：交给 Waka 连续跟进几天的事。
 - 聊天应用：连接你自己的 WhatsApp、Telegram 或 iMessage 账号，[给 Waka 发邮件](channel-email.md)，打开团队的 Slack 或 Teams 对话。

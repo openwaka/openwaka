@@ -7,6 +7,7 @@ import { Check, Copy, Download, File as FileIcon, Info, Loader2, Lock, MoreHoriz
 import { cn } from "cn";
 import { toast } from "sonner";
 
+import { SkillAccounts } from "@/components/skill-accounts";
 import { SkillPlaybookBanner } from "@/components/skill-playbook-banner";
 import { CodeViewer, MarkdownArticle } from "@/components/skill-viewers";
 import { useSkillsWorkspace, useUnsavedGuard } from "@/components/skills-workspace";
@@ -322,7 +323,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
             files={skill.files.map((entry) => entry.path)}
           />
           {skill.ignoredFields?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsIgnoredFields", { fields: skill.ignoredFields.join(", ") })}</p> : null}
-          {skill.connectors?.length ? <p className="px-4 pt-3 md:px-8">{t("skillsConnectorList", { fields: skill.connectors.join(", ") })}</p> : null}
+          {skill.connectors?.length ? <SkillAccounts providers={skill.connectors} /> : null}
           <MarkdownArticle lead={skill.description} source={skill.instructions} />
         </>
       ) : !content ? (

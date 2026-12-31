@@ -32,6 +32,12 @@ export type Integrations = {
 
 export const AISA_ICON = "/brands/aisa-mark.svg";
 
+export function isCatalogList(value: unknown): value is CatalogList {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return (row.runtime === "ready" || row.runtime === "unconfigured") && Array.isArray(row.services) && Array.isArray(row.categories);
+}
+
 export function isIntegrations(value: unknown): value is Integrations {
   const body = value as Partial<Integrations> | null;
   return Array.isArray(body?.accounts) && Array.isArray(body.unavailable) && typeof body.canManage === "boolean";

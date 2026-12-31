@@ -17,12 +17,14 @@ An MCP server offers tools to AI assistants. Team servers added by an admin are 
 
 ## Availability and prerequisites
 
-Custom MCP servers are on the Custom tab of the Integrations page in the web console. They do not depend on the integration catalog used for connected services.
+Open **Integrations → Custom** on the web. These servers are separate from the catalog.
 
 - **Team servers**: admins add, edit, toggle, authorize, delete and test new settings, or rename, toggle and test them [in chat](change-settings-in-chat.md). Other members can view and test saved team servers; they see only the origin address and never credentials.
 - **Personal servers (Only me)**: any member can add, edit, authorize, toggle, test and delete their own personal servers while allowed by team settings. Teammates and admins cannot see them. If an admin turns that setting off, existing personal servers pause right away while staying visible so you can still view or delete them.
 
 ## How to use it
+
+If your team previews plugins, check service status on the plugin page. If a plugin uses the name, choose another. For **Setup needed**, ask an admin to update or reinstall the plugin.
 
 1. Choose **Add Custom → MCP Server**. Admins can pick **Team** or **Only me**; other members add **Only me** servers. Enter a name (1 to 40 characters, unique within your personal list or the team list) and the server's address, which must start with https://.
 2. Choose how Waka signs in to the server: None, a Bearer token, custom headers (up to 10, for example an API key header), or OAuth.
@@ -55,6 +57,6 @@ Admins can ask Waka to allow or block use in external channels. Check the connec
 
 ## Common misconceptions
 
-- "Only admins can add a custom MCP server." Admins add team servers; any member can add personal (**Only me**) servers when allowed in team settings.
-- "A custom MCP server shows up under connected services." Find team and personal servers under Custom. Team servers are shared by the whole team, while personal servers are visible only to you.
+- "Only admins can add a custom MCP server." Members can add personal servers when allowed.
+- "A custom MCP server shows up under connected services." Look under Custom. Team servers are shared. Only you see your personal ones.
 - "A read-only label always wins." If the server also marks the tool as destructive, Waka asks. An admin can also set any tool to Ask or Off.

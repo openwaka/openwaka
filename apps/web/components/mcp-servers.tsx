@@ -607,7 +607,10 @@ function McpServerDialog({
     setSaving(false);
     const saved = res.body?.server as McpServerView | undefined;
     if ((res.status !== 200 && res.status !== 201) || !saved) {
-      toast.error(t("connectorErrorSave"), { description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
+      const description = res.body?.error === "name_taken" && typeof res.body.pluginName === "string"
+        ? t("pluginServiceNameTaken", { plugin: res.body.pluginName })
+        : t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status }));
+      toast.error(t("connectorErrorSave"), { description });
       return;
     }
     toast.success(server ? t("connectorToastSaved") : t("mcpToastAdded", { name: saved.name }));

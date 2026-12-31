@@ -93,21 +93,6 @@ export const listedPlugins: ListedPlugin[] = [
     services: [canva],
   },
   {
-    id: "stripe", packageName: "stripe", name: "Stripe", author: "Stripe", license: "MIT", category: "finance",
-    summary: {
-      en: "Choose and set up a way to take payments with Stripe. Mostly for people who build your website or app.",
-      zh: "选择并设置 Stripe 收款方式。主要适合负责开发网站或应用的人。",
-      "pt-BR": "Escolha e configure como receber pagamentos com o Stripe. Indicado principalmente para quem desenvolve seu site ou app.",
-      de: "Zahlungen mit Stripe auswählen und einrichten. Vor allem für alle, die Ihre Website oder App entwickeln.",
-    },
-    repository: "stripe/ai", directory: "providers/agent-plugins/plugin", commit: "335fe82ee80360ef58431ed621446dcc5ecad105",
-    skills: [
-      "connect-recommend", "connect-required-verification-information", "metronome", "stripe-apps", "stripe-best-practices", "stripe-bfcm-dashboard",
-      "stripe-directory", "stripe-docs", "stripe-implementation-planner", "stripe-pay", "stripe-projects",
-    ],
-    services: [{ name: "Stripe", domain: "mcp.stripe.com" }],
-  },
-  {
     id: "amazon-seller", packageName: "amazon-selling-partner", name: "Amazon seller", author: "Amazon", license: "Apache-2.0", category: "cross_border_ecommerce",
     summary: {
       en: "Check sales, stock and listings in your Amazon seller account, and prepare fixes for you to approve.",

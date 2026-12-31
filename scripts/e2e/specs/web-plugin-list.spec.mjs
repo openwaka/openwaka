@@ -51,7 +51,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     await search.fill("");
     const categories = page.getByRole("complementary", { name: "Categories" });
     await categories.getByRole("button", { name: /^Finance/ }).click();
-    await t.waitFor(async () => (await cards(page).evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).join() === "Finance,Stripe", { message: "category" });
+    await t.waitFor(async () => (await cards(page).evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).join() === "Finance", { message: "category" });
     await categories.getByRole("button", { name: /^All/ }).click();
     t.assert.equal(t.github.rest.requests.length, requests, "the list never asks GitHub");
     t.assert.deepEqual(outside, [], "no page load reaches another server");
@@ -121,9 +121,9 @@ test("recommended plugins: browse, search, install the checked version, and ask 
     await card(phone, "Marketing").getByRole("link", { name: "Installed" }).waitFor();
     t.assert.equal(await cards(phone).count(), listedPlugins.length);
     t.assert.equal(await button(phone, "Install").count(), 0);
-    t.assert.equal(await card(phone, "Stripe").isVisible(), false, "the first three keep the connectors within reach");
+    t.assert.equal(await card(phone, "Amazon seller").isVisible(), false, "the first three keep the connectors within reach");
     await button(phone, "Show more plugins").click();
-    await button(card(phone, "Stripe"), "Ask an admin to install").waitFor();
+    await button(card(phone, "Amazon seller"), "Ask an admin to install").waitFor();
     t.mail.rejected.add(admin.email);
     await button(card(phone, "Finance"), "Ask an admin to install").click();
     await card(phone, "Finance").getByText("The request was not sent. Ask a team admin (Shop Admin) directly.").waitFor();
@@ -162,13 +162,13 @@ test("recommended plugins: browse, search, install the checked version, and ask 
       await view.close();
     }
     for (const [locale, marked, ask] of [
-      ["de", "Zahlungen mit Stripe", "Admin um Installation bitten"],
-      ["pt-BR", "receber pagamentos", "Pedir a um administrador"],
-      ["zh", "收款方式", "请管理员安装"],
+      ["de", "Verkäufe, Bestand", "Admin um Installation bitten"],
+      ["pt-BR", "anúncios da sua conta", "Pedir a um administrador"],
+      ["zh", "亚马逊卖家账号", "请管理员安装"],
     ]) {
       const view = await visitorPage(t, await t.member(admin, team, "Reader " + locale), { viewport: { width: 390, height: 844 }, locale });
-      await view.goto(web.url + "/connector?q=stripe");
-      await view.getByRole("listitem", { name: "Stripe", exact: true }).getByText(marked).waitFor({ timeout: 60_000 });
+      await view.goto(web.url + "/connector?q=amazon");
+      await view.getByRole("listitem", { name: "Amazon seller", exact: true }).getByText(marked).waitFor({ timeout: 60_000 });
       await view.getByRole("button", { name: ask, exact: true }).waitFor();
       t.assert.ok(await fits(view));
       await t.screenshot(view, "member-phone-" + locale, { caption: "Search on a phone in " + locale + "." });
@@ -176,7 +176,7 @@ test("recommended plugins: browse, search, install the checked version, and ask 
       await view.route(/\/api\/orgs\/[^/]+\/connectors(\?|$)/, route => route.fulfill({ status: 503, json: { error: "connector_failed" } }));
       await view.reload();
       await view.getByRole("alert").first().waitFor();
-      await view.getByRole("listitem", { name: "Stripe", exact: true }).getByText(marked).waitFor();
+      await view.getByRole("listitem", { name: "Amazon seller", exact: true }).getByText(marked).waitFor();
       await view.close();
     }
     t.assert.deepEqual(page.errors, []);

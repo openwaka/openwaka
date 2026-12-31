@@ -1572,6 +1572,7 @@
   "connectPersonalTitle": "Conectar sua conta {service}",
   "connectTeamTitle": "Conectar {service} para a equipe",
   "connectReconnectTitle": "Reconectar {service}",
+  "connectTargetTeam": "Equipe · {org}",
   "connectScopePersonal": "Conta pessoal, só {name} pode usar",
   "connectScopeTeam": "Conta da equipe, todos em {org} podem usar",
   "connectScopeReconnect": "O login de “{label}” expirou",

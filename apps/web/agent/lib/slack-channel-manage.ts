@@ -15,6 +15,7 @@ import { slackLabel } from "./slack-attribution";
 import {
   readSlackRoom, sanitizedSlackError, slackChannelHasMember, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi,
 } from "./slack-channel-meta";
+import { rememberSlackOrigin } from "./slack-message-links";
 import type { SlackUser } from "./slack-member";
 import { fetchSlackDirectory, slackContact, type SlackContact } from "./team-directory";
 import { record, type MemberAuth } from "./tool-support";
@@ -95,7 +96,7 @@ const requiredScopes = (request: ChannelRequest, isPrivate: boolean, joinFirst: 
 ];
 
 /** Slack lists a token's scopes in a header. Checking first avoids asking for approval of something that must fail. */
-export async function requireScopes(botToken: string, needed: string[], signal: AbortSignal) {
+export async function requireScopes(botToken: string, needed: string[], signal: AbortSignal, teamId?: string) {
   let granted: string[] | undefined;
   const api = verificationApi(signal)!;
   const response = await callSlackApi({ botToken, operation: "auth.test", body: {}, api: { async fetch(input, init) {
@@ -103,6 +104,7 @@ export async function requireScopes(botToken: string, needed: string[], signal: 
     granted = response.headers.get("x-oauth-scopes")?.split(",").map(scope => scope.trim());
     return response;
   } } }).catch(() => undefined);
+  if (teamId) rememberSlackOrigin(teamId, response);
   if (granted && needed.some(scope => !granted!.includes(scope))) throw await missingScope(botToken);
   return response?.ok === true;
 }

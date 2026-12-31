@@ -31,9 +31,10 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 
 ## How to use it
 
+- Before connecting or reconnecting, check the team. Switch accounts if prompted.
 - Name the account to use. If several match and it matters, Waka asks which one.
 - If Gmail might replace a requested sender with the mailbox address, Waka names that address and asks you to choose before approval. You can confirm a verified alias.
-- To change who can use your account, open it and choose an option under **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Waka in a direct chat to add them. For **Whole team**, confirm with **Share with whole team**. You and team admins can change it.
+- You and team admins manage **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Waka to add them in direct chat. For **Whole team**, confirm with **Share with whole team**.
 - An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in a direct chat, ends your access.
 - Direct chats support all three types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. Enabled [Slack Connect](channel-slack.md) rooms allow only **External** team accounts. Unverified rooms have no access.
 - In Integrations, rename, reconnect or disconnect an account. In chat, rename up to 20 per service, or disconnect one and approve. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.

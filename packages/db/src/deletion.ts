@@ -18,6 +18,7 @@ import type { ObjectStore } from "./object-store";
 import { queuePrivateStorageCleanup, type PrivateStorageCleanup } from "./private-storage-cleanup";
 import { queueSessionEnds } from "./session-ends";
 import * as tables from "./schema";
+import { setTeamsAccountBlock } from "./teams-directory";
 import { openChannelSecret } from "./channel-secret";
 import { starterClaimHashes } from "./starter-claim";
 
@@ -883,6 +884,7 @@ export async function deleteUserDatabaseRecords(input: {
       .where(inArray(tables.organization.id, input.keptMemberships.map((team) => team.organizationId)))
       .orderBy(tables.organization.id).for("key share")).map(({ id }) => id));
     for (const team of input.keptMemberships.filter(({ organizationId }) => staying.has(organizationId))) {
+      if (!team.left) await setTeamsAccountBlock(tx, team.organizationId, input.userId, true);
       const prefixes = await deleteMemberOrgDatabaseRecords(tx, { ...team, userId: input.userId });
       conversationPrefixes.push(...prefixes);
     }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import cuid from "cuid";
 import { eq, sql } from "drizzle-orm";
@@ -447,6 +447,10 @@ describe("packages/db deletion primitives", () => {
         personalReminders: snap.personalReminders,
         chats: snap.chats,
       }));
+      const tenant = randomUUID(), oid = randomUUID();
+      const directory = createHash("sha256").update(JSON.stringify([tenant, oid])).digest("hex") + "@teams.invalid";
+      await db.insert(tables.teamsConnection).values({ organizationId: orgId, teamsTenantId: tenant });
+      await db.insert(tables.account).values({ id: randomUUID(), userId: memberUser, providerId: "microsoft", accountId: tenant + ":" + oid });
       const checkEmail = await seedEmailState(orgId, memberUser, regularMemberId);
       const res = await deleteUserDatabaseRecords({
         userId: memberUser,
@@ -461,6 +465,7 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, adminSentPrefix)), 1);
       await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, adminSentPrefix));
 
+      assert.ok(await db.query.slackAutoJoinBlock.findFirst({ where: { organizationId: orgId, email: directory } }));
       assert.ok(await db.query.slackAutoJoinBlock.findFirst({ where: { organizationId: orgId, email: memberEmail.toLowerCase() } }));
 
       await checkWeb();

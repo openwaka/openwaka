@@ -21,13 +21,15 @@ Setall can err. Check important facts. The welcome or first DM and `help` show w
 
 A Setall admin who is a Teams or Global admin connects the organization in setup or **Chat apps**. A Teams admin uploads the app package and can install it for everyone. **Installed in Teams** appears after installation or a first message. Approve new messages even without mentions. Update the app for files.
 
-On install or update, approve access to channel member lists for this team. Without verification, Setall withholds channel results.
+Allow access to channel member lists on install or update. Unverified channels get no results.
 
 Eligible employees join as Teams-only members on first use unless an admin limits **Chat apps** access to [existing members or chosen people](who-can-use-waka.md).
 
-In the external-room preview, only existing employee members can ask **@Setall** text questions in groups or channels with outsiders, including shared channels. Setall must verify everyone.
+Leaving, removal or account deletion while Teams is connected stops auto-join. Ask for a new invite.
 
-Direct file reads need a Setall admin to enable them in Chat apps and Microsoft admin consent to read files organization-wide. Revoke Microsoft’s grant in Entra. A connected [SharePoint](sharepoint.md) account is separate.
+In the preview for external groups and channels, including shared channels, only employee members can ask **@Setall** text questions. Setall must verify everyone.
+
+Direct file access needs Setall admin approval in Chat apps and Microsoft admin consent to read files across the organization. Revoke Microsoft’s grant in Entra. A connected [SharePoint](sharepoint.md) account is separate.
 
 ## How to use it
 

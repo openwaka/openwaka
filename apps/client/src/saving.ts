@@ -29,9 +29,6 @@ export type Device = {
 };
 const DEVICE: Device = { ask: (name) => FileDialog.saveFile({ fileName: name }), write: writeFile, remove: unlink, reveal: revealPath, share: linked };
 
-/** The app takes a file of this size. A larger one is the browser's, also a picture, which would be read whole to be shown. */
-export const fits = (size: number | null) => (size ?? 0) <= MOST;
-
 /** NSH holds only so much data of files at a time, which one large file may use up. So each is written after the one before it. */
 let writing: Promise<unknown> = Promise.resolve();
 function inTurn<T>(act: () => Promise<T>): Promise<T> {
@@ -86,7 +83,7 @@ export function createSaving(watched: () => boolean, onLeft: (name: string, show
   /** The save dialog is open, or on its way. A double-click is one press. */
   let asking = false;
   /** This device can take a file of this size. Any other is the browser's. */
-  const keeps = (size: number | null) => fits(size) && (platform.desktop || Boolean(share()));
+  const keeps = (size: number | null) => (size ?? 0) <= MOST && (platform.desktop || Boolean(share()));
   const turn = (path: string, to?: "busy" | "done" | Missing) => batch(() => { states.update((all) => ({ ...all, [path]: to })); parts.update((all) => ({ ...all, [path]: 0 })); });
   /** Tells each hundredth once. The last one is there when the file is written. */
   const tell = (path: string, part: number) => { const now = Math.floor(part * 100) / 100; if (now < 1 && now !== parts()[path]) parts.update((all) => ({ ...all, [path]: now })); };

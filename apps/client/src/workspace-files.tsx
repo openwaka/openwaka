@@ -11,7 +11,7 @@ import { note, noteOn } from "./notes";
 import { PartIcon, Segments, type PartIconName } from "./page-parts";
 import { dateText, named, Nothing, small, WaitingRows } from "./places-ui";
 import { createPull } from "./pull";
-import { bring, createSaving, fits, type Device, type Missing } from "./saving";
+import { bring, createSaving, type Device, type Missing } from "./saving";
 import { api, language, online, teamPath } from "./session";
 import { Blank, Card, dense, divided, FOCUS_IN, Icon, IconButton, Page, pageWidth, RIPPLE, ROW, TAGGED_ROW, takeKeys, TextButton, Trouble, wide, type Back } from "./ui";
 
@@ -78,8 +78,13 @@ const sizeText = (bytes: number) => {
 };
 const about = ({ size, updatedAt }: Pick<WorkspaceEntry, "size" | "updatedAt">) => [size !== null && sizeText(size), updatedAt && dateText(updatedAt)].filter(Boolean).join(" · ");
 
+/**
+ * The largest picture that the app shows. The page holds all of the file for as long as it is open, and beside it the pixels, of which
+ * even a small file can have many. A larger one is saved like any other file.
+ */
+const SHOWN = 8 * 1024 * 1024;
 /** A folder, or a picture that the app shows by itself. */
-const opensHere = ({ kind, name, size }: WorkspaceEntry) => kind === "directory" || isPicture(name) && fits(size);
+const opensHere = ({ kind, name, size }: WorkspaceEntry) => kind === "directory" || isPicture(name) && (size ?? 0) <= SHOWN;
 /** Two files of a folder may have the same name. */
 const idOf = ({ kind, name, path }: WorkspaceEntry) => `${kind}/${path ?? name}`;
 const iconOf = ({ kind, name }: WorkspaceEntry): PartIconName => {

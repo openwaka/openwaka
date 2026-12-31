@@ -51,7 +51,7 @@ describe("public page addresses", () => {
   });
 
   it("uses the configured public origin and defaults to the official site", () => {
-    assert.equal(siteOrigin({}), "https://openwaka.com");
+    assert.equal(siteOrigin({}), "https://setall.com");
     assert.equal(siteOrigin({ BETTER_AUTH_URL: " https://self-host.example:8443/ " }), "https://self-host.example:8443");
     assert.equal(siteOrigin({ VERCEL_PROJECT_PRODUCTION_URL: "self-host.vercel.app" }), "https://self-host.vercel.app");
   });

@@ -34,6 +34,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RevealMore } from "@/components/reveal-more";
 import { fetchConnectorCatalog, fetchIntegrations } from "@/lib/api/real-client";
 import { DICTIONARY, useLocale, type TranslationKey } from "@/lib/i18n";
+import { CATEGORY_LABEL_KEYS } from "@/lib/connector-categories";
 import { useDemo } from "@/lib/state";
 import { isIntegrations, unifyCatalog, type Integrations } from "@/lib/unified-catalog";
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
@@ -350,26 +351,9 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   security: ShieldCheck,
 };
 
-const CATEGORY_LABEL_KEYS: Record<string, TranslationKey> = {
-  cross_border_ecommerce: "connectorCatEcommerce",
-  marketing: "connectorCatMarketing",
-  social: "connectorCatSocial",
-  finance: "connectorCatFinance",
-  data: "connectorCatData",
-  productivity: "connectorCatProductivity",
-  communication: "connectorCatCommunication",
-  documents: "connectorCatDocuments",
-  ai: "connectorCatAi",
-  storage: "connectorCatStorage",
-  design_media: "connectorCatDesignMedia",
-  location: "connectorCatLocation",
-  developer_tools: "connectorCatDeveloperTools",
-  security: "connectorCatSecurity",
-};
-
 /** OOMOL supplies English category names. Localize known categories and use OOMOL's name for new ones. */
 function categoryLabel(category: { id: string; displayName: string }, t: (key: TranslationKey) => string): string {
-  const key = CATEGORY_LABEL_KEYS[category.id];
+  const key = (CATEGORY_LABEL_KEYS as Record<string, TranslationKey>)[category.id];
   return key ? t(key) : category.displayName;
 }
 

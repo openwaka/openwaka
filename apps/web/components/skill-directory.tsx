@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSWRConfig } from "swr";
 import { ChevronDown, ChevronRight, FileText, GraduationCap, MessageSquareText, Plus, Upload, UserRound } from "lucide-react";
 import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -133,16 +134,19 @@ function MySubmissions({ orgId, team }: { orgId: string; team: DirectorySkill[] 
       list.submissions.some(item => item.id === selected.id) ? 5000 : 0,
   });
   const invalidateSkills = useInvalidateSkills();
-  const previous = React.useRef<MyPendingSubmission[]>([]);
+  const { cache, mutate } = useSWRConfig();
   const drafts = data?.submissions as MyPendingSubmission[] | undefined;
-  // Returning to the list can reveal a publication even if the author never opened the draft.
+  // A response can finish after the page unmounts. Keep what the author actually saw separate
+  // from the latest response, in the same account and team cache. Never retain file contents.
   React.useEffect(() => {
     if (error || !drafts) return;
+    const key = "shown-skill-submissions:" + orgId;
+    const previous: Pick<MyPendingSubmission, "id" | "name">[] = cache.get(key)?.data ?? [];
     const pending = new Set(drafts.map(draft => draft.id));
-    const removed = previous.current.filter(draft => !pending.has(draft.id));
-    previous.current = drafts;
+    const removed = previous.filter(draft => !pending.has(draft.id));
+    void mutate(key, drafts.map(({ id, name }) => ({ id, name })), { revalidate: false });
     if (removed.length) void invalidateSkills(orgId, removed.map(draft => draft.name), { clearDetail: true });
-  }, [drafts, error, orgId, invalidateSkills]);
+  }, [drafts, error, orgId, invalidateSkills, cache, mutate]);
   const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" });
   return <>
     {error ? <PageLoadError error={error} onRetry={reload} /> : drafts && drafts.length > 0 && (

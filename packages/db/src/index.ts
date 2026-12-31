@@ -243,6 +243,7 @@ export {
   webhookMemoryKeys,
   deleteEmailMemberState,
   deleteJobConversations,
+  deleteTaskDiscussions,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,

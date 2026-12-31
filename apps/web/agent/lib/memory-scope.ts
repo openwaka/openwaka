@@ -167,6 +167,8 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     if (task) grants.task = task;
     return grants;
   }
+  // Task discussions have their own Eve session. Never blend them into main-chat or team memory.
+  if (principal.authenticator === "waka-web" && parseWebThreadId(attrs.webThreadId)?.taskId) return {};
   if (principal.authenticator === "waka-web" && attrs.webAudience) return memoryGrants(identity, "private", scheduled);
   if (principal.authenticator === "waka-web" && memberId && parseWebThreadId(attrs.webThreadId)?.memberId !== memberId) return {};
   if (principal.authenticator === "waka-whatsapp" && memberId) {

@@ -511,6 +511,16 @@ function mapGoal(goal: GoalSummary, teamBalance: TeamBalanceState = "available")
   };
 }
 
+export function taskSourceUrl(detail: unknown) {
+  return detail && typeof detail === "object" && "sourceUrl" in detail && typeof detail.sourceUrl === "string"
+    && detail.sourceUrl.startsWith("https://") ? detail.sourceUrl : null;
+}
+
+/** A discussion is private even when the task itself is visible to the team. */
+export function taskDiscussion(reminder?: Pick<ReminderItem, "mine" | "channel" | "status" | "id">) {
+  return reminder?.mine && reminder.channel === "web" && reminder.status !== "cancelled" ? "discuss-" + reminder.id : null;
+}
+
 function mapReminder(reminder: ReminderItem, now: Date): UnifiedGoalItem {
   const isOnce = reminder.schedule?.kind === "once";
   const taskState = resolveTaskPauseState({ kind: "reminder", reminder }, now);

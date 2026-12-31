@@ -8,6 +8,8 @@ import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
+import { verifiedTeamsConversation } from "../../agent/lib/teams-directory";
+import { conversationLink } from "../../agent/lib/teams-private-chat";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
 import { captureProductEvent } from "../analytics/product-server";
 import { syncSubscription } from "../app-subscriptions";
@@ -119,6 +121,23 @@ async function threadUrl({ openUrl, botToken, signal }: Slack, { channelId, thre
     botToken, api: verificationApi(signal), operation: "chat.getPermalink", body: { channel: channelId, message_ts: threadTs },
   }).catch(() => null);
   return link && link.ok && typeof link.permalink === "string" ? link.permalink : openUrl;
+}
+
+/** Only resolve an original thread on demand. A destination for new posts has no message to open. */
+export async function taskThreadUrl(actor: OrgActor, chat: { platform: string; channelId: string }) {
+  if (chat.platform === "teams") {
+    const target = readTeamsDestination(chat.channelId);
+    if (!target?.fields.teamsReplyToId || !await verifiedTeamsConversation(actor.organizationId, actor.userId, target.fields)) return;
+    return (await conversationLink({ ...target.fields, orgId: actor.organizationId }, "en"))?.url;
+  }
+  if (chat.platform !== "slack") return;
+  const target = slackThreadTarget(chat.channelId);
+  if (!target.threadTs) return;
+  const creator = await creatorOf(actor);
+  if (!creator || (!target.channelId.startsWith("D") && !(await openChannels(creator, [target.channelId])).length)) return;
+  const slack = await slackOf(actor.organizationId);
+  const link = await threadUrl(slack, target);
+  if (link && link !== slack.openUrl && link.startsWith("https://")) return link;
 }
 
 type Visible = Awaited<ReturnType<typeof visibleGoals>>[number];

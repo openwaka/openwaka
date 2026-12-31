@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { OomolConnectorError, OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
-import { db, deleteJobConversations, ensureMainChat, GOOGLE_COMMENTS, PAGE_CHANGED, RECONNECT_PAUSE, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
+import { db, deleteJobConversations, deleteTaskDiscussions, ensureMainChat, GOOGLE_COMMENTS, PAGE_CHANGED, RECONNECT_PAUSE, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
 import { and, eq, inArray, isNotNull, isNull, ne, or, type SQL } from "drizzle-orm";
 
 export function appProject() {
@@ -81,6 +81,7 @@ export async function detachMemberApps(organizationId: string, members: { id: st
   if (!tx) return transaction(inner => detachSourcesOf(organizationId, members, inner));
   await detachSourcesOf(organizationId, members, tx);
   for (const { id } of members) {
+    await deleteTaskDiscussions(tx, organizationId, id);
     await deleteJobConversations(tx, organizationId, id);
     await ensureMainChat(organizationId, id, tx);
   }

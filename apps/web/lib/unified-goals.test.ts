@@ -25,9 +25,21 @@ import {
   resolveRecurringTaskModalState,
   resolveTaskPauseState,
   resolveTeamBalanceState,
+  taskDiscussion,
   teamOwners,
   wasOnceReminded,
 } from "./unified-goals";
+
+it("only offers private discussions for the creator's live web tasks", () => {
+  const task = makeReminder({ id: "scheduled", mine: true, channel: "web", visibility: "org" });
+  assert.equal(taskDiscussion(task), "discuss-scheduled");
+  assert.equal(taskDiscussion({ ...task, status: "completed" }), taskDiscussion(task));
+  assert.equal(taskDiscussion({ ...task, mine: false }), null);
+  assert.equal(taskDiscussion({ ...task, status: "cancelled" }), null);
+  for (const channel of ["slack", "teams", "telegram", "whatsapp", "imessage"] as const) {
+    assert.equal(taskDiscussion({ ...task, channel }), null);
+  }
+});
 
 function makeGoal(overrides: Partial<GoalSummary> = {}): GoalSummary {
   return {

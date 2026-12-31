@@ -37,6 +37,7 @@ import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/remind
 import { FIRST_UPDATE_MAX } from "@waka/protocol/morning-updates";
 import { and, desc, sql } from "drizzle-orm";
 import { deliverFinalReply } from "../../agent/lib/final-reply";
+import { taskThreadUrl } from "./goals-api";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
 import type { DeliveryChannel } from "../channels-data";
@@ -544,10 +545,13 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
-  return toReminderView(actor, row, list.map((run) => {
+  const sourceUrl = mine && row.chat && ["slack", "teams"].includes(row.chat.platform) && await isUnifiedGoalsEnabled(actor.organizationId)
+    ? await taskThreadUrl(actor, row.chat).catch(() => undefined) : undefined;
+  const view = toReminderView(actor, row, list.map((run) => {
     const job = mine ? jobOfThread(threads.get(run.id))?.jobId : undefined;
     return { ...run, ...(kept.has(run.id) && { continuable: true as const }), ...(job && { job }) };
   }), totals.get(row.id) ?? 0);
+  return { ...view, ...(sourceUrl && { sourceUrl }) };
 }
 
 /** For someone who can edit a task: the shared room it posts to, and whether its instruction is locked for them. Null when the task is not visible. */

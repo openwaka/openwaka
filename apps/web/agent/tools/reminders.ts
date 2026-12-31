@@ -436,6 +436,19 @@ function budgetIncreased(existingMicros: number | null, nextMicros: number | nul
 
 type TaskPatch = Extract<Awaited<ReturnType<typeof prepareReminderUpdate>>, { ok: true }>["patch"];
 
+/** A past one-off stays put until the same reminder has a new future slot. Also checked under the row lock. */
+function prepareDiscussionEdit(row: Parameters<typeof onceInstant>[0] & { status: string }, patch: TaskPatch, now: Date) {
+  if (row.kind !== "once") return;
+  const at = onceInstant(row);
+  if (patch.schedule?.kind === "once") {
+    const next = nextSlotAfter(patch.schedule, row.timeZone, now);
+    if (!next || next.getTime() === at?.getTime()) throw new Error("Provide a different future time for this reminder.");
+    if (row.status === "paused" && at && at <= now) patch.status = "active";
+  } else if (row.status === "completed" || (at && at <= now)) {
+    if (patch.schedule || patch.status) throw new Error("Ask for a future time before resuming this reminder.");
+  }
+}
+
 /** A higher spending limit, changing a task with a positive budget, restoring a one-off's ability to reschedule itself or changing visibility always asks. */
 function updatePolicy(existing: Pick<Task, "aisaBudgetMicros" | "status" | "visibility" | "kind">, patch: TaskPatch, moves: boolean) {
   const budget = patch.aisaBudgetMicros === undefined ? existing.aisaBudgetMicros : patch.aisaBudgetMicros;
@@ -694,7 +707,7 @@ export function listScheduledTasksTool(offerTeam: boolean, unified = false, id?:
         ],
         ...((actor.teamOnly || allTeam) && { visibility: "org" }),
         ...(id && { id }),
-        status: { in: savedResults ? ["active", "paused", "completed"] : ["active", "paused"] },
+        status: { in: savedResults || parseWebThreadId(ctx.session.auth.current?.attributes.webThreadId)?.taskId ? ["active", "paused", "completed"] : ["active", "paused"] },
       };
       if (savedResults) {
         const runs = await db.query.reminderOccurrence.findMany({
@@ -1031,6 +1044,7 @@ export async function reminderTools(ctx: DynamicContext) {
     : `at least ${minInterval}`;
   const slack = destination.platform === "slack";
   const teams = destination.platform === "teams";
+  const discussion = parseWebThreadId(attrs?.webThreadId)?.taskId;
   const goalChat = !!parseWebThreadId(attrs?.webThreadId)?.conversation;
   const posts: Posts = slack ? "slack" : teams ? "teams" : undefined;
   // Eve's prompt hook is synchronous. The request hook checks the actions first.
@@ -1359,6 +1373,7 @@ export async function reminderTools(ctx: DynamicContext) {
           try {
             const { id, slackChannel, teamsRoom, aisaBudgetUsd: budgetInput, actions, ...rest } = parseToolInput(updateTask, toolInput);
             const requested = postTarget({ slackChannel, teamsRoom });
+            if (discussion && discussion !== id) throw new Error("Task unavailable in this chat.");
             const member = await reminderActor(session.auth, rest.visibility);
             const row = await lookup(member, id);
             const actor = await withRoomAccess(member, row, rest.instruction);
@@ -1386,6 +1401,7 @@ export async function reminderTools(ctx: DynamicContext) {
               }
               return { type: "denied", reason: `The task could not be updated (${update.error}).` };
             }
+            if (discussion) prepareDiscussionEdit(row, update.patch, reviewedAt);
             const policy = updatePolicy(row, update.patch, requested !== undefined);
             let post;
             if (posts && requested !== undefined) {
@@ -1430,6 +1446,7 @@ export async function reminderTools(ctx: DynamicContext) {
       },
       async execute({ id, slackChannel, teamsRoom, aisaBudgetUsd: budgetInput, actions, ...rest }, ctx) {
         const requested = postTarget({ slackChannel, teamsRoom });
+        if (discussion && discussion !== id) throw new Error("Task unavailable in this chat.");
         const member = await reminderActor(ctx.session.auth, rest.visibility);
         const row = await lookup(member, id);
         const actor = await withRoomAccess(member, row, rest.instruction);
@@ -1452,6 +1469,7 @@ export async function reminderTools(ctx: DynamicContext) {
           }
           throw new Error(`The task could not be updated (${update.error}).`);
         }
+        if (discussion) prepareDiscussionEdit(row, update.patch, now);
         const policy = updatePolicy(row, update.patch, requested !== undefined);
         const asks = policy !== "not-applicable" || Boolean(actions?.length);
         if (!ctx.approval && (policy === "user-approval" || actions?.length)) throw new Error(UPDATE_APPROVAL_REQUIRED);
@@ -1473,6 +1491,10 @@ export async function reminderTools(ctx: DynamicContext) {
             if (actor.teamOnly && locked.visibility !== "org") {
               throw new Error("Scheduled task was not found in this workspace.");
             }
+            if (discussion && (locked.createdByUserId !== actor.userId || locked.chatId !== row.chatId || locked.scheduleVersion !== row.scheduleVersion)) {
+              throw new Error("The task changed. Read it again before editing.");
+            }
+            if (discussion) prepareDiscussionEdit(locked, update.patch, new Date());
             await assertLockedReminderUpdateAllowed(tx, actor, locked, { ...patch, actions });
             if (patch.instruction !== undefined && patch.instruction !== locked.instruction && locked.capMicros === null &&
                 locked.kind === "once" && locked.visibility === "personal") {

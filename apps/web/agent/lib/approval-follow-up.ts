@@ -1,3 +1,4 @@
+import { parseWebThreadId } from "@waka/db";
 import { batchRows } from "@waka/protocol/batch-selection";
 import type { ApprovalContext } from "eve";
 import { defineState } from "eve/context";
@@ -75,7 +76,8 @@ export function followUpHarness(judge = judgeApproval) {
     async next(ctx, below) {
       const result = await below();
       const { session, turn, view } = ctx;
-      if (!turn || session.parent || session.schedule || (judge === judgeApproval && !hasApprovalJudge())) return result;
+      const discussion = parseWebThreadId(session.auth.current?.attributes.webThreadId)?.taskId;
+      if (!turn || session.parent || session.schedule || (!discussion && judge === judgeApproval && !hasApprovalJudge())) return result;
       const owner = identity(session.auth);
       const prior = speaker.get();
       if (prior?.turn !== turn.id) speaker.update(() => ({ turn: turn.id, owner }));
@@ -108,7 +110,7 @@ export function followUpHarness(judge = judgeApproval) {
           (latest.source && (!("channel" in latest.source) || latest.source.hook || latest.source.scheduleId)))) return result;
       const words = messageText(latest.parts);
       const intent = previous?.card === card.interactionId ? previous.intent
-        : latest.parts.length === 1 && latest.parts[0]?.kind === "text" && words
+        : !discussion && latest.parts.length === 1 && latest.parts[0]?.kind === "text" && words
           ? await judge(session, turn.id, card.interactionId, card.request.prompt, words) : "ask";
       pending.update(item => item?.card === card.interactionId
         ? { ...item, handled: item.handled || item.delivery !== latest.deliveryId }

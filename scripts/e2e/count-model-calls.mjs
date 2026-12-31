@@ -82,6 +82,27 @@ function fakeModelResponse({ prompt, tools }) {
       title: "Support requests", instruction: "Summarize each new issue." };
     chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];
     reason = "tool-calls";
+  } else if (text.includes("#e2e discuss")) {
+    const context = prompt.filter(message => message.role === "user").flatMap(message => message.content)
+      .map(part => part.text).findLast(line => line?.includes("This private conversation concerns only this task"));
+    const id = context?.match(/"id":"([\w-]+)"/)?.[1];
+    const offered = tools.map(tool => tool.name);
+    const results = JSON.stringify(prompt.slice(userIndex + 1).filter(message => message.role === "tool"));
+    const request = text.split("#e2e discuss").at(-1);
+    const when = request.match(/\d{4}-\d\d-\d\dT\d\d:\d\d/g)?.at(-1);
+    const change = request.includes("每天") ? { title: "每日简报", schedule: { kind: "weekly", time: "10:00", weekdays: [1,2,3,4,5,6,7] } }
+      : when ? { schedule: { kind: "once", at: when } } : null;
+    if (!id || !offered.includes("tasks") || offered.includes("schedule_task") || offered.includes("goal") ||
+        (calls.length === 1 && !results.includes(id))) throw new Error("Missing private task context or scoped tools");
+    if (!calls.length || (calls.length === 1 && change)) {
+      const toolName = calls.length ? "update_scheduled_task" : "tasks";
+      const input = calls.length ? { id, ...change } : { action: "read" };
+      chunks = [step("tool-call", { toolCallId: "discussion-" + toolName + "-" + userIndex, toolName, input: JSON.stringify(input) })];
+      reason = "tool-calls";
+    } else {
+      const delta = !change ? "请告诉我新的提醒时间。" : "已核对提醒设置。";
+      chunks = [step("text-start", { id: "reply" }), step("text-delta", { id: "reply", delta }), step("text-end", { id: "reply" })];
+    }
   } else if (text.includes("#e2e task-")) {
     const action = text.includes("#e2e task-pause") ? "pause" : "resume";
     const offered = tools.map(tool => tool.name);

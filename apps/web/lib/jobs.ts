@@ -1,11 +1,27 @@
-import { db, isJobId, jobOfThread, jobPrefix, tables, webThreadId } from "@waka/db";
+import { db, isJobId, jobOfThread, jobPrefix, parseWebThreadId, tables, webThreadId } from "@waka/db";
 import type { JobChange } from "@waka/protocol/api";
 import { newsOf, type News } from "@waka/protocol/news";
 import { isVerbatim, readPromptAnswers } from "@waka/protocol/web-chat";
 import type { Message } from "chat";
 import { and, eq, inArray, notExists, sql, type SQL } from "drizzle-orm";
 
+import { isUnifiedGoalsEnabled } from "./feature-flags";
 import { jobTitle } from "./job-title";
+
+/** Possession of a task ID, team visibility and admin rights grant no access to a discussion. */
+export async function webTask(speaker: { orgId: string; memberId: string | null; userId: string | null }, threadId: unknown) {
+  const web = parseWebThreadId(threadId);
+  if (!web?.taskId || web.memberId !== speaker.memberId || !speaker.userId || !await isUnifiedGoalsEnabled(speaker.orgId)) return null;
+  return await db.query.reminder.findFirst({
+    where: {
+      id: web.taskId, organizationId: speaker.orgId, createdByUserId: speaker.userId,
+      executionMode: "turn", capMicros: { isNull: true }, status: { ne: "cancelled" },
+      chat: { organizationId: speaker.orgId, platform: "web" },
+      RAW: row => sql`EXISTS (SELECT 1 FROM member m WHERE m.id = ${web.memberId}
+        AND m."userId" = ${row.createdByUserId} AND m."organizationId" = ${row.organizationId})`,
+    },
+  }) ?? null;
+}
 
 const cache = tables.chatStateCache;
 
@@ -158,6 +174,11 @@ export async function markJobOpened(memberId: string, jobId: string, openedAt: s
 
 /** Whether a thread still exists. One about a job is gone once the member deletes it, even while Waka works there. */
 export async function threadExists(threadId: string) {
+  const web = parseWebThreadId(threadId);
+  if (web?.taskId) {
+    const member = await db.query.member.findFirst({ where: { id: web.memberId }, columns: { organizationId: true, userId: true } });
+    return !!member && !!await webTask({ orgId: member.organizationId, memberId: web.memberId, userId: member.userId }, threadId);
+  }
   const job = jobOfThread(threadId);
   return !job || await readJob(job.memberId, job.jobId) !== null;
 }
@@ -207,6 +228,7 @@ export async function trackJob(threadId: unknown, state: JobRecord["state"], { r
  * written there. Never throws.
  */
 export async function trackReply(threadId: string, at: Date): Promise<boolean> {
+  if (parseWebThreadId(threadId)?.taskId) return threadExists(threadId);
   const job = jobOfThread(threadId);
   if (!job) return true;
   return change(job.memberId, job.jobId, fields({ at: at.toISOString(), repliedAt: at.toISOString() })).catch(() => {
@@ -217,6 +239,8 @@ export async function trackReply(threadId: string, at: Date): Promise<boolean> {
 
 /** Where the console shows a web thread. */
 export function conversationPath(threadId: unknown) {
+  const taskId = parseWebThreadId(threadId)?.taskId;
+  if (taskId) return `/goals?chat=discuss-${taskId}`;
   const job = jobOfThread(threadId);
   return job ? `/chat?job=${job.jobId}` : "/chat";
 }

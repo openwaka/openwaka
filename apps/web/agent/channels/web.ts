@@ -42,7 +42,7 @@ import type { ChatHistory, NewJob, NextStepActionReply, NextStepReply, NextStepS
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { jobTitle } from "../../lib/job-title";
-import { markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
+import { markJobOpened, readJob, startJob, threadExists, webTask, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
 import { appleKey, pushMessage } from "../../lib/push";
 import { continueRun } from "../lib/continued-run";
 import { installReminderHistory, recentReminderContext } from "../lib/recent-reminders";
@@ -256,6 +256,7 @@ const appendToList = state.appendToList.bind(state);
 state.appendToList = async (key, value, options) => {
   const threadId = key.startsWith("msg-history:") && key.slice("msg-history:".length);
   if (!threadId || !parseWebThreadId(threadId)) return appendToList(key, value, options);
+  if (parseWebThreadId(threadId)?.taskId && !await threadExists(threadId)) return;
   return appendToList(key, value, { maxLength: WEB_HISTORY_LIMIT, ttlMs: await webHistoryTtl(threadId) });
 };
 
@@ -287,6 +288,7 @@ async function track(auth: { current?: SessionAuthContext | null }, state: JobRe
 
 /** A session can go on after its account or team is gone. What it still says must not fill the deleted chats again. */
 async function ownerDeleted(auth: SessionAuthContext | null | undefined) {
+  if (parseWebThreadId(auth?.attributes.webThreadId)?.taskId && !await webTurnAllowed(auth)) return true;
   if (auth?.principalType === "user" && await db.$count(tables.user, eq(tables.user.id, auth.principalId)) === 0) return true;
   const team = auth?.attributes.orgId;
   return typeof team === "string" && await db.$count(tables.organization, eq(tables.organization.id, team)) === 0;
@@ -695,6 +697,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const uploads = member ? webUploadRefs(message.raw, member.orgId) : [];
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const web = parseWebThreadId(thread.id);
+  if (web?.taskId && !await webTask(member, thread.id)) return;
   const room = web?.conversation ? await webGoalRoom(member, thread.id) : null;
   if (web?.memberId !== member.memberId && (!room?.participant || click)) return;
   if (web?.conversation && !room?.participant) await state.set(`present:${thread.id}`, true, 120_000);
@@ -786,7 +789,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
       ? await state.get<{ approval?: string } | boolean>(`intro:${thread.id}`) : null;
     const greeting = introduction && typeof introduction === "object" ? introduction.approval : undefined;
     const answered = answer ?? (context ? null : await answerQuestion(thread.id, input, options));
-    const recent = answered || answer === null || context || room || conversation || greeting ? undefined
+    const recent = answered || answer === null || context || room || conversation || web?.taskId || greeting ? undefined
       : await recentReminderContext(options.auth, thread.id, receivedAt);
     const delivery = answered ?? await bridge.send(input, {
       ...(recent && { context: [recent] }),
@@ -1676,6 +1679,7 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   // The main chat takes any ID, but not a message that was meant to start a job.
   if (!place || (jobId ? !await admitToJob(member, jobId, last, args) : meta?.job !== undefined)) return Response.json({ error: "not_found" }, { status: 404 });
   const { threadId, room } = place;
+  if (parseWebThreadId(threadId)?.taskId && meta?.run !== undefined) return Response.json({ error: "not_found" }, { status: 404 });
   if (!room && !click) {
     await retireActiveNextStepActions(member.orgId, member.memberId, "web", threadId).catch(() => undefined);
   }
@@ -1717,7 +1721,7 @@ const SAVE_WAIT_MS = 5_000;
 /** The main chat or job that a request about a suggestion names. Null when it is not the member's own, or a goal. */
 async function suggestionPlace(member: WebMember, id: string | null) {
   const place = await conversationOf(member, id);
-  return !place || place.room || parseWebThreadId(place.threadId)?.conversation || (place.jobId && !place.job) ? null : place;
+  return !place || place.room || parseWebThreadId(place.threadId)?.conversation || parseWebThreadId(place.threadId)?.taskId || (place.jobId && !place.job) ? null : place;
 }
 
 function toActionSetView(record: StoredNextStepActionSet | null): NextStepActionSetView | null {
@@ -1740,7 +1744,7 @@ async function nextStepState(request: Request) {
   if (!member) return new Response(null, { status: 401 });
   const query = new URL(request.url).searchParams;
   const place = await conversationOf(member, query.get("conversation"));
-  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || (place.jobId && !place.job)) {
+  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || parseWebThreadId(place.threadId)?.taskId || (place.jobId && !place.job)) {
     return Response.json({ error: "not_found" }, { status: 404 });
   }
   const active = await readActiveNextStepActionSet(member.orgId, member.memberId, "web", place.threadId).catch(() => null);
@@ -1835,7 +1839,7 @@ async function nextStepShown(request: Request) {
   const parsed = nextStepShownSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "invalid_request" }, { status: 400 });
   const place = await conversationOf(member, parsed.data.conversation ?? null);
-  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || (place.jobId && !place.job)) {
+  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || parseWebThreadId(place.threadId)?.taskId || (place.jobId && !place.job)) {
     return Response.json({ error: "not_found" }, { status: 404 });
   }
   const marked = await markNextStepActionsShown(member.orgId, member.memberId, "web", place.threadId, parsed.data.token).catch(() => null);
@@ -1857,7 +1861,7 @@ async function nextStepAction(request: Request, args: RouteHandlerArgs<ChannelSt
   const parsed = nextStepClickSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "invalid_request" }, { status: 400 });
   const place = await conversationOf(member, parsed.data.conversation ?? null);
-  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || (place.jobId && !place.job)) {
+  if (!place || place.room || parseWebThreadId(place.threadId)?.conversation || parseWebThreadId(place.threadId)?.taskId || (place.jobId && !place.job)) {
     return Response.json({ error: "not_found" }, { status: 404 });
   }
   const { threadId } = place;

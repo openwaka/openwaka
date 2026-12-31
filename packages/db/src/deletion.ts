@@ -717,6 +717,35 @@ export async function deleteJobConversations(tx: Database, organizationId: strin
   await deleteNextStepActionsForWebJobs(memberId, jobId, tx);
 }
 
+/** Private discussions do not own a delivery chat. Delete their web state and end even a waiting Eve session. */
+export async function deleteTaskDiscussions(tx: Database, organizationId: string, memberId: string, taskId?: string) {
+  const name = taskId ? "discuss-" + taskId : null;
+  const chosen = (key: SQL) => name ? sql`${webConversationOf(key, memberId)} = ${name}`
+    : sql`starts_with(${webConversationOf(key, memberId)}, 'discuss-')`;
+  const receipts = await tx.execute<{ receipt: string }>(sql`
+    SELECT trim(both '"' from value) AS receipt FROM chat_state_cache WHERE key_prefix = 'web'
+      AND starts_with(cache_key, 'receipt:') AND ${chosen(sql`cache_key`)}
+  `, "objects");
+  const sessions = receipts.map(({ receipt }) => receipt.split(":")[0]!);
+  if (receipts.length) await tx.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, "web"),
+    inArray(tables.chatStateCache.cacheKey, receipts.map(({ receipt }) => "settled:" + receipt))));
+  for (const { table, key, session = sql`NULL` } of WEB_STATE) {
+    const gone = await tx.execute<{ session: string | null }>(sql`
+      DELETE FROM ${table} WHERE key_prefix = 'web' AND ${chosen(key)} RETURNING ${session} AS session
+    `, "objects");
+    sessions.push(...gone.flatMap(row => row.session ?? []));
+  }
+  await queueSessionEnds(tx, sessions);
+  if (sessions.length) {
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN ('openwaka:stopped-request', 'openwaka:waiting-approval')
+      AND split_part(cache_key, '/', 1) IN (${sql.join(sessions.map(id => sql`${id}`), sql`, `)})`);
+  }
+  const { chat } = tables;
+  const chats = and(eq(chat.organizationId, organizationId), eq(chat.platform, "web"), eq(chat.threadRootId, memberId), chosen(sql`${chat.channelId}`));
+  await keepChargeRows(tx, organizationId, chats);
+  await tx.delete(chat).where(chats);
+}
+
 /** A team that stays, with every membership one person has or had there. `left`: they are no longer in the team. */
 type KeptTeam = { organizationId: string; memberIds: readonly string[]; waUserId: string | null; left?: boolean };
 

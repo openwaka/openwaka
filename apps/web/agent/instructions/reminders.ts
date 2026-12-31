@@ -14,7 +14,9 @@ export default defineDynamic(async (ctx) => {
   const { audience, teamAllowed, policy, room, channelName } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
   const { timeZone } = await memberPreferences(ctx, scope);
-  const goal = parseWebThreadId(attrs?.webThreadId)?.conversation;
+  const web = parseWebThreadId(attrs?.webThreadId);
+  if (web?.taskId) return null;
+  const goal = web?.conversation;
   const slackChannelLabel = channelName ? `#${channelName}` : room?.[1] ? `<#${room[1]}>` : "this channel";
   const moveTask = (scope.userId
     ? 'To move an existing Slack team task you created, use update_scheduled_task with slackChannel for a joined channel by name or mention, or "current" from a channel. '

@@ -403,7 +403,7 @@ async function seedUnifiedWorkspace(t) {
     nextRunAt: onceUpcomingSlot.utcIso,
   });
 
-  // Ada's EXECUTED & SUCCEEDED one-time reminder (E13: in Completed with "…提醒过了", past time -> cannot reopen, shows notice in modal)
+  // Ada's EXECUTED & SUCCEEDED one-time reminder (E13: in Completed with "…提醒过了", past time -> ask before reopening)
   const onceRemindedSlot = shanghaiWallAndUtc(-1, 15, 0);
   const onceRemindedTask = await seedReminder(ada, {
     title: "确认季度合同签章",
@@ -628,11 +628,11 @@ test(
         const remindedOnceRow = page.locator("li", { has: page.locator(`button[data-goal-row-key="once:${ws.onceRemindedTask.id}"]`) });
         await remindedOnceRow.waitFor();
         await remindedOnceRow.getByText(/提醒过了/).waitFor();
-        // Past executed one-time reminder has NO reopen checkbox
-        t.assert.equal(await remindedOnceRow.getByRole("checkbox").count(), 0, "ST7: past one-off has no fake reopen checkbox");
+        // Reopening first asks for a time in the private discussion.
+        t.assert.equal(await remindedOnceRow.getByRole("checkbox", { checked: true }).count(), 1, "A delivered reminder stays checked until rescheduled");
         await page.getByRole("button", { name: /每月核对报销明细/ }).waitFor();
         await page.getByRole("button", { name: /回复 Q4 客户问卷/ }).waitFor();
-        await saveProof(t, page, "02-desktop-list-completed.png", "改后（桌面）：展开「已完成」，含已提醒一次性目标（「…提醒过了」无假放回复选框）与用户暂停任务");
+        await saveProof(t, page, "02-desktop-list-completed.png", "改后（桌面）：展开「已完成」，含已提醒一次性目标（「…提醒过了」可重新安排）与用户暂停任务");
 
         // Modal 1: Slack-initiated finite goal modal (D1, D5, Q14 — screen 31)
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -661,13 +661,13 @@ test(
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "detached" });
 
-        // Modal 3: Executed past one-time reminder -> shows "提醒过了" + explicit past-time cannot-reopen notice, no fake reopen button
+        // A past web reminder can be discussed and rescheduled.
         await page.locator(`button[data-goal-row-key="once:${ws.onceRemindedTask.id}"]`).click();
         const remindedDialog = page.getByRole("dialog");
         await remindedDialog.getByText(/提醒过了/).waitFor();
-        await remindedDialog.getByText("这个一次性目标的时间已过，目前还不能重新安排或放回进行中。").waitFor();
+        await remindedDialog.getByRole("button", { name: "讨论", exact: true }).waitFor();
         t.assert.equal(await remindedDialog.getByRole("button", { name: "立即运行" }).count(), 0, "One-time reminder has no Run now button");
-        await saveProof(t, page, "05-desktop-modal-once-reminded.png", "改后（桌面）：已提醒一次性目标弹层（明确说明时间已过不能放回，不提供假放回）");
+        await saveProof(t, page, "05-desktop-modal-once-reminded.png", "改后（桌面）：已提醒一次性目标弹层（可在讨论中重新安排）");
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "detached" });
 

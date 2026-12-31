@@ -1,6 +1,7 @@
 import * as tables from "./schema";
 import { transaction, db, hasDatabaseError, requireRow, type Database } from "./client";
 import { and, eq, sql } from "drizzle-orm";
+import { deleteTaskDiscussions } from "./deletion";
 import { withPendingOccurrence } from "./occurrence-owner";
 import {
   nextSlotAfter,
@@ -186,6 +187,12 @@ export async function cancelReminder(
       nextRunAt: null,
       scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1`,
     }).where(eq(tables.reminder.id, reminderId)).returning().then(([row]) => requireRow(row));
+    if (row.createdByUserId && row.capMicros === null && row.executionMode === "turn") {
+      const owner = await tx.query.member.findFirst({
+        where: { organizationId: row.organizationId, userId: row.createdByUserId }, columns: { id: true },
+      });
+      if (owner) await deleteTaskDiscussions(tx, row.organizationId, owner.id, row.id);
+    }
     return { row, changed: true };
   });
   if (result?.changed) onCancelled?.(result.row);

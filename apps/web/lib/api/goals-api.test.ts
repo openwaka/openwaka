@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { CHARGE_ROW_ID_PREFIX, approvedGoal, changeGoal, db, pauseGoal, goalLogGiven, sealChannelSecret, setGoalApproval, setGoalPeople, startGoal, tables, parseWebThreadId, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, createReminder, approvedGoal, changeGoal, db, pauseGoal, goalLogGiven, sealChannelSecret, setGoalApproval, setGoalPeople, startGoal, tables, parseWebThreadId, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { and, eq } from "drizzle-orm";
 
@@ -12,6 +12,7 @@ import { setSessionResolverForTests } from "../auth/session-user";
 import { goalLinkPath, type GoalDetail, type GoalSummary, type TeamGoals } from "../goals";
 import { invalidateSlackConnections } from "../slack-connection";
 import { changeGoalForMember } from "./goals-api";
+import { getReminderDetailForOrg } from "./reminders-api";
 import { resolveMeContext } from "./me-context";
 
 after(() => db.$client.end());
@@ -121,6 +122,25 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
 }
 
 const ago = (hours: number) => new Date(Date.now() - hours * 60 * 60_000).toISOString();
+
+test("only an enabled task creator with access gets the original Slack thread", async t => {
+  const w = await workspace(t);
+  w.rooms.CREPORTS = { kind: "private", members: [] };
+  const { row } = await w.goal(w.ada, "Reports", "CREPORTS");
+  const task = await createReminder({ organizationId: w.orgId, createdByUserId: w.ada, chatId: row.chatId, title: "Report",
+    instruction: "Check the report", visibility: "org", schedule: { kind: "weekly", weekdays: [1], minuteOfDay: 600 }, timeZone: "UTC" });
+  const read = (userId: string) => getReminderDetailForOrg({ organizationId: w.orgId, userId }, task.id);
+  process.env.WAKA_FLAG_UNIFIED_GOALS = "0";
+  const original = await read(w.ada);
+  assert.ok(original && !("sourceUrl" in original));
+  process.env.WAKA_FLAG_UNIFIED_GOALS = w.orgId;
+  assert.deepEqual(await read(w.ada), original);
+  w.rooms.CREPORTS = {};
+  assert.equal((await read(w.bob))?.sourceUrl, undefined);
+  const direct = await w.goal(w.ada, "Direct", "DREPORTS");
+  await db.update(tables.reminder).set({ chatId: direct.row.chatId }).where(eq(tables.reminder.id, task.id));
+  assert.match((await read(w.ada))?.sourceUrl ?? "", /^https:\/\/team\.slack\.com\/archives\/DREPORTS\/p100/);
+});
 
 test("only new console tabs of enabled teams get unified goals", async t => {
   const w = await workspace(t);

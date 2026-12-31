@@ -1,0 +1,228 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { seedObject, test, waitFor } from "../harness.mjs";
+
+test("private task discussion uses the creator's thread, edits in place and asks before rescheduling", async t => {
+  const admin = await t.user("Admin"), team = await t.team(admin, "Daily reports");
+  const owner = await t.member(admin, team, "Editor"), peer = await t.member(admin, team, "Reader");
+  const outsider = await t.user("Guest");
+  await t.team(outsider, "Other team");
+  const [{ id: member }] = await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, owner.userId]);
+  await t.query(`UPDATE "user" SET locale='zh', "timeZone"='UTC' WHERE id=$1`, [owner.userId]);
+  const delivery = randomUUID();
+  await t.query(`INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") VALUES ($1,$2,'web',$3,'p2p',$4)`,
+    [delivery, team.id, "web:" + member + ":chat", member]);
+  async function seed(title, once = false, paused = false) {
+    const id = randomUUID();
+    await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,kind,"localStart","minuteOfDay",
+      weekdays,"timeZone",status,"nextRunAt",visibility,"contextMode","updatedAt",board)
+      VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,'UTC',$10,$11,'org','task',now(),$12)`,
+      [id, team.id, owner.userId, delivery, title, once ? "once" : "weekly", once ? "2025-01-01 11:00:00" : null,
+        once ? null : 540, once ? [] : [1,2,3,4,5,6,7], once ? "completed" : paused ? "paused" : "active",
+        once || paused ? null : new Date(Date.now() + 86400000), paused ? { plan: [], log: [], taskPausedFor: "delivery_failed" } : null]);
+    return id;
+  }
+  const scheduled = await seed("晨间简报"), past = await seed("提交合同", true), waiting = await seed("库存检查", false, true);
+  const address = "discuss-" + scheduled, full = "web:" + member + ":" + address;
+  const task = async id => (await t.query('SELECT * FROM reminder WHERE id=$1', [id]))[0];
+  const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
+  const log = join(env.WAKA_LOCAL_BLOB_DIR, "..", "discussion.log");
+  const web = await t.stack.startWeb("task-discussion", {
+    ...env, NODE_OPTIONS: env.NODE_OPTIONS + " --import=" + fileURLToPath(new URL("../count-model-calls.mjs", import.meta.url)),
+    WAKA_E2E_FAKE_MODEL: "1", WAKA_E2E_MODEL_LOG: log, WAKA_MODEL: "local/discussion", WAKA_MODEL_CONTEXT_TOKENS: "200000",
+    AI_GATEWAY_API_KEY: "local-only", WAKA_FLAG_UNIFIED_GOALS: "1", WAKA_BILLING: "",
+  }, { cleanEnv: true });
+  const request = (actor, path, data) => fetch(web.url + path, {
+    headers: { cookie: actor.cookie, origin: web.url, "content-type": "application/json" },
+    ...(data && { method: "POST", body: JSON.stringify(data) }),
+  });
+  const history = (actor, id) => request(actor, "/eve/v1/web?conversation=" + encodeURIComponent(id));
+  const post = (actor, id) => request(actor, "/eve/v1/web", { id,
+    messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text: "private" }] }] });
+  const prefix = "/api/orgs/" + team.id, bytes = "private contents", hash = createHash("sha256").update(bytes).digest("hex");
+  const upload = prefix + "/uploads/" + hash.slice(0,24) + "/notes.txt", file = prefix + "/files/" + hash + "/notes.txt";
+  const root = team.id + "/member/" + owner.userId + "/workspace/";
+  await seedObject(t, root + "inbox/" + hash.slice(0,24) + "/notes.txt", bytes, "text/plain");
+  await seedObject(t, root + "outputs/shared/" + hash + "/notes.txt", bytes, "text/plain");
+  const denied = async (who, status = 404) => {
+    for (const id of [address, full, "discuss-" + past, "discuss-" + randomUUID()]) {
+      t.assert.equal((await history(who, id)).status, status);
+      t.assert.equal((await post(who, id)).status, status);
+      const stop = await fetch(web.url + "/eve/v1/web?conversation=" + encodeURIComponent(id), {
+        method: "DELETE", headers: { cookie: who.cookie, origin: web.url },
+      });
+      t.assert.equal(stop.status, status);
+    }
+    for (const path of [upload, file, upload + "?chat=" + delivery, file + "?chat=" + delivery, file + "?chat=" + full, upload + "?chat=" + full]) {
+      t.assert.ok([401,403,404].includes((await request(who, path)).status));
+    }
+  };
+  try {
+    for (const url of [file, upload]) t.assert.equal(await (await request(owner, url)).text(), bytes);
+    for (const actor of [peer, admin, outsider]) await denied(actor);
+    t.assert.equal((await history(owner, "discuss-" + randomUUID())).status, 404);
+    const modelLog = () => readFile(log, "utf8").catch(() => "");
+    const future = new Date(Date.now() + 7 * 86400000).toISOString().slice(0,10) + "T15:00";
+    for (const width of [1440,1024,390]) {
+      const page = await t.page(owner, { viewport: { width, height: width === 390 ? 844 : 900 }, touch: width === 390, locale: "zh-CN", timezoneId: "UTC" });
+      page.setDefaultTimeout(16000);
+      const press = locator => width === 390 ? locator.tap() : locator.click();
+      const proof = async (name, caption) => {
+        await t.screenshot(page, width + "-" + name, { caption, fullPage: false });
+        if (process.env.WAKA_PROOF_DIR) await page.screenshot({ path: join(process.env.WAKA_PROOF_DIR, width + "-" + name + ".png") });
+      };
+      const row = id => page.locator('[data-goal-row-key="' + (id === past ? "once" : "schedule") + ":" + id + '"]');
+      const li = id => row(id).locator("xpath=ancestor::li[1]");
+      const panel = page.locator('[data-slot="goals-side-chat"]'), modal = page.locator('[data-slot="dialog-content"][data-open]');
+      const input = panel.locator('textarea[name="message"]');
+      const focus = async loc => waitFor(() => loc.evaluate(el => el === document.activeElement), { message: "focus restored" });
+      const close = async () => {
+        await press(panel.getByRole("button", { name: width === 1440 ? "关闭聊天" : "返回", exact: true }));
+        await panel.waitFor({ state: "detached" });
+      };
+      const menu = async (item, name) => {
+        if (width !== 390) await item.hover();
+        await press(item.getByRole("button", { name: "更多操作" }));
+        await press(page.getByRole("menuitem", { name, exact: true }));
+      };
+      const send = async (text, approve = false) => {
+        const read = async () => (await (await history(owner, new URL(page.url()).searchParams.get("chat"))).json()).messages;
+        const offset = (await read()).length;
+        await input.fill("#e2e discuss " + text);
+        await input.press("Enter");
+        if (approve) {
+          const button = panel.getByRole("button", { name: /^(批准|允许|Approve|同意)$/ });
+          await waitFor(async () => await button.count() || (await task(text.includes("每天") ? scheduled : past)).scheduleVersion > 0,
+            { timeout: 60000, message: "task updated or awaiting approval" });
+          if (await button.count()) await press(button.last());
+        }
+        await panel.locator(".is-assistant").last().waitFor({ timeout: 60000 });
+        await waitFor(async () => {
+          const messages = (await read()).slice(offset);
+          return messages.at(-1)?.role === "assistant" && messages.some(m => JSON.stringify(m).includes(text));
+        }, { timeout: 60000, message: "reply saved" });
+      };
+      await page.goto(web.url + "/goals");
+      await row(scheduled).waitFor({ timeout: 90000 });
+      const layout = () => page.locator("[data-goal-row-key]").evaluateAll(rows => rows.map(row => {
+        const { x, y } = row.getBoundingClientRect();
+        return [row.dataset.goalRowKey, x, y];
+      }));
+      const before = await layout();
+      await menu(li(scheduled), "讨论");
+      await focus(input);
+      await panel.getByText("只有你能看到").waitFor();
+      t.assert.equal((await panel.boundingBox()).width, width === 1440 ? 576 : width);
+      if (width === 1440) {
+        await panel.getByText("还没有聊过这个目标").waitFor();
+        t.assert.deepEqual(await layout(), before);
+        await proof("empty", "The creator opens a private task discussion without moving the list.");
+      } else await panel.getByText(/改到每天/).waitFor();
+      if (width === 1440) await close();
+      else {
+        await page.keyboard.press("Escape");
+        await panel.waitFor({ state: "detached" });
+      }
+      await focus(row(scheduled));
+      await press(row(scheduled));
+      await press(modal.getByRole("button", { name: "讨论", exact: true }));
+      await focus(input);
+      await proof("discussion", "Discuss keeps task details open and focuses the composer.");
+      if (width === 1440) {
+        await panel.locator("input[type=file]").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from(bytes) });
+        await panel.locator("form li[data-status=ready]").waitFor();
+        await send("改到每天 10 点，标题改成每日简报", true);
+        await modal.getByText("每日简报", { exact: true }).waitFor();
+        await row(scheduled).getByText("每日简报", { exact: true }).waitFor();
+        const saved = await task(scheduled);
+        t.assert.equal(saved.minuteOfDay, 600);
+        t.assert.equal(saved.chatId, delivery);
+        await page.reload();
+        await panel.getByText(/改到每天/).waitFor();
+      }
+      await proof("updated", "The new title and daily schedule survive a reload.");
+      if (width === 1440) {
+        await page.keyboard.press("Escape");
+        await modal.waitFor({ state: "detached" });
+        await focus(row(scheduled));
+        await close();
+      } else {
+        await close();
+        await focus(modal.getByRole("button", { name: "讨论", exact: true }));
+        await page.keyboard.press("Escape");
+        await modal.waitFor({ state: "detached" });
+      }
+      await row(scheduled).getByText("每日简报", { exact: true }).waitFor();
+      await proof("list", "The list shows the updated task at 10:00.");
+      await press(li(waiting).getByText("结果一直送不到，已停下"));
+      await focus(input);
+      await panel.getByText("还没有聊过这个目标").waitFor();
+      if (width === 390) await proof("empty", "Another task has a separate empty history.");
+      await close();
+      if (width === 1024) continue;
+      if (width === 390) {
+        await press(row(past));
+        await press(modal.getByRole("button", { name: "讨论", exact: true }));
+        await panel.getByText(/T15:00/).first().waitFor();
+        await proof("restored", "The same reminder is active on a second device.");
+        await close();
+        await page.keyboard.press("Escape");
+        await modal.waitFor({ state: "detached" });
+        continue;
+      }
+      await press(page.getByRole("button", { name: /^已完成 1$/ }));
+      const question = panel.getByText("要再提醒一次吗？告诉我时间就行。");
+      for (const entry of ["modal", "menu", "checkbox"]) {
+        const calls = await modelLog();
+        if (entry === "modal") {
+          await press(row(past));
+          await menu(modal, "放回进行中");
+        } else if (entry === "menu") await menu(li(past), "放回进行中");
+        else await press(li(past).getByRole("checkbox"));
+        await question.waitFor();
+        t.assert.equal(await modelLog(), calls);
+        t.assert.equal((await task(past)).status, "completed");
+        if (entry === "checkbox") break;
+        await close();
+        if (entry === "modal") {
+          await page.keyboard.press("Escape");
+          await modal.waitFor({ state: "detached" });
+        }
+      }
+      await proof("ask", "A past reminder stays completed until the creator supplies a future time.");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await panel.locator('[aria-label="返回"]').waitFor();
+      if (process.env.WAKA_PROOF_DIR) await page.screenshot({ path: join(process.env.WAKA_PROOF_DIR, "390-ask.png") });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await send("可以");
+      t.assert.equal((await task(past)).status, "completed");
+      await send("2025-01-01T12:00");
+      t.assert.equal((await task(past)).status, "completed");
+      await send(future, true);
+      await waitFor(async () => (await task(past)).status === "active");
+      await page.locator("#unified-goals-active-heading").locator("..").getByText("提交合同", { exact: true }).first().waitFor();
+      await proof("restored", "One existing reminder returns to the active list.");
+      await send(future);
+      t.assert.equal((await task(past)).scheduleVersion, 1);
+      t.assert.equal((await task(past)).chatId, delivery);
+      await close();
+    }
+    const messages = async id => JSON.stringify((await (await history(owner, id)).json()).messages);
+    t.assert.match(await messages(full), /改到每天/);
+    t.assert.match(await messages(full), /notes[.]txt/);
+    for (const actor of [peer, admin, outsider]) await denied(actor);
+    t.assert.doesNotMatch(await messages(full), /T15:00/);
+    t.assert.doesNotMatch(await messages("chat"), /改到每天|T15:00/);
+    await t.api(owner, prefix + "/reminders/" + scheduled, { method: "DELETE" });
+    t.assert.equal((await history(owner, full)).status, 404);
+    t.assert.deepEqual(await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix='web' AND cache_key LIKE $1", ["uploads:%:" + full]), []);
+    t.assert.match(await messages("discuss-" + past), /T15:00/);
+    await t.api(admin, "/api/auth/organization/remove-member", { method: "POST", body: { memberIdOrEmail: member, organizationId: team.id } });
+    await denied(owner, 401);
+    t.assert.deepEqual(await t.query("SELECT 1 FROM chat_state_lists WHERE list_key LIKE $1", ["msg-history:web:" + member + ":discuss-%"]), []);
+  } finally {
+    await web.stop();
+  }
+}, { timeout: 480000 });

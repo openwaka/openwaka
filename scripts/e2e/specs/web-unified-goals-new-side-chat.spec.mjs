@@ -436,6 +436,14 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
     t.assert.ok(currentDraftConv, "draft conversation stored in localStorage");
     talks.of(currentDraftConv).holdStream = true;
 
+    // Hold every list answer until the highlight time has passed since the start, as on a slow connection.
+    let releaseList;
+    const listHeld = new Promise((resolve) => { releaseList = resolve; });
+    await page.route(/\/api\/orgs\/[^/]+\/goals(\?|$)/, async (route) => {
+      await listHeld;
+      await route.continue();
+    });
+
     // Capture exact DOM identities BEFORE clicking Start!
     await page.evaluate(() => {
       window.__sideChatNode = document.querySelector('[data-slot="goals-side-chat"]');
@@ -465,12 +473,17 @@ test("unified goals new-in-side-chat: zero-remount start, double-click guard, re
       "Item 2: starting a goal MUST NOT remount side chat, chat log, or composer",
     );
 
+    await page.waitForTimeout(3_000);
+    t.assert.equal(await page.locator(`button[data-goal-row-key="goal:${startedGoalId}"]`).count(), 0, "the list has not caught up yet");
+    releaseList();
+
     // Release the held stream -> verify FULL reply arrives intact!
     releaseStartStream?.();
     releaseStartStream = null;
     await sideChat.getByText("约好第一场后第一时间告诉你。").waitFor({ timeout: 15_000 });
     await sideChat.getByText("已开始！我会先从最近 30 天活跃客户里筛出首批名单，").waitFor();
 
+    await page.locator(`button[data-goal-row-key="goal:${startedGoalId}"]`).waitFor({ timeout: 10_000 });
     // Verify new goal is row #1 (above existing waiting goal!) AND highlighted (`data-newly-created="true"`)!
     const firstRowKey = await page.locator("section[aria-labelledby='unified-goals-active-heading'] ul li button[data-goal-row-key]").first().getAttribute("data-goal-row-key");
     t.assert.equal(firstRowKey, `goal:${startedGoalId}`, "Item 2 / L8: newly created goal appears at row #1");

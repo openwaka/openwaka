@@ -126,14 +126,7 @@ function UnifiedGoalsContent() {
   // Newly created goal highlight (~2.4s, L8) and row-1 pinning while on the page.
   const [freshGoalHighlightId, setFreshGoalHighlightId] = React.useState<string | null>(null);
   const [pinnedNewGoalId, setPinnedNewGoalId] = React.useState<string | null>(null);
-  const freshHighlightTimerRef = React.useRef<number | null>(null);
   const newGoalButtonRef = React.useRef<HTMLButtonElement | null>(null);
-
-  React.useEffect(() => {
-    return () => {
-      if (freshHighlightTimerRef.current) window.clearTimeout(freshHighlightTimerRef.current);
-    };
-  }, []);
 
   // Track optimistic status overrides (ST5) so checkbox toggles take effect immediately.
   const [statusOverrides, setStatusOverrides] = React.useState<Record<string, UnifiedGoalStatus>>({});
@@ -266,6 +259,14 @@ function UnifiedGoalsContent() {
     [lists],
   );
 
+  // The list can answer after the chat has moved on to the new goal, so the highlight is timed from when its row shows.
+  const freshRowShown = lists.mine.active.some((item) => item.id === freshGoalHighlightId);
+  React.useEffect(() => {
+    if (!freshRowShown) return;
+    const timer = window.setTimeout(() => setFreshGoalHighlightId(null), NEW_GOAL_HIGHLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [freshRowShown, freshGoalHighlightId]);
+
   const resolveFocusElement = React.useCallback(
     (trigger: HTMLElement | null, keys: readonly string[]): HTMLElement | null => {
       if (trigger && document.body.contains(trigger)) return trigger;
@@ -360,10 +361,6 @@ function UnifiedGoalsContent() {
     (newGoalId: string) => {
       setPinnedNewGoalId(newGoalId);
       setFreshGoalHighlightId(newGoalId);
-      if (freshHighlightTimerRef.current) window.clearTimeout(freshHighlightTimerRef.current);
-      freshHighlightTimerRef.current = window.setTimeout(() => {
-        setFreshGoalHighlightId((current) => (current === newGoalId ? null : current));
-      }, NEW_GOAL_HIGHLIGHT_MS);
       lastChatTriggerRef.current = null;
       lastChatRowKeyRef.current = `goal:${newGoalId}`;
       void reloadAll();

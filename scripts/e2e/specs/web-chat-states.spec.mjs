@@ -57,14 +57,24 @@ test("web chat says what became of a message: stopped, failed, offline or still 
 
     // Waka fails: the page says so in its own words, the sidebar has a red dot, and one click asks once more.
     gateway.break(SHOPS);
-    await start(SHOPS);
     const broke = pane.getByText(copy.en.chatFailed);
+    // The page reads how a reply ended once it has. Ada leaves before that answer is there.
+    const { promise: left, resolve: leave } = Promise.withResolvers();
+    const isRead = (url) => url.pathname === "/eve/v1/web" && url.searchParams.has("conversation");
+    await page.route(isRead, async (route) => {
+      if (route.request().method() === "GET" && await broke.count()) await left;
+      await route.continue().catch(() => {});
+    });
+    await start(SHOPS);
     await broke.waitFor({ timeout: 90_000 });
     t.assert.equal(await pane.getByText("I hit an error while handling").count(), 0);
     await pane.getByText(/^Error ID: \S+$/).waitFor();
     await t.screenshot(page, "failed", { caption: "A reply that failed looks like one: an icon, a short reason, the number for support in small print, and Retry." });
     await page.getByRole("navigation", { name: "Navigation", exact: true }).locator('a[href="/chat"]').click();
+    await page.waitForURL(web.url + "/chat");
+    leave();
     await row(SHOPS).getByRole("img", { name: copy.en.chatMarkFailed }).waitFor({ timeout: 30_000 });
+    await page.unroute(isRead);
     await t.screenshot(page, "failed-row", { caption: "From another conversation, a red dot marks the one that failed." });
     // The narrow sidebar has it on the item that opens the list, and on the row in there.
     const narrow = await visitorPage(t, ada, { viewport: { width: 1280, height: 800 } });

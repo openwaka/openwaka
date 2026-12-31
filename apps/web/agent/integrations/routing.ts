@@ -47,12 +47,12 @@ const apiRequest = z.object({
   path: z.string(), query: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]).transform(String)).optional(), body: z.unknown().optional(),
 }).strict();
 
-/** A team's own MCP tool or REST API. The action ID names the server or API, so nothing else chooses an account. */
+/** A team or personal MCP tool or REST API. The action ID names the server or API, so nothing else chooses an account. */
 function customExecution(source: "mcp" | "custom_api", raw: z.infer<typeof executeInput>) {
-  const { actionId, targetId, scope, language, askFirst, input = {}, query, body, ...other } = raw;
+  const { actionId, targetId, scope: _scope, language, askFirst, input = {}, query, body, ...other } = raw;
   const id = actionId!.split(":")[1];
-  if ((targetId && targetId !== id) || scope === "personal" || Object.values(other).some(value => value !== undefined)) {
-    throw new Error("The actionId already names the team's server or API. Pass only actionId, input, askFirst and language.");
+  if ((targetId && targetId !== id) || Object.values(other).some(value => value !== undefined)) {
+    throw new Error("The actionId already names the server or API. Pass only actionId, input, askFirst and language.");
   }
   if (source === "mcp") {
     if (query || body) throw new Error("Put every argument of an MCP tool in input.");
@@ -100,11 +100,11 @@ export type ConnectionAvailability = { aisaConfigured?: boolean; social?: boolea
 
 export function connection(raw: unknown, available: ConnectionAvailability = { aisaConfigured: true, social: true, ads: true, oomol: true }) {
   const { action, service, platform, targetId, source, reconnectAccountId, draft, ...args } = connectInput.parse(raw);
-  if (source === "mcp") throw new Error("Only a team admin can add an MCP server, sign in to it or remove it, on the Integrations page in the web console. Nothing here can do it.");
+  if (source === "mcp") throw new Error("Add an MCP server, sign in to it or remove it on the Integrations page in the web console (admins add team servers; members can add personal servers there when enabled). Nothing here can do it.");
   if (source === "custom_api") {
-    if (action !== "connect") throw new Error("A team admin replaces the key of a REST API or removes it on the Integrations page in the web console.");
+    if (action !== "connect") throw new Error("Replace the key of a REST API or remove it on the Integrations page in the web console (admins for team APIs, or the owner for personal APIs).");
     if (!draft) throw new Error("Pass draft with name, baseUrl, allowedMethods and authType. Never include credentials.");
-    return { name: "create_custom_api", input: draft };
+    return { name: "create_custom_api", input: { ...draft, ...(args.scope && { scope: args.scope }) } };
   }
   if (draft) throw new Error("Use draft only with source custom_api.");
   const id = platform ?? service ?? "";

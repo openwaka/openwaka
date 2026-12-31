@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Clock, Mail, Search, Zap } from "lucide-react";
 import { cn } from "cn";
 
-import { useNow } from "@/components/goal-parts";
+import { useNow } from "@/hooks/use-now";
 import { PageLoadError } from "@/components/page-header";
 import { runStatusKey, useReminderCopy } from "@/components/reminder-parts";
 import { SystemRoutinesView } from "@/components/system-routines-view";

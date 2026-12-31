@@ -30,6 +30,10 @@ export const events = {
     rerun: "boolean", destination: ["web", "slack"],
   },
   waka_job_started: { start: ["written", "suggested", "task"] },
+  waka_chat_list_used: {
+    action: ["new", "open", "delete", "search"], target: ["main", "other"], indicator: ["none", "working", "asks", "unread"],
+    group: ["pinned", "recent", "archived"], surface: ["sidebar", "sheet", "header", "search", "keyboard"],
+  },
   waka_schedule_form_opened: { entry_point: ["task_list", "task_detail"], mode, prefilled: "boolean" },
   waka_schedule_save_failed: { phase: ["validation", "save"], reason: ["title", "instruction", "schedule", "target", "aisaBudget", "save"], mode, schedule_kind },
   waka_scheduled_task_changed: {

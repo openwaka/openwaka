@@ -1,7 +1,8 @@
 import { createMotion, effect, fontScale, Image, platform, reduceMotion, safeArea, Scroll, signal, Text, untracked, View, windowSize, type ImageAsset, type JSX, type MotionSpec } from "nsh";
-import { Button, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput } from "nsh/base";
+import { Button as Press, Carousel, CarouselContent, CarouselItem, CarouselPagination, CarouselPaginationItem, OtpInput } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
+import { Button } from "nsh-ui";
 
 import type { SignInMethod, SignInMethods } from "../../../packages/protocol/src/api";
 import aisa from "../assets/logos/aisa.svg";
@@ -18,6 +19,7 @@ import hubspot from "../assets/logos/hubspot.svg";
 import linear from "../assets/logos/linear.svg";
 import salesforce from "../assets/logos/salesforce.svg";
 import shopify from "../assets/logos/shopify.svg";
+import mark from "../assets/eyes-done.svg";
 import slack from "../assets/slack.svg";
 import teams from "../assets/teams.svg";
 import { createTeam, finishSignIn, loadMe, me, online, openLink, openSignIn, signedOut, signInError, signInMethods, signInPage, signOut, startSignIn, startsOver, takeOpening, whileOpen } from "./session";
@@ -150,8 +152,8 @@ const MethodLogo = (props: { method: SignInMethod; size: number }) => (
 const continueWith = (method: SignInMethod) => method === "apple" ? t("signin.apple") : t("signin.with", { name: METHOD[method].name() });
 
 /** The ways in that this server offers. When it does not say, one button leads to its sign-in page. Android goes without Apple, which few people there have. */
-function Ways(props: { methods: SignInMethod[] | null; onGone: () => void }) {
-  const go = (method?: SignInMethod) => { Haptics.impact("light"); void startSignIn(method).then(props.onGone); };
+function Ways(props: { methods: SignInMethod[] | null }) {
+  const go = (method?: SignInMethod) => { Haptics.impact("light"); void startSignIn(method); };
   const methods = () => props.methods?.filter((method) => method !== "apple" || platform.os !== "android") ?? [];
   const main = () => { const found = MAIN.filter((method) => methods().includes(method)); return found.length ? found : methods(); };
   const rest = () => methods().filter((method) => !main().includes(method));
@@ -164,17 +166,17 @@ function Ways(props: { methods: SignInMethod[] | null; onGone: () => void }) {
       </View>
       <If when={rest().length}>
         <View class="flex-row items-center gap-3.5 py-2.5">
-          <View class={`h-px flex-1 ${wide() ? "bg-border" : "bg-white/30"}`} />
-          <Text class={`text-sm ${wide() ? "text-muted-foreground" : "text-white/80"}`}>{t("signin.or")}</Text>
-          <View class={`h-px flex-1 ${wide() ? "bg-border" : "bg-white/30"}`} />
+          <View class="h-px flex-1 bg-white/30" />
+          <Text class="text-sm text-white/80">{t("signin.or")}</Text>
+          <View class="h-px flex-1 bg-white/30" />
         </View>
         <View class="flex-row justify-center gap-5">
           <Each of={rest()} key={(method) => method}>
             {(method) => (
-              <Button accessibilityLabel={continueWith(method())} onPress={() => go(method())} android={RIPPLE} class="min-w-14 items-center gap-1 rounded-2xl active:opacity-70 focus-visible:ring-2 focus-visible:ring-link">
-                <View class={`h-12 w-12 items-center justify-center rounded-full bg-white ${wide() ? "border border-border" : ""}`}><MethodLogo method={method()} size={24} /></View>
-                <Text class={`text-[13px] font-medium ${wide() ? "text-foreground" : "text-white"}`}>{METHOD[method()].name()}</Text>
-              </Button>
+              <Press accessibilityLabel={continueWith(method())} onPress={() => go(method())} android={RIPPLE} class="min-w-14 items-center gap-1 rounded-2xl active:opacity-70 focus-visible:ring-2 focus-visible:ring-link">
+                <View class="h-12 w-12 items-center justify-center rounded-full bg-white"><MethodLogo method={method()} size={24} /></View>
+                <Text class="text-[13px] font-medium text-white">{METHOD[method()].name()}</Text>
+              </Press>
             )}
           </Each>
         </View>
@@ -189,20 +191,44 @@ function Ways(props: { methods: SignInMethod[] | null; onGone: () => void }) {
  */
 function Wide(props: { method?: SignInMethod; label: string; onPress: () => void }) {
   return (
-    <Button onPress={props.onPress} android={RIPPLE} class={`min-h-12 flex-row items-center justify-center rounded-full bg-white px-14 transition-transform duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "border border-border" : ""}`}>
+    <Press onPress={props.onPress} android={RIPPLE} class="min-h-12 flex-row items-center justify-center rounded-full bg-white px-14 transition-transform duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-link">
       <View class="absolute inset-0 justify-center overflow-hidden rounded-full">
         <If when={props.method}>{(method) => <View class={method() === "apple" ? "ml-2" : "ml-5"}><MethodLogo method={method()} size={method() === "apple" ? WIDE_HEIGHT : 24} /></View>}</If>
       </View>
       <Text adjustsFontSizeToFit class="line-clamp-1 shrink text-center text-[19px] font-semibold text-black">{props.label}</Text>
-    </Button>
+    </Press>
   );
 }
 
-const Heading = (props: { title: string; about: string }) => (
-  <View class="gap-2.5 pb-3">
-    <Text role="header" class={`text-pretty text-center text-[26px] font-bold leading-8 ${wide() ? "text-foreground" : "text-white"}`}>{props.title}</Text>
-    <Text class={`text-pretty text-center text-base leading-6 ${wide() ? "text-muted-foreground" : "text-white/80"}`}>{props.about}</Text>
-  </View>
+/** A page of a computer that has one thing to say: Waka's mark, a title and what to press, on blue. The window can be as narrow as a phone. */
+export function Front(props: { testID: string; title: string; about: string; children: JSX.Element }) {
+  return (
+    <View testID={props.testID} desktop={{ windowDrag: true }} class="flex-1 items-center justify-center bg-[#1029d6] px-6">
+      {/* The picture of the mark has a wide margin, which would push the title away. */}
+      <View accessibilityElementsHidden class="h-8 w-20"><Image src={mark} class="absolute" style={{ left: -31, top: -28, width: 136, height: 73 }} /></View>
+      <Text role="header" class="text-pretty pt-6 text-center text-[26px] font-semibold leading-8 text-white">{props.title}</Text>
+      <Text class="text-pretty pb-6 pt-1.5 text-center text-sm leading-5 text-white/80">{props.about}</Text>
+      {props.children}
+    </View>
+  );
+}
+
+const FRONT_FOCUS = "focus-visible:ring-2 focus-visible:ring-white";
+
+export const FrontButton = (props: { label: string; outline?: boolean; onPress: () => void }) => (
+  <Button
+    size="lg"
+    variant={props.outline ? "outline" : "default"}
+    onPress={() => props.onPress()}
+    class={`px-5 ${FRONT_FOCUS} ${props.outline ? "border-white/40 bg-transparent hover:bg-white/10 active:bg-white/10" : "bg-white hover:bg-white/90 active:bg-white/90"}`}
+    labelClass={props.outline ? "text-white" : "text-[#111111]"}
+  >
+    {props.label}
+  </Button>
+);
+
+const FrontLink = (props: { label: string; onPress: () => void }) => (
+  <Button variant="ghost" size="sm" onPress={() => props.onPress()} class={`mt-3 hover:bg-white/10 active:bg-white/10 ${FRONT_FOCUS}`} labelClass="text-white">{props.label}</Button>
 );
 
 /**
@@ -220,30 +246,60 @@ function InBrowser(props: { onBack: () => void }) {
     if (signInError()) digits.set("");
   }
   return (
-    <View class="gap-2.5">
-      <Heading title={t("signin.finish")} about={t("signin.finish_about")} />
-      <Wide label={t("signin.open_again")} onPress={() => void openSignIn()} />
-      <Wide label={t(link.copied() ? "common.copied" : "common.copy_link")} onPress={link.copy} />
-      <Text class={`pt-4 text-center text-[15px] leading-5 ${wide() ? "text-muted-foreground" : "text-white/80"}`}>{t("signin.digits")}</Text>
+    <Front testID="in-browser" title={t("signin.finish")} about={t("signin.finish_about")}>
+      <View class="flex-row flex-wrap justify-center gap-2">
+        <FrontButton label={t("signin.open_again")} onPress={() => void openSignIn()} />
+        <FrontButton outline label={t(link.copied() ? "common.copied" : "signin.copy_link")} onPress={link.copy} />
+      </View>
+      <Text accessibilityElementsHidden class="pb-2.5 pt-8 text-center text-[13px] leading-5 text-white/80">{t("signin.digits")}</Text>
       <OtpInput
         testID="digits"
         length={6}
-        groups={2}
         value={digits()}
         disabled={busy()}
         accessibilityLabel={t("signin.digits")}
         onChange={({ value }) => { digits.set(value); if (value) signInError.set(false); }}
         onComplete={({ value }) => void finish(value)}
-        class="flex-row justify-center gap-3.5 disabled:opacity-60"
-        groupClass="flex-row gap-1.5"
-        cellClass="h-[50px] w-[42px] items-center justify-center rounded-xl border border-border bg-white text-xl font-semibold text-[#111111] focus:border-2 focus:border-link"
-        caretClass="h-5 w-0.5 bg-[#111111]"
+        class={`h-10 w-[176px] flex-row items-center justify-center rounded-lg bg-white disabled:opacity-60 ${FRONT_FOCUS}`}
+        cellClass="h-8 w-6 items-center justify-center text-lg font-medium text-[#111111]"
+        caretClass="h-5 w-px bg-[#1029d6]"
       />
-      <If when={signInError()}><Text role="alert" class={`text-pretty text-center text-[15px] font-medium leading-5 ${wide() ? "text-destructive" : "text-white"}`}>{t("signin.wrong_digits")}</Text></If>
-      <Button onPress={props.onBack} class="min-h-11 items-center justify-center rounded-lg active:opacity-60 focus-visible:ring-2 focus-visible:ring-link">
-        <Text class={`text-[15px] font-semibold ${wide() ? "text-link" : "text-white"}`}>{t("signin.other_way")}</Text>
-      </Button>
-    </View>
+      <If when={signInError()}><Text role="alert" class="text-pretty pt-3 text-center text-[13px] font-medium leading-5 text-white">{t("signin.wrong_digits")}</Text></If>
+      <FrontLink label={t("common.back")} onPress={props.onBack} />
+    </Front>
+  );
+}
+
+/** A computer signs in in the browser, where the person most likely is signed in already. The page there has every way in and the terms. */
+function OnComputer() {
+  const inBrowser = signal(false);
+  /** A request got through although the system says that there is no network. */
+  const reached = signal(false);
+  // Whoever cancels in the browser comes back to start again.
+  effect(() => { startsOver(); inBrowser.set(false); });
+  const go = (newTeam: boolean) => void startSignIn(undefined, newTeam).then(() => inBrowser.set(true));
+  return (
+    <If
+      when={online() || reached()}
+      else={
+        <Front testID="no-internet" title={t("offline.title")} about={t("offline.about")}>
+          <FrontButton label={t("common.retry")} onPress={() => void signInMethods().then(() => reached.set(true)).catch(() => null)} />
+        </Front>
+      }
+    >
+      <If
+        when={inBrowser()}
+        else={
+          <Front testID="sign-in" title={t(signedOut() ? "signin.signed_out" : "signin.welcome")} about={t(signedOut() ? "signin.signed_out_about" : "signin.welcome_about")}>
+            <If when={signInError()}><Text role="alert" class="pb-4 text-center text-[13px] font-medium leading-5 text-white">{t("signin.failed")}</Text></If>
+            <FrontButton label={t("signin.browser")} onPress={() => go(false)} />
+            <FrontLink label={t("signin.new_team")} onPress={() => go(true)} />
+          </Front>
+        }
+      >
+        <InBrowser onBack={() => { inBrowser.set(false); signInError.set(false); }} />
+      </If>
+    </If>
   );
 }
 
@@ -253,13 +309,13 @@ export const PAGES = ["terms", "privacy"] as const;
 function Agree(props: { legal: SignInMethods["legal"] }) {
   const parts = () => PAGES.every((page) => props.legal[page]) ? t("signin.agree", { terms: "\u0000terms\u0000", privacy: "\u0000privacy\u0000" }).split("\u0000") : PAGES.filter((page) => props.legal[page]);
   return (
-    <Text class={`text-pretty text-center text-xs leading-[18px] ${wide() ? "text-muted-foreground" : "text-white/80"}`}>
+    <Text class="text-pretty text-center text-xs leading-[18px] text-white/80">
       <Each of={parts()} key="index">
         {(part) => {
           const page = () => PAGES.find((name) => name === part());
           return (
             <If when={page()} else={part()}>
-              {(name) => <Text role="link" class={`font-semibold ${wide() ? "text-foreground" : "text-white"}`} onPress={() => openLink(props.legal[name()]!)}>{t(`signin.${name()}`)}</Text>}
+              {(name) => <Text role="link" class="font-semibold text-white" onPress={() => openLink(props.legal[name()]!)}>{t(`signin.${name()}`)}</Text>}
             </If>
           );
         }}
@@ -268,66 +324,51 @@ function Agree(props: { legal: SignInMethods["legal"] }) {
   );
 }
 
+export const SignIn = () => <If when={platform.desktop} else={<OnPhone />}><OnComputer /></If>;
+
 /**
- * Waka introduces itself with what it does, then asks who is there. Whoever has been signed out reads that instead on a
- * phone. A wide window keeps the blue to a panel beside the question, and a phone scrolls when its screen is too short for
- * the text.
+ * Waka introduces itself with what it does, then asks who is there. Whoever has been signed out reads that instead. The page
+ * scrolls when the screen is too short for the text, and a tablet has the same column.
  */
-export function SignIn() {
+function OnPhone() {
   const offer = signal<SignInMethods | null>(null);
   const asked = signal(false);
-  const inBrowser = signal(false);
   const load = () => void signInMethods().then(offer.set).catch(() => null).finally(() => asked.set(true));
   effect(() => { online(); if (!untracked(offer)) load(); });
-  // Whoever cancels in the browser comes back to choose another way.
-  effect(() => { startsOver(); inBrowser.set(false); });
   const width = () => Math.min(windowSize().width, 440) - 48;
   const bottom = () => Math.max(safeArea().bottom, 16);
   /** The drawing gives way on a short screen and to large text, so that every button stays on the screen. The rest needs 358 points and 185 of text. */
   const room = () => (windowSize().height - topSpace() - bottom() - 358 - 185 * fontScale()) / SCENE.height;
-  const scale = () => Math.min(width() / SCENE.width, wide() ? 1.15 : room(), 1.15);
-  const intro = () => (
-    <>
-      <If when={scale() > 0.3}><Scene scale={scale()} /></If>
-      <If when={wide() || !signedOut()}>
-        <Text role="header" adjustsFontSizeToFit class="line-clamp-1 text-center text-[26px] font-bold leading-8 text-white">{t("signin.title")}</Text>
-        <Samples />
-      </If>
-    </>
-  );
-  const question = () => (
-    <>
-      <If when={signedOut()}><View class="pb-2.5"><Heading title={t("signin.signed_out")} about={t("signin.signed_out_about")} /></View></If>
-      <If when={signInError()}><Text role="alert" class={`pb-3 text-center text-[15px] font-medium ${wide() ? "text-destructive" : "text-white"}`}>{t("signin.failed")}</Text></If>
-      <View style={{ minHeight: asked() ? 0 : 268 }}>
-        <If when={asked()}>
-          <If when={offer() || online()} else={<NoInternet onBlue={!wide()}><Wide label={t("common.retry")} onPress={load} /></NoInternet>}>
-            <Ways methods={offer()?.methods ?? null} onGone={() => inBrowser.set(platform.desktop)} />
-          </If>
-        </If>
-      </View>
-      <View class="min-h-12 pt-3"><If when={offer()?.legal}>{(legal) => <Agree legal={legal()} />}</If></View>
-    </>
-  );
-  const waiting = () => <InBrowser onBack={() => { inBrowser.set(false); signInError.set(false); }} />;
+  const scale = () => Math.min(width() / SCENE.width, room(), 1.15);
   return (
-    <If
-      when={wide()}
-      else={
-        <Scroll class="flex-1 bg-[#1029d6]" contentClass="items-center" contentStyle={{ minHeight: windowSize().height, paddingTop: topSpace(), paddingBottom: bottom() }}>
-          <View class="w-full max-w-[440px] flex-1 justify-between gap-3 px-6">
-            <If when={inBrowser()} else={<><View class="flex-1 justify-center gap-3">{intro()}</View><View>{question()}</View></>}>
-              <View class="flex-1 items-center justify-center gap-5"><Mark size={96} paper round /><View class="w-full max-w-[340px]">{waiting()}</View></View>
+    <Scroll class="flex-1 bg-[#1029d6]" contentClass="items-center" contentStyle={{ minHeight: windowSize().height, paddingTop: topSpace(), paddingBottom: bottom() }}>
+      <View class="w-full max-w-[440px] flex-1 justify-between gap-3 px-6">
+        <View class="flex-1 justify-center gap-3">
+          <If when={scale() > 0.3}><Scene scale={scale()} /></If>
+          <If when={!signedOut()}>
+            <Text role="header" adjustsFontSizeToFit class="line-clamp-1 text-center text-[26px] font-bold leading-8 text-white">{t("signin.title")}</Text>
+            <Samples />
+          </If>
+        </View>
+        <View>
+          <If when={signedOut()}>
+            <View class="gap-2.5 pb-5">
+              <Text role="header" class="text-pretty text-center text-[26px] font-bold leading-8 text-white">{t("signin.signed_out")}</Text>
+              <Text class="text-pretty text-center text-base leading-6 text-white/80">{t("signin.signed_out_about")}</Text>
+            </View>
+          </If>
+          <If when={signInError()}><Text role="alert" class="pb-3 text-center text-[15px] font-medium text-white">{t("signin.failed")}</Text></If>
+          <View style={{ minHeight: asked() ? 0 : 268 }}>
+            <If when={asked()}>
+              <If when={offer() || online()} else={<NoInternet onBlue><Wide label={t("common.retry")} onPress={load} /></NoInternet>}>
+                <Ways methods={offer()?.methods ?? null} />
+              </If>
             </If>
           </View>
-        </Scroll>
-      }
-    >
-      <View class="flex-1 flex-row items-center justify-center gap-16 bg-background">
-        <View class="w-[440px] gap-5 overflow-hidden rounded-[32px] bg-[#1029d6] px-6 pb-6 pt-4">{intro()}</View>
-        <View class="w-[340px]"><If when={inBrowser()} else={question()}>{waiting()}</If></View>
+          <View class="min-h-12 pt-3"><If when={offer()?.legal}>{(legal) => <Agree legal={legal()} />}</If></View>
+        </View>
       </View>
-    </If>
+    </Scroll>
   );
 }
 

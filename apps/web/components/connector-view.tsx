@@ -118,8 +118,17 @@ export function ConnectorView() {
   const pluginCount = plugins.visible?.length ?? 0;
   const pluginTotal = plugins.items?.length ?? 0;
   const pluginId = searchParams.get("plugin");
-  const addCustom = canManageOrg && <AddCustom key={organizationId}
-    install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined} reload={() => { mcp.reload(); rest.reload(); }} />;
+  const canAddPersonal = Boolean(mcp.body?.canAddPersonal ?? rest.canAddPersonal);
+  const canAddCustom = canManageOrg || canAddPersonal;
+  const addCustom = canAddCustom && (
+    <AddCustom
+      key={organizationId}
+      canAddTeam={canManageOrg}
+      canAddPersonal={canAddPersonal}
+      install={pluginAdmin && pluginTeam ? () => setImporting(pluginTeam) : undefined}
+      reload={() => { mcp.reload(); rest.reload(); }}
+    />
+  );
   const installDialog = pluginAdmin && pluginTeam && importing === pluginTeam
     ? <PluginImport key={pluginTeam} orgId={pluginTeam} close={() => setImporting(undefined)} reload={plugins.reload} /> : null;
   const catalog = React.useMemo(

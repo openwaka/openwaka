@@ -29,7 +29,8 @@ import { cn } from "cn";
 
 import { EventDestination, appNames, canDeliver, deliveryFields, eventRoot, useEventChoices, type Selection } from "@/components/event-form-fields";
 import { GoalCapDialog, GoalHandoverDialog, GoalPeopleDialog } from "@/components/goal-dialogs";
-import { goalEnded, useNow } from "@/components/goal-parts";
+import { goalEnded } from "@/components/goal-parts";
+import { useNow } from "@/hooks/use-now";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";

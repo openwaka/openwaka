@@ -8,7 +8,7 @@ export const integrationActionId = z.string().min(1).max(200).refine(id => !/\p{
 export const connectorBatch = z.object({
   service: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/),
   scope: z.enum(["personal", "team"]),
-  account: z.string().trim().min(1).max(100).optional().describe("Exact account label. Omit for a single personal account in a Slack channel."),
+  account: z.string().trim().min(1).max(100).optional().describe("Exact account label. In direct and internal chats, omit when only one account matches the service and scope."),
   items: z.array(z.object({
     actionId: connectorActionId,
     input: z.record(z.string(), z.unknown()),

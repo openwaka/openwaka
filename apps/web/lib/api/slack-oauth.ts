@@ -11,13 +11,12 @@ import { z } from "zod";
 import { clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
 import { slackProfile, slackUserName, type SlackUser } from "../../agent/lib/slack-member";
 import { captureConversion } from "../analytics/server";
-import { authBaseURL } from "../auth/origin";
+import { authBaseURL, slackCallbackUrl } from "../auth/origin";
 import { hasEarlyAccess } from "../auth/early-access";
 import { APPLY_PATH } from "../early-access-config";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
 import { createTeamHref, loginHref, SLACK_INSTALL_PATH, START_PATH } from "../auth/post-auth-destination";
 import { resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
-import { slackCallbackUrl } from "../auth/slack";
 import {
   createInstallerTeam, findInstallerAccount, hasTeamElsewhere, installerCanCreateTeam, isTeamAdmin, signInInstaller, soleTeamWithoutSlack,
   type SlackInstaller,

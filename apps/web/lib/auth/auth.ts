@@ -16,12 +16,12 @@ import { APPLE_ORIGIN, appleSignInProvider, appleSignInSettings, isAppleRelayEma
 import { BOT_CHECK_LEVEL, BOT_PROTECTED_AUTH_PATHS } from "./bot-protection";
 import { googleLoginEnabled } from "./google";
 import { nativeAppPlugin } from "./native-app-plugin";
-import { slackCallbackUrl, slackLoginEnabled } from "./slack";
+import { slackLoginEnabled } from "./slack";
 import { slackInstallerPlugin } from "./slack-installer-plugin";
 import { joinSlackWorkspaceTeam, mergeSlackOnlyMember, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
 import { joinTeamsOrganization, teamsSignInProvider, teamsSignInSettings } from "./teams-sign-in";
 import { sendInvitationEmail } from "./invitation-email";
-import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
+import { appBaseURL, authBaseURL, previewTrustedOrigins, slackCallbackUrl } from "./origin";
 import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
 import { SEND_SIGN_IN_CODE_PATH, signInCodeEmailLimit } from "./sign-in-code-limit";
 import { isFreshAuthSession } from "./session-freshness";

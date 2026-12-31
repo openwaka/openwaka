@@ -164,7 +164,7 @@ test("the public install sends a signed-out visitor to Slack with a sealed, call
 });
 
 test("the install keeps the callback address registered in Slack after a domain change", async (t) => {
-  t.mock.property(process, "env", { ...process.env, WAKA_SLACK_CALLBACK_ORIGIN: "https://old.example.org" });
+  t.mock.property(process, "env", { ...process.env, WAKA_OAUTH_CALLBACK_ORIGIN: "https://old.example.org" });
   assert.equal((await start()).location.searchParams.get("redirect_uri"), "https://old.example.org/api/slack/oauth/callback");
 });
 

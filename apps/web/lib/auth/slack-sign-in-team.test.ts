@@ -525,7 +525,7 @@ test("joining through Slack updates the team's Sites without waiting for hosting
 });
 
 test("sign-in keeps the callback address registered in Slack after a domain change", async (t) => {
-  t.mock.property(process, "env", { ...process.env, WAKA_SLACK_CALLBACK_ORIGIN: "https://old.example.org" });
+  t.mock.property(process, "env", { ...process.env, WAKA_OAUTH_CALLBACK_ORIGIN: "https://old.example.org" });
   resetAuthForTests();
   t.after(resetAuthForTests);
   const email = `moved-${randomUUID()}@example.test`;

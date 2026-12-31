@@ -5,17 +5,24 @@ import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { test, type TestContext } from "node:test";
+import { after, test, type TestContext } from "node:test";
 
 import { emptySessionView } from "eve/events";
 
+import { startJob } from "../../lib/jobs";
+import credits from "../hooks/credits";
 import { aisaTools } from "../tools/aisa";
-import { parseAisaSettlement, settleAisaAsyncJob } from "./aisa-async-charges";
+import { parseAisaSettlement, registerAisaAsyncJob, settleAisaAsyncJob } from "./aisa-async-charges";
 import { pollAisaAsyncJobs } from "./aisa-async-poll";
 import { aloneInBackground } from "./aisa-background-fixture";
 import type { AisaBatchCall } from "./aisa-router";
+import { deliverStoppedVideos } from "./aisa-video-delivery";
+import { RefusedDelivery } from "./final-reply";
 import { creditNotice } from "./credit-notice";
 import { acquireOrRenewLowBalanceLease, MAX_CHARGE_MICROS, recordTurnCharge, reserveAisaCredits } from "./turn-credits";
+import { teamsWorkspace } from "./teams-room-fixture";
+import { slackWorkspace } from "./slack-room-fixture";
+import { loadWebChannel } from "./web-channel-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 function billing(t: TestContext, markup = "1") {
@@ -379,3 +386,161 @@ test("the background read settles jobs no turn finished reading, and closes the 
   await age(running, "3 hours");
   assert.deepEqual(await pollAisaAsyncJobs(async () => assert.fail("no read expected")), { read: 0, settled: 0, expired: 0 });
 });
+
+async function videoTurn(t: TestContext, channel: "web" | "slack" | "teams" | "telegram" = "web") {
+  billing(t);
+  await aloneInBackground(t);
+  const env = process.env;
+  process.env = { ...env, CHANNEL_SECRET_KEY: randomUUID(), TELEGRAM_BOT_TOKEN: "123:test" };
+  t.after(() => { process.env = env; });
+  const teams = channel === "teams" ? await teamsWorkspace(t) : undefined;
+  const room = teams ?? (channel === "slack" ? await slackWorkspace(t) : undefined);
+  const { orgId, memberId, userId } = room ?? await team(t, 0);
+  await grantManualCredits(orgId, BigInt(120_000));
+  const conversation = randomUUID().replaceAll("-", "");
+  const thread = `web:${memberId}:${conversation}`;
+  if (channel === "web") {
+    await startJob(memberId, conversation, { title: "A wave", service: null, taskId: null });
+    await loadWebChannel();
+  }
+  const telegramUserId = Date.now().toString(), boundAt = new Date();
+  if (channel === "telegram") await db.insert(tables.telegramBinding).values({ memberId, telegramUserId, boundAt });
+  const auth = teams?.context("channel").session.auth ?? room?.makeContext("CPUBLIC").session.auth ?? {
+    current: channel === "telegram" ? memberAuth("waka-telegram", { orgId, userId, memberId }, { telegramUserId, telegramBoundAt: boundAt.toISOString() })
+      : memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: thread }),
+  };
+  const jobId = "video_task_" + randomUUID().replaceAll("-", "").slice(0, 24);
+  const sessionId = randomUUID(), turnId = "turn_0";
+  const readCall = { tool: "retrieveVideoGeneration", arguments: { task_id: jobId } };
+  assert.ok(await registerAisaAsyncJob({ auth, sessionId, turnId, jobId, heldMicros: 120_000, readCall }));
+  await age(jobId, "2 minutes");
+  const cancel = t.mock.fn();
+  const stop = async () => {
+    await credits.events["model.requested"]!({ type: "model.requested", data: { owner: { turnId } } } as never,
+      { session: { id: sessionId, auth }, view: emptySessionView(), cancel } as never);
+    assert.ok(cancel.mock.callCount());
+    const message = await creditNotice({ outcome: "cancelled", turnId } as never,
+      { orgId, memberId, userId }, { sessionId, started: true });
+    assert.match(message ?? "", /video was already submitted/);
+  };
+  const history = (id = thread) => db.query.chatStateLists.findMany({ where: { keyPrefix: "web", listKey: "msg-history:" + id } });
+  const url = "https://example.com/wave.mp4";
+  const data = { id: jobId, object: "video.generation", status: "completed", result: { content: { video_url: url } } };
+  const poll = (answer: unknown = data, cost = 120_000) => pollAisaAsyncJobs(async calls => ({
+    status: "ok", results: new Map(calls.map(call => [call.call_id, { successful: true, data: answer, customer_cost_micros_usd: 0,
+      settlement: { status: "settled", job_id: jobId, action: "read", charged_micros_usd: cost } }])),
+  }));
+  t.after(async () => {
+    await db.execute(sql`DELETE FROM chat_state_lists WHERE key_prefix = 'web' AND list_key = ${"msg-history:" + thread}`);
+    const anchor = (await job(jobId))?.anchorMessageId;
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE cache_key IN (${conversation}, ${jobId}, ${anchor ?? ""})`);
+  });
+  return { orgId, memberId, history, stop, poll, url, jobId, data, teams, telegramUserId, room };
+}
+
+for (const first of ["hold", "settlement"]) test("an interrupted video arrives once in its own web conversation after zero available credits at " + first, async t => {
+  const { orgId, memberId, history, stop, poll, url } = await videoTurn(t);
+  assert.equal((await readAvailableCredits(orgId)).available, BigInt(0));
+  if (first === "hold") await stop();
+  assert.equal((await poll()).settled, 1);
+  assert.equal(await readCreditBalance(orgId), BigInt(0));
+  if (first === "settlement") await stop();
+  await Promise.all([poll(), poll()]);
+  assert.equal((await charges(orgId)).length, 1);
+  const replies = await history();
+  assert.equal(replies.length, 1);
+  assert.ok(replies[0].value.includes(url));
+  assert.deepEqual(await history(`web:${memberId}:chat`), []);
+});
+
+test("a successful chat read can settle first and only an explicit refusal allows a second post", async t => {
+  const { orgId, jobId, data, stop, history, poll } = await videoTurn(t);
+  assert.equal(await settleAisaAsyncJob({ orgId, jobId, chargedMicros: 120_000, source: "chat", data }), "settled");
+  await stop();
+  const rejected = t.mock.fn(async () => { throw new RefusedDelivery("not sent"); });
+  await deliverStoppedVideos(rejected);
+  assert.equal(rejected.mock.callCount(), 1);
+  await Promise.all([poll(), poll(), poll()]);
+  assert.equal((await history()).length, 1);
+  assert.equal((await charges(orgId)).length, 1);
+});
+
+test("no post after a normal turn, a temporary read error, or a changed destination", async t => {
+  const { memberId, jobId, history, poll, stop } = await videoTurn(t);
+  await pollAisaAsyncJobs(async () => ({ status: "unavailable" }));
+  assert.equal((await job(jobId))?.status, "pending");
+  assert.deepEqual(await history(), []);
+  await age(jobId, "3 minutes");
+  await poll();
+  assert.deepEqual(await history(), []);
+  await stop();
+  await db.delete(tables.member).where(eq(tables.member.id, memberId));
+  const send = t.mock.fn(async () => {});
+  await deliverStoppedVideos(send);
+  assert.equal(send.mock.callCount(), 0);
+});
+
+for (const cost of [0, 120_000]) test("a failed video reports whether credits were charged (" + cost + ")", async t => {
+  const { history, stop, data, poll, orgId } = await videoTurn(t);
+  await stop();
+  await poll({ ...data, status: "failed", error: { message: "raw internal message" } }, cost);
+  const replies = await history();
+  assert.equal(replies.length, 1);
+  assert.match(replies[0].value, cost ? /Credits were charged/ : /No credits were charged/);
+  assert.doesNotMatch(replies[0].value, /raw internal message|wave\.mp4/);
+  assert.equal((await charges(orgId)).length, cost ? 1 : 0);
+});
+
+test("Telegram gets the video once at the bound address", async t => {
+  const { stop, poll, telegramUserId, url } = await videoTurn(t, "telegram");
+  const posted: { chat_id: string; text: string }[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    assert.match(input, /\/sendMessage$/);
+    posted.push(JSON.parse(String(init.body)));
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  });
+  await stop();
+  await poll();
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].chat_id, telegramUserId);
+  assert.ok(posted[0].text.includes(url));
+});
+
+test("Teams receives the result as a reply to the original activity", async t => {
+  const { stop, poll, teams, url } = await videoTurn(t, "teams");
+  await stop();
+  await poll();
+  assert.equal(teams!.state.posts.length, 1);
+  assert.match(teams!.state.posts[0].path, /activities\/root/);
+  assert.ok(teams!.state.posts[0].text.includes(url));
+});
+
+test("Slack keeps the exact channel and reply timestamp", async t => {
+  const { stop, poll, url } = await videoTurn(t, "slack");
+  const fetch = globalThis.fetch;
+  const posted: URLSearchParams[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).endsWith("/chat.postMessage")) return fetch(input, init);
+    const raw = String(init?.body);
+    posted.push(new URLSearchParams(raw.startsWith("{") ? JSON.parse(raw) : raw));
+    return Response.json({ ok: true, ts: "234.567" });
+  });
+  await stop();
+  await poll();
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].get("channel"), "CPUBLIC");
+  assert.equal(posted[0].get("thread_ts"), "123.456");
+  assert.ok(posted[0].get("text")!.includes(url));
+});
+
+test("an unconfirmed delivery is retained without an automatic replay", async t => {
+  const { stop, jobId, orgId, data } = await videoTurn(t, "telegram");
+  await stop();
+  await settleAisaAsyncJob({ orgId, jobId, chargedMicros: 120_000, source: "chat", data });
+  const unknown = t.mock.fn(async () => { throw new Error("no receipt"); });
+  await Promise.all([deliverStoppedVideos(unknown), deliverStoppedVideos(unknown)]);
+  await deliverStoppedVideos(unknown);
+  assert.equal(unknown.mock.callCount(), 1);
+});
+
+after(() => db.$client.end());

@@ -315,6 +315,18 @@ describe("imessage channel", { concurrency: 1 }, () => {
     assert.equal(sent.length, 2);
   });
 
+  it("delivers a video link to the original iMessage thread", async () => {
+    const chatId = randomUUID(), handle = newHandle();
+    await link(chatId, handle);
+    const threadId = `linq:${chatId}`;
+    const auth = imessageAuth((await imessageMemberOf(handle))!, { handle, threadId });
+    const { postVideoNotice } = await import("./video-notice");
+    const text = "Your video is ready.\n\nhttps://example.com/wave.mp4";
+    await postVideoNotice(auth, { platform: "imessage", channelId: threadId, chatType: "p2p" }, text, randomUUID());
+    assert.ok(sent.at(-1)?.path.endsWith(`/chats/${chatId}/messages`));
+    assert.equal(sent.at(-1)?.body.message?.parts?.[0]?.value, text);
+  });
+
   it("adds the link to the run to a stopped run and to a result with a gap", async () => {
     const chatId = `chat-${randomUUID()}`;
     await link(chatId, newHandle());

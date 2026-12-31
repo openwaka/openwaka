@@ -310,7 +310,7 @@ export async function markSilentTurn(auth: MemberAuth, sessionId: string, turnId
   if (turn) await db.update(tables.message).set({ error: "no_reply" }).where(and(eq(tables.message.turnId, turn.anchorId), eq(tables.message.role, "assistant")));
 }
 
-function turnChargeKey(orgId: string, sessionId: string, turnId: string, ...parts: string[]) {
+export function turnChargeKey(orgId: string, sessionId: string, turnId: string, ...parts: string[]) {
   return CHARGE_ROW_ID_PREFIX + createHash("sha256").update(JSON.stringify([orgId, sessionId, turnId, ...parts])).digest("hex");
 }
 

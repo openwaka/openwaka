@@ -7,6 +7,7 @@ import { defineHook, type HookContext } from "eve/hooks";
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { finishStoppedRequest } from "../../lib/stopped-requests";
+import { waitForVideo } from "../lib/aisa-video-delivery";
 import { automatedTurn } from "../lib/chat-audience";
 import { admitContinued, settleContinued } from "../lib/continue-stopped-requests";
 import { memberScope, record, requireMember } from "../lib/tool-support";
@@ -45,7 +46,13 @@ async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = 
   }
   logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "credits_exhausted" }, "ERROR");
   creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, heldByJobs ? "held_by_pending_jobs" : "exhausted");
-  if (turnId && !heldByJobs) await rememberStoppedRequest(ctx, turnId);
+  if (turnId) {
+    const video = await waitForVideo(ctx, turnId).catch(() => {
+      console.warn("Could not save the interrupted video destination");
+      return false;
+    });
+    if (!video && !heldByJobs) await rememberStoppedRequest(ctx, turnId);
+  }
   ctx.cancel(heldByJobs ? "The team's remaining credits are held by tasks still in progress or scheduled posts." : "The team has run out of credits.");
 }
 

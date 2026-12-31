@@ -983,7 +983,7 @@ test("unified goals side chat narrow (<1100px): title-to-detail, Esc stack, Tab/
       await textarea.fill("补充一句");
       const sendWhenBtn = sideChat.locator('button[aria-haspopup="menu"]');
       await sendWhenBtn.waitFor({ timeout: 15_000 });
-      await sendWhenBtn.click();
+      await press(sendWhenBtn);
       const openMenu = page.locator('[data-slot="dropdown-menu-content"][data-open]');
       await openMenu.waitFor({ timeout: 15_000 });
       await saveFix1Proof(page, `${label}-02-fullscreen-menu.png`);

@@ -921,9 +921,12 @@ export function matchWaitingAssistantMessage(input: {
   const asked = input.waitingFor;
   if (!asked) return { askedIn: -1, unsaid: false, matchedId: null };
   const waitingSinceMs = Date.parse(input.waitingSince ?? "");
-  // A goal can ask the same again every week, so only what was said in this wait counts. The two are saved seconds apart.
+  // A goal can ask the same again, so only what was said in this wait counts. The two are saved seconds apart, and
+  // words the person wrote before the wait began answered whatever stands above them.
+  const answeredAt = Math.max(0, ...input.messages.filter(({ role, at }) => role === "user" && at <= waitingSinceMs).map(({ at }) => at));
   const inWait = (msg?: { role: string; at: number; plan?: boolean }) =>
-    Boolean(msg && msg.role === "assistant" && !msg.plan && (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000));
+    Boolean(msg && msg.role === "assistant" && !msg.plan && msg.at >= answeredAt &&
+      (Number.isNaN(waitingSinceMs) || msg.at >= waitingSinceMs - 60_000));
   const target = headline(asked, input.locale);
   let askedIn = -1;
   if (target) {

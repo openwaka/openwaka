@@ -1223,6 +1223,20 @@ describe("findWaitingMessageId", () => {
     );
     assert.equal(matchWaitingAssistantMessage({ messages: [plan], ...asking }).unsaid, true);
 
+    // The same question, asked and answered seconds before this wait, is not the one that waits now.
+    const earlier = [
+      { id: "old", role: "assistant", text: "Which customers to interview?", at: baseAt - 40_000 },
+      { id: "answer", role: "user", text: "Paying ones", at: baseAt - 20_000 },
+    ];
+    assert.equal(
+      findWaitingMessageId({
+        messages: [...earlier, { id: "new", role: "assistant", text: "Which of them should I start with?", at: baseAt - 2_000 }],
+        goal: { state: "waiting", ...asking }, openPromptIndex: -1, locale: "en",
+      }),
+      "new",
+    );
+    assert.equal(matchWaitingAssistantMessage({ messages: earlier, ...asking }).unsaid, true);
+
     // Synthetic "goal" message fallback when unsaid
     assert.equal(
       findWaitingMessageId({

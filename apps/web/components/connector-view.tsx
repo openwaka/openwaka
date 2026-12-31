@@ -183,14 +183,14 @@ export function ConnectorView() {
     return () => controller.abort();
   }, [organizationId, revision]);
 
-  // A retry keeps the catalog, filters and known accounts on screen.
+  // A list that could not be read keeps the accounts already known, next to the notice.
   React.useEffect(() => {
     if (!loaded?.pending || loaded.orgId !== organizationId) return;
     const controller = new AbortController();
     void fetchIntegrations(loaded.orgId, "services", controller.signal).then(({ status, body }) => {
       if (controller.signal.aborted) return;
       const all: Integrations = status === 200 && isServiceList(body)
-        ? { ...loaded.all, accounts: [...loaded.all.accounts.filter(a => !isServiceAccount(a)), ...body.accounts], unavailable: body.unavailable }
+        ? { ...loaded.all, accounts: [...loaded.all.accounts.filter(a => !isServiceAccount(a) || body.unavailable.includes(a.source)), ...body.accounts], unavailable: body.unavailable }
         : { ...loaded.all, unavailable: ["social", "ads"] };
       const next: Loaded = { ...loaded, all, pending: false };
       trackProductEvent("waka_catalog_accounts_loaded", {

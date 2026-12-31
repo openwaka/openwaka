@@ -124,7 +124,7 @@ test("integrations load local cards independently of social and ad accounts", as
           await page.getByText("暂时无法读取社媒账号。").waitFor();
           await retry.waitFor();
           t.assert.doesNotMatch(await added.innerText(), /\d/);
-          t.assert.equal(await known.count(), 0);
+          t.assert.match(await known.innerText(), /已连接/, "a failed refresh keeps the known account in place");
         }
         if (!zh) {
           pause();

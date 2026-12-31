@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asks_once, has_markdown_table, no_closing_offer, no_jargon, numbers_match, questionCount, records_as_lines } from "./checks";
+import { asks_once, has_markdown_table, no_closing_offer, no_jargon, numbers_match, questionCount, records_as_lines, unknownFigures } from "./checks";
 
 test("internal tool names, workspace paths and error codes stay out of replies", () => {
   for (const text of ["用 connector_get_action 查过", "用了 read_file", "去 /team/workspace 看", "写入 /member 失败", "HTTP 502", "ENOENT", "provider_error"]) {
@@ -56,4 +56,14 @@ test("numbered records keep each source value together and use consistent middle
     lines.replace("Q-202", "Q-201"), "# 订单\n" + lines, "**订单**\n" + lines, lines.split("\n")[0]]) {
     assert.equal(records_as_lines(invalid, rows), false, invalid);
   }
+});
+
+test("figures around a right result must be known, and dates, links and IDs are not figures", () => {
+  const known = [18_402, 4218];
+  // Both totals are wrong, and their ratio still rounds to the right 22.92%.
+  assert.deepEqual(unknownFigures("Net profit 4,238 on revenue 18,492 across all 12 SKUs, 22.92%", known), [4238, 18_492]);
+  for (const text of ["Net profit $4,218 on revenue $18,402.00, 22.92%", "**18402** in q3-margins.csv, posted 2026-12-28 at 14:30",
+    "See https://files.example/F0D41452/31415 or `sku 9999`", "File F0D41452DC2, Q3 2026, 60 days"]) assert.deepEqual(unknownFigures(text, known), [], text);
+  assert.deepEqual(unknownFigures("$261,906, or $261,905.63 exactly", [74_381_200 / 284]), []);
+  assert.deepEqual(unknownFigures("$261,905.99, so about $261,906", [74_381_200 / 284]), [261_905.99]);
 });

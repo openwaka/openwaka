@@ -1,6 +1,6 @@
-import { db, tables, toolPolicyStore, updateMcpServer, deleteMcpServerForActor, readMcpServer, listMcpServers } from "@waka/db";
+import { db, syncPluginServices, tables, toolPolicyStore, updateMcpServer, deleteMcpServerForActor, readMcpServer, listMcpServers } from "@waka/db";
 import { makeTestOrg, makeTestUser, dropTestOrgs, dropTestUsers, zipFixture } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -183,4 +183,23 @@ test("unsafe server declarations are skipped while the package's skill stays usa
     assert.equal(selected.endpoints.size, 0);
     assert.ok(selected.plugin.skipped.some(s => s.name === "inventory" && s.reason === "invalid_server"));
   }
+});
+
+test("reading the package index holds no transaction and a completed removal invalidates a stale read", async () => {
+  const id = randomUUID();
+  let reads = 0;
+  const result = await syncPluginServices(team, id, new Map([["inventory", endpoint]]), async () => {
+    if (++reads !== 1) return false;
+    const check = await db.execute<{ free: boolean }>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${"plugin-services:" + id}, 0)) AS free`, "objects");
+    assert.equal(check[0]?.free, true);
+    assert.ok(await syncPluginServices(team, id, new Map(), async () => true));
+    return true;
+  });
+  assert.equal(result, false);
+  assert.equal(reads, 2);
+  assert.deepEqual(await services(id), []);
+  const pending = () => db.query.chatStateCache.findMany({ where: { keyPrefix: "plugin-services:" + team + ":" + id } });
+  assert.deepEqual(await pending(), []);
+  await assert.rejects(syncPluginServices(team, id, new Map(), async () => { throw new Error("index offline"); }), /index offline/);
+  assert.deepEqual(await pending(), []);
 });

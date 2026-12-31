@@ -1,18 +1,42 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./client";
 import { normalizeMcpServerName } from "./mcp-server";
-import { mcpServer as service } from "./schema";
+import { chatStateCache as cache, mcpServer as service } from "./schema";
 import { deleteToolPolicies } from "./service-tool-policy";
 
 /**
- * The package index owns the installation. Serialize publication and teardown, including an initially empty set.
- * Check the published revision after taking the lock so a delayed installer cannot resurrect a removed service.
+ * Check the object index without holding a database connection. Each successful writer invalidates
+ * other reads that started before its commit, even when an uninstall found no service rows to delete.
  */
 export async function syncPluginServices(organizationId: string, pluginInstallationId: string,
   endpoints: ReadonlyMap<string, string>, isCurrent: () => Promise<boolean>) {
+  const prefix = "plugin-services:" + organizationId + ":" + pluginInstallationId;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ticket = randomUUID();
+    const own = and(eq(cache.keyPrefix, prefix), eq(cache.cacheKey, ticket));
+    await db.insert(cache).values({ keyPrefix: prefix, cacheKey: ticket, value: "", expiresAt: sql`now() + interval '5 minutes'` });
+    let consumed = false;
+    try {
+      if (!await isCurrent()) return false;
+      const synced = await writeServices(organizationId, pluginInstallationId, endpoints, prefix, ticket);
+      consumed = true; // Either this writer or the winner has already removed our marker.
+      if (synced) return true;
+    } finally {
+      if (!consumed) await db.delete(cache).where(own);
+    }
+  }
+  return false;
+}
+
+async function writeServices(organizationId: string, pluginInstallationId: string, endpoints: ReadonlyMap<string, string>,
+  prefix: string, ticket: string) {
   return db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"plugin-services:" + pluginInstallationId}, 0))`);
-    if (!await isCurrent()) return false;
+    const [current] = await tx.select({ id: cache.cacheKey }).from(cache)
+      .where(and(eq(cache.keyPrefix, prefix), eq(cache.cacheKey, ticket))).for("update");
+    if (!current) return false;
+    await tx.delete(cache).where(eq(cache.keyPrefix, prefix));
     const where = and(eq(service.organizationId, organizationId), eq(service.pluginInstallationId, pluginInstallationId));
     const previous = await tx.select({ id: service.id, key: service.pluginServerName, url: service.url })
       .from(service).where(where).for("update");
